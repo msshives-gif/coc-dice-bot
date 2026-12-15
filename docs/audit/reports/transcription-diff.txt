@@ -1,0 +1,9 @@
+counts (A, X): {'archetypes': (22, 22), 'talents': (40, 40), 'occupations': (68, 68)}
+X doubts: [
+ "Mystic prose says the hero must take Psychic, but its Adjustments say Psychic is merely recommended; chose the explicit Adjustments rule: any two, Psychic recommended.",
+ "Hunter's suggested occupations duplicate Hard Boiled's list exactly; retained the source text.",
+ "The occupation heading was extracted as \"Yog i\"; chose \"Yogi\" as the evident word-spacing artifact.",
+ "Occupation text on multi-column pages was extracted out of alphabetical visual order; restored alphabetical book order."
+]
+1 disagreement(s)
+ - archetype mystic: skills differ; only the wording of the note about the psychic skill differs between the two transcriptions (rulebook wording omitted here)

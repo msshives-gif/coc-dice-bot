@@ -1,0 +1,40 @@
+# Pulp Cthulhu work: briefs, reports and review trail
+
+How the Pulp Cthulhu support in this fork was built and checked. The rules checklist itself is [`docs/PULP.md`](../PULP.md); its section 7 lists the known limits.
+
+## What is here
+
+- `mechanics-baseline.md`: how the upstream bot worked at commit 28dc1fe, written before any change, as the baseline the builders and reviewers worked from.
+- `briefs/`: the instructions each builder (`lane-*`) and reviewer (`audit-*`) was given.
+- `reports/`: what each of them reported, and the consolidated review threads (`fix-round-1.md`, `fix-round-2.md`, `fix-round-3.md`) that turned review findings into fix lists.
+- `tools/compare_transcriptions.py` and `reports/transcription-diff.txt`: the comparison of two independent transcriptions of the book's tables (archetypes, talents, occupations).
+
+## Order of work
+
+| Stage | Commits | Briefs and reports |
+|---|---|---|
+| Data tables, checked against a second, independent transcription | 28dc1fe..e76a44e | `lane-a-data`, `lane-x-independent-transcription`, `transcription-diff.txt` |
+| Engine and storage | 28dc1fe..e76a44e | `lane-b1-engine`, `lane-b1-finish` |
+| Services (creation, table actions) | e76a44e..0f0aeaf | `lane-b2-services` (report `lane-b2`) |
+| Review round 1 (rules, code, general) | on 28dc1fe..0f0aeaf | `audit-r1-rules`, `audit-r2-code`, `audit-r3-gpt`, thread `fix-round-1` |
+| Discord screens, fix round 1, integration | 0f0aeaf..5ed0fd5 | `lane-c1-creation-ui`, `lane-c2-play-ui`, `lane-fix1`, `lane-int` |
+| Review round 2 | on 0f0aeaf..5ed0fd5 | `audit-s1-fixes`, `audit-s2-discord`, `audit-s3-gpt`, thread `fix-round-2` |
+| Closing fix round | 5ed0fd5..d6057d1 | `lane-fix2` |
+| Closing read | on 5ed0fd5..d6057d1 | `audit-t1-closing`, `audit-t2-gpt`, thread `fix-round-3` |
+| Fix round 3 and its confirmation | d6057d1..c8a33ea | `lane-fix3`, `audit-u1-confirm`, `audit-u2-gpt` |
+
+Builders and the `r1`, `r2`, `s1`, `s2`, `t1`, `u1` reviewers were Claude Opus agents; the `gpt` reviewers and the independent transcription were GPT models run through the Codex CLI. Every review round had at least one reviewer from each family, each starting without the other's findings. Full test suite at c8a33ea: 607 passed, 3178 subtests (upstream baseline at 28dc1fe: 308 passed, 1451 subtests).
+
+## Reading notes
+
+- Reports are claims by the agent that wrote them, checked by the next stage; where a later report contradicts an earlier one, the later one and the code are right.
+- During the work these files lived in an untracked folder `docs/pulp/`. A reference to `docs/pulp/...` means the same file here under `docs/audit/...`; phrases like "on disk, not in the commit" describe that time.
+- Machine-specific paths are replaced by placeholders: `<repo>` (the working copy), `<book-text>` (a text extraction of the owner's rulebook PDF, kept outside the repository and never committed), `<scratch>` (a temporary folder), `<fix3-worktree>` (a temporary git worktree).
+- Not included: the reviewers' raw session logs, and any rulebook text. The repository holds names, numbers and summaries in its own words only.
+- `transcription-diff.txt` was produced when the Laborer and Tribe Member skill-point formulas matched the printed "+"; they are now read as "or" (see below), which the comparison tool reports as two deliberate differences.
+
+## Decisions
+
+The repository owner decided: the Laborer and Tribe Member skill-point formulas are read as EDU x 2 plus either DEX x 2 or STR x 2, although the book prints "+" inside the bracket.
+
+Choices made during the build, open to change: the Mystic archetype's Psychic Power talent is recommended, not required (the book says both); Pulp-only skills (Lore and the five psychic skills) are hidden from standard 7e investigators; mid-level pulp (two talents) is the default; Quick Healer plus a successful Medicine roll heals 4 hit points a day; an odd Sanity loss halves rounding down; Avoiding Certain Death has no hit-point condition; the fork's migrations are numbered from 100 so upstream's can keep counting from 016; seven upstream test assertions that pin whole-catalogue totals were updated to the new totals.

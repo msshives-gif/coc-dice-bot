@@ -1,0 +1,15 @@
+Use the $audit skill.
+
+# Audit lane S3: general coverage (independent of two other reviewers)
+
+Lens: general, with fresh eyes. Read the change and report what is wrong: Pulp rules implemented or displayed incorrectly against the book text; regressions for standard 7e; broken invariants in the database and service layers; Discord commands or screens that would fail or mislead at the table; round-1 findings (FX1 to FX16) that are not actually closed; tests that cannot fail. Prioritise defects a player or Keeper would hit in a real session.
+
+Target: repository `<repo>`, the change from commit 0f0aeaf to commit 5ed0fd5 (the upstream base is 28dc1fe). Audit the COMMITTED state: read with `git show 5ed0fd5:<path>` and `git diff 0f0aeaf 5ed0fd5 -- <path>`; the dispatcher is editing README.md in the working tree. Read-only: change nothing in the repository. You may run read-only python snippets, and you may run tests only in a scratch copy made with `git archive 5ed0fd5` outside the repository (set the environment variable COC_DEFAULT_RULESET=coc7e is not needed: tests/__init__.py pins it).
+
+Context: a Discord dice bot for Call of Cthulhu 7e gained Pulp Cthulhu as a second ruleset. `docs/PULP.md` (in the commit) is the rules checklist with book pages. A first audit round reviewed 28dc1fe..0f0aeaf (data, engine, services); its consolidated findings are in `docs/pulp/reports/fix-round-1.md` on disk (not in the commit), with the builders' reports beside it (`lane-fix1.md`, `lane-int.md`, `lane-c1-creation-ui.md`, `lane-c2-play-ui.md`). Reports are claims to check, not facts. The book text, the authority for rules, is at `<book-text>/pulp-cthulhu-full-text-pypdf.txt` (outside the repository; pages separated by `=====PDFPAGE n=====`; printed page = n minus 1).
+
+Decided, do not re-report: Laborer and Tribe Member read as "or" (owner's decision); a Pulp hero may be finished as a basic sheet without occupation; Avoiding Certain Death is not gated on hit points; mixing rulesets in a campaign is allowed only with the campaign rule; Quick Healer plus a Medicine success heals 4 a day; creation takes no Cthulhu Mythos points; talent names and summaries are English-only in the data.
+
+Rules for you: if a command is denied for how it was written, rewrite it a plain permitted way and carry on. If what is denied is the access itself (secrets, network, files outside your area, anything destructive or escalated), do not look for another route: skip that item, finish the rest, and report it. Unsure which: treat it as access. List every denial in your report. No single tool call or wait longer than 4 minutes 30 seconds (timeout 270000 ms or less). No time limit on the audit as a whole; do not pace yourself by the clock. Never read any `.env` file.
+
+Put the whole report in your final message. Report: findings ranked by severity (blocker, major, minor), each with file:line in commit 5ed0fd5, the rule or invariant it breaks with its source, a concrete failing input and the wrong result, and your confidence. Then what you checked and found correct (one line each), and what you did not reach. At most 80 lines. No style remarks.

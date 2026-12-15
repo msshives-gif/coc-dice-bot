@@ -1,0 +1,33 @@
+# Fix round 3 (after the closing read): review thread
+
+Sources: `audit-t1-closing.md` (Opus) and `audit-t2-gpt.md` (GPT Astra) in this folder, on commit d6057d1. Both confirm CX2, CX3, CX5, CX6, CX8, CX11, CX15, CX16 closed; T1 confirms all sixteen. The dispatcher checked each T2 claim against the code; the disposition under the loop gate (end of `fix-round-2.md`) is below. Each DX item names a class; the repair covers the class.
+
+| Item | Class and repair | Sources |
+|---|---|---|
+| DX1 | A confirmation executes what it displayed, or nothing. Today Confirm re-resolves the hero, the campaign, the cost and the visibility from scratch (`pulp_views.py:155-168`, `pulp/service.py:452-470`), so a prompt opened for one hero can charge another (active hero switched, or channel context changed), a cost changed by the Keeper between prompt and press is charged without being shown, and a campaign switched to private between prompt and press is still posted publicly. Repair at one decision point in the service: every confirmed Pulp action carries the expectation taken from its preview (investigator, campaign or none, Luck before, cost) and the service refuses with one message ("this changed since the prompt; run the command again") when the resolved action differs in any of them, before anything is written. Visibility is decided at Confirm from the campaign rules in force then, not captured at the prompt. Population: the six Luck spends, the next-round prompt, Keeper Luck recovery (campaign and visibility; it has no per-hero preview) | T2 1, T2 2 |
+| DX2 | A private outcome reaches the Keeper. In a private-visibility campaign the outcome is shown only to the player, and the campaign history line shows only Luck before and after (`campaigns/service.py:806-811` logs no detail), so the Keeper cannot tell a Sanity loss of 0 from 2, or which talent was used. Repair: the Keeper's history line for every Pulp event carries the outcome a Keeper has to act on or would have seen in the public post (Sanity loss asked and resulting, Resilient points, hit points healed, round stayed conscious, talent used, fumble ignored), from the stored Pulp event, with no schema change. Also true in public campaigns | T2 4 |
+| DX3 | The Keep button settles the characteristic it names. `keep_core` takes the characteristic the button displayed and refuses when the hero's core is now a different one (two open panels) | T2 5 |
+| DX4 | A skill's base follows the ruleset in force, with or without a sheet: `check_target.py:139-143` applies `base_override` only when an investigator exists, so Computer Use rolls at 05 in a Pulp channel for someone with no hero. Use the ruleset in force already computed there. Standard 7e result unchanged | T2 8 |
+| DX5 | A private campaign's confirmation does not promise a public post (`i18n.py` confirmation texts, `pulp_text.py:213`); when the outcome will be private the prompt says so. Follows DX1's decision at Confirm: word it so it is true whichever way visibility stands when the prompt is shown | T2 10 |
+| DX6 | CX4 residue: English-only talent data shown once and never cut silently in (a) the Keeper Console detail field (`keeper_text.py:156` slices `[:1024]`; `pulp_text.keeper_pulp_field`), (b) the creation Talents step's random-roll result and the message it saves (`pulp_creation_views.py:418-436`, `pulp_text.py:398-407`). A field that cannot hold everything says how many more there are | T1 m1, T2 11 |
+| DX7 | `/pulp wound` with a maximum of 0 hit points (CON and SIZ entered as 1) answers with a polite refusal instead of raising | T2 12 |
+| DX8 | `cocbot/pulp/rules.py` `__all__` names only defined symbols (remove `CoreProblem`); add the one-line check that every name in every `cocbot/pulp/*.py` `__all__` exists | T1 m2, T2 14 |
+| DX9 | Two checks that cannot fail: `tests/test_pulp_fix2.py:93-96,112-114` accepts zero matching recovery rows (assert the rows exist on both branches); the CX1 tests call callbacks directly although the real dispatcher has stopped listening (keep them, and state in the test's docstring what they do and do not show; no new harness) | T2 15 |
+| DX10 | docs/PULP.md is accurate: section 7's first bullet says every `/pulp` command refuses for standard 7e, but the lookups (`/pulp table`, `/pulp reference`, talent name autocomplete) work for anyone and change nothing; say so. Document DX1 and DX2 behaviour under "Table outcomes". Append the known limits below to section 7 | T2 9, gate |
+
+## Queued as known limits (not fixed; DX10 adds them to docs/PULP.md section 7 in the builder's own short wording)
+
+- A stopped button (next round already opened; a confirmation the service refused) can still look pressable; pressing it again gives Discord's "interaction failed" and changes nothing. (T2 7, T1)
+- If Discord refuses the bot's own first reply to `/pulp talent_add`, `talent_remove` or `table`, the change is made and logged but no receipt is shown. (T2 6)
+- A long public result is sent in several messages; if a later one is refused, the earlier ones stay in the channel while the private notice says the post failed. (T1)
+- Random talents re-roll duplicates as the book says; this ends with certainty only in the probabilistic sense. (T2 13)
+- An extreme draft (about 25 skills given manual values before an occupation is chosen, bilingual mode) can make the Review screen exceed Discord's total embed size; reduce the manual values with `/character edit` to continue. (T2 3; the Review screen is upstream's)
+- Keeping a moved core leaves the previous core's value as it was rolled; after resuming, the offer to re-roll the previous core is gone. (T1, T2)
+- Re-roll and Keep on the Archetype step continue to Talents even when other characteristics are still empty; the Characteristics step is reachable from the panel. (T1)
+- The archetype preview describes Cold Blooded's required talent even when the hero's talents setting is 0. (T1)
+- Lowering a hero's talents setting to 0 keeps talents already chosen until they are removed while the setting still allows the menu. (T2)
+- A Keeper Luck recovery in a private campaign with no heroes says the result is in the history although there is nothing to record. (T1)
+- A ruleset-switch refusal naming very many long-named investigators can exceed one message. (T2)
+- Avoiding Certain Death with stored campaign hit points above the maximum can lower them to the maximum. (lane-fix2 A8)
+
+Closing gate for this round: the full suite, the dispatcher's read of the diff, and one narrow confirmation by two reviewers limited to "is each DX item repaired, and did this diff break anything". Nothing else reopens the work.
