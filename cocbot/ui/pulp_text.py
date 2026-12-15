@@ -192,8 +192,10 @@ def confirm_text(p, lang: str) -> str:
         if p.halved:
             parts = [render("pp_confirm_halve", lang, name=name, loss=p.sanity_loss, cost=p.halve_cost,
                             half=p.sanity_half)]
-        else:
+        elif not p.halve_allowed:
             parts = [render("pp_confirm_halve_off", lang, name=name, loss=p.sanity_loss)]
+        else:           # the player chose the Resilient talent alone
+            parts = [render("pp_confirm_resilient_only", lang, name=name, loss=p.sanity_loss)]
         if p.resilient_points:
             parts.append(render("pp_confirm_resilient", lang, points=p.resilient_points, before=p.sanity_half,
                                 after=p.sanity_loss_after))

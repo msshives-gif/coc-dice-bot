@@ -126,7 +126,8 @@ SPEND_KINDS = ("scratch", "avoid_death", "ignore_fumble", "halve_sanity", "stay_
 
 
 async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, loss: int = 0, resilient: int = 0,
-                      round_number: int = 0, talent_key: str = "", request_key: Optional[str] = None) -> None:
+                      round_number: int = 0, talent_key: str = "", request_key: Optional[str] = None,
+                      halve: bool = True) -> None:
     """One Luck action: the private confirmation from ``PulpService.preview`` (refused there when the
     action would be refused), then Confirm runs the action with the prompt's key as request_id
     (``request_key``, by default the id of ``interaction``; CX1)."""
@@ -141,7 +142,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
                 await interaction.response.send_message(needs_pulp_text(hero.inv, camp, ctx.lang), ephemeral=True)
                 return
             plan = svc.preview(interaction.user.id, kind, guild, channel, loss=loss, use_resilient=resilient,
-                               round_number=round_number, talent_key=talent_key)
+                               round_number=round_number, talent_key=talent_key, halve=halve)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
@@ -158,7 +159,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         if kind == "ignore_fumble":
             return svc.ignore_fumble(uid, **where)
         if kind == "halve_sanity":
-            return svc.halve_sanity(uid, loss, resilient, **where)
+            return svc.halve_sanity(uid, loss, resilient, halve=halve, **where)
         if kind == "stay_conscious":
             return svc.stay_conscious(uid, round_number, **where)
         return svc.talent_spend(uid, talent_key, **where)

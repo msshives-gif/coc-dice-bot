@@ -169,6 +169,7 @@ class PulpPreview:
     sanity_half: Optional[int] = None         # halve_sanity: the loss after halving (before Resilient)
     sanity_loss_after: Optional[int] = None   # halve_sanity: the loss the Keeper applies
     halved: bool = False
+    halve_allowed: bool = True                # halve_sanity: False when the campaign turns halving off
     resilient_points: int = 0
     round_number: Optional[int] = None        # stay_conscious
     round_costs: Tuple[int, ...] = ()         # stay_conscious: costs of rounds 1..max(round, 3)
@@ -602,10 +603,14 @@ class PulpService:
         self._need(luck, cost)
         return {"cost": cost, "luck_after": luck - cost}
 
-    def _halve_sanity_terms(self, hero: _Hero, luck: int, loss: int, use_resilient: int) -> Dict[str, object]:
-        halved = bool(hero.rules.pulp_halve_san)
+    def _halve_sanity_terms(self, hero: _Hero, luck: int, loss: int, use_resilient: int,
+                            halve: bool = True) -> Dict[str, object]:
+        # ``halve`` False: the player uses the Resilient talent alone (its own text, book p. 25, asks for
+        # no halving first); halving also stays off where the campaign turns it off.
+        allowed = bool(hero.rules.pulp_halve_san)
+        halved = allowed and bool(halve)
         if not halved and not use_resilient:
-            raise InvalidState(Msg("pulp_halve_off"))
+            raise InvalidState(Msg("pulp_halve_off")) if not allowed else ValidationError(Msg("pulp_sanity_nothing"))
         halve_cost, half = R.halve_sanity_loss(loss) if halved else (0, loss)
         cost, after = halve_cost, half
         if use_resilient:
@@ -617,7 +622,8 @@ class PulpService:
             cost += extra
         self._need(luck, cost)
         return {"cost": cost, "luck_after": luck - cost, "sanity_loss": loss, "sanity_loss_after": after,
-                "halved": halved, "resilient_points": use_resilient, "halve_cost": halve_cost, "sanity_half": half}
+                "halved": halved, "halve_allowed": allowed, "resilient_points": use_resilient,
+                "halve_cost": halve_cost, "sanity_half": half}
 
     def _stay_conscious_terms(self, hero: _Hero, luck: int, n: int) -> Dict[str, object]:
         cost = R.stay_conscious_cost(n)
@@ -645,7 +651,7 @@ class PulpService:
 
     def preview(self, actor_id: object, kind: str, guild_id: Optional[object] = None,
                 channel_id: Optional[object] = None, *, loss: int = 0, use_resilient: int = 0,
-                round_number: int = 0, talent_key: str = "") -> PulpPreview:
+                round_number: int = 0, talent_key: str = "", halve: bool = True) -> PulpPreview:
         """The plan ``kind`` would execute for this actor here: the cost, what it buys and the refusal if
         any (raised as the action would raise it), from the same terms the action uses. Changes nothing
         and rolls no dice; the action resolves the hero and decides again when it runs."""
@@ -673,7 +679,7 @@ class PulpService:
         elif kind == "ignore_fumble":
             terms = self._ignore_fumble_terms(hero, luck)
         elif kind == "halve_sanity":
-            terms = self._halve_sanity_terms(hero, luck, loss, use_resilient)
+            terms = self._halve_sanity_terms(hero, luck, loss, use_resilient, halve)
         elif kind == "stay_conscious":
             terms = self._stay_conscious_terms(hero, luck, round_number)
         else:
@@ -733,15 +739,16 @@ class PulpService:
     # --- 2.5 halving Sanity loss ------------------------------------------------------------------
     def halve_sanity(self, actor_id: object, loss: int, use_resilient: int = 0, guild_id: Optional[object] = None,
                      channel_id: Optional[object] = None, request_id: Optional[object] = None,
-                     expect: Optional[PulpExpectation] = None) -> PulpActionResult:
+                     expect: Optional[PulpExpectation] = None, halve: bool = True) -> PulpActionResult:
         """Spend twice the stated loss to halve it; then, with the Resilient talent,
-        ``use_resilient`` more Luck removes that many points. When the campaign turns halving off,
-        Resilient alone still works. Sanity is not changed: the Keeper applies the returned loss."""
+        ``use_resilient`` more Luck removes that many points. With ``halve`` False, or when the campaign
+        turns halving off, Resilient works alone on the full loss. Sanity is not changed: the Keeper
+        applies the returned loss."""
         loss = self._positive(loss, "Sanity loss")
         use_resilient = self._resilient_points(use_resilient)
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
-            t = self._halve_sanity_terms(hero, luck, loss, use_resilient)
+            t = self._halve_sanity_terms(hero, luck, loss, use_resilient, halve)
             return self._outcome(t, "sanity_loss", "sanity_loss_after", "halved", "resilient_points")
         return self._run(actor_id, guild_id, channel_id, "halve_sanity", request_id, plan, expect)
 

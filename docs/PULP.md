@@ -85,7 +85,7 @@ change was made and shown the result privately.
 | 2.2 | It's Only a Scratch: 20 Luck for an immediate 1D6 hit points, not above maximum | 61 | assist (refused at maximum hit points) |
 | 2.3 | Avoiding Certain Death: all Luck, needs at least 30; regain 1D6+1 hit points; Luck is 0 afterwards | 61, 67 | assist |
 | 2.4 | Ignore a melee weapon fumble or firearm malfunction: 10 Luck; the roll itself is unchanged and still fails | 61 | assist |
-| 2.5 | Halve a Sanity loss after a failed Sanity roll: Luck equal to twice the loss; Resilient may then reduce the remainder 1 for 1 | 61 | assist |
+| 2.5 | Halve a Sanity loss after a failed Sanity roll: Luck equal to twice the loss; Resilient may then reduce the remainder 1 for 1. Resilient can also be used alone on the full loss (`/pulp sanity halve:False`): the talent's own entry (p. 25) asks for no halving first | 61, 25 | assist |
 | 2.6 | Stay conscious: 1 Luck for the current round, doubling each further round (2, 4, 8...) | 61 | assist (the result offers the next round at its cost) |
 | 2.7 | Luck cannot be spent on Luck rolls, damage rolls, pushed rolls, Sanity rolls or experience checks | 62 | auto (existing) |
 | 2.8 | A success made with any Luck spent earns no experience check | 62 | auto (pulp: differs from the 7e staff ruling the bot follows for standard rolls) |

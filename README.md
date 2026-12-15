@@ -323,6 +323,7 @@ Pulp Cthulhu:
 /check spot hidden                        adds a talent's bonus die automatically (talents:False to roll without)
 /pulp scratch | cheat_death | shrug_fumble | conscious round:1
 /pulp sanity loss:8 resilient:0           halve a Sanity loss for twice its Luck
+/pulp sanity loss:8 resilient:3 halve:False   Resilient talent alone, 1 Luck per point
 /pulp talent_luck talent:Tough Guy        a talent that costs Luck
 /pulp recover                             Luck recovery for your own hero (outside campaigns)
 /pulp wound damage:12 | /pulp heal kind:First Aid

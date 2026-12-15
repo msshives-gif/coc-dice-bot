@@ -133,11 +133,12 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     async def shrug_fumble(self, interaction: discord.Interaction) -> None:
         await self._spend(interaction, "ignore_fumble")
 
-    @app_commands.command(name="sanity", description="After a failed Sanity roll: halve the loss for twice its Luck")
-    @app_commands.describe(loss="The Sanity loss you rolled", resilient="Resilient talent: extra Luck, 1 per point")
+    @app_commands.command(name="sanity", description="After a failed Sanity roll: halve the loss with Luck and/or use Resilient")
+    @app_commands.describe(loss="The Sanity loss you rolled", resilient="Resilient talent: extra Luck, 1 per point",
+                           halve="Halve the loss first (default yes). No = use the Resilient talent alone")
     async def sanity(self, interaction: discord.Interaction, loss: app_commands.Range[int, 1, 100],
-                     resilient: app_commands.Range[int, 0, 100] = 0) -> None:
-        await self._spend(interaction, "halve_sanity", loss=loss, resilient=resilient)
+                     resilient: app_commands.Range[int, 0, 100] = 0, halve: bool = True) -> None:
+        await self._spend(interaction, "halve_sanity", loss=loss, resilient=resilient, halve=halve)
 
     @app_commands.command(name="conscious", description="Stay conscious this round: 1 Luck, doubling every round")
     @app_commands.rename(round_number="round")
