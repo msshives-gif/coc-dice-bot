@@ -369,8 +369,10 @@ Call of Cthulhu is a trademark of Chaosium Inc. This project is not affiliated w
 
 ## License
 
-MIT License (applies to this project's own code only; it grants no rights to third-party game
-content or data).
+The upstream project's README states the MIT License for its code, but neither upstream nor this
+fork ships a license file, so treat the terms as stated by upstream rather than formally granted.
+This fork's own additions are offered on the same terms. None of this grants any rights to
+third-party game content or data (see the section above).
 
 ---
 
