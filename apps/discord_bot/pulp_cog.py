@@ -16,9 +16,9 @@ from discord.ext import commands
 from apps.discord_bot.pulp_views import private_outcome, rng, start_spend
 from apps.discord_bot.views import Ctx, reply_error
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, localized_names, render
+from cocbot.i18n import localized_names, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import PulpService, random_talents
@@ -201,9 +201,11 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         if hero.rules.ruleset != PULP:
             await self._send(interaction, needs_pulp_text(hero.inv, camp, ctx.lang))
             return
-        hp, hp_max = hero.inv.hp, hero.inv.derived().hp_max
-        if hp is None or hp_max is None:
-            await reply_error(interaction, InvalidState(Msg("pulp_hp_unknown")), ctx)
+        try:
+            # DX7: the service's one reader of Pulp hit points refuses unknown values and a maximum of 0
+            hp, hp_max = PulpService.hit_points(hero.inv)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
             return
         w = R.wound_outcome(hp_max, hp, damage)
         await self._send(interaction, wound_text(hero.inv.name, w, camp, ctx.lang))

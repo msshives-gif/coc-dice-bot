@@ -349,7 +349,7 @@ def check_modifiers(talent_keys: Iterable[str], subject_kind: str, subject_key: 
 __all__ = [
     "AVOID_DEATH_HEAL_BONUS", "AVOID_DEATH_MIN", "FUMBLE_COST", "HEAL_KINDS", "Healing", "LUCK_MAX", "LuckRecovery",
     "RolledTalent", "SCRATCH_COST", "TableRoll", "WOUND_OUTCOMES", "WoundOutcome", "avoid_death_eligible",
-    "CORE_MAX", "CORE_MIN", "CoreProblem", "PSYCHIC_ROUTE_ARCHETYPES", "PSYCHIC_ROUTE_OCCUPATIONS",
+    "CORE_MAX", "CORE_MIN", "PSYCHIC_ROUTE_ARCHETYPES", "PSYCHIC_ROUTE_OCCUPATIONS",
     "PSYCHIC_SKILLS_PER_TALENT", "PSYCHIC_TALENT", "core_value_unusual", "psychic_route_ok",
     "DEFAULT_TALENTS", "check_modifiers", "halve_sanity_loss", "talent_problems", "healing", "insane_talent_key", "insane_talents", "luck_recovery",
     "random_talents", "resilient", "roll_table", "stay_conscious_cost", "talent_table_order", "wound_outcome",

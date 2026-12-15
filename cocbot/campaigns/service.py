@@ -104,6 +104,8 @@ class Event:
     reverts_event_id: Optional[int]
     reverted_by_event_id: Optional[int]
     created_at: str
+    # DX2: for a pulp_* event, the detail_json of the pulp_events row it refers to (ref_id), else None
+    pulp_detail: Optional[str] = None
 
     @property
     def revertible(self) -> bool:
@@ -610,9 +612,12 @@ class CampaignService:
     # --- history and reverts -----------------------------------------------------------------
     def _event(self, campaign_id: int, event_id: int) -> Optional[Event]:
         r = self.conn.execute(
-            "SELECT event_id, campaign_id, investigator_id, actor_user_id, kind, field, old_value, new_value, reason, "
-            "ref_id, reverts_event_id, reverted_by_event_id, created_at FROM campaign_events "
-            "WHERE campaign_id=? AND event_id=?", (int(campaign_id), int(event_id))).fetchone()
+            "SELECT ce.event_id, ce.campaign_id, ce.investigator_id, ce.actor_user_id, ce.kind, ce.field, ce.old_value, "
+            "ce.new_value, ce.reason, ce.ref_id, ce.reverts_event_id, ce.reverted_by_event_id, ce.created_at, "
+            "pe.detail_json FROM campaign_events ce "
+            # DX2: a Pulp event's line shows its outcome, read from the pulp_events row it refers to
+            "LEFT JOIN pulp_events pe ON pe.event_id = ce.ref_id AND substr(ce.kind, 1, 5) = 'pulp_' "
+            "WHERE ce.campaign_id=? AND ce.event_id=?", (int(campaign_id), int(event_id))).fetchone()
         return Event(*r) if r else None
 
     def history(self, actor_id: object, campaign_id: int, investigator_id: Optional[int] = None,

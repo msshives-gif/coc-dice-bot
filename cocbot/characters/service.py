@@ -351,18 +351,23 @@ class InvestigatorService:
         changes.update(_clamp_resources_for(inv, changes))
         return self._sync_allocations(self._write(inv, changes))
 
-    def keep_core(self, actor_id: object, investigator_id: int) -> Investigator:
+    def keep_core(self, actor_id: object, investigator_id: int, core: str) -> Investigator:
         """CX12: the player keeps the core characteristic's present value as it is (an explicit
-        choice on the Archetype step), which clears ``core_pending``. Pulp drafts with a core value."""
+        choice on the Archetype step), which clears ``core_pending``. Pulp drafts with a core value.
+        DX3: ``core`` is the characteristic the choice named (the Keep button's label); refused
+        (``core_keep_changed``) when the hero's core is now another one, so an old panel settles nothing."""
         from cocbot.i18n import Msg
         inv = self.get(actor_id, investigator_id, include_archived=False)
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("not_draft"))
         if not inv.is_pulp:
             raise InvalidState(Msg("pulp_only"))
+        named = str(core or "").strip().upper()
         core = inv.core_characteristic
         if not core:
             raise InvalidState(Msg("archetype_required"))
+        if named != core:
+            raise InvalidState(Msg("core_keep_changed", stat=named or "-", now=core))
         if inv.characteristics.get(core) is None:
             raise InvalidState(Msg("core_keep_empty", stat=core))
         return self._write(inv, {"core_pending": 0})

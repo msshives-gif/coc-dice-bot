@@ -7,7 +7,9 @@ it), never the id of a button press, so a second press of one prompt returns the
 and changes nothing twice; the prompt's buttons are also disabled on the first press. Where the
 campaign keeps rolls private the outcome goes only to the player (CX7), every message is sent in
 parts instead of being cut (CX4), and a public post Discord refuses is never reported as posted
-(CX13).
+(CX13). A confirmation executes what it displayed or nothing (DX1): the action carries the preview's
+expectation and the service refuses when the hero, campaign, Luck or cost changed; whether the outcome
+is private is decided by the service when the action runs, not when the prompt opened.
 """
 from __future__ import annotations
 
@@ -18,13 +20,12 @@ import discord
 
 from apps.discord_bot.keeper_views import ConfirmView
 from apps.discord_bot.views import Ctx, OwnedView, reply_error
-from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.service import Campaign, CampaignService
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
 from cocbot.mechanics import dice
-from cocbot.pulp.service import PulpService
+from cocbot.pulp.service import PulpService, private_outcome
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import (
     confirm_text, needs_pulp_text, outcome_text, recovery_table, split_message,
@@ -38,12 +39,6 @@ NEXT_ROUND_SEP = ">r"          # a next-round prompt's key: the key of the promp
 def rng():
     """The bot's dice source (tests feed it through cocbot.mechanics.dice.set_rng)."""
     return dice.current_rng()
-
-
-def private_outcome(campaign: Optional[object], rules: Optional[CampaignRules]) -> bool:
-    """CX7: a Pulp outcome stays private (to the player and the campaign history) when it happens in a
-    campaign whose roll visibility is private, as /check results do (CheckPlan.private)."""
-    return campaign is not None and rules is not None and rules.roll_visibility == "private"
 
 
 async def send_private(interaction: discord.Interaction, text: str) -> None:
@@ -76,13 +71,14 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
                             run: Callable[[PulpService, discord.Interaction, str], object],
                             outcome: Callable[[object], str],
                             after: Optional[Callable[[object], Optional[discord.ui.View]]] = None, *,
-                            request_key: Optional[str] = None, private: bool = False) -> None:
+                            request_key: Optional[str] = None) -> None:
     """Ephemeral prompt with Confirm/Cancel. Confirm runs ``run`` with the pressing interaction and the
     prompt's key (``request_key``, by default the id of ``interaction``, the one that opens the prompt;
     CX1). Then the private prompt becomes "done" (with the view ``after`` builds from the result, if any)
-    and the outcome is posted publicly, or, when ``private`` (CX7), shown only in the private reply. A
-    replay shows the stored outcome privately and posts nothing new. A refused public post turns the
-    private reply into a notice with the outcome (CX13)."""
+    and the outcome is posted publicly, or, when the result says ``private`` (CX7; decided by the service
+    from the campaign rules in force at Confirm, DX1), shown only in the private reply. A replay shows
+    the stored outcome privately and posts nothing new. A refused public post turns the private reply
+    into a notice with the outcome (CX13)."""
     key = request_key if request_key is not None else str(interaction.id)
     view: ConfirmView
 
@@ -102,7 +98,7 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
                 await it.followup.send(part, ephemeral=True)
             return
         nxt = after(result) if after is not None else None
-        if private:
+        if getattr(result, "private", False):
             parts = split_message(f"{render('pp_done_private', ctx.lang)}\n{text}")
             await it.response.edit_message(content=parts[0], embed=None, view=nxt)
             for part in parts[1:]:
@@ -150,10 +146,10 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         await reply_error(interaction, e, ctx)
         return
     prompt = confirm_text(plan, ctx.lang)
-    private = private_outcome(hero.ctx, hero.rules)
+    expect = plan.expected()          # DX1: what the prompt shows is what Confirm may execute
 
     def run(svc: PulpService, it: discord.Interaction, request_id: str):
-        where = dict(guild_id=guild, channel_id=channel, request_id=request_id)
+        where = dict(guild_id=guild, channel_id=channel, request_id=request_id, expect=expect)
         uid = it.user.id
         if kind == "scratch":
             return svc.scratch(uid, rng(), **where)
@@ -169,7 +165,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
 
     after = (lambda res: NextRoundView(ctx, res, key)) if kind == "stay_conscious" else None
     await confirm_then_post(interaction, ctx, prompt, run, lambda res: outcome_text(res, ctx.lang, camp), after,
-                            request_key=key, private=private)
+                            request_key=key)
 
 
 class NextRoundView(OwnedView):
@@ -198,7 +194,8 @@ class NextRoundView(OwnedView):
 async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp: Campaign) -> None:
     """/keeper luck_recovery: Keeper roles only (checked before the prompt, and by the service
     again on Confirm); one table of results posted in the channel (docs/PULP.md 2.9), or shown only to
-    the Keeper where the campaign keeps rolls private (CX7; each hero's change is in the history)."""
+    the Keeper where the campaign keeps rolls private when Confirm is pressed (CX7, DX1; each hero's
+    change is in the history)."""
     try:
         with get_conn(ctx.db_path) as conn:
             svc = CampaignService(conn)
@@ -216,8 +213,7 @@ async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp:
         return svc.recover_luck_campaign(it.user.id, camp.id, rng(), request_id=request_id)
 
     await confirm_then_post(interaction, ctx, render("pp_kp_recover_confirm", ctx.lang, campaign=camp.name), run,
-                            lambda rec: recovery_table(rec, camp.name, ctx.lang),
-                            private=private_outcome(camp, rules))
+                            lambda rec: recovery_table(rec, camp.name, ctx.lang))
 
 
 __all__ = ["NEXT_ROUND_SEP", "NextRoundView", "SPEND_KINDS", "confirm_then_post", "keeper_luck_recovery",

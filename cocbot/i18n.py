@@ -916,8 +916,8 @@ CATALOG: Dict[str, tuple] = {
         "没有需要掷骰的英雄。"),
     "pp_recover_skipped": ("{n} hero(es) have no Luck value yet and were skipped.",
         "{n} 名英雄尚无幸运值，已跳过。"),
-    "pp_kp_recover_confirm": ("Roll Luck recovery for every active hero in **{campaign}**? Each rolls 1D100: higher than current Luck gains 2D10+10, otherwise 1D10+5 (Luck never goes above 99). The results are posted in this channel as one table.",
-        "为 **{campaign}** 中所有在团英雄进行幸运恢复？每人掷 1D100：高于当前幸运则恢复 2D10+10，否则恢复 1D10+5（幸运不超过 99）。结果将以一张表发布在本频道。"),
+    "pp_kp_recover_confirm": ("Roll Luck recovery for every active hero in **{campaign}**? Each rolls 1D100: higher than current Luck gains 2D10+10, otherwise 1D10+5 (Luck never goes above 99). The results follow the campaign's roll visibility when you confirm: one table posted in this channel, or shown only to you if rolls are private (each hero's change is kept in the campaign history).",
+        "为 **{campaign}** 中所有在团英雄进行幸运恢复？每人掷 1D100：高于当前幸运则恢复 2D10+10，否则恢复 1D10+5（幸运不超过 99）。结果按你确认时本团的检定可见性处理：以一张表发布在本频道；若检定不公开，则只显示给你（每位英雄的变化都记录在团的历史中）。"),
     "pp_wound_head": ("🩸 **{name}** (HP {hp} of {max}) taking {damage} damage in one hit: HP {hp} − {damage} → {after}.",
         "🩸 **{name}**（HP {hp}/{max}）单次受到 {damage} 点伤害：HP {hp} − {damage} → {after}。"),
     "pp_wound_dead": ("**Dead.** One hit of at least the hero's full maximum ({max}) kills outright. Only Avoiding Certain Death (all Luck, at least 30) can change that, where it is allowed.",
@@ -1077,6 +1077,31 @@ CATALOG: Dict[str, tuple] = {
                               "只掷出了 {wanted} 项天赋中的 {n} 项：其余天赋该英雄已拥有。"),
     "pp_recover_lucky_term": ("1D10 Lucky", "1D10 幸运儿"),
     # --- END lane FIX2 --------------------------------------------------------------------------
+    # --- BEGIN lane FIX3 (fix round 3) ----------------------------------------------------------
+    "pulp_changed": ("This changed since the prompt (the hero, the campaign, its Luck or the cost), so nothing "
+                     "was done. Run the command again.",
+                     "自提示以来情况已有变化（英雄、团、幸运或花费），因此未作任何操作。请重新运行该命令。"),
+    "pulp_hp_max_zero": ("**{name}** has a hit point maximum of 0 (CON and SIZ are too low), so no wound or healing "
+                         "can be worked out. Check CON and SIZ with `/character edit`.",
+                         "**{name}** 的生命值上限为 0（体质和体型过低），因此无法计算伤势或治疗。"
+                         "请用 `/character edit` 检查体质和体型。"),
+    "core_keep_changed": ("The core characteristic is now {now}, not {stat}, so this button is out of date and "
+                          "nothing was kept. Open the Archetype step again.",
+                          "核心属性现在是 {now}，而不是 {stat}，因此此按钮已过期，未保留任何数值。请重新打开“原型”步骤。"),
+    "pp_confirm_footer_campaign": ("Press **Confirm** to spend the Luck, or **Cancel** to keep it. The result follows "
+                                   "the campaign's roll visibility when you confirm: posted in this channel, or shown "
+                                   "only to you (and kept in the campaign history) if rolls are private.",
+                                   "按 **确认** 花费幸运，或按 **取消** 保留。结果按你确认时本团的检定可见性处理："
+                                   "发布在本频道；若检定不公开，则只显示给你（并记录在团的历史中）。"),
+    "pp_kp_talents_more": ("(+{n} more)", "（另有 {n} 个）"),
+    "ev_pulp_detail_scratch": ("1D6 {die}: +{heal} HP", "1D6 {die}：+{heal} HP"),
+    "ev_pulp_detail_avoid_death": ("1D6+1 {die} + {bonus}: +{heal} HP", "1D6+1 {die} + {bonus}：+{heal} HP"),
+    "ev_pulp_detail_halve_sanity": ("Sanity loss {loss} → {final}", "理智损失 {loss} → {final}"),
+    "ev_pulp_detail_halved": ("halved", "减半"),
+    "ev_pulp_detail_resilient": ("Resilient {points}", "坚韧 {points}"),
+    "ev_pulp_detail_stay_conscious": ("round {round}", "第 {round} 轮"),
+    "ev_pulp_detail_recover_luck": ("1D100 {roll}: +{gain}", "1D100 {roll}：+{gain}"),
+    # --- END lane FIX3 --------------------------------------------------------------------------
     # --- BEGIN lane FIX1 (service fix round 1) ---------------------------------------------
     "core_previous_invalid": ("{stat} is not a characteristic that can be re-rolled.",
                               "{stat} 不是可以重掷的属性。"),

@@ -3,11 +3,12 @@ healing, roll tables, talents and the own-words reference (no Discord dependency
 
 Outcome texts show only numbers the service returned. Confirmations show the plan returned by
 PulpService.preview (the action's own terms, nothing written); PulpService decides again when
-the player confirms, so a confirmation can never change what is charged. Rules basis:
-docs/PULP.md (items cited).
+the player confirms, and refuses when the hero, campaign, Luck or cost differ from what the
+confirmation showed (DX1). Rules basis: docs/PULP.md (items cited).
 """
 from __future__ import annotations
 
+import json
 from typing import List, Optional, Sequence, Tuple
 
 from cocbot.campaigns.rules import CampaignRules
@@ -27,6 +28,7 @@ TALENT_KINDS = ("pulp", "insane")
 # --- message size and English-only data (CX4) --------------------------------------------------------
 
 MESSAGE_LIMIT = 2000           # Discord message content
+FIELD_LIMIT = 1024             # embed field value (cannot be split: DX6 fits it and counts the rest)
 EMBED_LIMIT = 4000             # embed description as the Pulp prompts use it
 
 
@@ -210,7 +212,10 @@ def confirm_text(p, lang: str) -> str:
         raise ValueError(p.kind)
     scope = (render("pp_scope_campaign", lang, campaign=p.campaign_name) if p.campaign_name
              else render("pp_scope_personal", lang))
-    return "\n".join([body, scope, render("pp_confirm_footer", lang)])
+    # DX5: in a campaign the outcome follows the roll visibility in force when Confirm is pressed (DX1),
+    # so the footer is true whichever way it stands; outside a campaign the result is always posted.
+    footer = "pp_confirm_footer_campaign" if p.campaign_id is not None else "pp_confirm_footer"
+    return "\n".join([body, scope, render(footer, lang)])
 
 
 # --- outcomes (numbers from the service result) ----------------------------------------------------
@@ -395,16 +400,62 @@ def rules_pulp_summary(rules: CampaignRules, lang: str) -> str:
                   fumble=fumble)
 
 
-def keeper_pulp_field(inv: Investigator, lang: str) -> Optional[Tuple[str, str]]:
-    """Keeper Console detail: a Pulp hero's archetype and talents (None for standard 7e)."""
+def keeper_pulp_field(inv: Investigator, lang: str, limit: int = FIELD_LIMIT) -> Optional[Tuple[str, str]]:
+    """Keeper Console detail: a Pulp hero's archetype and talents (None for standard 7e). DX6: the lines
+    carrying English-only data (archetype and talent names) are shown once, in English, in bilingual
+    mode (``data_lang``), and the value is built to fit ``limit`` (an embed field cannot be split): the
+    talents that fit, in order, then how many more there are. Never longer than ``limit``."""
     if not inv.is_pulp:
         return None
+    dl = data_lang(lang)
     arch = data.archetype(inv.archetype_key) if inv.archetype_key else None
-    lines = [render("pp_kp_archetype", lang, archetype=arch.name, core=inv.core_characteristic or "-") if arch
-             else render("pp_kp_no_archetype", lang)]
-    talents = ", ".join(talent_display(k) for k in inv.talents) or render("kp_none", lang)
-    lines.append(render("pp_kp_talents", lang, talents=talents))
-    return render("pp_kp_detail_pulp", lang), "\n".join(lines)
+    first = (render("pp_kp_archetype", dl, archetype=arch.name, core=inv.core_characteristic or "-") if arch
+             else render("pp_kp_no_archetype", lang))
+    title = render("pp_kp_detail_pulp", lang)
+    names = [talent_display(k) for k in inv.talents]
+    if not names:
+        return title, first + "\n" + render("pp_kp_talents", lang, talents=render("kp_none", lang))
+    value = ""
+    for shown in range(len(names), -1, -1):
+        listed = ", ".join(names[:shown])
+        if shown < len(names):
+            listed = (listed + " " if listed else "") + render("pp_kp_talents_more", dl, n=len(names) - shown)
+        value = first + "\n" + render("pp_kp_talents", dl, talents=listed)
+        if len(value) <= limit:
+            break
+    return title, value
+
+
+def pulp_event_detail(kind: str, detail: Optional[str], lang: str) -> str:
+    """DX2: what a Pulp Luck event's campaign history line adds for the Keeper, from the stored
+    ``pulp_events.detail_json`` the event refers to: the Sanity loss asked and resulting (halved,
+    Resilient points), the dice and hit points healed, the round stayed conscious, the talent used, the
+    recovery roll and gain. '' when there is nothing to add (ignoring a fumble says so already)."""
+    if not detail:
+        return ""
+    try:
+        d = json.loads(detail)
+    except ValueError:
+        return ""
+    k = kind[len("pulp_"):] if kind.startswith("pulp_") else kind
+    dice = d.get("dice") or []
+    if k == "scratch":
+        return render("ev_pulp_detail_scratch", lang, die=dice[0] if dice else "-", heal=d.get("heal", 0))
+    if k == "avoid_death":
+        return render("ev_pulp_detail_avoid_death", lang, die=dice[0] if dice else "-",
+                      bonus=R.AVOID_DEATH_HEAL_BONUS, heal=d.get("heal", 0))
+    if k == "halve_sanity":
+        text = render("ev_pulp_detail_halve_sanity", lang, loss=d.get("sanity_loss"), final=d.get("sanity_loss_after"))
+        extras = ([render("ev_pulp_detail_halved", lang)] if d.get("halved") else []) + (
+            [render("ev_pulp_detail_resilient", lang, points=d["resilient_points"])] if d.get("resilient_points") else [])
+        return text + (f" ({', '.join(extras)})" if extras else "")
+    if k == "stay_conscious":
+        return render("ev_pulp_detail_stay_conscious", lang, round=d.get("round_number"))
+    if k == "talent_spend":
+        return talent_display(d.get("talent_key") or "")
+    if k == "recover_luck":
+        return render("ev_pulp_detail_recover_luck", lang, roll=d.get("recovery_roll"), gain=d.get("luck_gain", 0))
+    return ""
 
 
 # --- reference (own words; docs/PULP.md "ref" items) ---------------------------------------------------
@@ -417,7 +468,8 @@ def reference_text(topic: str, lang: str) -> str:
 __all__ = [
     "EMBED_LIMIT", "MESSAGE_LIMIT", "REFERENCE_TOPICS", "TABLES", "TALENT_KINDS", "check_talent_lines", "data_lang",
     "split_message", "check_talents", "confirm_text",
-    "heal_text", "keeper_pulp_field", "luck_cost_talents", "luck_prompt_lines", "needs_pulp_text", "outcome_text",
+    "FIELD_LIMIT", "heal_text", "keeper_pulp_field", "luck_cost_talents", "luck_prompt_lines", "needs_pulp_text",
+    "outcome_text", "pulp_event_detail",
     "random_talents_text", "recovery_table", "recovery_text", "reference_text", "rules_pulp_summary",
     "ruleset_name", "table_text", "talent_change_text", "talent_display", "talent_kind", "talent_summary",
     "talents_text", "wound_text",

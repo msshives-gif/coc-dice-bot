@@ -132,6 +132,11 @@ class PulpDiscordTests(unittest.TestCase):
         return interaction.response.calls[0]
 
     def confirm(self, prompt_call, uid=ALICE, interaction_id=None, channel=LOUNGE):
+        """Press Confirm on a prompt by calling the button's callback directly (DX9). This shows what the
+        callback and the service do with a press, including a second press: the stored result, nothing
+        charged twice. It does not show what Discord does: once the view has stopped, the real dispatcher
+        no longer routes presses to it, so a live second press gets Discord's "interaction failed" instead
+        (a known limit, docs/PULP.md section 7)."""
         press = it(uid, channel, interaction_id=interaction_id)
         self.arun(prompt_call[2]["view"].confirm_button.callback(press))
         return press

@@ -12,7 +12,7 @@ from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.service import RESOURCES, Event, ResourceChange, RosterEntry, resource_max, resource_value
 from cocbot.characters.service import ValidationError
 from cocbot.i18n import Msg, label, render
-from cocbot.ui.pulp_text import keeper_pulp_field, rules_pulp_summary
+from cocbot.ui.pulp_text import keeper_pulp_field, pulp_event_detail, rules_pulp_summary
 
 
 def mention(user_id: object) -> str:
@@ -113,6 +113,11 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None) 
             text = render(code, lang, **params)
         except KeyError:
             text = render("ev_other", lang, kind=ev.kind)
+    if ev.pulp_detail and ev.field == "luck":
+        # DX2: the Pulp outcome the Keeper acts on (or would have seen in the public post), from the stored event
+        extra = pulp_event_detail(ev.kind, ev.pulp_detail, lang)
+        if extra:
+            text += f" · {extra}"
     if ev.reverted_by_event_id is not None:
         text += render("ev_reverted_mark", lang)
     who = names.get(ev.investigator_id) if names and ev.investigator_id is not None else None
@@ -150,10 +155,10 @@ def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str) -> Scr
         resources.append(f"**{resource_name(field, lang)}** {v}" + (f" / {maximum}" if maximum is not None else ""))
     conditions = ", ".join(f"`{c.label}`" for c in entry.conditions) or render("kp_none", lang)
     title = inv.name + (f" — {inv.occupation}" if inv.occupation else "")
-    pulp = keeper_pulp_field(inv, lang)          # Pulp heroes: archetype and talents
+    pulp = keeper_pulp_field(inv, lang)          # Pulp heroes: archetype and talents, built to fit (DX6)
     fields = (
         (render("kp_detail_resources", lang), "\n".join(resources)),
-        *([(pulp[0], pulp[1][:1024])] if pulp is not None else []),
+        *([pulp] if pulp is not None else []),
         (render("kp_detail_conditions", lang), conditions[:1024]),
         (render("kp_recent", lang), history_text(recent, lang, limit=1024)),
     )

@@ -90,8 +90,10 @@ class JoinWarningTests(Fix2Base):
 # --- CX5 the Keeper's recovery row adds up -----------------------------------------------------------
 
 class RecoveryRowTests(Fix2Base):
-    def _sum_check(self, text, gain):
-        for row in [l for l in text.split("\n") if l.startswith("• ")]:
+    def _sum_check(self, text, gain, heroes=1):
+        rows = [l for l in text.split("\n") if l.startswith("• ")]
+        self.assertEqual(len(rows), heroes, text)        # DX9: a table with no row must not pass
+        for row in rows:
             terms = re.search(r"[(（]([0-9 +]+)[)）]", row).group(1)
             self.assertEqual(sum(int(x) for x in terms.split("+")), gain, row)
 
@@ -240,7 +242,7 @@ class CorePendingTests(Fix2Base):
         self.assertFalse(self.pending(hero))
         self.pulp.set_archetype(ALICE, hero.id, "adventurer", "DEX")
         self.assertTrue(self.pending(hero))
-        self.inv.keep_core(ALICE, hero.id)
+        self.inv.keep_core(ALICE, hero.id, core="DEX")
         self.assertFalse(self.pending(hero))
         self.pulp.set_archetype(ALICE, hero.id, "adventurer", "APP")
         self.inv.roll_characteristics(ALICE, hero.id, random.Random(3))
@@ -270,7 +272,7 @@ class CorePendingTests(Fix2Base):
         with self.assertRaises(InvalidState) as e:
             self.inv.finalize(ALICE, hero.id, confirm_unspent=True)
         self.assertIn("core_pending", [getattr(m, "code", None) for m in e.exception.args[0].params["errors"]])
-        self.inv.keep_core(ALICE, hero.id)
+        self.inv.keep_core(ALICE, hero.id, core="APP")
         self.assertNotIn("core_pending", codes(self.svc.check(ALICE, hero.id).errors))
 
     def test_value_outside_the_core_dice_is_a_warning_only(self):
@@ -294,10 +296,10 @@ class CorePendingTests(Fix2Base):
     def test_keep_needs_a_pulp_draft_with_a_core_value(self):
         hero = self.draft(chars=None)
         with self.assertRaises(InvalidState):
-            self.inv.keep_core(ALICE, hero.id)                         # no core
+            self.inv.keep_core(ALICE, hero.id, core="DEX")             # no core
         self.pulp.set_archetype(ALICE, hero.id, "adventurer", "DEX")
         with self.assertRaises(InvalidState) as e:
-            self.inv.keep_core(ALICE, hero.id)                         # no value to keep
+            self.inv.keep_core(ALICE, hero.id, core="DEX")             # no value to keep
         self.assertEqual(e.exception.args[0].code, "core_keep_empty")
 
 

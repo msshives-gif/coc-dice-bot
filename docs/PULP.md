@@ -63,10 +63,19 @@ Luck spends, the Keeper's Luck recovery, `/pulp table` and talent changes made i
 follow the campaign's roll visibility: where rolls are private, the outcome is shown only to the
 person who acted and is kept in the campaign history (a table roll by a participant is logged like a
 private `/check`). A confirmation is answered once: a second press of the same prompt shows the
-stored result and changes nothing. Long results (a hero's talent list, a big recovery table) are sent
-in several messages rather than cut; in bilingual mode, lines carrying English-only data (talent names
-and summaries, table entries) are shown once, in English. If Discord refuses the public post, the
-player is told the change was made and shown the result privately.
+stored result and changes nothing. A confirmation also does exactly what it showed, or nothing: if the
+hero, the campaign, the Luck or the cost is different when Confirm is pressed (another hero selected,
+Luck changed elsewhere, the Keeper changed a cost), nothing is spent and the player is asked to run the
+command again. Whether the outcome is public or private is decided when Confirm is pressed, from the
+campaign's rules at that moment, and a prompt in a campaign says it depends on them. The history line of
+each Pulp Luck event carries the outcome the Keeper acts on, whatever the visibility: the Sanity loss
+asked and the loss to apply (with halving and Resilient points), the 1D6 or 1D6+1 and the hit points
+regained, the round stayed conscious, the talent used, and the recovery roll and gain. Long results (a
+hero's talent list, a big recovery table) are sent in several messages rather than cut; the Keeper
+Console's Pulp field, which cannot be split, lists the talents that fit and says how many more there
+are. In bilingual mode, lines carrying English-only data (archetype and talent names and summaries,
+table entries) are shown once, in English. If Discord refuses the public post, the player is told the
+change was made and shown the result privately.
 
 ## 2. Game system (chapter 4)
 
@@ -132,8 +141,11 @@ covers 19-20); 68 pulp occupations; 10 + 10 bout-of-madness entries; 20 failed-c
 
 Accepted differences a standard 7e user can see (the Pulp support is otherwise invisible to them):
 
-- the `/pulp` command group and `/keeper luck_recovery` are listed for everyone; for a standard 7e
-  hero or campaign they refuse politely and change nothing;
+- the `/pulp` command group and `/keeper luck_recovery` are listed for everyone. The lookups work for
+  anyone, whatever the ruleset, and change no sheet: `/pulp reference`, `/pulp table` (it rolls on a
+  Pulp table and posts the result, or, where the campaign keeps rolls private, shows it privately and
+  logs it like a private `/check`) and the talent-name autocomplete. Every other `/pulp` command and
+  `/keeper luck_recovery` refuse politely for a standard 7e hero or campaign and change nothing;
 - `/check` has a `talents` option, which does nothing without a Pulp hero;
 - the message after `/character create` names the rules the investigator uses;
 - `/keeper rules` lists the Pulp options among its parameters (on a standard 7e campaign only the
@@ -145,4 +157,30 @@ Other limits:
   fewer are returned and the message says so;
 - `/pulp wound` treats stored hit points above the maximum as the maximum;
 - a campaign heal reports what the hero actually gains (never past the maximum), which the Keeper
-  applies.
+  applies;
+- a hero whose hit point maximum works out to 0 (very low CON and SIZ) gets a polite refusal from
+  `/pulp wound`, Scratch, Avoiding Certain Death and `/pulp heal`;
+- a button that has stopped (the next-round button once used, a confirmation the bot refused) can still
+  look pressable; pressing it again gets Discord's "interaction failed" and changes nothing;
+- if Discord refuses the bot's first reply to `/pulp talent_add`, `/pulp talent_remove` or `/pulp table`,
+  the change is made and logged but no receipt is shown;
+- a long public result goes out in several messages; if a later one is refused, the earlier ones stay in
+  the channel while the private notice says the post failed;
+- random talents re-roll a talent the hero already holds, as the book says, so the rolling ends with
+  certainty only in the probabilistic sense;
+- an extreme draft (about 25 skills given hand-entered values before an occupation is chosen, in
+  bilingual mode) can make the Review screen larger than Discord allows; lower the hand-entered values
+  with `/character edit` to continue;
+- keeping a core that moved leaves the previous core's value as it was rolled, and after resuming the
+  offer to re-roll the previous core is no longer shown;
+- Re-roll and Keep on the Archetype step go on to Talents even when other characteristics are still
+  empty; the Characteristics step can be reached from the panel;
+- the archetype preview describes Cold Blooded's required talent even when the hero's talents setting
+  is 0;
+- lowering a hero's talents setting to 0 keeps talents already chosen; remove them while the setting
+  still allows the menu;
+- a Keeper Luck recovery in a private campaign with no heroes says the result is in the history,
+  although there is nothing to record;
+- a ruleset-switch refusal that names very many long-named investigators can exceed one message;
+- Avoiding Certain Death with stored campaign hit points above the maximum can lower them to the
+  maximum.

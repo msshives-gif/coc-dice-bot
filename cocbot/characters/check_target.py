@@ -137,10 +137,11 @@ def resolve_check_target(
             )
     else:
         base = int(skill.base)
-    if inv is not None:
-        override = base_override(inv.ruleset, skill.key)     # e.g. Pulp Computer Use 00
-        if override is not None:
-            base = override
+    # DX4: the base follows the ruleset in force, with or without a sheet (e.g. Pulp Computer Use 00);
+    # with a sheet that is the sheet's ruleset, as before. coc7e has no overrides.
+    override = base_override(in_force, skill.key)
+    if override is not None:
+        base = override
 
     if inv is not None and skill.key in inv.skills:
         return CheckTarget(

@@ -105,6 +105,7 @@ class PulpActionResult:
     recovery_dice: Tuple[int, ...] = ()
     lucky_die: Optional[int] = None
     luck_gain: int = 0                        # rolled gain (before the 99 limit)
+    private: bool = False                     # DX1: outcome shown only to the actor (decided when the action ran)
     event_id: int = 0
     replayed: bool = False
 
@@ -115,6 +116,25 @@ class CampaignRecovery:
     results: Tuple[PulpActionResult, ...]
     skipped: Tuple[int, ...]                  # active participants with no Luck value
     replayed: bool = False
+    private: bool = False                     # DX1: the campaign keeps rolls private (decided at Confirm)
+
+
+def private_outcome(campaign: Optional[object], rules: Optional[CampaignRules]) -> bool:
+    """CX7: a Pulp outcome stays private (to the player and the campaign history) when it happens in a
+    campaign whose roll visibility is private, as /check results do (CheckPlan.private). DX1: the
+    actions decide it inside their own transaction, from the rules in force when they run."""
+    return campaign is not None and rules is not None and rules.roll_visibility == "private"
+
+
+@dataclass(frozen=True)
+class PulpExpectation:
+    """DX1: what a confirmation showed (from its ``PulpPreview``): the hero, the campaign or None, the
+    Luck before and the Luck cost. An action given one refuses (``pulp_changed``), before writing
+    anything, when what it resolves differs in any of them."""
+    investigator_id: int
+    campaign_id: Optional[int]
+    luck: int
+    cost: int
 
 
 @dataclass(frozen=True)
@@ -154,6 +174,10 @@ class PulpPreview:
     round_costs: Tuple[int, ...] = ()         # stay_conscious: costs of rounds 1..max(round, 3)
     next_round_cost: Optional[int] = None
     talent_key: Optional[str] = None          # talent_spend
+
+    def expected(self) -> PulpExpectation:
+        """DX1: the expectation a confirmation of this preview carries to its action."""
+        return PulpExpectation(self.investigator_id, self.campaign_id, self.luck, self.cost)
 
 
 _DETAIL_FIELDS = [f.name for f in dataclasses.fields(PulpActionResult) if f.name not in ("event_id", "replayed")]
@@ -450,9 +474,11 @@ class PulpService:
         return _result_from_row(row, replayed=True)
 
     def _run(self, actor_id: object, guild_id: Optional[object], channel_id: Optional[object], kind: str,
-             request_id: Optional[object], plan: Callable[[_Hero, int], Dict[str, object]]) -> PulpActionResult:
+             request_id: Optional[object], plan: Callable[[_Hero, int], Dict[str, object]],
+             expect: Optional[PulpExpectation] = None) -> PulpActionResult:
         """One action: resolve the hero, check the Pulp ruleset is in force, let ``plan`` compute
-        the outcome (raising before anything is written), then write and apply it atomically."""
+        the outcome (raising before anything is written), compare it with the confirmation's
+        ``expect`` (DX1), then write and apply it atomically. A replay answers before any of this."""
         if self.conn.in_transaction:
             self.conn.commit()
         self.conn.execute("BEGIN IMMEDIATE")
@@ -467,12 +493,26 @@ class PulpService:
             if hero.inv.luck is None:
                 raise InvalidState(Msg("pulp_luck_unknown"))
             outcome = plan(hero, int(hero.inv.luck))
+            self._check_expected(expect, hero, outcome)
             result = self._apply(actor_id, hero, kind, request_id, outcome)
         except Exception:
             self.conn.rollback()
             raise
         self.conn.commit()
         return result
+
+    @staticmethod
+    def _check_expected(expect: Optional[PulpExpectation], hero: _Hero, outcome: Dict[str, object]) -> None:
+        """DX1, the one decision point: a confirmed action executes what its prompt displayed, or nothing.
+        The hero, the campaign (or none), the Luck before and the cost the plan charges must all equal
+        the expectation; otherwise one refusal, raised before anything is written."""
+        if expect is None:
+            return
+        luck = int(hero.inv.luck)  # type: ignore[arg-type]
+        actual = PulpExpectation(hero.inv.id, hero.ctx.campaign.id if hero.ctx else None, luck,
+                                 luck - int(outcome["luck_after"]))  # type: ignore[call-overload]
+        if actual != expect:
+            raise InvalidState(Msg("pulp_changed"))
 
     def _apply(self, actor_id: object, hero: _Hero, kind: str, request_id: Optional[object],
                outcome: Dict[str, object], request_key: Optional[str] = None) -> PulpActionResult:
@@ -484,7 +524,8 @@ class PulpService:
         campaign_id = hero.ctx.campaign.id if hero.ctx else None
         fields = {"kind": kind, "investigator_id": inv.id, "investigator_name": inv.name, "campaign_id": campaign_id,
                   "luck_before": luck_before, "luck_after": luck_after,
-                  "luck_cost": max(0, luck_before - luck_after) if kind != "recover_luck" else 0, **outcome}
+                  "luck_cost": max(0, luck_before - luck_after) if kind != "recover_luck" else 0,
+                  "private": private_outcome(hero.ctx, hero.rules), **outcome}
         provisional = PulpActionResult(**{k: v for k, v in fields.items() if k in _DETAIL_FIELDS})
         detail = {k: getattr(provisional, k) for k in _DETAIL_FIELDS}
         cur = self.conn.execute(
@@ -519,10 +560,15 @@ class PulpService:
             raise InvalidState(Msg("pulp_luck_short", need=cost, have=luck))
 
     @staticmethod
-    def _hp(inv: Investigator) -> Tuple[int, int]:
+    def hit_points(inv: Investigator) -> Tuple[int, int]:
+        """(hit points, maximum) for Pulp hit-point arithmetic (scratch, avoid_death, heal, /pulp wound).
+        Refused when either is unknown, or when the maximum is 0 (CON and SIZ so low that (CON+SIZ)/5,
+        or /10 for low pulp, rounds to 0; DX7): no wound or healing can be worked out against it."""
         hp, hp_max = inv.hp, inv.derived().hp_max
         if hp is None or hp_max is None:
             raise InvalidState(Msg("pulp_hp_unknown"))
+        if int(hp_max) < 1:
+            raise InvalidState(Msg("pulp_hp_max_zero", name=inv.name))
         return int(hp), int(hp_max)
 
     @staticmethod
@@ -535,7 +581,7 @@ class PulpService:
     # Shared by the actions (inside their transaction) and by ``preview`` (read only), so a confirmation
     # can never show a cost or a refusal the action would not apply.
     def _scratch_terms(self, hero: _Hero, luck: int) -> Dict[str, object]:
-        hp, hp_max = self._hp(hero.inv)
+        hp, hp_max = self.hit_points(hero.inv)
         if hp >= hp_max:
             raise InvalidState(Msg("pulp_scratch_full", hp=hp))
         self._need(luck, R.SCRATCH_COST)
@@ -546,7 +592,7 @@ class PulpService:
             raise InvalidState(Msg("pulp_avoid_death_off"))
         if not R.avoid_death_eligible(luck):
             raise InvalidState(Msg("pulp_avoid_death_min", min=R.AVOID_DEATH_MIN, have=luck))
-        hp, hp_max = self._hp(hero.inv)
+        hp, hp_max = self.hit_points(hero.inv)
         return {"cost": luck, "luck_after": 0, "hp_before": hp, "hp_max": hp_max}
 
     def _ignore_fumble_terms(self, hero: _Hero, luck: int) -> Dict[str, object]:
@@ -649,7 +695,8 @@ class PulpService:
 
     # --- 2.2 It's Only a Scratch ------------------------------------------------------------------
     def scratch(self, actor_id: object, rng, guild_id: Optional[object] = None, channel_id: Optional[object] = None,
-                request_id: Optional[object] = None) -> PulpActionResult:
+                request_id: Optional[object] = None,
+                expect: Optional[PulpExpectation] = None) -> PulpActionResult:
         """20 Luck for 1D6 hit points at once, never above the maximum. Refused at maximum hit
         points, where it would heal nothing (book p. 61: it answers damage taken; FX7)."""
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
@@ -658,11 +705,12 @@ class PulpService:
             d = int(rng.randint(1, 6))
             after = min(hp_max, hp + d)
             return {**self._outcome(t, "hp_before", "hp_max"), "hp_after": after, "dice": (d,), "heal": after - hp}
-        return self._run(actor_id, guild_id, channel_id, "scratch", request_id, plan)
+        return self._run(actor_id, guild_id, channel_id, "scratch", request_id, plan, expect)
 
     # --- 2.3 Avoiding Certain Death ---------------------------------------------------------------
     def avoid_death(self, actor_id: object, rng, guild_id: Optional[object] = None,
-                    channel_id: Optional[object] = None, request_id: Optional[object] = None) -> PulpActionResult:
+                    channel_id: Optional[object] = None, request_id: Optional[object] = None,
+                    expect: Optional[PulpExpectation] = None) -> PulpActionResult:
         """All Luck (at least 30) for 1D6+1 hit points; refused when the campaign turns it off."""
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             t = self._avoid_death_terms(hero, luck)
@@ -670,20 +718,22 @@ class PulpService:
             d = int(rng.randint(1, 6))
             after = min(hp_max, hp + d + R.AVOID_DEATH_HEAL_BONUS)
             return {**self._outcome(t, "hp_before", "hp_max"), "hp_after": after, "dice": (d,), "heal": after - hp}
-        return self._run(actor_id, guild_id, channel_id, "avoid_death", request_id, plan)
+        return self._run(actor_id, guild_id, channel_id, "avoid_death", request_id, plan, expect)
 
     # --- 2.4 ignore a fumble or malfunction -------------------------------------------------------
     def ignore_fumble(self, actor_id: object, guild_id: Optional[object] = None, channel_id: Optional[object] = None,
-                      request_id: Optional[object] = None) -> PulpActionResult:
+                      request_id: Optional[object] = None,
+                      expect: Optional[PulpExpectation] = None) -> PulpActionResult:
         """The campaign's pulp_fumble_cost (10 or 25; 0 = not allowed); 10 outside campaigns.
         The roll itself is not changed and still fails."""
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             return self._outcome(self._ignore_fumble_terms(hero, luck))
-        return self._run(actor_id, guild_id, channel_id, "ignore_fumble", request_id, plan)
+        return self._run(actor_id, guild_id, channel_id, "ignore_fumble", request_id, plan, expect)
 
     # --- 2.5 halving Sanity loss ------------------------------------------------------------------
     def halve_sanity(self, actor_id: object, loss: int, use_resilient: int = 0, guild_id: Optional[object] = None,
-                     channel_id: Optional[object] = None, request_id: Optional[object] = None) -> PulpActionResult:
+                     channel_id: Optional[object] = None, request_id: Optional[object] = None,
+                     expect: Optional[PulpExpectation] = None) -> PulpActionResult:
         """Spend twice the stated loss to halve it; then, with the Resilient talent,
         ``use_resilient`` more Luck removes that many points. When the campaign turns halving off,
         Resilient alone still works. Sanity is not changed: the Keeper applies the returned loss."""
@@ -693,27 +743,29 @@ class PulpService:
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             t = self._halve_sanity_terms(hero, luck, loss, use_resilient)
             return self._outcome(t, "sanity_loss", "sanity_loss_after", "halved", "resilient_points")
-        return self._run(actor_id, guild_id, channel_id, "halve_sanity", request_id, plan)
+        return self._run(actor_id, guild_id, channel_id, "halve_sanity", request_id, plan, expect)
 
     # --- 2.6 staying conscious --------------------------------------------------------------------
     def stay_conscious(self, actor_id: object, round_number: int, guild_id: Optional[object] = None,
-                       channel_id: Optional[object] = None, request_id: Optional[object] = None) -> PulpActionResult:
+                       channel_id: Optional[object] = None, request_id: Optional[object] = None,
+                       expect: Optional[PulpExpectation] = None) -> PulpActionResult:
         """1 Luck for this round, doubling each further round (round 1: 1, round 2: 2, round 3: 4...)."""
         n = self._positive(round_number, "Round")
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             return self._outcome(self._stay_conscious_terms(hero, luck, n), "round_number", "next_round_cost")
-        return self._run(actor_id, guild_id, channel_id, "stay_conscious", request_id, plan)
+        return self._run(actor_id, guild_id, channel_id, "stay_conscious", request_id, plan, expect)
 
     # --- talents with a fixed Luck cost (1.8) -----------------------------------------------------
     def talent_spend(self, actor_id: object, talent_key: str, guild_id: Optional[object] = None,
-                     channel_id: Optional[object] = None, request_id: Optional[object] = None) -> PulpActionResult:
+                     channel_id: Optional[object] = None, request_id: Optional[object] = None,
+                     expect: Optional[PulpExpectation] = None) -> PulpActionResult:
         """Spend a talent's fixed Luck cost (e.g. Tough Guy 10); the hero must have the talent."""
         key = str(talent_key or "").strip().lower()
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             return self._outcome(self._talent_spend_terms(hero, luck, key), "talent_key")
-        return self._run(actor_id, guild_id, channel_id, "talent_spend", request_id, plan)
+        return self._run(actor_id, guild_id, channel_id, "talent_spend", request_id, plan, expect)
 
     # --- 2.15 healing --------------------------------------------------------------------------
     def heal(self, actor_id: object, kind: str, rng=None, extreme: bool = False, medicine_success: bool = False,
@@ -728,7 +780,7 @@ class PulpService:
             raise ValidationError(Msg("pulp_number_invalid", field="kind"))
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
-            hp, hp_max = self._hp(hero.inv)
+            hp, hp_max = self.hit_points(hero.inv)
             quick = "quick_healer" in hero.inv.talents
             h = R.healing(kind, rng, extreme=bool(extreme), quick_healer=quick,
                           medicine_success=bool(medicine_success) and kind == "natural")
@@ -811,12 +863,12 @@ class PulpService:
             self.conn.rollback()
             raise
         self.conn.commit()
-        return CampaignRecovery(camp.id, tuple(results), tuple(skipped))
+        return CampaignRecovery(camp.id, tuple(results), tuple(skipped), private=private_outcome(camp, rules))
 
 def random_talents(n: int, rng, exclude: Sequence[str] = ()) -> List[R.RolledTalent]:
     """docs/PULP.md 1.8 (see ``rules.random_talents``): talents in ``exclude`` are never rolled."""
     return R.random_talents(n, rng, exclude=exclude)
 
 
-__all__ = ["ActingHero", "ArchetypeResult", "CampaignRecovery", "PulpActionResult", "PulpPreview", "PulpService",
-           "TalentChange", "TalentsResult", "random_talents"]
+__all__ = ["ActingHero", "ArchetypeResult", "CampaignRecovery", "PulpActionResult", "PulpExpectation", "PulpPreview",
+           "PulpService", "TalentChange", "TalentsResult", "private_outcome", "random_talents"]

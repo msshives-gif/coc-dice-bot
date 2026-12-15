@@ -66,6 +66,10 @@ class Fix2DiscordTests(_Base):
 
     # --- CX1: one prompt, at most one change ------------------------------------------------------
     def test_cx1_second_press_of_any_luck_prompt_changes_nothing(self):
+        """The service side of CX1: a second press, delivered by calling the Confirm callback directly,
+        returns the stored result and charges nothing twice (the request key is the prompt's). It does not
+        show live Discord behaviour: the view has stopped, so the real dispatcher would not deliver that
+        press at all (see the confirm helper's docstring; docs/PULP.md section 7, known limits)."""
         self.give("resilient")
         self.give("tough_guy")
         cases = (("scratch", (), 20), ("shrug_fumble", (), 10), ("sanity", (4, 1), 9),   # halve 4: 8, Resilient 1
@@ -87,6 +91,9 @@ class Fix2DiscordTests(_Base):
                 self.assertEqual(second.followup.calls, [])
 
     def test_cx1_next_round_button_pressed_twice_charges_once(self):
+        """Two presses of the next-round button, delivered by calling its callback directly, open two prompts
+        with one key, so round 2 is charged once. Live, the stopped view would not receive the second press;
+        this pins the key derivation and the service's replay, not Discord's dispatch."""
         self.set_res(luck=60)
         call = self.pulp_cmd("conscious", it(ALICE), 1)
         press = self.confirm(call)
@@ -105,6 +112,8 @@ class Fix2DiscordTests(_Base):
             self.assertEqual(c.execute("SELECT COUNT(*) FROM pulp_events WHERE kind='stay_conscious'").fetchone()[0], 2)
 
     def test_cx1_keeper_recovery_pressed_twice_rolls_once(self):
+        """A second Confirm, delivered by calling the callback directly, replays the stored recovery. Shows
+        the service's replay, not Discord's dispatch to a stopped view."""
         cid = self.campaign()
         self.set_campaign(cid, luck=40)
         call = self.keeper_cmd("luck_recovery", it(KEEPER, TABLE))

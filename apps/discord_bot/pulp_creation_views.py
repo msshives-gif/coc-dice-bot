@@ -30,6 +30,7 @@ from cocbot.pulp import rules as pulp_rules
 from cocbot.pulp.service import PulpService, random_talents
 from cocbot.rulesets import COC7E, PULP
 from cocbot.ui.creation_text import ALLOC_PAGE, archetype_result_text, budget_line, parse_points
+from cocbot.ui.pulp_text import data_lang
 from cocbot.ui.sheet_text import hp_rule_text
 
 CONTENT_LIMIT = 2000           # Discord message content
@@ -187,6 +188,7 @@ class ArchetypeStepView(StepView):
         lang = ctx.lang
         self.preview = preview
         self.previous_core = previous_core
+        self.core = core                  # DX3: the core the Keep button names
         shown_key = preview.key if preview else (current.key if current else None)
         options = [discord.SelectOption(
             label=a.name[:100], value=a.key, default=a.key == shown_key,
@@ -280,10 +282,11 @@ class ArchetypeStepView(StepView):
         await self.show(interaction, "talents", content="\n".join(lines))
 
     async def _keep(self, interaction: discord.Interaction) -> None:
-        """Keep the core characteristic's present value (InvestigatorService.keep_core; CX12)."""
+        """Keep the core characteristic's present value (InvestigatorService.keep_core; CX12). The service
+        is told which characteristic this button named and refuses if the core has moved since (DX3)."""
         try:
             with service(self.ctx) as svc:
-                inv = svc.keep_core(self.ctx.owner_id, self.investigator_id)
+                inv = svc.keep_core(self.ctx.owner_id, self.investigator_id, core=self.core or "")
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -415,7 +418,8 @@ class TalentsStepView(StepView):
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        saved = (render("pc_tal_saved", lang, list=_talent_names(result.talents)) if result.talents
+        # DX6: a line carrying English-only talent names is shown once, in English, in bilingual mode
+        saved = (render("pc_tal_saved", data_lang(lang), list=_talent_names(result.talents)) if result.talents
                  else render("pc_tal_cleared", lang))
         await self.show(interaction, "talents", content=_clip((content + "\n" if content else "") + saved,
                                                              CONTENT_LIMIT))
@@ -429,11 +433,12 @@ class TalentsStepView(StepView):
             return
         rolled = random_talents(self.open, make_rng(), exclude=self.held)
         by_d4 = {d4: key for key, d4 in _tables()}
-        lines = [render("pc_random_roll", lang, table_roll=x.table_roll,
-                        table=render(f"pc_table_{by_d4[x.table_roll]}", lang), entry_roll=x.entry_roll,
+        dl = data_lang(lang)          # DX6: the rolled talent names once, in English, in bilingual mode
+        lines = [render("pc_random_roll", dl, table_roll=x.table_roll,
+                        table=render(f"pc_table_{by_d4[x.table_roll]}", dl), entry_roll=x.entry_roll,
                         name=pulp_data.talent(x.key).name) for x in rolled]
         await self.save(interaction, self.chosen + [x.key for x in rolled],
-                        content=render("pc_random_done", lang, rolls="; ".join(lines)))
+                        content=render("pc_random_done", dl, rolls="; ".join(lines)))
 
 
 # --- allocation: archetype points (docs/PULP.md 1.13) --------------------------------------------
