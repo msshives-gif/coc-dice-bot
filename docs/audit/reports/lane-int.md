@@ -1,7 +1,7 @@
 # Lane INT report: integration pass (fix round 1 on the Discord layer)
 
 Builder: lane INT (synchronous run). Base: 9ef17ab (main). Nothing committed. The only builder in the tree.
-Review thread read first: docs/pulp/reports/fix-round-1.md; then lane-fix1.md "For the Discord layer", lane-c2-play-ui.md section 8,
+Review thread read first: docs/audit/reports/fix-round-1.md; then lane-fix1.md "For the Discord layer", lane-c2-play-ui.md section 8,
 lane-c1-creation-ui.md A1-A4, docs/PULP.md. Functions were read before being called.
 
 **Status:** items 1-15 done. Items 2 and 10 were finished after the dispatcher's two grants (section 9): characters/service.py for a
@@ -28,14 +28,14 @@ What: put the fix round's service results on screen and remove the presentation 
 | 10 C2 A3 | Healing arithmetic in apps | /pulp heal | NOT DONE (A2) | |
 | 11 C2 A7 | apps calls private names | PulpService._resolve, dice._rng, pulp_data._raw (in apps) | PulpService.acting_hero, dice.current_rng, rules.talent_table_order | |
 | 12 C2 A5 | Wrong wording for read-only commands | /pulp wound, /pulp talents | pp_readonly_campaign_channel | |
-| 13 FX16 | Doc statuses and stale paths | PULP.md table; committed files naming docs/pulp/ | rows corrected, mixing section, p. 60 line; 5 references replaced | review thread FX16 |
+| 13 FX16 | Doc statuses and stale paths | PULP.md table; committed files naming docs/audit/ | rows corrected, mixing section, p. 60 line; 5 references replaced | review thread FX16 |
 | 14 | Manual test order | MANUAL_TESTING.md Pulp section | one session in order with expected results | |
 
 Members not covered: the two upstream CampaignService._campaign calls in apps (A5); pulp_text (cocbot/ui) still reads data._raw for table names (not apps).
 
 ## 2. Baseline
 
-docs/pulp/mechanics-baseline.md at 28dc1fe. I relied on lane reports and the code more than on the baseline; traces used: T3 (investigator fields, set_skill source), T4 (creation flow, check_for, finalize), T6 (CampaignRules, set_rules). Not re-verified individually.
+docs/audit/mechanics-baseline.md at 28dc1fe. I relied on lane reports and the code more than on the baseline; traces used: T3 (investigator fields, set_skill source), T4 (creation flow, check_for, finalize), T6 (CampaignRules, set_rules). Not re-verified individually.
 
 ## 3. Baseline gaps
 
@@ -86,7 +86,7 @@ Result: **348 passed, 2384 subtests passed, 0 failed** (about 60 s). The new fil
 | test_confirmation_text_holds_no_rule_logic | no raise/R. in confirm_text; _need/_hp gone | C2 A1 |
 | test_apps_call_no_private_name_of_another_module | regex scan of apps/discord_bot; only the two upstream _campaign calls allowed | C2 A7 |
 | test_read_only_commands_get_read_only_wording_in_a_campaign_channel | wound, talents read-only text; scratch control | C2 A5 |
-| test_no_file_refers_to_docs_pulp | no .py/.sql/.md/.json under apps, cocbot, data, tests, docs (except docs/pulp) names docs/pulp/ | FX16 brief |
+| test_no_file_refers_to_docs_pulp | no .py/.sql/.md/.json under apps, cocbot, data, tests, docs (except docs/pulp) names docs/audit/ | FX16 brief |
 | test_every_lane_key_renders_in_both_languages | every key in the lane block: same placeholders, Chinese present, renders in en/zh/both | i18n rule of test_m2_ux |
 
 **Edits to existing Pulp tests (behaviour changed on purpose):**

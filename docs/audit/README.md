@@ -28,7 +28,7 @@ Builders and the `r1`, `r2`, `s1`, `s2`, `t1`, `u1` reviewers were Claude Opus a
 ## Reading notes
 
 - Reports are claims by the agent that wrote them, checked by the next stage; where a later report contradicts an earlier one, the later one and the code are right.
-- During the work these files lived in an untracked folder `docs/pulp/`. A reference to `docs/pulp/...` means the same file here under `docs/audit/...`; phrases like "on disk, not in the commit" describe that time.
+- During the work these files lived in an untracked folder (`pulp` under `docs`), and references to it have been rewritten to `docs/audit/`. Phrases like "on disk, not in the commit" or "excluded from git" describe that time.
 - Machine-specific paths are replaced by placeholders: `<repo>` (the working copy), `<book-text>` (a text extraction of the owner's rulebook PDF, kept outside the repository and never committed), `<scratch>` (a temporary folder), `<fix3-worktree>` (a temporary git worktree).
 - Not included: the reviewers' raw session logs, and any rulebook text. The repository holds names, numbers and summaries in its own words only.
 - `transcription-diff.txt` was produced when the Laborer and Tribe Member skill-point formulas matched the printed "+"; they are now read as "or" (see below), which the comparison tool reports as two deliberate differences.

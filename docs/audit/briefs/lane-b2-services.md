@@ -1,6 +1,6 @@
 # Lane B2: Pulp creation rules and Pulp actions
 
-Repository: `<repo>` (a Discord dice bot for Call of Cthulhu 7e; Python). Read `docs/PULP.md` (the rules checklist with book pages), `docs/pulp/plan.md`, `docs/pulp/mechanics-baseline.md`, and the two finished lane reports in `docs/pulp/reports/` (lane A: data files and loader; lane B1: engine and storage). The book text, to check a rule, is at `<book-text>/pulp-cthulhu-full-text-pypdf.txt` (outside the repository; pages separated by `=====PDFPAGE n=====`, printed page = n minus 1).
+Repository: `<repo>` (a Discord dice bot for Call of Cthulhu 7e; Python). Read `docs/PULP.md` (the rules checklist with book pages), `docs/audit/plan.md`, `docs/audit/mechanics-baseline.md`, and the two finished lane reports in `docs/audit/reports/` (lane A: data files and loader; lane B1: engine and storage). The book text, to check a rule, is at `<book-text>/pulp-cthulhu-full-text-pypdf.txt` (outside the repository; pages separated by `=====PDFPAGE n=====`, printed page = n minus 1).
 
 Your job: the service layer for creating a Pulp hero and for the Pulp actions at the table. No Discord code: lane C builds the commands on your functions, so every function you add must be callable with plain values and return plain results (dataclasses), with user-facing errors raised as the existing `CharacterError` subclasses carrying `Msg` codes. Standard 7e behaviour must not change: existing tests pass unmodified. If one would have to change, stop and report it.
 
@@ -44,7 +44,7 @@ Your job: the service layer for creating a Pulp hero and for the Pulp actions at
    - `recover_luck` (2.9): outside a campaign, the owner rolls for their own hero. In a campaign only a Keeper or assistant may run it, for every active participant at once (`recover_luck_campaign(actor_id, campaign_id, rng)`), so a player cannot re-roll it.
    Not enough Luck is an error that changes nothing.
 
-8. Tests with expected values authored from the book's worked examples listed at the end of `docs/pulp/plan.md` and from the formulas in docs/PULP.md, each beside a control (a coc7e hero, a campaign with the rule off, a replayed `request_id`, insufficient Luck). Dice are fed with `tests/helpers.py::SeqRandom`.
+8. Tests with expected values authored from the book's worked examples listed at the end of `docs/audit/plan.md` and from the formulas in docs/PULP.md, each beside a control (a coc7e hero, a campaign with the rule off, a replayed `request_id`, insufficient Luck). Dice are fed with `tests/helpers.py::SeqRandom`.
 ## Rules for this lane
 
 - You never commit, push or deploy. Leave your changes in the working tree. Another builder is editing other files in the same tree at the same time: touch only the files named for your lane, use tight edit anchors, and re-read a file before each edit.
@@ -58,11 +58,11 @@ Your job: the service layer for creating a Pulp hero and for the Pulp actions at
 
 ## Report (every field; an empty field is stated as empty)
 
-Write the full report to `docs/pulp/reports/<your lane name>.md`. Then send main a summary of at most 40 lines: what is done, what is not, test counts, assumptions that need a decision, denials. The dispatcher reads the file for the rest.
+Write the full report to `docs/audit/reports/<your lane name>.md`. Then send main a summary of at most 40 lines: what is done, what is not, test counts, assumptions that need a decision, denials. The dispatcher reads the file for the rest.
 
 
 1. Build statement: what you are building, the authored source of truth for each expected value, the population your change covers and any member it does not.
-2. Baseline: `docs/pulp/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
+2. Baseline: `docs/audit/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
 3. Baseline gaps: mechanics you needed that it lacked or got wrong, traced file:line.
 4. Usage evidence: none exists (the fork has never been deployed). Say if any decision of yours would have needed it.
 5. Regime coverage: behaviour for `coc7e` and for `pulp`; inside a campaign and outside one.

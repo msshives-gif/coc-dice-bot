@@ -1,6 +1,6 @@
 # Lane FIX3: fix round 3 (small, after the closing read)
 
-Work in the git worktree `<fix3-worktree>` (branch fix3, at commit d6057d1). Do NOT edit anything under `<repo>` except your report file named below: the live bot runs from that tree. You are the only builder in the worktree. The review thread is `<repo>/docs/pulp/reports/fix-round-3.md`: read it first, then the two reports beside it for the reviewers' own words and failing inputs (`audit-t1-closing.md`, `audit-t2-gpt.md`), then `docs/PULP.md` in the worktree. The previous builder's report (`lane-fix2.md`, same reports folder) describes the code you are changing; it is a set of claims, read the code. The book text, the authority for rules, is at `<book-text>/pulp-cthulhu-full-text-pypdf.txt` (outside the repository).
+Work in the git worktree `<fix3-worktree>` (branch fix3, at commit d6057d1). Do NOT edit anything under `<repo>` except your report file named below: the live bot runs from that tree. You are the only builder in the worktree. The review thread is `<repo>/docs/audit/reports/fix-round-3.md`: read it first, then the two reports beside it for the reviewers' own words and failing inputs (`audit-t1-closing.md`, `audit-t2-gpt.md`), then `docs/PULP.md` in the worktree. The previous builder's report (`lane-fix2.md`, same reports folder) describes the code you are changing; it is a set of claims, read the code. The book text, the authority for rules, is at `<book-text>/pulp-cthulhu-full-text-pypdf.txt` (outside the repository).
 
 Your job: items DX1 to DX10, nothing else. Each is a class; the reviewers' inputs are members of it. Your repair statement (top of the report, written before editing) names for each item the class, the population (every writer and reader), the mechanism-level repair and the catching check, with one planted violation per item that is not one of the reviewers' inputs. The "queued as known limits" list is NOT to be fixed: DX10 only documents it.
 
@@ -33,7 +33,7 @@ Run every `tests/test_pulp_*.py` plus `tests/test_discord_layer.py`, `tests/test
 
 ## Report (every field; an empty field is stated as empty)
 
-Write the full report to `<repo>/docs/pulp/reports/lane-fix3.md`. Then send main a summary of at most 30 lines: what is done, what is not, test counts, assumptions that need a decision, denials.
+Write the full report to `<repo>/docs/audit/reports/lane-fix3.md`. Then send main a summary of at most 30 lines: what is done, what is not, test counts, assumptions that need a decision, denials.
 
 1. Build statement and repair statement (per item: class, population, repair, catching check, planted violation).
 2. Baseline gaps: mechanics you needed that the earlier reports lacked or got wrong, traced file:line.

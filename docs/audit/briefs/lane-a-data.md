@@ -1,6 +1,6 @@
 # Lane A: Pulp data files
 
-Repository: `<repo>` (a Discord dice bot for Call of Cthulhu 7e; Python). Read `docs/PULP.md` (the rules checklist) and `docs/pulp/plan.md` first.
+Repository: `<repo>` (a Discord dice bot for Call of Cthulhu 7e; Python). Read `docs/PULP.md` (the rules checklist) and `docs/audit/plan.md` first.
 
 Your job: transcribe the book's data tables into JSON data files, write a small pure loader, and test them. Accuracy is the whole job: a second lane from a different model family is transcribing the same tables independently, and the two results will be diffed by script.
 
@@ -70,7 +70,7 @@ stdlib unittest in the style of the existing tests. Expected values are authored
 ## Report (every field; an empty field is stated as empty)
 
 1. Build statement: what you are building, the authored source of truth for each expected value, the population your change covers and any member it does not.
-2. Baseline: `docs/pulp/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
+2. Baseline: `docs/audit/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
 3. Baseline gaps: mechanics you needed that it lacked or got wrong, traced file:line.
 4. Usage evidence: none exists (the fork has never been deployed). Say if any decision of yours would have needed it.
 5. Regime coverage: behaviour for `coc7e` and for `pulp`; inside a campaign and outside one.

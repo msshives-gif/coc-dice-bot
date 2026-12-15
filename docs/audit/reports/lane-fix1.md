@@ -1,7 +1,7 @@
 # Lane FIX1 report: service-side fix round 1 (FX1-FX14)
 
 Builder: lane FIX1. Base: 0f0aeaf plus the other lanes' uncommitted work in the same tree. Nothing committed.
-Review thread: docs/pulp/reports/fix-round-1.md (audit-r1-rules.md, audit-r2-code.md, audit-r3-gpt.md, lane-b2.md F1).
+Review thread: docs/audit/reports/fix-round-1.md (audit-r1-rules.md, audit-r2-code.md, audit-r3-gpt.md, lane-b2.md F1).
 
 **Status:** FX1-FX14 done, service side. FX15, FX16 and the Discord screens are not mine and untouched.
 **Tests:** 324 passed, 1621 subtests, 0 failed over the 12 named files (the 11 in the brief plus the new
@@ -35,7 +35,7 @@ FX1 provenance is judged by value only, see assumption A1.
 
 ## 2. Baseline
 
-docs/pulp/mechanics-baseline.md at 28dc1fe. Traces relied on: T2 (generation, roll_characteristics), T3 (investigators
+docs/audit/mechanics-baseline.md at 28dc1fe. Traces relied on: T2 (generation, roll_characteristics), T3 (investigators
 storage, _UPDATABLE, skills source), T4 (creation flow, sync_allocated_skills, check_for, finalize), T6 (CampaignRules,
 set_rules, rules_note). Checked: T2.2 roll_characteristics is the only rolling service caller (still true; reroll_core
 adds a second). T6.1 validate rejects unknown keys (true, which is why FX14 matters).

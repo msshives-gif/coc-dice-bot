@@ -54,7 +54,7 @@ Presentation only. Every rule and number comes from these:
 
 ## 2. Baseline
 
-docs/pulp/mechanics-baseline.md at 28dc1fe. Traces relied on:
+docs/audit/mechanics-baseline.md at 28dc1fe. Traces relied on:
 - **T2.3:** the label line moved to views.py:199; fixed (item 7).
 - **T3:** investigator fields.
 - **T4:** the creation flow: next_step, check_for, finalize, catalogue.

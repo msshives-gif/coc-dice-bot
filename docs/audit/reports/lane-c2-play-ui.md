@@ -19,7 +19,7 @@ What I built: the Discord layer for Pulp at the table. It has four parts.
 Also: a start-up check of `COC_DEFAULT_RULESET`, and a corrected improvement reason under Pulp (item 7). New code lives in `pulp_cog.py`, `pulp_views.py` and `cocbot/ui/pulp_text.py`.
 
 Where each expected value comes from:
-- **Numbers:** `cocbot/pulp/rules.py` and `PulpService` (read before use). Their sources are the book examples in docs/pulp/plan.md:
+- **Numbers:** `cocbot/pulp/rules.py` and `PulpService` (read before use). Their sources are the book examples in docs/audit/plan.md:
   - p. 60: Dodge 35, roll 63, 56 Luck buys 07.
   - p. 61: loss 8 costs 16 and becomes 4; loss 20 costs 40 and becomes 10, and Resilient then removes 5 more for 5 Luck; staying conscious costs 1, 2, 4.
   - p. 62: Luck 4, roll 36, gains 2D10+10.
@@ -40,7 +40,7 @@ Not covered: the "talents allowed" field (`pulp_talents`) is only shown and set 
 
 ## 2. Baseline
 
-docs/pulp/mechanics-baseline.md at 28dc1fe. Traces relied on:
+docs/audit/mechanics-baseline.md at 28dc1fe. Traces relied on:
 - T5: /check, `plan_check` and `roll_check`, the Luck flow, `improvement_eligible`.
 - T6: `CampaignRules`, `set_rules`, `/keeper rules`.
 - T1: the HP maximum via `derived()`.

@@ -1,6 +1,6 @@
 # Lane C1: creating and showing a Pulp hero in Discord
 
-Repository: `<repo>` (a Discord dice bot for Call of Cthulhu 7e; Python, discord.py 2.x). Read `docs/PULP.md` (the rules checklist with book pages), `docs/pulp/plan.md`, `docs/pulp/mechanics-baseline.md`, and the finished lane reports in `docs/pulp/reports/`: they list the service functions you call (`cocbot/pulp/service.py`, `cocbot/pulp/rules.py`, `cocbot/pulp/data.py`, and the changed signatures in `cocbot/characters/service.py`, `cocbot/occupations/`, `cocbot/campaigns/`). Read the functions themselves before using them; the reports are claims.
+Repository: `<repo>` (a Discord dice bot for Call of Cthulhu 7e; Python, discord.py 2.x). Read `docs/PULP.md` (the rules checklist with book pages), `docs/audit/plan.md`, `docs/audit/mechanics-baseline.md`, and the finished lane reports in `docs/audit/reports/`: they list the service functions you call (`cocbot/pulp/service.py`, `cocbot/pulp/rules.py`, `cocbot/pulp/data.py`, and the changed signatures in `cocbot/characters/service.py`, `cocbot/occupations/`, `cocbot/campaigns/`). Read the functions themselves before using them; the reports are claims.
 
 Your job: the creation flow and the sheet for Pulp heroes.
 
@@ -31,7 +31,7 @@ The Discord layer here is presentation only: no rule is decided in `apps/`. If a
 Players are not rules experts. Every screen says what to do next in plain words, names the book's term the first time with a short gloss, and shows numbers with their arithmetic (for example "Luck 55 - 20 = 35; HP 9 + 4 = 13").
 7. Carried over from lane B1's report: the characteristic entry labels at `apps/discord_bot/views.py:199` read `ROLL_FORMULAS` (the 7e dice); use `generation.formulas(inv.ruleset, inv.core_characteristic)` so a Pulp hero sees the Pulp dice.
 
-8. Carried over from lane B2's report (`docs/pulp/reports/lane-b2.md`, findings F3 and F4): choosing the archetype after rolling characteristics does not re-roll the core characteristic, so the flow puts the archetype first and, when an archetype or core is chosen on a hero whose characteristics are already filled, says so and offers to re-roll just the core characteristic. Every catalogue call in `apps/` (occupation search, autocomplete, find) passes the hero's ruleset, otherwise a Pulp hero sees no Pulp occupations.
+8. Carried over from lane B2's report (`docs/audit/reports/lane-b2.md`, findings F3 and F4): choosing the archetype after rolling characteristics does not re-roll the core characteristic, so the flow puts the archetype first and, when an archetype or core is chosen on a hero whose characteristics are already filled, says so and offers to re-roll just the core characteristic. Every catalogue call in `apps/` (occupation search, autocomplete, find) passes the hero's ruleset, otherwise a Pulp hero sees no Pulp occupations.
 9. Keep your own context small: grep for what you need in `creation_views.py` (62 KB) and `views.py` before reading whole files, and put new screens in `pulp_creation_views.py` rather than growing the existing files.
 
 ## Rules for this lane
@@ -47,11 +47,11 @@ Players are not rules experts. Every screen says what to do next in plain words,
 
 ## Report (every field; an empty field is stated as empty)
 
-Write the full report to `docs/pulp/reports/lane-c1-creation-ui.md`. Then send main a summary of at most 40 lines: what is done, what is not, test counts, assumptions that need a decision, denials. The dispatcher reads the file for the rest.
+Write the full report to `docs/audit/reports/lane-c1-creation-ui.md`. Then send main a summary of at most 40 lines: what is done, what is not, test counts, assumptions that need a decision, denials. The dispatcher reads the file for the rest.
 
 
 1. Build statement: what you are building, the authored source of truth for each expected value, the population your change covers and any member it does not.
-2. Baseline: `docs/pulp/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
+2. Baseline: `docs/audit/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
 3. Baseline gaps: mechanics you needed that it lacked or got wrong, traced file:line.
 4. Usage evidence: none exists (the fork has never been deployed). Say if any decision of yours would have needed it.
 5. Regime coverage: behaviour for `coc7e` and for `pulp`; inside a campaign and outside one.

@@ -1,6 +1,6 @@
 # Lane FIX2: closing fix round (CX1-CX16)
 
-Base 5ed0fd5 (README.md edit by the dispatcher left alone). Review thread: docs/pulp/reports/fix-round-2.md.
+Base 5ed0fd5 (README.md edit by the dispatcher left alone). Review thread: docs/audit/reports/fix-round-2.md.
 
 ## 0. Repair statement (written before any edit)
 
@@ -38,7 +38,7 @@ Population covered and not covered: see section 0 per item. Not covered on purpo
 
 ## 2. Baseline
 
-docs/pulp/mechanics-baseline.md (the file is not in commit 28dc1fe itself; read from the working tree). Relied on: T2 (characteristic writers: roll_characteristics as the only roller at the pin), T3 (row mapping and _UPDATABLE in repo_investigators), T5 (/check -> plan_check -> resolve_check_target; the Luck flow), T6 (CampaignRules fields incl. roll_visibility; campaign_view; append-only campaign_events). T7 (skill catalogue 85 -> 91) for the CX10 count.
+docs/audit/mechanics-baseline.md (the file is not in commit 28dc1fe itself; read from the working tree). Relied on: T2 (characteristic writers: roll_characteristics as the only roller at the pin), T3 (row mapping and _UPDATABLE in repo_investigators), T5 (/check -> plan_check -> resolve_check_target; the Luck flow), T6 (CampaignRules fields incl. roll_visibility; campaign_view; append-only campaign_events). T7 (skill catalogue 85 -> 91) for the CX10 count.
 
 ## 3. Baseline gaps
 

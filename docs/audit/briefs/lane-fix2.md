@@ -1,6 +1,6 @@
 # Lane FIX2: closing fix round
 
-Repository: `<repo>`, base commit 5ed0fd5 (plus an uncommitted README.md edit by the dispatcher: leave README.md alone). You are the only builder in the tree. The review thread is `docs/pulp/reports/fix-round-2.md`: read it first, then the three audit reports beside it for the reviewers' own words and failing inputs (`audit-s1-fixes.md`, `audit-s2-discord.md`, `audit-s3-gpt.md`), then `docs/PULP.md`. Earlier builder reports in the same folder (`lane-fix1.md`, `lane-int.md`) describe the code you are changing; they are claims, read the code. The book text, the authority for rules, is at `<book-text>/pulp-cthulhu-full-text-pypdf.txt` (outside the repository; pages separated by `=====PDFPAGE n=====`, printed page = n minus 1).
+Repository: `<repo>`, base commit 5ed0fd5 (plus an uncommitted README.md edit by the dispatcher: leave README.md alone). You are the only builder in the tree. The review thread is `docs/audit/reports/fix-round-2.md`: read it first, then the three audit reports beside it for the reviewers' own words and failing inputs (`audit-s1-fixes.md`, `audit-s2-discord.md`, `audit-s3-gpt.md`), then `docs/PULP.md`. Earlier builder reports in the same folder (`lane-fix1.md`, `lane-int.md`) describe the code you are changing; they are claims, read the code. The book text, the authority for rules, is at `<book-text>/pulp-cthulhu-full-text-pypdf.txt` (outside the repository; pages separated by `=====PDFPAGE n=====`, printed page = n minus 1).
 
 Your job: items CX1 to CX16. Each is a class; the reviewers' inputs are members of it. Your repair statement (top of the report, written before editing) names for each item the class, the population (every writer and reader), the mechanism-level repair and the catching check, with one planted violation per item that is not one of the reviewers' inputs.
 
@@ -31,11 +31,11 @@ Run every `tests/test_pulp_*.py` plus `tests/test_discord_layer.py`, `tests/test
 
 ## Report (every field; an empty field is stated as empty)
 
-Write the full report to `docs/pulp/reports/lane-fix2.md`. Then send main a summary of at most 40 lines: what is done, what is not, test counts, assumptions that need a decision, denials. The dispatcher reads the file for the rest.
+Write the full report to `docs/audit/reports/lane-fix2.md`. Then send main a summary of at most 40 lines: what is done, what is not, test counts, assumptions that need a decision, denials. The dispatcher reads the file for the rest.
 
 
 1. Build statement: what you are building, the authored source of truth for each expected value, the population your change covers and any member it does not.
-2. Baseline: `docs/pulp/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
+2. Baseline: `docs/audit/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
 3. Baseline gaps: mechanics you needed that it lacked or got wrong, traced file:line.
 4. Usage evidence: none exists (the fork has never been deployed). Say if any decision of yours would have needed it.
 5. Regime coverage: behaviour for `coc7e` and for `pulp`; inside a campaign and outside one.

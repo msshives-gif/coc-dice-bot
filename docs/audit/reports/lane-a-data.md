@@ -7,7 +7,7 @@ I built four data files under data/pulp/ (22 archetypes, 40 talents, 4 roll tabl
 - Not covered: archetype prose and traits, occupation Suggested Contacts, and talent or table wording beyond own-words summaries. All were left out on purpose because the repository is public.
 - Self-check (main-thread script, not a repository test): I parsed the Credit Rating and formula of all 68 occupations straight from the source text and compared them with my transcription: 0 differences. I did the same for the core characteristics and skill lists of all 22 archetypes: 0 differences apart from a page-break artifact in the parse.
 
-2. BASELINE (docs/pulp/mechanics-baseline.md @28dc1fe)
+2. BASELINE (docs/audit/mechanics-baseline.md @28dc1fe)
 I relied on T3.3 (skill_defs: flat specializations, 6 categories) and T4.8 (sync_builtin upserts by key and retires built-in keys missing from the file; era is free text). I checked both against the code: cocbot/occupations/catalogue.py _validate_entry and sync_builtin.
 
 3. BASELINE GAPS

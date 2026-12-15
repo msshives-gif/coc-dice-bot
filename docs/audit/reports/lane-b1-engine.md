@@ -1,6 +1,6 @@
 # Lane B1 report: Pulp rules engine and storage (B1-finish)
 
-Builder: B1-finish, completing the stopped B1 lane. Briefs: docs/pulp/briefs/lane-b1-engine.md and docs/pulp/briefs/lane-b1-finish.md. Nothing is committed. Base: 28dc1fe.
+Builder: B1-finish, completing the stopped B1 lane. Briefs: docs/audit/briefs/lane-b1-engine.md and docs/audit/briefs/lane-b1-finish.md. Nothing is committed. Base: 28dc1fe.
 
 **Status:** items 1 to 6 of the finish brief are done. Item 2 was first held back because it broke tests/test_m2_ux.py. The dispatcher then chose option (b), and items 2 and 3 were completed on that basis (A1).
 
@@ -39,7 +39,7 @@ Members not covered:
 
 ## 2. Baseline
 
-docs/pulp/mechanics-baseline.md at 28dc1fe. Traces relied on: T1, T2, T3, T5, T6, T7.
+docs/audit/mechanics-baseline.md at 28dc1fe. Traces relied on: T1, T2, T3, T5, T6, T7.
 
 What I verified:
 - T1: every derived-stat reader goes through `Investigator.derived()` (models.py:71) or `_clamp_resources_for` (characters/service.py:482).
@@ -151,8 +151,8 @@ Changed in this round:
 | tests/test_occupations.py:344 | "100_pulp.sql" appended (allowed). |
 | tests/test_pulp_storage.py | :1 docstring; :64 migration name; :84-165 `_db_at`, `_skill_rows`, PulpSkillTests; :167-174 RunnerTests. |
 | tests/test_pulp_engine.py | New reason-code test after LuckRuleTests::test_p70_luck_cap_hides_options_above_it; spend-refusal lines in test_p70_campaign_luck_cap_reaches_the_roll. |
-| docs/pulp/plan.md:25 | 016 changed to 100_pulp. |
-| docs/pulp/mechanics-baseline.md:49 | 016 changed to 100_pulp. |
+| docs/audit/plan.md:25 | 016 changed to 100_pulp. |
+| docs/audit/mechanics-baseline.md:49 | 016 changed to 100_pulp. |
 
 ### As-built check of the original items 1-10
 
@@ -204,7 +204,7 @@ Changed in this round:
 
 Assumptions:
 - **A1 (dispatcher decision):** option (b) on G1. In the dispatcher's words: "A Pulp hero's skill picker has to group these skills anyway, so the existing coverage test should keep covering every skill in the table." Under that decision I was allowed to edit cocbot/ui/skill_picker.py (the psychic group, and lore into knowledge) and tests/test_m2_ux.py:209-210 (85 to 91). Line 195 and test_groups_cover_all_skills_within_limits stay unmodified.
-- **A2:** Docs: docs/pulp/plan.md and mechanics-baseline.md T7 are updated. The files under docs/pulp/briefs/ are left as records of what was asked.
+- **A2:** Docs: docs/audit/plan.md and mechanics-baseline.md T7 are updated. The files under docs/audit/briefs/ are left as records of what was asked.
 - **A3:** The CreationService callers of `all_skill_keys` (occupations/service.py:217, :263, :315) still pass no ruleset. A Pulp hero's occupation slot options therefore exclude psychic skills and Lore. Passing `inv.ruleset` is not named by either brief. It belongs to lane B2 or a follow-up.
 - **A4:** `set_low_pulp_hp` is allowed on finished heroes; the brief does not restrict it.
 - **A5:** The previous builder edited .env.example, which is outside the lane's file list. I did not read or touch it.

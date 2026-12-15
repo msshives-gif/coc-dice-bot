@@ -1,6 +1,6 @@
 # Lane B1: Pulp rules engine and storage
 
-Repository: `<repo>` (a Discord dice bot for Call of Cthulhu 7e; Python). Read `docs/PULP.md` (the rules checklist with book pages), `docs/pulp/plan.md` and `docs/pulp/mechanics-baseline.md` first. The book text, if you need to check a rule, is at `<book-text>/pulp-cthulhu-full-text-pypdf.txt` (outside the repository; pages are separated by `=====PDFPAGE n=====`, printed page = n minus 1).
+Repository: `<repo>` (a Discord dice bot for Call of Cthulhu 7e; Python). Read `docs/PULP.md` (the rules checklist with book pages), `docs/audit/plan.md` and `docs/audit/mechanics-baseline.md` first. The book text, if you need to check a rule, is at `<book-text>/pulp-cthulhu-full-text-pypdf.txt` (outside the repository; pages are separated by `=====PDFPAGE n=====`, printed page = n minus 1).
 
 Your job: make the ruleset a real property of an investigator and of a campaign rule profile, and implement the Pulp rules that live in the pure engine and the storage layer. Standard 7e behaviour must not change: every existing test must still pass unmodified. If an existing test would have to change, stop and report it instead.
 
@@ -51,7 +51,7 @@ Later lanes (archetype and talent services, the Discord layer) build on the name
 ## Report (every field; an empty field is stated as empty)
 
 1. Build statement: what you are building, the authored source of truth for each expected value, the population your change covers and any member it does not.
-2. Baseline: `docs/pulp/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
+2. Baseline: `docs/audit/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
 3. Baseline gaps: mechanics you needed that it lacked or got wrong, traced file:line.
 4. Usage evidence: none exists (the fork has never been deployed). Say if any decision of yours would have needed it.
 5. Regime coverage: behaviour for `coc7e` and for `pulp`; inside a campaign and outside one.

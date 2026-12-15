@@ -1,6 +1,6 @@
 # Lane B1-finish: complete the engine lane
 
-Repository: `<repo>`. The previous builder on lane B1 stopped without reporting. Its brief is `docs/pulp/briefs/lane-b1-engine.md`; its uncommitted work is in the working tree (`git diff` against 28dc1fe, plus new files `cocbot/rulesets.py`, `data/sql/016_pulp.sql`, `tests/test_pulp_engine.py`, `tests/test_pulp_storage.py`). Read `docs/PULP.md`, `docs/pulp/plan.md`, `docs/pulp/mechanics-baseline.md` and that brief first. You own the same files that brief names, plus the three test assertions listed below. Lane A (`data/pulp/`, `cocbot/pulp/`, `tests/test_pulp_data.py`) is finished: do not edit it.
+Repository: `<repo>`. The previous builder on lane B1 stopped without reporting. Its brief is `docs/audit/briefs/lane-b1-engine.md`; its uncommitted work is in the working tree (`git diff` against 28dc1fe, plus new files `cocbot/rulesets.py`, `data/sql/016_pulp.sql`, `tests/test_pulp_engine.py`, `tests/test_pulp_storage.py`). Read `docs/PULP.md`, `docs/audit/plan.md`, `docs/audit/mechanics-baseline.md` and that brief first. You own the same files that brief names, plus the three test assertions listed below. Lane A (`data/pulp/`, `cocbot/pulp/`, `tests/test_pulp_data.py`) is finished: do not edit it.
 
 Current state, measured by the dispatcher: the full suite gives 363 passed, 2 failed. Both failures are existing tests that pin the exact list of migrations.
 
@@ -16,7 +16,7 @@ Current state, measured by the dispatcher: the full suite gives 363 passed, 2 fa
 
 5. Run `tests/test_pulp_engine.py`, `tests/test_pulp_storage.py`, `tests/test_pulp_data.py`, `tests/test_migrations.py`, `tests/test_migration_015.py`, `tests/test_occupations.py`, `tests/test_m2_ux.py`, `tests/test_mechanics.py`, `tests/test_service.py`, `tests/test_rolls.py`, `tests/test_campaigns.py`.
 
-6. Write the lane's report to `docs/pulp/reports/lane-b1-engine.md` and send the same text to main.
+6. Write the lane's report to `docs/audit/reports/lane-b1-engine.md` and send the same text to main.
 ## Rules for this lane
 
 - You never commit, push or deploy. Leave your changes in the working tree. Another builder is editing other files in the same tree at the same time: touch only the files named for your lane, use tight edit anchors, and re-read a file before each edit.
@@ -31,7 +31,7 @@ Current state, measured by the dispatcher: the full suite gives 363 passed, 2 fa
 ## Report (every field; an empty field is stated as empty)
 
 1. Build statement: what you are building, the authored source of truth for each expected value, the population your change covers and any member it does not.
-2. Baseline: `docs/pulp/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
+2. Baseline: `docs/audit/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
 3. Baseline gaps: mechanics you needed that it lacked or got wrong, traced file:line.
 4. Usage evidence: none exists (the fork has never been deployed). Say if any decision of yours would have needed it.
 5. Regime coverage: behaviour for `coc7e` and for `pulp`; inside a campaign and outside one.

@@ -1,6 +1,6 @@
 # Lane INT: integration pass
 
-Repository: `<repo>`, base: the latest commit on main (`git log -1`). Read, in this order: `docs/pulp/reports/fix-round-1.md` (the review thread), the section "For the Discord layer" at the end of `docs/pulp/reports/lane-fix1.md`, section 8 of `docs/pulp/reports/lane-c2-play-ui.md` (assumptions A1-A13 and findings), the summary of `docs/pulp/reports/lane-c1-creation-ui.md` (assumptions A1-A4), and `docs/PULP.md`. Read the functions themselves before calling them; reports are claims.
+Repository: `<repo>`, base: the latest commit on main (`git log -1`). Read, in this order: `docs/audit/reports/fix-round-1.md` (the review thread), the section "For the Discord layer" at the end of `docs/audit/reports/lane-fix1.md`, section 8 of `docs/audit/reports/lane-c2-play-ui.md` (assumptions A1-A13 and findings), the summary of `docs/audit/reports/lane-c1-creation-ui.md` (assumptions A1-A4), and `docs/PULP.md`. Read the functions themselves before calling them; reports are claims.
 
 State measured by the dispatcher at the base commit: full suite 500 passed, 1 failed (`tests/test_pulp_discord_creation.py::PulpDiscordTests::test_ruleset_switch_confirmation_says_what_changes`, written before the fix round changed what a ruleset switch clears).
 
@@ -24,7 +24,7 @@ Everything under `apps/discord_bot/`, `cocbot/ui/`, `cocbot/pulp/service.py` and
 10. C2 assumption A3: add `PulpService.heal(...)` (first aid, medicine, natural; applies to the personal sheet outside a campaign, returns the number for the Keeper inside one; request id; pulp_events row) and make `/pulp heal` use it; no healing arithmetic stays in `apps/`.
 11. C2 assumption A7: `apps/` calls no private name. Give `PulpService` a public method for "which hero acts here" and use the bot's existing public dice entry point (add a small public accessor beside the private one if none exists).
 12. C2 assumption A5: read-only commands (`/pulp wound`, `/pulp talents`) used by a Keeper or non-member in a campaign channel get wording that fits a read-only command.
-13. FX16: correct `docs/PULP.md` rows 1.14, 1.18, 1.20, 2.15, 2.20, add the mixing rule (FX3) and the "Luck only for your own hero" line (book p. 60), and make every status in the table match what the bot now does (auto, assist, ref, none). Replace references to `docs/pulp/...` in committed files (code comments, SQL headers, tests) with `docs/PULP.md`: that folder is not part of the repository.
+13. FX16: correct `docs/PULP.md` rows 1.14, 1.18, 1.20, 2.15, 2.20, add the mixing rule (FX3) and the "Luck only for your own hero" line (book p. 60), and make every status in the table match what the bot now does (auto, assist, ref, none). Replace references to `docs/audit/...` in committed files (code comments, SQL headers, tests) with `docs/PULP.md`: that folder is not part of the repository.
 14. `docs/MANUAL_TESTING.md`: the Pulp section walks through one full session in order (create a Pulp hero with archetype and talents, finish, create a Pulp campaign, join, /check with a talent die, each /pulp spend, Keeper Luck recovery), with the expected result after each step.
 15. Tests: each item gets a test in the Pulp Discord test files in the existing mocked-interaction style; both languages render for every new or changed string; the full Discord limits test still passes. Run all `tests/test_pulp_*.py` plus `tests/test_discord_layer.py`, `tests/test_creation_ux.py`, `tests/test_roll_discord.py`, `tests/test_keeper_discord.py`, `tests/test_m2_ux.py`, `tests/test_campaigns.py`. Not the whole suite.
 ## Rules for this lane
@@ -40,11 +40,11 @@ Everything under `apps/discord_bot/`, `cocbot/ui/`, `cocbot/pulp/service.py` and
 
 ## Report (every field; an empty field is stated as empty)
 
-Write the full report to `docs/pulp/reports/lane-int.md`. Then send main a summary of at most 40 lines: what is done, what is not, test counts, assumptions that need a decision, denials. The dispatcher reads the file for the rest.
+Write the full report to `docs/audit/reports/lane-int.md`. Then send main a summary of at most 40 lines: what is done, what is not, test counts, assumptions that need a decision, denials. The dispatcher reads the file for the rest.
 
 
 1. Build statement: what you are building, the authored source of truth for each expected value, the population your change covers and any member it does not.
-2. Baseline: `docs/pulp/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
+2. Baseline: `docs/audit/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
 3. Baseline gaps: mechanics you needed that it lacked or got wrong, traced file:line.
 4. Usage evidence: none exists (the fork has never been deployed). Say if any decision of yours would have needed it.
 5. Regime coverage: behaviour for `coc7e` and for `pulp`; inside a campaign and outside one.

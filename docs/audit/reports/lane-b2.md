@@ -24,7 +24,7 @@ No Discord code. Every entry point takes plain values and returns a dataclass. E
 
 **Where each expected value comes from:**
 - **Rule numbers:** docs/PULP.md items, with the book page checked in the book text. I verified pp. 61, 62 and 66-67 directly: Scratch, Certain Death, fumble, halving, unconsciousness, recovery, wounds, natural healing and Medicine.
-- **Worked examples:** the list at the end of docs/pulp/plan.md:
+- **Worked examples:** the list at the end of docs/audit/plan.md:
   - loss 8 costs 16 and becomes 4;
   - loss 20 costs 40 and becomes 10, and Resilient then removes 5 more for 5 Luck;
   - staying conscious for three rounds costs 1+2+4;
@@ -48,7 +48,7 @@ No Discord code. Every entry point takes plain values and returns a dataclass. E
 
 ## 2. Baseline
 
-docs/pulp/mechanics-baseline.md at 28dc1fe. Traces relied on: T1 (derived values, SAN maximum), T3 (talents table, `_UPDATABLE`), T4 (the whole occupation-creation flow), T5 (`spend_luck_in_tx` and the roll_events idempotency pattern), T6 (rule profile fields, `campaign_events`, `context`).
+docs/audit/mechanics-baseline.md at 28dc1fe. Traces relied on: T1 (derived values, SAN maximum), T3 (talents table, `_UPDATABLE`), T4 (the whole occupation-creation flow), T5 (`spend_luck_in_tx` and the roll_events idempotency pattern), T6 (rule profile fields, `campaign_events`, `context`).
 
 What I checked:
 - T4.3: `load_points` is now at service.py:91 before my edits.

@@ -1,6 +1,6 @@
 # Lane C2: Pulp at the table in Discord
 
-Repository: `<repo>` (a Discord dice bot for Call of Cthulhu 7e; Python, discord.py 2.x). Read `docs/PULP.md` (the rules checklist with book pages), `docs/pulp/plan.md`, `docs/pulp/mechanics-baseline.md`, and the finished lane reports in `docs/pulp/reports/`: they list the service functions you call (`cocbot/pulp/service.py`, `cocbot/pulp/rules.py`, `cocbot/pulp/data.py`, and the changed signatures in `cocbot/characters/service.py`, `cocbot/occupations/`, `cocbot/campaigns/`). Read the functions themselves before using them; the reports are claims.
+Repository: `<repo>` (a Discord dice bot for Call of Cthulhu 7e; Python, discord.py 2.x). Read `docs/PULP.md` (the rules checklist with book pages), `docs/audit/plan.md`, `docs/audit/mechanics-baseline.md`, and the finished lane reports in `docs/audit/reports/`: they list the service functions you call (`cocbot/pulp/service.py`, `cocbot/pulp/rules.py`, `cocbot/pulp/data.py`, and the changed signatures in `cocbot/characters/service.py`, `cocbot/occupations/`, `cocbot/campaigns/`). Read the functions themselves before using them; the reports are claims.
 
 Your job: rolling and table actions for Pulp heroes, and the Keeper's Pulp settings.
 
@@ -28,7 +28,7 @@ Your job: rolling and table actions for Pulp heroes, and the Keeper's Pulp setti
 
 5. Register the new cog in `setup_hook`. Check the total number of top-level commands and the size of every command's options against Discord's limits (25 options per command, 25 choices per option).
 
-6. Tests in the style of `tests/test_roll_discord.py` and `tests/test_keeper_discord.py` (mocked interactions): each command's happy path with fed dice and the book's worked examples from `docs/pulp/plan.md`; confirmation then replay of the same interaction id changes nothing twice; a standard 7e hero is refused politely; campaign rule switches off each optional spend; a player cannot run campaign recovery; both languages render for every new string.
+6. Tests in the style of `tests/test_roll_discord.py` and `tests/test_keeper_discord.py` (mocked interactions): each command's happy path with fed dice and the book's worked examples from `docs/audit/plan.md`; confirmation then replay of the same interaction id changes nothing twice; a standard 7e hero is refused politely; campaign rule switches off each optional spend; a player cannot run campaign recovery; both languages render for every new string.
 
 
 The Discord layer here is presentation only: no rule is decided in `apps/`. If a rule or a number is missing from the services, stop and report it instead of computing it in a view. Follow the existing patterns exactly: `OwnedView`/`OwnedModal` ownership checks, `reply_error`, ephemeral panels, the `Msg` catalogue in `cocbot/i18n.py` for every user-facing string with English and Chinese (read how the catalogue and `tests/test_m2_ux.py` treat the two languages and follow that rule), Discord limits (25 options per select, 5 rows per view, 5 inputs per modal, 100-character option descriptions, 2000-character messages). Existing behaviour for standard 7e investigators must not change: existing tests pass unmodified. If one would have to change, stop and report it. One exception: an existing assertion that pins a whole-catalogue total or list (number of skills, occupations, migrations, commands) may be updated when your lane legitimately extends that catalogue; change only the number or list and list each such edit in your report with file:line, before and after.
@@ -51,11 +51,11 @@ Players are not rules experts. Every screen says what to do next in plain words,
 
 ## Report (every field; an empty field is stated as empty)
 
-Write the full report to `docs/pulp/reports/lane-c2-play-ui.md`. Then send main a summary of at most 40 lines: what is done, what is not, test counts, assumptions that need a decision, denials. The dispatcher reads the file for the rest.
+Write the full report to `docs/audit/reports/lane-c2-play-ui.md`. Then send main a summary of at most 40 lines: what is done, what is not, test counts, assumptions that need a decision, denials. The dispatcher reads the file for the rest.
 
 
 1. Build statement: what you are building, the authored source of truth for each expected value, the population your change covers and any member it does not.
-2. Baseline: `docs/pulp/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
+2. Baseline: `docs/audit/mechanics-baseline.md` at 28dc1fe. List the trace ids (T1..T6) you relied on. Treat its entries as claims to challenge, not facts.
 3. Baseline gaps: mechanics you needed that it lacked or got wrong, traced file:line.
 4. Usage evidence: none exists (the fork has never been deployed). Say if any decision of yours would have needed it.
 5. Regime coverage: behaviour for `coc7e` and for `pulp`; inside a campaign and outside one.
