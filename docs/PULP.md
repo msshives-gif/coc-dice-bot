@@ -183,4 +183,9 @@ Other limits:
   although there is nothing to record;
 - a ruleset-switch refusal that names very many long-named investigators can exceed one message;
 - Avoiding Certain Death with stored campaign hit points above the maximum can lower them to the
-  maximum.
+  maximum;
+- the Keeper's history screens show the most recent events that fit (the Recent field about 1,000
+  characters, the History screen about 4,000) and have no paging; Pulp history lines carry their outcome,
+  so with long reasons or in bilingual mode fewer events fit and the oldest drop off the screen first;
+- a Luck recovery line in the history shows the rolled gain, which can be more than the Luck actually
+  gained when the result is limited to 99.
