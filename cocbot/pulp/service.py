@@ -1,0 +1,566 @@
+"""Pulp hero creation (archetype, talents) and the Pulp Luck actions at the table.
+
+No Discord code: every method takes plain values and returns a dataclass; user-facing
+errors are ``CharacterError`` subclasses carrying ``Msg`` codes. Rules basis: docs/PULP.md
+(items cited per method); the pure rules are in ``cocbot.pulp.rules``.
+
+Actions resolve the hero exactly as /check does (``CampaignService.context``): a campaign
+participant acts on the campaign's Luck and hit points under the campaign's rule profile;
+anyone else acts on their active personal investigator under that hero's own ruleset, but
+not from a campaign channel (refused there). Each
+action is one transaction, writes one ``pulp_events`` row (and, in a campaign, audited
+``campaign_events`` rows), and is idempotent on ``request_id``.
+"""
+from __future__ import annotations
+
+import dataclasses
+import json
+import sqlite3
+from dataclasses import dataclass
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
+
+from cocbot.campaigns.rules import CampaignRules, standalone_profile
+from cocbot.campaigns.service import CampaignContext, CampaignService, Forbidden
+from cocbot.characters.models import STATUS_DRAFT, Investigator
+from cocbot.characters.service import InvalidState, InvestigatorService, NotFound, ValidationError
+from cocbot.db import repo_investigators as repo
+from cocbot.i18n import Msg
+from cocbot.occupations.service import load_archetype_points, sync_allocated_skills
+from cocbot.pulp import data
+from cocbot.pulp import rules as R
+from cocbot.rulesets import PULP
+
+TALENT_KINDS = ("pulp", "insane")
+# Which sources each kind of talent may come from (investigator_talents CHECK lists the values).
+_SOURCES = {"pulp": ("creation", "award"), "insane": ("insanity",)}
+CAMPAIGN_REQUEST_SEP = "#"     # recover_luck_campaign stores request_id + "#" + investigator id per row
+
+
+# --- results -------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class ArchetypeResult:
+    investigator: Investigator
+    archetype_key: Optional[str]
+    core: Optional[str]
+    dropped: Tuple[Tuple[str, int], ...]      # (skill, archetype points) removed by the change
+
+
+@dataclass(frozen=True)
+class TalentsResult:
+    investigator: Investigator
+    talents: Tuple[str, ...]                  # the hero's creation talents now, in order
+    problems: Tuple[Msg, ...]                 # block finishing (too few, a required talent missing)
+    warnings: Tuple[Msg, ...]
+
+
+@dataclass(frozen=True)
+class TalentChange:
+    investigator: Investigator
+    talent_key: str
+    kind: str
+    source: str
+    added: bool
+    skill_changes: Tuple[Tuple[str, int, int], ...]   # (skill, before, after) from a starting_skill effect
+
+
+@dataclass(frozen=True)
+class PulpActionResult:
+    """Every number the UI shows for one action (2.2-2.6, 2.9)."""
+    kind: str
+    investigator_id: int
+    investigator_name: str
+    campaign_id: Optional[int]
+    luck_before: int
+    luck_after: int
+    luck_cost: int                            # Luck spent (0 for a recovery)
+    hp_before: Optional[int] = None
+    hp_after: Optional[int] = None
+    hp_max: Optional[int] = None
+    dice: Tuple[int, ...] = ()                # healing dice (scratch 1D6, avoid_death 1D6)
+    heal: int = 0                             # hit points actually regained (after the maximum)
+    sanity_loss: Optional[int] = None         # halve_sanity: the loss as stated
+    sanity_loss_after: Optional[int] = None   # the loss the Keeper applies
+    halved: bool = False
+    resilient_points: int = 0
+    round_number: Optional[int] = None
+    talent_key: Optional[str] = None
+    recovery_roll: Optional[int] = None       # recover_luck: the 1D100
+    recovery_beat_luck: Optional[bool] = None
+    recovery_dice: Tuple[int, ...] = ()
+    lucky_die: Optional[int] = None
+    luck_gain: int = 0                        # rolled gain (before the 99 limit)
+    event_id: int = 0
+    replayed: bool = False
+
+
+@dataclass(frozen=True)
+class CampaignRecovery:
+    campaign_id: int
+    results: Tuple[PulpActionResult, ...]
+    skipped: Tuple[int, ...]                  # active participants with no Luck value
+    replayed: bool = False
+
+
+@dataclass(frozen=True)
+class _Hero:
+    inv: Investigator                         # campaign view inside a campaign
+    ctx: Optional[CampaignContext]
+    rules: CampaignRules
+
+
+_DETAIL_FIELDS = [f.name for f in dataclasses.fields(PulpActionResult) if f.name not in ("event_id", "replayed")]
+
+
+def _result_from_row(row: sqlite3.Row, replayed: bool) -> PulpActionResult:
+    detail = json.loads(row["detail_json"])
+    for k in ("dice", "recovery_dice"):
+        detail[k] = tuple(detail.get(k, ()))
+    return PulpActionResult(**{k: detail[k] for k in _DETAIL_FIELDS if k in detail},
+                            event_id=int(row["event_id"]), replayed=replayed)
+
+
+class PulpService:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+        self.investigators = InvestigatorService(conn)
+        self.campaigns = CampaignService(conn)
+
+    # =============================================================================================
+    # creation
+    # =============================================================================================
+    def _pulp(self, actor_id: object, investigator_id: int, draft: bool) -> Investigator:
+        inv = self.investigators.get(actor_id, investigator_id, include_archived=False)
+        if draft and inv.status != STATUS_DRAFT:
+            raise InvalidState(Msg("not_draft"))
+        if not inv.is_pulp:
+            raise InvalidState(Msg("pulp_only"))
+        return inv
+
+    def _finish(self, actor_id: object, inv: Investigator) -> Investigator:
+        """Re-sync allocation-backed skills, lower stored SAN above the new maximum, commit."""
+        fresh = self.investigators.get(actor_id, inv.id)
+        sync_allocated_skills(self.conn, fresh)
+        fresh = self.investigators.get(actor_id, inv.id)
+        san_max = fresh.derived().san_max
+        if fresh.san_current is not None and san_max is not None and fresh.san_current > san_max:
+            repo.update(self.conn, inv.id, {"san_current": san_max})
+        self.conn.commit()
+        return self.investigators.get(actor_id, inv.id)
+
+    def _drop_archetype_points(self, inv: Investigator, keep: Sequence[str]) -> Tuple[Tuple[str, int], ...]:
+        dropped = tuple((k, v) for k, v in sorted(load_archetype_points(self.conn, inv.id).items()) if k not in keep)
+        for k, _ in dropped:
+            self.conn.execute("UPDATE investigator_skill_points SET archetype_points=0 WHERE investigator_id=? "
+                              "AND skill_key=?", (inv.id, k))
+        self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
+                          "AND interest_points=0 AND archetype_points=0", (inv.id,))
+        return dropped
+
+    def set_archetype(self, actor_id: object, investigator_id: int, archetype_key: str,
+                      core: Optional[str] = None) -> ArchetypeResult:
+        """docs/PULP.md 1.2, 1.3: choose the archetype and its core characteristic (draft Pulp heroes).
+
+        ``core`` must be one of the archetype's options and may be left out only when there is
+        exactly one. Archetype points on skills the new archetype does not list are removed and
+        reported in ``dropped``. The core characteristic is used when characteristics are rolled.
+        """
+        inv = self._pulp(actor_id, investigator_id, draft=True)
+        arch = data.archetype(str(archetype_key or "").strip().lower())
+        if arch is None:
+            raise ValidationError(Msg("archetype_unknown", key=str(archetype_key)))
+        options = " / ".join(arch.core)
+        if core is None or not str(core).strip():
+            if len(arch.core) != 1:
+                raise ValidationError(Msg("archetype_core_required", options=options))
+            chosen = arch.core[0]
+        else:
+            chosen = str(core).strip().upper()
+            if chosen not in arch.core:
+                raise ValidationError(Msg("archetype_core_invalid", core=chosen, options=options))
+        try:
+            keep = data.expand_skills(arch.skills, self.conn)
+            dropped = self._drop_archetype_points(inv, keep)
+            repo.update(self.conn, inv.id, {"archetype_key": arch.key, "core_characteristic": chosen})
+            fresh = self._finish(actor_id, inv)
+        except sqlite3.Error:
+            self.conn.rollback()
+            raise
+        return ArchetypeResult(fresh, arch.key, chosen, dropped)
+
+    def clear_archetype(self, actor_id: object, investigator_id: int) -> ArchetypeResult:
+        """Remove the archetype and core characteristic; all archetype points go with them."""
+        inv = self._pulp(actor_id, investigator_id, draft=True)
+        try:
+            dropped = self._drop_archetype_points(inv, ())
+            repo.update(self.conn, inv.id, {"archetype_key": None, "core_characteristic": None})
+            fresh = self._finish(actor_id, inv)
+        except sqlite3.Error:
+            self.conn.rollback()
+            raise
+        return ArchetypeResult(fresh, None, None, dropped)
+
+    # --- talents ---------------------------------------------------------------------------------
+    def set_creation_talents(self, actor_id: object, investigator_id: int, talent_keys: Sequence[str],
+                             allowed: int = R.DEFAULT_TALENTS) -> TalentsResult:
+        """docs/PULP.md 1.8, 1.9, 1.20: the hero's creation talents become exactly ``talent_keys``.
+
+        Rejects (nothing saved) more than ``allowed``, unknown keys, duplicates and a talent the
+        hero already has from another source. Fewer than ``allowed`` and a missing required
+        talent are returned as ``problems`` (they block finishing, not saving).
+        """
+        inv = self._pulp(actor_id, investigator_id, draft=True)
+        keys = [str(k).strip().lower() for k in talent_keys]
+        known = data.talents()
+        for k in keys:
+            if k not in known:
+                raise ValidationError(Msg("talent_unknown", key=k))
+        for k in keys:
+            if keys.count(k) > 1:
+                raise ValidationError(Msg("talent_duplicate", key=known[k].name))
+        if len(keys) > int(allowed):
+            raise ValidationError(Msg("talent_too_many", n=int(allowed)))
+        others = {k for k, kind, source, _ in repo.load_talents(self.conn, inv.id)
+                  if not (kind == "pulp" and source == "creation")}
+        for k in keys:
+            if k in others:
+                raise ValidationError(Msg("talent_already_held", key=known[k].name))
+        try:
+            self.conn.execute("DELETE FROM investigator_talents WHERE investigator_id=? AND kind='pulp' "
+                              "AND source='creation'", (inv.id,))
+            for k in keys:
+                repo.add_talent(self.conn, inv.id, k, "pulp", "creation")
+            fresh = self._finish(actor_id, inv)
+        except sqlite3.Error:
+            self.conn.rollback()
+            raise
+        arch = data.archetype(fresh.archetype_key) if fresh.archetype_key else None
+        problems, warnings = R.talent_problems(keys, arch, allowed)
+        return TalentsResult(fresh, tuple(keys), tuple(problems), tuple(warnings))
+
+    def add_talent(self, actor_id: object, investigator_id: int, talent_key: str, kind: str,
+                   source: str) -> TalentChange:
+        """docs/PULP.md 2.19, 3.3: a talent awarded later (kind 'pulp', source 'award'; 'creation'
+        only while a draft) or an insane talent (kind 'insane', source 'insanity'; keys from
+        ``rules.insane_talents``). Any non-archived Pulp hero. A starting_skill effect (Mythos
+        Knowledge) raises that skill to its value if it is lower."""
+        inv = self._pulp(actor_id, investigator_id, draft=False)
+        key = str(talent_key or "").strip().lower()
+        if kind not in TALENT_KINDS or source not in _SOURCES[kind] or (
+                source == "creation" and inv.status != STATUS_DRAFT):
+            raise ValidationError(Msg("talent_source_invalid", kind=str(kind), source=str(source)))
+        catalogue = data.talents() if kind == "pulp" else R.insane_talents()
+        if key not in catalogue:
+            raise ValidationError(Msg("talent_unknown", key=key))
+        if key in inv.talents:
+            raise ValidationError(Msg("talent_already_held", key=catalogue[key].name))
+        try:
+            repo.add_talent(self.conn, inv.id, key, kind, source)
+            changes = self._apply_start(actor_id, inv, key)
+            fresh = self._finish(actor_id, inv)
+        except sqlite3.Error:
+            self.conn.rollback()
+            raise
+        return TalentChange(fresh, key, kind, source, True, changes)
+
+    def remove_talent(self, actor_id: object, investigator_id: int, talent_key: str) -> TalentChange:
+        """Remove a talent from a non-archived Pulp hero. During creation its starting_skill
+        effect is undone; a finished hero's skills are not changed (progression is manual)."""
+        inv = self._pulp(actor_id, investigator_id, draft=False)
+        key = str(talent_key or "").strip().lower()
+        row = next((r for r in repo.load_talents(self.conn, inv.id) if r[0] == key), None)
+        if row is None:
+            raise NotFound(Msg("talent_not_held", key=key))
+        before = dict(inv.skills)
+        try:
+            repo.remove_talent(self.conn, inv.id, key)
+            fresh = self._finish(actor_id, inv)
+        except sqlite3.Error:
+            self.conn.rollback()
+            raise
+        changes = tuple((k, before.get(k, 0), fresh.skills.get(k, 0)) for k in sorted(set(before) | set(fresh.skills))
+                        if before.get(k, 0) != fresh.skills.get(k, 0))
+        return TalentChange(fresh, key, row[1], row[2], False, changes)
+
+    def _apply_start(self, actor_id: object, inv: Investigator, key: str) -> Tuple[Tuple[str, int, int], ...]:
+        t = data.talent(key)
+        start = t.effects.get("starting_skill") if t else None
+        if not start:
+            return ()
+        skill, value = start["skill"], int(start["value"])
+        before = int(inv.skills.get(skill, 0))
+        if inv.status == STATUS_DRAFT:
+            return ((skill, before, max(before, value)),) if value > before else ()   # applied by the sync
+        if value > before:
+            repo.set_skill(self.conn, inv.id, skill, value)
+            return ((skill, before, value),)
+        return ()
+
+    # =============================================================================================
+    # actions at the table
+    # =============================================================================================
+    def _resolve(self, actor_id: object, guild_id: Optional[object], channel_id: Optional[object]) -> _Hero:
+        ctx = self.campaigns.context(actor_id, channel_id)
+        if ctx is not None:
+            return _Hero(ctx.investigator, ctx, ctx.rules)
+        if self.campaigns.campaign_for_channel(channel_id) is not None:
+            # Keepers and non-members in a campaign channel: campaign tables never touch personal
+            # sheets from there (as /check gives such a roll no Luck scope). Dispatcher decision.
+            raise InvalidState(Msg("pulp_campaign_channel"))
+        inv = self.investigators.active(actor_id, guild_id)
+        if inv is None:
+            raise NotFound(Msg("pulp_no_hero"))
+        return _Hero(inv, None, standalone_profile(inv.ruleset))
+
+    def _replay(self, request_id: Optional[object], actor_id: object, kind: str) -> Optional[PulpActionResult]:
+        if request_id is None:
+            return None
+        row = self.conn.execute("SELECT * FROM pulp_events WHERE request_id=?", (str(request_id),)).fetchone()
+        if row is None:
+            return None
+        if row["user_id"] != str(actor_id) or row["kind"] != kind:
+            raise InvalidState(Msg("pulp_request_reused"))
+        return _result_from_row(row, replayed=True)
+
+    def _run(self, actor_id: object, guild_id: Optional[object], channel_id: Optional[object], kind: str,
+             request_id: Optional[object], plan: Callable[[_Hero, int], Dict[str, object]]) -> PulpActionResult:
+        """One action: resolve the hero, check the Pulp ruleset is in force, let ``plan`` compute
+        the outcome (raising before anything is written), then write and apply it atomically."""
+        if self.conn.in_transaction:
+            self.conn.commit()
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            prior = self._replay(request_id, actor_id, kind)
+            if prior is not None:
+                self.conn.rollback()
+                return prior
+            hero = self._resolve(actor_id, guild_id, channel_id)
+            if hero.rules.ruleset != PULP:
+                raise InvalidState(Msg("pulp_rules_off"))
+            if hero.inv.luck is None:
+                raise InvalidState(Msg("pulp_luck_unknown"))
+            outcome = plan(hero, int(hero.inv.luck))
+            result = self._apply(actor_id, hero, kind, request_id, outcome)
+        except Exception:
+            self.conn.rollback()
+            raise
+        self.conn.commit()
+        return result
+
+    def _apply(self, actor_id: object, hero: _Hero, kind: str, request_id: Optional[object],
+               outcome: Dict[str, object], request_key: Optional[str] = None) -> PulpActionResult:
+        inv = hero.inv
+        luck_before = int(inv.luck)  # type: ignore[arg-type]
+        luck_after = int(outcome["luck_after"])  # type: ignore[arg-type]
+        hp_before = outcome.get("hp_before")
+        hp_after = outcome.get("hp_after")
+        campaign_id = hero.ctx.campaign.id if hero.ctx else None
+        fields = {"kind": kind, "investigator_id": inv.id, "investigator_name": inv.name, "campaign_id": campaign_id,
+                  "luck_before": luck_before, "luck_after": luck_after,
+                  "luck_cost": max(0, luck_before - luck_after) if kind != "recover_luck" else 0, **outcome}
+        provisional = PulpActionResult(**{k: v for k, v in fields.items() if k in _DETAIL_FIELDS})
+        detail = {k: getattr(provisional, k) for k in _DETAIL_FIELDS}
+        cur = self.conn.execute(
+            "INSERT INTO pulp_events (user_id, investigator_id, campaign_id, kind, luck_before, luck_after, hp_before, "
+            "hp_after, detail_json, request_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (str(actor_id), inv.id, campaign_id, kind, luck_before, luck_after, hp_before, hp_after,
+             json.dumps(detail, ensure_ascii=False, sort_keys=True),
+             request_key if request_key is not None else (None if request_id is None else str(request_id))))
+        event_id = int(cur.lastrowid)
+        if hero.ctx is not None:
+            self.campaigns.pulp_change_in_tx(actor_id, campaign_id, inv.id, kind, luck_before, luck_after,  # type: ignore[arg-type]
+                                             hp_before, hp_after, event_id)  # type: ignore[arg-type]
+        else:
+            sets, args = ["luck=?"], [luck_after]
+            if hp_after is not None and hp_after != hp_before:
+                sets.append("hp_current=?")
+                args.append(hp_after)
+            cur = self.conn.execute(
+                f"UPDATE investigators SET {', '.join(sets)}, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                f"WHERE investigator_id=? AND owner_user_id=? AND luck=? AND status <> 'archived'",
+                (*args, inv.id, str(actor_id), luck_before))
+            if cur.rowcount != 1:
+                raise InvalidState(Msg("luck_changed"))
+        return dataclasses.replace(provisional, event_id=event_id)
+
+    @staticmethod
+    def _need(luck: int, cost: int) -> None:
+        if luck < cost:
+            raise InvalidState(Msg("pulp_luck_short", need=cost, have=luck))
+
+    @staticmethod
+    def _hp(inv: Investigator) -> Tuple[int, int]:
+        hp, hp_max = inv.hp, inv.derived().hp_max
+        if hp is None or hp_max is None:
+            raise InvalidState(Msg("pulp_hp_unknown"))
+        return int(hp), int(hp_max)
+
+    @staticmethod
+    def _positive(value: object, field: str) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValidationError(Msg("pulp_number_invalid", field=field))
+        return value
+
+    # --- 2.2 It's Only a Scratch ------------------------------------------------------------------
+    def scratch(self, actor_id: object, rng, guild_id: Optional[object] = None, channel_id: Optional[object] = None,
+                request_id: Optional[object] = None) -> PulpActionResult:
+        """20 Luck for 1D6 hit points at once, never above the maximum."""
+        def plan(hero: _Hero, luck: int) -> Dict[str, object]:
+            self._need(luck, R.SCRATCH_COST)
+            hp, hp_max = self._hp(hero.inv)
+            d = int(rng.randint(1, 6))
+            after = min(hp_max, hp + d)
+            return {"luck_after": luck - R.SCRATCH_COST, "hp_before": hp, "hp_after": after, "hp_max": hp_max,
+                    "dice": (d,), "heal": after - hp}
+        return self._run(actor_id, guild_id, channel_id, "scratch", request_id, plan)
+
+    # --- 2.3 Avoiding Certain Death ---------------------------------------------------------------
+    def avoid_death(self, actor_id: object, rng, guild_id: Optional[object] = None,
+                    channel_id: Optional[object] = None, request_id: Optional[object] = None) -> PulpActionResult:
+        """All Luck (at least 30) for 1D6+1 hit points; refused when the campaign turns it off."""
+        def plan(hero: _Hero, luck: int) -> Dict[str, object]:
+            if not hero.rules.pulp_avoid_death:
+                raise InvalidState(Msg("pulp_avoid_death_off"))
+            if not R.avoid_death_eligible(luck):
+                raise InvalidState(Msg("pulp_avoid_death_min", min=R.AVOID_DEATH_MIN, have=luck))
+            hp, hp_max = self._hp(hero.inv)
+            d = int(rng.randint(1, 6))
+            after = min(hp_max, hp + d + R.AVOID_DEATH_HEAL_BONUS)
+            return {"luck_after": 0, "hp_before": hp, "hp_after": after, "hp_max": hp_max, "dice": (d,),
+                    "heal": after - hp}
+        return self._run(actor_id, guild_id, channel_id, "avoid_death", request_id, plan)
+
+    # --- 2.4 ignore a fumble or malfunction -------------------------------------------------------
+    def ignore_fumble(self, actor_id: object, guild_id: Optional[object] = None, channel_id: Optional[object] = None,
+                      request_id: Optional[object] = None) -> PulpActionResult:
+        """The campaign's pulp_fumble_cost (10 or 25; 0 = not allowed); 10 outside campaigns.
+        The roll itself is not changed and still fails."""
+        def plan(hero: _Hero, luck: int) -> Dict[str, object]:
+            cost = hero.rules.pulp_fumble_cost if hero.ctx is not None else R.FUMBLE_COST
+            if not cost:
+                raise InvalidState(Msg("pulp_fumble_off"))
+            self._need(luck, cost)
+            return {"luck_after": luck - cost}
+        return self._run(actor_id, guild_id, channel_id, "ignore_fumble", request_id, plan)
+
+    # --- 2.5 halving Sanity loss ------------------------------------------------------------------
+    def halve_sanity(self, actor_id: object, loss: int, use_resilient: int = 0, guild_id: Optional[object] = None,
+                     channel_id: Optional[object] = None, request_id: Optional[object] = None) -> PulpActionResult:
+        """Spend twice the stated loss to halve it; then, with the Resilient talent,
+        ``use_resilient`` more Luck removes that many points. When the campaign turns halving off,
+        Resilient alone still works. Sanity is not changed: the Keeper applies the returned loss."""
+        loss = self._positive(loss, "Sanity loss")
+        if isinstance(use_resilient, bool) or not isinstance(use_resilient, int) or use_resilient < 0:
+            raise ValidationError(Msg("pulp_number_invalid", field="Resilient"))
+
+        def plan(hero: _Hero, luck: int) -> Dict[str, object]:
+            halved = bool(hero.rules.pulp_halve_san)
+            if not halved and not use_resilient:
+                raise InvalidState(Msg("pulp_halve_off"))
+            cost, after = R.halve_sanity_loss(loss) if halved else (0, loss)
+            if use_resilient:
+                if "resilient" not in hero.inv.talents:
+                    raise InvalidState(Msg("pulp_no_resilient"))
+                if use_resilient > after:
+                    raise ValidationError(Msg("pulp_resilient_range", max=after))
+                extra, after = R.resilient(after, use_resilient)
+                cost += extra
+            self._need(luck, cost)
+            return {"luck_after": luck - cost, "sanity_loss": loss, "sanity_loss_after": after, "halved": halved,
+                    "resilient_points": use_resilient}
+        return self._run(actor_id, guild_id, channel_id, "halve_sanity", request_id, plan)
+
+    # --- 2.6 staying conscious --------------------------------------------------------------------
+    def stay_conscious(self, actor_id: object, round_number: int, guild_id: Optional[object] = None,
+                       channel_id: Optional[object] = None, request_id: Optional[object] = None) -> PulpActionResult:
+        """1 Luck for this round, doubling each further round (round 1: 1, round 2: 2, round 3: 4...)."""
+        n = self._positive(round_number, "Round")
+
+        def plan(hero: _Hero, luck: int) -> Dict[str, object]:
+            cost = R.stay_conscious_cost(n)
+            self._need(luck, cost)
+            return {"luck_after": luck - cost, "round_number": n}
+        return self._run(actor_id, guild_id, channel_id, "stay_conscious", request_id, plan)
+
+    # --- talents with a fixed Luck cost (1.8) -----------------------------------------------------
+    def talent_spend(self, actor_id: object, talent_key: str, guild_id: Optional[object] = None,
+                     channel_id: Optional[object] = None, request_id: Optional[object] = None) -> PulpActionResult:
+        """Spend a talent's fixed Luck cost (e.g. Tough Guy 10); the hero must have the talent."""
+        key = str(talent_key or "").strip().lower()
+
+        def plan(hero: _Hero, luck: int) -> Dict[str, object]:
+            t = data.talent(key)
+            if key not in hero.inv.talents or t is None:
+                raise InvalidState(Msg("talent_not_held", key=t.name if t else key))
+            if isinstance(t.luck_cost, bool) or not isinstance(t.luck_cost, int):
+                raise InvalidState(Msg("pulp_talent_no_cost", key=t.name))
+            self._need(luck, t.luck_cost)
+            return {"luck_after": luck - t.luck_cost, "talent_key": key}
+        return self._run(actor_id, guild_id, channel_id, "talent_spend", request_id, plan)
+
+    # --- 2.9 Luck recovery ------------------------------------------------------------------------
+    @staticmethod
+    def _recovery_outcome(inv: Investigator, luck: int, rng) -> Dict[str, object]:
+        rec = R.luck_recovery(luck, rng, lucky="lucky" in inv.talents)
+        return {"luck_after": rec.luck_after, "recovery_roll": rec.roll, "recovery_beat_luck": rec.beat_luck,
+                "recovery_dice": rec.dice, "lucky_die": rec.lucky_die, "luck_gain": rec.gain}
+
+    def recover_luck(self, actor_id: object, rng, guild_id: Optional[object] = None,
+                     channel_id: Optional[object] = None, request_id: Optional[object] = None) -> PulpActionResult:
+        """Outside a campaign the owner rolls for their own hero. A campaign participant cannot:
+        the Keeper runs ``recover_luck_campaign`` for everyone, so a player cannot re-roll it."""
+        def plan(hero: _Hero, luck: int) -> Dict[str, object]:
+            if hero.ctx is not None:
+                raise Forbidden(Msg("pulp_recover_keeper"))
+            return self._recovery_outcome(hero.inv, luck, rng)
+        return self._run(actor_id, guild_id, channel_id, "recover_luck", request_id, plan)
+
+    def recover_luck_campaign(self, actor_id: object, campaign_id: int, rng,
+                              request_id: Optional[object] = None) -> CampaignRecovery:
+        """A Keeper or assistant rolls Luck recovery for every active participant at once, in join
+        order (one transaction). Participants with no Luck value are skipped and listed."""
+        prefix = None if request_id is None else f"{request_id}{CAMPAIGN_REQUEST_SEP}"
+        if self.conn.in_transaction:
+            self.conn.commit()
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            camp = self.campaigns.require_keeper(actor_id, campaign_id)
+            if prefix is not None:
+                rows = self.conn.execute(
+                    "SELECT * FROM pulp_events WHERE substr(request_id, 1, ?) = ? OR request_id = ? ORDER BY event_id",
+                    (len(prefix), prefix, str(request_id))).fetchall()
+                if rows:
+                    if any(r["kind"] != "recover_luck" or r["user_id"] != str(actor_id) or r["campaign_id"] != camp.id
+                           or r["request_id"] == str(request_id) for r in rows):
+                        raise InvalidState(Msg("pulp_request_reused"))
+                    self.conn.rollback()
+                    return CampaignRecovery(camp.id, tuple(_result_from_row(r, True) for r in rows), (), replayed=True)
+            version, rules = self.campaigns.channel_rules(camp.id)
+            if rules.ruleset != PULP:
+                raise InvalidState(Msg("pulp_rules_off"))
+            results: List[PulpActionResult] = []
+            skipped: List[int] = []
+            for p in self.campaigns.active_participants(camp.id):
+                inv = self.campaigns._view(p)
+                if inv.luck is None:
+                    skipped.append(p.investigator_id)
+                    continue
+                ctx = CampaignContext(camp, inv, p, rules, version)
+                hero = _Hero(inv, ctx, rules)
+                outcome = self._recovery_outcome(inv, int(inv.luck), rng)
+                key = None if prefix is None else f"{prefix}{p.investigator_id}"
+                results.append(self._apply(actor_id, hero, "recover_luck", None, outcome, request_key=key))
+        except Exception:
+            self.conn.rollback()
+            raise
+        self.conn.commit()
+        return CampaignRecovery(camp.id, tuple(results), tuple(skipped))
+
+
+def random_talents(n: int, rng) -> List[R.RolledTalent]:
+    """docs/PULP.md 1.8 (see ``rules.random_talents``)."""
+    return R.random_talents(n, rng)
+
+
+__all__ = ["ArchetypeResult", "CampaignRecovery", "PulpActionResult", "PulpService", "TalentChange", "TalentsResult",
+           "random_talents"]

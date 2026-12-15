@@ -1,0 +1,307 @@
+"""Pulp Cthulhu table rules as pure functions (no database, no Discord).
+
+Each function cites its item in docs/PULP.md. Dice come from an ``rng`` with
+``randint(a, b)`` (random.Random, or tests.helpers.SeqRandom), rolled in the
+order the docstring states so a test can queue them.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+
+from cocbot.i18n import Msg
+from cocbot.pulp import data
+
+LUCK_MAX = 99                     # 2.9: Luck never exceeds 99
+
+# Fixed Luck costs (2.2-2.4)
+SCRATCH_COST = 20                 # 2.2 It's Only a Scratch: 20 Luck for 1D6 hit points
+AVOID_DEATH_MIN = 30              # 2.3 Avoiding Certain Death: all Luck, at least 30
+AVOID_DEATH_HEAL_BONUS = 1        # 2.3 regain 1D6+1 hit points
+FUMBLE_COST = 10                  # 2.4 ignore a fumble/malfunction (campaign rule may make it 25 or off)
+
+# 2.15 healing
+NATURAL_PER_DAY = 2
+QUICK_HEALER_PER_DAY = 3
+HEAL_KINDS = ("first_aid", "medicine", "natural")
+
+WOUND_OUTCOMES = ("dead", "dying", "unconscious", "con_roll", "hurt")
+
+
+def _die(rng, sides: int) -> int:
+    return int(rng.randint(1, sides))
+
+
+# --- 2.9 Luck recovery --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class LuckRecovery:
+    luck_before: int
+    roll: int                     # the 1D100
+    beat_luck: bool               # roll higher than current Luck: 2D10+10, else 1D10+5
+    dice: Tuple[int, ...]         # the D10s of the gain, in the order rolled
+    lucky_die: Optional[int]      # the Lucky talent's extra 1D10, if any
+    gain: int                     # points rolled (before the 99 limit)
+    luck_after: int               # min(99, before + gain)
+
+    @property
+    def applied(self) -> int:
+        return self.luck_after - self.luck_before
+
+
+def luck_recovery(luck: int, rng, lucky: bool = False) -> LuckRecovery:
+    """docs/PULP.md 2.9: roll 1D100; higher than current Luck gains 2D10+10, otherwise 1D10+5.
+    The Lucky talent adds 1D10 (talents.json lucky, luck_recovery_bonus). Luck is capped at 99.
+
+    Dice order: the D100, then the gain's D10s, then Lucky's D10.
+    """
+    roll = int(rng.randint(1, 100))
+    beat = roll > int(luck)
+    dice = (_die(rng, 10), _die(rng, 10)) if beat else (_die(rng, 10),)
+    gain = sum(dice) + (10 if beat else 5)
+    lucky_die = _die(rng, 10) if lucky else None
+    gain += lucky_die or 0
+    return LuckRecovery(int(luck), roll, beat, dice, lucky_die, gain, min(LUCK_MAX, int(luck) + gain))
+
+
+# --- 2.5 Sanity loss ----------------------------------------------------------------------------
+
+def halve_sanity_loss(loss: int) -> Tuple[int, int]:
+    """docs/PULP.md 2.5: halving a Sanity loss costs Luck equal to twice the loss.
+
+    Returns (luck_cost, new_loss). Assumption: the book only shows even losses; an odd loss
+    is halved rounding down (the player's favour), e.g. 7 costs 14 and becomes 3.
+    """
+    loss = int(loss)
+    if loss < 1:
+        raise ValueError("loss must be at least 1")
+    return 2 * loss, loss // 2
+
+
+def resilient(loss: int, points: int) -> Tuple[int, int]:
+    """docs/PULP.md 2.5 and the Resilient talent (1.8): 1 Luck removes 1 point of Sanity loss.
+
+    Returns (luck_cost, new_loss). ``points`` may not exceed the loss.
+    """
+    loss, points = int(loss), int(points)
+    if points < 0 or points > loss:
+        raise ValueError("points must be between 0 and the loss")
+    return points, loss - points
+
+
+# --- 2.6 staying conscious ----------------------------------------------------------------------
+
+def stay_conscious_cost(round_number: int) -> int:
+    """docs/PULP.md 2.6: 1 Luck for the first round, doubling each further round (1, 2, 4, 8...)."""
+    n = int(round_number)
+    if n < 1:
+        raise ValueError("round_number starts at 1")
+    return 2 ** (n - 1)
+
+
+# --- 2.3 avoiding certain death -----------------------------------------------------------------
+
+def avoid_death_eligible(luck: Optional[int]) -> bool:
+    """docs/PULP.md 2.3: needs at least 30 Luck (all of it is spent)."""
+    return luck is not None and int(luck) >= AVOID_DEATH_MIN
+
+
+# --- 2.16 wounds --------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class WoundOutcome:
+    outcome: str                  # dead | dying | unconscious | con_roll | hurt
+    hp_before: int
+    damage: int
+    hp_after: int
+    max_hp: int
+
+
+def wound_outcome(max_hp: int, current_hp: int, damage: int) -> WoundOutcome:
+    """docs/PULP.md 2.16 (heroes have no major wounds).
+
+    * one hit of at least the maximum: dead;
+    * one hit of at least half the maximum that takes the hero to 0: dying;
+    * otherwise reaching 0: unconscious;
+    * one hit of at least half the maximum while still above 0: con_roll (CON roll to stay conscious);
+    * otherwise: hurt.
+    "Half" is compared exactly (damage x 2 >= maximum), so 11 is half of 22 and 12 is the least half of 23.
+    """
+    max_hp, current_hp, damage = int(max_hp), int(current_hp), int(damage)
+    if max_hp < 1 or damage < 0 or not 0 <= current_hp <= max_hp:
+        raise ValueError("need max_hp >= 1, 0 <= current_hp <= max_hp and damage >= 0")
+    after = max(0, current_hp - damage)
+    half = damage * 2 >= max_hp
+    if damage >= max_hp:
+        outcome = "dead"
+    elif after == 0 and half:
+        outcome = "dying"
+    elif after == 0:
+        outcome = "unconscious"
+    elif half:
+        outcome = "con_roll"
+    else:
+        outcome = "hurt"
+    return WoundOutcome(outcome, current_hp, damage, after, max_hp)
+
+
+# --- 2.15 healing -------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Healing:
+    kind: str
+    dice: Tuple[int, ...]
+    amount: int
+
+
+def healing(kind: str, rng=None, extreme: bool = False, quick_healer: bool = False,
+            medicine_success: bool = False) -> Healing:
+    """docs/PULP.md 2.15.
+
+    * first_aid, medicine: 1D4; an Extreme success gives 4 (always for Medicine and for
+      First Aid when stabilizing; optional for ordinary First Aid, so the caller decides by
+      passing ``extreme``).
+    * natural: 2 a day, 3 with Quick Healer; a successful daily Medicine roll adds 1.
+      Assumption: with Quick Healer and a Medicine success that is 4 (the book says the
+      Medicine roll increases the day's healing by one point).
+    """
+    if kind not in HEAL_KINDS:
+        raise ValueError(f"unknown healing kind {kind!r}")
+    if kind == "natural":
+        amount = (QUICK_HEALER_PER_DAY if quick_healer else NATURAL_PER_DAY) + (1 if medicine_success else 0)
+        return Healing(kind, (), amount)
+    if extreme:
+        return Healing(kind, (), 4)
+    d = _die(rng, 4)
+    return Healing(kind, (d,), d)
+
+
+# --- talents ------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class RolledTalent:
+    table_roll: int               # 1D4: physical, mental, combat, miscellaneous
+    entry_roll: int               # 1D10
+    key: str
+
+
+def _talent_table_order() -> Dict[int, str]:
+    return {int(t["d4"]): t["key"] for t in data._raw("talents.json")["tables"]}
+
+
+def random_talents(n: int, rng, exclude: Iterable[str] = ()) -> List[RolledTalent]:
+    """docs/PULP.md 1.8: 1D4 for the table, then 1D10 for the talent; a duplicate (or a key in
+    ``exclude``) is re-rolled, both dice again. Dice order: D4, D10 per attempt."""
+    n = int(n)
+    if not 0 <= n <= 40:
+        raise ValueError("n must be between 0 and 40")
+    order = _talent_table_order()
+    by_roll = {(t.table, t.roll): t.key for t in data.talents().values()}
+    taken = set(exclude)
+    out: List[RolledTalent] = []
+    while len(out) < n:
+        table_roll = _die(rng, 4)
+        entry_roll = _die(rng, 10)
+        key = by_roll[(order[table_roll], entry_roll)]
+        if key in taken:
+            continue
+        taken.add(key)
+        out.append(RolledTalent(table_roll, entry_roll, key))
+    return out
+
+
+def insane_talent_key(name: str) -> str:
+    """Key for an insane-talent table entry (the table has names, not keys): its name in
+    lower case with non-letters as underscores, e.g. "Insane strength" -> "insane_strength"."""
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+
+
+def insane_talents() -> Dict[str, "data.TableEntry"]:
+    """docs/PULP.md 3.3: the insane talents by key."""
+    return {insane_talent_key(e.name): e for e in data.tables()["insane_talents"].entries}
+
+
+DEFAULT_TALENTS = 2              # 1.8: two pulp talents (1.20: a campaign may set 0-4)
+
+
+def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.Archetype"],
+                    allowed: Optional[int] = None) -> Tuple[List[Msg], List[Msg]]:
+    """Problems with a hero's creation talents (1.8, 1.9, 1.20): (errors, warnings).
+
+    Errors block finishing: fewer than ``allowed`` talents (None: the archetype's number, else 2),
+    or an archetype's required talent missing (Cold Blooded: Hardened). More than the number in
+    force is a warning only, since outside campaigns the default is not binding (1.20).
+    """
+    n = int(allowed) if allowed is not None else (archetype.talent_count if archetype else DEFAULT_TALENTS)
+    have = len(list(dict.fromkeys(creation_talents)))
+    errors: List[Msg] = []
+    warnings: List[Msg] = []
+    if have < n:
+        errors.append(Msg("talents_too_few", have=have, n=n))
+    elif have > n:
+        warnings.append(Msg("warn_talents_over", have=have, n=n))
+    for req in (archetype.required_talents if archetype else ()):
+        if req not in creation_talents:
+            t = data.talent(req)
+            errors.append(Msg("talent_required_missing", key=t.name if t else req))
+    return errors, warnings
+
+
+# --- roll tables (3.1, 3.2, 3.3, 4.3) -----------------------------------------------------------
+
+@dataclass(frozen=True)
+class TableRoll:
+    table_key: str
+    die: str
+    roll: int
+    entry: "data.TableEntry"
+
+
+def roll_table(table_key: str, rng) -> TableRoll:
+    """One roll on a table in data/pulp/tables.json (bout_real_time, bout_summary,
+    insane_talents, failed_casting)."""
+    table = data.tables().get(table_key)
+    if table is None:
+        raise ValueError(f"unknown table {table_key!r}")
+    sides = int(table.die[2:])
+    roll = _die(rng, sides)
+    entry = next(e for e in table.entries if e.low <= roll <= e.high)
+    return TableRoll(table_key, table.die, roll, entry)
+
+
+# --- /check talent dice (plan.md decision; talents.json bonus_die / reminder) ---------------------
+
+def check_modifiers(talent_keys: Iterable[str], subject_kind: str, subject_key: Optional[str]
+                    ) -> Tuple[int, Tuple[str, ...], Tuple[str, ...]]:
+    """Bonus dice the hero's talents give unconditionally to a /check subject.
+
+    ``subject_kind`` is "skill" (a skill key) or "characteristic" (STR..EDU, as /check names
+    them); a numeric target gets nothing. Returns (bonus_dice, applied, reminders): at most one
+    bonus die from talents in total, every talent that grants it, and the talents whose effect
+    on this subject depends on the situation (shown as reminders, never applied). Keys that are
+    not pulp talents (insane talents) are ignored.
+    """
+    if subject_kind not in ("skill", "characteristic") or not subject_key:
+        return 0, (), ()
+    key = subject_key.upper() if subject_kind == "characteristic" else subject_key
+    known = data.talents()
+    applied: List[str] = []
+    reminders: List[str] = []
+    for tk in dict.fromkeys(talent_keys):
+        t = known.get(tk)
+        if t is None:
+            continue
+        if key in t.bonus_die:
+            applied.append(tk)
+        elif key in t.reminder:
+            reminders.append(tk)
+    return (1 if applied else 0), tuple(applied), tuple(reminders)
+
+
+__all__ = [
+    "AVOID_DEATH_HEAL_BONUS", "AVOID_DEATH_MIN", "FUMBLE_COST", "HEAL_KINDS", "Healing", "LUCK_MAX", "LuckRecovery",
+    "RolledTalent", "SCRATCH_COST", "TableRoll", "WOUND_OUTCOMES", "WoundOutcome", "avoid_death_eligible",
+    "DEFAULT_TALENTS", "check_modifiers", "halve_sanity_loss", "talent_problems", "healing", "insane_talent_key", "insane_talents", "luck_recovery",
+    "random_talents", "resilient", "roll_table", "stay_conscious_cost", "wound_outcome",
+]

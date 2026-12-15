@@ -353,7 +353,11 @@ class InvestigatorService:
             changes[column] = parse_int(raw, label, 0, maximum)
         return self._write(inv, changes)
 
-    def finalize(self, actor_id: object, investigator_id: int, confirm_unspent: bool = False) -> Investigator:
+    def finalize(self, actor_id: object, investigator_id: int, confirm_unspent: bool = False,
+                 talents_allowed: Optional[int] = None) -> Investigator:
+        """Finish creation. A Pulp hero with an occupation also needs an archetype and core
+        characteristic, passes the talent checks (``talents_allowed``: the number in force, None
+        for the default) and confirms unspent archetype points too (docs/PULP.md 1.2, 1.8, 1.13)."""
         inv = self.get(actor_id, investigator_id, include_archived=False)
         if inv.status == STATUS_READY:
             return inv
@@ -361,12 +365,14 @@ class InvestigatorService:
             raise InvalidState("Still missing: " + ", ".join(inv.missing_characteristics) + ".")
         if inv.occupation_id:
             # Occupation-based creation: the full skill-point rules must pass.
-            from cocbot.occupations.service import CreationService
-            check = CreationService(self.conn).check_for(inv)
+            from cocbot.occupations.service import CreationService, UnspentPulpPoints
+            check = CreationService(self.conn).check_for(inv, talents_allowed)
             if not check.ok:
                 from cocbot.i18n import Msg
                 raise InvalidState(Msg("not_finished", errors=list(check.errors)))
             occ_left, int_left = check.unspent
+            if inv.is_pulp and (occ_left or int_left or check.archetype_unspent) and not confirm_unspent:
+                raise UnspentPulpPoints(occ_left, int_left, check.archetype_unspent)
             if (occ_left or int_left) and not confirm_unspent:
                 raise UnspentPoints(occ_left, int_left)
             return self._write(inv, {"status": STATUS_READY, "creation_step": None, "creation_validated": 1})

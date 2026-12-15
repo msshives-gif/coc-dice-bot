@@ -51,7 +51,8 @@ class Base(unittest.TestCase):
 
 class CatalogueTests(Base):
     def test_sync_and_search(self):
-        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM occupations").fetchone()[0], 113)
+        # 113 standard + 68 Pulp (lane B2: both bundled files are synced)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM occupations").fetchone()[0], 181)
         self.assertEqual(catalogue.search(self.conn, ALICE, "account")[0].key, "accountant")
         self.assertEqual(catalogue.search(self.conn, ALICE, "会计师")[0].key, "accountant")
         self.assertEqual(catalogue.find(self.conn, ALICE, "Accountant").credit_min, 30)
@@ -498,7 +499,7 @@ class CatalogueReplaceabilityTests(unittest.TestCase):
 
     def test_empty_value_means_default(self):
         n, _, _ = self._bootstrap_with("")
-        self.assertEqual(n, 113)
+        self.assertEqual(n, 181)   # 113 standard + 68 Pulp (lane B2: both bundled files)
 
     def test_missing_file_is_reported_not_fatal(self):
         n, logs, _ = self._bootstrap_with("/nonexistent/occupations.json")

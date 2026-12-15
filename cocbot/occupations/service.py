@@ -12,10 +12,12 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import (
+    SKILL_MAX,
     CharacterError,
     InvalidState,
     InvestigatorService,
     NotFound,
+    UnspentPoints,
     ValidationError,
     parse_int,
 )
@@ -26,12 +28,15 @@ from cocbot.mechanics.derived import eval_derived_formula
 from cocbot.occupations import catalogue
 from cocbot.occupations.catalogue import CatalogueError, Occupation
 from cocbot.rulesets import base_override, normalize
+from cocbot.pulp import data as pulp_data
 from cocbot.occupations.rules import (
     CTHULHU_MYTHOS,
     MODE_ADD,
     MODE_SET,
+    ArchetypeBatchResult,
     BatchResult,
     CreationCheck,
+    evaluate_archetype_batch,
     evaluate_batch,
     allocation_error,
     alternative_stats,
@@ -48,6 +53,18 @@ STEPS = ("characteristics", "occupation", "choices", "allocation", "review")
 POINTS_MAX = 99
 
 
+class UnspentPulpPoints(UnspentPoints):
+    """A Pulp hero would finish with unspent points in any of the three budgets (docs/PULP.md 1.13)."""
+
+    def __init__(self, occupation: int, interest: int, archetype: int) -> None:
+        super().__init__(occupation, interest)
+        self.archetype = archetype
+        self.args = (Msg("unspent_points_pulp", occ=occupation, int=interest, arch=archetype),)
+
+    def __str__(self) -> str:
+        return str(self.args[0])
+
+
 class BatchRejected(ValidationError):
     """A whole allocation batch was refused; nothing was saved. ``result`` explains why."""
 
@@ -55,6 +72,14 @@ class BatchRejected(ValidationError):
         self.result = result
         # Single error: keep the Msg itself so it can be localized; several: English summary
         # (the Discord layer renders ``result.errors`` individually).
+        super().__init__(result.errors[0] if len(result.errors) == 1 else "\n".join(result.errors))
+
+
+class ArchetypeRejected(ValidationError):
+    """A whole archetype-point batch was refused; nothing was saved. ``result`` explains why."""
+
+    def __init__(self, result: ArchetypeBatchResult) -> None:
+        self.result = result
         super().__init__(result.errors[0] if len(result.errors) == 1 else "\n".join(result.errors))
 
 
@@ -96,6 +121,55 @@ def load_points(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, Tup
     return {r[0]: (int(r[1]), int(r[2])) for r in rows}
 
 
+def load_archetype_points(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, int]:
+    """Pulp archetype points per skill (docs/PULP.md 1.13); kept apart from the (occupation,
+    interest) pairs so the two-budget functions and their callers are unchanged."""
+    rows = conn.execute(
+        "SELECT skill_key, archetype_points FROM investigator_skill_points "
+        "WHERE investigator_id=? AND archetype_points > 0", (investigator_id,),
+    ).fetchall()
+    return {r[0]: int(r[1]) for r in rows}
+
+
+def talent_starting_values(inv: Investigator) -> Dict[str, int]:
+    """Skills a Pulp hero's talents set at creation (talents.json effect starting_skill, e.g.
+    Mythos Knowledge: Cthulhu Mythos 10). Empty for standard 7e."""
+    if not inv.is_pulp:
+        return {}
+    out: Dict[str, int] = {}
+    for key in inv.talents:
+        t = pulp_data.talent(key)
+        start = (t.effects.get("starting_skill") if t else None) or None
+        if start:
+            out[start["skill"]] = max(out.get(start["skill"], 0), int(start["value"]))
+    return out
+
+
+def archetype_skill_keys(conn: sqlite3.Connection, inv: Investigator) -> List[str]:
+    """Skills the hero's archetype points may go to (group tokens expanded); [] without an archetype."""
+    arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
+    if arch is None:
+        return []
+    offered = set(all_skill_keys(conn, inv.ruleset))
+    return [k for k in pulp_data.expand_skills(arch.skills, conn) if k in offered]
+
+
+def unlock_warnings(conn: sqlite3.Connection, skill_keys: Sequence[str], talent_keys: Sequence[str],
+                    names: Optional[Dict[str, str]] = None) -> List[Msg]:
+    """docs/PULP.md 1.17: points on a skill a talent unlocks (Lore; the psychic skills) without
+    that talent are a warning, not an error."""
+    held = set(talent_keys)
+    out: List[Msg] = []
+    for t in pulp_data.talents().values():
+        unlocks = t.effects.get("unlocks") or []
+        if not unlocks or t.key in held:
+            continue
+        for key in pulp_data.expand_skills(unlocks, conn):
+            if key in skill_keys:
+                out.append(Msg("warn_needs_talent", names or {}, skill=key, talent=t.name))
+    return out
+
+
 def load_manual_values(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, int]:
     """Skill values typed in by hand (Milestone 1 style), not produced by points."""
     rows = conn.execute(
@@ -106,15 +180,27 @@ def load_manual_values(conn: sqlite3.Connection, investigator_id: int) -> Dict[s
 
 
 def sync_allocated_skills(conn: sqlite3.Connection, inv: Investigator) -> None:
-    """Mirror allocations into investigator_skills (base + points). No commit."""
+    """Mirror allocations into investigator_skills (base + points). No commit.
+
+    Pulp heroes add archetype points, and a talent's starting value (Mythos Knowledge) raises
+    that skill's base while the hero has the talent (docs/PULP.md 1.8, 1.13)."""
     if inv.status != STATUS_DRAFT:
         return  # finished investigators are frozen; progression is manual
     bases = skill_bases(conn, inv)
     points = load_points(conn, inv.id)
-    for key, (o, i) in points.items():
-        if o + i <= 0:
+    arch = load_archetype_points(conn, inv.id) if inv.is_pulp else {}
+    starts = talent_starting_values(inv)
+    values: Dict[str, int] = {}
+    for key in dict.fromkeys(list(points) + list(arch) + list(starts)):
+        o, i = points.get(key, (0, 0))
+        a = arch.get(key, 0)
+        if o + i + a <= 0 and key not in starts:
             continue
-        value = int(bases.get(key) or 0) + o + i
+        base = int(bases.get(key) or 0)
+        if key in starts:
+            base = max(base, starts[key])
+        values[key] = base + o + i + a
+    for key, value in values.items():
         conn.execute(
             """
             INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value, source)
@@ -125,7 +211,7 @@ def sync_allocated_skills(conn: sqlite3.Connection, inv: Investigator) -> None:
             """,
             (inv.id, key, value),
         )
-    keep = [k for k, (o, i) in points.items() if o + i > 0]
+    keep = list(values)
     marks = ",".join("?" for _ in keep) or "''"
     conn.execute(
         f"DELETE FROM investigator_skills WHERE investigator_id=? AND source='allocation' "
@@ -172,7 +258,7 @@ class CreationService:
     def set_occupation(self, actor_id: object, investigator_id: int, occupation_ref: object,
                        force: bool = False) -> Investigator:
         inv = self._draft(actor_id, investigator_id)
-        occ = catalogue.find(self.conn, actor_id, str(occupation_ref))
+        occ = catalogue.find(self.conn, actor_id, str(occupation_ref), ruleset=inv.ruleset)
         if occ is None:
             raise NotFound(Msg("no_occupation_match", ref=repr(str(occupation_ref))))
         if inv.occupation_id == occ.id:
@@ -184,7 +270,7 @@ class CreationService:
             self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 WHERE investigator_id=?",
                               (inv.id,))
             self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? "
-                              "AND occupation_points=0 AND interest_points=0", (inv.id,))
+                              "AND occupation_points=0 AND interest_points=0 AND archetype_points=0", (inv.id,))
             repo.update(self.conn, inv.id, {"occupation_id": occ.id, "occupation": occ.name_en[:100],
                                             "skill_point_stat": None})
             return self._commit_and_reload(actor_id, inv, "choices" if pick_positions(occ) else "allocation")
@@ -217,7 +303,7 @@ class CreationService:
         if sd is None:
             raise ValidationError(Msg("unknown_skill", text=repr(str(skill))))
         picks = load_picks(self.conn, inv.id)
-        err = validate_pick(occ, picks, slot_index, pick_index, sd.key, all_skill_keys(self.conn))
+        err = validate_pick(occ, picks, slot_index, pick_index, sd.key, all_skill_keys(self.conn, inv.ruleset))
         if err:
             raise ValidationError(err)
         old = picks.get((slot_index, pick_index))
@@ -263,7 +349,7 @@ class CreationService:
         picks = load_picks(self.conn, inv.id)
         others = {pos: k for pos, k in picks.items() if pos[0] != slot_index}
         new_picks = dict(others)
-        all_keys = all_skill_keys(self.conn)
+        all_keys = all_skill_keys(self.conn, inv.ruleset)
         for p, key in enumerate(resolved):
             err = validate_pick(occ, new_picks, slot_index, p, key, all_keys)
             if err:
@@ -309,13 +395,13 @@ class CreationService:
         self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 "
                           "WHERE investigator_id=? AND skill_key=?", (investigator_id, skill_key))
         self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND skill_key=? "
-                          "AND interest_points=0", (investigator_id, skill_key))
+                          "AND interest_points=0 AND archetype_points=0", (investigator_id, skill_key))
 
     def pick_options(self, inv: Investigator, slot_index: int, pick_index: int) -> List[str]:
         """Options still available for one pick (excludes skills used elsewhere)."""
         occ = self._require_occupation(inv)
         picks = load_picks(self.conn, inv.id)
-        opts = slot_options(occ.slots[slot_index], all_skill_keys(self.conn))
+        opts = slot_options(occ.slots[slot_index], all_skill_keys(self.conn, inv.ruleset))
         used = set(occ.fixed_skills) | {k for pos, k in picks.items() if pos != (slot_index, pick_index)}
         return [k for k in opts if k not in used]
 
@@ -328,10 +414,11 @@ class CreationService:
         sd = resolve_skill(skill, conn=self.conn)
         if sd is None:
             raise ValidationError(Msg("unknown_skill", text=repr(str(skill))))
+        limit = SKILL_MAX if inv.is_pulp else POINTS_MAX   # Pulp: no 99 cap (docs/PULP.md 1.15)
         new_o = None if occupation_points is None else (parse_int(occupation_points, "Occupation points", 0,
-                                                                    POINTS_MAX) or 0)
+                                                                    limit) or 0)
         new_i = None if interest_points is None else (parse_int(interest_points, "Interest points", 0,
-                                                                POINTS_MAX) or 0)
+                                                                limit) or 0)
         names = skill_display_names(self.conn, [sd.key])
         if skill_bases(self.conn, inv).get(sd.key) is None:
             raise InvalidState(Msg("base_unknown", names, skill=sd.key))
@@ -351,6 +438,10 @@ class CreationService:
         budgets = (occupation_budget(occ, inv.characteristics, inv.skill_point_stat).total,
                    interest_budget(inv.characteristics).total)
         names = skill_display_names(self.conn, list(proposals))
+        if inv.is_pulp:   # archetype points count towards totals; no 99 cap (docs/PULP.md 1.13, 1.15)
+            return evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
+                                  skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names,
+                                  skill_max=SKILL_MAX, archetype_points=load_archetype_points(self.conn, inv.id))
         return evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
                               skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names)
 
@@ -383,8 +474,11 @@ class CreationService:
                                   "AND source='manual' AND specialization=''", (inv.id, ch.key))
                 o, i = ch.new
                 if o == 0 and i == 0:
+                    # a Pulp hero's archetype points on the skill stay (the row goes only when all are 0)
+                    self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0, interest_points=0 "
+                                      "WHERE investigator_id=? AND skill_key=?", (inv.id, ch.key))
                     self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? "
-                                      "AND skill_key=?", (inv.id, ch.key))
+                                      "AND skill_key=? AND archetype_points=0", (inv.id, ch.key))
                 else:
                     self.conn.execute(
                         """
@@ -403,18 +497,57 @@ class CreationService:
             raise
 
     # --- review --------------------------------------------------------------------
-    def check(self, actor_id: object, investigator_id: int) -> CreationCheck:
+    def check(self, actor_id: object, investigator_id: int, talents_allowed: Optional[int] = None) -> CreationCheck:
         inv = self.investigators.get(actor_id, investigator_id)
-        return self.check_for(inv)
+        return self.check_for(inv, talents_allowed)
 
-    def check_for(self, inv: Investigator) -> CreationCheck:
+    def check_for(self, inv: Investigator, talents_allowed: Optional[int] = None) -> CreationCheck:
+        """Validate the whole creation. Pulp heroes (docs/PULP.md 1.2, 1.8, 1.13-1.17) also get the
+        archetype budget, the archetype and talent problems, and no 99 cap; ``talents_allowed``
+        is the number of talents in force (None: the archetype's 2)."""
         occ = self._require_occupation(inv)
         manual = load_manual_values(self.conn, inv.id)
         points = load_points(self.conn, inv.id)
+        if not inv.is_pulp:
+            names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
+                                        + list(manual))
+            return check_creation(occ, inv.characteristics, load_picks(self.conn, inv.id), points,
+                                  skill_bases(self.conn, inv), manual, names, inv.skill_point_stat)
+        arch_points = load_archetype_points(self.conn, inv.id)
         names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
-                                    + list(manual))
-        return check_creation(occ, inv.characteristics, load_picks(self.conn, inv.id), points,
-                              skill_bases(self.conn, inv), manual, names, inv.skill_point_stat)
+                                    + list(manual) + list(arch_points))
+        c = check_creation(occ, inv.characteristics, load_picks(self.conn, inv.id), points,
+                           skill_bases(self.conn, inv), manual, names, inv.skill_point_stat,
+                           skill_max=SKILL_MAX, archetype_points=arch_points)
+        c.warnings = [w for w in c.warnings if getattr(w, "code", None) != "warn_age"]   # docs/PULP.md 1.4
+        self._pulp_checks(inv, c, points, arch_points, talents_allowed, names)
+        return c
+
+    def _pulp_checks(self, inv: Investigator, c: CreationCheck, points: Dict[str, Tuple[int, int]],
+                     arch_points: Dict[str, int], talents_allowed: Optional[int], names: Dict[str, str]) -> None:
+        from cocbot.pulp.rules import talent_problems
+        arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
+        if arch is None or not inv.core_characteristic:
+            c.errors.append(Msg("archetype_required"))
+        c.archetype_budget = arch.bonus_points if arch is not None else None
+        c.archetype_spent = sum(arch_points.values())
+        allowed = set(archetype_skill_keys(self.conn, inv))
+        for key in arch_points:
+            if key not in allowed:
+                c.errors.append(Msg("arch_points_off_list", names, skill=key))
+        budget = c.archetype_budget or 0
+        if c.archetype_spent > budget:
+            c.errors.append(Msg("arch_overspent", n=c.archetype_spent - budget))
+        elif c.archetype_budget is not None and c.archetype_unspent:
+            c.warnings.append(Msg("warn_arch_unspent", n=c.archetype_unspent))
+        rows = repo.load_talents(self.conn, inv.id)
+        creation = [k for k, kind, source, _ in rows if kind == "pulp" and source == "creation"]
+        errors, warnings = talent_problems(creation, arch, talents_allowed)
+        c.errors.extend(errors)
+        c.warnings.extend(warnings)
+        spent = [k for k in dict.fromkeys(list(points) + list(arch_points))
+                 if sum(points.get(k, (0, 0))) + arch_points.get(k, 0) > 0]
+        c.warnings.extend(unlock_warnings(self.conn, spent, inv.talents, names))
 
     def next_step(self, inv: Investigator) -> str:
         if inv.missing_characteristics:
@@ -427,9 +560,65 @@ class CreationService:
         if self.unreconciled(inv):
             return "review"
         c = self.check_for(inv)
-        if any(c.unspent) or not c.ok:
+        if any(c.unspent) or c.archetype_unspent or not c.ok:
             return "allocation"
         return "review"
+
+    # --- Pulp archetype points (docs/PULP.md 1.13) ------------------------------------
+    def _pulp_draft(self, actor_id: object, investigator_id: int) -> Investigator:
+        inv = self._draft(actor_id, investigator_id)
+        if not inv.is_pulp:
+            raise InvalidState(Msg("pulp_only"))
+        return inv
+
+    def preview_archetype_batch(self, inv: Investigator, proposals: Dict[str, Optional[int]],
+                                mode: str = MODE_SET) -> ArchetypeBatchResult:
+        """Evaluate archetype-point edits without saving (skill key -> points; None = unchanged)."""
+        if not inv.is_pulp:
+            raise InvalidState(Msg("pulp_only"))
+        self._require_occupation(inv)
+        if mode not in (MODE_SET, MODE_ADD):
+            raise ValidationError(f"Unknown mode {mode!r}.")
+        arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
+        if arch is None:
+            raise InvalidState(Msg("archetype_required"))
+        names = skill_display_names(self.conn, list(proposals))
+        return evaluate_archetype_batch(archetype_skill_keys(self.conn, inv), load_archetype_points(self.conn, inv.id),
+                                        load_points(self.conn, inv.id), proposals, skill_bases(self.conn, inv),
+                                        arch.bonus_points, mode, SKILL_MAX, names)
+
+    def allocate_archetype(self, actor_id: object, investigator_id: int, proposals: Dict[str, Optional[int]],
+                           mode: str = MODE_SET) -> Tuple[Investigator, ArchetypeBatchResult]:
+        """Apply archetype-point edits atomically (all or none); raises BatchRejected-like
+        ``ArchetypeRejected`` when any edit or the final budget breaks the rules."""
+        inv = self._pulp_draft(actor_id, investigator_id)
+        resolved: Dict[str, Optional[int]] = {}
+        for skill, value in proposals.items():
+            sd = resolve_skill(skill, conn=self.conn)
+            if sd is None:
+                raise ValidationError(Msg("unknown_skill", text=repr(str(skill))))
+            resolved[sd.key] = value
+        result = self.preview_archetype_batch(inv, resolved, mode)
+        if not result.ok:
+            raise ArchetypeRejected(result)
+        if not result.changes:
+            return inv, result
+        try:
+            for ch in result.changes:
+                self.conn.execute(
+                    """
+                    INSERT INTO investigator_skill_points (investigator_id, skill_key, archetype_points)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(investigator_id, skill_key) DO UPDATE SET archetype_points=excluded.archetype_points
+                    """,
+                    (inv.id, ch.key, ch.new),
+                )
+            self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
+                              "AND interest_points=0 AND archetype_points=0", (inv.id,))
+            return self._commit_and_reload(actor_id, inv, "allocation"), result
+        except sqlite3.Error:
+            self.conn.rollback()
+            raise
 
     # --- formula choice ------------------------------------------------------------
     def set_formula_stat(self, actor_id: object, investigator_id: int, stat: Optional[str]) -> Investigator:
@@ -496,7 +685,12 @@ class CreationService:
         if sd.key in occupation_skills(occ, picks) and ob is not None:
             use_o = max(0, min(needed, ob - spent_o))
         use_i = needed - use_o
-        err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i))
+        if inv.is_pulp:   # archetype points count; no 99 cap (docs/PULP.md 1.13, 1.15)
+            err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i),
+                                   skill_max=SKILL_MAX,
+                                   archetype_points=load_archetype_points(self.conn, inv.id).get(sd.key, 0))
+        else:
+            err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i))
         if err:
             raise ValidationError(Msg("convert_failed", names, skill=sd.key, value=value, reason=err))
         try:
@@ -517,5 +711,6 @@ class CreationService:
             raise
 
 
-__all__ = ["BatchRejected", "CharacterError", "CreationService", "MODE_ADD", "MODE_SET", "STEPS", "load_picks", "load_points", "skill_bases",
-           "sync_allocated_skills"]
+__all__ = ["ArchetypeRejected", "BatchRejected", "CharacterError", "CreationService", "MODE_ADD", "MODE_SET", "STEPS",
+           "UnspentPulpPoints", "archetype_skill_keys", "load_archetype_points", "load_picks", "load_points",
+           "skill_bases", "sync_allocated_skills", "talent_starting_values"]

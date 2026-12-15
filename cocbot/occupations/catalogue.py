@@ -20,7 +20,18 @@ from cocbot.i18n import Msg
 from cocbot.occupations.zh_parser import CATEGORY_OPTIONS
 
 CATALOGUE_PATH = repo_root() / "data" / "occupations" / "occupations.json"
+PULP_CATALOGUE_PATH = repo_root() / "data" / "pulp" / "occupations.json"
 DISABLED_VALUES = ("none", "off", "disabled")
+ENV_PATH = "COC_OCCUPATIONS_PATH"
+ENV_PULP_PATH = "COC_PULP_OCCUPATIONS_PATH"
+PULP_BUNDLED = "bundled"
+
+# Which built-in rows a catalogue file owns, so one file never retires the other's entries:
+# the Pulp file owns the "pulp_" keys (docs/pulp/plan.md), the standard file everything else.
+SCOPE_STANDARD = "standard"
+SCOPE_PULP = "pulp"
+PULP_KEY_PREFIX = "pulp_"
+PULP_ERA = "pulp"
 
 
 def configured_catalogue_path() -> Optional[Path]:
@@ -30,9 +41,33 @@ def configured_catalogue_path() -> Optional[Path]:
     point the variable at another JSON in the same schema, or set it to "none" to
     run with homebrew occupations only.
     """
-    raw = os.getenv("COC_OCCUPATIONS_PATH")
+    return _configured(ENV_PATH, CATALOGUE_PATH)
+
+
+def configured_pulp_catalogue_path() -> Optional[Path]:
+    """Pulp occupation catalogue to load (dispatcher rule, lane B2):
+
+    * COC_PULP_OCCUPATIONS_PATH "none" (or "off"/"disabled"): no Pulp file, always;
+    * COC_PULP_OCCUPATIONS_PATH "bundled": the shipped data/pulp/occupations.json;
+    * COC_PULP_OCCUPATIONS_PATH any other value: that file;
+    * COC_PULP_OCCUPATIONS_PATH unset or empty: the shipped Pulp file when COC_OCCUPATIONS_PATH is
+      also unset or empty; otherwise none, because an operator who set COC_OCCUPATIONS_PATH
+      ("none", a custom file, even a missing one) has taken over the catalogue.
+    """
+    raw = (os.getenv(ENV_PULP_PATH) or "").strip()
+    if raw:
+        if raw.lower() in DISABLED_VALUES:
+            return None
+        if raw.lower() == PULP_BUNDLED:
+            return PULP_CATALOGUE_PATH
+        return Path(raw).expanduser()
+    return PULP_CATALOGUE_PATH if not (os.getenv(ENV_PATH) or "").strip() else None
+
+
+def _configured(env: str, default: Path) -> Optional[Path]:
+    raw = os.getenv(env)
     if raw is None or not raw.strip():          # unset or empty (as in .env.example): bundled file
-        return CATALOGUE_PATH
+        return default
     if raw.strip().lower() in DISABLED_VALUES:
         return None
     return Path(raw).expanduser()
@@ -125,8 +160,54 @@ def _validate_entry(conn: sqlite3.Connection, o: dict) -> None:
             raise CatalogueError(f"{o['key']}: bad formula {term}")
 
 
-def sync_builtin(conn: sqlite3.Connection, path: Path = CATALOGUE_PATH) -> Dict[str, int]:
-    """Upsert built-in occupations from JSON; retire ones no longer listed."""
+def _scope_sql(scope: str) -> Tuple[str, Tuple[str, ...]]:
+    like = PULP_KEY_PREFIX.replace("_", "\\_") + "%"
+    if scope == SCOPE_PULP:
+        return "key LIKE ? ESCAPE '\\'", (like,)
+    if scope == SCOPE_STANDARD:
+        return "key NOT LIKE ? ESCAPE '\\'", (like,)
+    raise ValueError(f"unknown catalogue scope {scope!r}")
+
+
+def _infer_scope(path: Path) -> str:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    keys = [o.get("key", "") for o in data.get("occupations", [])]
+    return SCOPE_PULP if keys and all(k.startswith(PULP_KEY_PREFIX) for k in keys) else SCOPE_STANDARD
+
+
+def sync_builtin(conn: sqlite3.Connection, path: Path = CATALOGUE_PATH, scope: Optional[str] = None) -> Dict[str, int]:
+    """Upsert built-in occupations from one JSON file; retire the entries of its scope no longer
+    listed. ``scope`` None: the Pulp scope when every key in the file starts with "pulp_", else standard."""
+    counts = sync_all(conn, [(scope or _infer_scope(path), path)])
+    return {"builtin": counts[0][1], "retired": counts[0][2]}
+
+
+def sync_all(conn: sqlite3.Connection, sources: Sequence[Tuple[str, Path]]) -> List[Tuple[str, int, int]]:
+    """Sync several built-in catalogue files in one pass and one commit.
+
+    Each source is (scope, path). Retiring is limited to each listed file's own scope, so the
+    standard and Pulp files never retire each other's entries, and a file left out (missing or
+    disabled) retires nothing. Returns (scope, entries, retired) per source.
+    """
+    out: List[Tuple[str, int, int]] = []
+    try:
+        for scope, path in sources:
+            keys = _upsert_file(conn, path)
+            where, args = _scope_sql(scope)
+            marks = ",".join("?" for _ in keys) or "''"
+            retired = conn.execute(
+                f"UPDATE occupations SET retired=1 WHERE source='builtin' AND retired=0 AND {where} "
+                f"AND key NOT IN ({marks})", (*args, *keys)
+            ).rowcount
+            out.append((scope, len(keys), retired))
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return out
+
+
+def _upsert_file(conn: sqlite3.Connection, path: Path) -> List[str]:
     data = json.loads(path.read_text(encoding="utf-8"))
     if data.get("schema") != 1:
         raise CatalogueError(f"unsupported catalogue schema {data.get('schema')}")
@@ -153,12 +234,7 @@ def sync_builtin(conn: sqlite3.Connection, path: Path = CATALOGUE_PATH) -> Dict[
              json.dumps(o["slots"], ensure_ascii=False), o.get("keeper_note_zh"), int(bool(o.get("verified"))),
              json.dumps(o.get("issues", []), ensure_ascii=False)),
         )
-    marks = ",".join("?" for _ in keys) or "''"
-    retired = conn.execute(
-        f"UPDATE occupations SET retired=1 WHERE source='builtin' AND retired=0 AND key NOT IN ({marks})", keys
-    ).rowcount
-    conn.commit()
-    return {"builtin": len(keys), "retired": retired}
+    return keys
 
 
 # --- queries ---------------------------------------------------------------------
@@ -172,44 +248,65 @@ def visible_to(occ: Occupation, user_id: object) -> bool:
     return occ.source == "builtin" or occ.owner_user_id == str(user_id)
 
 
+def _is_pulp_ruleset(ruleset: Optional[str]) -> bool:
+    from cocbot.rulesets import PULP, normalize
+    return normalize(ruleset) == PULP
+
+
+def offered(occ: Occupation, ruleset: Optional[str] = None) -> bool:
+    """Pulp-era entries are offered to Pulp heroes only; a Pulp hero may take any occupation
+    (docs/PULP.md 1.11). None means standard 7e."""
+    return occ.era != PULP_ERA or _is_pulp_ruleset(ruleset)
+
+
 def search(conn: sqlite3.Connection, user_id: object, query: str = "", limit: int = 25,
-           offset: int = 0) -> List[Occupation]:
-    """Built-in + the user's own homebrew, matching English/Chinese name or key."""
+           offset: int = 0, ruleset: Optional[str] = None) -> List[Occupation]:
+    """Built-in + the user's own homebrew, matching English/Chinese name or key.
+
+    ``ruleset`` "pulp": Pulp-era entries first, then everything else; otherwise (None or
+    "coc7e") Pulp-era entries are left out and the order is unchanged."""
     q = (query or "").strip().lower()
+    pulp = _is_pulp_ruleset(ruleset)
+    era_filter = "" if pulp else "AND era IS NOT ?"
+    order = "era IS ? DESC, source = 'builtin', lower(name_en)" if pulp else "source = 'builtin', lower(name_en)"
     rows = conn.execute(
-        """
+        f"""
         SELECT * FROM occupations
-        WHERE retired = 0 AND (source = 'builtin' OR owner_user_id = ?)
+        WHERE retired = 0 AND (source = 'builtin' OR owner_user_id = ?) {era_filter}
           AND (? = '' OR lower(name_en) LIKE '%' || ? || '%' OR name_zh LIKE '%' || ? || '%'
                OR key LIKE '%' || ? || '%')
-        ORDER BY source = 'builtin', lower(name_en)
+        ORDER BY {order}
         LIMIT ? OFFSET ?
         """,
-        (str(user_id), q, q, query.strip(), q.replace(" ", "_"), int(limit), int(offset)),
+        (str(user_id), *(() if pulp else (PULP_ERA,)), q, q, query.strip(), q.replace(" ", "_"),
+         *((PULP_ERA,) if pulp else ()), int(limit), int(offset)),
     ).fetchall()
     return [_row_to_occupation(r) for r in rows]
 
 
-def count_visible(conn: sqlite3.Connection, user_id: object, query: str = "") -> int:
+def count_visible(conn: sqlite3.Connection, user_id: object, query: str = "", ruleset: Optional[str] = None) -> int:
     q = (query or "").strip().lower()
+    pulp = _is_pulp_ruleset(ruleset)
+    era_filter = "" if pulp else "AND era IS NOT ?"
     return int(conn.execute(
-        """
+        f"""
         SELECT COUNT(*) FROM occupations
-        WHERE retired = 0 AND (source = 'builtin' OR owner_user_id = ?)
+        WHERE retired = 0 AND (source = 'builtin' OR owner_user_id = ?) {era_filter}
           AND (? = '' OR lower(name_en) LIKE '%' || ? || '%' OR name_zh LIKE '%' || ? || '%'
                OR key LIKE '%' || ? || '%')
         """,
-        (str(user_id), q, q, query.strip(), q.replace(" ", "_")),
+        (str(user_id), *(() if pulp else (PULP_ERA,)), q, q, query.strip(), q.replace(" ", "_")),
     ).fetchone()[0])
 
 
-def find(conn: sqlite3.Connection, user_id: object, ref: str) -> Optional[Occupation]:
-    """By id (from autocomplete), exact key, or exact English/Chinese name."""
+def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[str] = None) -> Optional[Occupation]:
+    """By id (from autocomplete), exact key, or exact English/Chinese name, among the entries
+    offered under ``ruleset`` (see ``search``; a Pulp hero finds the Pulp entry first)."""
     s = (ref or "").strip()
     if s.isdigit():
         occ = get(conn, int(s))
-        return occ if occ and visible_to(occ, user_id) and not occ.retired else None
-    for occ in search(conn, user_id, "", limit=1000):
+        return occ if occ and visible_to(occ, user_id) and not occ.retired and offered(occ, ruleset) else None
+    for occ in search(conn, user_id, "", limit=1000, ruleset=ruleset):
         if s.lower() in (occ.key, occ.name_en.lower()) or s == (occ.name_zh or ""):
             return occ
     return None
@@ -262,6 +359,6 @@ def create_homebrew(conn: sqlite3.Connection, owner_user_id: object, name: str,
 
 __all__ = [
     "CATEGORY_OPTIONS", "CatalogueError", "NOT_SELECTABLE", "Occupation", "SlotDef",
-    "count_visible", "create_homebrew", "find", "get", "parse_formula_choice", "search",
-    "sync_builtin", "visible_to",
+    "count_visible", "create_homebrew", "find", "get", "offered", "parse_formula_choice", "search",
+    "sync_all", "sync_builtin", "visible_to", "configured_pulp_catalogue_path",
 ]

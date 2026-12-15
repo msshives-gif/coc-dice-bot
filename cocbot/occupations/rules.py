@@ -148,10 +148,11 @@ class SkillRow:
     occupation_points: int
     interest_points: int
     is_occupation_skill: bool
+    archetype_points: int = 0       # Pulp third budget (docs/PULP.md 1.13); 0 for standard 7e
 
     @property
     def total(self) -> int:
-        return self.base + self.occupation_points + self.interest_points
+        return self.base + self.occupation_points + self.interest_points + self.archetype_points
 
 
 @dataclass
@@ -164,6 +165,19 @@ class CreationCheck:
     picks_missing: int
     errors: List[str] = field(default_factory=list)      # block finishing
     warnings: List[str] = field(default_factory=list)    # shown, do not block
+    # Pulp archetype points (docs/PULP.md 1.13), shown separately; None for standard 7e.
+    archetype_budget: Optional[int] = None
+    archetype_spent: int = 0
+
+    @property
+    def archetype_remaining(self) -> Optional[int]:
+        t = self.archetype_budget
+        return None if t is None else t - self.archetype_spent
+
+    @property
+    def archetype_unspent(self) -> int:
+        """Archetype points left over (0 for standard 7e); finishing with any requires confirmation."""
+        return max(0, self.archetype_remaining or 0)
 
     @property
     def occupation_remaining(self) -> Optional[int]:
@@ -194,6 +208,8 @@ def check_creation(
     manual_values: Mapping[str, int] = None,  # type: ignore[assignment]
     skill_names: Optional[Mapping[str, str]] = None,
     chosen_stat: Optional[str] = None,
+    skill_max: int = SKILL_CREATION_MAX,
+    archetype_points: Optional[Mapping[str, int]] = None,
 ) -> CreationCheck:
     """Validate a whole occupation-based creation.
 
@@ -207,11 +223,12 @@ def check_creation(
     occ_skills = occupation_skills(occ, picks)
     missing = len(pick_positions(occ)) - sum(1 for pos in pick_positions(occ) if picks.get(pos))
 
-    keys = list(dict.fromkeys(list(occ_skills) + [k for k in points]))
+    arch = {k: int(v) for k, v in (archetype_points or {}).items() if v}
+    keys = list(dict.fromkeys(list(occ_skills) + [k for k in points] + list(arch)))
     rows: List[SkillRow] = []
     for k in keys:
         o, i = points.get(k, (0, 0))
-        rows.append(SkillRow(k, int(bases.get(k) or 0), int(o), int(i), k in occ_skills))
+        rows.append(SkillRow(k, int(bases.get(k) or 0), int(o), int(i), k in occ_skills, arch.get(k, 0)))
     spent_o = sum(r.occupation_points for r in rows)
     spent_i = sum(r.interest_points for r in rows)
 
@@ -228,10 +245,10 @@ def check_creation(
     for r in rows:
         if r.occupation_points and not r.is_occupation_skill:
             c.errors.append(Msg("not_occ_skill_has_points", names, skill=r.key))
-        if r.key == CTHULHU_MYTHOS and (r.occupation_points or r.interest_points):
+        if r.key == CTHULHU_MYTHOS and (r.occupation_points or r.interest_points or r.archetype_points):
             c.errors.append(Msg("mythos_no_raise"))
-        if r.total > SKILL_CREATION_MAX:
-            c.errors.append(Msg("over_max", names, skill=r.key, total=r.total, max=SKILL_CREATION_MAX))
+        if r.total > skill_max:
+            c.errors.append(Msg(_over_code("over_max", skill_max), names, skill=r.key, total=r.total, max=skill_max))
     cr = next(r for r in rows if r.key == CREDIT_RATING)
     if not occ.credit_min <= cr.total <= occ.credit_max:
         c.errors.append(Msg("credit_range", value=cr.total, min=occ.credit_min, max=occ.credit_max))
@@ -262,16 +279,21 @@ def allocation_error(
     base: int,
     budgets: Tuple[Optional[int], Optional[int]],
     spent_elsewhere: Tuple[int, int],
+    skill_max: int = SKILL_CREATION_MAX,
+    archetype_points: int = 0,
 ) -> Optional[str]:
-    """Validate one skill's allocation at the moment it is entered (used when converting)."""
+    """Validate one skill's allocation at the moment it is entered (used when converting).
+
+    ``archetype_points`` already on the skill (Pulp) count towards its total."""
     if new_occ < 0 or new_int < 0:
         return Msg("points_negative")
     if skill_key == CTHULHU_MYTHOS and (new_occ or new_int):
         return Msg("mythos_no_raise")
     if new_occ and skill_key not in occupation_skills(occ, picks):
         return Msg("occ_points_not_allowed")
-    if base + new_occ + new_int > SKILL_CREATION_MAX:
-        return Msg("over_max_creation", total=base + new_occ + new_int, max=SKILL_CREATION_MAX)
+    total = base + new_occ + new_int + int(archetype_points)
+    if total > skill_max:
+        return Msg(_over_code("over_max_creation", skill_max), total=total, max=skill_max)
     ob, ib = budgets
     if ob is None or ib is None:
         return Msg("budgets_unknown")
@@ -279,7 +301,7 @@ def allocation_error(
         return Msg("occ_left", n=ob - spent_elsewhere[0])
     if spent_elsewhere[1] + new_int > ib:
         return Msg("int_left", n=ib - spent_elsewhere[1])
-    if skill_key == CREDIT_RATING and base + new_occ + new_int > occ.credit_max:
+    if skill_key == CREDIT_RATING and total > occ.credit_max:
         return Msg("credit_max", max=occ.credit_max)
     return None
 
@@ -336,6 +358,8 @@ def evaluate_batch(
     mode: str = MODE_SET,
     unreconciled: Optional[Mapping[str, int]] = None,
     names: Optional[Mapping[str, str]] = None,
+    skill_max: int = SKILL_CREATION_MAX,
+    archetype_points: Optional[Mapping[str, int]] = None,
 ) -> BatchResult:
     """Validate a whole set of allocation edits against the *final* state.
 
@@ -345,9 +369,11 @@ def evaluate_batch(
     from one skill to another in one batch works even when the budget was
     fully spent. A budget may stay over its limit (e.g. after EDU was lowered)
     as long as the batch does not increase its spending. Nothing is written
-    here; the caller applies ``final_points`` only if ``ok``.
+    here; the caller applies ``final_points`` only if ``ok``. Pulp: ``archetype_points`` (unchanged
+    by this batch) count towards each skill's total, and ``skill_max`` replaces the 99 cap.
     """
     names = dict(names or {})
+    arch = archetype_points or {}
     errors: List[Msg] = []
     final: Dict[str, Tuple[int, int]] = {k: (int(o), int(i)) for k, (o, i) in current.items()}
     occ_skills = set(occupation_skills(occ, picks))
@@ -381,9 +407,9 @@ def evaluate_batch(
             errors.append(Msg("batch_mythos"))
         if new_o and key not in occ_skills:
             errors.append(Msg("batch_occ_not_allowed", names, skill=key))
-        total = int(base) + new_o + new_i
-        if total > SKILL_CREATION_MAX:
-            errors.append(Msg("batch_over_max", names, skill=key, total=total, max=SKILL_CREATION_MAX))
+        total = int(base) + new_o + new_i + int(arch.get(key, 0))
+        if total > skill_max:
+            errors.append(Msg(_over_code("batch_over_max", skill_max), names, skill=key, total=total, max=skill_max))
         elif key == CREDIT_RATING and total > occ.credit_max:
             errors.append(Msg("batch_credit_max", total=total, max=occ.credit_max))
         final[key] = (new_o, new_i)
@@ -401,3 +427,98 @@ def evaluate_batch(
 
     final = {k: v for k, v in final.items() if v != (0, 0)}
     return BatchResult(changes, errors, (ob, ib), before, after, final)
+
+
+def _over_code(code: str, skill_max: int) -> str:
+    """The 99 creation cap is a rule; any other limit (Pulp: the bot's 0-200 skill range) is a
+    technical limit and is worded as one."""
+    return code if skill_max == SKILL_CREATION_MAX else "pulp_over_limit"
+
+
+# --- Pulp archetype points (docs/PULP.md 1.13) -------------------------------------------------
+
+@dataclass(frozen=True)
+class ArchetypeChange:
+    key: str
+    base: int
+    other: int                # occupation + interest points on the skill
+    old: int                  # archetype points before
+    new: int                  # after
+
+    @property
+    def new_total(self) -> int:
+        return self.base + self.other + self.new
+
+
+@dataclass
+class ArchetypeBatchResult:
+    changes: List[ArchetypeChange]
+    errors: List[Msg]
+    budget: int
+    spent_before: int
+    spent_after: int
+    final_points: Dict[str, int]
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+    @property
+    def remaining_after(self) -> int:
+        return self.budget - self.spent_after
+
+
+def evaluate_archetype_batch(
+    allowed: Sequence[str],
+    current: Mapping[str, int],
+    others: Mapping[str, Tuple[int, int]],
+    proposals: Mapping[str, Optional[int]],
+    bases: Mapping[str, Optional[int]],
+    budget: int,
+    mode: str = MODE_SET,
+    skill_max: int = SKILL_CREATION_MAX,
+    names: Optional[Mapping[str, str]] = None,
+) -> ArchetypeBatchResult:
+    """Validate archetype-point edits against the final state (same semantics as
+    ``evaluate_batch``): only the archetype's skills (``allowed``, group tokens already expanded),
+    never Cthulhu Mythos, the budget checked on the final total (a batch may move points), and
+    each skill's total base + occupation + interest + archetype within ``skill_max``."""
+    names = dict(names or {})
+    errors: List[Msg] = []
+    final: Dict[str, int] = {k: int(v) for k, v in current.items() if v}
+    allowed_set = set(allowed)
+    changes: List[ArchetypeChange] = []
+    for key, p in proposals.items():
+        if p is None:
+            continue
+        old = final.get(key, 0)
+        if mode == MODE_ADD:
+            if old + p < 0:
+                errors.append(Msg("batch_remove_too_many", names, skill=key, n=-p, have=old))
+            new = max(0, old + p)
+        else:
+            new = int(p)
+            if new < 0:
+                errors.append(Msg("points_negative"))
+                continue
+        if new == old:
+            continue
+        base = bases.get(key)
+        if base is None:
+            errors.append(Msg("base_unknown", names, skill=key))
+            continue
+        if key == CTHULHU_MYTHOS and new:
+            errors.append(Msg("batch_mythos"))
+        elif new and key not in allowed_set:
+            errors.append(Msg("arch_not_allowed", names, skill=key))
+        o, i = others.get(key, (0, 0))
+        total = int(base) + int(o) + int(i) + new
+        if total > skill_max:
+            errors.append(Msg(_over_code("batch_over_max", skill_max), names, skill=key, total=total, max=skill_max))
+        final[key] = new
+        changes.append(ArchetypeChange(key, int(base), int(o) + int(i), old, new))
+    before = sum(int(v) for v in current.values())
+    after = sum(final.values())
+    if after > budget and after > before:
+        errors.append(Msg("arch_over", over=after - budget, after=after, total=budget, left=budget - before))
+    return ArchetypeBatchResult(changes, errors, budget, before, after, {k: v for k, v in final.items() if v})

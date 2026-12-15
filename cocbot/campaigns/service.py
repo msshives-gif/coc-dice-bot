@@ -735,6 +735,44 @@ class CampaignService:
                   ref_id=int(roll_id))
         return new
 
+    def active_participants(self, campaign_id: int) -> List[Participant]:
+        """Internal read: active participants in join order (callers have already authorized)."""
+        rows = self.conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? "
+                                 "AND status='active' ORDER BY joined_at, investigator_id", (int(campaign_id),)).fetchall()
+        return [self._participant(campaign_id, int(r[0])) for r in rows]  # type: ignore[misc]
+
+    def require_keeper(self, actor_id: object, campaign_id: int) -> Campaign:
+        """The campaign, if ``actor_id`` is one of its active Keepers (primary or assistant)."""
+        return self._require(campaign_id, actor_id, KEEPER_ROLES)[0]
+
+    def pulp_change_in_tx(self, actor_id: object, campaign_id: int, investigator_id: int, kind: str,
+                          luck_before: int, luck_after: int, hp_before: Optional[int] = None,
+                          hp_after: Optional[int] = None, pulp_event_id: Optional[int] = None) -> None:
+        """Apply a Pulp action's campaign Luck and hit points (docs/PULP.md 2.2-2.6, 2.9). Runs
+        inside the caller's transaction, like ``spend_luck_in_tx``.
+
+        Applies only while the participant is active and campaign Luck still equals
+        ``luck_before``; otherwise nothing changes and the caller rolls back. Logged as
+        ``pulp_<kind>`` (Luck) and ``pulp_hp`` (hit points, when they change), with the
+        ``pulp_events`` row as ref_id; not Keeper-revertible (the action has been applied at the table).
+        """
+        sets, args = ["luck=?"], [int(luck_after)]
+        if hp_after is not None and hp_after != hp_before:
+            sets.append("hp=?")
+            args.append(int(hp_after))
+        cur = self.conn.execute(
+            f"UPDATE campaign_investigators SET {', '.join(sets)}, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+            f"WHERE campaign_id=? AND investigator_id=? AND status='active' AND luck=?",
+            (*args, int(campaign_id), int(investigator_id), int(luck_before)))
+        if cur.rowcount != 1:
+            raise InvalidState(Msg("luck_changed"))
+        if luck_after != luck_before:
+            self._log(campaign_id, actor_id, f"pulp_{kind}", investigator_id, "luck", luck_before, luck_after, None,
+                      ref_id=pulp_event_id)
+        if hp_after is not None and hp_after != hp_before:
+            self._log(campaign_id, actor_id, "pulp_hp", investigator_id, "hp", hp_before, hp_after, None,
+                      ref_id=pulp_event_id)
+
 
 class _Transaction:
     """Commit on success, roll back on any exception (the service's unit of work)."""

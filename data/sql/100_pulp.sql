@@ -84,4 +84,48 @@ INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('en', 'te
 INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('zh', '念动力', (SELECT skill_id FROM skill_defs WHERE key = 'telekinesis'));
 INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('zh', '念力', (SELECT skill_id FROM skill_defs WHERE key = 'telekinesis'));
 
+-- Pulp actions log (docs/PULP.md 2.2-2.6, 2.9; cocbot/pulp/service.py).
+-- One row per Luck spend or Luck recovery a hero makes under the Pulp rules, in a campaign
+-- (campaign Luck and hit points) or outside one (the personal sheet). Append-only like
+-- roll_events: the only change allowed is the investigator or campaign reference becoming
+-- NULL when that row is deleted (ON DELETE SET NULL).
+
+CREATE TABLE IF NOT EXISTS pulp_events (
+  event_id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id         TEXT    NOT NULL,                -- who acted (owner, or the Keeper for a campaign recovery)
+  investigator_id INTEGER REFERENCES investigators(investigator_id) ON DELETE SET NULL,
+  campaign_id     INTEGER REFERENCES campaigns(campaign_id) ON DELETE SET NULL,
+  kind            TEXT    NOT NULL CHECK (kind IN ('scratch', 'avoid_death', 'ignore_fumble', 'halve_sanity',
+                                                   'stay_conscious', 'talent_spend', 'recover_luck')),
+  luck_before     INTEGER NOT NULL CHECK (luck_before >= 0),
+  luck_after      INTEGER NOT NULL CHECK (luck_after >= 0),
+  hp_before       INTEGER CHECK (hp_before IS NULL OR hp_before >= 0),
+  hp_after        INTEGER CHECK (hp_after IS NULL OR hp_after >= 0),
+  detail_json     TEXT    NOT NULL DEFAULT '{}',
+  request_id      TEXT    UNIQUE,
+  created_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_pulp_events_investigator ON pulp_events(investigator_id, event_id);
+CREATE INDEX IF NOT EXISTS idx_pulp_events_campaign ON pulp_events(campaign_id, event_id);
+
+CREATE TRIGGER IF NOT EXISTS trg_pulp_events_no_update
+BEFORE UPDATE ON pulp_events
+FOR EACH ROW
+WHEN NEW.event_id IS NOT OLD.event_id OR NEW.user_id IS NOT OLD.user_id OR NEW.kind IS NOT OLD.kind
+  OR NEW.luck_before IS NOT OLD.luck_before OR NEW.luck_after IS NOT OLD.luck_after
+  OR NEW.hp_before IS NOT OLD.hp_before OR NEW.hp_after IS NOT OLD.hp_after
+  OR NEW.detail_json IS NOT OLD.detail_json OR NEW.request_id IS NOT OLD.request_id
+  OR NEW.created_at IS NOT OLD.created_at
+  OR (NEW.investigator_id IS NOT OLD.investigator_id AND NEW.investigator_id IS NOT NULL)
+  OR (NEW.campaign_id IS NOT OLD.campaign_id AND NEW.campaign_id IS NOT NULL)
+BEGIN
+  SELECT RAISE(ABORT, 'pulp events are append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_pulp_events_no_delete
+BEFORE DELETE ON pulp_events
+BEGIN
+  SELECT RAISE(ABORT, 'pulp events are append-only');
+END;
+
 COMMIT;
