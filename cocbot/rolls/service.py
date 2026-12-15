@@ -99,13 +99,16 @@ class Roll:
 
     @property
     def improvement_eligible(self) -> bool:
-        """Skill rolls whose *natural* result met the required difficulty (see ``improvement_check_earned``)."""
-        return improvement_check_earned(self.subject_kind, self.attempt, self.natural_level, self.difficulty)
+        """Skill rolls whose *natural* result met the required difficulty; under Pulp, only
+        without Luck spent (see ``improvement_check_earned``)."""
+        return improvement_check_earned(self.subject_kind, self.attempt, self.natural_level, self.difficulty,
+                                        self.luck_spent, self.rules.ruleset)
 
     def facts(self) -> RollFacts:
         return RollFacts(self.subject_kind, self.subject_key, self.investigator_id is not None, self.attempt,
                          self.natural, self.natural_level, self.target, self.difficulty, self.luck_spent,
-                         self.rules.to_check_rules(), self.rules.luck_spending, self.luck_scope)
+                         self.rules.to_check_rules(), self.rules.luck_spending, self.luck_scope,
+                         self.rules.luck_cap)
 
 
 @dataclass(frozen=True)

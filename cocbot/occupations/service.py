@@ -25,6 +25,7 @@ from cocbot.i18n import Msg
 from cocbot.mechanics.derived import eval_derived_formula
 from cocbot.occupations import catalogue
 from cocbot.occupations.catalogue import CatalogueError, Occupation
+from cocbot.rulesets import base_override, normalize
 from cocbot.occupations.rules import (
     CTHULHU_MYTHOS,
     MODE_ADD,
@@ -58,18 +59,25 @@ class BatchRejected(ValidationError):
 
 
 def skill_bases(conn: sqlite3.Connection, inv: Investigator) -> Dict[str, Optional[int]]:
-    """Base value of every skill for this investigator (Dodge/Language (Own) derived)."""
+    """Base value of every skill for this investigator (Dodge/Language (Own) derived;
+    the investigator's ruleset may override a base, e.g. Pulp Computer Use 00)."""
     out: Dict[str, Optional[int]] = {}
     for r in conn.execute("SELECT key, base, is_derived, derived_formula FROM skill_defs"):
         if r["is_derived"]:
             out[r["key"]] = eval_derived_formula(r["derived_formula"] or "", inv.characteristics)[0]
         else:
             out[r["key"]] = int(r["base"])
+        override = base_override(inv.ruleset, r["key"])
+        if override is not None:
+            out[r["key"]] = override
     return out
 
 
-def all_skill_keys(conn: sqlite3.Connection) -> List[str]:
-    return [r[0] for r in conn.execute("SELECT key FROM skill_defs ORDER BY key")]
+def all_skill_keys(conn: sqlite3.Connection, ruleset: Optional[str] = None) -> List[str]:
+    """Skill keys offered under ``ruleset`` (None = standard 7e): skills with no ruleset flag
+    plus those flagged for it, so the Pulp-only skills are left out of 7e lists."""
+    return [r[0] for r in conn.execute("SELECT key FROM skill_defs WHERE ruleset IS NULL OR ruleset = ? ORDER BY key",
+                                       (normalize(ruleset),))]
 
 
 def load_picks(conn: sqlite3.Connection, investigator_id: int) -> Dict[Tuple[int, int], str]:

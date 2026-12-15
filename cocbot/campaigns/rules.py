@@ -11,11 +11,18 @@ from typing import Any, Dict, Mapping
 
 from cocbot.i18n import Msg
 from cocbot.mechanics.checks import CheckRules
+from cocbot.rulesets import COC7E, RULESETS, normalize
 
 SCHEMA = 1
 CRITICAL_MAX_RANGE = (1, 5)
 FUMBLE_MODES = ("raw", "only_100")
 VISIBILITY_MODES = ("public", "private")
+# Pulp optional rules (docs/PULP.md 1.20, 2.20)
+LUCK_CAPS = (0, 10, 25)                 # 0 = no limit on Luck spent per roll
+PULP_TALENTS_RANGE = (0, 4)
+PULP_FUMBLE_COSTS = (0, 10, 25)         # 0 = not allowed
+_FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending", "ruleset", "luck_cap", "pulp_talents",
+           "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost")
 
 
 class RulesError(ValueError):
@@ -28,6 +35,12 @@ class CampaignRules:
     fumble: str = "raw"            # "raw": 96-100 below skill 50, else 100; "only_100"
     roll_visibility: str = "public"
     luck_spending: bool = False    # optional rule (Keeper Rulebook p. 99); off until the Keeper enables it
+    ruleset: str = COC7E           # "coc7e" | "pulp"
+    luck_cap: int = 0              # Pulp option: most Luck spent on one roll (0 = no limit)
+    pulp_talents: int = 2          # Pulp: talents per hero at creation
+    pulp_avoid_death: bool = True  # Pulp: Avoiding Certain Death allowed
+    pulp_halve_san: bool = True    # Pulp: Luck may halve a Sanity loss
+    pulp_fumble_cost: int = 10     # Pulp: Luck to ignore a fumble/malfunction (0 = not allowed)
 
     def to_check_rules(self) -> CheckRules:
         return CheckRules(
@@ -50,9 +63,16 @@ RAW_PROFILE = CampaignRules()
 def validate(values: Mapping[str, Any]) -> CampaignRules:
     data: Dict[str, Any] = dict(values)
     data.pop("schema", None)
-    unknown = set(data) - {"critical_max", "fumble", "roll_visibility", "luck_spending"}
+    unknown = set(data) - set(_FIELDS)
     if unknown:
         raise RulesError(Msg("rules_unknown", keys=", ".join(sorted(unknown))))
+    if "ruleset" in data:
+        try:
+            if not isinstance(data["ruleset"], str):
+                raise ValueError(data["ruleset"])
+            data["ruleset"] = normalize(data["ruleset"])
+        except ValueError:
+            raise RulesError(Msg("rules_ruleset", modes=", ".join(RULESETS))) from None
     rules = CampaignRules(**{**asdict(RAW_PROFILE), **data})
     lo, hi = CRITICAL_MAX_RANGE
     if not isinstance(rules.critical_max, int) or not lo <= rules.critical_max <= hi:
@@ -63,12 +83,30 @@ def validate(values: Mapping[str, Any]) -> CampaignRules:
         raise RulesError(Msg("rules_visibility_mode", modes=", ".join(VISIBILITY_MODES)))
     if not isinstance(rules.luck_spending, bool):
         raise RulesError(Msg("rules_luck_spending"))
+    if not _is_int(rules.luck_cap) or rules.luck_cap not in LUCK_CAPS:
+        raise RulesError(Msg("rules_luck_cap", modes=", ".join(map(str, LUCK_CAPS))))
+    lo, hi = PULP_TALENTS_RANGE
+    if not _is_int(rules.pulp_talents) or not lo <= rules.pulp_talents <= hi:
+        raise RulesError(Msg("rules_pulp_talents", lo=lo, hi=hi))
+    for name in ("pulp_avoid_death", "pulp_halve_san"):
+        if not isinstance(getattr(rules, name), bool):
+            raise RulesError(Msg("rules_flag", name=name))
+    if not _is_int(rules.pulp_fumble_cost) or rules.pulp_fumble_cost not in PULP_FUMBLE_COSTS:
+        raise RulesError(Msg("rules_fumble_cost", modes=", ".join(map(str, PULP_FUMBLE_COSTS))))
     return rules
 
 
-# Outside campaigns there is no Keeper: RAW bands, public rolls, and the
-# player may spend their own personal Luck.
-STANDALONE_PROFILE = CampaignRules(luck_spending=True)
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def standalone_profile(ruleset: str = COC7E) -> CampaignRules:
+    """Rules outside campaigns: no Keeper, RAW bands, public rolls, and the player
+    may spend their own personal Luck. ``ruleset`` is the rolling investigator's."""
+    return CampaignRules(luck_spending=True, ruleset=normalize(ruleset))
+
+
+STANDALONE_PROFILE = standalone_profile(COC7E)
 
 
 def from_json(text: str) -> CampaignRules:

@@ -6,7 +6,7 @@ directly: the service is what enforces ownership.
 from __future__ import annotations
 
 import sqlite3
-from typing import Dict, Iterable, List, Mapping, Optional
+from typing import Dict, Iterable, List, Mapping, Optional, Tuple
 
 from cocbot.characters.models import CHAR_COLUMNS, Investigator
 
@@ -16,11 +16,13 @@ _UPDATABLE = {
     "name", "status", "occupation", "age", "pronouns", "residence", "birthplace",
     "luck", "hp_current", "mp_current", "san_current", "creation_step", "notes", "archived_at",
     "status_before_archive", "occupation_id", "creation_validated", "skill_point_stat",
+    "ruleset", "archetype_key", "core_characteristic", "low_pulp_hp",
     *CHAR_COLUMNS.values(),
 }
 
 
-def _row_to_investigator(row: sqlite3.Row, skills: Mapping[str, int]) -> Investigator:
+def _row_to_investigator(row: sqlite3.Row, skills: Mapping[str, int],
+                         talents: Iterable[str] = ()) -> Investigator:
     return Investigator(
         id=int(row["investigator_id"]),
         owner_user_id=str(row["owner_user_id"]),
@@ -45,6 +47,11 @@ def _row_to_investigator(row: sqlite3.Row, skills: Mapping[str, int]) -> Investi
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         skills=dict(skills),
+        ruleset=row["ruleset"],
+        archetype_key=row["archetype_key"],
+        core_characteristic=row["core_characteristic"],
+        low_pulp_hp=bool(row["low_pulp_hp"]),
+        talents=tuple(talents),
     )
 
 
@@ -56,11 +63,41 @@ def load_skills(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, int
     return {r["skill_key"]: int(r["value"]) for r in rows}
 
 
+def load_talents(conn: sqlite3.Connection, investigator_id: int) -> List[Tuple[str, str, str, Optional[str]]]:
+    """(talent_key, kind, source, note) for every talent, in the order they were added."""
+    rows = conn.execute(
+        "SELECT talent_key, kind, source, note FROM investigator_talents WHERE investigator_id=? ORDER BY rowid",
+        (int(investigator_id),),
+    ).fetchall()
+    return [(r[0], r[1], r[2], r[3]) for r in rows]
+
+
+def _talent_keys(conn: sqlite3.Connection, investigator_id: int) -> List[str]:
+    return [t[0] for t in load_talents(conn, investigator_id)]
+
+
+def add_talent(conn: sqlite3.Connection, investigator_id: int, talent_key: str, kind: str,
+               source: str = "creation", note: Optional[str] = None) -> None:
+    """Record a talent. A duplicate key raises sqlite3.IntegrityError. No commit."""
+    conn.execute(
+        "INSERT INTO investigator_talents (investigator_id, talent_key, kind, source, note) VALUES (?, ?, ?, ?, ?)",
+        (int(investigator_id), talent_key, kind, source, note),
+    )
+    conn.execute(f"UPDATE investigators SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
+
+
+def remove_talent(conn: sqlite3.Connection, investigator_id: int, talent_key: str) -> None:
+    conn.execute("DELETE FROM investigator_talents WHERE investigator_id=? AND talent_key=?",
+                 (int(investigator_id), talent_key))
+    conn.execute(f"UPDATE investigators SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
+
+
 def get(conn: sqlite3.Connection, investigator_id: int) -> Optional[Investigator]:
     row = conn.execute("SELECT * FROM investigators WHERE investigator_id=?", (int(investigator_id),)).fetchone()
     if row is None:
         return None
-    return _row_to_investigator(row, load_skills(conn, int(investigator_id)))
+    return _row_to_investigator(row, load_skills(conn, int(investigator_id)),
+                                _talent_keys(conn, int(investigator_id)))
 
 
 def list_for_owner(conn: sqlite3.Connection, owner_user_id: str, include_archived: bool = False) -> List[Investigator]:
@@ -69,7 +106,8 @@ def list_for_owner(conn: sqlite3.Connection, owner_user_id: str, include_archive
         sql += " AND status<>'archived'"
     sql += " ORDER BY status='archived', lower(name), investigator_id"
     rows = conn.execute(sql, (str(owner_user_id),)).fetchall()
-    return [_row_to_investigator(r, load_skills(conn, int(r["investigator_id"]))) for r in rows]
+    return [_row_to_investigator(r, load_skills(conn, int(r["investigator_id"])),
+                                 _talent_keys(conn, int(r["investigator_id"]))) for r in rows]
 
 
 def count_live(conn: sqlite3.Connection, owner_user_id: str) -> int:

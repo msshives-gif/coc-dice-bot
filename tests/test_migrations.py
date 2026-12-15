@@ -19,7 +19,7 @@ class MigrationTests(unittest.TestCase):
         applied = migrate(conn)
         self.assertEqual([m.name for m in discover()], applied)
         self.assertTrue({"investigators", "investigator_skills", "active_investigators", "skill_defs"} <= _tables(conn))
-        self.assertEqual(conn.execute("SELECT COUNT(*) FROM skill_defs").fetchone()[0], 85)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM skill_defs").fetchone()[0], 91)
         self.assertEqual(migrate(conn), [])  # idempotent
         conn.close()
 
@@ -45,7 +45,7 @@ class MigrationTests(unittest.TestCase):
             conn = connect(path)
             migrate(conn)
             self.assertEqual(applied_versions(conn), {m.version for m in discover()})
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM skill_defs").fetchone()[0], 85)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM skill_defs").fetchone()[0], 91)
             self.assertIsNotNone(conn.execute("SELECT 1 FROM skill_def_aliases WHERE alias='sh'").fetchone())
             conn.close()
 

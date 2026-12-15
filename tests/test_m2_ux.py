@@ -206,8 +206,8 @@ class SkillPickerTests(unittest.TestCase):
 
     def test_large_sets_require_a_category_or_search(self):
         pp = picker_page(self.all, self.index)
-        self.assertEqual((pp.mode, pp.keys, pp.available), ("categories", [], 85))
-        self.assertEqual(sum(n for _, n in pp.categories), 85)
+        self.assertEqual((pp.mode, pp.keys, pp.available), ("categories", [], 91))
+        self.assertEqual(sum(n for _, n in pp.categories), 91)
         pp = picker_page(self.all, self.index, category="science")
         self.assertEqual(pp.mode, "category")
         self.assertEqual(len(pp.keys), 13)

@@ -1,0 +1,1 @@
+"""Pulp Cthulhu ruleset support."""

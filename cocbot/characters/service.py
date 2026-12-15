@@ -24,6 +24,7 @@ from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill
 from cocbot.mechanics import generation
 from cocbot.mechanics.derived import CHARACTERISTICS, compute_derived
+from cocbot.rulesets import default_ruleset, normalize
 
 MAX_LIVE_INVESTIGATORS = 25   # Discord select menus hold at most 25 options
 NAME_MAX = 64
@@ -88,6 +89,14 @@ def _clean_text(value: Optional[object], field: str, max_len: int = TEXT_MAX) ->
     if len(s) > max_len:
         raise ValidationError(f"{field} must be at most {max_len} characters.")
     return s
+
+
+def _clean_ruleset(value: object) -> str:
+    try:
+        return normalize(value)
+    except ValueError:
+        from cocbot.i18n import Msg
+        raise ValidationError(Msg("ruleset_invalid", value=str(value))) from None
 
 
 def _clean_name(value: Optional[object]) -> str:
@@ -182,16 +191,18 @@ class InvestigatorService:
         return repo.active_scopes_for(self.conn, str(actor_id), investigator_id)
 
     # --- create / edit ---------------------------------------------------------
-    def create(self, actor_id: object, name: object, **bio: object) -> Investigator:
+    def create(self, actor_id: object, name: object, ruleset: Optional[object] = None, **bio: object) -> Investigator:
         owner = str(actor_id)
         clean_name = _clean_name(name)
+        clean_ruleset = _clean_ruleset(ruleset or default_ruleset())
         if repo.count_live(self.conn, owner) >= MAX_LIVE_INVESTIGATORS:
             raise Conflict(
                 f"You already have {MAX_LIVE_INVESTIGATORS} investigators. Archive one before creating another."
             )
         if repo.name_taken(self.conn, owner, clean_name):
             raise Conflict(f"You already have an investigator named {clean_name!r}.")
-        fields = {"name": clean_name, "status": STATUS_DRAFT, "creation_step": "characteristics"}
+        fields = {"name": clean_name, "status": STATUS_DRAFT, "creation_step": "characteristics",
+                  "ruleset": clean_ruleset}
         fields.update(self._clean_bio(bio))
         try:
             new_id = repo.insert(self.conn, owner, fields)
@@ -251,7 +262,8 @@ class InvestigatorService:
     def roll_characteristics(
         self, actor_id: object, investigator_id: int, rng: Optional[random.Random] = None
     ) -> Investigator:
-        """Roll every characteristic and Luck with the standard RAW method.
+        """Roll every characteristic and Luck with the RAW method of the investigator's ruleset
+        (Pulp: core characteristic and Luck per docs/PULP.md 1.3, 1.5).
 
         Only allowed while the investigator is a draft: re-rolling a finished
         investigator would be a Keeper decision, not a player one.
@@ -259,12 +271,34 @@ class InvestigatorService:
         inv = self.get(actor_id, investigator_id, include_archived=False)
         if inv.status != STATUS_DRAFT:
             raise InvalidState("Characteristics can only be rolled while the investigator is a draft.")
-        rolled = generation.roll_all(rng).values
+        core = inv.core_characteristic if inv.is_pulp else None
+        rolled = generation.roll_all(rng, ruleset=inv.ruleset, core=core).values
         changes: Dict[str, object] = {CHAR_COLUMNS[k]: rolled[k] for k in CHARACTERISTICS}
         changes["luck"] = rolled["LUCK"]
         changes["creation_step"] = "occupation"
         changes.update(_clamp_resources_for(inv, changes))
         return self._sync_allocations(self._write(inv, changes))
+
+    def set_ruleset(self, actor_id: object, investigator_id: int, ruleset: object) -> Investigator:
+        """Switch a draft between standard 7e and Pulp.
+
+        Stored current HP/MP above the new maximum are lowered as for a
+        characteristic edit, and allocated skill values follow the new bases.
+        """
+        inv = self.get(actor_id, investigator_id, include_archived=False)
+        if inv.status != STATUS_DRAFT:
+            from cocbot.i18n import Msg
+            raise InvalidState(Msg("ruleset_draft_only"))
+        changes: Dict[str, object] = {"ruleset": _clean_ruleset(ruleset)}
+        changes.update(_clamp_resources_for(inv, changes))
+        return self._sync_allocations(self._write(inv, changes))
+
+    def set_low_pulp_hp(self, actor_id: object, investigator_id: int, enabled: bool) -> Investigator:
+        """Per-hero optional rule: hit points (CON+SIZ)/10 instead of /5 (Pulp only has an effect)."""
+        inv = self.get(actor_id, investigator_id, include_archived=False)
+        changes: Dict[str, object] = {"low_pulp_hp": 1 if enabled else 0}
+        changes.update(_clamp_resources_for(inv, changes))
+        return self._write(inv, changes)
 
     def set_skill(self, actor_id: object, investigator_id: int, skill: str, value: object) -> Investigator:
         """Set a trained skill value. ``value`` blank/None removes it (back to base)."""
@@ -428,7 +462,8 @@ class InvestigatorService:
 def _clamp_resources_for(inv: Investigator, char_changes: Mapping[str, object]) -> Dict[str, object]:
     """Stored current HP/MP that would exceed the new maximum, lowered to it.
 
-    Returned changes are written in the same UPDATE (one transaction) as the
+    ``char_changes`` may also carry "ruleset" and "low_pulp_hp" (they change the
+    HP maximum). Returned changes are written in the same UPDATE (one transaction) as the
     characteristic edit. Rules:
     * NULL current values mean "at maximum" and are left NULL, so they keep
       following the derived maximum automatically;
@@ -442,7 +477,10 @@ def _clamp_resources_for(inv: Investigator, char_changes: Mapping[str, object]) 
     for key, column in CHAR_COLUMNS.items():
         if column in char_changes:
             merged[key] = char_changes[column]  # type: ignore[assignment]
-    d = compute_derived(merged, age=inv.age, cthulhu_mythos=inv.skills.get("cthulhu_mythos", 0))
+    ruleset = str(char_changes.get("ruleset", inv.ruleset))
+    low_pulp_hp = bool(char_changes.get("low_pulp_hp", inv.low_pulp_hp))
+    d = compute_derived(merged, age=inv.age, cthulhu_mythos=inv.skills.get("cthulhu_mythos", 0),
+                        ruleset=ruleset, low_pulp_hp=low_pulp_hp)
     out: Dict[str, object] = {}
     for column, current, maximum in (("hp_current", inv.hp_current, d.hp_max),
                                      ("mp_current", inv.mp_current, d.mp_max)):

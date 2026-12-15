@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, RulesError, from_json, validate
+from cocbot.rulesets import PULP, default_ruleset
 from cocbot.characters.models import STATUS_READY, Investigator
 from cocbot.characters.service import (
     CharacterError,
@@ -230,13 +231,17 @@ class CampaignService:
             raise ValidationError(Msg("campaign_name_invalid", max=NAME_MAX_LEN))
         if channel_id is not None:
             self._check_channel_free(channel_id)
+        # First rule profile: RAW under the default ruleset; Luck spending is a core rule in
+        # Pulp (docs/PULP.md 2.1) and an optional one in 7e.
+        ruleset = default_ruleset()
+        first = dataclasses.replace(RAW_PROFILE, ruleset=ruleset, luck_spending=ruleset == PULP)
         with self._tx():
             cur = self.conn.execute("INSERT INTO campaigns (name, created_by) VALUES (?, ?)", (clean, str(actor_id)))
             cid = int(cur.lastrowid)
             self.conn.execute("INSERT INTO campaign_members (campaign_id, user_id, role, status) "
                               "VALUES (?, ?, 'keeper', 'active')", (cid, str(actor_id)))
             self.conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) "
-                              "VALUES (?, 1, ?, ?)", (cid, RAW_PROFILE.to_json(), str(actor_id)))
+                              "VALUES (?, 1, ?, ?)", (cid, first.to_json(), str(actor_id)))
             self._log(cid, actor_id, "created", new=clean)
             if channel_id is not None:
                 self._link(cid, actor_id, channel_id, guild_id)

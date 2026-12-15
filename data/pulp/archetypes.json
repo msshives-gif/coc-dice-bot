@@ -1,0 +1,1374 @@
+{
+ "schema": 1,
+ "source": {
+  "book": "Pulp Cthulhu (Chaosium), PDF v1.7",
+  "pages": "15-22",
+  "note": "Names, numbers and own-words notes only; no rulebook text."
+ },
+ "archetypes": [
+  {
+   "key": "adventurer",
+   "name": "Adventurer",
+   "page": 15,
+   "core": [
+    "DEX",
+    "APP"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "climb",
+    "diving",
+    "drive_auto",
+    "first_aid",
+    "@combat",
+    "@shooting",
+    "jump",
+    "language_foreign",
+    "mechanical_repair",
+    "pilot",
+    "ride",
+    "stealth",
+    "survival",
+    "swim"
+   ],
+   "skills_as_printed": [
+    "Climb",
+    "Diving",
+    "Drive Auto",
+    "First Aid",
+    "Fighting (any)",
+    "Firearms (any)",
+    "Jump",
+    "Language Other (any)",
+    "Mechanical Repair",
+    "Pilot (any)",
+    "Ride",
+    "Stealth",
+    "Survival (any)",
+    "Swim"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Actor",
+    "Archaeologist",
+    "Athlete",
+    "Aviator",
+    "Bank Robber",
+    "Big Game Hunter",
+    "Cat Burglar",
+    "Dilettante",
+    "Drifter",
+    "Gambler",
+    "Gangster",
+    "Hobo",
+    "Investigative Journalist",
+    "Missionary",
+    "Nurse",
+    "Photographer",
+    "Ranger",
+    "Sailor",
+    "Soldier",
+    "Tribe Member"
+   ],
+   "special": null,
+   "issues": []
+  },
+  {
+   "key": "beefcake",
+   "name": "Beefcake",
+   "page": 16,
+   "core": [
+    "STR"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "climb",
+    "brawl",
+    "intimidate",
+    "listen",
+    "mechanical_repair",
+    "psychology",
+    "swim",
+    "throw"
+   ],
+   "skills_as_printed": [
+    "Climb",
+    "Fighting (Brawl)",
+    "Intimidate",
+    "Listen",
+    "Mechanical Repair",
+    "Psychology",
+    "Swim",
+    "Throw"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Athlete",
+    "Beat Cop",
+    "Bounty Hunter",
+    "Boxer",
+    "Entertainer",
+    "Gangster",
+    "Hired Muscle",
+    "Hobo",
+    "Itinerant Worker",
+    "Laborer",
+    "Mechanic",
+    "Sailor",
+    "Soldier",
+    "Street Punk",
+    "Tribe Member"
+   ],
+   "special": null,
+   "issues": []
+  },
+  {
+   "key": "bon_vivant",
+   "name": "Bon Vivant",
+   "page": 16,
+   "core": [
+    "SIZ"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "appraise",
+    "@craft",
+    "charm",
+    "fast_talk",
+    "language_foreign",
+    "listen",
+    "spot_hidden",
+    "psychology"
+   ],
+   "skills_as_printed": [
+    "Appraise",
+    "Art/Craft (any)",
+    "Charm",
+    "Fast Talk",
+    "Language Other (any)",
+    "Listen",
+    "Spot Hidden",
+    "Psychology"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Actor",
+    "Artist",
+    "Butler",
+    "Confidence Trickster",
+    "Cult Leader",
+    "Dilettante",
+    "Elected Official",
+    "Entertainer",
+    "Gambler",
+    "Gun Moll",
+    "Gentleman/Lady",
+    "Military Officer",
+    "Musician",
+    "Priest",
+    "Professor",
+    "Zealot"
+   ],
+   "special": null,
+   "issues": []
+  },
+  {
+   "key": "cold_blooded",
+   "name": "Cold Blooded",
+   "page": 16,
+   "core": [
+    "INT"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "acting",
+    "disguise",
+    "@combat",
+    "@shooting",
+    "first_aid",
+    "history",
+    "intimidate",
+    "law",
+    "listen",
+    "mechanical_repair",
+    "psychology",
+    "stealth",
+    "survival",
+    "track"
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Acting)",
+    "Disguise",
+    "Fighting (any)",
+    "Firearms (any)",
+    "First Aid",
+    "History",
+    "Intimidate",
+    "Law",
+    "Listen",
+    "Mechanical Repair",
+    "Psychology",
+    "Stealth",
+    "Survival (any)",
+    "Track"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [
+     "hardened"
+    ],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Bank Robber",
+    "Beat Cop",
+    "Bounty Hunter",
+    "Cult Leader",
+    "Drifter",
+    "Exorcist",
+    "Federal Agent",
+    "Gangster",
+    "Gun Moll",
+    "Hired Muscle",
+    "Hit Man",
+    "Professor",
+    "Reporter",
+    "Soldier",
+    "Street Punk",
+    "Tribe Member",
+    "Zealot"
+   ],
+   "special": "Must take Hardened; the second talent is free.",
+   "issues": []
+  },
+  {
+   "key": "dreamer",
+   "name": "Dreamer",
+   "page": 17,
+   "core": [
+    "POW"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "@craft",
+    "charm",
+    "history",
+    "language_foreign",
+    "library_use",
+    "listen",
+    "natural_world",
+    "occult"
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any)",
+    "Charm",
+    "History",
+    "Language Other (any)",
+    "Library Use",
+    "Listen",
+    "Natural World",
+    "Occult"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": [
+     "strong_willed"
+    ]
+   },
+   "suggested_occupations": [
+    "Artist",
+    "Author",
+    "Bartender/Waitress",
+    "Priest",
+    "Cult Leader",
+    "Dilettante",
+    "Drifter",
+    "Elected Official",
+    "Gambler",
+    "Gentleman/Lady",
+    "Hobo",
+    "Hooker",
+    "Librarian",
+    "Musician",
+    "Nurse",
+    "Occultist",
+    "Professor",
+    "Secretary",
+    "Student",
+    "Tribe Member"
+   ],
+   "special": null,
+   "issues": []
+  },
+  {
+   "key": "egghead",
+   "name": "Egghead",
+   "page": 17,
+   "core": [
+    "INT",
+    "EDU"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "anthropology",
+    "appraise",
+    "computer_use",
+    "electrical_repair",
+    "language_foreign",
+    "library_use",
+    "mechanical_repair",
+    "operate_heavy_machinery",
+    "@science"
+   ],
+   "skills_as_printed": [
+    "Anthropology",
+    "Appraise",
+    "Computer Use",
+    "Electrical Repair",
+    "Language Other (any)",
+    "Library Use",
+    "Mechanical Repair",
+    "Operate Heavy Machinery",
+    "Science (any)"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Butler",
+    "Cult Leader",
+    "Doctor of Medicine",
+    "Engineer",
+    "Gentleman/Lady",
+    "Investigative Journalist",
+    "Mechanic",
+    "Priest",
+    "Scientist"
+   ],
+   "special": null,
+   "issues": []
+  },
+  {
+   "key": "explorer",
+   "name": "Explorer",
+   "page": 18,
+   "core": [
+    "DEX",
+    "POW"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "animal_handling",
+    "anthropology",
+    "archaeology",
+    "climb",
+    "brawl",
+    "first_aid",
+    "jump",
+    "language_foreign",
+    "natural_world",
+    "navigate",
+    "pilot",
+    "ride",
+    "stealth",
+    "survival",
+    "track"
+   ],
+   "skills_as_printed": [
+    "Animal Handling",
+    "Anthropology",
+    "Archaeology",
+    "Climb",
+    "Fighting (Brawl)",
+    "First Aid",
+    "Jump",
+    "Language Other (any)",
+    "Natural World",
+    "Navigate",
+    "Pilot (any)",
+    "Ride",
+    "Stealth",
+    "Survival (any)",
+    "Track"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Agency Detective",
+    "Archaeologist",
+    "Big Game Hunter",
+    "Bounty Hunter",
+    "Dilettante",
+    "Explorer",
+    "Get-Away Driver",
+    "Gun Moll",
+    "Itinerant Worker",
+    "Investigative Journalist",
+    "Missionary",
+    "Photographer",
+    "Ranger",
+    "Sailor",
+    "Soldier",
+    "Tribe Member"
+   ],
+   "special": null,
+   "issues": []
+  },
+  {
+   "key": "femme_fatale",
+   "name": "Femme Fatale",
+   "page": 18,
+   "core": [
+    "APP",
+    "INT"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "acting",
+    "appraise",
+    "charm",
+    "disguise",
+    "drive_auto",
+    "fast_talk",
+    "brawl",
+    "handgun",
+    "listen",
+    "psychology",
+    "sleight_of_hand",
+    "stealth"
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Acting)",
+    "Appraise",
+    "Charm",
+    "Disguise",
+    "Drive Auto",
+    "Fast Talk",
+    "Fighting (Brawl)",
+    "Firearms (Handgun)",
+    "Listen",
+    "Psychology",
+    "Sleight of Hand",
+    "Stealth"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": [
+     "smooth_talker"
+    ]
+   },
+   "suggested_occupations": [
+    "Actor",
+    "Agency Detective",
+    "Author",
+    "Cat Burglar",
+    "Confidence Trickster",
+    "Dilettante",
+    "Elected Official",
+    "Entertainer",
+    "Federal Agent",
+    "Gangster",
+    "Gun Moll",
+    "Hit Man",
+    "Hooker",
+    "Investigative Journalist",
+    "Musician",
+    "Nurse",
+    "Private Investigator",
+    "Reporter",
+    "Spy",
+    "Zealot"
+   ],
+   "special": null,
+   "issues": []
+  },
+  {
+   "key": "grease_monkey",
+   "name": "Grease Monkey",
+   "page": 19,
+   "core": [
+    "INT"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "appraise",
+    "@craft",
+    "brawl",
+    "drive_auto",
+    "electrical_repair",
+    "locksmith",
+    "mechanical_repair",
+    "operate_heavy_machinery",
+    "spot_hidden",
+    "throw"
+   ],
+   "skills_as_printed": [
+    "Appraise",
+    "Art/Craft (any)",
+    "Fighting (Brawl)",
+    "Drive Auto",
+    "Electrical Repair",
+    "Locksmith",
+    "Mechanical Repair",
+    "Operate Heavy Machinery",
+    "Spot Hidden",
+    "Throw"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": [
+     "weird_science"
+    ]
+   },
+   "suggested_occupations": [
+    "Bartender/Waitress",
+    "Butler",
+    "Cat Burglar",
+    "Chauffeur",
+    "Drifter",
+    "Engineer",
+    "Get-Away Driver",
+    "Hobo",
+    "Itinerant Worker",
+    "Mechanic",
+    "Sailor",
+    "Soldier",
+    "Student",
+    "Union Activist"
+   ],
+   "special": null,
+   "issues": []
+  },
+  {
+   "key": "hard_boiled",
+   "name": "Hard Boiled",
+   "page": 19,
+   "core": [
+    "CON"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "@craft",
+    "brawl",
+    "@shooting",
+    "drive_auto",
+    "fast_talk",
+    "intimidate",
+    "law",
+    "listen",
+    "locksmith",
+    "sleight_of_hand",
+    "spot_hidden",
+    "stealth",
+    "throw"
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any)",
+    "Fighting (Brawl)",
+    "Firearms (any)",
+    "Drive Auto",
+    "Fast Talk",
+    "Intimidate",
+    "Law",
+    "Listen",
+    "Locksmith",
+    "Sleight of Hand",
+    "Spot Hidden",
+    "Stealth",
+    "Throw"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Agency Detective",
+    "Bank Robber",
+    "Beat Cop",
+    "Bounty Hunter",
+    "Boxer",
+    "Gangster",
+    "Gun Moll",
+    "Laborer",
+    "Police Detective",
+    "Private Investigator",
+    "Ranger",
+    "Union Activist"
+   ],
+   "special": null,
+   "issues": []
+  },
+  {
+   "key": "harlequin",
+   "name": "Harlequin",
+   "page": 19,
+   "core": [
+    "APP"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "acting",
+    "charm",
+    "climb",
+    "disguise",
+    "fast_talk",
+    "jump",
+    "language_foreign",
+    "listen",
+    "persuade",
+    "psychology",
+    "sleight_of_hand",
+    "stealth"
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Acting)",
+    "Charm",
+    "Climb",
+    "Disguise",
+    "Fast Talk",
+    "Jump",
+    "Language Other (any)",
+    "Listen",
+    "Persuade",
+    "Psychology",
+    "Sleight of Hand",
+    "Stealth"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Actor",
+    "Agency Detective",
+    "Artist",
+    "Bartender/Waitress",
+    "Confidence Trickster",
+    "Cult Leader",
+    "Dilettante",
+    "Elected Official",
+    "Entertainer",
+    "Gambler",
+    "Gentleman/Lady",
+    "Musician",
+    "Reporter",
+    "Secretary",
+    "Union Activist",
+    "Zealot"
+   ],
+   "special": null,
+   "issues": []
+  },
+  {
+   "key": "hunter",
+   "name": "Hunter",
+   "page": 19,
+   "core": [
+    "INT",
+    "CON"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "animal_handling",
+    "@combat",
+    "rifle_shotgun",
+    "handgun",
+    "first_aid",
+    "listen",
+    "natural_world",
+    "navigate",
+    "spot_hidden",
+    "stealth",
+    "survival",
+    "swim",
+    "track"
+   ],
+   "skills_as_printed": [
+    "Animal Handling",
+    "Fighting (any)",
+    "Firearms (Rifle and/or Handgun)",
+    "First Aid",
+    "Listen",
+    "Natural World",
+    "Navigate",
+    "Spot Hidden",
+    "Stealth",
+    "Survival (any)",
+    "Swim",
+    "Track"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Agency Detective",
+    "Bank Robber",
+    "Beat Cop",
+    "Bounty Hunter",
+    "Boxer",
+    "Gangster",
+    "Gun Moll",
+    "Laborer",
+    "Police Detective",
+    "Private Investigator",
+    "Ranger",
+    "Union Activist"
+   ],
+   "special": null,
+   "issues": [
+    "Firearms (Rifle and/or Handgun) mapped to rifle_shotgun and handgun (the bot has no Rifle-only skill)",
+    "suggested occupations (p. 20) are word for word the Hard Boiled list (p. 19); possibly a layout error in the book, transcribed as printed"
+   ]
+  },
+  {
+   "key": "mystic",
+   "name": "Mystic",
+   "page": 20,
+   "core": [
+    "POW"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "@craft",
+    "astronomy",
+    "disguise",
+    "history",
+    "hypnosis",
+    "language_foreign",
+    "natural_world",
+    "occult",
+    "psychology",
+    "sleight_of_hand",
+    "stealth",
+    "@psychic"
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any)",
+    "Science (Astronomy)",
+    "Disguise",
+    "History",
+    "Hypnosis",
+    "Language Other (any)",
+    "Natural World",
+    "Occult",
+    "Psychology",
+    "Sleight of Hand",
+    "Stealth",
+    "psychic skill(s), if the Psychic talent is taken"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": [
+     "psychic_power"
+    ]
+   },
+   "suggested_occupations": [
+    "Artist",
+    "Cult Leader",
+    "Dilettante",
+    "Exorcist",
+    "Entertainer",
+    "Occultist",
+    "Parapsychologist",
+    "Tribe Member"
+   ],
+   "special": "The prose says the Psychic talent must be taken, the talent bullet says it is recommended; recorded as recommended. The book calls it 'Psychic'; the talent table names it Psychic Power. Bonus points may go to psychic skills only if that talent is taken.",
+   "issues": [
+    "talent rule conflict between prose (must take Psychic) and bullet (recommended); recorded as recommended per the brief"
+   ]
+  },
+  {
+   "key": "outsider",
+   "name": "Outsider",
+   "page": 20,
+   "core": [
+    "INT",
+    "CON"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "@craft",
+    "animal_handling",
+    "@combat",
+    "first_aid",
+    "intimidate",
+    "language_foreign",
+    "listen",
+    "medicine",
+    "navigate",
+    "stealth",
+    "survival",
+    "track"
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any)",
+    "Animal Handling",
+    "Fighting (any)",
+    "First Aid",
+    "Intimidate",
+    "Language Other (any)",
+    "Listen",
+    "Medicine",
+    "Navigation",
+    "Stealth",
+    "Survival (any)",
+    "Track"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Artist",
+    "Drifter",
+    "Explorer",
+    "Hired Muscle",
+    "Itinerant Worker",
+    "Laborer",
+    "Nurse",
+    "Occultist",
+    "Ranger",
+    "Tribe Member"
+   ],
+   "special": null,
+   "issues": [
+    "'Navigation' as printed; mapped to navigate"
+   ]
+  },
+  {
+   "key": "rogue",
+   "name": "Rogue",
+   "page": 20,
+   "core": [
+    "DEX",
+    "APP"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "appraise",
+    "@craft",
+    "charm",
+    "disguise",
+    "fast_talk",
+    "law",
+    "locksmith",
+    "psychology",
+    "read_lips",
+    "spot_hidden",
+    "stealth"
+   ],
+   "skills_as_printed": [
+    "Appraise",
+    "Art/Craft (any)",
+    "Charm",
+    "Disguise",
+    "Fast Talk",
+    "Law",
+    "Locksmith",
+    "Psychology",
+    "Read Lips",
+    "Spot Hidden",
+    "Stealth"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Artist",
+    "Bank Robber",
+    "Cat Burglar",
+    "Confidence Trickster",
+    "Dilettante",
+    "Entertainer",
+    "Gambler",
+    "Get-Away Driver",
+    "Spy",
+    "Student"
+   ],
+   "special": null,
+   "issues": []
+  },
+  {
+   "key": "scholar",
+   "name": "Scholar",
+   "page": 20,
+   "core": [
+    "EDU"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "accounting",
+    "anthropology",
+    "cryptography",
+    "history",
+    "language_foreign",
+    "library_use",
+    "medicine",
+    "natural_world",
+    "occult",
+    "@science"
+   ],
+   "skills_as_printed": [
+    "Accounting",
+    "Anthropology",
+    "Cryptography",
+    "History",
+    "Language Other (any)",
+    "Library Use",
+    "Medicine",
+    "Natural World",
+    "Occult",
+    "Science (any)"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Archaeologist",
+    "Author",
+    "Doctor of Medicine",
+    "Librarian",
+    "Parapsychologist",
+    "Professor",
+    "Scientist"
+   ],
+   "special": "Always starts play as a non-believer in the Mythos (special rule, p. 21).",
+   "issues": []
+  },
+  {
+   "key": "seeker",
+   "name": "Seeker",
+   "page": 21,
+   "core": [
+    "INT"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "accounting",
+    "appraise",
+    "disguise",
+    "history",
+    "law",
+    "library_use",
+    "listen",
+    "occult",
+    "psychology",
+    "@science",
+    "spot_hidden",
+    "stealth"
+   ],
+   "skills_as_printed": [
+    "Accounting",
+    "Appraise",
+    "Disguise",
+    "History",
+    "Law",
+    "Library Use",
+    "Listen",
+    "Occult",
+    "Psychology",
+    "Science (any)",
+    "Spot Hidden",
+    "Stealth"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Agency Detective",
+    "Author",
+    "Beat Cop",
+    "Federal Agent",
+    "Investigative Journalist",
+    "Occultist",
+    "Parapsychologist",
+    "Police Detective",
+    "Reporter",
+    "Spy",
+    "Student"
+   ],
+   "special": null,
+   "issues": []
+  },
+  {
+   "key": "sidekick",
+   "name": "Sidekick",
+   "page": 21,
+   "core": [
+    "DEX",
+    "CON"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "animal_handling",
+    "climb",
+    "electrical_repair",
+    "fast_talk",
+    "first_aid",
+    "jump",
+    "library_use",
+    "listen",
+    "navigate",
+    "photography",
+    "@science",
+    "stealth",
+    "track"
+   ],
+   "skills_as_printed": [
+    "Animal Handling",
+    "Climb",
+    "Electrical Repair",
+    "Fast Talk",
+    "First Aid",
+    "Jump",
+    "Library Use",
+    "Listen",
+    "Navigate",
+    "Photography",
+    "Science (any)",
+    "Stealth",
+    "Track"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Author",
+    "Bartender/Waitress",
+    "Beat Cop",
+    "Butler",
+    "Chauffeur",
+    "Doctor of Medicine",
+    "Federal Agent",
+    "Get-Away Driver",
+    "Gun Moll",
+    "Hobo",
+    "Hooker",
+    "Laborer",
+    "Librarian",
+    "Nurse",
+    "Photographer",
+    "Scientist",
+    "Secretary",
+    "Street Punk",
+    "Student",
+    "Tribe Member"
+   ],
+   "special": null,
+   "issues": [
+    "'Photography' printed without Art/Craft; mapped to photography"
+   ]
+  },
+  {
+   "key": "steadfast",
+   "name": "Steadfast",
+   "page": 22,
+   "core": [
+    "CON"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "accounting",
+    "drive_auto",
+    "@combat",
+    "handgun",
+    "first_aid",
+    "history",
+    "intimidate",
+    "law",
+    "natural_world",
+    "navigate",
+    "persuade",
+    "psychology",
+    "ride",
+    "spot_hidden",
+    "survival"
+   ],
+   "skills_as_printed": [
+    "Accounting",
+    "Drive Auto",
+    "Fighting (any)",
+    "Firearms (Handgun)",
+    "First Aid",
+    "History",
+    "Intimidate",
+    "Law",
+    "Natural World",
+    "Navigate",
+    "Persuade",
+    "Psychology",
+    "Ride",
+    "Spot Hidden",
+    "Survival (any)"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Athlete",
+    "Beat Cop",
+    "Butler",
+    "Priest",
+    "Chauffeur",
+    "Doctor of Medicine",
+    "Elected Official",
+    "Exorcist",
+    "Federal Agent",
+    "Gentleman/Lady",
+    "Missionary",
+    "Nurse",
+    "Police Detective",
+    "Private Detective",
+    "Reporter",
+    "Sailor",
+    "Soldier",
+    "Tribe Member"
+   ],
+   "special": null,
+   "issues": [
+    "suggested occupation 'Private Detective' is not a pulp occupation name (Private Investigator is); transcribed as printed"
+   ]
+  },
+  {
+   "key": "swashbuckler",
+   "name": "Swashbuckler",
+   "page": 22,
+   "core": [
+    "DEX",
+    "APP"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "@craft",
+    "charm",
+    "climb",
+    "@combat",
+    "jump",
+    "language_foreign",
+    "mechanical_repair",
+    "navigate",
+    "pilot",
+    "stealth",
+    "swim",
+    "throw"
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any)",
+    "Charm",
+    "Climb",
+    "Fighting (any)",
+    "Jump",
+    "Language Other (any)",
+    "Mechanical Repair",
+    "Navigate",
+    "Pilot (any)",
+    "Stealth",
+    "Swim",
+    "Throw"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Actor",
+    "Artist",
+    "Aviator",
+    "Big Game Hunter",
+    "Bounty Hunter",
+    "Dilettante",
+    "Entertainer",
+    "Gentleman/Lady",
+    "Investigative Journalist",
+    "Military Officer",
+    "Missionary",
+    "Private Detective",
+    "Ranger",
+    "Sailor",
+    "Soldier",
+    "Spy"
+   ],
+   "special": null,
+   "issues": [
+    "suggested occupation 'Private Detective' is not a pulp occupation name (Private Investigator is); transcribed as printed"
+   ]
+  },
+  {
+   "key": "thrill_seeker",
+   "name": "Thrill Seeker",
+   "page": 22,
+   "core": [
+    "DEX",
+    "POW"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "@craft",
+    "charm",
+    "climb",
+    "diving",
+    "drive_auto",
+    "fast_talk",
+    "jump",
+    "mechanical_repair",
+    "navigate",
+    "pilot",
+    "ride",
+    "stealth",
+    "survival",
+    "swim",
+    "throw"
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any)",
+    "Charm",
+    "Climb",
+    "Diving",
+    "Drive Auto",
+    "Fast Talk",
+    "Jump",
+    "Mechanical Repair",
+    "Navigate",
+    "Pilot (any)",
+    "Ride",
+    "Stealth",
+    "Survival (any)",
+    "Swim",
+    "Throw"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Actor",
+    "Athlete",
+    "Aviator",
+    "Bank Robber",
+    "Bounty Hunter",
+    "Cat Burglar",
+    "Dilettante",
+    "Entertainer",
+    "Explorer",
+    "Gambler",
+    "Gangster",
+    "Get-Away Driver",
+    "Gun Moll",
+    "Gentleman/Lady",
+    "Hooker",
+    "Investigative Journalist",
+    "Missionary",
+    "Musician",
+    "Occultist",
+    "Parapsychologist",
+    "Ranger",
+    "Sailor",
+    "Soldier",
+    "Spy",
+    "Union Activist",
+    "Zealot"
+   ],
+   "special": null,
+   "issues": []
+  },
+  {
+   "key": "two_fisted",
+   "name": "Two-Fisted",
+   "page": 22,
+   "core": [
+    "STR",
+    "SIZ"
+   ],
+   "bonus_points": 100,
+   "skills": [
+    "drive_auto",
+    "brawl",
+    "@shooting",
+    "intimidate",
+    "listen",
+    "mechanical_repair",
+    "spot_hidden",
+    "swim",
+    "throw"
+   ],
+   "skills_as_printed": [
+    "Drive Auto",
+    "Fighting (Brawl)",
+    "Firearms (any)",
+    "Intimidate",
+    "Listen",
+    "Mechanical Repair",
+    "Spot Hidden",
+    "Swim",
+    "Throw"
+   ],
+   "talents": {
+    "count": 2,
+    "required": [],
+    "recommended": []
+   },
+   "suggested_occupations": [
+    "Agency Detective",
+    "Bank Robber",
+    "Beat Cop",
+    "Boxer",
+    "Gangster",
+    "Gun Moll",
+    "Hired Muscle",
+    "Hit Man",
+    "Hooker",
+    "Laborer",
+    "Mechanic",
+    "Nurse",
+    "Police Detective",
+    "Ranger",
+    "Reporter",
+    "Sailor",
+    "Soldier",
+    "Street Punk",
+    "Tribe Member",
+    "Union Activist"
+   ],
+   "special": null,
+   "issues": []
+  }
+ ]
+}

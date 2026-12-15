@@ -1,0 +1,87 @@
+PRAGMA foreign_keys = ON;
+-- 100: Pulp Cthulhu ruleset support (docs/PULP.md, docs/pulp/plan.md).
+-- The fork numbers its own migrations from 100 so they never collide with
+-- upstream's next numbers. Additive only. Existing investigators keep ruleset
+-- 'coc7e' (column from 006) and get no archetype, no core characteristic and
+-- no talents. Existing skills get ruleset NULL (every ruleset); the six Pulp
+-- skills are flagged 'pulp' and left out of standard 7e skill lists.
+
+BEGIN;
+
+ALTER TABLE investigators ADD COLUMN archetype_key TEXT;
+ALTER TABLE investigators ADD COLUMN core_characteristic TEXT
+  CHECK (core_characteristic IS NULL
+         OR core_characteristic IN ('STR', 'CON', 'SIZ', 'DEX', 'APP', 'INT', 'POW', 'EDU'));
+-- optional low-pulp hit points, (CON+SIZ)/10, per hero (docs/PULP.md 1.19)
+ALTER TABLE investigators ADD COLUMN low_pulp_hp INTEGER NOT NULL DEFAULT 0
+  CHECK (low_pulp_hp IN (0, 1));
+
+-- Pulp talents and insane talents a hero has (keys from data/pulp).
+CREATE TABLE IF NOT EXISTS investigator_talents (
+  investigator_id INTEGER NOT NULL REFERENCES investigators(investigator_id) ON DELETE CASCADE,
+  talent_key      TEXT    NOT NULL,
+  kind            TEXT    NOT NULL CHECK (kind IN ('pulp', 'insane')),
+  source          TEXT    NOT NULL DEFAULT 'creation' CHECK (source IN ('creation', 'award', 'insanity')),
+  note            TEXT,
+  added_at        TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (investigator_id, talent_key)
+);
+
+-- Third creation budget: archetype points (docs/PULP.md 1.13).
+ALTER TABLE investigator_skill_points ADD COLUMN archetype_points INTEGER NOT NULL DEFAULT 0
+  CHECK (archetype_points BETWEEN 0 AND 999);
+
+-- Skills only one ruleset uses: NULL = every ruleset (docs/PULP.md 1.16).
+ALTER TABLE skill_defs ADD COLUMN ruleset TEXT CHECK (ruleset IS NULL OR ruleset IN ('coc7e', 'pulp'));
+
+-- Pulp skills: Lore (01) and the five psychic skills (00), as in 002-005.
+INSERT OR IGNORE INTO skill_categories(category_key) VALUES ('psychic');
+
+INSERT OR IGNORE INTO skill_defs(key, category_key, ruleset) VALUES ('lore', 'special', 'pulp');
+INSERT OR IGNORE INTO skill_defs(key, category_key, ruleset) VALUES ('clairvoyance', 'psychic', 'pulp');
+INSERT OR IGNORE INTO skill_defs(key, category_key, ruleset) VALUES ('divination', 'psychic', 'pulp');
+INSERT OR IGNORE INTO skill_defs(key, category_key, ruleset) VALUES ('medium', 'psychic', 'pulp');
+INSERT OR IGNORE INTO skill_defs(key, category_key, ruleset) VALUES ('psychometry', 'psychic', 'pulp');
+INSERT OR IGNORE INTO skill_defs(key, category_key, ruleset) VALUES ('telekinesis', 'psychic', 'pulp');
+
+UPDATE skill_defs SET base = 1 WHERE key = 'lore';
+UPDATE skill_defs SET base = 0 WHERE key = 'clairvoyance';
+UPDATE skill_defs SET base = 0 WHERE key = 'divination';
+UPDATE skill_defs SET base = 0 WHERE key = 'medium';
+UPDATE skill_defs SET base = 0 WHERE key = 'psychometry';
+UPDATE skill_defs SET base = 0 WHERE key = 'telekinesis';
+
+INSERT INTO skill_def_i18n(skill_id, lang, name) SELECT skill_id, 'en', 'Lore' FROM skill_defs WHERE key = 'lore' ON CONFLICT(skill_id, lang) DO UPDATE SET name = excluded.name;
+INSERT INTO skill_def_i18n(skill_id, lang, name) SELECT skill_id, 'en', 'Clairvoyance' FROM skill_defs WHERE key = 'clairvoyance' ON CONFLICT(skill_id, lang) DO UPDATE SET name = excluded.name;
+INSERT INTO skill_def_i18n(skill_id, lang, name) SELECT skill_id, 'en', 'Divination' FROM skill_defs WHERE key = 'divination' ON CONFLICT(skill_id, lang) DO UPDATE SET name = excluded.name;
+INSERT INTO skill_def_i18n(skill_id, lang, name) SELECT skill_id, 'en', 'Medium' FROM skill_defs WHERE key = 'medium' ON CONFLICT(skill_id, lang) DO UPDATE SET name = excluded.name;
+INSERT INTO skill_def_i18n(skill_id, lang, name) SELECT skill_id, 'en', 'Psychometry' FROM skill_defs WHERE key = 'psychometry' ON CONFLICT(skill_id, lang) DO UPDATE SET name = excluded.name;
+INSERT INTO skill_def_i18n(skill_id, lang, name) SELECT skill_id, 'en', 'Telekinesis' FROM skill_defs WHERE key = 'telekinesis' ON CONFLICT(skill_id, lang) DO UPDATE SET name = excluded.name;
+INSERT INTO skill_def_i18n(skill_id, lang, name) SELECT skill_id, 'zh', '学识' FROM skill_defs WHERE key = 'lore' ON CONFLICT(skill_id, lang) DO UPDATE SET name = excluded.name;
+INSERT INTO skill_def_i18n(skill_id, lang, name) SELECT skill_id, 'zh', '千里眼' FROM skill_defs WHERE key = 'clairvoyance' ON CONFLICT(skill_id, lang) DO UPDATE SET name = excluded.name;
+INSERT INTO skill_def_i18n(skill_id, lang, name) SELECT skill_id, 'zh', '占卜' FROM skill_defs WHERE key = 'divination' ON CONFLICT(skill_id, lang) DO UPDATE SET name = excluded.name;
+INSERT INTO skill_def_i18n(skill_id, lang, name) SELECT skill_id, 'zh', '灵媒' FROM skill_defs WHERE key = 'medium' ON CONFLICT(skill_id, lang) DO UPDATE SET name = excluded.name;
+INSERT INTO skill_def_i18n(skill_id, lang, name) SELECT skill_id, 'zh', '触物感知' FROM skill_defs WHERE key = 'psychometry' ON CONFLICT(skill_id, lang) DO UPDATE SET name = excluded.name;
+INSERT INTO skill_def_i18n(skill_id, lang, name) SELECT skill_id, 'zh', '念动力' FROM skill_defs WHERE key = 'telekinesis' ON CONFLICT(skill_id, lang) DO UPDATE SET name = excluded.name;
+
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('en', 'Lore', (SELECT skill_id FROM skill_defs WHERE key = 'lore'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('en', 'lore', (SELECT skill_id FROM skill_defs WHERE key = 'lore'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('zh', '学识', (SELECT skill_id FROM skill_defs WHERE key = 'lore'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('en', 'Clairvoyance', (SELECT skill_id FROM skill_defs WHERE key = 'clairvoyance'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('en', 'clairvoyance', (SELECT skill_id FROM skill_defs WHERE key = 'clairvoyance'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('zh', '千里眼', (SELECT skill_id FROM skill_defs WHERE key = 'clairvoyance'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('en', 'Divination', (SELECT skill_id FROM skill_defs WHERE key = 'divination'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('en', 'divination', (SELECT skill_id FROM skill_defs WHERE key = 'divination'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('zh', '占卜', (SELECT skill_id FROM skill_defs WHERE key = 'divination'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('en', 'Medium', (SELECT skill_id FROM skill_defs WHERE key = 'medium'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('en', 'medium', (SELECT skill_id FROM skill_defs WHERE key = 'medium'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('zh', '灵媒', (SELECT skill_id FROM skill_defs WHERE key = 'medium'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('en', 'Psychometry', (SELECT skill_id FROM skill_defs WHERE key = 'psychometry'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('en', 'psychometry', (SELECT skill_id FROM skill_defs WHERE key = 'psychometry'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('zh', '触物感知', (SELECT skill_id FROM skill_defs WHERE key = 'psychometry'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('en', 'Telekinesis', (SELECT skill_id FROM skill_defs WHERE key = 'telekinesis'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('en', 'telekinesis', (SELECT skill_id FROM skill_defs WHERE key = 'telekinesis'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('zh', '念动力', (SELECT skill_id FROM skill_defs WHERE key = 'telekinesis'));
+INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('zh', '念力', (SELECT skill_id FROM skill_defs WHERE key = 'telekinesis'));
+
+COMMIT;

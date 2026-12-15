@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Mapping, Optional
+from typing import Dict, List, Mapping, Optional, Tuple
 
 from cocbot.mechanics.derived import CHARACTERISTICS, DerivedStats, compute_derived
+from cocbot.rulesets import COC7E, PULP
 
 STATUS_DRAFT = "draft"
 STATUS_READY = "ready"
@@ -40,6 +41,11 @@ class Investigator:
     created_at: str = ""
     updated_at: str = ""
     skills: Mapping[str, int] = field(default_factory=dict)  # trained values by skill key
+    ruleset: str = COC7E                          # "coc7e" | "pulp" (cocbot.rulesets)
+    archetype_key: Optional[str] = None           # Pulp archetype
+    core_characteristic: Optional[str] = None     # Pulp core characteristic key (STR..EDU)
+    low_pulp_hp: bool = False                     # Pulp optional (CON+SIZ)/10 hit points
+    talents: Tuple[str, ...] = ()                 # pulp and insane talent keys, in insertion order
 
     # --- derived ---------------------------------------------------------
     @property
@@ -57,9 +63,14 @@ class Investigator:
     def is_archived(self) -> bool:
         return self.status == STATUS_ARCHIVED
 
+    @property
+    def is_pulp(self) -> bool:
+        return self.ruleset == PULP
+
     def derived(self) -> DerivedStats:
         return compute_derived(
-            self.characteristics, age=self.age, cthulhu_mythos=self.skills.get("cthulhu_mythos", 0)
+            self.characteristics, age=self.age, cthulhu_mythos=self.skills.get("cthulhu_mythos", 0),
+            ruleset=self.ruleset, low_pulp_hp=self.low_pulp_hp,
         )
 
     @staticmethod

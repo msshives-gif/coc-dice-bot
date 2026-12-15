@@ -1,0 +1,651 @@
+{
+ "schema": 1,
+ "tables": [
+  {
+   "key": "physical",
+   "name": "Physical Talents",
+   "book_table": 3,
+   "d4": 1,
+   "page": 24
+  },
+  {
+   "key": "mental",
+   "name": "Mental Talents",
+   "book_table": 4,
+   "d4": 2,
+   "page": 25
+  },
+  {
+   "key": "combat",
+   "name": "Combat Talents",
+   "book_table": 5,
+   "d4": 3,
+   "page": 25
+  },
+  {
+   "key": "miscellaneous",
+   "name": "Miscellaneous Talents",
+   "book_table": 6,
+   "d4": 4,
+   "page": 26
+  }
+ ],
+ "talents": [
+  {
+   "key": "keen_vision",
+   "name": "Keen Vision",
+   "table": "physical",
+   "roll": 1,
+   "page": 24,
+   "summary": "Bonus die on Spot Hidden rolls.",
+   "bonus_die": [
+    "spot_hidden"
+   ],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "quick_healer",
+   "name": "Quick Healer",
+   "table": "physical",
+   "roll": 2,
+   "page": 24,
+   "summary": "Natural healing rises to 3 hit points a day.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {
+    "healing_per_day": 3
+   },
+   "issues": []
+  },
+  {
+   "key": "night_vision",
+   "name": "Night Vision",
+   "table": "physical",
+   "roll": 3,
+   "page": 24,
+   "summary": "In darkness: Spot Hidden is one difficulty level easier, and no penalty die for shooting in the dark.",
+   "bonus_die": [],
+   "reminder": [
+    "spot_hidden",
+    "bow",
+    "flamethrower",
+    "handgun",
+    "heavy_weapon",
+    "machine_gun",
+    "rifle_shotgun",
+    "submachine_gun"
+   ],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "endurance",
+   "name": "Endurance",
+   "table": "physical",
+   "roll": 4,
+   "page": 24,
+   "summary": "Bonus die on CON rolls, including the CON roll that sets MOV in a chase.",
+   "bonus_die": [
+    "CON"
+   ],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "power_lifter",
+   "name": "Power Lifter",
+   "table": "physical",
+   "roll": 5,
+   "page": 24,
+   "summary": "Bonus die on STR rolls made to lift objects or people.",
+   "bonus_die": [],
+   "reminder": [
+    "STR"
+   ],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "iron_liver",
+   "name": "Iron Liver",
+   "table": "physical",
+   "roll": 6,
+   "page": 24,
+   "summary": "Spend 5 Luck to ignore the effects (skill penalties) of heavy drinking.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": 5,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "stout_constitution",
+   "name": "Stout Constitution",
+   "table": "physical",
+   "roll": 7,
+   "page": 24,
+   "summary": "Spend 10 Luck to halve the damage and effects of a poison or disease.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": 10,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "tough_guy",
+   "name": "Tough Guy",
+   "table": "physical",
+   "roll": 8,
+   "page": 24,
+   "summary": "Spend 10 Luck to shrug off up to 5 hit points of damage taken in one combat round.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": 10,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "keen_hearing",
+   "name": "Keen Hearing",
+   "table": "physical",
+   "roll": 9,
+   "page": 24,
+   "summary": "Bonus die on Listen rolls.",
+   "bonus_die": [
+    "listen"
+   ],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "smooth_talker",
+   "name": "Smooth Talker",
+   "table": "physical",
+   "roll": 10,
+   "page": 24,
+   "summary": "Bonus die on Charm rolls.",
+   "bonus_die": [
+    "charm"
+   ],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "hardened",
+   "name": "Hardened",
+   "table": "mental",
+   "roll": 1,
+   "page": 25,
+   "summary": "No Sanity loss from attacking other humans or from seeing horrific injuries or the dead.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "resilient",
+   "name": "Resilient",
+   "table": "mental",
+   "roll": 2,
+   "page": 25,
+   "summary": "Spend Luck to cancel Sanity loss, one Luck per Sanity point.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": "1:1",
+   "effects": {
+    "sanity_luck": true
+   },
+   "issues": []
+  },
+  {
+   "key": "strong_willed",
+   "name": "Strong Willed",
+   "table": "mental",
+   "roll": 3,
+   "page": 25,
+   "summary": "Bonus die on POW rolls.",
+   "bonus_die": [
+    "POW"
+   ],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "quick_study",
+   "name": "Quick Study",
+   "table": "mental",
+   "roll": 4,
+   "page": 25,
+   "summary": "Initial and Full Readings of Mythos tomes and other books take half the time.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "linguist",
+   "name": "Linguist",
+   "table": "mental",
+   "roll": 5,
+   "page": 25,
+   "summary": "Can tell which language is spoken or written; bonus die on Language rolls.",
+   "bonus_die": [
+    "language_foreign",
+    "language_own"
+   ],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "arcane_insight",
+   "name": "Arcane Insight",
+   "table": "mental",
+   "roll": 6,
+   "page": 25,
+   "summary": "Learns spells in half the time; bonus die on spell casting rolls.",
+   "bonus_die": [],
+   "reminder": [
+    "POW"
+   ],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "photographic_memory",
+   "name": "Photographic Memory",
+   "table": "mental",
+   "roll": 7,
+   "page": 25,
+   "summary": "Remembers many details; bonus die on Know rolls.",
+   "bonus_die": [
+    "EDU"
+   ],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "lore",
+   "name": "Lore",
+   "table": "mental",
+   "roll": 8,
+   "page": 25,
+   "summary": "Knows a Lore specialization (e.g. Dream Lore); occupation or interest points should be spent on it.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {
+    "unlocks": [
+     "lore"
+    ]
+   },
+   "issues": []
+  },
+  {
+   "key": "psychic_power",
+   "name": "Psychic Power",
+   "table": "mental",
+   "roll": 9,
+   "page": 25,
+   "summary": "Gains one psychic skill (Clairvoyance, Divination, Medium, Psychometry or Telekinesis); spend skill points on it.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {
+    "unlocks": [
+     "@psychic"
+    ]
+   },
+   "issues": []
+  },
+  {
+   "key": "sharp_witted",
+   "name": "Sharp Witted",
+   "table": "mental",
+   "roll": 10,
+   "page": 25,
+   "summary": "Collates facts quickly; bonus die on INT rolls, except Idea rolls.",
+   "bonus_die": [],
+   "reminder": [
+    "INT"
+   ],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "alert",
+   "name": "Alert",
+   "table": "combat",
+   "roll": 1,
+   "page": 25,
+   "summary": "Is never surprised in combat.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "heavy_hitter",
+   "name": "Heavy Hitter",
+   "table": "combat",
+   "roll": 2,
+   "page": 25,
+   "summary": "Spend 10 Luck to add one more damage die (of the weapon's type) to a melee hit.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": 10,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "fast_load",
+   "name": "Fast Load",
+   "table": "combat",
+   "roll": 3,
+   "page": 25,
+   "summary": "For one chosen Firearms specialization, no penalty die for loading and firing in the same round.",
+   "bonus_die": [],
+   "reminder": [
+    "bow",
+    "flamethrower",
+    "handgun",
+    "heavy_weapon",
+    "machine_gun",
+    "rifle_shotgun",
+    "submachine_gun"
+   ],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "nimble",
+   "name": "Nimble",
+   "table": "combat",
+   "roll": 4,
+   "page": 25,
+   "summary": "Does not lose the next action after diving for cover against firearms.",
+   "bonus_die": [],
+   "reminder": [
+    "dodge"
+   ],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "beady_eye",
+   "name": "Beady Eye",
+   "table": "combat",
+   "roll": 5,
+   "page": 25,
+   "summary": "No penalty die for aiming at a small target (Build -2) or for firing into a melee.",
+   "bonus_die": [],
+   "reminder": [
+    "bow",
+    "flamethrower",
+    "handgun",
+    "heavy_weapon",
+    "machine_gun",
+    "rifle_shotgun",
+    "submachine_gun"
+   ],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "outmaneuver",
+   "name": "Outmaneuver",
+   "table": "combat",
+   "roll": 6,
+   "page": 25,
+   "summary": "Counts as one Build higher when starting a combat maneuver.",
+   "bonus_die": [],
+   "reminder": [
+    "axe",
+    "brawl",
+    "chainsaw",
+    "flail",
+    "garrote",
+    "spear",
+    "sword",
+    "whip"
+   ],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "rapid_attack",
+   "name": "Rapid Attack",
+   "table": "combat",
+   "roll": 7,
+   "page": 25,
+   "summary": "Spend 10 Luck for one extra melee attack in a combat round.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": 10,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "fleet_footed",
+   "name": "Fleet Footed",
+   "table": "combat",
+   "roll": 8,
+   "page": 25,
+   "summary": "Spend 10 Luck to avoid being outnumbered in melee for one combat encounter.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": 10,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "quick_draw",
+   "name": "Quick Draw",
+   "table": "combat",
+   "roll": 9,
+   "page": 25,
+   "summary": "Gets the +50 DEX for a readied firearm in the DEX order without having it readied.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "rapid_fire",
+   "name": "Rapid Fire",
+   "table": "combat",
+   "roll": 10,
+   "page": 25,
+   "summary": "No penalty die for firing multiple handgun shots.",
+   "bonus_die": [],
+   "reminder": [
+    "handgun"
+   ],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "scary",
+   "name": "Scary",
+   "table": "miscellaneous",
+   "roll": 1,
+   "page": 26,
+   "summary": "Intimidate rolls are one difficulty level easier or get a bonus die (Keeper's choice).",
+   "bonus_die": [],
+   "reminder": [
+    "intimidate"
+   ],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "gadget",
+   "name": "Gadget",
+   "table": "miscellaneous",
+   "roll": 2,
+   "page": 26,
+   "summary": "Starts play with one weird science gadget.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "lucky",
+   "name": "Lucky",
+   "table": "miscellaneous",
+   "roll": 3,
+   "page": 26,
+   "summary": "Regains an extra 1D10 Luck whenever Luck Recovery rolls are made.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {
+    "luck_recovery_bonus": "1D10"
+   },
+   "issues": []
+  },
+  {
+   "key": "mythos_knowledge",
+   "name": "Mythos Knowledge",
+   "table": "miscellaneous",
+   "roll": 4,
+   "page": 26,
+   "summary": "Starts play with Cthulhu Mythos 10.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {
+    "starting_skill": {
+     "skill": "cthulhu_mythos",
+     "value": 10
+    }
+   },
+   "issues": []
+  },
+  {
+   "key": "weird_science",
+   "name": "Weird Science",
+   "table": "miscellaneous",
+   "roll": 5,
+   "page": 26,
+   "summary": "Can build and repair weird science devices.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "shadow",
+   "name": "Shadow",
+   "table": "miscellaneous",
+   "roll": 6,
+   "page": 26,
+   "summary": "Stealth one level easier or a bonus die (Keeper's choice); while unseen, two surprise attacks before being located.",
+   "bonus_die": [],
+   "reminder": [
+    "stealth"
+   ],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "handy",
+   "name": "Handy",
+   "table": "miscellaneous",
+   "roll": 7,
+   "page": 26,
+   "summary": "Electrical Repair, Mechanical Repair and Operate Heavy Machinery one level easier or a bonus die (Keeper's choice).",
+   "bonus_die": [],
+   "reminder": [
+    "electrical_repair",
+    "mechanical_repair",
+    "operate_heavy_machinery"
+   ],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "animal_companion",
+   "name": "Animal Companion",
+   "table": "miscellaneous",
+   "roll": 8,
+   "page": 26,
+   "summary": "Starts with a loyal animal companion; bonus die on Animal Handling rolls.",
+   "bonus_die": [
+    "animal_handling"
+   ],
+   "reminder": [],
+   "luck_cost": null,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "master_of_disguise",
+   "name": "Master of Disguise",
+   "table": "miscellaneous",
+   "roll": 9,
+   "page": 26,
+   "summary": "Spend 10 Luck for a bonus die on Disguise or Acting; can throw voice. Spotting the disguise is a Hard roll.",
+   "bonus_die": [],
+   "reminder": [
+    "disguise",
+    "acting"
+   ],
+   "luck_cost": 10,
+   "effects": {},
+   "issues": []
+  },
+  {
+   "key": "resourceful",
+   "name": "Resourceful",
+   "table": "miscellaneous",
+   "roll": 10,
+   "page": 26,
+   "summary": "Spend 10 Luck (no Luck roll) to find a useful item, such as a flashlight or rope, where they are.",
+   "bonus_die": [],
+   "reminder": [],
+   "luck_cost": 10,
+   "effects": {},
+   "issues": []
+  }
+ ],
+ "source": {
+  "book": "Pulp Cthulhu (Chaosium), PDF v1.7",
+  "pages": "23-26",
+  "note": "Talent names and numbers; summaries are our own words."
+ }
+}

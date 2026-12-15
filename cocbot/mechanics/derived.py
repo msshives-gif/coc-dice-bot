@@ -10,6 +10,8 @@ import re
 from dataclasses import dataclass
 from typing import Dict, Mapping, Optional, Tuple
 
+from cocbot.rulesets import PULP, normalize
+
 CHARACTERISTICS: Tuple[str, ...] = ("STR", "CON", "SIZ", "DEX", "APP", "INT", "POW", "EDU")
 STAT_KEYS = set(CHARACTERISTICS)
 
@@ -122,6 +124,8 @@ def compute_derived(
     stats: Mapping[str, Optional[int]],
     age: Optional[int] = None,
     cthulhu_mythos: int = 0,
+    ruleset: str = "coc7e",
+    low_pulp_hp: bool = False,
 ) -> DerivedStats:
     """Compute every derived value that the available characteristics allow.
 
@@ -132,16 +136,22 @@ def compute_derived(
     * MP  = POW / 5, rounded down
     * Starting SAN = POW; Maximum SAN = 99 - Cthulhu Mythos
     * Dodge base = DEX / 2; Language (Own) base = EDU
+
+    Pulp (docs/PULP.md 1.4, 1.7, 1.19): HP = (CON + SIZ) / 5, rounded down, or
+    / 10 when the hero uses the optional low-pulp hit points; MOV is not
+    reduced for age. Everything else is unchanged.
     """
+    pulp = normalize(ruleset) == PULP
     g = {k: (int(v) if v is not None else None) for k, v in stats.items()}
     STR, CON, SIZ, DEX, POW, EDU = (g.get(k) for k in ("STR", "CON", "SIZ", "DEX", "POW", "EDU"))
 
-    hp = (CON + SIZ) // 10 if CON is not None and SIZ is not None else None
+    hp_divisor = 5 if pulp and not low_pulp_hp else 10
+    hp = (CON + SIZ) // hp_divisor if CON is not None and SIZ is not None else None
     mp = POW // 5 if POW is not None else None
     db = build = None
     if STR is not None and SIZ is not None:
         db, build = damage_bonus_and_build(STR, SIZ)
-    mov = movement_rate(STR, DEX, SIZ, age) if None not in (STR, DEX, SIZ) else None
+    mov = movement_rate(STR, DEX, SIZ, None if pulp else age) if None not in (STR, DEX, SIZ) else None
 
     return DerivedStats(
         hp_max=hp,

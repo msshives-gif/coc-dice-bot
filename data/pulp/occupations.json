@@ -1,0 +1,7114 @@
+{
+ "schema": 1,
+ "source": {
+  "book": "Pulp Cthulhu (Chaosium), PDF v1.7",
+  "pages": "24-34",
+  "note": "Structured data (names, Credit Rating ranges, skill-point formulas, occupation skill structure) from Pulp Cthulhu by Chaosium Inc. Names and numbers only; no rulebook text is reproduced. Call of Cthulhu and Pulp Cthulhu are trademarks of Chaosium Inc. Entries flagged verified false carry the reason in 'issues'."
+ },
+ "occupations": [
+  {
+   "key": "pulp_actor_film",
+   "name_en": "Actor, Film",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 24,
+   "credit_rating": [
+    20,
+    90
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "acting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "disguise"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "drive_auto"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Acting)",
+    "Disguise",
+    "Drive Auto",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "any two other skills as personal or era specialties (e.g. Ride or Fighting)"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_actor_stage_and_radio",
+   "name_en": "Actor, Stage and Radio",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 24,
+   "credit_rating": [
+    9,
+    40
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "acting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "disguise"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Acting)",
+    "Disguise",
+    "Fighting",
+    "History",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "any one other skill as a personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_agency_detective",
+   "name_en": "Agency Detective",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 24,
+   "credit_rating": [
+    20,
+    45
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "STR",
+      "DEX"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "brawl"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "law"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "track"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "One interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Fighting (Brawl)",
+    "Firearms",
+    "Law",
+    "Library Use",
+    "Psychology",
+    "Stealth",
+    "Track"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_athlete",
+   "name_en": "Athlete",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 26,
+   "credit_rating": [
+    9,
+    70
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "climb"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "jump"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "brawl"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "ride"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "swim"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "throw"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Climb",
+    "Jump",
+    "Fighting (Brawl)",
+    "Ride",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Swim",
+    "Throw",
+    "any one other skill as a personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_author",
+   "name_en": "Author",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 26,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "literature"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "natural_world",
+      "occult"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_own"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art (Literature)",
+    "History",
+    "Library Use",
+    "Natural World or Occult",
+    "Other Language",
+    "Own Language",
+    "Psychology",
+    "any one other skill as a personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_archaeologist",
+   "name_en": "Archaeologist",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 26,
+   "credit_rating": [
+    10,
+    40
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "appraise"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "archaeology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "navigate",
+      "astronomy",
+      "biology",
+      "botany",
+      "chemistry",
+      "cryptography",
+      "engineering",
+      "forensic",
+      "geology",
+      "mathematics",
+      "meteorology",
+      "pharmacy",
+      "physics",
+      "zoology"
+     ],
+     "source_zh": "",
+     "note": "Science offered as any science specialization (the book gives examples only)"
+    }
+   ],
+   "skills_as_printed": [
+    "Appraise",
+    "Archaeology",
+    "History",
+    "Other Language (any)",
+    "Library Use",
+    "Spot Hidden",
+    "Mechanical Repair",
+    "Navigate or Science (e.g. chemistry, physics, geology, etc.)"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_artist",
+   "name_en": "Artist",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 26,
+   "credit_rating": [
+    9,
+    50
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "POW"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "history",
+      "natural_world"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any)",
+    "History or Natural World",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Other Language",
+    "Psychology",
+    "Spot Hidden",
+    "any two other skills as personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_aviator",
+   "name_en": "Aviator",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 27,
+   "credit_rating": [
+    30,
+    60
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "accounting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "electrical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "navigate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "pilot"
+     ],
+     "source_zh": "",
+     "note": "Pilot (Aircraft): specialization kept as generic pilot"
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Accounting",
+    "Electrical Repair",
+    "Listen",
+    "Mechanical Repair",
+    "Navigate",
+    "Pilot (Aircraft)",
+    "Spot Hidden",
+    "any one other skill as a personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": [
+    "Pilot (Aircraft) mapped to generic pilot"
+   ]
+  },
+  {
+   "key": "pulp_bank_robber",
+   "name_en": "Bank Robber",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 27,
+   "credit_rating": [
+    5,
+    75
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "STR",
+      "DEX"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "drive_auto"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "electrical_repair",
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "intimidate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "locksmith"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "operate_heavy_machinery"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Drive Auto",
+    "Electrical or Mechanical Repair",
+    "Fighting",
+    "Firearms",
+    "Intimidate",
+    "Locksmith",
+    "Operate Heavy Machinery",
+    "any one other skill as personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_bartender_waitress",
+   "name_en": "Bartender/Waitress",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 27,
+   "credit_rating": [
+    8,
+    25
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "accounting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "brawl"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Accounting",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Fighting (Brawl)",
+    "Listen",
+    "Psychology",
+    "Spot Hidden",
+    "any one other skill as a personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_beat_cop",
+   "name_en": "Beat Cop",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 27,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "brawl"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "first_aid"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "law"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "drive_auto",
+      "ride"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Fighting (Brawl)",
+    "Firearms",
+    "First Aid",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Law",
+    "Psychology",
+    "Spot Hidden",
+    "one of the following as a personal specialty: Drive Automobile or Ride"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_big_game_hunter",
+   "name_en": "Big Game Hunter",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 27,
+   "credit_rating": [
+    20,
+    50
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "listen",
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "natural_world"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "navigate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "language_foreign",
+      "survival"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "biology",
+      "botany"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "track"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Firearms",
+    "Listen or Spot Hidden",
+    "Natural World",
+    "Navigate",
+    "Other Language or Survival (any)",
+    "Science (Biology or Botany)",
+    "Stealth",
+    "Track"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_bounty_hunter",
+   "name_en": "Bounty Hunter",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 27,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "drive_auto"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "mechanical_repair",
+      "electrical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip",
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "law"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "track"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Drive Auto",
+    "Mechanical or Electrical Repair",
+    "Fighting or Firearms",
+    "one interpersonal skill (Fast Talk, Charm, Intimidate, or Persuade)",
+    "Law",
+    "Psychology",
+    "Track",
+    "Stealth"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_boxer_wrestler",
+   "name_en": "Boxer/Wrestler",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 27,
+   "credit_rating": [
+    9,
+    60
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "dodge"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "brawl"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "intimidate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "jump"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Dodge",
+    "Fighting (Brawl)",
+    "Intimidate",
+    "Jump",
+    "Psychology",
+    "Spot Hidden",
+    "any two other skills as personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_butler",
+   "name_en": "Butler",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 27,
+   "credit_rating": [
+    9,
+    40
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "accounting",
+      "appraise"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "first_aid"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Accounting or Appraise",
+    "Art/Craft (any, e.g. Cook, Tailor, Barber)",
+    "First Aid",
+    "Listen",
+    "Other Language",
+    "Psychology",
+    "Spot Hidden",
+    "any two other skills as personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": [
+    "Credit Rating printed with a qualifier: depends on the employer's status and Credit Rating",
+    "the book lists nine occupation skills here (eight is usual); transcribed as printed"
+   ]
+  },
+  {
+   "key": "pulp_cat_burglar",
+   "name_en": "Cat Burglar",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 28,
+   "credit_rating": [
+    5,
+    40
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "appraise"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "climb"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "electrical_repair",
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "locksmith"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "sleight_of_hand"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Appraise",
+    "Climb",
+    "Electrical or Mechanical Repair",
+    "Listen",
+    "Locksmith",
+    "Sleight of Hand",
+    "Stealth",
+    "Spot Hidden"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_chauffeur",
+   "name_en": "Chauffeur",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 28,
+   "credit_rating": [
+    10,
+    40
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "drive_auto"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "navigate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Drive Auto",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Listen",
+    "Mechanical Repair",
+    "Navigate",
+    "Spot Hidden",
+    "any one other skill as a personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_confidence_trickster",
+   "name_en": "Confidence Trickster",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 28,
+   "credit_rating": [
+    10,
+    65
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "appraise"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "acting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "law",
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "sleight_of_hand"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Appraise",
+    "Art/Craft (Acting)",
+    "Law or Other Language",
+    "Listen",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "Sleight of Hand"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_criminal",
+   "name_en": "Criminal",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 28,
+   "credit_rating": [
+    5,
+    65
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography",
+      "disguise"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "appraise"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip",
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "locksmith",
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any) or Disguise",
+    "Appraise",
+    "one interpersonal skill (Charm, Fast Talk or Intimidate)",
+    "Fighting or Firearms",
+    "Locksmith or Mechanical Repair",
+    "Stealth",
+    "Psychology",
+    "Spot Hidden"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": [
+    "interpersonal choice printed without Persuade (Charm, Fast Talk or Intimidate only); transcribed as printed"
+   ]
+  },
+  {
+   "key": "pulp_cult_leader",
+   "name_en": "Cult Leader",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 28,
+   "credit_rating": [
+    30,
+    60
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "accounting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "occult"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Accounting",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Occult",
+    "Psychology",
+    "Spot Hidden",
+    "any two other skills as specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_dilettante",
+   "name_en": "Dilettante",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 28,
+   "credit_rating": [
+    50,
+    99
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "ride"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 3,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Any)",
+    "Firearms",
+    "Other Language",
+    "Ride",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "any three other skills as personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_doctor_of_medicine",
+   "name_en": "Doctor of Medicine",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 28,
+   "credit_rating": [
+    30,
+    80
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "first_aid"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "medicine"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": "",
+     "note": "Other Language (Latin): specialization kept as generic language_foreign"
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "biology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "pharmacy"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": "",
+     "note": "restriction to academic or personal specialties is not enforced; agree with your Keeper"
+    }
+   ],
+   "skills_as_printed": [
+    "First Aid",
+    "Medicine",
+    "Other Language (Latin)",
+    "Psychology",
+    "Science (Biology and Pharmacy)",
+    "any two other skills as academic or personal specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": [
+    "Other Language (Latin) mapped to generic language_foreign"
+   ]
+  },
+  {
+   "key": "pulp_drifter",
+   "name_en": "Drifter",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 28,
+   "credit_rating": [
+    0,
+    5
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP",
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "climb"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "jump"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "navigate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Climb",
+    "Jump",
+    "Listen",
+    "Navigate",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Stealth",
+    "any two other skills as personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_elected_official",
+   "name_en": "Elected Official",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 29,
+   "credit_rating": [
+    50,
+    90
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "charm"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "intimidate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "fast_talk"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_own"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Charm",
+    "History",
+    "Intimidate",
+    "Fast Talk",
+    "Listen",
+    "Own Language",
+    "Persuade",
+    "Psychology"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_engineer",
+   "name_en": "Engineer",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 29,
+   "credit_rating": [
+    30,
+    60
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": "",
+     "note": "Art/Craft (Technical Drawing): specialization not in the skill catalogue; any Art/Craft offered"
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "electrical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "operate_heavy_machinery"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "chemistry"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "physics"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Technical Drawing)",
+    "Electrical Repair",
+    "Library Use",
+    "Mechanical Repair",
+    "Operate Heavy Machine",
+    "Science (Chemistry and Physics)",
+    "any one other skill as personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": [
+    "Art/Craft (Technical Drawing) has no bot skill; mapped to a choice of any Art/Craft",
+    "'Operate Heavy Machine' as printed; mapped to operate_heavy_machinery"
+   ]
+  },
+  {
+   "key": "pulp_entertainer",
+   "name_en": "Entertainer",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 29,
+   "credit_rating": [
+    9,
+    70
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": "",
+     "note": "Art/Craft (e.g. Acting, Singer, Comedian): performance specializations other than Acting are not in the skill catalogue; any Art/Craft offered"
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "disguise"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (e.g. Acting, Singer, Comedian, etc.)",
+    "Disguise",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Listen",
+    "Psychology",
+    "any two other skills as personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": [
+    "Art/Craft (Singer, Comedian) have no bot skill; mapped to a choice of any Art/Craft"
+   ]
+  },
+  {
+   "key": "pulp_exorcist",
+   "name_en": "Exorcist",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 29,
+   "credit_rating": [
+    25,
+    55
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "anthropology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "occult"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Anthropology",
+    "History",
+    "Library Use",
+    "Listen",
+    "Occult",
+    "Other Language",
+    "Psychology",
+    "any one other skill as a personal specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_explorer",
+   "name_en": "Explorer",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 29,
+   "credit_rating": [
+    55,
+    80
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP",
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "climb",
+      "swim"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "jump"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "natural_world"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "navigate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "survival"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Climb or Swim",
+    "Firearms",
+    "History",
+    "Jump",
+    "Natural World",
+    "Navigate",
+    "Other Language",
+    "Survival"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_federal_agent",
+   "name_en": "Federal Agent",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 29,
+   "credit_rating": [
+    20,
+    40
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "drive_auto"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "brawl"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "law"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Drive Auto",
+    "Fighting (Brawl)",
+    "Firearms",
+    "Law",
+    "Persuade",
+    "Stealth",
+    "Spot Hidden",
+    "any one other skill as a personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_gambler",
+   "name_en": "Gambler",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 29,
+   "credit_rating": [
+    8,
+    50
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP",
+      "DEX"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "accounting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "acting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "sleight_of_hand"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Accounting",
+    "Art/Craft (Acting)",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Listen",
+    "Psychology",
+    "Sleight of Hand",
+    "Spot Hidden"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_gangster_boss",
+   "name_en": "Gangster, Boss",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 29,
+   "credit_rating": [
+    60,
+    95
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "law"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Fighting",
+    "Firearms",
+    "Law",
+    "Listen",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "Spot Hidden"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_gangster_underling",
+   "name_en": "Gangster, Underling",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 29,
+   "credit_rating": [
+    9,
+    20
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "drive_auto"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Drive Auto",
+    "Fighting",
+    "Firearms",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "any two other skills as personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_get_away_driver",
+   "name_en": "Get-Away Driver",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 30,
+   "credit_rating": [
+    9,
+    20
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "accounting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "drive_auto"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "navigate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Accounting",
+    "Drive Auto",
+    "Listen",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Mechanical Repair",
+    "Navigate",
+    "Psychology",
+    "any one other skill as personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_gun_moll",
+   "name_en": "Gun Moll",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 30,
+   "credit_rating": [
+    10,
+    80
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "brawl",
+      "handgun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "drive_auto"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any)",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Fighting (Brawl) or Firearms (Handgun)",
+    "Drive Auto",
+    "Listen",
+    "Stealth",
+    "any one other skill as personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": [
+    "Credit Rating printed with a qualifier: usually depends on the boyfriend's income"
+   ]
+  },
+  {
+   "key": "pulp_gentleman_lady",
+   "name_en": "Gentleman/Lady",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 30,
+   "credit_rating": [
+    40,
+    90
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "rifle_shotgun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "navigate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "ride"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any)",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Firearms (Rifle/Shotgun)",
+    "History",
+    "Other Language (any)",
+    "Navigate",
+    "Ride"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_hired_muscle",
+   "name_en": "Hired Muscle",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 30,
+   "credit_rating": [
+    5,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "drive_auto"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Drive Auto",
+    "Fighting",
+    "Firearms",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "Stealth",
+    "Spot Hidden"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_hit_man_woman",
+   "name_en": "Hit Man/Woman",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 30,
+   "credit_rating": [
+    30,
+    60
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "disguise"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "electrical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "locksmith"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Disguise",
+    "Electrical Repair",
+    "Fighting",
+    "Firearms",
+    "Locksmith",
+    "Mechanical Repair",
+    "Stealth",
+    "Psychology"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_hobo",
+   "name_en": "Hobo",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 30,
+   "credit_rating": [
+    0,
+    5
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP",
+      "DEX"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "climb"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "jump"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "locksmith",
+      "sleight_of_hand"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "navigate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any)",
+    "Climb",
+    "Jump",
+    "Listen",
+    "Locksmith or Sleight of Hand",
+    "Navigate",
+    "Stealth",
+    "any one other skill as a personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_hooker",
+   "name_en": "Hooker",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 30,
+   "credit_rating": [
+    5,
+    50
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "dodge"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "sleight_of_hand"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any)",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Dodge",
+    "Psychology",
+    "Sleight of hand",
+    "Stealth",
+    "any one other skill as a personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_itinerant_worker",
+   "name_en": "Itinerant Worker",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 30,
+   "credit_rating": [
+    0,
+    10
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "climb"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "sleight_of_hand"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "natural_world"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "navigate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any)",
+    "Climb",
+    "Sleight of Hand",
+    "Mechanical Repair",
+    "Natural World",
+    "Navigate",
+    "any two other skills as personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_investigative_journalist",
+   "name_en": "Investigative Journalist",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 30,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "fine_art",
+      "photography"
+     ],
+     "source_zh": "",
+     "note": "Art/Craft (Art or Photography): 'Art' approximated as Fine Art"
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_own"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Art or Photography)",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "History",
+    "Library Use",
+    "Own Language",
+    "Psychology",
+    "any two other skills as personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": [
+    "Art/Craft (Art) approximated as fine_art"
+   ]
+  },
+  {
+   "key": "pulp_laborer",
+   "name_en": "Laborer",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 31,
+   "credit_rating": [
+    5,
+    20
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "drive_auto"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "electrical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "first_aid"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "operate_heavy_machinery"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "throw"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Drive Auto",
+    "Electrical Repair",
+    "Fighting",
+    "First Aid",
+    "Mechanical Repair",
+    "Operate Heavy Machinery",
+    "Throw",
+    "any one other skill as a personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": false,
+   "issues": [
+    "formula printed 'EDU × 2 + (DEX × 2 + STR × 2)' with '+' where every comparable occupation prints 'or'; read as EDU×2 + (DEX×2 or STR×2). The literal reading would be EDU×2 + DEX×2 + STR×2. Confirm with the Keeper"
+   ]
+  },
+  {
+   "key": "pulp_librarian",
+   "name_en": "Librarian",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 31,
+   "credit_rating": [
+    9,
+    35
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "accounting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_own"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 4,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Accounting",
+    "Library use",
+    "Other Language",
+    "Own Language",
+    "any four other skills as personal specialties or specialist reading topics"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_mechanic",
+   "name_en": "Mechanic",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 31,
+   "credit_rating": [
+    9,
+    40
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": "",
+     "note": "Art/Craft (Carpentry, Welding, Plumbing): specializations not in the skill catalogue; any Art/Craft offered"
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "climb"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "drive_auto"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "electrical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "operate_heavy_machinery"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Carpentry, Welding, Plumbing, etc.)",
+    "Climb",
+    "Drive Auto",
+    "Electrical Repair",
+    "Mechanical Repair",
+    "Operate Heavy Machinery",
+    "any two other skills as personal, era or trade specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": [
+    "Art/Craft (Carpentry, Welding, Plumbing) have no bot skill; mapped to a choice of any Art/Craft"
+   ]
+  },
+  {
+   "key": "pulp_military_officer",
+   "name_en": "Military Officer",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 31,
+   "credit_rating": [
+    20,
+    70
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "accounting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "navigate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "first_aid"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Accounting",
+    "Firearms",
+    "Navigate",
+    "First Aid",
+    "two interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "any one other skills as personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_missionary",
+   "name_en": "Missionary",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 31,
+   "credit_rating": [
+    0,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "first_aid"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "medicine"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "natural_world"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (any)",
+    "First Aid",
+    "Mechanical Repair",
+    "Medicine",
+    "Natural World",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "any two other skills as personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_musician",
+   "name_en": "Musician",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 31,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP",
+      "DEX"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": "",
+     "note": "Art/Craft (Instrument): specialization not in the skill catalogue; any Art/Craft offered"
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 4,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Instrument)",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Listen",
+    "Psychology",
+    "any four other skills as a personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": [
+    "Art/Craft (Instrument) has no bot skill; mapped to a choice of any Art/Craft"
+   ]
+  },
+  {
+   "key": "pulp_nurse",
+   "name_en": "Nurse",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 31,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "first_aid"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "medicine"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "biology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "chemistry"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "First Aid",
+    "Listen",
+    "Medicine",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "Science (Biology and Chemistry)",
+    "Spot Hidden"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_occultist",
+   "name_en": "Occultist",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 31,
+   "credit_rating": [
+    10,
+    80
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "anthropology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "occult"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "astronomy"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": "",
+     "note": "with the Keeper's agreement this may be Cthulhu Mythos (advised starting maximum 20%); the bot does not offer Cthulhu Mythos here"
+    }
+   ],
+   "skills_as_printed": [
+    "Anthropology",
+    "History",
+    "Library Use",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Occult",
+    "Other Language",
+    "Science (Astronomy)",
+    "any one* other skills as a personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_parapsychologist",
+   "name_en": "Parapsychologist",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 32,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "anthropology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "photography"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "occult"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Anthropology",
+    "Art/Craft (Photography)",
+    "History",
+    "Library Use",
+    "Occult",
+    "Other Language",
+    "Psychology",
+    "any one other skill as a personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_photographer",
+   "name_en": "Photographer",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 32,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "photography"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "chemistry"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Photography)",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "Science (Chemistry)",
+    "Stealth",
+    "Spot Hidden",
+    "any two other skills as personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_police_detective",
+   "name_en": "Police Detective",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 32,
+   "credit_rating": [
+    20,
+    50
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "disguise"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "law"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Acting) or Disguise",
+    "Firearms",
+    "Law",
+    "Listen",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "Spot Hidden",
+    "any one other skill"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_priest",
+   "name_en": "Priest",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 32,
+   "credit_rating": [
+    9,
+    60
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "accounting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Accounting",
+    "History",
+    "Library Use",
+    "Listen",
+    "Other Language",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "any one other skill"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_private_investigator",
+   "name_en": "Private Investigator",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 32,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "photography"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "disguise"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "law"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Photography)",
+    "Disguise",
+    "Law",
+    "Library Use",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "Spot Hidden",
+    "any one other skill as personal or era specialty (e.g. Computer Use, Locksmith, Fighting, Firearms)"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_professor",
+   "name_en": "Professor",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 32,
+   "credit_rating": [
+    20,
+    70
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_own"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 4,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Library Use",
+    "Other Language",
+    "Own Language",
+    "Psychology",
+    "any four other skills as academic, era or personal specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_ranger",
+   "name_en": "Ranger",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 32,
+   "credit_rating": [
+    5,
+    20
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "first_aid"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "natural_world"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "navigate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "survival"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "track"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Firearms",
+    "First Aid",
+    "Listen",
+    "Natural World",
+    "Navigate",
+    "Spot Hidden",
+    "Survival (any)",
+    "Track"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_reporter",
+   "name_en": "Reporter",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 32,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "acting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_own"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Acting)",
+    "History",
+    "Listen",
+    "Own Language",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "Stealth",
+    "Spot Hidden"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_sailor",
+   "name_en": "Sailor",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 32,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "electrical_repair",
+      "mechanical_repair"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "first_aid"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "navigate"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "pilot"
+     ],
+     "source_zh": "",
+     "note": "Pilot (Boat): specialization kept as generic pilot"
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "survival"
+     ],
+     "source_zh": "",
+     "note": "Survival (Sea): specialization kept as generic survival"
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "swim"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Electrical or Mechanical Repair",
+    "Fighting",
+    "Firearms",
+    "First Aid",
+    "Navigate",
+    "Pilot (Boat)",
+    "Survival (Sea)",
+    "Swim"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": [
+    "Pilot (Boat) mapped to generic pilot",
+    "Survival (Sea) mapped to generic survival"
+   ]
+  },
+  {
+   "key": "pulp_scientist",
+   "name_en": "Scientist",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 33,
+   "credit_rating": [
+    9,
+    50
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 3,
+     "options": [
+      "astronomy",
+      "biology",
+      "botany",
+      "chemistry",
+      "cryptography",
+      "engineering",
+      "forensic",
+      "geology",
+      "mathematics",
+      "meteorology",
+      "pharmacy",
+      "physics",
+      "zoology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "computer_use",
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_own"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Any three science specialisms",
+    "Computer Use or Library Use",
+    "Other Language",
+    "Own Language",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Spot Hidden"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_secretary",
+   "name_en": "Secretary",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 33,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "APP"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "accounting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "calligraphy",
+      "cuisine",
+      "fine_art",
+      "forgery",
+      "literature",
+      "music_theory",
+      "photography"
+     ],
+     "source_zh": "",
+     "note": "Art/Craft (Typing or Short Hand): specializations not in the skill catalogue; any Art/Craft offered"
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_own"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "library_use",
+      "computer_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Accounting",
+    "Art/Craft (Typing or Short Hand)",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Own Language",
+    "Library Use or Computer Use",
+    "Psychology",
+    "any one other skill as a personal or era specialty"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": [
+    "Art/Craft (Typing or Short Hand) have no bot skill; mapped to a choice of any Art/Craft"
+   ]
+  },
+  {
+   "key": "pulp_soldier",
+   "name_en": "Soldier",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 33,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "climb",
+      "swim"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "dodge"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "survival"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "first_aid",
+      "mechanical_repair",
+      "language_foreign"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Climb or Swim",
+    "Dodge",
+    "Fighting",
+    "Firearms",
+    "Stealth",
+    "Survival",
+    "two of the following: First Aid, Mechanical Repair or Other Language"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_spy",
+   "name_en": "Spy",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 33,
+   "credit_rating": [
+    20,
+    60
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP",
+      "DEX"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "acting",
+      "disguise"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "sleight_of_hand"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Art/Craft (Acting) or Disguise",
+    "Firearms",
+    "Listen",
+    "Other Language",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "Sleight of Hand",
+    "Stealth"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_street_punk",
+   "name_en": "Street Punk",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 33,
+   "credit_rating": [
+    3,
+    10
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "climb"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "bow",
+      "flamethrower",
+      "handgun",
+      "heavy_weapon",
+      "machine_gun",
+      "rifle_shotgun",
+      "submachine_gun"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "jump"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "sleight_of_hand"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "throw"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Climb",
+    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Fighting",
+    "Firearms",
+    "Jump",
+    "Sleight of Hand",
+    "Stealth",
+    "Throw"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_student_intern",
+   "name_en": "Student/Intern",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 33,
+   "credit_rating": [
+    5,
+    10
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "language_own",
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "library_use"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 3,
+     "options": [],
+     "source_zh": "",
+     "note": "three fields of study: restriction to study skills is not enforced; agree with your Keeper"
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Language (Own or Other)",
+    "Library Use",
+    "Listen",
+    "three fields of study",
+    "any two other skills as a personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_tribe_member",
+   "name_en": "Tribe Member",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 33,
+   "credit_rating": [
+    0,
+    15
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "climb"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip",
+      "throw"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "natural_world"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "occult"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "spot_hidden"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "swim"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "survival"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Climb",
+    "Fighting or Throw",
+    "Listen",
+    "Natural World",
+    "Occult",
+    "Spot Hidden",
+    "Swim",
+    "Survival (any)"
+   ],
+   "keeper_note_zh": null,
+   "verified": false,
+   "issues": [
+    "formula printed 'EDU × 2 + (DEX × 2 + STR × 2)' with '+' where every comparable occupation prints 'or'; read as EDU×2 + (DEX×2 or STR×2). The literal reading would be EDU×2 + DEX×2 + STR×2. Confirm with the Keeper"
+   ]
+  },
+  {
+   "key": "pulp_union_activist",
+   "name_en": "Union Activist",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 33,
+   "credit_rating": [
+    5,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "accounting"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "brawl"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "law"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "listen"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "operate_heavy_machinery"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "Accounting",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Fighting (Brawl)",
+    "Law",
+    "Listen",
+    "Operate Heavy Machinery",
+    "Psychology"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  },
+  {
+   "key": "pulp_yogi",
+   "name_en": "Yogi",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 34,
+   "credit_rating": [
+    6,
+    60
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 4
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "first_aid"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "natural_world"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "occult"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "language_foreign"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 2,
+     "options": [],
+     "source_zh": "",
+     "note": "with the Keeper's agreement these may include psychic skills"
+    }
+   ],
+   "skills_as_printed": [
+    "First Aid",
+    "History",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Natural World",
+    "Occult",
+    "Other Language",
+    "any two* other skills as a personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": [
+    "name printed 'Yog i' in the text extraction (split by the layout); read as Yogi",
+    "the book lists nine occupation skills here (eight is usual); transcribed as printed"
+   ]
+  },
+  {
+   "key": "pulp_zealot",
+   "name_en": "Zealot",
+   "name_zh": null,
+   "era": "pulp",
+   "rulebook_variant": false,
+   "source_row": null,
+   "page": 34,
+   "credit_rating": [
+    0,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP",
+      "POW"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "history"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "choose",
+     "count": 2,
+     "options": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "psychology"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "stealth"
+     ],
+     "source_zh": ""
+    },
+    {
+     "kind": "any",
+     "count": 3,
+     "options": [],
+     "source_zh": ""
+    }
+   ],
+   "skills_as_printed": [
+    "History",
+    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
+    "Psychology",
+    "Stealth",
+    "any three other skills as personal or era specialties"
+   ],
+   "keeper_note_zh": null,
+   "verified": true,
+   "issues": []
+  }
+ ]
+}

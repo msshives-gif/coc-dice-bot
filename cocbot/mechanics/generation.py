@@ -9,12 +9,19 @@ Standard (RAW) rolling method:
 Not implemented yet (documented in docs/ROADMAP.md) and therefore *not*
 applied silently: age-based characteristic adjustments, EDU improvement
 checks, the quick-fire array and point-buy optional rules.
+
+Pulp Cthulhu (docs/PULP.md 1.3, 1.5, 1.18): the hero's core characteristic is
+(1D6+13) x 5, Luck is (2D6+6) x 5, the other characteristics are rolled as
+above. Quick-fire array: 90 for the core characteristic, then
+80, 70, 60, 60, 50, 50, 40 for the other seven.
 """
 from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
+
+from cocbot.rulesets import PULP, normalize
 
 ROLL_FORMULAS: Dict[str, str] = {
     "STR": "3D6×5",
@@ -36,14 +43,51 @@ CHARACTERISTIC_MAX = 99
 LUCK_MIN = 0
 LUCK_MAX = 99
 
+CORE_FORMULA = "(1D6+13)×5"
+PULP_LUCK_FORMULA = "(2D6+6)×5"
+QUICK_FIRE_CORE = 90
+QUICK_FIRE_OTHERS: Tuple[int, ...] = (80, 70, 60, 60, 50, 50, 40)
+_CORE_KEYS = ("STR", "CON", "SIZ", "DEX", "APP", "INT", "POW", "EDU")
+
+
+def _core_key(ruleset: str, core: Optional[str]) -> Optional[str]:
+    """Validated core characteristic key (Pulp only), or None."""
+    if core is None:
+        return None
+    if ruleset != PULP:
+        raise ValueError("A core characteristic is a Pulp rule.")
+    key = str(core).upper()
+    if key not in _CORE_KEYS:
+        raise KeyError(core)
+    return key
+
+
+def formulas(ruleset: str = "coc7e", core: Optional[str] = None) -> Dict[str, str]:
+    """Roll formula per key (STR..EDU, LUCK) under ``ruleset``, for display."""
+    ruleset = normalize(ruleset)
+    out = dict(ROLL_FORMULAS)
+    if ruleset == PULP:
+        out["LUCK"] = PULP_LUCK_FORMULA
+        key = _core_key(ruleset, core)
+        if key:
+            out[key] = CORE_FORMULA
+    return out
+
 
 def _nd6(rng: random.Random, n: int) -> int:
     return sum(rng.randint(1, 6) for _ in range(n))
 
 
-def roll_characteristic(key: str, rng: Optional[random.Random] = None) -> int:
+def roll_characteristic(key: str, rng: Optional[random.Random] = None, *, ruleset: str = "coc7e",
+                        core: bool = False) -> int:
     rng = rng or random.Random()
     key = key.upper()
+    ruleset = normalize(ruleset)
+    if core:
+        _core_key(ruleset, key)
+        return (_nd6(rng, 1) + 13) * 5
+    if key == "LUCK" and ruleset == PULP:
+        return (_nd6(rng, 2) + 6) * 5
     if key in ("SIZ", "INT", "EDU"):
         return (_nd6(rng, 2) + 6) * 5
     if key in ("STR", "CON", "DEX", "APP", "POW", "LUCK"):
@@ -56,6 +100,11 @@ class RolledCharacteristics:
     values: Dict[str, int]  # keys: STR..EDU and LUCK
 
 
-def roll_all(rng: Optional[random.Random] = None) -> RolledCharacteristics:
+def roll_all(rng: Optional[random.Random] = None, *, ruleset: str = "coc7e",
+             core: Optional[str] = None) -> RolledCharacteristics:
+    """Roll STR..EDU and LUCK in ``ROLL_FORMULAS`` order (one rng sequence)."""
     rng = rng or random.Random()
-    return RolledCharacteristics({k: roll_characteristic(k, rng) for k in ROLL_FORMULAS})
+    ruleset = normalize(ruleset)
+    core_key = _core_key(ruleset, core)
+    return RolledCharacteristics({k: roll_characteristic(k, rng, ruleset=ruleset, core=k == core_key)
+                                  for k in ROLL_FORMULAS})

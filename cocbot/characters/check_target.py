@@ -25,6 +25,7 @@ from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.db.repo_skill_defs import guess_lang, resolve_skill
 from cocbot.mechanics.derived import eval_derived_formula
+from cocbot.rulesets import base_override
 
 NUMERIC_MIN, NUMERIC_MAX = 1, 100
 
@@ -128,6 +129,10 @@ def resolve_check_target(
             )
     else:
         base = int(skill.base)
+    if inv is not None:
+        override = base_override(inv.ruleset, skill.key)     # e.g. Pulp Computer Use 00
+        if override is not None:
+            base = override
 
     if inv is not None and skill.key in inv.skills:
         return CheckTarget(

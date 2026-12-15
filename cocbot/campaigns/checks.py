@@ -10,7 +10,8 @@ In a channel linked to a campaign:
   investigator or a plain number, under the channel's campaign rules.
 
 Outside campaign channels nothing changes: personal investigator, RAW rules,
-public result.
+public result. The standalone profile carries the rolling investigator's
+ruleset (standard 7e when no investigator is involved).
 """
 from __future__ import annotations
 
@@ -18,9 +19,10 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Optional
 
-from cocbot.campaigns.rules import STANDALONE_PROFILE, CampaignRules
+from cocbot.campaigns.rules import STANDALONE_PROFILE, CampaignRules, standalone_profile
 from cocbot.campaigns.service import Campaign, CampaignContext, CampaignService
 from cocbot.characters.check_target import CheckTarget, resolve_check_target
+from cocbot.rulesets import PULP
 
 
 @dataclass(frozen=True)
@@ -45,13 +47,15 @@ class CheckPlan:
 
 def rules_note(campaign_name: str, version: Optional[int], rules: CampaignRules) -> str:
     parts = [f"{campaign_name} · rules v{version}"]
-    extras = []
+    extras = ["Pulp Cthulhu"] if rules.ruleset == PULP else []
     if rules.critical_max > 1:
         extras.append(f"critical 01-{rules.critical_max:02d}")
     if rules.fumble == "only_100":
         extras.append("fumble 100 only")
     if rules.luck_spending:
         extras.append("Luck spending on")
+    if rules.luck_cap:
+        extras.append(f"Luck cap {rules.luck_cap}")
     if extras:
         parts.append(", ".join(extras))
     return " · ".join(parts)
@@ -62,7 +66,9 @@ def plan_check(conn: sqlite3.Connection, user_id: object, guild_id: Optional[obj
     svc = CampaignService(conn)
     camp = svc.campaign_for_channel(channel_id)
     if camp is None or camp.status != "active":
-        return CheckPlan(resolve_check_target(conn, user_id, guild_id, raw))
+        target = resolve_check_target(conn, user_id, guild_id, raw)
+        inv = target.investigator
+        return CheckPlan(target, standalone_profile(inv.ruleset) if inv is not None else STANDALONE_PROFILE)
     ctx = svc.context(user_id, channel_id)
     if ctx is not None:
         target = resolve_check_target(conn, user_id, guild_id, raw, investigator=ctx.investigator)

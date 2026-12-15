@@ -49,5 +49,9 @@ class Settings:
     # Optional: a development guild for instant slash-command sync. Never required.
     DISCORD_GUILD_ID: Optional[int] = field(default_factory=lambda: _optional_int("DISCORD_GUILD_ID"))
 
+    # Ruleset for new investigators and campaigns ("coc7e" or "pulp"). Display only: the
+    # services read it at call time through cocbot.rulesets.default_ruleset().
+    DEFAULT_RULESET: str = field(default_factory=lambda: os.getenv("COC_DEFAULT_RULESET", "coc7e").strip() or "coc7e")
+
 
 settings = Settings()

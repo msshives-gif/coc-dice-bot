@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from cocbot.mechanics.checks import CheckRules, SuccessLevel, success_level
+from cocbot.rulesets import PULP, normalize
 
 REGULAR, HARD, EXTREME = "regular", "hard", "extreme"
 DIFFICULTIES = (REGULAR, HARD, EXTREME)
@@ -65,6 +66,7 @@ class RollFacts:
     rules: CheckRules
     rules_allow_luck: bool
     luck_scope: str
+    luck_cap: int = 0              # most Luck one roll may take (Pulp option); 0 = no limit
 
 
 def upgrade_targets(facts: RollFacts) -> List[str]:
@@ -79,7 +81,7 @@ def upgrade_targets(facts: RollFacts) -> List[str]:
 
 
 def improvement_check_earned(subject_kind: str, attempt: str, natural_level: SuccessLevel,
-                             difficulty: str) -> bool:
+                             difficulty: str, luck_spent: int = 0, ruleset: str = "coc7e") -> bool:
     """Whether a roll earns a skill improvement check (docs/ROLLS.md §2, "Improvement checks").
 
     * Only skills improve through checks: characteristic, Luck, SAN and plain
@@ -89,19 +91,28 @@ def improvement_check_earned(subject_kind: str, attempt: str, natural_level: Suc
     * A natural success that Luck upgrades (e.g. Regular → Hard) keeps its check
       (Chaosium staff ruling on BRP Central) — so the natural result decides.
     * Pushed attempts are not judged yet (pushed rolls are not implemented).
+    * Pulp Cthulhu: a roll with any Luck spent earns no check, even a natural
+      success that Luck only upgraded (docs/PULP.md 2.8).
     """
+    if luck_spent and normalize(ruleset) == PULP:
+        return False
     return subject_kind == "skill" and attempt == "original" and meets(natural_level, difficulty)
 
 
-def luck_options(facts: RollFacts, luck_available: int) -> List[LuckOption]:
-    """Every reachable upgrade (see ``upgrade_targets``) that the available Luck can pay for."""
+def _over_cap(facts: RollFacts, cost: int) -> bool:
+    return bool(facts.luck_cap) and cost > facts.luck_cap
+
+
+def luck_options(facts: RollFacts, luck_available: Optional[int]) -> List[LuckOption]:
+    """Every reachable upgrade (see ``upgrade_targets``) that the available Luck can pay for
+    and the profile's per-roll Luck cap allows. ``luck_available=None``: Luck not limiting."""
     out: List[LuckOption] = []
     for diff in upgrade_targets(facts):
         th = threshold(facts.target, diff)
         if th < 1:
             continue
         cost = facts.natural - th
-        if cost <= 0 or cost > luck_available:
+        if cost <= 0 or (luck_available is not None and cost > luck_available) or _over_cap(facts, cost):
             continue
         out.append(LuckOption(diff, cost, th, luck_adjusted_level(th, facts.target, facts.rules)))
     return out
@@ -136,6 +147,8 @@ def luck_eligibility(facts: RollFacts, *, current_luck: Optional[int], spending_
         return "luck_unavailable", []
     if all(threshold(facts.target, d) < 1 for d in targets):
         return "luck_unreachable", []
+    if facts.luck_cap and not luck_options(facts, None):
+        return "luck_over_cap", []
     options = luck_options(facts, current_luck)
     if not options:
         return "luck_not_enough", []

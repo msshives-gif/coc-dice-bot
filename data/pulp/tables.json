@@ -1,0 +1,509 @@
+{
+ "schema": 1,
+ "tables": {
+  "bout_real_time": {
+   "name": "Bout of Madness: Real Time",
+   "page": 75,
+   "die": "1D10",
+   "entries": [
+    {
+     "roll": [
+      1,
+      1
+     ],
+     "name": "Amnesia",
+     "summary": "For 1D10 rounds the hero forgets they are a hero and cannot use any pulp talents."
+    },
+    {
+     "roll": [
+      2,
+      2
+     ],
+     "name": "Crazy plan",
+     "summary": "For 1D10 rounds the hero follows an ill-judged plan that helps the enemy or puts the hero or allies in more danger."
+    },
+    {
+     "roll": [
+      3,
+      3
+     ],
+     "name": "Rage",
+     "summary": "For 1D10 rounds the hero lashes out with uncontrolled violence at surroundings, allies and foes alike."
+    },
+    {
+     "roll": [
+      4,
+      4
+     ],
+     "name": "Gloat",
+     "summary": "For 1D10 rounds the hero must boast, gloat or announce their plans out loud."
+    },
+    {
+     "roll": [
+      5,
+      5
+     ],
+     "name": "Relax",
+     "summary": "The hero decides the threat is trivial and sits back to relax for 1D10 rounds."
+    },
+    {
+     "roll": [
+      6,
+      6
+     ],
+     "name": "Flee in panic",
+     "summary": "The hero flees as far as possible by any means, even abandoning the others, travelling for 1D10 rounds."
+    },
+    {
+     "roll": [
+      7,
+      7
+     ],
+     "name": "Show off",
+     "summary": "For 1D10 rounds the hero craves attention and may do reckless things."
+    },
+    {
+     "roll": [
+      8,
+      8
+     ],
+     "name": "Alter ego",
+     "summary": "For 1D10 rounds the hero becomes their opposite personality (kind turns callous, selfish turns generous)."
+    },
+    {
+     "roll": [
+      9,
+      9
+     ],
+     "name": "Phobia",
+     "summary": "The hero gains a new phobia (roll on or choose from the core rulebook list) and imagines its source present for 1D10 rounds."
+    },
+    {
+     "roll": [
+      10,
+      10
+     ],
+     "name": "Mania",
+     "summary": "The hero gains a new mania (roll on or choose from the core rulebook list) and indulges it for 1D10 rounds."
+    }
+   ]
+  },
+  "bout_summary": {
+   "name": "Bout of Madness: Summary",
+   "page": 76,
+   "die": "1D10",
+   "entries": [
+    {
+     "roll": [
+      1,
+      1
+     ],
+     "name": "Amnesia",
+     "summary": "Wakes somewhere unfamiliar with no memory or pulp talents. Talents return only in a life-threatening crisis on a Luck roll (retry every 1D10 rounds)."
+    },
+    {
+     "roll": [
+      2,
+      2
+     ],
+     "name": "Robbed",
+     "summary": "Comes round 1D10 hours later robbed but unhurt; valuables are gone, and a Luck roll decides whether a Treasured Possession was taken."
+    },
+    {
+     "roll": [
+      3,
+      3
+     ],
+     "name": "Battered",
+     "summary": "Comes round 1D10 hours later battered, with hit points halved from before the bout; not robbed."
+    },
+    {
+     "roll": [
+      4,
+      4
+     ],
+     "name": "Violence",
+     "summary": "The hero goes on a violent rampage; the Keeper decides who or what was harmed and whether the hero remembers."
+    },
+    {
+     "roll": [
+      5,
+      5
+     ],
+     "name": "Ideology/Beliefs",
+     "summary": "One of the hero's backstory ideologies or beliefs takes over in an extreme, crazed way, often a form of megalomania."
+    },
+    {
+     "roll": [
+      6,
+      6
+     ],
+     "name": "Significant People",
+     "summary": "Over 1D10 hours or more the hero seeks out a significant person from their backstory and acts on that bond."
+    },
+    {
+     "roll": [
+      7,
+      7
+     ],
+     "name": "Institutionalized or apprehended",
+     "summary": "Comes round in a secure psychiatric ward or a police cell, slowly recalling how they got there."
+    },
+    {
+     "roll": [
+      8,
+      8
+     ],
+     "name": "Flee in panic",
+     "summary": "Comes round far away in some notable place, with no idea how they got there."
+    },
+    {
+     "roll": [
+      9,
+      9
+     ],
+     "name": "Phobia",
+     "summary": "Gains a new phobia (core rulebook list or Keeper's choice); comes round 1D10 hours later having taken every precaution against it."
+    },
+    {
+     "roll": [
+      10,
+      10
+     ],
+     "name": "Mania",
+     "summary": "Gains a new mania (core rulebook list or Keeper's choice); comes round 1D10 hours later after indulging it fully."
+    }
+   ]
+  },
+  "insane_talents": {
+   "name": "Insane Talents",
+   "page": 77,
+   "die": "1D20",
+   "entries": [
+    {
+     "roll": [
+      1,
+      1
+     ],
+     "name": "Insane strength",
+     "summary": "Bonus die on a STR roll; on a failure the Keeper chooses: the hero takes 1D3 plus damage bonus in damage, or the object breaks."
+    },
+    {
+     "roll": [
+      2,
+      2
+     ],
+     "name": "Insane dexterity",
+     "summary": "Bonus die on a DEX roll; on a failure the Keeper chooses: the hero takes 1D4 damage, or breaks what they were working on."
+    },
+    {
+     "roll": [
+      3,
+      3
+     ],
+     "name": "Insane power",
+     "summary": "Bonus die on a POW roll; on a failure the Keeper chooses: the hero passes out, or the effect is dangerously stronger than intended."
+    },
+    {
+     "roll": [
+      4,
+      4
+     ],
+     "name": "Insane constitution",
+     "summary": "When taking damage, may make a CON roll to halve it; on a failure takes full damage and is incapacitated for 1D3 rounds."
+    },
+    {
+     "roll": [
+      5,
+      5
+     ],
+     "name": "Insane appearance",
+     "summary": "For a scene, a bonus die on APP rolls or rolls appearance affects (e.g. Charm, Fast Talk); a failure brings social disgrace."
+    },
+    {
+     "roll": [
+      6,
+      6
+     ],
+     "name": "Insane recall",
+     "summary": "Bonus die on an EDU, Know or skill roll to remember something; a failure costs 1 SAN and a bout of madness."
+    },
+    {
+     "roll": [
+      7,
+      7
+     ],
+     "name": "Insane speed",
+     "summary": "Bonus die on the CON roll for chase speed: success +1 speed, Extreme +2; a failure loses at least 1D3 rounds of movement."
+    },
+    {
+     "roll": [
+      8,
+      8
+     ],
+     "name": "Insane driver",
+     "summary": "Bonus die on all Drive rolls for one chase; a failed roll means losing control of the vehicle."
+    },
+    {
+     "roll": [
+      9,
+      9
+     ],
+     "name": "Insane language",
+     "summary": "Briefly speaks all modern languages, or one archaic or Mythos language, at 75%; a failed roll swaps the native tongue for it for 1D6 days."
+    },
+    {
+     "roll": [
+      10,
+      10
+     ],
+     "name": "Insane accuracy",
+     "summary": "Bonus die on all Firearms rolls until a shot misses or the gun is empty; the missed shot hits something unwanted as an Extreme success."
+    },
+    {
+     "roll": [
+      11,
+      11
+     ],
+     "name": "Insanely intimidating",
+     "summary": "Bonus die on Intimidate rolls; on a failure the Keeper chooses: a violent rage, or the hero is belittled and shamed."
+    },
+    {
+     "roll": [
+      12,
+      12
+     ],
+     "name": "Insanely hard to hit",
+     "summary": "Bonus die on all Dodge rolls this combat until one fails; that attack then deals damage as an Extreme success."
+    },
+    {
+     "roll": [
+      13,
+      13
+     ],
+     "name": "Insane sense of direction",
+     "summary": "The Keeper gives the way to a chosen destination; a failed Luck roll leads straight into a trap or danger."
+    },
+    {
+     "roll": [
+      14,
+      14
+     ],
+     "name": "Insane understanding",
+     "summary": "Once only: the player asks the Keeper one specific plot question and gets an honest answer; the talent is then lost."
+    },
+    {
+     "roll": [
+      15,
+      15
+     ],
+     "name": "Insane vision",
+     "summary": "Bonus die on a Spot Hidden roll, seeing even total darkness as twilight; a failure brings 1D10 rounds of blindness or an hour of delusions."
+    },
+    {
+     "roll": [
+      16,
+      16
+     ],
+     "name": "Insane hearing",
+     "summary": "Bonus die on a Listen roll, hearing the faintest sound; a failure brings 1D10 minutes of deafness or an hour of auditory delusions."
+    },
+    {
+     "roll": [
+      17,
+      17
+     ],
+     "name": "Insane stealth",
+     "summary": "Bonus die on a Stealth roll, even hiding in plain sight; a failure breaks something or causes a commotion."
+    },
+    {
+     "roll": [
+      18,
+      18
+     ],
+     "name": "Insane brutality",
+     "summary": "Roll melee damage twice and keep the higher, but cannot stop until a killing blow unless knocked out or talked down with a Hard social roll."
+    },
+    {
+     "roll": [
+      19,
+      20
+     ],
+     "name": "Insane skill augmentation",
+     "summary": "One skill (player's choice, Keeper agreeing) becomes augmented by the Cthulhu Mythos, widening what it can achieve."
+    }
+   ]
+  },
+  "failed_casting": {
+   "name": "Failed Casting Effects",
+   "page": 82,
+   "die": "1D20",
+   "entries": [
+    {
+     "roll": [
+      1,
+      1
+     ],
+     "name": "Thunder and lightning",
+     "summary": "Spectacular thunder and lightning."
+    },
+    {
+     "roll": [
+      2,
+      2
+     ],
+     "name": "Blindness",
+     "summary": "Blinded for 1D6 rounds (harder rolls or a penalty die)."
+    },
+    {
+     "roll": [
+      3,
+      3
+     ],
+     "name": "Sudden wind",
+     "summary": "Strong winds rise from nowhere; Luck rolls to keep hold of loose papers and books."
+    },
+    {
+     "roll": [
+      4,
+      4
+     ],
+     "name": "Green slime",
+     "summary": "Bright green slime oozes from walls, floor and windows (0/1D3 SAN)."
+    },
+    {
+     "roll": [
+      5,
+      5
+     ],
+     "name": "Hallucination",
+     "summary": "A bizarre hallucination of the Keeper's choosing (SAN loss as appropriate)."
+    },
+    {
+     "roll": [
+      6,
+      6
+     ],
+     "name": "Exploding animals",
+     "summary": "Small animals nearby explode (0/1D3 SAN)."
+    },
+    {
+     "roll": [
+      7,
+      7
+     ],
+     "name": "White hair",
+     "summary": "The caster's hair turns white."
+    },
+    {
+     "roll": [
+      8,
+      8
+     ],
+     "name": "Screaming",
+     "summary": "Loud screaming from no visible source (0/1 SAN)."
+    },
+    {
+     "roll": [
+      9,
+      9
+     ],
+     "name": "Bleeding eyes",
+     "summary": "The caster's eyes bleed for 1D4 rounds (harder rolls or a penalty die)."
+    },
+    {
+     "roll": [
+      10,
+      10
+     ],
+     "name": "Brimstone",
+     "summary": "A foul stench of brimstone."
+    },
+    {
+     "roll": [
+      11,
+      11
+     ],
+     "name": "Earthquake",
+     "summary": "The ground shakes and walls split apart."
+    },
+    {
+     "roll": [
+      12,
+      12
+     ],
+     "name": "Withered hand",
+     "summary": "One hand (Luck roll for which) is burned or withered and the caster loses 1D2 hit points; temporary penalty die or permanent -20 at the Keeper's choice."
+    },
+    {
+     "roll": [
+      13,
+      13
+     ],
+     "name": "Blood rain",
+     "summary": "Blood falls from the sky for 1D6 rounds."
+    },
+    {
+     "roll": [
+      14,
+      14
+     ],
+     "name": "Sudden aging",
+     "summary": "The caster ages 2D10 years, with the matching characteristic changes."
+    },
+    {
+     "roll": [
+      15,
+      15
+     ],
+     "name": "Translucent skin",
+     "summary": "The caster's skin becomes permanently translucent (1/1D4 SAN to see)."
+    },
+    {
+     "roll": [
+      16,
+      16
+     ],
+     "name": "Power surge",
+     "summary": "The caster gains 1D10 POW and loses 1D10 SAN."
+    },
+    {
+     "roll": [
+      17,
+      17
+     ],
+     "name": "Monster summoned",
+     "summary": "A Mythos monster is summoned by accident."
+    },
+    {
+     "roll": [
+      18,
+      18
+     ],
+     "name": "Two random spells",
+     "summary": "The Keeper picks two spells at random; both go off centered on the caster."
+    },
+    {
+     "roll": [
+      19,
+      19
+     ],
+     "name": "Transported",
+     "summary": "The caster and everyone nearby are carried off to another place the Keeper chooses."
+    },
+    {
+     "roll": [
+      20,
+      20
+     ],
+     "name": "Deity called",
+     "summary": "A Mythos deity is called by accident."
+    }
+   ]
+  }
+ },
+ "source": {
+  "book": "Pulp Cthulhu (Chaosium), PDF v1.7",
+  "note": "Entry names and numbers; summaries are our own words. Failed-casting entry names are ours (the book gives none)."
+ }
+}
