@@ -13,10 +13,10 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from apps.discord_bot.pulp_views import confirm_then_post, rng
+from apps.discord_bot.pulp_views import rng, start_spend
 from apps.discord_bot.views import Ctx, reply_error
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService
+from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, localized_names, render
 from cocbot.pulp import data
@@ -25,11 +25,9 @@ from cocbot.pulp.service import PulpService, random_talents
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import (
     REFERENCE_TOPICS,
-    confirm_text,
     heal_text,
     luck_cost_talents,
     needs_pulp_text,
-    outcome_text,
     random_talents_text,
     recovery_text,
     reference_text,
@@ -84,45 +82,26 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     @staticmethod
     def _hero(conn, interaction: discord.Interaction):
         """The hero PulpService acts on here (raises its own refusals)."""
-        return PulpService(conn)._resolve(interaction.user.id, interaction.guild_id,
-                                          getattr(interaction, "channel_id", None))
+        return PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
+                                             getattr(interaction, "channel_id", None))
 
     @staticmethod
     async def _send(interaction: discord.Interaction, text: str, public: bool = False) -> None:
         await interaction.response.send_message(text[:2000], ephemeral=not public)
 
+    async def _refuse(self, interaction: discord.Interaction, e: CharacterError, ctx: Ctx,
+                      read_only: str = "") -> None:
+        """A refusal. For a read-only command (``read_only`` names it) used by a Keeper or non-member in a
+        campaign channel, wording that fits a command that changes nothing (lane C2 assumption A5)."""
+        payload = e.args[0] if e.args else None
+        if read_only and getattr(payload, "code", None) == "pulp_campaign_channel":
+            await self._send(interaction, render("pp_readonly_campaign_channel", ctx.lang, command=read_only))
+            return
+        await reply_error(interaction, e, ctx)
+
     # --- Luck spends (2.2-2.6, talents 1.8) -------------------------------------------------------
     async def _spend(self, interaction: discord.Interaction, kind: str, **opts) -> None:
-        ctx = self.ctx(interaction)
-        guild, channel = interaction.guild_id, getattr(interaction, "channel_id", None)
-        try:
-            with get_conn(self.db_path) as conn:
-                hero = self._hero(conn, interaction)
-                camp = hero.ctx.campaign.name if hero.ctx is not None else None
-                if hero.rules.ruleset != PULP:
-                    await self._send(interaction, needs_pulp_text(hero.inv, camp, ctx.lang))
-                    return
-                prompt = confirm_text(kind, hero.inv, hero.rules, camp, ctx.lang, **opts)
-        except CharacterError as e:
-            await reply_error(interaction, e, ctx)
-            return
-
-        def run(svc: PulpService, it: discord.Interaction):
-            where = dict(guild_id=guild, channel_id=channel, request_id=it.id)
-            uid = it.user.id
-            if kind == "scratch":
-                return svc.scratch(uid, rng(), **where)
-            if kind == "avoid_death":
-                return svc.avoid_death(uid, rng(), **where)
-            if kind == "ignore_fumble":
-                return svc.ignore_fumble(uid, **where)
-            if kind == "halve_sanity":
-                return svc.halve_sanity(uid, opts["loss"], opts.get("resilient", 0), **where)
-            if kind == "stay_conscious":
-                return svc.stay_conscious(uid, opts["round_number"], **where)
-            return svc.talent_spend(uid, opts["talent_key"], **where)
-
-        await confirm_then_post(interaction, ctx, prompt, run, lambda res: outcome_text(res, ctx.lang, camp))
+        await start_spend(interaction, self.ctx(interaction), kind, **opts)
 
     @app_commands.command(name="scratch", description="It's Only a Scratch: 20 Luck for 1D6 hit points now")
     async def scratch(self, interaction: discord.Interaction) -> None:
@@ -198,7 +177,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             with get_conn(self.db_path) as conn:
                 hero = self._hero(conn, interaction)
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await self._refuse(interaction, e, ctx, read_only="/pulp wound")
             return
         camp = hero.ctx.campaign.name if hero.ctx is not None else None
         if hero.rules.ruleset != PULP:
@@ -222,24 +201,17 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         try:
             with get_conn(self.db_path) as conn:
                 hero = self._hero(conn, interaction)
-                camp = hero.ctx.campaign.name if hero.ctx is not None else None
                 if hero.rules.ruleset != PULP:
+                    camp = hero.ctx.campaign.name if hero.ctx is not None else None
                     await self._send(interaction, needs_pulp_text(hero.inv, camp, ctx.lang))
                     return
-                inv = hero.inv
-                hp, hp_max = inv.hp, inv.derived().hp_max
-                if hp is None or hp_max is None:
-                    raise InvalidState(Msg("pulp_hp_unknown"))
-                quick = "quick_healer" in inv.talents
-                h = R.healing(kind.value, rng(), extreme=extreme, quick_healer=quick, medicine_success=medicine)
-                new_hp = min(hp_max, hp + h.amount)        # hit points never above the maximum
-                if hero.ctx is None and new_hp != hp:
-                    InvestigatorService(conn).set_resources(interaction.user.id, inv.id, hp=new_hp)
+                res = PulpService(conn).heal(interaction.user.id, kind.value, rng(), extreme=extreme,
+                                             medicine_success=medicine, guild_id=interaction.guild_id,
+                                             channel_id=ctx.channel_id, request_id=interaction.id)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        await self._send(interaction, heal_text(inv.name, h, hp, hp_max, new_hp, hero.ctx is None, ctx.lang,
-                                                quick_healer=quick, medicine_success=medicine))
+        await self._send(interaction, heal_text(res, ctx.lang))
 
     # --- roll tables (3.1-3.3, 4.3, 1.8) -------------------------------------------------------------
     @app_commands.command(name="table", description="Roll on a Pulp table and post the result")
@@ -248,19 +220,24 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     async def table(self, interaction: discord.Interaction, table: app_commands.Choice[str]) -> None:
         ctx = self.ctx(interaction)
         if table.value == "random_talents":
-            text = random_talents_text(random_talents(R.DEFAULT_TALENTS, rng()), ctx.lang)
+            # The acting Pulp hero's own number of creation talents, skipping talents it holds; 2 without one
+            # (fix round FX9; lane C2 assumption A9).
+            inv = self._hero_or_none(interaction)
+            n, held = ((inv.creation_talents, inv.talents) if inv is not None and inv.is_pulp
+                       else (R.DEFAULT_TALENTS, ()))
+            text = random_talents_text(random_talents(n, rng(), exclude=held), ctx.lang)
         else:
             text = table_text(R.roll_table(table.value, rng()), ctx.lang)
         await self._send(interaction, text, public=True)
 
     # --- talents (1.8, 2.19, 3.3) ------------------------------------------------------------------------
-    async def _pulp_hero(self, interaction: discord.Interaction, ctx: Ctx):
+    async def _pulp_hero(self, interaction: discord.Interaction, ctx: Ctx, read_only: str = ""):
         """The hero for talent commands, or None after replying (refusal or a standard 7e hero)."""
         try:
             with get_conn(self.db_path) as conn:
                 inv = self._hero(conn, interaction).inv
         except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+            await self._refuse(interaction, e, ctx, read_only)
             return None
         if not inv.is_pulp:
             await self._send(interaction, needs_pulp_text(inv, None, ctx.lang))
@@ -270,7 +247,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     @app_commands.command(name="talents", description="List your hero's talents")
     async def talents(self, interaction: discord.Interaction) -> None:
         ctx = self.ctx(interaction)
-        inv = await self._pulp_hero(interaction, ctx)
+        inv = await self._pulp_hero(interaction, ctx, read_only="/pulp talents")
         if inv is not None:
             await self._send(interaction, talents_text(inv, ctx.lang))
 

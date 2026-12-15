@@ -1,6 +1,6 @@
 """Lane B2: Pulp actions at the table (docs/PULP.md 2.2-2.6, 2.9, 2.15, 2.16, 3.x).
 
-Expected values are the book's worked examples listed in docs/pulp/plan.md (pages cited)
+Expected values are the book's worked examples (pages cited; rules as listed in docs/PULP.md)
 and the formulas in docs/PULP.md; every action sits beside a control (a standard 7e hero,
 a campaign rule turned off, a replayed request_id, not enough Luck).
 """

@@ -343,8 +343,11 @@ class PulpDiscordTests(unittest.TestCase):
 
     # --- ruleset switch and Pulp options -------------------------------------------------------
     def test_ruleset_switch_confirmation_says_what_changes(self):
-        """Item 1: switching a draft (service set_ruleset) after a confirmation with the hero's own
-        numbers. HP (55+65)/10 = 12 and /5 = 24 (docs/PULP.md 1.7); Luck dice 3D6x5 / (2D6+6)x5 (1.5)."""
+        """Item 1, updated by the integration pass for fix round FX2: the switch (service switch_ruleset)
+        clears everything that depends on the ruleset, so the confirmation names the rule changes
+        (HP ÷ 5 against ÷ 10, docs/PULP.md 1.7; Luck dice 3D6x5 / (2D6+6)x5, 1.5) and what the switch
+        clears for this hero (preview_switch_ruleset), and the result lists what was cleared. Before FX2 it showed this hero's HP 12 → 24 and kept
+        the characteristics; those values are now cleared, so no HP number is promised."""
         from apps.discord_bot.pulp_creation_views import RulesetView
         kw = self.create("Ada", "coc7e")
         inv_id = kw["view"].inv.id
@@ -357,23 +360,30 @@ class PulpDiscordTests(unittest.TestCase):
         view = kw["view"]
         self.assertIsInstance(view, RulesetView)
         desc = kw["embed"].description
-        self.assertIn("HP max 12 → 24", desc)
+        self.assertIn("Hit points are doubled: (CON + SIZ) ÷ 5 instead of ÷ 10", desc)
         self.assertIn("Luck is rolled (2D6+6)×5 instead of 3D6×5", desc)
         self.assertIn("archetype", desc)
         self.assertIn("talents", desc)
+        self.assertIn("**The switch clears:** characteristics, Luck", desc)       # this hero's, from the preview
+        self.assertNotIn("its choices and skill points", desc)                     # no occupation to lose
         _, _, kw = self.click(view._cancel)                          # cancel changes nothing
         self.assertEqual(self.inv(inv_id).ruleset, "coc7e")
+        self.assertEqual(self.inv(inv_id).characteristics["STR"], 60)
         _, _, kw = self.click(view._confirm)
         self.assertIn("Rules are now **Pulp Cthulhu**", kw["content"])
-        self.assertEqual(self.inv(inv_id).ruleset, "pulp")
+        self.assertIn("Cleared: characteristics, Luck", kw["content"])
+        inv = self.inv(inv_id)
+        self.assertEqual((inv.ruleset, inv.characteristics["STR"], inv.luck), ("pulp", None, None))
         self.assertIn(kw["view"].archetype_button, set(kw["view"].children))
-        # back to 7e from the Pulp options screen
+        # back to 7e from the Pulp options screen: nothing held any more, so nothing is listed as cleared
         _, _, kw = self.click(kw["view"].pulp_options_button.callback)
         _, _, kw = self.click(kw["view"].switch_button.callback)
-        self.assertIn("HP max 24 → 12", kw["embed"].description)
-        self.assertIn("kept but ignored", kw["embed"].description)
+        self.assertIn("Hit points: (CON + SIZ) ÷ 10", kw["embed"].description)
+        self.assertIn("Archetypes, talents, Lore and the psychic skills are not used", kw["embed"].description)
+        self.assertIn("The switch clears nothing", kw["embed"].description)
         _, _, kw = self.click(kw["view"]._confirm)
         self.assertEqual(self.inv(inv_id).ruleset, "coc7e")
+        self.assertNotIn("Cleared", kw["content"])
 
     def test_low_pulp_switch_shows_the_rule_and_its_arithmetic(self):
         """Item 2: docs/PULP.md 1.7 (double: (55+65)/5 = 24) and 1.19 (low pulp: (55+65)/10 = 12)."""
@@ -388,7 +398,10 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("(CON 55 + SIZ 65) ÷ 10 = **12**", kw["embed"].description)
         self.assertTrue(self.inv(inv_id).low_pulp_hp)
         self.assertEqual(kw["view"].low_button.label, "Use double hit points")
-        # inside a campaign the switch is the Keeper's
+        # a finished hero: the switch is the Keeper's (fix round FX8: drafts only)
+        with self.svc() as conn:
+            from cocbot.characters.service import InvestigatorService
+            InvestigatorService(conn).finalize(ALICE, inv_id)
         embed, view = self.build(lambda: render_options(self.ctx(), inv_id, in_campaign=True))
         self.assertTrue(view.low_button.disabled)
 
@@ -460,11 +473,11 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("At most 2 talents may be chosen", it.response.calls[0][1][0])
         with self.svc() as conn:
             self.assertEqual(P.creation_talents(conn, inv_id), ["keen_vision", "night_vision"])   # nothing saved
-        # random roll asks first, then replaces
+        # random roll fills only the open places (fix round FX9): none open here, so clear first
         view = kw["view"]
-        _, _, kw = self.click(view._random)
-        self.assertIn("Click again", kw["embed"].description)
-        self.assertEqual(kw["view"].random_button.label, "Confirm: replace with random")
+        self.assertTrue(view.random_button.disabled)
+        _, _, kw = self.click(view.save, [])
+        self.assertEqual(kw["view"].random_button.label, "Roll randomly (2 left)")
         with mock.patch.object(P, "make_rng", lambda: SeqRandom([1, 1, 2, 2])):
             _, _, kw = self.click(kw["view"]._random)
         self.assertIn("D4 1 (Physical), D10 1 → **Keen Vision**", kw["content"])
@@ -586,9 +599,9 @@ class PulpDiscordTests(unittest.TestCase):
             CreationService(conn).set_occupation(ALICE, inv_id, "pulp_archaeologist")
         for lang in LANGS:
             screens = [self.step(inv_id, "archetype", lang=lang, preview=k) for k in data.archetypes()]
-            screens += [self.step(inv_id, "archetype", lang=lang, reroll=True),
+            screens += [self.step(inv_id, "archetype", lang=lang, reroll=("DEX",)),
+                        self.step(inv_id, "archetype", lang=lang, reroll=("DEX", "APP"), previous_core="APP"),
                         self.step(inv_id, "talents", lang=lang),
-                        self.step(inv_id, "talents", lang=lang, confirm_random=True),
                         self.step(inv_id, "occupation", lang=lang),
                         self.step(inv_id, "choices", lang=lang),
                         self.step(inv_id, "allocation", lang=lang),

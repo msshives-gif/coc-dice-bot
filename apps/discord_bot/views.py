@@ -89,9 +89,14 @@ def error_text(err: Exception, ctx: Optional[Ctx] = None) -> str:
     if not isinstance(err, CharacterError):
         return "⚠️ Something went wrong. Please try again."
     payload = err.args[0] if err.args else str(err)
-    if ctx is not None and ctx.lang != "en" and isinstance(payload, Msg):
-        with get_conn(ctx.db_path) as conn:
-            return f"⚠️ {localize(payload, ctx.lang, localized_names(conn))}"
+    if isinstance(payload, Msg):
+        from cocbot.ui.pulp_text import readable_rulesets
+        readable = readable_rulesets(payload)          # ruleset codes shown as names (fix round FX3)
+        if ctx is not None and ctx.lang != "en":
+            with get_conn(ctx.db_path) as conn:
+                return f"⚠️ {localize(readable, ctx.lang, localized_names(conn))}"
+        if readable is not payload:
+            return f"⚠️ {readable}"
     return f"⚠️ {err}"
 
 
@@ -300,6 +305,10 @@ class EditorView(OwnedView):
         if confirm == "archive":
             self.archive_button.label = "Confirm archive"
             self.archive_button.style = discord.ButtonStyle.danger
+        if confirm == "finish":          # a Pulp hero finished as a basic sheet (fix round FX15)
+            from cocbot.i18n import label
+            self.finish_button.label = label("pc_btn_finish_basic_confirm", ctx.lang, 80)
+            self.finish_button.style = discord.ButtonStyle.danger
         if inv.is_complete is False:
             self.finish_button.disabled = True
         self._ruleset_buttons(inv, draft)
@@ -396,6 +405,15 @@ class EditorView(OwnedView):
             from apps.discord_bot.creation_views import open_creation
             await open_creation(interaction, self.ctx, self.inv.id, "review")
             return
+        fresh = self._fresh()
+        if fresh.is_pulp and self.confirm != "finish":
+            # Fix round FX15: a basic sheet skips the Pulp creation checks; say which, and how to get them.
+            from cocbot.i18n import render
+            embed, _ = render_panel(self.ctx, fresh.id)
+            view = EditorView(self.ctx, fresh, confirm="finish", in_campaign=self.in_campaign)
+            await interaction.response.edit_message(content=render("pc_basic_finish_warning", self.ctx.lang),
+                                                    embed=embed, view=view)
+            return
         with service(self.ctx) as svc:
             inv = svc.finalize(self.ctx.owner_id, self.inv.id)
         if inv.creation_validated:
@@ -403,6 +421,9 @@ class EditorView(OwnedView):
             message = CREATION_FINISHED_MESSAGE.format(name=inv.name)
         else:
             message = FINISHED_MESSAGE.format(name=inv.name)
+        if inv.is_pulp and not inv.creation_validated:
+            from cocbot.i18n import render
+            message += "\n" + render("pc_basic_finished_unchecked", self.ctx.lang)
         await refresh_panel(interaction, self.ctx, inv.id, content=message)
 
 

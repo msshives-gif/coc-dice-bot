@@ -198,13 +198,17 @@ def _resources_short(entry: RosterEntry) -> str:
 # --- join requests -------------------------------------------------------------------------
 
 def render_request(ctx: Ctx, campaign_id: int, user_id: str) -> Tuple[discord.Embed, "RequestView"]:
+    from cocbot.ui.pulp_text import notes_text
     with campaigns(ctx) as svc:
         pending = {m.user_id: inv for m, inv in svc.pending(ctx.owner_id, campaign_id)}
+        inv = pending.get(user_id)
+        notes = svc.join_warnings(campaign_id, inv) if inv is not None else ()
     if user_id not in pending:
         raise NotFound(Msg("no_request"))
-    inv = pending[user_id]
     text = (t(ctx, "kp_request_line", user=mention(user_id), name=inv.name) if inv
             else t(ctx, "kp_request_gone", user=mention(user_id)))
+    if notes:          # fix round FX3, FX9: shown before the Keeper approves; they never block
+        text += "\n" + notes_text(notes, ctx.lang)
     return discord.Embed(description=text, color=ROSTER_COLOR), RequestView(ctx, campaign_id, user_id)
 
 
@@ -223,13 +227,19 @@ class RequestView(OwnedView):
         return render_roster(self.ctx, self.campaign_id)
 
     async def _approve(self, interaction: discord.Interaction) -> None:
+        from cocbot.ui.pulp_text import notes_text
         try:
             with campaigns(self.ctx) as svc:
+                inv = {m.user_id: i for m, i in svc.pending(interaction.user.id, self.campaign_id)}.get(self.user_id)
                 svc.approve(interaction.user.id, self.campaign_id, self.user_id)
+                notes = svc.join_warnings(self.campaign_id, inv) if inv is not None else ()
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        await show(interaction, self.ctx, self._roster, content=t(self.ctx, "kp_approved"))
+        content = t(self.ctx, "kp_approved")
+        if notes:
+            content += "\n" + notes_text(notes, self.ctx.lang)
+        await show(interaction, self.ctx, self._roster, content=content[:2000])
 
     async def _deny(self, interaction: discord.Interaction) -> None:
         def action() -> str:

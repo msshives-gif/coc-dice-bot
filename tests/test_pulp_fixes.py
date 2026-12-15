@@ -1,4 +1,4 @@
-"""Fix round 1 (docs/pulp/reports/fix-round-1.md), service side: one class pin per item FX1-FX14.
+"""Fix round 1 (items FX1-FX14; rules in docs/PULP.md), service side: one class pin per item.
 
 Each test names the class it pins and plants at least one member that is not one of the reviewers'
 listed inputs. Expected values: book pages via docs/PULP.md (items cited), the review thread's repair

@@ -25,6 +25,8 @@ def resource_name(field: str, lang: str) -> str:
 
 def rules_summary(rules: CampaignRules, lang: str) -> str:
     pulp = rules_pulp_summary(rules, lang)       # '' for a standard 7e profile
+    if not pulp and rules.luck_cap:              # the per-roll cap as a house rule in a 7e campaign (docs/PULP.md 2.20)
+        pulp = render("pp_rules_cap_house", lang, cap=rules.luck_cap)
     return (f"{_rules_core(rules, lang)} · {pulp}" if pulp else _rules_core(rules, lang))
 
 

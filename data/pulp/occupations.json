@@ -4394,12 +4394,7 @@
     },
     {
      "stats": [
-      "DEX"
-     ],
-     "mult": 2
-    },
-    {
-     "stats": [
+      "DEX",
       "STR"
      ],
      "mult": 2
@@ -4487,9 +4482,9 @@
     "any one other skill as a personal or era specialty"
    ],
    "keeper_note_zh": null,
-   "verified": true,
+   "verified": false,
    "issues": [
-    "formula as printed: EDU × 2 + (DEX × 2 + STR × 2), with '+' where every comparable occupation prints 'or'. Used as printed by the owner's decision (2026-12-14); it may be a misprint for EDU×2 + (DEX×2 or STR×2), which standard 7e uses for this occupation. No official errata found"
+    "formula printed as EDU × 2 + (DEX × 2 + STR × 2), with '+' where every comparable occupation prints 'or'. Read as EDU×2 + (DEX×2 or STR×2) by the owner's decision (2026-12-14): standard 7e uses that formula for this occupation and the printed '+' is taken to be a misprint. No official errata found"
    ]
   },
   {
@@ -6748,12 +6743,7 @@
     },
     {
      "stats": [
-      "DEX"
-     ],
-     "mult": 2
-    },
-    {
-     "stats": [
+      "DEX",
       "STR"
      ],
      "mult": 2
@@ -6844,9 +6834,9 @@
     "Survival (any)"
    ],
    "keeper_note_zh": null,
-   "verified": true,
+   "verified": false,
    "issues": [
-    "formula as printed: EDU × 2 + (DEX × 2 + STR × 2), with '+' where every comparable occupation prints 'or'. Used as printed by the owner's decision (2026-12-14); it may be a misprint for EDU×2 + (DEX×2 or STR×2), which standard 7e uses for this occupation. No official errata found"
+    "formula printed as EDU × 2 + (DEX × 2 + STR × 2), with '+' where every comparable occupation prints 'or'. Read as EDU×2 + (DEX×2 or STR×2) by the owner's decision (2026-12-14): standard 7e uses that formula for this occupation and the printed '+' is taken to be a misprint. No official errata found"
    ]
   },
   {

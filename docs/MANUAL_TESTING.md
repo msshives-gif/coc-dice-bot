@@ -224,54 +224,74 @@ Written for a **new player who has never seen the bot**. Give them only: "Type `
 - [ ] With `/language 简体中文` the group panel ("第 1/2 组", **保存选择**), interest screen (**兴趣技能**, **移除**, **确认移除**) and the edit menu are Chinese; Bilingual shows both and nothing is cut off badly.
 - [ ] Close Discord mid-creation, reopen with `/character edit` → **Occupation & skills**: saved groups are still ticked; unsaved ticks are gone (they were never saved).
 
-## Pulp Cthulhu at the table (lane C2)
+## Pulp Cthulhu: one full session
 
-Needs a finished Pulp hero (H) for account A, a standard 7e investigator for account B, and later a Keeper K. Use a channel that is not linked to a campaign unless a step says otherwise. Every Luck command first shows a private confirmation with the arithmetic; nothing changes until **Confirm**.
+Accounts: player A, a Keeper K, and player B with a finished standard 7e investigator. Rules basis:
+docs/PULP.md (item numbers in brackets). Do the steps in order; each ends with what you should see.
+Every Luck command shows a private confirmation with the arithmetic first; nothing changes until
+**Confirm**, and **Cancel** changes nothing.
 
-### /check with talents
-1. Give H **Keen Vision** with `/pulp talent_add talent:Keen Vision kind:Pulp talent` and set Spot Hidden.
-2. `/check spot_hidden`.
-   - [ ] The result shows two tens dice and the line "Keen Vision: +1 bonus die (talent, added automatically)".
-3. `/check spot_hidden talents:False`.
-   - [ ] One die, no talent line.
-4. Add **Night Vision** and repeat step 2.
-   - [ ] A "Night Vision may apply here: ..." reminder appears under the result.
+### 1. Create a Pulp hero (A, a channel not linked to a campaign)
+1. `/character create ruleset:Pulp Cthulhu`, name "Ada", age 30.
+   - [ ] The reply says "Rules: **Pulp Cthulhu**" and points to the Archetype step. (An age of 12 is refused with "between 15 and 90" [1.4].)
+2. **Archetype** → choose **Adventurer** → **Adventurer, core DEX**.
+   - [ ] "Adventurer (DEX)" is saved; the next button is **Roll characteristics now**.
+3. **Roll characteristics now**.
+   - [ ] Each value is shown with its dice; DEX says "(1D6+13)×5 (core)" and is 70-95 [1.3]; Luck uses (2D6+6)×5 [1.5].
+4. Back to **Archetype** and choose **Adventurer, core APP**.
+   - [ ] The step says APP was not rolled as the core and that DEX was your core before; the button reads **Re-roll APP and DEX**.
+5. Press it.
+   - [ ] "APP re-rolled with (1D6+13)×5: x → **y**" and "DEX re-rolled with 3D6×5: …"; nothing else changes.
+6. Sheet → **Pulp options**: set "Talents at creation" to 3, then back to 2.
+   - [ ] "Talents at creation: 2 → **3**", then "3 → **2**" [1.20]. The low-pulp switch is there too [1.19].
+7. **Talents**: pick one talent from Physical, then **Roll randomly (1 left)**.
+   - [ ] "Chosen: **2 of 2**"; the rolled talent is never the one already chosen [1.8]; the button now reads "(0 left)" and is disabled.
 
-### Luck on a Pulp roll
-1. Make a skill roll that can take Luck and press **Spend Luck**.
-   - [ ] The prompt says spending Luck forfeits the improvement (experience) check.
-2. Spend it, then `/rolls roll:<n>`.
-   - [ ] "Improvement check: not earned — Luck was spent on this roll (Pulp rule)".
-3. Repeat with account B (standard 7e).
-   - [ ] No Pulp line in the prompt; a natural success upgraded with Luck still shows "earned".
+### 2. Finish the hero (A)
+1. **Next: occupation** → choose a Pulp occupation (e.g. Pulp Archaeologist); make its choices; spend occupation, interest and archetype points (Skill points → Archetype points).
+   - [ ] Three budgets are shown; archetype points go only to the archetype's skills [1.13].
+2. **Review** → **Finish**.
+   - [ ] The hero is ready. (Optional: a second hero finished with **Finish basic sheet** first asks for a second click and says archetype, talents and skill points are not checked [FX15].)
 
-### /pulp Luck spends (account A)
-- [ ] `/pulp scratch`: the prompt shows "Luck L − 20 = …" and "HP h + 1D6 (at most max)"; **Confirm** posts "HP h + d = …" publicly in the channel; Luck and HP on `/character view` match.
-- [ ] `/pulp cheat_death` says it spends **every** Luck point; below 30 Luck it refuses with no buttons.
-- [ ] `/pulp shrug_fumble`: 10 Luck, and says the roll still fails.
-- [ ] `/pulp sanity loss:8`: costs 16 and the loss becomes 4; SAN on the sheet is unchanged.
-- [ ] `/pulp conscious round:1`, `round:2`, `round:3`: costs 1, 2 and 4.
+### 3. Create a Pulp campaign (K, a new channel)
+1. `/campaign create name:Masks`, then `/keeper rules ruleset:Pulp Cthulhu`.
+   - [ ] The reply shows the Pulp settings and "Other rulesets: **not allowed**"; when the campaign started as standard 7e with Luck spending off, also "Luck spending on rolls is now **on**" [2.1].
+2. `/campaign info`.
+   - [ ] "Ruleset: Pulp Cthulhu"; no "Other rulesets allowed" line.
+
+### 4. Join (A, then B)
+1. A: `/campaign join investigator:Ada` in the campaign channel.
+   - [ ] A request is made (or A joins at once if invited). No note when Ada took 2 talents.
+2. B: `/campaign join` with the standard 7e investigator.
+   - [ ] Refused: "… plays standard Call of Cthulhu 7e and this campaign plays Pulp Cthulhu", with what to do next.
+3. K: `/keeper panel` → **Requests** → A's request → **Approve**.
+   - [ ] Approved; A's hero is on the roster. (With `other_rulesets:True` and B joining, the request screen and the approval both show "plays standard Call of Cthulhu 7e in a Pulp Cthulhu campaign".)
+
+### 5. /check with a talent die (A, campaign channel)
+1. Add **Keen Vision**: `/pulp talent_add talent:Keen Vision kind:Pulp talent` (outside the campaign channel), then `/check spot_hidden` in the campaign channel.
+   - [ ] Two tens dice and "Keen Vision: +1 bonus die (talent, added automatically)"; `talents:False` rolls one die [1.8].
+2. On a roll that can take Luck, press **Spend Luck**.
+   - [ ] The prompt says spending Luck forfeits the improvement check [2.8].
+
+### 6. Each /pulp spend (A, campaign channel; campaign values)
+- [ ] `/pulp scratch` at full HP is refused ("maximum hit points"); after K lowers HP, it shows "Luck L − 20 = …" and "HP h + 1D6 (at most max)", and **Confirm** posts the result publicly [2.2].
+- [ ] `/pulp cheat_death` spends **every** Luck point; under 30 Luck it is refused [2.3].
+- [ ] `/pulp shrug_fumble`: 10 Luck; the roll still fails [2.4].
+- [ ] `/pulp sanity loss:8`: 16 Luck, the loss becomes 4; SAN is unchanged (the Keeper applies it) [2.5].
+- [ ] `/pulp conscious round:1` → **Confirm** → the private message offers **Next round (2): 2 Luck** → press it → confirm → **Next round (3): 4 Luck** [2.6].
 - [ ] `/pulp talent_luck` offers only talents with a Luck cost (e.g. Tough Guy 10).
-- [ ] **Cancel** on any prompt changes nothing.
-- [ ] Account B gets a polite "standard Call of Cthulhu 7e investigator" refusal for every `/pulp` command except `table` and `reference`.
+- [ ] Every spend changes the campaign values, not the personal sheet; the Keeper Console history lists it.
 
-### Other /pulp commands
-- [ ] `/pulp recover` shows the 1D100, the comparison with current Luck, the dice and "Luck x + y = z"; in a campaign channel it points to `/keeper luck_recovery`.
-- [ ] `/pulp wound damage:<n>` names dead / dying / unconscious / CON roll / just hurt and changes nothing.
-- [ ] `/pulp heal kind:First Aid` rolls 1D4 and saves the new HP (never above the maximum); in a campaign channel it only shows the number for the Keeper.
-- [ ] `/pulp table` for each table posts the roll and the entry publicly; "Insane talent" suggests `/pulp talent_add kind:insane`.
-- [ ] `/pulp talents`, `talent_add`, `talent_remove` list, add and remove talents.
+### 7. Keeper Luck recovery (K)
+1. A: `/pulp recover` in the campaign channel.
+   - [ ] It points to `/keeper luck_recovery`.
+2. K: `/keeper luck_recovery` → **Confirm**.
+   - [ ] One public table, one row per hero: the 1D100 against Luck, 2D10+10 or 1D10+5, and Luck never above 99 [2.9]. Pressing **Confirm** again changes nothing.
+
+### Other checks
+- [ ] `/pulp wound damage:<n>` names dead / dying / unconscious / CON roll / just hurt and changes nothing; used by K in the campaign channel it says it shows your own hero and changes nothing [2.16].
+- [ ] `/pulp heal kind:First Aid` outside a campaign saves the new HP (never above the maximum); in the campaign channel it gives the number for the Keeper [2.15].
+- [ ] `/pulp table` posts each table publicly; "Random talents" rolls the active hero's number of talents and never one it holds.
 - [ ] `/pulp reference` shows each topic in English, 简体中文 and bilingual without being cut off.
-
-### Campaign (K, A)
-1. K: `/keeper rules ruleset:Pulp Cthulhu luck_spending:True`.
-   - [ ] The reply ends with "Pulp Cthulhu · Luck limit per roll none · …"; `/campaign info` shows "Ruleset: Pulp Cthulhu".
-2. K: `/keeper rules certain_death:False halve_sanity:False fumble_cost:Not allowed`.
-   - [ ] A's `/pulp cheat_death`, `sanity loss:8` and `shrug_fumble` in the campaign channel are refused, with no buttons.
-3. A: `/pulp scratch` in the campaign channel.
-   - [ ] Uses the campaign values; the personal sheet is unchanged; the Keeper Console history lists it.
-4. A: `/keeper luck_recovery` is refused. K: `/keeper luck_recovery` → **Confirm** posts one table, one row per hero.
-5. K: `/keeper panel` → choose A's hero.
-   - [ ] A "Pulp hero" field shows the archetype and talents.
-6. Set `COC_DEFAULT_RULESET=nonsense` and start the bot.
-   - [ ] It exits at once with a message naming `coc7e` and `pulp`.
+- [ ] Account B gets a polite "standard Call of Cthulhu 7e investigator" refusal for every `/pulp` command except `table` and `reference`.
+- [ ] Set `COC_DEFAULT_RULESET=nonsense` and start the bot: it exits at once naming `coc7e` and `pulp`.

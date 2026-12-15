@@ -82,6 +82,19 @@ class RulesetSwitch:
     cleared: Tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class _SwitchPlan:
+    """A ruleset switch computed but not written (``InvestigatorService._switch_plan``)."""
+    ruleset: str
+    changes: Dict[str, object]
+    cleared: Tuple[str, ...]
+    drop_occupation: bool
+
+
+# Skills of a ruleset other than the bound one (a parameter): rows on them go with a switch.
+_OTHER_RULESET_SKILLS = "SELECT key FROM skill_defs WHERE ruleset IS NOT NULL AND ruleset <> ?"
+
+
 def _check_pulp_age(age: Optional[object]) -> None:
     """docs/PULP.md 1.4 (book p. 23): a Pulp hero's age, when given, is 15 to 90."""
     if age is not None and not PULP_AGE_MIN <= int(age) <= PULP_AGE_MAX:  # type: ignore[arg-type]
@@ -338,23 +351,25 @@ class InvestigatorService:
         was cleared)."""
         return self.switch_ruleset(actor_id, investigator_id, ruleset).investigator
 
-    def switch_ruleset(self, actor_id: object, investigator_id: int, ruleset: object) -> "RulesetSwitch":
-        """Switch a draft between standard 7e and Pulp, clearing everything that depends on the
-        ruleset (fix round FX2): characteristics, Luck and stored current values (rolled on the other
-        dice), archetype and core, talents (with their starting-skill rows), archetype points, the
-        low-pulp flag, the creation talents setting, the occupation with its picks and points when
-        the new ruleset does not offer it, and picks, points and hand-entered values on skills the
-        new ruleset does not have. Switching to the ruleset the draft already has changes nothing.
-        A switch to Pulp is refused while the age is outside 15-90 (docs/PULP.md 1.4)."""
+    def preview_switch_ruleset(self, actor_id: object, investigator_id: int, ruleset: object) -> Tuple[str, ...]:
+        """What ``switch_ruleset`` would clear, as the same codes, without writing anything. Same
+        refusals (``ruleset_draft_only``, an unknown ruleset, ``pulp_age_range``); () for the ruleset the
+        draft already has. The switch decides again when it runs."""
+        _, plan = self._switch_plan(actor_id, investigator_id, ruleset)
+        return plan.cleared if plan is not None else ()
+
+    def _switch_plan(self, actor_id: object, investigator_id: int,
+                     ruleset: object) -> Tuple[Investigator, Optional["_SwitchPlan"]]:
+        """Read-only: the draft, and what a switch to ``ruleset`` changes and clears (None when it is
+        already that ruleset). Raises the switch's refusals."""
         from cocbot.i18n import Msg
         from cocbot.occupations import catalogue
-        from cocbot.occupations.service import sync_allocated_skills
         inv = self.get(actor_id, investigator_id, include_archived=False)
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("ruleset_draft_only"))
         new = _clean_ruleset(ruleset)
         if new == inv.ruleset:
-            return RulesetSwitch(inv, ())
+            return inv, None
         if new == PULP:
             _check_pulp_age(inv.age)
         changes: Dict[str, object] = {"ruleset": new, "creation_step": "characteristics"}
@@ -378,31 +393,55 @@ class InvestigatorService:
             changes["creation_talents"] = DEFAULT_CREATION_TALENTS
             cleared.append("talents_allowed")
         conn = self.conn
+        if conn.execute("SELECT 1 FROM investigator_talents WHERE investigator_id=? LIMIT 1", (inv.id,)).fetchone():
+            cleared.append("talents")
+        if conn.execute("SELECT 1 FROM investigator_skill_points WHERE investigator_id=? AND archetype_points > 0 "
+                        "LIMIT 1", (inv.id,)).fetchone():
+            cleared.append("archetype_points")
+        drop_occupation = False
+        if inv.occupation_id:
+            occ = catalogue.get(conn, inv.occupation_id)
+            if occ is None or catalogue.find(conn, inv.owner_user_id, str(occ.id), ruleset=new) is None:
+                drop_occupation = True
+                changes.update({"occupation_id": None, "skill_point_stat": None})
+                if occ is not None and inv.occupation == occ.name_en[:100]:
+                    changes["occupation"] = None      # the name set_occupation wrote
+                cleared.append("occupation")
+        # rows on skills the new ruleset lacks (picks and points are gone already when the occupation goes)
+        tables = (("investigator_skills",) if drop_occupation else
+                  ("investigator_occupation_picks", "investigator_skill_points", "investigator_skills"))
+        if any(conn.execute(f"SELECT 1 FROM {t} WHERE investigator_id=? AND skill_key IN ({_OTHER_RULESET_SKILLS}) "
+                            f"LIMIT 1", (inv.id, new)).fetchone() for t in tables):
+            cleared.append("ruleset_skills")
+        return inv, _SwitchPlan(new, changes, tuple(cleared), drop_occupation)
+
+    def switch_ruleset(self, actor_id: object, investigator_id: int, ruleset: object) -> "RulesetSwitch":
+        """Switch a draft between standard 7e and Pulp, clearing everything that depends on the
+        ruleset (fix round FX2): characteristics, Luck and stored current values (rolled on the other
+        dice), archetype and core, talents (with their starting-skill rows), archetype points, the
+        low-pulp flag, the creation talents setting, the occupation with its picks and points when
+        the new ruleset does not offer it, and picks, points and hand-entered values on skills the
+        new ruleset does not have. Switching to the ruleset the draft already has changes nothing.
+        A switch to Pulp is refused while the age is outside 15-90 (docs/PULP.md 1.4).
+        ``preview_switch_ruleset`` gives the same codes without writing (the same plan)."""
+        from cocbot.occupations.service import sync_allocated_skills
+        inv, plan = self._switch_plan(actor_id, investigator_id, ruleset)
+        if plan is None:
+            return RulesetSwitch(inv, ())
+        conn = self.conn
         try:
-            if conn.execute("DELETE FROM investigator_talents WHERE investigator_id=?", (inv.id,)).rowcount:
-                cleared.append("talents")
-            if conn.execute("UPDATE investigator_skill_points SET archetype_points=0 WHERE investigator_id=? "
-                            "AND archetype_points > 0", (inv.id,)).rowcount:
-                cleared.append("archetype_points")
-            if inv.occupation_id:
-                occ = catalogue.get(conn, inv.occupation_id)
-                if occ is None or catalogue.find(conn, inv.owner_user_id, str(occ.id), ruleset=new) is None:
-                    conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id,))
-                    conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=?", (inv.id,))
-                    changes.update({"occupation_id": None, "skill_point_stat": None})
-                    if occ is not None and inv.occupation == occ.name_en[:100]:
-                        changes["occupation"] = None      # the name set_occupation wrote
-                    cleared.append("occupation")
-            other = "SELECT key FROM skill_defs WHERE ruleset IS NOT NULL AND ruleset <> ?"
-            dropped = 0
+            conn.execute("DELETE FROM investigator_talents WHERE investigator_id=?", (inv.id,))
+            conn.execute("UPDATE investigator_skill_points SET archetype_points=0 WHERE investigator_id=? "
+                         "AND archetype_points > 0", (inv.id,))
+            if plan.drop_occupation:
+                conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id,))
+                conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=?", (inv.id,))
             for table in ("investigator_occupation_picks", "investigator_skill_points", "investigator_skills"):
-                dropped += conn.execute(f"DELETE FROM {table} WHERE investigator_id=? AND skill_key IN ({other})",
-                                        (inv.id, new)).rowcount
-            if dropped:
-                cleared.append("ruleset_skills")
+                conn.execute(f"DELETE FROM {table} WHERE investigator_id=? AND skill_key IN ({_OTHER_RULESET_SKILLS})",
+                             (inv.id, plan.ruleset))
             conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
                          "AND interest_points=0 AND archetype_points=0", (inv.id,))
-            repo.update(conn, inv.id, changes)
+            repo.update(conn, inv.id, plan.changes)
             fresh = repo.get(conn, inv.id)
             sync_allocated_skills(conn, fresh)       # drops talent starting-skill rows; new bases
             conn.commit()
@@ -412,7 +451,7 @@ class InvestigatorService:
         except sqlite3.Error:
             conn.rollback()
             raise
-        return RulesetSwitch(self.get(actor_id, inv.id), tuple(cleared))
+        return RulesetSwitch(self.get(actor_id, inv.id), plan.cleared)
 
     def set_talents_allowed(self, actor_id: object, investigator_id: int, allowed: object) -> Investigator:
         """Number of pulp talents this hero takes at creation, 0-4 (default 2; docs/PULP.md 1.8,

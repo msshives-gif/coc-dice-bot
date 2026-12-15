@@ -8,7 +8,6 @@ cocbot.mechanics.generation. Text follows the player's display language (Ctx.lan
 """
 from __future__ import annotations
 
-import dataclasses
 import random
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -60,9 +59,8 @@ def creation_talents(conn, investigator_id: int) -> List[str]:
 
 
 def talents_number(inv: Investigator) -> int:
-    """Talents in force at creation: the archetype's number, or the default (docs/PULP.md 1.8)."""
-    arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
-    return arch.talent_count if arch is not None else pulp_rules.DEFAULT_TALENTS
+    """Talents this hero takes at creation: its own setting, 0-4 (docs/PULP.md 1.8, 1.20; fix round FX9)."""
+    return int(inv.creation_talents)
 
 
 def pulp_next_step(svc, inv: Investigator) -> str:
@@ -73,7 +71,7 @@ def pulp_next_step(svc, inv: Investigator) -> str:
     if inv.missing_characteristics:
         return "characteristics"
     arch = pulp_data.archetype(inv.archetype_key)
-    errors, _ = pulp_rules.talent_problems(creation_talents(svc.conn, inv.id), arch)
+    errors, _ = pulp_rules.talent_problems(creation_talents(svc.conn, inv.id), arch, talents_number(inv))
     if errors:
         return "talents"
     return svc.next_step(inv)
@@ -126,8 +124,11 @@ def apply_pulp_nav(view: discord.ui.View, step: str) -> None:
 
 # --- step: archetype (docs/PULP.md 1.2, 1.3) -----------------------------------------------------
 
-def archetype_step(r: R, preview: Optional[str] = None, reroll: bool = False
-                   ) -> Tuple[discord.Embed, "ArchetypeStepView"]:
+def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = (),
+                   previous_core: Optional[str] = None) -> Tuple[discord.Embed, "ArchetypeStepView"]:
+    """``reroll`` and ``previous_core`` come from ``PulpService.set_archetype`` (fix round FX1): the
+    characteristics the core-only re-roll would roll, and the old core when the core moved. Without
+    them the re-roll is still offered while the core value is one no core roll gives (rules.core_problem)."""
     e = _base_embed(r, "archetype")
     inv = r.inv
     current = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
@@ -135,7 +136,11 @@ def archetype_step(r: R, preview: Optional[str] = None, reroll: bool = False
     lines.append(r.t("pc_arch_current", name=current.name, core=inv.core_characteristic)
                  if current is not None and inv.core_characteristic else r.t("pc_arch_none"))
     shown = pulp_data.archetype(preview) if preview else None
-    core_value = inv.characteristics.get(inv.core_characteristic) if inv.core_characteristic else None
+    core = inv.core_characteristic
+    core_value = inv.characteristics.get(core) if core else None
+    problem = pulp_rules.core_problem(core, inv.characteristics)
+    old = previous_core if previous_core and previous_core != core and previous_core in reroll else None
+    offer = core_value is not None and shown is None and (bool(reroll) or problem is not None)
     if shown is not None:
         lines += ["", f"**{shown.name}** (p. {shown.page})"]
         if len(shown.core) == 1:
@@ -157,29 +162,36 @@ def archetype_step(r: R, preview: Optional[str] = None, reroll: bool = False
         if shown.special:
             e.add_field(name=r.t("pc_f_special"), value=_clip(shown.special, FIELD_LIMIT), inline=False)
         lines += ["", r.t("pc_arch_confirm_hint", core_hint=r.t("pc_arch_core_hint") if len(shown.core) > 1 else "")]
-    elif reroll and core_value is not None:
-        lines += ["", r.t("pc_arch_reroll_prompt", core=inv.core_characteristic, value=core_value,
-                          formula=generation.CORE_FORMULA)]
+    elif offer:
+        if reroll:
+            lines += ["", r.t("pc_arch_reroll_prompt", core=core, value=core_value, formula=generation.CORE_FORMULA)]
+        else:
+            lines += ["", r.t("pc_arch_core_problem", core=core, value=core_value, lo=pulp_rules.CORE_MIN,
+                              hi=pulp_rules.CORE_MAX, formula=generation.CORE_FORMULA)]
+        if old:
+            lines.append(r.t("pc_arch_reroll_old", old=old, value=inv.characteristics.get(old),
+                             formula=generation.formulas(inv.ruleset)[old]))
     if shown is None:
-        if current is None or not inv.core_characteristic:
+        if current is None or not core:
             lines += ["", r.t("pc_next_choose_arch")]
         elif inv.missing_characteristics:
             lines += ["", r.t("pc_next_chars")]
-        elif not reroll:
+        elif not offer:
             lines += ["", r.t("pc_next_talents")]
     e.description = _clip("\n".join(lines), 4096)
-    return e, ArchetypeStepView(r.ctx, inv.id, preview=shown, current=current, core=inv.core_characteristic,
-                                missing=bool(inv.missing_characteristics),
-                                reroll=(reroll and core_value is not None), core_value=core_value)
+    return e, ArchetypeStepView(r.ctx, inv.id, preview=shown, current=current, core=core,
+                                missing=bool(inv.missing_characteristics), reroll=offer, core_value=core_value,
+                                previous_core=old)
 
 
 class ArchetypeStepView(StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, preview: Optional[pulp_data.Archetype],
                  current: Optional[pulp_data.Archetype], core: Optional[str], missing: bool, reroll: bool,
-                 core_value: Optional[int]):
+                 core_value: Optional[int], previous_core: Optional[str] = None):
         super().__init__(ctx, investigator_id, "archetype")
         lang = ctx.lang
         self.preview = preview
+        self.previous_core = previous_core
         shown_key = preview.key if preview else (current.key if current else None)
         options = [discord.SelectOption(
             label=a.name[:100], value=a.key, default=a.key == shown_key,
@@ -199,8 +211,9 @@ class ArchetypeStepView(StepView):
                 self.add_item(b)
             return
         if reroll and core:
-            b = discord.ui.Button(label=label("pc_btn_reroll_core", lang, 80, core=core), emoji="🎲", row=2,
-                                  style=discord.ButtonStyle.primary)
+            text = (label("pc_btn_reroll_core_old", lang, 80, core=core, old=previous_core) if previous_core
+                    else label("pc_btn_reroll_core", lang, 80, core=core))
+            b = discord.ui.Button(label=text, emoji="🎲", row=2, style=discord.ButtonStyle.primary)
             b.callback = self._reroll  # type: ignore[assignment]
             self.reroll_button = b
             self.add_item(b)
@@ -245,29 +258,31 @@ class ArchetypeStepView(StepView):
         if result.dropped:
             content += "\n" + render("pc_arch_dropped", lang,
                                      list=", ".join(f"{names.get(k, k)} {v}" for k, v in result.dropped))
-        reroll = result.investigator.characteristics.get(result.core) is not None
-        await self.show(interaction, "archetype", content=_clip(content, CONTENT_LIMIT), reroll=reroll)
+        # FX1: the service says whether the core value present is a core roll, and what a re-roll would roll.
+        reroll = tuple(result.core_reroll) if (result.core_unrolled or result.core_reroll) else ()
+        await self.show(interaction, "archetype", content=_clip(content, CONTENT_LIMIT), reroll=reroll,
+                        previous_core=result.previous_core)
 
     async def _reroll(self, interaction: discord.Interaction) -> None:
-        """Lane B2 finding F3: roll just the core characteristic, with the core dice."""
+        """Re-roll just the core characteristic on the core dice, and the old core on its standard dice
+        when the core moved (InvestigatorService.reroll_core; fix round FX1)."""
         lang = self.ctx.lang
         try:
             with service(self.ctx) as svc:
-                inv = svc.get(self.ctx.owner_id, self.investigator_id, include_archived=False)
-                if inv.status != STATUS_DRAFT:
-                    raise InvalidState(Msg("not_draft"))
-                if not inv.is_pulp or not inv.core_characteristic:
-                    raise InvalidState(Msg("archetype_required"))
-                core = inv.core_characteristic
-                old = inv.characteristics.get(core)
-                new = generation.roll_characteristic(core, make_rng(), ruleset=inv.ruleset, core=True)
-                svc.set_characteristics(self.ctx.owner_id, inv.id, {core: new})
+                before = svc.get(self.ctx.owner_id, self.investigator_id, include_archived=False)
+                after = svc.reroll_core(self.ctx.owner_id, self.investigator_id, rng=make_rng(),
+                                        previous_core=self.previous_core)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        content = render("pc_rerolled_core", lang, core=core, formula=generation.CORE_FORMULA,
-                         old="—" if old is None else old, new=new)
-        await self.show(interaction, "talents", content=content)
+        core = after.core_characteristic
+        lines = [render("pc_rerolled_core", lang, core=core, formula=generation.CORE_FORMULA,
+                        old=_dash(before.characteristics.get(core)), new=after.characteristics.get(core))]
+        old = self.previous_core
+        if old and old != core and before.characteristics.get(old) != after.characteristics.get(old):
+            lines.append(render("pc_rerolled_old", lang, core=old, formula=generation.formulas(after.ruleset)[old],
+                                old=_dash(before.characteristics.get(old)), new=after.characteristics.get(old)))
+        await self.show(interaction, "talents", content="\n".join(lines))
 
     async def _roll(self, interaction: discord.Interaction) -> None:
         try:
@@ -277,6 +292,10 @@ class ArchetypeStepView(StepView):
             await reply_error(interaction, e, self.ctx)
             return
         await self.show(interaction, "talents", content=rolled_text(inv, self.ctx.lang))
+
+
+def _dash(value: Optional[int]) -> str:
+    return "—" if value is None else str(value)
 
 
 def rolled_text(inv: Investigator, lang: str) -> str:
@@ -296,16 +315,16 @@ def rolled_text(inv: Investigator, lang: str) -> str:
 
 def _tables() -> List[Tuple[str, int]]:
     """(table key, its 1D4 roll), in the order of the 1D4."""
-    return [(t["key"], int(t["d4"])) for t in sorted(pulp_data._raw("talents.json")["tables"], key=lambda t: t["d4"])]
+    return [(key, d4) for d4, key in sorted(pulp_rules.talent_table_order().items())]
 
 
-def talents_step(r: R, confirm_random: bool = False) -> Tuple[discord.Embed, "TalentsStepView"]:
+def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     e = _base_embed(r, "talents")
     inv = r.inv
     arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
     n = talents_number(inv)
     chosen = creation_talents(r.svc.conn, inv.id)
-    errors, warnings = pulp_rules.talent_problems(chosen, arch)
+    errors, warnings = pulp_rules.talent_problems(chosen, arch, n)
     lines = [r.t("pc_tal_intro", n=n), "", r.t("pc_tal_count", have=len(chosen), n=n)]
     if arch is not None and arch.required_talents:
         lines.append(r.t("pc_talent_required", list=_talent_names(arch.required_talents)))
@@ -323,23 +342,22 @@ def talents_step(r: R, confirm_random: bool = False) -> Tuple[discord.Embed, "Ta
     if errors or warnings:
         lines += ["", r.t("pc_tal_problems")]
         lines += [f"❌ {r.t(m.code, **m.params)}" for m in errors] + [f"• {r.t(m.code, **m.params)}" for m in warnings]
-    confirm = confirm_random and bool(chosen)
-    if confirm:
-        lines += ["", r.t("pc_random_confirm", list=_talent_names(chosen))]
-    elif not errors:
+    lines += ["", r.t("pc_tal_setting", n=n)]
+    if not errors:
         lines += ["", "**" + r.t("pc_btn_next_occupation") + "** ▶"]
     e.description = _clip("\n".join(lines), 4096)
-    return e, TalentsStepView(r.ctx, inv.id, chosen, n, confirm)
+    return e, TalentsStepView(r.ctx, inv.id, chosen, n, held=inv.talents)
 
 
 class TalentsStepView(StepView):
-    def __init__(self, ctx: Ctx, investigator_id: int, chosen: List[str], n: int, confirm_random: bool = False):
+    def __init__(self, ctx: Ctx, investigator_id: int, chosen: List[str], n: int, held: Sequence[str] = ()):
         super().__init__(ctx, investigator_id, "talents")
         for item in self.nav_items:          # row 4 holds this step's own buttons
             self.remove_item(item)
         self.nav_items = []
         lang = ctx.lang
-        self.chosen, self.n, self.confirm_random = list(chosen), n, confirm_random
+        self.chosen, self.n, self.held = list(chosen), n, tuple(held)
+        self.open = max(0, n - len(self.chosen))     # talents "Roll randomly" adds
         talents = pulp_data.talents().values()
         self.table_selects: Dict[str, discord.ui.Select] = {}
         for row, (table, _) in enumerate(_tables()):
@@ -348,13 +366,12 @@ class TalentsStepView(StepView):
                                             default=t.key in self.chosen) for t in entries]
             sel = discord.ui.Select(
                 placeholder=label("pc_tal_ph", lang, 150, table=render(f"pc_table_{table}", lang)), row=row,
-                options=options[:25], min_values=0, max_values=max(1, min(len(options), n)))
+                options=options[:25], min_values=0, max_values=max(1, min(len(options), n)), disabled=n == 0)
             sel.callback = self._on_table(table)  # type: ignore[assignment]
             self.table_selects[table] = sel
             self.add_item(sel)
-        rnd = discord.ui.Button(
-            label=label("pc_btn_random_confirm" if confirm_random else "pc_btn_random", lang, 80), emoji="🎲", row=4,
-            style=discord.ButtonStyle.danger if confirm_random else discord.ButtonStyle.secondary)
+        rnd = discord.ui.Button(label=label("pc_btn_random_open", lang, 80, n=self.open), emoji="🎲", row=4,
+                                style=discord.ButtonStyle.secondary, disabled=self.open == 0)
         rnd.callback = self._random  # type: ignore[assignment]
         self.random_button = rnd
         self.add_item(rnd)
@@ -385,9 +402,8 @@ class TalentsStepView(StepView):
     async def save(self, interaction: discord.Interaction, keys: Sequence[str], content: Optional[str] = None) -> None:
         lang = self.ctx.lang
         try:
-            with get_conn(self.ctx.db_path) as conn:
-                result = PulpService(conn).set_creation_talents(self.ctx.owner_id, self.investigator_id, list(keys),
-                                                                allowed=self.n)
+            with get_conn(self.ctx.db_path) as conn:     # the hero's own number of talents (fix round FX9)
+                result = PulpService(conn).set_creation_talents(self.ctx.owner_id, self.investigator_id, list(keys))
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -397,16 +413,18 @@ class TalentsStepView(StepView):
                                                              CONTENT_LIMIT))
 
     async def _random(self, interaction: discord.Interaction) -> None:
-        if self.chosen and not self.confirm_random:
-            await self.show(interaction, "talents", confirm_random=True)
-            return
+        """Roll the talents the hero's setting leaves open, never one the hero already holds; the
+        talents already chosen stay (fix round FX9)."""
         lang = self.ctx.lang
-        rolled = random_talents(self.n, make_rng())
+        if self.open == 0:
+            await self.show(interaction, "talents", content=render("pc_random_none", lang, n=self.n))
+            return
+        rolled = random_talents(self.open, make_rng(), exclude=self.held)
         by_d4 = {d4: key for key, d4 in _tables()}
         lines = [render("pc_random_roll", lang, table_roll=x.table_roll,
                         table=render(f"pc_table_{by_d4[x.table_roll]}", lang), entry_roll=x.entry_roll,
                         name=pulp_data.talent(x.key).name) for x in rolled]
-        await self.save(interaction, [x.key for x in rolled],
+        await self.save(interaction, self.chosen + [x.key for x in rolled],
                         content=render("pc_random_done", lang, rolls="; ".join(lines)))
 
 
@@ -551,11 +569,6 @@ PULP_STEPS = {"archetype": archetype_step, "talents": talents_step}
 
 # --- editor panels: Pulp options and the ruleset switch -----------------------------------------
 
-def _hp_max_under(inv: Investigator, **changes) -> Optional[int]:
-    """The model's own hit point maximum with a field changed (no rule computed here)."""
-    return dataclasses.replace(inv, **changes).derived().hp_max
-
-
 def render_options(ctx: Ctx, investigator_id: int, in_campaign: bool = False
                    ) -> Tuple[discord.Embed, "PulpOptionsView"]:
     with service(ctx) as svc:
@@ -566,7 +579,10 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: bool = False
     e = discord.Embed(title=f"{inv.name} — {render('pc_btn_options', lang)}"[:256], color=discord.Color.dark_gold())
     body = render("pc_options_body", lang, hp=hp_rule_text(inv, lang))
     if inv.status == STATUS_DRAFT:
+        body += "\n\n" + render("pc_options_talents", lang, n=inv.creation_talents)
         body += "\n\n" + render("pc_options_switch_note", lang)
+    else:          # fix round FX8, FX9: both settings are for drafts only
+        body += "\n\n" + render("pc_options_finished", lang)
     if in_campaign:
         body += "\n\n" + render("pc_options_campaign", lang)
     e.description = _clip(body, 4096)
@@ -578,22 +594,48 @@ class PulpOptionsView(OwnedView):
         super().__init__(ctx)
         lang = ctx.lang
         self.inv, self.in_campaign = inv, in_campaign
+        draft = inv.status == STATUS_DRAFT
         low = discord.ui.Button(label=label("pc_btn_low_off" if inv.low_pulp_hp else "pc_btn_low_on", lang, 80),
-                                emoji="❤️", row=0, style=discord.ButtonStyle.primary, disabled=in_campaign)
+                                emoji="❤️", row=0, style=discord.ButtonStyle.primary, disabled=not draft)
         low.callback = self._toggle_low  # type: ignore[assignment]
         self.low_button = low
         self.add_item(low)
         self.switch_button = None
-        if inv.status == STATUS_DRAFT:
+        self.talents_select = None
+        if draft:          # talents at creation, 0-4 (docs/PULP.md 1.8, 1.20; fix round FX9)
+            sel = discord.ui.Select(
+                placeholder=label("pc_talents_allowed_ph", lang, 150, n=inv.creation_talents), row=1,
+                options=[discord.SelectOption(label=label("pc_talents_allowed_opt", lang, 100, n=n), value=str(n),
+                                              default=n == inv.creation_talents) for n in range(0, 5)])
+            sel.callback = self._on_talents  # type: ignore[assignment]
+            self.talents_select = sel
+            self.add_item(sel)
+        if draft:
             sw = discord.ui.Button(label=label("pc_btn_switch_coc7e", lang, 80), row=0,
                                    style=discord.ButtonStyle.secondary)
             sw.callback = self._switch  # type: ignore[assignment]
             self.switch_button = sw
             self.add_item(sw)
-        back = discord.ui.Button(label=label("nav_sheet", lang, 80), emoji="📄", row=1,
+        back = discord.ui.Button(label=label("nav_sheet", lang, 80), emoji="📄", row=2,
                                  style=discord.ButtonStyle.secondary)
         back.callback = self._back  # type: ignore[assignment]
         self.add_item(back)
+
+    async def _on_talents(self, interaction: discord.Interaction) -> None:
+        await self.set_talents(interaction, self.talents_select.values[0])
+
+    async def set_talents(self, interaction: discord.Interaction, value: str) -> None:
+        try:
+            with service(self.ctx) as svc:
+                before = svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
+                after = svc.set_talents_allowed(self.ctx.owner_id, self.inv.id, value)
+            embed, view = render_options(self.ctx, self.inv.id, self.in_campaign)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        content = render("pc_talents_allowed_done", self.ctx.lang, old=before.creation_talents,
+                         new=after.creation_talents)
+        await interaction.response.edit_message(content=content, embed=embed, view=view)
 
     async def _toggle_low(self, interaction: discord.Interaction) -> None:
         try:
@@ -628,22 +670,35 @@ async def show_options(interaction: discord.Interaction, ctx: Ctx, investigator_
     await interaction.response.edit_message(content=None, embed=embed, view=view)
 
 
+# The codes InvestigatorService.switch_ruleset reports as cleared (fix round FX2), in its order.
+CLEARED_CODES = ("characteristics", "luck", "current_values", "archetype", "low_pulp_hp", "talents_allowed", "talents",
+                 "archetype_points", "occupation", "ruleset_skills")
+
+
+def cleared_text(codes: Sequence[str], lang: str) -> str:
+    """The cleared codes as words, one list."""
+    return render("pc_list_sep", lang).join(render(f"pc_cleared_{c}", lang) for c in codes)
+
+
 def render_ruleset(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "RulesetView"]:
-    """The switch confirmation: what changes, with the hero's own numbers (docs/PULP.md 1.3-1.7)."""
+    """The switch confirmation: what the rules change (docs/PULP.md 1.3-1.7) and exactly what the switch
+    would clear for this hero (InvestigatorService.preview_switch_ruleset, fix round FX2; its refusals,
+    such as an age outside 15-90, come before any button)."""
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id, include_archived=False)
-    if inv.status != STATUS_DRAFT:
-        raise InvalidState(Msg("ruleset_draft_only"))
+        if inv.status != STATUS_DRAFT:
+            raise InvalidState(Msg("ruleset_draft_only"))
+        target = COC7E if inv.is_pulp else PULP
+        will_clear = svc.preview_switch_ruleset(ctx.owner_id, investigator_id, target)
     lang = ctx.lang
-    target = COC7E if inv.is_pulp else PULP
-    old_max, new_max = inv.derived().hp_max, _hp_max_under(inv, ruleset=target)
     e = discord.Embed(title=f"{inv.name} — {render('pc_btn_rules', lang, rules=rules_name(target, lang))}"[:256],
                       color=discord.Color.dark_gold())
-    e.description = render("pc_ruleset_to_pulp" if target == PULP else "pc_ruleset_to_coc7e", lang, name=inv.name,
-                           hp_old="—" if old_max is None else old_max, hp_new="—" if new_max is None else new_max,
-                           luck_old=generation.formulas(inv.ruleset)["LUCK"],
-                           luck_new=generation.formulas(target)["LUCK"],
-                           luck="—" if inv.luck is None else inv.luck)[:4096]
+    clears = (render("pc_ruleset_will_clear", lang, list=cleared_text(will_clear, lang)) if will_clear
+              else render("pc_ruleset_clears_nothing", lang))
+    e.description = "\n\n".join([
+        render("pc_ruleset_to_pulp" if target == PULP else "pc_ruleset_to_coc7e", lang, name=inv.name,
+               luck_old=generation.formulas(inv.ruleset)["LUCK"], luck_new=generation.formulas(target)["LUCK"]),
+        clears])[:4096]
     return e, RulesetView(ctx, inv, target)
 
 
@@ -664,14 +719,18 @@ class RulesetView(OwnedView):
 
     async def _confirm(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.views import refresh_panel
+        lang = self.ctx.lang
         try:
             with service(self.ctx) as svc:
-                inv = svc.set_ruleset(self.ctx.owner_id, self.inv.id, self.target)
+                switch = svc.switch_ruleset(self.ctx.owner_id, self.inv.id, self.target)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        await refresh_panel(interaction, self.ctx, inv.id,
-                            content=render("pc_ruleset_done", self.ctx.lang, rules=rules_name(inv.ruleset, self.ctx.lang)))
+        inv = switch.investigator
+        content = render("pc_ruleset_done", lang, rules=rules_name(inv.ruleset, lang))
+        if switch.cleared:          # what the service cleared (fix round FX2)
+            content += "\n" + render("pc_ruleset_cleared", lang, list=cleared_text(switch.cleared, lang))
+        await refresh_panel(interaction, self.ctx, inv.id, content=_clip(content, CONTENT_LIMIT))
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.views import refresh_panel

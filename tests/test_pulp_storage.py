@@ -233,6 +233,34 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM investigator_talents").fetchone()[0], 0)
 
 
+class PulpEventKindTests(unittest.TestCase):
+    """Every kind PulpService writes into pulp_events is accepted by the table's CHECK (data/sql/100_pulp.sql)."""
+
+    # typed from the service: _run(..., "<kind>", ...) per action, _apply(..., "recover_luck", ...) per
+    # participant, and CAMPAIGN_RECOVERY_KIND for the campaign-level recovery row
+    EXPECTED = {"scratch", "avoid_death", "ignore_fumble", "halve_sanity", "stay_conscious", "talent_spend",
+                "heal", "recover_luck", "recover_luck_campaign"}
+
+    def test_every_kind_the_service_writes_is_accepted(self):
+        import re
+        from cocbot.pulp import service
+        src = Path(service.__file__).read_text(encoding="utf-8")
+        written = set(re.findall(r'self\._run\([^)]*?"(\w+)", request_id', src))
+        written |= set(re.findall(r'self\._apply\(actor_id, hero, "(\w+)"', src))
+        written.add(service.CAMPAIGN_RECOVERY_KIND)
+        self.assertEqual(written, self.EXPECTED)
+        conn = fresh_db()
+        self.addCleanup(conn.close)
+        for kind in sorted(written):
+            with self.subTest(kind=kind):
+                luck = None if kind == service.CAMPAIGN_RECOVERY_KIND else 50
+                conn.execute("INSERT INTO pulp_events (user_id, kind, luck_before, luck_after) VALUES (?, ?, ?, ?)",
+                             (ALICE, kind, luck, luck))
+        with self.assertRaises(sqlite3.IntegrityError):                # control: an unknown kind
+            conn.execute("INSERT INTO pulp_events (user_id, kind, luck_before, luck_after) VALUES (?, 'cure', 1, 1)",
+                         (ALICE,))
+
+
 class RuleProfileJsonTests(unittest.TestCase):
     def test_old_json_loads_with_defaults(self):
         rules = from_json(OLD_RULES)

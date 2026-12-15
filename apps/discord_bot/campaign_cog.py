@@ -20,7 +20,7 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, render
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import mention, role_name, rules_summary
-from cocbot.ui.pulp_text import ruleset_name
+from cocbot.ui.pulp_text import notes_text, ruleset_name
 
 CAMPAIGN_DESC = "Campaign (defaults to this channel's campaign)"
 
@@ -119,6 +119,8 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
                       role=role_name(role, ctx.lang) if role else "—", version=version,
                       rules=rules_summary(rules, ctx.lang))
         body += "\n" + render("pp_camp_ruleset", ctx.lang, ruleset=ruleset_name(rules.ruleset, ctx.lang))
+        if rules.allow_other_ruleset:          # fix round FX3
+            body += "\n" + render("pp_camp_other_allowed", ctx.lang, ruleset=ruleset_name(rules.ruleset, ctx.lang))
         if cctx is not None:
             body += "\n" + render("camp_info_playing", ctx.lang, name=cctx.investigator.name)
         embed = discord.Embed(title=render("camp_info_title", ctx.lang, name=camp.name)[:256], description=body,
@@ -144,11 +146,15 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
                 inv = InvestigatorService(conn).find(interaction.user.id, investigator)
                 status = svc.join(interaction.user.id, cid, inv.id)
                 camp = svc._campaign(cid)
+                notes = svc.join_warnings(cid, inv)          # fix round FX3, FX9: never a block
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
         code = "camp_joined" if status == "active" else "camp_requested"
-        await _send(interaction, render(code, ctx.lang, name=inv.name, campaign=camp.name))
+        text = render(code, ctx.lang, name=inv.name, campaign=camp.name)
+        if notes:
+            text += "\n" + notes_text(notes, ctx.lang)
+        await _send(interaction, text[:2000])
 
     @join.autocomplete("investigator")
     async def _join_investigator(self, interaction: discord.Interaction, current: str):
@@ -237,15 +243,24 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     async def invite(self, interaction: discord.Interaction, user: discord.User,
                      campaign: Optional[str] = None) -> None:
         ctx = self.ctx(interaction)
+        notes: Sequence[Msg] = ()
         try:
             camp = self._resolve(interaction, campaign)
             with get_conn(self.db_path) as conn:
-                status = CampaignService(conn).invite(interaction.user.id, camp.id, user.id)
+                svc = CampaignService(conn)
+                pending = {m.user_id: inv for m, inv in svc.pending(interaction.user.id, camp.id)}
+                status = svc.invite(interaction.user.id, camp.id, user.id)
+                inv = pending.get(str(user.id))
+                if status == "active" and inv is not None:     # approved a request: its notes (FX3, FX9)
+                    notes = svc.join_warnings(camp.id, inv)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
         code = "kp_invited" if status == "invited" else "kp_invite_approved"
-        await _send(interaction, render(code, ctx.lang, user=mention(user.id), campaign=camp.name))
+        text = render(code, ctx.lang, user=mention(user.id), campaign=camp.name)
+        if notes:
+            text += "\n" + notes_text(notes, ctx.lang)
+        await _send(interaction, text[:2000])
 
     @app_commands.command(name="remove", description="Remove a player from a campaign")
     @app_commands.describe(user="Player to remove", reason="Reason (kept in the campaign history)",
@@ -311,7 +326,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                            talents="Pulp option: talents per hero at creation (book: 2)",
                            certain_death="Pulp option: allow Avoiding Certain Death",
                            halve_sanity="Pulp option: allow halving a Sanity loss with Luck",
-                           fumble_cost="Pulp option: Luck to ignore a fumble or malfunction")
+                           fumble_cost="Pulp option: Luck to ignore a fumble or malfunction",
+                           other_rulesets="Let investigators of another ruleset join (their sheet, this campaign's rolls)")
     @app_commands.choices(fumble=FUMBLE_CHOICES, roll_visibility=VISIBILITY_CHOICES, ruleset=RULESET_CHOICES,
                           luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES)
     async def rules(self, interaction: discord.Interaction,
@@ -325,18 +341,22 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                     talents: Optional[app_commands.Range[int, 0, 4]] = None,
                     certain_death: Optional[bool] = None,
                     halve_sanity: Optional[bool] = None,
-                    fumble_cost: Optional[app_commands.Choice[int]] = None) -> None:
+                    fumble_cost: Optional[app_commands.Choice[int]] = None,
+                    other_rulesets: Optional[bool] = None) -> None:
         ctx = self.ctx(interaction)
         pulp = {"ruleset": ruleset.value if ruleset else None, "luck_cap": luck_cap.value if luck_cap else None,
                 "pulp_talents": talents, "pulp_avoid_death": certain_death, "pulp_halve_san": halve_sanity,
-                "pulp_fumble_cost": fumble_cost.value if fumble_cost else None}
+                "pulp_fumble_cost": fumble_cost.value if fumble_cost else None,
+                "allow_other_ruleset": other_rulesets}
         changing = (critical_max is not None or fumble is not None or roll_visibility is not None
                     or luck_spending is not None or any(v is not None for v in pulp.values()))
         try:
             camp = self._resolve(interaction, campaign, (ROLE_KEEPER,) if changing else KEEPER_ROLES)
             with get_conn(self.db_path) as conn:
                 svc = CampaignService(conn)
+                before = None
                 if changing:
+                    _, before = svc.rules(interaction.user.id, camp.id)
                     version, current = svc.set_rules(
                         interaction.user.id, camp.id, critical_max=critical_max,
                         fumble=fumble.value if fumble else None,
@@ -349,9 +369,13 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             return
         text = render("kp_rules_now", ctx.lang, campaign=camp.name, version=version,
                       rules=rules_summary(current, ctx.lang))
-        if current.ruleset == PULP and not current.luck_spending:
-            text += "\n" + render("pp_kp_rules_luck_hint", ctx.lang)
-        await _send(interaction, text)
+        text += "\n" + render("pp_kp_rules_other_on" if current.allow_other_ruleset else "pp_kp_rules_other_off",
+                              ctx.lang, ruleset=ruleset_name(current.ruleset, ctx.lang))
+        if before is not None and luck_spending is None and current.luck_spending and not before.luck_spending:
+            # Luck spending came on without the Keeper setting it: only the move to Pulp does that (fix round
+            # FX6, book p. 60), so say why
+            text += "\n" + render("pp_kp_rules_luck_on", ctx.lang)
+        await _send(interaction, text[:2000])
 
     @app_commands.command(name="luck_recovery", description="Pulp: roll Luck recovery for every hero at session start")
     @app_commands.describe(campaign=CAMPAIGN_DESC)

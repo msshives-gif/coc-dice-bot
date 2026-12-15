@@ -1,5 +1,5 @@
 PRAGMA foreign_keys = ON;
--- 100: Pulp Cthulhu ruleset support (docs/PULP.md, docs/pulp/plan.md).
+-- 100: Pulp Cthulhu ruleset support (docs/PULP.md).
 -- The fork numbers its own migrations from 100 so they never collide with
 -- upstream's next numbers. Additive only. Existing investigators keep ruleset
 -- 'coc7e' (column from 006) and get no archetype, no core characteristic and
@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS pulp_events (
   campaign_id     INTEGER REFERENCES campaigns(campaign_id) ON DELETE SET NULL,
   kind            TEXT    NOT NULL CHECK (kind IN ('scratch', 'avoid_death', 'ignore_fumble', 'halve_sanity',
                                                    'stay_conscious', 'talent_spend', 'recover_luck',
-                                                   'recover_luck_campaign')),
+                                                   'recover_luck_campaign', 'heal')),
   luck_before     INTEGER CHECK (luck_before IS NULL OR luck_before >= 0),
   luck_after      INTEGER CHECK (luck_after IS NULL OR luck_after >= 0),
   hp_before       INTEGER CHECK (hp_before IS NULL OR hp_before >= 0),

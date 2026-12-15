@@ -27,7 +27,7 @@ ENV_PULP_PATH = "COC_PULP_OCCUPATIONS_PATH"
 PULP_BUNDLED = "bundled"
 
 # Which built-in rows a catalogue file owns, so one file never retires the other's entries:
-# the Pulp file owns the "pulp_" keys (docs/pulp/plan.md), the standard file everything else.
+# the Pulp file owns the "pulp_" keys (docs/PULP.md 1.11), the standard file everything else.
 SCOPE_STANDARD = "standard"
 SCOPE_PULP = "pulp"
 PULP_KEY_PREFIX = "pulp_"

@@ -155,14 +155,15 @@ class BookValues(unittest.TestCase):
 
     def test_formulas_printed_with_plus(self):
         # Laborer p. 31 and Tribe Member p. 33 print EDU x 2 + (DEX x 2 + STR x 2), with "+" where every
-        # comparable occupation prints "or". Used as printed (three terms) by the owner's decision of
-        # 2026-12-14; the doubt stays recorded in each entry's issue note.
+        # comparable occupation prints "or". Read as "or" by the owner's decision of 2026-12-14 (the
+        # printed "+" is taken to be a misprint); the entries stay unverified with the printed text
+        # in their issue note.
         o = _occupations()
         for key in ("pulp_laborer", "pulp_tribe_member"):
             with self.subTest(occupation=key):
-                self.assertEqual(o[key]["skill_points"], [{"stats": ["EDU"], "mult": 2}, {"stats": ["DEX"], "mult": 2},
-                                                          {"stats": ["STR"], "mult": 2}])
-                self.assertTrue(o[key]["verified"])
+                self.assertEqual(o[key]["skill_points"], [{"stats": ["EDU"], "mult": 2},
+                                                          {"stats": ["DEX", "STR"], "mult": 2}])
+                self.assertFalse(o[key]["verified"])
                 self.assertTrue(o[key]["issues"])
 
     def test_talent_luck_costs(self):

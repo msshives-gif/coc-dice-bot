@@ -1,10 +1,10 @@
 """Text for Pulp Cthulhu at the table: /check talent dice, Luck spends, recovery, wounds,
 healing, roll tables, talents and the own-words reference (no Discord dependency).
 
-Outcome texts show only numbers the service returned. The confirmation previews use the pure
-rule functions in cocbot.pulp.rules and the rule profile in force, and raise the service's
-own refusal messages early; PulpService re-checks everything when the player confirms, so
-a preview can never change what is charged. Rules basis: docs/PULP.md (items cited).
+Outcome texts show only numbers the service returned. Confirmations show the plan returned by
+PulpService.preview (the action's own terms, nothing written); PulpService decides again when
+the player confirms, so a confirmation can never change what is charged. Rules basis:
+docs/PULP.md (items cited).
 """
 from __future__ import annotations
 
@@ -12,8 +12,7 @@ from typing import List, Optional, Sequence, Tuple
 
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import InvalidState, ValidationError
-from cocbot.i18n import Msg, NamesByLang, render
+from cocbot.i18n import Msg, NamesByLang, localize, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
@@ -66,6 +65,29 @@ def ruleset_name(ruleset: str, lang: str) -> str:
     return render("pp_ruleset_pulp" if ruleset == PULP else "pp_ruleset_coc7e", lang)
 
 
+# Messages whose parameters carry ruleset codes (fix round FX3), and which parameters they are.
+RULESET_PARAMS = {"join_ruleset_mismatch": ("hero", "campaign"), "join_ruleset_mixed": ("hero", "campaign"),
+                  "rules_ruleset_mixed": ("ruleset",)}
+
+
+def readable_rulesets(msg: Msg) -> Msg:
+    """The same message with ruleset codes ('pulp', 'coc7e') shown as ruleset names in each language;
+    any other message is returned unchanged."""
+    params = RULESET_PARAMS.get(getattr(msg, "code", ""))
+    if not params:
+        return msg
+    values = dict(msg.params)
+    for p in params:
+        if isinstance(values.get(p), str):
+            values[p] = {lang: ruleset_name(values[p], lang) for lang in ("en", "zh")}
+    return Msg(msg.code, **values)
+
+
+def notes_text(notes: Sequence[Msg], lang: str) -> str:
+    """Join notes (``CampaignService.join_warnings``) as bullet lines, ruleset names readable."""
+    return "\n".join("• " + localize(readable_rulesets(n), lang) for n in notes)
+
+
 # --- /check (plan.md decision; docs/PULP.md 1.8) ---------------------------------------------------
 
 def check_talents(rules: CampaignRules, target) -> Tuple[int, Tuple[str, ...], Tuple[str, ...]]:
@@ -109,97 +131,43 @@ def needs_pulp_text(inv: Investigator, campaign_name: Optional[str], lang: str) 
     return render("pp_needs_pulp_hero", lang, name=inv.name)
 
 
-def _need(luck: int, cost: int) -> None:
-    if luck < cost:
-        raise InvalidState(Msg("pulp_luck_short", need=cost, have=luck))
-
-
-def _hp(inv: Investigator) -> Tuple[int, int]:
-    hp, hp_max = inv.hp, inv.derived().hp_max
-    if hp is None or hp_max is None:
-        raise InvalidState(Msg("pulp_hp_unknown"))
-    return int(hp), int(hp_max)
-
-
 # --- confirmations (2.2-2.6, talents 1.8) ----------------------------------------------------------
 
-def confirm_text(kind: str, inv: Investigator, rules: CampaignRules, campaign_name: Optional[str], lang: str, *,
-                 loss: int = 0, resilient: int = 0, round_number: int = 0, talent_key: str = "") -> str:
-    """The confirmation for one Luck action, with its arithmetic. Raises the service's refusal
-    (a CharacterError carrying a Msg) when the action cannot be taken; mirrors the plans in
-    PulpService, which decides again on confirm."""
-    if inv.luck is None:
-        raise InvalidState(Msg("pulp_luck_unknown"))
-    luck, name = int(inv.luck), inv.name
-    if kind == "scratch":
-        cost = R.SCRATCH_COST
-        hp, hp_max = _hp(inv)
-        if hp >= hp_max:                          # service FX7: nothing to heal
-            raise InvalidState(Msg("pulp_scratch_full", hp=hp))
-        _need(luck, cost)
-        body = render("pp_confirm_scratch", lang, name=name, cost=cost, luck=luck, after=luck - cost, hp=hp,
-                      max=hp_max)
-    elif kind == "avoid_death":
-        if not rules.pulp_avoid_death:
-            raise InvalidState(Msg("pulp_avoid_death_off"))
-        if not R.avoid_death_eligible(luck):
-            raise InvalidState(Msg("pulp_avoid_death_min", min=R.AVOID_DEATH_MIN, have=luck))
-        hp, hp_max = _hp(inv)
-        body = render("pp_confirm_avoid_death", lang, name=name, luck=luck, hp=hp, max=hp_max,
-                      min=R.AVOID_DEATH_MIN)
-    elif kind == "ignore_fumble":
-        cost = rules.pulp_fumble_cost if campaign_name else R.FUMBLE_COST
-        if not cost:
-            raise InvalidState(Msg("pulp_fumble_off"))
-        _need(luck, cost)
-        body = render("pp_confirm_ignore_fumble", lang, name=name, cost=cost, luck=luck, after=luck - cost)
-    elif kind == "halve_sanity":
-        if loss < 1:
-            raise ValidationError(Msg("pulp_number_invalid", field="Sanity loss"))
-        halved = bool(rules.pulp_halve_san)
-        if not halved and not resilient:
-            raise InvalidState(Msg("pulp_halve_off"))
-        parts = []
-        if halved:
-            cost, now = R.halve_sanity_loss(loss)
-            parts.append(render("pp_confirm_halve", lang, name=name, loss=loss, cost=cost, half=now))
+def confirm_text(p, lang: str) -> str:
+    """The confirmation for one Luck action, with its arithmetic, from ``PulpService.preview`` (a
+    PulpPreview: the plan the action would execute, computed by the action's own terms). The
+    service raised any refusal before this point and decides again on Confirm."""
+    name, luck, cost, after = p.investigator_name, p.luck, p.cost, p.luck_after
+    if p.kind == "scratch":
+        body = render("pp_confirm_scratch", lang, name=name, cost=cost, luck=luck, after=after, hp=p.hp,
+                      max=p.hp_max)
+    elif p.kind == "avoid_death":
+        body = render("pp_confirm_avoid_death", lang, name=name, luck=luck, hp=p.hp, max=p.hp_max, min=p.luck_min)
+    elif p.kind == "ignore_fumble":
+        body = render("pp_confirm_ignore_fumble", lang, name=name, cost=cost, luck=luck, after=after)
+    elif p.kind == "halve_sanity":
+        if p.halved:
+            parts = [render("pp_confirm_halve", lang, name=name, loss=p.sanity_loss, cost=p.halve_cost,
+                            half=p.sanity_half)]
         else:
-            cost, now = 0, loss
-            parts.append(render("pp_confirm_halve_off", lang, name=name, loss=loss))
-        if resilient:
-            if "resilient" not in inv.talents:
-                raise InvalidState(Msg("pulp_no_resilient"))
-            if resilient > now:
-                raise ValidationError(Msg("pulp_resilient_range", max=now))
-            extra, after_res = R.resilient(now, resilient)
-            parts.append(render("pp_confirm_resilient", lang, points=resilient, before=now, after=after_res))
-            cost, now = cost + extra, after_res
-        _need(luck, cost)
-        who = render("pp_san_keeper" if campaign_name else "pp_san_self", lang)
-        parts.append(render("pp_confirm_sanity_total", lang, luck=luck, cost=cost, after=luck - cost, loss=loss,
-                            final=now, who=who))
+            parts = [render("pp_confirm_halve_off", lang, name=name, loss=p.sanity_loss)]
+        if p.resilient_points:
+            parts.append(render("pp_confirm_resilient", lang, points=p.resilient_points, before=p.sanity_half,
+                                after=p.sanity_loss_after))
+        who = render("pp_san_keeper" if p.campaign_name else "pp_san_self", lang)
+        parts.append(render("pp_confirm_sanity_total", lang, luck=luck, cost=cost, after=after, loss=p.sanity_loss,
+                            final=p.sanity_loss_after, who=who))
         body = "\n".join(parts)
-    elif kind == "stay_conscious":
-        if round_number < 1:
-            raise ValidationError(Msg("pulp_number_invalid", field="Round"))
-        cost = R.stay_conscious_cost(round_number)
-        _need(luck, cost)
-        seq = ", ".join(str(R.stay_conscious_cost(n)) for n in range(1, max(round_number, 3) + 1))
-        body = render("pp_confirm_conscious", lang, name=name, round=round_number, cost=cost, seq=seq, luck=luck,
-                      after=luck - cost)
-    elif kind == "talent_spend":
-        t = data.talent(talent_key)
-        if t is None or talent_key not in inv.talents:
-            raise InvalidState(Msg("talent_not_held", key=t.name if t else talent_key))
-        cost = _fixed_cost(t)
-        if cost is None:
-            raise InvalidState(Msg("pulp_talent_no_cost", key=t.name))
-        _need(luck, cost)
-        body = render("pp_confirm_talent", lang, talent=t.name, name=name, summary=t.summary, luck=luck,
-                      cost=cost, after=luck - cost)
+    elif p.kind == "stay_conscious":
+        body = render("pp_confirm_conscious", lang, name=name, round=p.round_number, cost=cost,
+                      seq=", ".join(str(c) for c in p.round_costs), luck=luck, after=after)
+    elif p.kind == "talent_spend":
+        key = p.talent_key or ""
+        body = render("pp_confirm_talent", lang, talent=talent_display(key), name=name, summary=talent_summary(key),
+                      luck=luck, cost=cost, after=after)
     else:  # pragma: no cover - programming error
-        raise ValueError(kind)
-    scope = (render("pp_scope_campaign", lang, campaign=campaign_name) if campaign_name
+        raise ValueError(p.kind)
+    scope = (render("pp_scope_campaign", lang, campaign=p.campaign_name) if p.campaign_name
              else render("pp_scope_personal", lang))
     return "\n".join([body, scope, render("pp_confirm_footer", lang)])
 
@@ -291,24 +259,26 @@ def wound_text(name: str, w, campaign_name: Optional[str], lang: str) -> str:
     return "\n".join(lines)
 
 
-def heal_text(name: str, h, hp: int, hp_max: int, new_hp: int, applied: bool, lang: str, *,
-              quick_healer: bool = False, medicine_success: bool = False) -> str:
-    if h.kind == "natural":
-        base = R.QUICK_HEALER_PER_DAY if quick_healer else R.NATURAL_PER_DAY
-        parts = render("pp_heal_quick", lang) if quick_healer else ""
-        if medicine_success:
+def heal_text(res, lang: str) -> str:
+    """A healing result (``PulpService.heal``): the dice or the day's amount, the arithmetic up to the
+    maximum, and whether the sheet changed or the Keeper applies it. Numbers from the result only."""
+    name, amount, hp, hp_max, new_hp = res.investigator_name, res.heal_amount, res.hp_before, res.hp_max, res.hp_after
+    if res.heal_kind == "natural":
+        base = amount - (1 if res.medicine_success else 0)
+        parts = render("pp_heal_quick", lang) if res.quick_healer else ""
+        if res.medicine_success:
             parts += render("pp_heal_med", lang)
-        lines = [render("pp_heal_natural", lang, name=name, base=base, parts=parts, amount=h.amount)]
+        lines = [render("pp_heal_natural", lang, name=name, base=base, parts=parts, amount=amount)]
     else:
-        how = (render("pp_heal_dice", lang, die=h.dice[0], amount=h.amount) if h.dice
-               else render("pp_heal_extreme", lang, amount=h.amount))
-        lines = [render(f"pp_heal_{h.kind}", lang, name=name, how=how)]
-    if hp + h.amount > hp_max:
-        lines.append(render("pp_heal_hp_capped", lang, hp=hp, amount=h.amount, sum=hp + h.amount, max=hp_max,
+        how = (render("pp_heal_dice", lang, die=res.dice[0], amount=amount) if res.dice
+               else render("pp_heal_extreme", lang, amount=amount))
+        lines = [render(f"pp_heal_{res.heal_kind}", lang, name=name, how=how)]
+    if hp + amount > hp_max:
+        lines.append(render("pp_heal_hp_capped", lang, hp=hp, amount=amount, sum=hp + amount, max=hp_max,
                             new=new_hp))
     else:
-        lines.append(render("pp_heal_hp", lang, hp=hp, amount=h.amount, new=new_hp, max=hp_max))
-    lines.append(render("pp_heal_applied", lang) if applied else render("pp_heal_keeper", lang, amount=h.amount))
+        lines.append(render("pp_heal_hp", lang, hp=hp, amount=amount, new=new_hp, max=hp_max))
+    lines.append(render("pp_heal_applied", lang) if res.applied else render("pp_heal_keeper", lang, amount=amount))
     return "\n".join(lines)
 
 

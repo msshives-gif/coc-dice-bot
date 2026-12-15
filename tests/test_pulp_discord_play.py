@@ -1,6 +1,6 @@
 """Lane C2: Pulp at the table in Discord (mocked interactions against a real temporary database).
 
-Expected values: the book's worked examples listed in docs/pulp/plan.md (pages cited) and the
+Expected values: the book's worked examples (pages cited; rules as listed in docs/PULP.md) and the
 formulas in docs/PULP.md, each beside a control (a standard 7e hero, a campaign rule turned off,
 a replayed interaction, a player instead of the Keeper). Skipped without discord.py.
 """
@@ -578,7 +578,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("ignoring a fumble 25 Luck", text)
         self.assertNotIn("Luck spending is off", text)                   # campaign() turned it on
         text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE), luck_spending=False))
-        self.assertIn("Luck spending on rolls is off", text)
+        self.assertNotIn("normally allows it", text)            # fix round FX6: the old hint is gone
         info = it(ALICE, TABLE)
         self.arun(self.campaign_cog.app_command.get_command("info").callback(self.campaign_cog, info))
         self.assertIn("Ruleset: Pulp Cthulhu", info.response.calls[0][2]["embed"].description)

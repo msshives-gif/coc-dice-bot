@@ -93,6 +93,11 @@ class PulpActionResult:
     resilient_points: int = 0
     round_number: Optional[int] = None
     next_round_cost: Optional[int] = None     # stay_conscious: Luck for the next round (1, 2, 4...; FX7)
+    heal_kind: Optional[str] = None           # heal: first_aid, medicine or natural (2.15)
+    heal_amount: int = 0                      # heal: hit points the healing gives (before the maximum)
+    quick_healer: bool = False                # heal: the hero's Quick Healer talent counted
+    medicine_success: bool = False            # heal: natural healing with a successful daily Medicine roll
+    applied: Optional[bool] = None            # heal: False in a campaign (the Keeper applies hp_after)
     talent_key: Optional[str] = None
     recovery_roll: Optional[int] = None       # recover_luck: the 1D100
     recovery_beat_luck: Optional[bool] = None
@@ -112,10 +117,42 @@ class CampaignRecovery:
 
 
 @dataclass(frozen=True)
-class _Hero:
+class ActingHero:
+    """Which hero a table action acts on here (``PulpService.acting_hero``)."""
     inv: Investigator                         # campaign view inside a campaign
     ctx: Optional[CampaignContext]
     rules: CampaignRules
+
+
+_Hero = ActingHero
+
+
+@dataclass(frozen=True)
+class PulpPreview:
+    """What a Luck action would do, computed by the same terms the action uses, without rolling
+    dice or writing anything (``PulpService.preview``). The action decides again when it runs."""
+    kind: str
+    investigator_id: int
+    investigator_name: str
+    campaign_id: Optional[int]
+    campaign_name: Optional[str]
+    luck: int
+    cost: int                                 # Luck the action takes (avoid_death: all of it)
+    luck_after: int
+    hp: Optional[int] = None                  # scratch, avoid_death: hit points now and maximum
+    hp_max: Optional[int] = None
+    luck_min: Optional[int] = None            # avoid_death: Luck needed
+    heal_bonus: Optional[int] = None          # avoid_death: the +1 on 1D6+1
+    sanity_loss: Optional[int] = None         # halve_sanity: the loss as stated
+    halve_cost: int = 0                       # halve_sanity: Luck for halving (0 when halving is off)
+    sanity_half: Optional[int] = None         # halve_sanity: the loss after halving (before Resilient)
+    sanity_loss_after: Optional[int] = None   # halve_sanity: the loss the Keeper applies
+    halved: bool = False
+    resilient_points: int = 0
+    round_number: Optional[int] = None        # stay_conscious
+    round_costs: Tuple[int, ...] = ()         # stay_conscious: costs of rounds 1..max(round, 3)
+    next_round_cost: Optional[int] = None
+    talent_key: Optional[str] = None          # talent_spend
 
 
 _DETAIL_FIELDS = [f.name for f in dataclasses.fields(PulpActionResult) if f.name not in ("event_id", "replayed")]
@@ -350,6 +387,14 @@ class PulpService:
     # =============================================================================================
     # actions at the table
     # =============================================================================================
+    def acting_hero(self, actor_id: object, guild_id: Optional[object] = None,
+                    channel_id: Optional[object] = None) -> ActingHero:
+        """Which hero a table action by ``actor_id`` acts on in this guild and channel, resolved exactly as
+        the actions resolve it: a campaign participant's campaign view under the campaign's rule profile,
+        otherwise the actor's active personal hero under its own ruleset. Raises the actions' refusals
+        (``pulp_campaign_channel`` for a Keeper or non-member in a campaign channel, ``pulp_no_hero``)."""
+        return self._resolve(actor_id, guild_id, channel_id)
+
     def _resolve(self, actor_id: object, guild_id: Optional[object], channel_id: Optional[object]) -> _Hero:
         ctx = self.campaigns.context(actor_id, channel_id)
         if ctx is not None:
@@ -414,11 +459,14 @@ class PulpService:
         cur = self.conn.execute(
             "INSERT INTO pulp_events (user_id, investigator_id, campaign_id, kind, luck_before, luck_after, hp_before, "
             "hp_after, detail_json, request_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (str(actor_id), inv.id, campaign_id, kind, luck_before, luck_after, hp_before, hp_after,
+            (str(actor_id), inv.id, campaign_id, kind, luck_before, luck_after, hp_before,
+             hp_before if provisional.applied is False else hp_after,      # the sheet's value after the event
              json.dumps(detail, ensure_ascii=False, sort_keys=True),
              request_key if request_key is not None else (None if request_id is None else str(request_id))))
         event_id = int(cur.lastrowid)
-        if hero.ctx is not None:
+        if provisional.applied is False:
+            pass                                  # heal in a campaign: recorded only; the Keeper applies it
+        elif hero.ctx is not None:
             self.campaigns.pulp_change_in_tx(actor_id, campaign_id, inv.id, kind, luck_before, luck_after,  # type: ignore[arg-type]
                                              hp_before, hp_after, event_id)  # type: ignore[arg-type]
         else:
@@ -452,20 +500,133 @@ class PulpService:
             raise ValidationError(Msg("pulp_number_invalid", field=field))
         return value
 
+    # --- the terms of each Luck action: refusals, cost and the numbers shown, no dice ------------------
+    # Shared by the actions (inside their transaction) and by ``preview`` (read only), so a confirmation
+    # can never show a cost or a refusal the action would not apply.
+    def _scratch_terms(self, hero: _Hero, luck: int) -> Dict[str, object]:
+        hp, hp_max = self._hp(hero.inv)
+        if hp >= hp_max:
+            raise InvalidState(Msg("pulp_scratch_full", hp=hp))
+        self._need(luck, R.SCRATCH_COST)
+        return {"cost": R.SCRATCH_COST, "luck_after": luck - R.SCRATCH_COST, "hp_before": hp, "hp_max": hp_max}
+
+    def _avoid_death_terms(self, hero: _Hero, luck: int) -> Dict[str, object]:
+        if not hero.rules.pulp_avoid_death:
+            raise InvalidState(Msg("pulp_avoid_death_off"))
+        if not R.avoid_death_eligible(luck):
+            raise InvalidState(Msg("pulp_avoid_death_min", min=R.AVOID_DEATH_MIN, have=luck))
+        hp, hp_max = self._hp(hero.inv)
+        return {"cost": luck, "luck_after": 0, "hp_before": hp, "hp_max": hp_max}
+
+    def _ignore_fumble_terms(self, hero: _Hero, luck: int) -> Dict[str, object]:
+        cost = hero.rules.pulp_fumble_cost if hero.ctx is not None else R.FUMBLE_COST
+        if not cost:
+            raise InvalidState(Msg("pulp_fumble_off"))
+        self._need(luck, cost)
+        return {"cost": cost, "luck_after": luck - cost}
+
+    def _halve_sanity_terms(self, hero: _Hero, luck: int, loss: int, use_resilient: int) -> Dict[str, object]:
+        halved = bool(hero.rules.pulp_halve_san)
+        if not halved and not use_resilient:
+            raise InvalidState(Msg("pulp_halve_off"))
+        halve_cost, half = R.halve_sanity_loss(loss) if halved else (0, loss)
+        cost, after = halve_cost, half
+        if use_resilient:
+            if "resilient" not in hero.inv.talents:
+                raise InvalidState(Msg("pulp_no_resilient"))
+            if use_resilient > after:
+                raise ValidationError(Msg("pulp_resilient_range", max=after))
+            extra, after = R.resilient(after, use_resilient)
+            cost += extra
+        self._need(luck, cost)
+        return {"cost": cost, "luck_after": luck - cost, "sanity_loss": loss, "sanity_loss_after": after,
+                "halved": halved, "resilient_points": use_resilient, "halve_cost": halve_cost, "sanity_half": half}
+
+    def _stay_conscious_terms(self, hero: _Hero, luck: int, n: int) -> Dict[str, object]:
+        cost = R.stay_conscious_cost(n)
+        self._need(luck, cost)
+        return {"cost": cost, "luck_after": luck - cost, "round_number": n,
+                "next_round_cost": R.stay_conscious_cost(n + 1),
+                "round_costs": tuple(R.stay_conscious_cost(i) for i in range(1, max(n, 3) + 1))}
+
+    def _talent_spend_terms(self, hero: _Hero, luck: int, key: str) -> Dict[str, object]:
+        t = data.talent(key)
+        if key not in hero.inv.talents or t is None:
+            raise InvalidState(Msg("talent_not_held", key=t.name if t else key))
+        if isinstance(t.luck_cost, bool) or not isinstance(t.luck_cost, int):
+            raise InvalidState(Msg("pulp_talent_no_cost", key=t.name))
+        self._need(luck, t.luck_cost)
+        return {"cost": t.luck_cost, "luck_after": luck - t.luck_cost, "talent_key": key}
+
+    @staticmethod
+    def _outcome(terms: Dict[str, object], *keys: str) -> Dict[str, object]:
+        """The action's outcome fields out of its terms (the preview-only numbers stay out)."""
+        return {k: terms[k] for k in ("luck_after", *keys) if k in terms}
+
+    # --- previews (the confirmation before a Luck action) ---------------------------------------------
+    PREVIEW_KINDS = ("scratch", "avoid_death", "ignore_fumble", "halve_sanity", "stay_conscious", "talent_spend")
+
+    def preview(self, actor_id: object, kind: str, guild_id: Optional[object] = None,
+                channel_id: Optional[object] = None, *, loss: int = 0, use_resilient: int = 0,
+                round_number: int = 0, talent_key: str = "") -> PulpPreview:
+        """The plan ``kind`` would execute for this actor here: the cost, what it buys and the refusal if
+        any (raised as the action would raise it), from the same terms the action uses. Changes nothing
+        and rolls no dice; the action resolves the hero and decides again when it runs."""
+        if kind not in self.PREVIEW_KINDS:
+            raise ValueError(kind)
+        if kind == "halve_sanity":
+            loss = self._positive(loss, "Sanity loss")
+            use_resilient = self._resilient_points(use_resilient)
+        if kind == "stay_conscious":
+            round_number = self._positive(round_number, "Round")
+        key = str(talent_key or "").strip().lower()
+        hero = self._resolve(actor_id, guild_id, channel_id)
+        if hero.rules.ruleset != PULP:
+            raise InvalidState(Msg("pulp_rules_off"))
+        if hero.inv.luck is None:
+            raise InvalidState(Msg("pulp_luck_unknown"))
+        luck = int(hero.inv.luck)
+        terms: Dict[str, object]
+        extra: Dict[str, object] = {}
+        if kind == "scratch":
+            terms = self._scratch_terms(hero, luck)
+        elif kind == "avoid_death":
+            terms = self._avoid_death_terms(hero, luck)
+            extra = {"luck_min": R.AVOID_DEATH_MIN, "heal_bonus": R.AVOID_DEATH_HEAL_BONUS}
+        elif kind == "ignore_fumble":
+            terms = self._ignore_fumble_terms(hero, luck)
+        elif kind == "halve_sanity":
+            terms = self._halve_sanity_terms(hero, luck, loss, use_resilient)
+        elif kind == "stay_conscious":
+            terms = self._stay_conscious_terms(hero, luck, round_number)
+        else:
+            terms = self._talent_spend_terms(hero, luck, key)
+        names = {f.name for f in dataclasses.fields(PulpPreview)}
+        fields = {k: v for k, v in terms.items() if k in names}
+        if "hp_before" in terms:
+            fields["hp"] = terms["hp_before"]
+        return PulpPreview(kind=kind, investigator_id=hero.inv.id, investigator_name=hero.inv.name,
+                           campaign_id=hero.ctx.campaign.id if hero.ctx else None,
+                           campaign_name=hero.ctx.campaign.name if hero.ctx else None, luck=luck,
+                           **fields, **extra)
+
+    @staticmethod
+    def _resilient_points(value: object) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValidationError(Msg("pulp_number_invalid", field="Resilient"))
+        return value
+
     # --- 2.2 It's Only a Scratch ------------------------------------------------------------------
     def scratch(self, actor_id: object, rng, guild_id: Optional[object] = None, channel_id: Optional[object] = None,
                 request_id: Optional[object] = None) -> PulpActionResult:
         """20 Luck for 1D6 hit points at once, never above the maximum. Refused at maximum hit
         points, where it would heal nothing (book p. 61: it answers damage taken; FX7)."""
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
-            hp, hp_max = self._hp(hero.inv)
-            if hp >= hp_max:
-                raise InvalidState(Msg("pulp_scratch_full", hp=hp))
-            self._need(luck, R.SCRATCH_COST)
+            t = self._scratch_terms(hero, luck)
+            hp, hp_max = int(t["hp_before"]), int(t["hp_max"])  # type: ignore[call-overload]
             d = int(rng.randint(1, 6))
             after = min(hp_max, hp + d)
-            return {"luck_after": luck - R.SCRATCH_COST, "hp_before": hp, "hp_after": after, "hp_max": hp_max,
-                    "dice": (d,), "heal": after - hp}
+            return {**self._outcome(t, "hp_before", "hp_max"), "hp_after": after, "dice": (d,), "heal": after - hp}
         return self._run(actor_id, guild_id, channel_id, "scratch", request_id, plan)
 
     # --- 2.3 Avoiding Certain Death ---------------------------------------------------------------
@@ -473,15 +634,11 @@ class PulpService:
                     channel_id: Optional[object] = None, request_id: Optional[object] = None) -> PulpActionResult:
         """All Luck (at least 30) for 1D6+1 hit points; refused when the campaign turns it off."""
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
-            if not hero.rules.pulp_avoid_death:
-                raise InvalidState(Msg("pulp_avoid_death_off"))
-            if not R.avoid_death_eligible(luck):
-                raise InvalidState(Msg("pulp_avoid_death_min", min=R.AVOID_DEATH_MIN, have=luck))
-            hp, hp_max = self._hp(hero.inv)
+            t = self._avoid_death_terms(hero, luck)
+            hp, hp_max = int(t["hp_before"]), int(t["hp_max"])  # type: ignore[call-overload]
             d = int(rng.randint(1, 6))
             after = min(hp_max, hp + d + R.AVOID_DEATH_HEAL_BONUS)
-            return {"luck_after": 0, "hp_before": hp, "hp_after": after, "hp_max": hp_max, "dice": (d,),
-                    "heal": after - hp}
+            return {**self._outcome(t, "hp_before", "hp_max"), "hp_after": after, "dice": (d,), "heal": after - hp}
         return self._run(actor_id, guild_id, channel_id, "avoid_death", request_id, plan)
 
     # --- 2.4 ignore a fumble or malfunction -------------------------------------------------------
@@ -490,11 +647,7 @@ class PulpService:
         """The campaign's pulp_fumble_cost (10 or 25; 0 = not allowed); 10 outside campaigns.
         The roll itself is not changed and still fails."""
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
-            cost = hero.rules.pulp_fumble_cost if hero.ctx is not None else R.FUMBLE_COST
-            if not cost:
-                raise InvalidState(Msg("pulp_fumble_off"))
-            self._need(luck, cost)
-            return {"luck_after": luck - cost}
+            return self._outcome(self._ignore_fumble_terms(hero, luck))
         return self._run(actor_id, guild_id, channel_id, "ignore_fumble", request_id, plan)
 
     # --- 2.5 halving Sanity loss ------------------------------------------------------------------
@@ -504,24 +657,11 @@ class PulpService:
         ``use_resilient`` more Luck removes that many points. When the campaign turns halving off,
         Resilient alone still works. Sanity is not changed: the Keeper applies the returned loss."""
         loss = self._positive(loss, "Sanity loss")
-        if isinstance(use_resilient, bool) or not isinstance(use_resilient, int) or use_resilient < 0:
-            raise ValidationError(Msg("pulp_number_invalid", field="Resilient"))
+        use_resilient = self._resilient_points(use_resilient)
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
-            halved = bool(hero.rules.pulp_halve_san)
-            if not halved and not use_resilient:
-                raise InvalidState(Msg("pulp_halve_off"))
-            cost, after = R.halve_sanity_loss(loss) if halved else (0, loss)
-            if use_resilient:
-                if "resilient" not in hero.inv.talents:
-                    raise InvalidState(Msg("pulp_no_resilient"))
-                if use_resilient > after:
-                    raise ValidationError(Msg("pulp_resilient_range", max=after))
-                extra, after = R.resilient(after, use_resilient)
-                cost += extra
-            self._need(luck, cost)
-            return {"luck_after": luck - cost, "sanity_loss": loss, "sanity_loss_after": after, "halved": halved,
-                    "resilient_points": use_resilient}
+            t = self._halve_sanity_terms(hero, luck, loss, use_resilient)
+            return self._outcome(t, "sanity_loss", "sanity_loss_after", "halved", "resilient_points")
         return self._run(actor_id, guild_id, channel_id, "halve_sanity", request_id, plan)
 
     # --- 2.6 staying conscious --------------------------------------------------------------------
@@ -531,9 +671,7 @@ class PulpService:
         n = self._positive(round_number, "Round")
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
-            cost = R.stay_conscious_cost(n)
-            self._need(luck, cost)
-            return {"luck_after": luck - cost, "round_number": n, "next_round_cost": R.stay_conscious_cost(n + 1)}
+            return self._outcome(self._stay_conscious_terms(hero, luck, n), "round_number", "next_round_cost")
         return self._run(actor_id, guild_id, channel_id, "stay_conscious", request_id, plan)
 
     # --- talents with a fixed Luck cost (1.8) -----------------------------------------------------
@@ -543,14 +681,32 @@ class PulpService:
         key = str(talent_key or "").strip().lower()
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
-            t = data.talent(key)
-            if key not in hero.inv.talents or t is None:
-                raise InvalidState(Msg("talent_not_held", key=t.name if t else key))
-            if isinstance(t.luck_cost, bool) or not isinstance(t.luck_cost, int):
-                raise InvalidState(Msg("pulp_talent_no_cost", key=t.name))
-            self._need(luck, t.luck_cost)
-            return {"luck_after": luck - t.luck_cost, "talent_key": key}
+            return self._outcome(self._talent_spend_terms(hero, luck, key), "talent_key")
         return self._run(actor_id, guild_id, channel_id, "talent_spend", request_id, plan)
+
+    # --- 2.15 healing --------------------------------------------------------------------------
+    def heal(self, actor_id: object, kind: str, rng=None, extreme: bool = False, medicine_success: bool = False,
+             guild_id: Optional[object] = None, channel_id: Optional[object] = None,
+             request_id: Optional[object] = None) -> PulpActionResult:
+        """First Aid, Medicine (1D4; 4 on an Extreme success) or a day of natural healing (2, 3 with Quick
+        Healer, +1 after a successful Medicine roll), never above the maximum (docs/PULP.md 2.15). Outside a
+        campaign the personal sheet gets the new hit points; inside one nothing changes and the result
+        carries the number for the Keeper (``applied`` False). One pulp_events row, idempotent on
+        ``request_id``; no Luck is spent (the hero's Luck must be known, as for every action)."""
+        if kind not in R.HEAL_KINDS:
+            raise ValidationError(Msg("pulp_number_invalid", field="kind"))
+
+        def plan(hero: _Hero, luck: int) -> Dict[str, object]:
+            hp, hp_max = self._hp(hero.inv)
+            quick = "quick_healer" in hero.inv.talents
+            h = R.healing(kind, rng, extreme=bool(extreme), quick_healer=quick,
+                          medicine_success=bool(medicine_success) and kind == "natural")
+            after = min(hp_max, hp + h.amount)
+            return {"luck_after": luck, "hp_before": hp, "hp_after": after, "hp_max": hp_max, "dice": h.dice,
+                    "heal": after - hp, "heal_kind": kind, "heal_amount": h.amount, "quick_healer": quick,
+                    "medicine_success": bool(medicine_success) and kind == "natural",
+                    "applied": hero.ctx is None}
+        return self._run(actor_id, guild_id, channel_id, "heal", request_id, plan)
 
     # --- 2.9 Luck recovery ------------------------------------------------------------------------
     @staticmethod
@@ -626,10 +782,10 @@ class PulpService:
         self.conn.commit()
         return CampaignRecovery(camp.id, tuple(results), tuple(skipped))
 
-def random_talents(n: int, rng) -> List[R.RolledTalent]:
-    """docs/PULP.md 1.8 (see ``rules.random_talents``)."""
-    return R.random_talents(n, rng)
+def random_talents(n: int, rng, exclude: Sequence[str] = ()) -> List[R.RolledTalent]:
+    """docs/PULP.md 1.8 (see ``rules.random_talents``): talents in ``exclude`` are never rolled."""
+    return R.random_talents(n, rng, exclude=exclude)
 
 
-__all__ = ["ArchetypeResult", "CampaignRecovery", "PulpActionResult", "PulpService", "TalentChange", "TalentsResult",
-           "random_talents"]
+__all__ = ["ActingHero", "ArchetypeResult", "CampaignRecovery", "PulpActionResult", "PulpPreview", "PulpService",
+           "TalentChange", "TalentsResult", "random_talents"]

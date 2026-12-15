@@ -186,7 +186,8 @@ class RolledTalent:
     key: str
 
 
-def _talent_table_order() -> Dict[int, str]:
+def talent_table_order() -> Dict[int, str]:
+    """The talent tables by their 1D4 roll: {1: "physical", 2: "mental", ...} (docs/PULP.md 1.8)."""
     return {int(t["d4"]): t["key"] for t in data._raw("talents.json")["tables"]}
 
 
@@ -196,7 +197,7 @@ def random_talents(n: int, rng, exclude: Iterable[str] = ()) -> List[RolledTalen
     n = int(n)
     if not 0 <= n <= 40:
         raise ValueError("n must be between 0 and 40")
-    order = _talent_table_order()
+    order = talent_table_order()
     by_roll = {(t.table, t.roll): t.key for t in data.talents().values()}
     taken = set(exclude)
     out: List[RolledTalent] = []
@@ -345,5 +346,5 @@ __all__ = [
     "CORE_MAX", "CORE_MIN", "CoreProblem", "PSYCHIC_ROUTE_ARCHETYPES", "PSYCHIC_ROUTE_OCCUPATIONS",
     "PSYCHIC_SKILLS_PER_TALENT", "PSYCHIC_TALENT", "core_problem", "psychic_route_ok",
     "DEFAULT_TALENTS", "check_modifiers", "halve_sanity_loss", "talent_problems", "healing", "insane_talent_key", "insane_talents", "luck_recovery",
-    "random_talents", "resilient", "roll_table", "stay_conscious_cost", "wound_outcome",
+    "random_talents", "resilient", "roll_table", "stay_conscious_cost", "talent_table_order", "wound_outcome",
 ]

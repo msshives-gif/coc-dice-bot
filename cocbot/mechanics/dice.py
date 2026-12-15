@@ -17,6 +17,12 @@ MAX_BONUS_PENALTY_DICE = 5
 _rng: random.Random = random.Random()
 
 
+def current_rng() -> random.Random:
+    """The RNG every dice function uses (the one ``set_rng`` installed), for callers that roll
+    their own dice with the bot's dice source."""
+    return _rng
+
+
 def set_rng(rng: random.Random) -> None:
     """Replace the RNG used by all dice functions (used by tests)."""
     global _rng

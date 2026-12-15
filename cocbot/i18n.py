@@ -659,27 +659,26 @@ CATALOG: Dict[str, tuple] = {
     "pc_btn_talents": ("Talents", "天赋"),
     "pc_btn_options": ("Pulp options", "低俗选项"),
     "pc_ruleset_to_pulp": ("Switch **{name}** from Call of Cthulhu 7e to **Pulp Cthulhu**? What changes:\n"
-                           "• Hit points are doubled: (CON + SIZ) ÷ 5 instead of ÷ 10. HP max {hp_old} → {hp_new}.\n"
-                           "• Luck is rolled {luck_new} instead of {luck_old}. Your Luck ({luck}) stays until you roll "
-                           "again.\n"
+                           "• Hit points are doubled: (CON + SIZ) ÷ 5 instead of ÷ 10.\n"
+                           "• Characteristics are rolled again on the Pulp dice; Luck is rolled {luck_new} instead of "
+                           "{luck_old}.\n"
                            "• You choose an **archetype** (the kind of hero, with bonus skill points for its skills) "
                            "and **talents** (special knacks, normally two).\n"
                            "• Computer Use starts at 00; Lore and the psychic skills become available.",
                            "将 **{name}** 从克苏鲁的呼唤第七版切换为 **低俗克苏鲁**？变化如下：\n"
-                           "• 生命值翻倍：(体质 + 体型) ÷ 5，而不是 ÷ 10。生命上限 {hp_old} → {hp_new}。\n"
-                           "• 幸运改用 {luck_new} 掷出，而不是 {luck_old}。当前幸运（{luck}）在重新掷骰前保持不变。\n"
+                           "• 生命值翻倍：(体质 + 体型) ÷ 5，而不是 ÷ 10。\n"
+                           "• 属性需用低俗骰子重新掷出；幸运改用 {luck_new} 掷出，而不是 {luck_old}。\n"
                            "• 需选择一个**原型**（英雄类型，为其技能提供额外技能点）和**天赋**（特殊本领，通常两项）。\n"
                            "• 计算机使用的基础值为 00；学识和超能力技能变为可用。"),
     "pc_ruleset_to_coc7e": ("Switch **{name}** back to standard **Call of Cthulhu 7e**? What changes:\n"
-                            "• Hit points: (CON + SIZ) ÷ 10. HP max {hp_old} → {hp_new}.\n"
-                            "• Luck is rolled {luck_new} instead of {luck_old}. Your Luck ({luck}) stays until you "
-                            "roll again.\n"
-                            "• Archetype, core characteristic, talents and archetype points are kept but ignored "
-                            "while standard rules apply.",
+                            "• Hit points: (CON + SIZ) ÷ 10.\n"
+                            "• Characteristics are rolled again on the standard dice; Luck is rolled {luck_new} "
+                            "instead of {luck_old}.\n"
+                            "• Archetypes, talents, Lore and the psychic skills are not used.",
                             "将 **{name}** 切换回标准 **克苏鲁的呼唤第七版**？变化如下：\n"
-                            "• 生命值：(体质 + 体型) ÷ 10。生命上限 {hp_old} → {hp_new}。\n"
-                            "• 幸运改用 {luck_new} 掷出，而不是 {luck_old}。当前幸运（{luck}）在重新掷骰前保持不变。\n"
-                            "• 原型、核心属性、天赋和原型点数会保留，但在标准规则下不生效。"),
+                            "• 生命值：(体质 + 体型) ÷ 10。\n"
+                            "• 属性需用标准骰子重新掷出；幸运改用 {luck_new} 掷出，而不是 {luck_old}。\n"
+                            "• 不使用原型、天赋、学识和超能力技能。"),
     "pc_btn_switch_pulp": ("Switch to Pulp Cthulhu", "切换为低俗克苏鲁"),
     "pc_btn_switch_coc7e": ("Switch to Call of Cthulhu 7e", "切换为第七版"),
     "pc_ruleset_done": ("Rules are now **{rules}**.", "规则已改为 **{rules}**。"),
@@ -789,10 +788,6 @@ CATALOG: Dict[str, tuple] = {
     "pc_table_combat": ("Combat", "战斗"),
     "pc_table_miscellaneous": ("Miscellaneous", "杂项"),
     "pc_tal_ph": ("{table} talents…", "{table}天赋…"),
-    "pc_btn_random": ("Roll randomly", "随机掷骰"),
-    "pc_btn_random_confirm": ("Confirm: replace with random", "确认：替换为随机天赋"),
-    "pc_random_confirm": ("Rolling replaces the talents already chosen ({list}). Click again to confirm.",
-                          "随机掷骰会替换已选择的天赋（{list}）。再次点击以确认。"),
     "pc_random_roll": ("D4 {table_roll} ({table}), D10 {entry_roll} → **{name}**",
                        "D4 {table_roll}（{table}），D10 {entry_roll} → **{name}**"),
     "pc_random_done": ("🎲 Rolled: {rolls}.", "🎲 掷骰结果：{rolls}。"),
@@ -1003,8 +998,6 @@ CATALOG: Dict[str, tuple] = {
         "{n} 点幸运"),
     "pp_rules_not_allowed": ("not allowed",
         "不允许"),
-    "pp_kp_rules_luck_hint": ("Note: Luck spending on rolls is off, but Pulp Cthulhu normally allows it. Turn it on with `/keeper rules luck_spending:True`.",
-        "提示：检定上的幸运消耗已关闭，而低俗克苏鲁通常允许。可用 `/keeper rules luck_spending:True` 开启。"),
     "pp_kp_detail_pulp": ("Pulp hero",
         "低俗英雄"),
     "pp_kp_archetype": ("Archetype: {archetype} (core characteristic {core})",
@@ -1058,27 +1051,33 @@ CATALOG: Dict[str, tuple] = {
     # --- END lane C2 ------------------------------------------------------------------------
     # --- BEGIN lane FIX1 (service fix round 1) ---------------------------------------------
     "core_below_range": ("{stat} is {value}, but a core characteristic is rolled (1D6+13)×5, so it is between {lo} "
-                         "and {hi}. Re-roll the core characteristic or enter a value in that range.",
-                         "{stat} 为 {value}，但核心属性以 (1D6+13)×5 掷出，应在 {lo} 到 {hi} 之间。请重掷核心属性或输入该范围内的数值。"),
+                         "and {hi}. Re-roll just {stat} on the Archetype step, or enter a value in that range.",
+                         "{stat} 为 {value}，但核心属性以 (1D6+13)×5 掷出，应在 {lo} 到 {hi} 之间。"
+                         "请在“原型”步骤中只重掷 {stat}，或输入该范围内的数值。"),
     "core_previous_invalid": ("{stat} is not a characteristic that can be re-rolled.",
                               "{stat} 不是可以重掷的属性。"),
     "skill_not_in_ruleset": ("{skill} is a Pulp Cthulhu skill; standard Call of Cthulhu 7e investigators do not "
-                             "have it.",
-                             "{skill} 是低俗克苏鲁技能，标准克苏鲁的呼唤第七版调查员没有该技能。"),
+                             "have it. Choose another skill, or switch a draft to Pulp Cthulhu with the Rules button "
+                             "on its sheet.",
+                             "{skill} 是低俗克苏鲁技能，标准克苏鲁的呼唤第七版调查员没有该技能。请选择其他技能，"
+                             "或用草稿角色卡上的“规则”按钮切换为低俗克苏鲁。"),
     "below_base_arch": ("{skill} is {value}, below its base {base} plus {arch} archetype points. Discard it instead.",
                         "{skill} 为 {value}，低于基础值 {base} 加 {arch} 点原型点数。请改为丢弃。"),
-    "join_ruleset_mismatch": ("**{name}** plays {hero} and this campaign plays {campaign}. The Keeper can allow "
-                              "other rulesets in the campaign rules.",
-                              "**{name}** 使用 {hero} 规则，而本团使用 {campaign} 规则。守秘人可以在团规则中允许其他规则集。"),
+    "join_ruleset_mismatch": ("**{name}** plays {hero} and this campaign plays {campaign}. Join with a {campaign} "
+                              "investigator, or ask the Keeper to allow other rulesets "
+                              "(`/keeper rules other_rulesets:True`).",
+                              "**{name}** 使用{hero}规则，而本团使用{campaign}规则。请用{campaign}调查员加入，"
+                              "或请守秘人允许其他规则集（`/keeper rules other_rulesets:True`）。"),
     "join_ruleset_mixed": ("**{name}** plays {hero} in a {campaign} campaign: the sheet's numbers follow the hero, "
                            "roll and Luck rules follow the campaign.",
-                           "**{name}** 以 {hero} 规则参加 {campaign} 团：角色卡数值按英雄的规则，检定与幸运规则按本团。"),
+                           "**{name}** 以{hero}规则参加{campaign}团：角色卡数值按英雄的规则，检定与幸运规则按本团。"),
     "join_talents_differ": ("**{name}** took {have} pulp talents at creation; this campaign expects {n}. "
                             "Check with your Keeper.",
                             "**{name}** 创建时选择了 {have} 项低俗天赋；本团预期为 {n} 项。请与守秘人确认。"),
-    "rules_ruleset_mixed": ("Active participants play another ruleset than {ruleset}: {who}. Allow other rulesets "
-                            "in the same change, or have them leave first.",
-                            "有正在参加的调查员使用 {ruleset} 以外的规则集：{who}。请在同一次修改中允许其他规则集，或先让他们离团。"),
+    "rules_ruleset_mixed": ("Active participants play another ruleset than {ruleset}: {who}. Nothing changed. Allow "
+                            "other rulesets in the same change (`other_rulesets:True`), or have them leave first.",
+                            "有正在参加的调查员使用{ruleset}以外的规则集：{who}。未做任何更改。请在同一次修改中允许其他规则集"
+                            "（`other_rulesets:True`），或先让他们离团。"),
     "pulp_scratch_full": ("The hero is at maximum hit points ({hp}), so It's Only a Scratch would heal nothing. "
                           "Nothing changed.",
                           "英雄的生命值已是上限（{hp}），“只是擦伤”不会恢复任何生命值。未做任何更改。"),
@@ -1087,16 +1086,90 @@ CATALOG: Dict[str, tuple] = {
     "talents_allowed_range": ("Talents at creation must be between {lo} and {hi}.",
                               "创建时的天赋数量须在 {lo} 到 {hi} 之间。"),
     "warn_psychic_many": ("Points are on {n} psychic skills, but each Psychic Power talent gives one psychic skill "
-                          "({allowed} here).",
-                          "点数分配在 {n} 项超能力技能上，但每个“超能力”天赋只提供一项超能力技能（此处为 {allowed} 项）。"),
+                          "({allowed} here). Move the points off the extra psychic skills.",
+                          "点数分配在 {n} 项超能力技能上，但每个“超能力”天赋只提供一项超能力技能（此处为 {allowed} 项）。"
+                          "请把多余超能力技能上的点数移走。"),
     "warn_psychic_route": ("Psychic skills are for the Mystic archetype or the Occultist and Yogi occupations, at "
                            "the Keeper's discretion. Check with your Keeper.",
                            "超能力技能适用于神秘主义者原型或神秘学家、瑜伽士职业，由守秘人决定。请与守秘人确认。"),
-    "pulp_age_range": ("A Pulp hero's age is between {lo} and {hi} (got {age}).",
-                       "低俗英雄的年龄须在 {lo} 到 {hi} 之间（当前为 {age}）。"),
+    "pulp_age_range": ("A Pulp hero's age is between {lo} and {hi} (got {age}). Enter an age in that range "
+                       "(Biography).",
+                       "低俗英雄的年龄须在 {lo} 到 {hi} 之间（当前为 {age}）。请在“简介”中输入该范围内的年龄。"),
     "pulp_campaign_inactive": ("This campaign is not active, so Luck recovery cannot run.",
                                "本团未处于进行状态，无法进行幸运恢复。"),
     # --- END lane FIX1 -----------------------------------------------------------------------
+    # --- BEGIN lane INT (integration pass: fix round 1 on screen) ----------------------------
+    "pp_readonly_campaign_channel": ("You are not playing in this channel's campaign. {command} shows your own hero and "
+                                     "changes nothing; use it in a channel outside the campaign, or join the campaign "
+                                     "with /campaign join.",
+                                     "你没有在本频道的团中游玩。{command} 显示你自己的英雄，不会改动任何内容；请在团以外的频道使用，"
+                                     "或用 /campaign join 加入本团。"),
+    "pp_btn_next_round": ("Next round ({round}): {cost} Luck", "下一轮（第 {round} 轮）：{cost} 点幸运"),
+    "pp_camp_other_allowed": ("Other rulesets allowed: investigators of another ruleset may join. Their sheet numbers "
+                              "follow their own rules; rolls and Luck follow this campaign ({ruleset}).",
+                              "允许其他规则集：其他规则集的调查员可以加入。角色卡数值按其自身规则，检定与幸运按本团（{ruleset}）。"),
+    "pp_kp_rules_other_on": ("Other rulesets: **allowed** (sheets follow each hero; rolls and Luck follow {ruleset}). "
+                             "Turn off with `/keeper rules other_rulesets:False`.",
+                             "其他规则集：**允许**（角色卡按各英雄的规则；检定与幸运按{ruleset}）。"
+                             "用 `/keeper rules other_rulesets:False` 关闭。"),
+    "pp_kp_rules_other_off": ("Other rulesets: **not allowed** (only {ruleset} investigators can join). "
+                              "Allow them with `/keeper rules other_rulesets:True`.",
+                              "其他规则集：**不允许**（只有{ruleset}调查员可以加入）。"
+                              "用 `/keeper rules other_rulesets:True` 允许。"),
+    "pp_kp_rules_luck_on": ("Luck spending on rolls is now **on**: Pulp Cthulhu lets heroes spend Luck to adjust a "
+                            "roll, so moving to Pulp turned it on. Turn it off with `/keeper rules luck_spending:False`.",
+                            "检定上的幸运消耗现已**开启**：低俗克苏鲁允许英雄花费幸运调整检定，因此切换到低俗时已自动开启。"
+                            "可用 `/keeper rules luck_spending:False` 关闭。"),
+    "pc_arch_core_problem": ("**{core}** is {value}, but a core characteristic is rolled {formula}, so it is between "
+                             "{lo} and {hi}. Re-roll just {core} below, or type a value in that range.",
+                             "**{core}** 为 {value}，但核心属性以 {formula} 掷出，应在 {lo} 到 {hi} 之间。"
+                             "可在下方只重掷 {core}，或输入该范围内的数值。"),
+    "pc_arch_reroll_old": ("**{old}** ({value}) was your core before and was rolled on the core dice; the re-roll "
+                           "also rolls it again on its standard dice, {formula}.",
+                           "**{old}**（{value}）原为核心属性，是以核心骰掷出的；重掷时也会用其标准骰 {formula} 重新掷出。"),
+    "pc_btn_reroll_core_old": ("Re-roll {core} and {old}", "重掷 {core} 和 {old}"),
+    "pc_rerolled_old": ("🎲 {core} re-rolled with {formula}: {old} → **{new}**.",
+                        "🎲 已用 {formula} 重掷 {core}：{old} → **{new}**。"),
+    "pc_tal_setting": ("This hero takes **{n}** talents at creation (change it under Pulp options on the sheet).",
+                       "该英雄创建时选择 **{n}** 项天赋（可在角色卡的“低俗选项”中更改）。"),
+    "pc_btn_random_open": ("Roll randomly ({n} left)", "随机掷骰（剩余 {n} 项）"),
+    "pc_random_none": ("All {n} talents are chosen, so there is nothing to roll. Clear one first to roll again.",
+                       "已选满 {n} 项天赋，没有可掷的天赋。请先取消一项再掷骰。"),
+    "pc_options_talents": ("**Talents at creation:** {n}. The book gives two; a Keeper may set 0, 1, 3 or 4 "
+                           "(4 for high pulp).",
+                           "**创建时天赋数量：** {n}。规则书为两项；守秘人可设为 0、1、3 或 4（高强度低俗为 4）。"),
+    "pc_options_finished": ("Low-pulp hit points and the number of talents are chosen during creation; on a finished "
+                            "hero they are the Keeper's call.",
+                            "低强度生命值和天赋数量在创建时选择；角色完成后由守秘人决定。"),
+    "pc_talents_allowed_ph": ("Talents at creation: {n}", "创建时天赋数量：{n}"),
+    "pc_talents_allowed_opt": ("{n} talents at creation", "创建时 {n} 项天赋"),
+    "pc_talents_allowed_done": ("Talents at creation: {old} → **{new}**.", "创建时天赋数量：{old} → **{new}**。"),
+    "pc_ruleset_will_clear": ("**The switch clears:** {list}.", "**切换会清除：**{list}。"),
+    "pc_ruleset_clears_nothing": ("**The switch clears nothing** this hero has yet.", "**切换不会清除**该英雄目前的任何内容。"),
+    "pc_ruleset_cleared": ("Cleared: {list}.", "已清除：{list}。"),
+    "pc_list_sep": (", ", "、"),
+    "pc_cleared_characteristics": ("characteristics", "属性"),
+    "pc_cleared_luck": ("Luck", "幸运"),
+    "pc_cleared_current_values": ("current HP, MP and Sanity", "当前生命值、魔法值和理智值"),
+    "pc_cleared_archetype": ("archetype and core characteristic", "原型和核心属性"),
+    "pc_cleared_low_pulp_hp": ("the low-pulp hit point switch", "低强度生命值开关"),
+    "pc_cleared_talents_allowed": ("the number of talents at creation (back to 2)", "创建时天赋数量（恢复为 2）"),
+    "pc_cleared_talents": ("talents", "天赋"),
+    "pc_cleared_archetype_points": ("archetype points", "原型点数"),
+    "pc_cleared_occupation": ("occupation, its choices and skill points", "职业及其选择和技能点"),
+    "pc_cleared_ruleset_skills": ("points and values on skills the new rules do not have",
+                                  "新规则中没有的技能上的点数和数值"),
+    "pp_rules_cap_house": ("Luck limit per roll {cap} (house rule)", "每次检定幸运上限 {cap}（房规）"),
+    "pc_btn_finish_basic_confirm": ("Confirm: finish as a basic sheet", "确认：以基础角色卡完成"),
+    "pc_basic_finish_warning": ("Finishing as a basic sheet skips the Pulp creation checks: the **archetype**, the "
+                                "**talents** and the **skill points** (occupation, personal interest and archetype "
+                                "points) are not checked. To have them checked, use **Occupation & skills** and follow "
+                                "the steps to Review. Click again to finish as a basic sheet anyway.",
+                                "以基础角色卡完成会跳过低俗创建检查：不会检查**原型**、**天赋**和**技能点**（职业、个人兴趣和原型点数）。"
+                                "如需检查，请使用“职业与技能”并按步骤进行到“检查”。再次点击仍以基础角色卡完成。"),
+    "pc_basic_finished_unchecked": ("Pulp checks not made on this basic sheet: archetype, talents, skill points.",
+                                    "该基础角色卡未进行低俗检查：原型、天赋、技能点。"),
+    # --- END lane INT ------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),
