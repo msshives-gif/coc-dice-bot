@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from cocbot.i18n import Msg
 from cocbot.pulp import data
@@ -127,10 +127,12 @@ def wound_outcome(max_hp: int, current_hp: int, damage: int) -> WoundOutcome:
     * one hit of at least half the maximum while still above 0: con_roll (CON roll to stay conscious);
     * otherwise: hurt.
     "Half" is compared exactly (damage x 2 >= maximum), so 11 is half of 22 and 12 is the least half of 23.
+    Hit points stored above the maximum count as the maximum (CX9).
     """
     max_hp, current_hp, damage = int(max_hp), int(current_hp), int(damage)
-    if max_hp < 1 or damage < 0 or not 0 <= current_hp <= max_hp:
-        raise ValueError("need max_hp >= 1, 0 <= current_hp <= max_hp and damage >= 0")
+    if max_hp < 1 or damage < 0 or current_hp < 0:
+        raise ValueError("need max_hp >= 1, current_hp >= 0 and damage >= 0")
+    current_hp = min(current_hp, max_hp)
     after = max(0, current_hp - damage)
     half = damage * 2 >= max_hp
     if damage >= max_hp:
@@ -193,15 +195,19 @@ def talent_table_order() -> Dict[int, str]:
 
 def random_talents(n: int, rng, exclude: Iterable[str] = ()) -> List[RolledTalent]:
     """docs/PULP.md 1.8: 1D4 for the table, then 1D10 for the talent; a duplicate (or a key in
-    ``exclude``) is re-rolled, both dice again. Dice order: D4, D10 per attempt."""
+    ``exclude``) is re-rolled, both dice again. Dice order: D4, D10 per attempt.
+
+    CX14: only talents not in ``exclude`` can come up, so at most that many are returned (fewer
+    than ``n`` when fewer remain; none, with no dice rolled, when every talent is excluded)."""
     n = int(n)
     if not 0 <= n <= 40:
         raise ValueError("n must be between 0 and 40")
     order = talent_table_order()
     by_roll = {(t.table, t.roll): t.key for t in data.talents().values()}
     taken = set(exclude)
+    wanted = min(n, sum(1 for key in by_roll.values() if key not in taken))
     out: List[RolledTalent] = []
-    while len(out) < n:
+    while len(out) < wanted:
         table_roll = _die(rng, 4)
         entry_roll = _die(rng, 10)
         key = by_roll[(order[table_roll], entry_roll)]
@@ -226,6 +232,19 @@ def insane_talents() -> Dict[str, "data.TableEntry"]:
 DEFAULT_TALENTS = 2              # 1.8: two pulp talents (1.20: a campaign may set 0-4)
 
 
+def talents_in_force(archetype: Optional["data.Archetype"], allowed: Optional[int] = None) -> int:
+    """The number of creation talents that applies: ``allowed``, else the archetype's number, else 2."""
+    return int(allowed) if allowed is not None else (archetype.talent_count if archetype else DEFAULT_TALENTS)
+
+
+def required_talents(archetype: Optional["data.Archetype"], allowed: Optional[int] = None) -> Tuple[str, ...]:
+    """The talents a hero must take at creation (1.9: Cold Blooded, Hardened), only when at least one
+    talent is allowed (FX9). The one rule for the creation check and the Talents screen (CX15)."""
+    if archetype is None or talents_in_force(archetype, allowed) < 1:
+        return ()
+    return tuple(archetype.required_talents)
+
+
 def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.Archetype"],
                     allowed: Optional[int] = None) -> Tuple[List[Msg], List[Msg]]:
     """Problems with a hero's creation talents (1.8, 1.9, 1.20): (errors, warnings).
@@ -235,7 +254,7 @@ def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.A
     allowed (with 0 allowed nothing can be required). More than the number in
     force is a warning only, since outside campaigns the default is not binding (1.20).
     """
-    n = int(allowed) if allowed is not None else (archetype.talent_count if archetype else DEFAULT_TALENTS)
+    n = talents_in_force(archetype, allowed)
     have = len(list(dict.fromkeys(creation_talents)))
     errors: List[Msg] = []
     warnings: List[Msg] = []
@@ -243,7 +262,7 @@ def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.A
         errors.append(Msg("talents_too_few", have=have, n=n))
     elif have > n:
         warnings.append(Msg("warn_talents_over", have=have, n=n))
-    for req in (archetype.required_talents if archetype and n >= 1 else ()):   # FX9: only when one is allowed
+    for req in required_talents(archetype, n):
         if req not in creation_talents:
             t = data.talent(req)
             errors.append(Msg("talent_required_missing", key=t.name if t else req))
@@ -253,26 +272,13 @@ def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.A
 # --- core characteristic (1.3) ----------------------------------------------------------------
 
 CORE_MIN, CORE_MAX = 70, 95       # 1.3: (1D6+13)x5; the quick-fire array's 90 (1.18) lies inside
+CORE_VALUES = tuple(range(CORE_MIN, CORE_MAX + 1, 5))     # every value the core dice give: 70, 75 ... 95
 
 
-@dataclass(frozen=True)
-class CoreProblem:
-    """Why a hero's core characteristic cannot be a core roll (shown by the creation check)."""
-    characteristic: str           # STR..EDU
-    value: int
-    reason: str                   # "below_core_range": under CORE_MIN, which no core roll gives
-
-
-def core_problem(core: Optional[str], characteristics: Mapping[str, Optional[int]]) -> Optional[CoreProblem]:
-    """docs/PULP.md 1.3: a core characteristic below 70 was not rolled on the core dice (it came
-    from the standard dice before the core was chosen, or was typed in). None when there is no
-    core or no value yet, or the value is possible."""
-    if not core:
-        return None
-    value = characteristics.get(core)
-    if value is None or int(value) >= CORE_MIN:
-        return None
-    return CoreProblem(core, int(value), "below_core_range")
+def core_value_unusual(value: Optional[int]) -> bool:
+    """CX12: a core value the core dice cannot give. Only a warning (the Keeper may agree to it):
+    whether the value was rolled as the core is the stored ``core_pending`` flag, not the value."""
+    return value is not None and int(value) not in CORE_VALUES
 
 
 # --- psychic skills (1.17; book p. 25, 86) ----------------------------------------------------------
@@ -344,7 +350,7 @@ __all__ = [
     "AVOID_DEATH_HEAL_BONUS", "AVOID_DEATH_MIN", "FUMBLE_COST", "HEAL_KINDS", "Healing", "LUCK_MAX", "LuckRecovery",
     "RolledTalent", "SCRATCH_COST", "TableRoll", "WOUND_OUTCOMES", "WoundOutcome", "avoid_death_eligible",
     "CORE_MAX", "CORE_MIN", "CoreProblem", "PSYCHIC_ROUTE_ARCHETYPES", "PSYCHIC_ROUTE_OCCUPATIONS",
-    "PSYCHIC_SKILLS_PER_TALENT", "PSYCHIC_TALENT", "core_problem", "psychic_route_ok",
+    "PSYCHIC_SKILLS_PER_TALENT", "PSYCHIC_TALENT", "core_value_unusual", "psychic_route_ok",
     "DEFAULT_TALENTS", "check_modifiers", "halve_sanity_loss", "talent_problems", "healing", "insane_talent_key", "insane_talents", "luck_recovery",
     "random_talents", "resilient", "roll_table", "stay_conscious_cost", "talent_table_order", "wound_outcome",
 ]

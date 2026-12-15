@@ -24,6 +24,7 @@ from cocbot.characters.service import (
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
 from cocbot.i18n import Msg
+from cocbot.mechanics import generation
 from cocbot.mechanics.derived import eval_derived_formula
 from cocbot.occupations import catalogue
 from cocbot.occupations.catalogue import CatalogueError, Occupation
@@ -516,7 +517,7 @@ class CreationService:
 
     def check_for(self, inv: Investigator, talents_allowed: Optional[int] = None) -> CreationCheck:
         """Validate the whole creation. Pulp heroes (docs/PULP.md 1.2, 1.3, 1.8, 1.13-1.17) also get
-        the archetype budget, the core characteristic (``core_problem``), the archetype, talent and
+        the archetype budget, the core characteristic (CX12: pending is an error, a value the core dice cannot give a warning), the archetype, talent and
         psychic problems, and no 99 cap; ``talents_allowed`` is the number of talents in force
         (None: the hero's own setting, ``Investigator.creation_talents``)."""
         occ = self._require_occupation(inv)
@@ -544,10 +545,14 @@ class CreationService:
         arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
         if arch is None or not inv.core_characteristic:
             c.errors.append(Msg("archetype_required"))
-        c.core_problem = pulp_rules.core_problem(inv.core_characteristic, inv.characteristics)
-        if c.core_problem is not None:      # FX1: no core roll gives this value (docs/PULP.md 1.3)
-            c.errors.append(Msg("core_below_range", stat=c.core_problem.characteristic, value=c.core_problem.value,
-                                lo=pulp_rules.CORE_MIN, hi=pulp_rules.CORE_MAX))
+        core = inv.core_characteristic
+        core_value = inv.characteristics.get(core) if core else None
+        if core and inv.core_pending:       # CX12: not yet rolled, entered or kept as the core (docs/PULP.md 1.3)
+            c.errors.append(Msg("core_pending", stat=core, value=core_value))
+        elif core and pulp_rules.core_value_unusual(core_value):
+            c.warnings.append(Msg("warn_core_value", stat=core, value=core_value,
+                                  values=", ".join(str(v) for v in pulp_rules.CORE_VALUES),
+                                  quick=generation.QUICK_FIRE_CORE))
         c.archetype_budget = arch.bonus_points if arch is not None else None
         c.archetype_spent = sum(arch_points.values())
         allowed = set(archetype_skill_keys(self.conn, inv))

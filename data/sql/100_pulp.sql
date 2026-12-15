@@ -5,6 +5,10 @@ PRAGMA foreign_keys = ON;
 -- 'coc7e' (column from 006) and get no archetype, no core characteristic and
 -- no talents. Existing skills get ruleset NULL (every ruleset); the six Pulp
 -- skills are flagged 'pulp' and left out of standard 7e skill lists.
+--
+-- FROZEN from the first start of the bot: a database records version 100 once and never runs
+-- this file again, so after that first start nothing here may change. Later schema changes go
+-- in new migrations numbered 101 and up.
 
 BEGIN;
 
@@ -18,6 +22,12 @@ ALTER TABLE investigators ADD COLUMN low_pulp_hp INTEGER NOT NULL DEFAULT 0
 -- number of pulp talents taken at creation, per hero (docs/PULP.md 1.8, 1.20; drafts only)
 ALTER TABLE investigators ADD COLUMN creation_talents INTEGER NOT NULL DEFAULT 2
   CHECK (creation_talents BETWEEN 0 AND 4);
+-- 1 while the core characteristic's value was there before that characteristic became the core
+-- (an archetype or core chosen or changed over a filled value), so it was not rolled on the core
+-- dice; cleared when the core value is next written by a roll, by entry, or kept on purpose.
+-- A validated Pulp creation cannot finish while it is 1 (docs/PULP.md 1.3).
+ALTER TABLE investigators ADD COLUMN core_pending INTEGER NOT NULL DEFAULT 0
+  CHECK (core_pending IN (0, 1));
 
 -- The application only writes known rulesets (cocbot.rulesets); the database holds to it too.
 -- SQLite cannot add a CHECK to the existing column from 006, so two triggers do it.
@@ -129,7 +139,9 @@ CREATE TABLE IF NOT EXISTS pulp_events (
   detail_json     TEXT    NOT NULL DEFAULT '{}',
   request_id      TEXT    UNIQUE,
   created_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  CHECK ((kind = 'recover_luck_campaign') = (luck_before IS NULL AND luck_after IS NULL))
+  -- Luck values are both set or both NULL, and NULL only on the campaign-level recovery row
+  CHECK ((luck_before IS NULL) = (luck_after IS NULL)
+         AND (kind = 'recover_luck_campaign') = (luck_before IS NULL))
 );
 CREATE INDEX IF NOT EXISTS idx_pulp_events_investigator ON pulp_events(investigator_id, event_id);
 CREATE INDEX IF NOT EXISTS idx_pulp_events_campaign ON pulp_events(campaign_id, event_id);

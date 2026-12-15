@@ -66,7 +66,7 @@ def talents_number(inv: Investigator) -> int:
 def pulp_next_step(svc, inv: Investigator) -> str:
     """Where a Pulp hero resumes, in the book's order (docs/PULP.md 1.1): archetype, characteristics,
     talents, then the occupation steps as for any investigator."""
-    if not inv.archetype_key or not inv.core_characteristic:
+    if not inv.archetype_key or not inv.core_characteristic or inv.core_pending:   # CX12: decide the core there
         return "archetype"
     if inv.missing_characteristics:
         return "characteristics"
@@ -127,8 +127,8 @@ def apply_pulp_nav(view: discord.ui.View, step: str) -> None:
 def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = (),
                    previous_core: Optional[str] = None) -> Tuple[discord.Embed, "ArchetypeStepView"]:
     """``reroll`` and ``previous_core`` come from ``PulpService.set_archetype`` (fix round FX1): the
-    characteristics the core-only re-roll would roll, and the old core when the core moved. Without
-    them the re-roll is still offered while the core value is one no core roll gives (rules.core_problem)."""
+    characteristics the core-only re-roll would roll, and the old core when the core moved. The re-roll
+    and keep choices are offered while the stored ``core_pending`` flag is set (CX12)."""
     e = _base_embed(r, "archetype")
     inv = r.inv
     current = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
@@ -138,9 +138,8 @@ def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = 
     shown = pulp_data.archetype(preview) if preview else None
     core = inv.core_characteristic
     core_value = inv.characteristics.get(core) if core else None
-    problem = pulp_rules.core_problem(core, inv.characteristics)
     old = previous_core if previous_core and previous_core != core and previous_core in reroll else None
-    offer = core_value is not None and shown is None and (bool(reroll) or problem is not None)
+    offer = core_value is not None and shown is None and inv.core_pending
     if shown is not None:
         lines += ["", f"**{shown.name}** (p. {shown.page})"]
         if len(shown.core) == 1:
@@ -163,11 +162,7 @@ def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = 
             e.add_field(name=r.t("pc_f_special"), value=_clip(shown.special, FIELD_LIMIT), inline=False)
         lines += ["", r.t("pc_arch_confirm_hint", core_hint=r.t("pc_arch_core_hint") if len(shown.core) > 1 else "")]
     elif offer:
-        if reroll:
-            lines += ["", r.t("pc_arch_reroll_prompt", core=core, value=core_value, formula=generation.CORE_FORMULA)]
-        else:
-            lines += ["", r.t("pc_arch_core_problem", core=core, value=core_value, lo=pulp_rules.CORE_MIN,
-                              hi=pulp_rules.CORE_MAX, formula=generation.CORE_FORMULA)]
+        lines += ["", r.t("pc_arch_reroll_prompt", core=core, value=core_value, formula=generation.CORE_FORMULA)]
         if old:
             lines.append(r.t("pc_arch_reroll_old", old=old, value=inv.characteristics.get(old),
                              formula=generation.formulas(inv.ruleset)[old]))
@@ -219,7 +214,7 @@ class ArchetypeStepView(StepView):
             self.add_item(b)
             keep = discord.ui.Button(label=label("pc_btn_keep_core", lang, 80, core=core, value=core_value), row=2,
                                      style=discord.ButtonStyle.secondary)
-            keep.callback = self._goto("talents")  # type: ignore[assignment]
+            keep.callback = self._keep  # type: ignore[assignment]
             self.keep_button = keep
             self.add_item(keep)
         elif current is not None and core:
@@ -284,6 +279,18 @@ class ArchetypeStepView(StepView):
                                 old=_dash(before.characteristics.get(old)), new=after.characteristics.get(old)))
         await self.show(interaction, "talents", content="\n".join(lines))
 
+    async def _keep(self, interaction: discord.Interaction) -> None:
+        """Keep the core characteristic's present value (InvestigatorService.keep_core; CX12)."""
+        try:
+            with service(self.ctx) as svc:
+                inv = svc.keep_core(self.ctx.owner_id, self.investigator_id)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        core = inv.core_characteristic
+        await self.show(interaction, "talents", content=render("pc_core_kept", self.ctx.lang, core=core,
+                                                                value=inv.characteristics.get(core)))
+
     async def _roll(self, interaction: discord.Interaction) -> None:
         try:
             with service(self.ctx) as svc:
@@ -326,8 +333,9 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     chosen = creation_talents(r.svc.conn, inv.id)
     errors, warnings = pulp_rules.talent_problems(chosen, arch, n)
     lines = [r.t("pc_tal_intro", n=n), "", r.t("pc_tal_count", have=len(chosen), n=n)]
-    if arch is not None and arch.required_talents:
-        lines.append(r.t("pc_talent_required", list=_talent_names(arch.required_talents)))
+    required = pulp_rules.required_talents(arch, n)          # CX15: the creation check's own rule
+    if required:
+        lines.append(r.t("pc_talent_required", list=_talent_names(required)))
     if arch is not None and arch.recommended_talents:
         lines.append(r.t("pc_talent_recommended", list=_talent_names(arch.recommended_talents)))
     if chosen:

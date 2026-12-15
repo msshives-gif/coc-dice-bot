@@ -414,12 +414,12 @@ class CampaignService:
         """Notes to show when ``inv`` joins (or a Keeper approves it); they never block. Internal read:
         the caller already holds the investigator through an authorized path (its owner, or
         ``pending`` for a Keeper). A hero of another ruleset where the campaign allows it, and a Pulp
-        hero whose creation talents differ from the campaign's ``pulp_talents`` (docs/PULP.md 1.20)."""
+        hero whose creation talents differ from the ``pulp_talents`` of a Pulp campaign (docs/PULP.md 1.20; CX3)."""
         _, rules = self._rules(campaign_id)
         out: List[Msg] = []
         if inv.ruleset != rules.ruleset and rules.allow_other_ruleset:
             out.append(Msg("join_ruleset_mixed", name=inv.name, hero=inv.ruleset, campaign=rules.ruleset))
-        if inv.is_pulp:
+        if inv.is_pulp and rules.ruleset == PULP:      # CX3: the talents number is a Pulp campaign's setting
             have = sum(1 for _, kind, source, _ in repo.load_talents(self.conn, inv.id)
                        if kind == "pulp" and source == "creation")
             if have != rules.pulp_talents:

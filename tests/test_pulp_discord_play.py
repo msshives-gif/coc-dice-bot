@@ -427,7 +427,7 @@ class PulpDiscordTests(unittest.TestCase):
         camp_before = tuple(self.campaign_values(cid))
         feed(2)
         text = text_of(self.pulp_cmd("heal", it(ALICE, TABLE), choice("first_aid")))
-        self.assertIn("ask them to add 2 HP", text)
+        self.assertIn("ask them to add 0 HP", text)        # CX2: at the maximum (24 of 24) the gain is 0, not the 2 rolled
         self.assertEqual(tuple(self.campaign_values(cid)), camp_before)       # the Keeper applies it
         self.assertEqual(self.inv().hp, 24)
 
@@ -556,7 +556,7 @@ class PulpDiscordTests(unittest.TestCase):
         feed(36, 3, 7)
         press = self.confirm(call, uid=KEEPER, channel=TABLE)
         post = self.public(press)
-        self.assertIn("**Ada**: 1D100 36 vs Luck 4 → 2D10+10 (3 + 7) = +20: Luck 4 → 24", post)
+        self.assertIn("**Ada**: 1D100 36 vs Luck 4 → 2D10+10 (3 + 7 + 10) = +20: Luck 4 → 24", post)   # CX5: the 10 shown
         self.assertEqual(self.campaign_values(cid)[0], 24)
         replay = self.confirm(call, uid=KEEPER, interaction_id=press.id, channel=TABLE)
         self.assertIn("already done", replay.response.calls[0][2]["content"])

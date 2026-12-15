@@ -636,7 +636,10 @@ class PulpDiscordTests(unittest.TestCase):
         inv_id = self.pulp_hero(archetype="adventurer", core="DEX",
                                 talents=("keen_vision", "resilient", "hardened", "lucky"))
         with self.svc() as conn:
-            PulpService(conn).add_talent(ALICE, inv_id, "insane_strength", "insane", "insanity")
+            # seeded directly: since CX6 a draft gets no talent outside the Talents step, but the sheet must still fit
+            from cocbot.db import repo_investigators as repo
+            repo.add_talent(conn, inv_id, "insane_strength", "insane", "insanity")
+            conn.commit()
             svc = InvestigatorService(conn)
             for key in [r[0] for r in conn.execute("SELECT key FROM skill_defs ORDER BY key")][:70]:
                 svc.set_skill(ALICE, inv_id, key, 55)
@@ -650,6 +653,21 @@ class PulpDiscordTests(unittest.TestCase):
                     self.assertEqual(talents.value.count(f"**{name}**"), 1, name)
                 self.assertIn("🌀", talents.value)
                 self.assertIn("5", talents.name)
+
+    def test_cx15_talents_step_shows_a_required_talent_only_when_one_is_allowed(self):
+        """CX15: the screen and the creation check use one rule (rules.required_talents). Cold Blooded
+        (Hardened required, docs/PULP.md 1.9) with 0 allowed shows no requirement; planted: set to 0 after
+        holding 2; control: 1 allowed shows it."""
+        from cocbot.characters.service import InvestigatorService
+        inv_id = self.pulp_hero(archetype="cold_blooded", talents=("hardened", "keen_vision"))
+        for n, shown in ((0, False), (1, True)):
+            with self.svc() as conn:
+                InvestigatorService(conn).set_talents_allowed(ALICE, inv_id, n)
+            for lang in LANGS:
+                embed, _ = self.step(inv_id, "talents", lang=lang)
+                with self.subTest(n=n, lang=lang):
+                    from cocbot.i18n import render
+                    self.assertEqual(render("pc_talent_required", lang, list="Hardened") in embed.description, shown)
 
     def test_catalogue_calls_pass_the_hero_ruleset(self):
         """Item 8 (lane B2 F4): occupation autocomplete and /character occupation see Pulp occupations

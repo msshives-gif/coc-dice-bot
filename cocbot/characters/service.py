@@ -293,6 +293,9 @@ class InvestigatorService:
                 raise ValidationError(f"Unknown characteristic {key!r}.")
         if inv.status == STATUS_READY and any(v is None for v in changes.values()):
             raise ValidationError("A finished investigator cannot have blank characteristics.")
+        core = inv.core_characteristic if inv.is_pulp else None
+        if core and CHAR_COLUMNS[core] in changes and changes[CHAR_COLUMNS[core]] != inv.characteristics.get(core):
+            changes["core_pending"] = 0       # CX12: the core value written by entry (docs/PULP.md 1.3)
         changes.update(_clamp_resources_for(inv, changes))
         return self._sync_allocations(self._write(inv, changes))
 
@@ -313,6 +316,7 @@ class InvestigatorService:
         changes: Dict[str, object] = {CHAR_COLUMNS[k]: rolled[k] for k in CHARACTERISTICS}
         changes["luck"] = rolled["LUCK"]
         changes["creation_step"] = "occupation"
+        changes["core_pending"] = 0           # CX12: the core is rolled on the core dice
         changes.update(_clamp_resources_for(inv, changes))
         return self._sync_allocations(self._write(inv, changes))
 
@@ -343,8 +347,25 @@ class InvestigatorService:
             CHAR_COLUMNS[core]: generation.roll_characteristic(core, rng, ruleset=inv.ruleset, core=True)}
         if old:
             changes[CHAR_COLUMNS[old]] = generation.roll_characteristic(old, rng, ruleset=inv.ruleset)
+        changes["core_pending"] = 0           # CX12
         changes.update(_clamp_resources_for(inv, changes))
         return self._sync_allocations(self._write(inv, changes))
+
+    def keep_core(self, actor_id: object, investigator_id: int) -> Investigator:
+        """CX12: the player keeps the core characteristic's present value as it is (an explicit
+        choice on the Archetype step), which clears ``core_pending``. Pulp drafts with a core value."""
+        from cocbot.i18n import Msg
+        inv = self.get(actor_id, investigator_id, include_archived=False)
+        if inv.status != STATUS_DRAFT:
+            raise InvalidState(Msg("not_draft"))
+        if not inv.is_pulp:
+            raise InvalidState(Msg("pulp_only"))
+        core = inv.core_characteristic
+        if not core:
+            raise InvalidState(Msg("archetype_required"))
+        if inv.characteristics.get(core) is None:
+            raise InvalidState(Msg("core_keep_empty", stat=core))
+        return self._write(inv, {"core_pending": 0})
 
     def set_ruleset(self, actor_id: object, investigator_id: int, ruleset: object) -> Investigator:
         """Switch a draft between standard 7e and Pulp; see ``switch_ruleset`` (which also says what
@@ -384,7 +405,7 @@ class InvestigatorService:
             changes.update({"hp_current": None, "mp_current": None, "san_current": None})
             cleared.append("current_values")
         if inv.archetype_key or inv.core_characteristic:
-            changes.update({"archetype_key": None, "core_characteristic": None})
+            changes.update({"archetype_key": None, "core_characteristic": None, "core_pending": 0})
             cleared.append("archetype")
         if inv.low_pulp_hp:
             changes["low_pulp_hp"] = 0
@@ -548,7 +569,7 @@ class InvestigatorService:
     def finalize(self, actor_id: object, investigator_id: int, confirm_unspent: bool = False,
                  talents_allowed: Optional[int] = None) -> Investigator:
         """Finish creation. A Pulp hero with an occupation also needs an archetype and a core
-        characteristic a core roll can give, passes the talent checks (``talents_allowed``: the number
+        characteristic that is not pending (CX12: rolled, entered or kept as the core), passes the talent checks (``talents_allowed``: the number
         in force, None for the hero's own setting) and confirms unspent archetype points too
         (docs/PULP.md 1.2, 1.3, 1.8, 1.13)."""
         inv = self.get(actor_id, investigator_id, include_archived=False)

@@ -1049,11 +1049,35 @@ CATALOG: Dict[str, tuple] = {
     "pp_ref_sanity": ("• A bout of madness can be played in real time or summarised: roll it with `/pulp table`.\n• A hero who goes insane may gain an insane talent (1D20 table) at the Keeper's discretion and keeps it afterwards; add it with `/pulp talent_add kind:insane`.\n• Augmented skills: one roll is compared with a fifth of the skill and with Cthulhu Mythos; a sane user loses 1 SAN each use.\n• At 0 SAN the hero is permanently insane.",
         "• 疯狂发作可以即时进行或以总结方式处理：用 `/pulp table` 掷骰。\n• 陷入疯狂的英雄可能由守秘人决定获得一项疯狂天赋（1D20 表），之后一直保留；用 `/pulp talent_add kind:insane` 添加。\n• 增强技能：一次掷骰同时对比技能的五分之一和克苏鲁神话；神智清醒的使用者每次使用损失 1 点理智。\n• 理智降到 0 时，英雄永久疯狂。"),
     # --- END lane C2 ------------------------------------------------------------------------
+    # --- BEGIN lane FIX2 (closing fix round) --------------------------------------------------
+    "core_pending": ("{stat} ({value}) was filled in before {stat} became the core characteristic, so it was not "
+                     "rolled as the core. On the Archetype step, re-roll it on the core dice or keep it, or enter "
+                     "a new value for it.",
+                     "{stat}（{value}）是在它成为核心属性之前填写的，因此并未作为核心属性掷出。请在“原型”步骤中"
+                     "用核心骰子重掷或保留它，或为它输入新数值。"),
+    "warn_core_value": ("{stat} is {value}. The core dice, (1D6+13)×5, give only {values}, and quick-fire creation "
+                        "uses {quick}. Check this value with your Keeper.",
+                        "{stat} 为 {value}。核心骰子 (1D6+13)×5 只会得出 {values}，快速创建使用 {quick}。"
+                        "请与守秘人确认该数值。"),
+    "core_keep_empty": ("{stat} has no value to keep yet.", "{stat} 还没有可保留的数值。"),
+    "pc_core_kept": ("Kept **{core}** {value} as the core characteristic.", "已保留核心属性 **{core}** {value}。"),
+    "pulp_talent_draft": ("This hero is still being created: choose creation talents on the Talents step. "
+                          "/pulp talent_add and /pulp talent_remove are for a finished hero.",
+                          "该英雄仍在创建中：请在“天赋”步骤中选择创建天赋。/pulp talent_add 和 /pulp talent_remove "
+                          "用于已完成的英雄。"),
+    "ev_pulp_talent_add": ("talent added: {new}", "添加天赋：{new}"),
+    "ev_pulp_talent_remove": ("talent removed: {old}", "移除天赋：{old}"),
+    "pp_done_private": ("✅ Done. This campaign keeps results private, so the outcome is shown only to you here "
+                        "(it is also in the campaign history):",
+                        "✅ 已完成。本团的结果不公开，因此结果只在这里显示给你（也记录在团的历史中）："),
+    "pp_post_failed": ("⚠️ The change was made, but Discord did not let the bot post the result in the channel. "
+                       "Here it is:",
+                       "⚠️ 更改已完成，但 Discord 不允许机器人在频道中发布结果。结果如下："),
+    "pp_table_random_fewer": ("Only {n} of the {wanted} talents could be rolled: the hero already holds the others.",
+                              "只掷出了 {wanted} 项天赋中的 {n} 项：其余天赋该英雄已拥有。"),
+    "pp_recover_lucky_term": ("1D10 Lucky", "1D10 幸运儿"),
+    # --- END lane FIX2 --------------------------------------------------------------------------
     # --- BEGIN lane FIX1 (service fix round 1) ---------------------------------------------
-    "core_below_range": ("{stat} is {value}, but a core characteristic is rolled (1D6+13)×5, so it is between {lo} "
-                         "and {hi}. Re-roll just {stat} on the Archetype step, or enter a value in that range.",
-                         "{stat} 为 {value}，但核心属性以 (1D6+13)×5 掷出，应在 {lo} 到 {hi} 之间。"
-                         "请在“原型”步骤中只重掷 {stat}，或输入该范围内的数值。"),
     "core_previous_invalid": ("{stat} is not a characteristic that can be re-rolled.",
                               "{stat} 不是可以重掷的属性。"),
     "skill_not_in_ruleset": ("{skill} is a Pulp Cthulhu skill; standard Call of Cthulhu 7e investigators do not "
@@ -1120,10 +1144,6 @@ CATALOG: Dict[str, tuple] = {
                             "roll, so moving to Pulp turned it on. Turn it off with `/keeper rules luck_spending:False`.",
                             "检定上的幸运消耗现已**开启**：低俗克苏鲁允许英雄花费幸运调整检定，因此切换到低俗时已自动开启。"
                             "可用 `/keeper rules luck_spending:False` 关闭。"),
-    "pc_arch_core_problem": ("**{core}** is {value}, but a core characteristic is rolled {formula}, so it is between "
-                             "{lo} and {hi}. Re-roll just {core} below, or type a value in that range.",
-                             "**{core}** 为 {value}，但核心属性以 {formula} 掷出，应在 {lo} 到 {hi} 之间。"
-                             "可在下方只重掷 {core}，或输入该范围内的数值。"),
     "pc_arch_reroll_old": ("**{old}** ({value}) was your core before and was rolled on the core dice; the re-roll "
                            "also rolls it again on its standard dice, {formula}.",
                            "**{old}**（{value}）原为核心属性，是以核心骰掷出的；重掷时也会用其标准骰 {formula} 重新掷出。"),

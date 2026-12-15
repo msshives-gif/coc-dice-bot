@@ -17,12 +17,14 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Tuple
 
 from cocbot.campaigns.rules import STANDALONE_PROFILE, CampaignRules, standalone_profile
 from cocbot.campaigns.service import Campaign, CampaignContext, CampaignService
 from cocbot.characters.check_target import CheckTarget, resolve_check_target
-from cocbot.rulesets import PULP
+from cocbot.characters.models import Investigator
+from cocbot.characters.service import InvestigatorService
+from cocbot.rulesets import PULP, default_ruleset
 
 
 @dataclass(frozen=True)
@@ -63,17 +65,42 @@ def rules_note(campaign_name: str, version: Optional[int], rules: CampaignRules)
     return " · ".join(parts)
 
 
-def plan_check(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
-               channel_id: Optional[object], raw: str) -> CheckPlan:
+_Scope = Tuple[Optional[Campaign], Optional[CampaignContext], Optional[Investigator], Optional[int],
+               Optional[CampaignRules]]
+
+
+def _scope(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
+           channel_id: Optional[object]) -> _Scope:
+    """Who rolls /check here: (campaign, participant context, investigator, rules version, campaign rules).
+    Outside an active campaign: the personal active investigator and no campaign rules."""
     svc = CampaignService(conn)
     camp = svc.campaign_for_channel(channel_id)
     if camp is None or camp.status != "active":
-        target = resolve_check_target(conn, user_id, guild_id, raw)
-        inv = target.investigator
-        return CheckPlan(target, standalone_profile(inv.ruleset) if inv is not None else STANDALONE_PROFILE)
+        return None, None, InvestigatorService(conn).active(user_id, guild_id), None, None
     ctx = svc.context(user_id, channel_id)
     if ctx is not None:
-        target = resolve_check_target(conn, user_id, guild_id, raw, investigator=ctx.investigator)
-        return CheckPlan(target, ctx.rules, ctx.campaign, ctx.rules_version, ctx)
+        return camp, ctx, ctx.investigator, ctx.rules_version, ctx.rules
     version, rules = svc.channel_rules(camp.id)
-    return CheckPlan(resolve_check_target(conn, user_id, guild_id, raw), rules, camp, version)
+    return camp, None, InvestigatorService(conn).active(user_id, guild_id), version, rules
+
+
+def check_ruleset(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
+                  channel_id: Optional[object]) -> str:
+    """The ruleset /check resolves skill names under here (CX10), for every reader of skill names on the
+    /check path (the resolver and the autocomplete): the rolling investigator's; with none, the
+    campaign's in an active campaign channel, otherwise the default ruleset."""
+    camp, _, inv, _, rules = _scope(conn, user_id, guild_id, channel_id)
+    if inv is not None:
+        return inv.ruleset
+    return rules.ruleset if camp is not None and rules is not None else default_ruleset()
+
+
+def plan_check(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
+               channel_id: Optional[object], raw: str) -> CheckPlan:
+    camp, ctx, inv, version, rules = _scope(conn, user_id, guild_id, channel_id)
+    if camp is None or rules is None:
+        target = resolve_check_target(conn, user_id, guild_id, raw, investigator=inv)
+        roller = target.investigator
+        return CheckPlan(target, standalone_profile(roller.ruleset) if roller is not None else STANDALONE_PROFILE)
+    target = resolve_check_target(conn, user_id, guild_id, raw, investigator=inv, ruleset=rules.ruleset)
+    return CheckPlan(target, rules, camp, version, ctx)

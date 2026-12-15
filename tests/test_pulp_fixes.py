@@ -89,16 +89,15 @@ class Base(unittest.TestCase):
 class CoreProvenanceTests(Base):
     """Class: the core value is not a core roll when the archetype/core is set over filled characteristics."""
 
-    def test_core_set_over_hand_entered_values_is_flagged_and_blocks_finishing(self):
+    def test_core_set_over_hand_entered_values_is_pending_and_blocks_finishing(self):
+        """CX12 replaced FX1's below-70 error: the stored pending flag blocks finishing, not the value."""
         hero = self.draft()                                         # planted: APP 50 typed by hand
         self.author(hero)
         r = self.pulp.set_archetype(ALICE, hero.id, "adventurer", "APP")
         self.assertTrue(r.core_unrolled)
         self.assertEqual((r.core_reroll, r.previous_core), (("APP",), None))
-        check = self.svc.check(ALICE, hero.id)
-        self.assertEqual((check.core_problem.characteristic, check.core_problem.value, check.core_problem.reason),
-                         ("APP", 50, "below_core_range"))
-        self.assertIn("core_below_range", codes(check.errors))
+        self.assertTrue(self.get(hero).core_pending)
+        self.assertIn("core_pending", codes(self.svc.check(ALICE, hero.id).errors))
         with self.assertRaises(InvalidState):
             self.inv.finalize(ALICE, hero.id, confirm_unspent=True)
         # core-only re-roll: (1D6+13)x5 = (4+13)x5 = 85; nothing else moves
@@ -106,7 +105,8 @@ class CoreProvenanceTests(Base):
         self.assertEqual(after.characteristics["APP"], 85)
         self.assertEqual({k: v for k, v in after.characteristics.items() if k != "APP"},
                          {k: v for k, v in FULL.items() if k not in ("APP", "LUCK")})
-        self.assertIsNone(self.svc.check(ALICE, hero.id).core_problem)
+        self.assertFalse(after.core_pending)
+        self.assertNotIn("core_pending", codes(self.svc.check(ALICE, hero.id).errors))
 
     def test_core_moves_rerolls_the_old_core_on_standard_dice(self):
         hero = self.draft()
@@ -131,11 +131,10 @@ class CoreProvenanceTests(Base):
         self.assertFalse(r.core_unrolled)
         self.assertEqual(r.core_reroll, ())
         self.assertEqual(self.get(hero).characteristics["DEX"], 70)
-        self.assertIsNone(R.core_problem("DEX", self.get(hero).characteristics))
-        # quick-fire 90 typed by hand is a legal core (docs/PULP.md 1.18)
-        self.assertIsNone(R.core_problem("APP", {"APP": 90}))
-        self.assertEqual(R.core_problem("APP", {"APP": 65}).reason, "below_core_range")
-        self.assertIsNone(R.core_problem("APP", {"APP": None}))
+        self.assertFalse(self.get(hero).core_pending)
+        # CX12: the value is a warning only; every value the core dice give and quick-fire 90 are clean
+        self.assertEqual([v for v in range(0, 100) if not R.core_value_unusual(v)], [70, 75, 80, 85, 90, 95])
+        self.assertFalse(R.core_value_unusual(None))
 
     def test_reroll_core_needs_a_pulp_draft_with_a_core(self):
         hero = self.draft()
@@ -260,9 +259,9 @@ class ManualGateTests(Base):
         """Planted: the award path (not the creation set) and a value typed after the talent."""
         hero = self.draft()
         self.inv.set_skill(ALICE, hero.id, "cthulhu_mythos", 5)
-        with self.assertRaises(InvalidState) as e:
+        with self.assertRaises(InvalidState) as e:       # since CX6 the award path refuses any draft outright
             self.pulp.add_talent(ALICE, hero.id, "mythos_knowledge", "pulp", "award")
-        self.assertEqual(e.exception.args[0].code, "reconcile_first")
+        self.assertEqual(e.exception.args[0].code, "pulp_talent_draft")
         with self.assertRaises(InvalidState):
             self.pulp.set_creation_talents(ALICE, hero.id, ["mythos_knowledge", "keen_vision"])
         self.assertEqual(self.get(hero).skills["cthulhu_mythos"], 5)

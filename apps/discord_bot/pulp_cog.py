@@ -13,7 +13,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from apps.discord_bot.pulp_views import rng, start_spend
+from apps.discord_bot.pulp_views import private_outcome, rng, start_spend
 from apps.discord_bot.views import Ctx, reply_error
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvalidState
@@ -31,6 +31,7 @@ from cocbot.ui.pulp_text import (
     random_talents_text,
     recovery_text,
     reference_text,
+    split_message,
     table_text,
     talent_change_text,
     talent_display,
@@ -87,7 +88,24 @@ class PulpCog(commands.GroupCog, group_name="pulp",
 
     @staticmethod
     async def _send(interaction: discord.Interaction, text: str, public: bool = False) -> None:
-        await interaction.response.send_message(text[:2000], ephemeral=not public)
+        """The whole text, in as many messages as it needs (CX4): the first answers the command, the
+        rest follow, with the same visibility."""
+        parts = split_message(text)
+        await interaction.response.send_message(parts[0], ephemeral=not public)
+        for part in parts[1:]:
+            await interaction.followup.send(part, ephemeral=not public)
+
+    def _table_scope(self, interaction: discord.Interaction):
+        """CX7: (private, participant context) for a table roll here: private when this channel's active
+        campaign keeps rolls private; the context is set when the caller plays in that campaign."""
+        channel = getattr(interaction, "channel_id", None)
+        with get_conn(self.db_path) as conn:
+            svc = CampaignService(conn)
+            camp = svc.campaign_for_channel(channel)
+            if camp is None or camp.status != "active":
+                return False, None
+            _, rules = svc.channel_rules(camp.id)
+            return private_outcome(camp, rules), svc.context(interaction.user.id, channel)
 
     async def _refuse(self, interaction: discord.Interaction, e: CharacterError, ctx: Ctx,
                       read_only: str = "") -> None:
@@ -221,35 +239,51 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         ctx = self.ctx(interaction)
         if table.value == "random_talents":
             # The acting Pulp hero's own number of creation talents, skipping talents it holds; 2 without one
-            # (fix round FX9; lane C2 assumption A9).
+            # (fix round FX9; lane C2 assumption A9). Fewer come back when fewer remain (CX14).
             inv = self._hero_or_none(interaction)
             n, held = ((inv.creation_talents, inv.talents) if inv is not None and inv.is_pulp
                        else (R.DEFAULT_TALENTS, ()))
-            text = random_talents_text(random_talents(n, rng(), exclude=held), ctx.lang)
+            rolled = random_talents(n, rng(), exclude=held)
+            text = random_talents_text(rolled, ctx.lang, wanted=n)
+            summary = "Pulp random talents: " + (", ".join(talent_display(r.key) for r in rolled) or "-")
         else:
-            text = table_text(R.roll_table(table.value, rng()), ctx.lang)
-        await self._send(interaction, text, public=True)
+            tr = R.roll_table(table.value, rng())
+            text = table_text(tr, ctx.lang)
+            summary = f"Pulp {data.tables()[tr.table_key].name} {tr.die} {tr.roll}: {tr.entry.name}"
+        private, camp_ctx = self._table_scope(interaction)
+        if private and camp_ctx is not None:      # CX7: the campaign history gets it, as for a private /check
+            with get_conn(self.db_path) as conn:
+                CampaignService(conn).record_roll(camp_ctx, summary)
+        await self._send(interaction, text, public=not private)
 
     # --- talents (1.8, 2.19, 3.3) ------------------------------------------------------------------------
     async def _pulp_hero(self, interaction: discord.Interaction, ctx: Ctx, read_only: str = ""):
-        """The hero for talent commands, or None after replying (refusal or a standard 7e hero)."""
+        """The acting hero (PulpService.acting_hero) for talent commands, or None after replying (refusal
+        or a standard 7e hero)."""
         try:
             with get_conn(self.db_path) as conn:
-                inv = self._hero(conn, interaction).inv
+                hero = self._hero(conn, interaction)
         except CharacterError as e:
             await self._refuse(interaction, e, ctx, read_only)
             return None
-        if not inv.is_pulp:
-            await self._send(interaction, needs_pulp_text(inv, None, ctx.lang))
+        if not hero.inv.is_pulp:
+            await self._send(interaction, needs_pulp_text(hero.inv, None, ctx.lang))
             return None
-        return inv
+        return hero
+
+    async def _talent_changed(self, interaction: discord.Interaction, hero, change, ctx: Ctx, names) -> None:
+        """CX6: in a campaign channel the change is announced like other table events (publicly, or
+        privately where the campaign keeps rolls private, CX7); the campaign history has the event either way."""
+        text = talent_change_text(change, ctx.lang, names)
+        public = hero.ctx is not None and not private_outcome(hero.ctx, hero.rules)
+        await self._send(interaction, text, public=public)
 
     @app_commands.command(name="talents", description="List your hero's talents")
     async def talents(self, interaction: discord.Interaction) -> None:
         ctx = self.ctx(interaction)
-        inv = await self._pulp_hero(interaction, ctx, read_only="/pulp talents")
-        if inv is not None:
-            await self._send(interaction, talents_text(inv, ctx.lang))
+        hero = await self._pulp_hero(interaction, ctx, read_only="/pulp talents")
+        if hero is not None:
+            await self._send(interaction, talents_text(hero.inv, ctx.lang))
 
     @app_commands.command(name="talent_add", description="Add an awarded pulp talent or an insane talent")
     @app_commands.describe(talent="The talent", kind="Pulp talent (an award) or insane talent")
@@ -257,18 +291,18 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     async def talent_add(self, interaction: discord.Interaction, talent: str,
                          kind: app_commands.Choice[str]) -> None:
         ctx = self.ctx(interaction)
-        inv = await self._pulp_hero(interaction, ctx)
-        if inv is None:
+        hero = await self._pulp_hero(interaction, ctx)
+        if hero is None:
             return
         try:
             with get_conn(self.db_path) as conn:
-                change = PulpService(conn).add_talent(interaction.user.id, inv.id, talent, kind.value,
+                change = PulpService(conn).add_talent(interaction.user.id, hero.inv.id, talent, kind.value,
                                                       _SOURCE[kind.value])
                 names = localized_names(conn)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        await self._send(interaction, talent_change_text(change, ctx.lang, names))
+        await self._talent_changed(interaction, hero, change, ctx, names)
 
     @talent_add.autocomplete("talent")
     async def _talent_add_choices(self, interaction: discord.Interaction, current: str):
@@ -285,17 +319,17 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     @app_commands.describe(talent="One of your hero's talents")
     async def talent_remove(self, interaction: discord.Interaction, talent: str) -> None:
         ctx = self.ctx(interaction)
-        inv = await self._pulp_hero(interaction, ctx)
-        if inv is None:
+        hero = await self._pulp_hero(interaction, ctx)
+        if hero is None:
             return
         try:
             with get_conn(self.db_path) as conn:
-                change = PulpService(conn).remove_talent(interaction.user.id, inv.id, talent)
+                change = PulpService(conn).remove_talent(interaction.user.id, hero.inv.id, talent)
                 names = localized_names(conn)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        await self._send(interaction, talent_change_text(change, ctx.lang, names))
+        await self._talent_changed(interaction, hero, change, ctx, names)
 
     @talent_remove.autocomplete("talent")
     async def _talent_remove_choices(self, interaction: discord.Interaction, current: str):

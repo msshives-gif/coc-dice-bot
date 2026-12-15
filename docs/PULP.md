@@ -19,7 +19,7 @@ form); **none** = not modelled (Keeper handles it).
 |---|---|---|---|
 | 1.1 | Seven steps: archetype, characteristics, talents, occupation, skills, backstory, details | 15 | auto (backstory/details: existing bio fields) |
 | 1.2 | 22 archetypes. Each gives a core characteristic (one, or a choice of two), 100 bonus skill points for a fixed skill list, a talent rule and advisory occupations and traits | 15-22 | auto |
-| 1.3 | Core characteristic is rolled (1D6+13)x5, range 70-95; the other seven use the standard dice (3D6x5 for STR CON DEX APP POW, (2D6+6)x5 for SIZ INT EDU) | 15, 23 | auto (an archetype chosen over filled characteristics offers a core-only re-roll; full creation cannot finish with a core below 70) |
+| 1.3 | Core characteristic is rolled (1D6+13)x5, range 70-95; the other seven use the standard dice (3D6x5 for STR CON DEX APP POW, (2D6+6)x5 for SIZ INT EDU) | 15, 23 | auto (an archetype or core chosen over a filled value marks the core as pending; the Archetype step then offers a core-only re-roll or keeping the value, and entering a new value also settles it; full creation cannot finish while it is pending. A core value the core dice cannot give, anything but 70, 75, 80, 85, 90 or 95, is a warning that names the dice and the quick-fire 90, not an error) |
 | 1.4 | Age 15-90, chosen freely; age modifiers are not used (no characteristic changes, no EDU checks, and MOV is not reduced for age) | 23 | auto (an age outside 15-90 is refused, also when a draft switches to Pulp) |
 | 1.5 | Luck is (2D6+6)x5 | 23 | auto |
 | 1.6 | SAN = POW; MP = POW/5; Damage Bonus, Build and MOV tables as standard 7e | 23 | auto (unchanged) |
@@ -46,7 +46,27 @@ A campaign plays one ruleset. An investigator of the other ruleset can join only
 turns on `other_rulesets` (`/keeper rules`); a campaign cannot switch ruleset while active
 participants play the other one unless that rule is on. With mixing allowed, each sheet's numbers
 (hit points, skill bases) follow the investigator's own ruleset, while rolls and Luck spending
-follow the campaign's rules; `/campaign info` says so. Not from the book: this is the bot's rule.
+follow the campaign's rules; `/campaign info` says so. `/keeper rules` shows the "Other rulesets"
+line only for a Pulp campaign or when the rule is on, so a plain standard 7e campaign reads as it
+always did. Not from the book: this is the bot's rule.
+
+### Skills under each ruleset
+
+The Pulp-only skills (Lore and the five psychic skills) exist only where Pulp is in force. `/check`
+and its autocomplete resolve skill names under the rolling investigator's ruleset; with no
+investigator, under the campaign's ruleset in a campaign channel, otherwise the default ruleset. A
+standard 7e user typing a Pulp-only skill gets the usual unknown-skill answer.
+
+### Table outcomes
+
+Luck spends, the Keeper's Luck recovery, `/pulp table` and talent changes made in a campaign channel
+follow the campaign's roll visibility: where rolls are private, the outcome is shown only to the
+person who acted and is kept in the campaign history (a table roll by a participant is logged like a
+private `/check`). A confirmation is answered once: a second press of the same prompt shows the
+stored result and changes nothing. Long results (a hero's talent list, a big recovery table) are sent
+in several messages rather than cut; in bilingual mode, lines carrying English-only data (talent names
+and summaries, table entries) are shown once, in English. If Discord refuses the public post, the
+player is told the change was made and shown the result privately.
 
 ## 2. Game system (chapter 4)
 
@@ -70,7 +90,7 @@ follow the campaign's rules; `/campaign info` says so. Not from the book: this i
 | 2.16 | No major wounds for heroes. One hit for the hero's full maximum kills; one hit for half the maximum or more that also takes the hero to 0 means dying; otherwise 0 hit points is unconscious; half or more in one hit while still above 0 needs a CON roll to stay conscious | 66 | assist (damage calculator) |
 | 2.17 | Dying: CON roll at the end of each round or die; First Aid stabilizes; near-death costs 0/1 SAN | 66 | ref |
 | 2.18 | Blaze of Glory: one final action with a bonus die, then the hero is dead | 69 | ref |
-| 2.19 | Development phase: self-help success +1D10 SAN, failure -1 SAN; key connection gives a bonus die and ends indefinite insanity; rare award of a new talent | 69 | assist (talents can be added later) |
+| 2.19 | Development phase: self-help success +1D10 SAN, failure -1 SAN; key connection gives a bonus die and ends indefinite insanity; rare award of a new talent | 69 | assist (talents are added or removed later with `/pulp talent_add` and `/pulp talent_remove`, on finished heroes only: a draft's talents belong to the Talents step. Each change is written to the history of every active campaign the hero plays in, and announced at the table when made in a campaign channel) |
 | 2.20 | Optional Luck limits: cap of 10 or 25 Luck per roll; fumble/malfunction avoidance off or 25 Luck; Sanity halving off; Avoiding Certain Death off | 70 | auto (campaign rules; the per-roll cap also works as a house rule in a standard 7e campaign) |
 | 2.21 | Optional: Keeper grants a flat 10, 20 or 30 Luck instead of the recovery roll; Luck awards during play | 70 | assist (Keeper adjust, existing) |
 | 2.22 | Optional: dual wielding (penalty die on every attack; fumble on 96-100 with a target of 50+, 90-100 below 50) | 71 | ref |
@@ -107,3 +127,22 @@ equipment tables (pp. 254-262). Not modelled: the bot has no NPC sheets or weapo
 22 archetypes; 40 pulp talents (4 tables of 10); 20 insane-talent rolls (19 entries, the last
 covers 19-20); 68 pulp occupations; 10 + 10 bout-of-madness entries; 20 failed-casting entries;
 5 psychic skills.
+
+## 7. Known limits
+
+Accepted differences a standard 7e user can see (the Pulp support is otherwise invisible to them):
+
+- the `/pulp` command group and `/keeper luck_recovery` are listed for everyone; for a standard 7e
+  hero or campaign they refuse politely and change nothing;
+- `/check` has a `talents` option, which does nothing without a Pulp hero;
+- the message after `/character create` names the rules the investigator uses;
+- `/keeper rules` lists the Pulp options among its parameters (on a standard 7e campaign only the
+  Luck limit per roll has an effect, as a house rule, item 2.20).
+
+Other limits:
+
+- random talent rolls draw only talents the hero does not hold; when fewer remain than asked for,
+  fewer are returned and the message says so;
+- `/pulp wound` treats stored hit points above the maximum as the maximum;
+- a campaign heal reports what the hero actually gains (never past the maximum), which the Keeper
+  applies.

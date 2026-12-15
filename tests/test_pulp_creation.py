@@ -256,8 +256,10 @@ class TalentTests(Base):
         self.assertEqual(self.skills(self.hero.id).get("cthulhu_mythos"), 10)
         self.assertNotIn("mythos_no_raise", codes(self.svc.check(ALICE, self.hero.id).errors))
         self.assertNotIn("manual_mythos", codes(self.svc.check(ALICE, self.hero.id).errors))
-        change = self.pulp.remove_talent(ALICE, self.hero.id, "mythos_knowledge")
-        self.assertEqual(change.skill_changes, (("cthulhu_mythos", 10, 0),))
+        # CX6: a draft's talents change only on the Talents step (set_creation_talents above undoes the skill)
+        with self.assertRaises(InvalidState) as e:
+            self.pulp.remove_talent(ALICE, self.hero.id, "mythos_knowledge")
+        self.assertEqual(e.exception.args[0].code, "pulp_talent_draft")
 
     def test_award_and_insane_talents(self):
         """docs/PULP.md 2.19 (awards), 3.3 (insane talents, tables.json insane_talents)."""

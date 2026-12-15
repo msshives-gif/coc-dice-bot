@@ -172,9 +172,15 @@ def register_commands(bot: CocBot) -> None:
     async def check_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         if current.strip().isdigit():
             return [app_commands.Choice(name=f"Target {current.strip()}", value=current.strip())]
+        from cocbot.campaigns.checks import check_ruleset
+        from cocbot.occupations.service import all_skill_keys
         choices: List[app_commands.Choice[str]] = []
         with get_conn(bot.db_path) as conn:
-            ctx = CampaignService(conn).context(interaction.user.id, getattr(interaction, "channel_id", None))
+            channel_id = getattr(interaction, "channel_id", None)
+            # CX10: the ruleset /check resolves names under here; Pulp-only skills only where Pulp is in force
+            offered = set(all_skill_keys(conn, check_ruleset(conn, interaction.user.id, interaction.guild_id,
+                                                             channel_id)))
+            ctx = CampaignService(conn).context(interaction.user.id, channel_id)
             inv = ctx.investigator if ctx is not None else \
                 InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
             cur = current.strip().lower()
@@ -189,8 +195,8 @@ def register_commands(bot: CocBot) -> None:
                     if value is not None and (not cur or cur in en.lower() or cur in zh):
                         choices.append(app_commands.Choice(name=f"{en} / {zh} {value}", value=en))
             seen = {c.value for c in choices}
-            for key, label in search_skills(conn, current):
-                if key not in seen:
+            for key, label in search_skills(conn, current, 200):
+                if key not in seen and key in offered:
                     choices.append(app_commands.Choice(name=label[:100], value=key))
         return choices[:25]
 

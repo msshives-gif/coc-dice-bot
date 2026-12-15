@@ -24,6 +24,47 @@ REFERENCE_TOPICS = ("luck", "healing", "dying", "combat", "psychic", "casting", 
 TALENT_KINDS = ("pulp", "insane")
 
 
+# --- message size and English-only data (CX4) --------------------------------------------------------
+
+MESSAGE_LIMIT = 2000           # Discord message content
+EMBED_LIMIT = 4000             # embed description as the Pulp prompts use it
+
+
+def split_message(text: str, limit: int = MESSAGE_LIMIT) -> List[str]:
+    """CX4: the parts to send for ``text``, each at most ``limit`` characters, split at line ends (a
+    single longer line is split inside it). No character is dropped: every Pulp message goes out
+    through this instead of being sliced."""
+    parts: List[str] = []
+    current: Optional[str] = None
+    for line in text.split("\n"):
+        split = False
+        while len(line) > limit:
+            if current is not None:
+                parts.append(current)
+                current = None
+            parts.append(line[:limit])
+            line, split = line[limit:], True
+        if split and not line:
+            continue
+        if current is None:
+            current = line
+        elif len(current) + 1 + len(line) <= limit:
+            current += "\n" + line
+        else:
+            parts.append(current)
+            current = line
+    if current is not None:
+        parts.append(current)
+    return parts
+
+
+def data_lang(lang: str) -> str:
+    """The language for a line that carries English-only data (talent names and summaries, table
+    entries): bilingual mode shows such a line once, in English, instead of the same data twice
+    (CX4; the Talents step does the same)."""
+    return "en" if lang == "both" else lang
+
+
 # --- names -----------------------------------------------------------------------------------------
 
 def talent_display(key: str) -> str:
@@ -103,11 +144,11 @@ def check_talent_lines(applied: Sequence[str], reminders: Sequence[str], lang: s
                        capped_at: Optional[int] = None) -> List[str]:
     lines: List[str] = []
     if applied:
-        lines.append(render("pp_check_bonus", lang, talents=", ".join(talent_display(k) for k in applied)))
+        lines.append(render("pp_check_bonus", data_lang(lang), talents=", ".join(talent_display(k) for k in applied)))
         if capped_at is not None:
             lines.append(render("pp_check_bonus_capped", lang, max=capped_at))
     for k in reminders:
-        lines.append(render("pp_check_reminder", lang, talent=talent_display(k), summary=talent_summary(k)))
+        lines.append(render("pp_check_reminder", data_lang(lang), talent=talent_display(k), summary=talent_summary(k)))
     return lines
 
 
@@ -163,8 +204,8 @@ def confirm_text(p, lang: str) -> str:
                       seq=", ".join(str(c) for c in p.round_costs), luck=luck, after=after)
     elif p.kind == "talent_spend":
         key = p.talent_key or ""
-        body = render("pp_confirm_talent", lang, talent=talent_display(key), name=name, summary=talent_summary(key),
-                      luck=luck, cost=cost, after=after)
+        body = render("pp_confirm_talent", data_lang(lang), talent=talent_display(key), name=name,
+                      summary=talent_summary(key), luck=luck, cost=cost, after=after)
     else:  # pragma: no cover - programming error
         raise ValueError(p.kind)
     scope = (render("pp_scope_campaign", lang, campaign=p.campaign_name) if p.campaign_name
@@ -200,7 +241,7 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None) -> str:
     elif k == "stay_conscious":
         text = render("pp_done_conscious", lang, round=res.round_number, **common)
     elif k == "talent_spend":
-        text = render("pp_done_talent", lang, talent=talent_display(res.talent_key or ""), **common)
+        text = render("pp_done_talent", data_lang(lang), talent=talent_display(res.talent_key or ""), **common)
     else:  # pragma: no cover - programming error
         raise ValueError(k)
     if campaign_name:
@@ -233,13 +274,18 @@ def recovery_text(res, lang: str) -> str:
 
 
 def recovery_table(recovery, campaign_name: str, lang: str) -> str:
-    """The Keeper's table for a CampaignRecovery: one row per hero."""
+    """The Keeper's table for a CampaignRecovery: one row per hero. Each row's dice show every term of
+    its formula, the flat part and the Lucky die included, so they add up to the gain (CX5). The table
+    has no length limit of its own: it is sent through ``split_message`` (CX9)."""
     lines = [render("pp_recover_table_title", lang, campaign=campaign_name)]
     for r in recovery.results:
-        lucky = f" + {r.lucky_die}" if r.lucky_die is not None else ""
-        dice = " + ".join(str(d) for d in r.recovery_dice) + lucky
+        terms = [str(d) for d in r.recovery_dice] + [str(10 if r.recovery_beat_luck else 5)]
+        formula = {code: _recovery_formula(r) for code in ("en", "zh")}
+        if r.lucky_die is not None:
+            terms.append(str(r.lucky_die))
+            formula = {code: f"{formula[code]} + {render('pp_recover_lucky_term', code)}" for code in ("en", "zh")}
         lines.append("• " + render("pp_recover_row", lang, name=r.investigator_name, roll=r.recovery_roll,
-                                   luck=r.luck_before, formula=_recovery_formula(r), dice=dice, gain=r.luck_gain,
+                                   luck=r.luck_before, formula=formula, dice=" + ".join(terms), gain=r.luck_gain,
                                    before=r.luck_before, after=r.luck_after))
     if not recovery.results:
         lines.append(render("pp_recover_none", lang))
@@ -278,7 +324,8 @@ def heal_text(res, lang: str) -> str:
                             new=new_hp))
     else:
         lines.append(render("pp_heal_hp", lang, hp=hp, amount=amount, new=new_hp, max=hp_max))
-    lines.append(render("pp_heal_applied", lang) if res.applied else render("pp_heal_keeper", lang, amount=amount))
+    # CX2: the Keeper adds what the hero actually gains (capped at the maximum), not the rolled amount
+    lines.append(render("pp_heal_applied", lang) if res.applied else render("pp_heal_keeper", lang, amount=res.heal))
     return "\n".join(lines)
 
 
@@ -286,19 +333,23 @@ def heal_text(res, lang: str) -> str:
 
 def table_text(tr, lang: str) -> str:
     table = data.tables()[tr.table_key]
-    text = render("pp_table_line", lang, table=table.name, die=tr.die, roll=tr.roll, entry=tr.entry.name,
+    text = render("pp_table_line", data_lang(lang), table=table.name, die=tr.die, roll=tr.roll, entry=tr.entry.name,
                   summary=tr.entry.summary)
     if tr.table_key == "insane_talents":
         text += "\n" + render("pp_table_insane_hint", lang)
     return text
 
 
-def random_talents_text(rolled, lang: str) -> str:
+def random_talents_text(rolled, lang: str, wanted: Optional[int] = None) -> str:
+    """The rolled talents; when fewer than ``wanted`` came back (the hero holds the rest, CX14), says so."""
     order = {int(t["d4"]): t["name"] for t in data._raw("talents.json")["tables"]}
     lines = [render("pp_table_random_title", lang)]
     for r in rolled:
-        lines.append("• " + render("pp_table_random_line", lang, t=r.table_roll, table=order.get(r.table_roll, "?"),
-                                   e=r.entry_roll, talent=talent_display(r.key), summary=talent_summary(r.key)))
+        lines.append("• " + render("pp_table_random_line", data_lang(lang), t=r.table_roll,
+                                   table=order.get(r.table_roll, "?"), e=r.entry_roll, talent=talent_display(r.key),
+                                   summary=talent_summary(r.key)))
+    if wanted is not None and len(rolled) < wanted:
+        lines.append(render("pp_table_random_fewer", lang, n=len(rolled), wanted=wanted))
     return "\n".join(lines)
 
 
@@ -308,21 +359,22 @@ def talents_text(inv: Investigator, lang: str) -> str:
     lines = [render("pp_talents_title", lang, name=inv.name)]
     if not inv.talents:
         lines.append(render("pp_talents_none", lang))
+    line_lang = data_lang(lang)
     for k in inv.talents:
         kind = talent_kind(k)
-        line = "• " + render("pp_talent_line", lang, talent=talent_display(k),
-                             kind=render(f"pp_talent_kind_{kind}", lang), summary=talent_summary(k))
+        line = "• " + render("pp_talent_line", line_lang, talent=talent_display(k),
+                             kind=render(f"pp_talent_kind_{kind}", line_lang), summary=talent_summary(k))
         t = data.talent(k)
         if t is not None and _fixed_cost(t) is not None:
-            line += render("pp_talent_cost", lang, cost=t.luck_cost)
+            line += render("pp_talent_cost", line_lang, cost=t.luck_cost)
         lines.append(line)
     return "\n".join(lines)
 
 
 def talent_change_text(change, lang: str, names: Optional[NamesByLang] = None) -> str:
     code = "pp_talent_added" if change.added else "pp_talent_removed"
-    lines = [render(code, lang, talent=talent_display(change.talent_key),
-                    kind=render(f"pp_talent_kind_{change.kind}", lang), name=change.investigator.name)]
+    lines = [render(code, data_lang(lang), talent=talent_display(change.talent_key),
+                    kind=render(f"pp_talent_kind_{change.kind}", data_lang(lang)), name=change.investigator.name)]
     for skill, before, after in change.skill_changes:
         lines.append("• " + render("pp_talent_skill_change", lang, names, skill=skill, before=before, after=after))
     return "\n".join(lines)
@@ -363,7 +415,8 @@ def reference_text(topic: str, lang: str) -> str:
 
 
 __all__ = [
-    "REFERENCE_TOPICS", "TABLES", "TALENT_KINDS", "check_talent_lines", "check_talents", "confirm_text",
+    "EMBED_LIMIT", "MESSAGE_LIMIT", "REFERENCE_TOPICS", "TABLES", "TALENT_KINDS", "check_talent_lines", "data_lang",
+    "split_message", "check_talents", "confirm_text",
     "heal_text", "keeper_pulp_field", "luck_cost_talents", "luck_prompt_lines", "needs_pulp_text", "outcome_text",
     "random_talents_text", "recovery_table", "recovery_text", "reference_text", "rules_pulp_summary",
     "ruleset_name", "table_text", "talent_change_text", "talent_display", "talent_kind", "talent_summary",

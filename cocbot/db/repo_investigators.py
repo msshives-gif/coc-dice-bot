@@ -17,7 +17,7 @@ _UPDATABLE = {
     "luck", "hp_current", "mp_current", "san_current", "creation_step", "notes", "archived_at",
     "status_before_archive", "occupation_id", "creation_validated", "skill_point_stat",
     "ruleset", "archetype_key", "core_characteristic", "low_pulp_hp", "creation_talents",
-    *CHAR_COLUMNS.values(),
+    "core_pending", *CHAR_COLUMNS.values(),
 }
 
 
@@ -52,6 +52,7 @@ def _row_to_investigator(row: sqlite3.Row, skills: Mapping[str, int],
         core_characteristic=row["core_characteristic"],
         low_pulp_hp=bool(row["low_pulp_hp"]),
         creation_talents=int(row["creation_talents"]),
+        core_pending=bool(row["core_pending"]),
         talents=tuple(talents),
     )
 

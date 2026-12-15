@@ -86,6 +86,30 @@ Built as a personal passion project to support real tabletop play rather than a 
 * Visible Hard / Extreme thresholds
 * Bonus/Penalty candidate rolls marked explicitly
 
+### Pulp Cthulhu (this fork)
+
+A second ruleset beside standard 7e. Each investigator and each campaign uses one or the other;
+standard 7e behaviour is unchanged. Every rule, with its book page and whether the bot applies it,
+rolls it on request, or only shows a reminder, is listed in [docs/PULP.md](docs/PULP.md).
+
+* **Pulp heroes**: 22 archetypes with their core characteristic (rolled (1D6+13)×5) and 100 bonus
+  skill points as a third budget, 40 pulp talents (chosen or rolled), 68 pulp occupations, doubled
+  hit points (or the low-pulp option), Luck rolled (2D6+6)×5, no age modifiers, the psychic skills
+  and Lore, Computer Use starting at 0
+* **Talents on rolls**: a talent that always gives a bonus die adds it to `/check` and says so;
+  conditional talents are shown as a reminder under the result
+* **Luck the Pulp way**: spending Luck on a roll is on by default and forfeits that roll's
+  experience check; `/pulp` commands for the other spends (shrug off a wound, cheat death, ignore
+  a fumble, halve a Sanity loss, stay conscious, talents that cost Luck), each confirmed first with
+  its arithmetic and logged
+* **Session tools**: Luck recovery (for the whole table by the Keeper in a campaign), healing and
+  wound outcomes, and rolls on the bout-of-madness, insane-talent and failed-casting tables
+* **Keeper options per campaign**: ruleset, a per-roll Luck cap, number of talents, and switches for
+  the optional spends (low, mid or high pulp)
+
+Set `COC_DEFAULT_RULESET=pulp` to make new investigators and campaigns start as Pulp;
+`/character create ruleset:` and `/keeper rules ruleset:` choose per investigator and per campaign.
+
 ### Design Goals
 
 * Rules correctness over shortcuts
@@ -128,6 +152,12 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data model and design d
 You can invite **CoC Dice Bot** to your own Discord server using the official OAuth2 link below:
 
 👉 [https://discord.com/oauth2/authorize?client_id=1429217082297548812&permissions=2147502080&integration_type=0&scope=bot+applications.commands](https://discord.com/oauth2/authorize?client_id=1429217082297548812&permissions=2147502080&integration_type=0&scope=bot+applications.commands)
+
+> That link adds the original author's hosted bot, which does not include this fork's Pulp rules.
+> To run your own copy, create an application in the Discord Developer Portal, follow the setup
+> below, and invite it with
+> `https://discord.com/oauth2/authorize?client_id=YOUR_APPLICATION_ID&permissions=2147502080&integration_type=0&scope=bot+applications.commands`
+> (send messages, embed links, use slash commands; no privileged intents are needed).
 
 > You must have **Manage Server** permission to add the bot.
 > The bot requests only the minimum permissions required for slash commands and embeds.
@@ -186,6 +216,7 @@ Then edit `.env` (it is git-ignored — never commit it):
 DISCORD_TOKEN=your_discord_bot_token_here
 DISCORD_GUILD_ID=          # optional: your test server ID for instant command sync
 COC_DB_PATH=               # optional: database path (default data/coc_bot.sqlite3)
+COC_DEFAULT_RULESET=       # optional: coc7e (default) or pulp, for new investigators and campaigns
 ```
 
 * **DISCORD_TOKEN**: Bot token from the Discord Developer Portal
@@ -219,6 +250,9 @@ python scripts/import_legacy_characters.py --owner <discord_user_id>
 ```bash
 python -m apps.discord_bot.main
 ```
+
+On Windows you can double-click `run-bot.cmd` instead: it creates the Python environment on first
+run (using [uv](https://docs.astral.sh/uv/)) and starts the bot.
 
 You should see the bot log in and sync slash commands.
 
@@ -281,6 +315,23 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 /roll 2d6+1
 ```
 
+Pulp Cthulhu:
+
+```
+/character create ruleset:Pulp Cthulhu    then Archetype, Roll characteristics, Talents in the editor
+/character creation                       archetype → characteristics → talents → occupation → points → review
+/check spot hidden                        adds a talent's bonus die automatically (talents:False to roll without)
+/pulp scratch | cheat_death | shrug_fumble | conscious round:1
+/pulp sanity loss:8 resilient:0           halve a Sanity loss for twice its Luck
+/pulp talent_luck talent:Tough Guy        a talent that costs Luck
+/pulp recover                             Luck recovery for your own hero (outside campaigns)
+/pulp wound damage:12 | /pulp heal kind:First Aid
+/pulp table table:Insane talent           also bouts of madness, failed casting, random talents
+/pulp talents | talent_add | talent_remove | reference topic:…
+/keeper rules ruleset:Pulp Cthulhu luck_cap:25 talents:2 certain_death:True halve_sanity:True fumble_cost:10
+/keeper luck_recovery                     start of session: roll Luck recovery for every hero
+```
+
 ---
 
 ## Adding a New Language
@@ -307,6 +358,11 @@ its game data. Chaosium's Fan Material Policy excludes software and apps, so it 
 bot, and the redistribution rights of the community spreadsheet the occupation data comes from are
 unknown. These are open release blockers; see [docs/OCCUPATIONS.md §2](docs/OCCUPATIONS.md). The
 occupation catalogue is a single replaceable file (`COC_OCCUPATIONS_PATH`, or `none` to disable it).
+
+The same applies to this fork's Pulp Cthulhu data (`data/pulp/`): names and numbers of archetypes,
+talents, occupations and tables from *Pulp Cthulhu* (Chaosium), with summaries in our own words and no
+rulebook text. It is likewise uncleared. `COC_PULP_OCCUPATIONS_PATH=none` disables the Pulp occupations.
+Pulp Cthulhu is a trademark of Chaosium Inc.
 
 Call of Cthulhu is a trademark of Chaosium Inc. This project is not affiliated with or endorsed by Chaosium.
 

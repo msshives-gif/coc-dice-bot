@@ -369,8 +369,9 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             return
         text = render("kp_rules_now", ctx.lang, campaign=camp.name, version=version,
                       rules=rules_summary(current, ctx.lang))
-        text += "\n" + render("pp_kp_rules_other_on" if current.allow_other_ruleset else "pp_kp_rules_other_off",
-                              ctx.lang, ruleset=ruleset_name(current.ruleset, ctx.lang))
+        if current.ruleset == PULP or current.allow_other_ruleset:     # CX11: a plain 7e campaign reads as before
+            text += "\n" + render("pp_kp_rules_other_on" if current.allow_other_ruleset else "pp_kp_rules_other_off",
+                                  ctx.lang, ruleset=ruleset_name(current.ruleset, ctx.lang))
         if before is not None and luck_spending is None and current.luck_spending and not before.luck_spending:
             # Luck spending came on without the Keeper setting it: only the move to Pulp does that (fix round
             # FX6, book p. 60), so say why

@@ -14,6 +14,11 @@ player's ID and the guild, decide the target number:
 In a campaign channel the caller passes the campaign view of the player's
 investigator (``investigator=``) so the campaign's current HP/SAN/Luck are
 used instead of the personal collection's.
+
+Skills are resolved under the ruleset in force (CX10): the investigator's own;
+with no investigator, ``ruleset`` (the campaign's, from the caller) or else the
+default ruleset. A skill that ruleset does not offer (the Pulp-only skills for
+standard 7e) is an unknown skill, as before Pulp support existed.
 """
 from __future__ import annotations
 
@@ -25,7 +30,7 @@ from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.db.repo_skill_defs import guess_lang, resolve_skill
 from cocbot.mechanics.derived import eval_derived_formula
-from cocbot.rulesets import base_override
+from cocbot.rulesets import base_override, default_ruleset
 
 NUMERIC_MIN, NUMERIC_MAX = 1, 100
 
@@ -78,6 +83,7 @@ def resolve_check_target(
     guild_id: Optional[object],
     raw: str,
     investigator: object = _ACTIVE,
+    ruleset: Optional[str] = None,
 ) -> CheckTarget:
     text = (raw or "").strip()
     if not text:
@@ -109,8 +115,10 @@ def resolve_check_target(
         return CheckTarget(value=int(value), label=label, detail=detail, kind="characteristic", investigator=inv,
                            key=stat)
 
+    from cocbot.occupations.service import skill_offered
+    in_force = inv.ruleset if inv is not None else (ruleset or default_ruleset())
     skill = resolve_skill(text, lang=lang, conn=conn)
-    if skill is None:
+    if skill is None or not skill_offered(conn, in_force, skill.key):
         raise CheckTargetError(f"Unknown skill or characteristic: `{text}`.")
 
     # Base value: plain, or derived from the investigator's characteristics.

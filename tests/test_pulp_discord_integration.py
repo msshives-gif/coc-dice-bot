@@ -220,31 +220,44 @@ class IntegrationTests(unittest.TestCase):
         self.assertNotIn("roll_characteristic(", src)
         self.assertIn("reroll_core(", inspect.getsource(P.ArchetypeStepView._reroll))
 
-    def test_fx1_core_value_no_core_roll_gives_is_shown_on_the_step_and_in_review(self):
-        """Beefcake (core STR) with STR 60 typed afterwards: no core roll gives 60 (70-95, docs/PULP.md 1.3)."""
+    def test_cx12_pending_core_blocks_review_and_an_unusual_value_only_warns(self):
+        """CX12 (docs/PULP.md 1.3): the stored pending flag, not the value, blocks finishing. Characteristics
+        first, then Beefcake (core STR 80, a value the core dice can give): still pending, re-roll or keep offered,
+        review blocks; Keep clears it. STR 60 typed after the core is not pending: a warning naming the core
+        dice and quick-fire 90."""
         from cocbot.characters.service import InvestigatorService
         from cocbot.occupations.service import CreationService
-        iid = self.hero(archetype="beefcake", select=False)
+        from cocbot.pulp.service import PulpService
+        iid = self.hero(select=False)                                   # STR 80 entered, no archetype yet
         with self.conn() as c:
-            InvestigatorService(c).set_characteristics(ALICE, iid, {"STR": 60})
+            PulpService(c).set_archetype(ALICE, iid, "beefcake")
             CreationService(c).set_occupation(ALICE, iid, "pulp_archaeologist")
         embed, view = self.step(iid, "archetype")
-        self.assertIn("**STR** is 60, but a core characteristic is rolled (1D6+13)×5, so it is between 70 and 95",
-                      embed.description)
-        self.assertEqual(view.reroll_button.label, "Re-roll STR only")
+        self.assertIn("**STR** (80) was not rolled as the core characteristic", embed.description)
+        self.assertEqual((view.reroll_button.label, view.keep_button.label), ("Re-roll STR only", "Keep STR 80"))
         embed, review = self.step(iid, "review")
-        self.assertIn("STR is 60, but a core characteristic is rolled (1D6+13)×5, so it is between 70 and 95",
-                      embed.description)
-        self.assertIn("Archetype step", embed.description)
+        self.assertIn("STR (80) was filled in before STR became the core characteristic", embed.description)
         self.assertTrue(review.finish_btn.disabled)
         zh, _ = self.step(iid, "review", lang="zh")
-        self.assertIn("STR 为 60", zh.description)
-        self.assertIn("70 到 95", zh.description)
-        # control: STR 80 is possible, nothing offered
+        self.assertIn("STR（80）是在它成为核心属性之前填写的", zh.description)
+        _, _, kw = self.click(view._keep)                                # the explicit keep choice
+        self.assertIn("Kept **STR** 80 as the core characteristic.", kw["content"])
+        self.assertFalse(self.inv(iid).core_pending)
+        embed, _ = self.step(iid, "review")
+        self.assertNotIn("was filled in before", embed.description)
+        self.assertNotIn("The core dice", embed.description)
         with self.conn() as c:
-            InvestigatorService(c).set_characteristics(ALICE, iid, {"STR": 80})
+            InvestigatorService(c).set_characteristics(ALICE, iid, {"STR": 60})   # typed after the core
+        embed, _ = self.step(iid, "review")
+        self.assertIn("STR is 60. The core dice, (1D6+13)×5, give only 70, 75, 80, 85, 90, 95, and quick-fire "
+                      "creation uses 90.", embed.description)
         _, view = self.step(iid, "archetype")
-        self.assertFalse(hasattr(view, "reroll_button"))
+        self.assertFalse(hasattr(view, "reroll_button"))                  # nothing pending: nothing offered
+        # control: typed after the core, a core value (85) is neither pending nor warned about
+        with self.conn() as c:
+            InvestigatorService(c).set_characteristics(ALICE, iid, {"STR": 85})
+        embed, _ = self.step(iid, "review")
+        self.assertNotIn("The core dice", embed.description)
 
     # --- FX2: ruleset switch -------------------------------------------------------------------
     def test_fx2_confirmation_lists_exactly_what_this_hero_loses(self):
@@ -433,7 +446,10 @@ class IntegrationTests(unittest.TestCase):
         iid = self.hero(archetype="beefcake", select=False)
         with self.conn() as c:
             InvestigatorService(c).set_talents_allowed(ALICE, iid, 3)
-            PulpService(c).add_talent(ALICE, iid, "alert", "pulp", "award")            # held, not a creation talent
+            # held, not a creation talent (seeded directly: since CX6 a draft gets no talent outside the Talents step)
+            from cocbot.db import repo_investigators as repo
+            repo.add_talent(c, iid, "alert", "pulp", "award")
+            c.commit()
         embed, view = self.step(iid, "talents")
         self.assertIn("Choose **3**", embed.description)
         self.assertEqual(view.random_button.label, "Roll randomly (3 left)")
@@ -456,7 +472,9 @@ class IntegrationTests(unittest.TestCase):
         iid = self.hero(CAROL, "Cora", archetype="beefcake")
         with self.conn() as c:
             InvestigatorService(c).set_talents_allowed(CAROL, iid, 3)
-            PulpService(c).add_talent(CAROL, iid, "keen_vision", "pulp", "award")
+            from cocbot.db import repo_investigators as repo      # seeded directly (CX6: drafts refuse add_talent)
+            repo.add_talent(c, iid, "keen_vision", "pulp", "award")
+            c.commit()
         feed(1, 1, 1, 2, 2, 1, 2, 2)
         text = text_of(self.pulp_cmd("table", it(CAROL), choice("random_talents")))
         self.assertEqual(text.count("• "), 3)

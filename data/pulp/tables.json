@@ -242,7 +242,7 @@
       8
      ],
      "name": "Insane driver",
-     "summary": "Bonus die on all Drive rolls for one chase; a failed roll means losing control of the vehicle."
+     "summary": "Throughout one chase the hero gets a bonus die on every Drive roll; if any of those rolls fails, the vehicle goes out of control (the Keeper says how)."
     },
     {
      "roll": [
@@ -377,7 +377,7 @@
       5
      ],
      "name": "Hallucination",
-     "summary": "A bizarre hallucination of the Keeper's choosing (SAN loss as appropriate)."
+     "summary": "The caster sees something strange that is not there, picked by the Keeper, who also sets any Sanity cost to suit."
     },
     {
      "roll": [

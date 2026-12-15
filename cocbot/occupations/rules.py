@@ -13,7 +13,7 @@ Choices where the rules leave room are documented in docs/OCCUPATIONS.md §6.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.i18n import Msg
 from cocbot.occupations.catalogue import NOT_SELECTABLE, Occupation, SlotDef
@@ -168,8 +168,6 @@ class CreationCheck:
     # Pulp archetype points (docs/PULP.md 1.13), shown separately; None for standard 7e.
     archetype_budget: Optional[int] = None
     archetype_spent: int = 0
-    # Pulp core characteristic no core roll can give (cocbot.pulp.rules.CoreProblem), or None.
-    core_problem: Optional[Any] = None
 
     @property
     def archetype_remaining(self) -> Optional[int]:

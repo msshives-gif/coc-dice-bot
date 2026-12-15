@@ -70,6 +70,7 @@ class TalentChange:
     source: str
     added: bool
     skill_changes: Tuple[Tuple[str, int, int], ...]   # (skill, before, after) from a starting_skill effect
+    campaigns: Tuple[int, ...] = ()           # CX6: campaigns whose history got an event for the change
 
 
 @dataclass(frozen=True)
@@ -227,10 +228,15 @@ class PulpService:
         old_core = inv.core_characteristic
         moved = chosen != old_core
         reroll = tuple(k for k in (chosen, old_core) if moved and k and inv.characteristics.get(k) is not None)
+        changes: Dict[str, object] = {"archetype_key": arch.key, "core_characteristic": chosen}
+        if moved:
+            # CX12: a core chosen or moved over a filled value was not rolled as the core (docs/PULP.md 1.3);
+            # the same core keeps its flag.
+            changes["core_pending"] = 1 if inv.characteristics.get(chosen) is not None else 0
         try:
             keep = data.expand_skills(arch.skills, self.conn)
             dropped = self._drop_archetype_points(inv, keep)
-            repo.update(self.conn, inv.id, {"archetype_key": arch.key, "core_characteristic": chosen})
+            repo.update(self.conn, inv.id, changes)
             fresh = self._finish(actor_id, inv)
         except sqlite3.Error:
             self.conn.rollback()
@@ -244,7 +250,7 @@ class PulpService:
         inv = self._pulp(actor_id, investigator_id, draft=True)
         try:
             dropped = self._drop_archetype_points(inv, ())
-            repo.update(self.conn, inv.id, {"archetype_key": None, "core_characteristic": None})
+            repo.update(self.conn, inv.id, {"archetype_key": None, "core_characteristic": None, "core_pending": 0})
             fresh = self._finish(actor_id, inv)
         except sqlite3.Error:
             self.conn.rollback()
@@ -296,13 +302,33 @@ class PulpService:
         problems, warnings = R.talent_problems(keys, arch, allowed)
         return TalentsResult(fresh, tuple(keys), tuple(problems), tuple(warnings))
 
+    def _after_creation(self, actor_id: object, investigator_id: int) -> Investigator:
+        """CX6: talents change after creation only; a draft's talents belong to the Talents step."""
+        inv = self._pulp(actor_id, investigator_id, draft=False)
+        if inv.status == STATUS_DRAFT:
+            raise InvalidState(Msg("pulp_talent_draft"))
+        return inv
+
+    def _log_talent_change(self, actor_id: object, inv: Investigator, name: str, added: bool) -> Tuple[int, ...]:
+        """CX6: one audited event per active campaign the hero plays in, inside the caller's transaction
+        (the Keepers see it in the campaign history). Returns the campaign ids."""
+        out = []
+        for camp in self.campaigns.participations(inv.id):
+            if camp is None or camp.status != "active":
+                continue
+            self.campaigns._log(camp.id, actor_id, "pulp_talent_add" if added else "pulp_talent_remove", inv.id,
+                                "talent", None if added else name, name if added else None)
+            out.append(camp.id)
+        return tuple(out)
+
     def add_talent(self, actor_id: object, investigator_id: int, talent_key: str, kind: str,
                    source: str) -> TalentChange:
-        """docs/PULP.md 2.19, 3.3: a talent awarded later (kind 'pulp', source 'award'; 'creation'
-        only while a draft) or an insane talent (kind 'insane', source 'insanity'; keys from
-        ``rules.insane_talents``). Any non-archived Pulp hero. A starting_skill effect (Mythos
-        Knowledge) raises that skill to its value if it is lower."""
-        inv = self._pulp(actor_id, investigator_id, draft=False)
+        """docs/PULP.md 2.19, 3.3: a talent awarded later (kind 'pulp', source 'award') or an insane
+        talent (kind 'insane', source 'insanity'; keys from ``rules.insane_talents``). Finished, non-archived
+        Pulp heroes only: a draft is refused (CX6; the Talents step owns creation talents). A
+        starting_skill effect (Mythos Knowledge) raises that skill to its value if it is lower. Each
+        active campaign the hero plays in gets an audited event (CX6)."""
+        inv = self._after_creation(actor_id, investigator_id)
         key = str(talent_key or "").strip().lower()
         if kind not in TALENT_KINDS or source not in _SOURCES[kind] or (
                 source == "creation" and inv.status != STATUS_DRAFT):
@@ -317,16 +343,18 @@ class PulpService:
             self._clear_base_values(inv, starts)
             repo.add_talent(self.conn, inv.id, key, kind, source)
             changes = self._apply_start(actor_id, inv, key)
+            campaigns = self._log_talent_change(actor_id, inv, catalogue[key].name, True)
             fresh = self._finish(actor_id, inv)
         except sqlite3.Error:
             self.conn.rollback()
             raise
-        return TalentChange(fresh, key, kind, source, True, changes)
+        return TalentChange(fresh, key, kind, source, True, changes, campaigns)
 
     def remove_talent(self, actor_id: object, investigator_id: int, talent_key: str) -> TalentChange:
-        """Remove a talent from a non-archived Pulp hero. During creation its starting_skill
-        effect is undone; a finished hero's skills are not changed (progression is manual)."""
-        inv = self._pulp(actor_id, investigator_id, draft=False)
+        """Remove a talent from a finished, non-archived Pulp hero (a draft is refused, CX6). The hero's
+        skills are not changed (progression is manual). Each active campaign the hero plays in gets an
+        audited event (CX6)."""
+        inv = self._after_creation(actor_id, investigator_id)
         key = str(talent_key or "").strip().lower()
         row = next((r for r in repo.load_talents(self.conn, inv.id) if r[0] == key), None)
         if row is None:
@@ -334,13 +362,16 @@ class PulpService:
         before = dict(inv.skills)
         try:
             repo.remove_talent(self.conn, inv.id, key)
+            name = (data.talent(key).name if data.talent(key) else
+                    R.insane_talents()[key].name if key in R.insane_talents() else key)
+            campaigns = self._log_talent_change(actor_id, inv, name, False)
             fresh = self._finish(actor_id, inv)
         except sqlite3.Error:
             self.conn.rollback()
             raise
         changes = tuple((k, before.get(k, 0), fresh.skills.get(k, 0)) for k in sorted(set(before) | set(fresh.skills))
                         if before.get(k, 0) != fresh.skills.get(k, 0))
-        return TalentChange(fresh, key, row[1], row[2], False, changes)
+        return TalentChange(fresh, key, row[1], row[2], False, changes, campaigns)
 
     def _start_gate(self, inv: Investigator, keys: Sequence[str]) -> List[str]:
         """FX4: during creation a talent's starting skill never replaces a hand-entered value. Returns
@@ -701,7 +732,7 @@ class PulpService:
             quick = "quick_healer" in hero.inv.talents
             h = R.healing(kind, rng, extreme=bool(extreme), quick_healer=quick,
                           medicine_success=bool(medicine_success) and kind == "natural")
-            after = min(hp_max, hp + h.amount)
+            after = max(hp, min(hp_max, hp + h.amount))     # CX2: a gain is never negative, never past the maximum
             return {"luck_after": luck, "hp_before": hp, "hp_after": after, "hp_max": hp_max, "dice": h.dice,
                     "heal": after - hp, "heal_kind": kind, "heal_amount": h.amount, "quick_healer": quick,
                     "medicine_success": bool(medicine_success) and kind == "natural",
