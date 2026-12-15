@@ -19,6 +19,8 @@ STEP_CODES = {
     "choices": "step_choices",
     "allocation": "step_allocation",
     "review": "step_review",
+    "archetype": "pc_step_archetype",      # Pulp heroes (docs/PULP.md 1.1)
+    "talents": "pc_step_talents",
 }
 STEP_TITLES = {k: render(v, "en") for k, v in STEP_CODES.items()}   # English, kept for compatibility
 ALLOC_PAGE = 5          # Discord modals hold at most 5 inputs
@@ -38,6 +40,8 @@ def occupation_label(occ: Occupation, lang: str = "en") -> str:
     tags = []
     if occ.era in ("classic", "modern"):
         tags.append(render(f"tag_{occ.era}", lang))
+    if occ.era == "pulp":
+        tags.append(render("pc_tag_pulp", lang))
     if occ.is_homebrew:
         tags.append(render("tag_homebrew", lang))
     suffix = f" [{', '.join(tags)}]" if tags else ""
@@ -109,25 +113,46 @@ def budget_explanation(b: Budget, lang: str = "en") -> str:
     return " + ".join(parts)
 
 
-def budget_line(check: CreationCheck, lang: str = "en") -> str:
+def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
+                archetype_name: Optional[str] = None) -> str:
+    """Budgets with remaining points. pulp=True adds archetype points (docs/PULP.md 1.13)."""
     def b(total, spent, code):
         label = render(code, lang)
         if total is None:
             return f"**{label}:** —"
         return f"**{label}:** " + render("budget_used", lang, spent=spent, total=total, left=total - spent)
+    if not pulp:
+        return (b(check.occupation_budget.total, check.occupation_spent, "budget_occ") + "\n"
+                + b(check.interest_budget.total, check.interest_spent, "budget_int") + "\n"
+                + f"_{budget_explanation(check.occupation_budget, lang)}; "
+                  f"{budget_explanation(check.interest_budget, lang)}_")
+    arch = (render("pc_budget_arch_none", lang) if check.archetype_budget is None else
+            render("pc_budget_arch_expl", lang, points=check.archetype_budget, name=archetype_name or "?"))
     return (b(check.occupation_budget.total, check.occupation_spent, "budget_occ") + "\n"
             + b(check.interest_budget.total, check.interest_spent, "budget_int") + "\n"
+            + b(check.archetype_budget, check.archetype_spent, "pc_budget_arch") + "\n"
             + f"_{budget_explanation(check.occupation_budget, lang)}; "
-              f"{budget_explanation(check.interest_budget, lang)}_")
+              f"{budget_explanation(check.interest_budget, lang)}; {arch}_")
 
 
-def rows_table(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = "en") -> str:
+def rows_table(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = "en", pulp: bool = False) -> str:
+    """Skill rows with their points. pulp=True adds the archetype-point column (docs/PULP.md 1.13)."""
     if lang != "en":
         # CJK text is double-width in code blocks, so use a list instead of columns.
         occ_l, int_l = ("职", "兴") if lang == "zh" else ("Occ", "Int")
+        arc_l = "原" if lang == "zh" else "Arc"
         lines = [f"**{_n(names, r.key)}** {r.base} + {occ_l}{r.occupation_points} + {int_l}{r.interest_points}"
-                 f" = **{r.total}**" for r in rows]
+                 + (f" + {arc_l}{r.archetype_points}" if pulp else "")
+                 + f" = **{r.total}**" for r in rows]
         return _clip("\n".join(lines) or "—")
+    if pulp:
+        lines = [f"{'Skill':<20}{'Base':>5}{'Occ':>5}{'Int':>5}{'Arc':>5}{'=':>5}"]
+        for r in rows:
+            nm = _n(names, r.key)
+            nm = nm if len(nm) <= 19 else nm[:18] + "…"
+            lines.append(f"{nm:<20}{r.base:>5}{r.occupation_points or '·':>5}{r.interest_points or '·':>5}"
+                         f"{r.archetype_points or '·':>5}{r.total:>5}")
+        return _clip("```\n" + "\n".join(lines) + "\n```")
     lines = [f"{'Skill':<20}{'Base':>5}{'Occ':>5}{'Int':>5}{'=':>5}"]
     for r in rows:
         nm = _n(names, r.key)
@@ -155,6 +180,20 @@ def review_text(check: CreationCheck, lang: str = "en", names_by_lang=None) -> s
         parts.append(render("review_notes", lang) + "\n"
                      + "\n".join(f"• {localize(w, lang, names_by_lang)}" for w in check.warnings))
     return _clip("\n\n".join(parts), 4000)
+
+
+def archetype_result_text(result, names: Mapping[str, str], lang: str = "en", names_by_lang=None) -> str:
+    """Message after an archetype-point batch (docs/PULP.md 1.13; result is an ArchetypeBatchResult):
+    the changes and the points left, or why nothing was saved."""
+    if not result.ok:
+        return _clip(render("result_nothing_saved", lang) + "\n"
+                     + "\n".join(f"❌ {localize(e, lang, names_by_lang)}" for e in result.errors), 2000)
+    left = render("pc_ap_left", lang, left=result.remaining_after)
+    if not result.changes:
+        return render("result_nothing_changed", lang) + "\n" + left
+    lines = [render("pc_ap_change", lang, skill=_n(names, ch.key), old=ch.old, new=ch.new, total=ch.new_total)
+             for ch in result.changes]
+    return _clip(render("result_saved", lang) + "\n" + "\n".join(lines) + "\n" + left, 2000)
 
 
 # --- batch allocation feedback ----------------------------------------------------------------

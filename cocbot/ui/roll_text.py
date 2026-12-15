@@ -4,6 +4,8 @@ from __future__ import annotations
 from typing import List, Optional, Sequence, Tuple
 
 from cocbot.i18n import render
+from cocbot.rulesets import PULP
+from cocbot.ui.pulp_text import luck_prompt_lines
 from cocbot.rolls.rules import LuckOption
 from cocbot.rolls.service import LuckStatus, Roll, RollEvent
 
@@ -41,6 +43,7 @@ def luck_prompt(status: LuckStatus, lang: str, campaign_name: Optional[str]) -> 
     lines = [render("luck_prompt", lang, id=roll.id, subject=roll.subject_label, natural=f"{roll.natural:02d}",
                     target=roll.target, luck=status.current_luck)]
     lines += [f"• {option_label(o, status.current_luck or 0, lang)}" for o in status.options]
+    lines += luck_prompt_lines(roll, lang)          # Pulp: improvement rule, per-roll cap
     if roll.luck_scope == "campaign" and campaign_name:
         lines.append(render("luck_campaign_note", lang, campaign=campaign_name))
     else:
@@ -89,6 +92,8 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
     if roll.subject_kind == "skill":
         if roll.improvement_eligible:
             imp = render("rolls_improvement_yes", lang)
+        elif roll.luck_spent and roll.rules.ruleset == PULP:     # docs/PULP.md 2.8: any Luck spent
+            imp = render("pp_improvement_no_luck", lang)
         elif roll.met and roll.luck_spent:
             imp = render("rolls_improvement_no_luck", lang)
         else:

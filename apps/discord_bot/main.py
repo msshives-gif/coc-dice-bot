@@ -9,6 +9,7 @@ from discord.ext import commands
 
 from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
 from apps.discord_bot.characters_cog import CharacterCog
+from apps.discord_bot.pulp_cog import PulpCog
 from apps.discord_bot.views import reply_error
 from cocbot.characters.check_target import (
     STAT_LABELS,
@@ -50,6 +51,7 @@ class CocBot(commands.Bot):
         await self.add_cog(CharacterCog(self, self.db_path))
         await self.add_cog(CampaignCog(self, self.db_path))
         await self.add_cog(KeeperCog(self, self.db_path))
+        await self.add_cog(PulpCog(self, self.db_path))
         register_commands(self)
 
         if settings.DISCORD_GUILD_ID:
@@ -108,6 +110,7 @@ def register_commands(bot: CocBot) -> None:
         target_or_skill="Number (1-100), skill (listen / 聆听) or characteristic (STR, Luck, SAN)",
         bonus_penalty="Bonus (+) or penalty (-) dice",
         difficulty="Required difficulty (default Regular)",
+        talents="Pulp heroes: add talent bonus dice automatically (default on)",
     )
     @app_commands.choices(difficulty=DIFFICULTY_CHOICES)
     async def check(
@@ -115,17 +118,26 @@ def register_commands(bot: CocBot) -> None:
         target_or_skill: str,
         bonus_penalty: app_commands.Range[int, -MAX_BONUS_PENALTY_DICE, MAX_BONUS_PENALTY_DICE] = 0,
         difficulty: Optional[app_commands.Choice[str]] = None,
+        talents: bool = True,
     ) -> None:
         from cocbot.preferences import get_language
+        from cocbot.ui.pulp_text import check_talent_lines, check_talents
         try:
             with get_conn(bot.db_path) as conn:
+                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
                 plan = plan_check(conn, interaction.user.id, interaction.guild_id,
                                   getattr(interaction, "channel_id", None), target_or_skill)
+                dice, talent_lines = bonus_penalty, []
+                if talents:     # Pulp talents (check_modifiers decides; nothing for standard 7e)
+                    bonus, applied, reminders = check_talents(plan.rules, plan.target)
+                    wanted = bonus_penalty + bonus
+                    dice = max(-MAX_BONUS_PENALTY_DICE, min(MAX_BONUS_PENALTY_DICE, wanted))
+                    talent_lines = check_talent_lines(
+                        applied, reminders, lang, MAX_BONUS_PENALTY_DICE if wanted > MAX_BONUS_PENALTY_DICE else None)
                 roll = RollService(conn).roll_check(
                     plan, interaction.user.id, guild_id=interaction.guild_id,
-                    channel_id=getattr(interaction, "channel_id", None), bonus_penalty=bonus_penalty,
+                    channel_id=getattr(interaction, "channel_id", None), bonus_penalty=dice,
                     difficulty=difficulty.value if difficulty else "regular")
-                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
                 status = RollService(conn).luck_status(interaction.user.id, roll.id)
         except CheckTargetError as e:
             await interaction.response.send_message(f"❌ {e}", ephemeral=True)
@@ -134,10 +146,10 @@ def register_commands(bot: CocBot) -> None:
             await reply_error(interaction, e)
             return
 
-        embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang)
+        embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang, talent_lines)
         kwargs = {"embed": embed}
         if status.eligible:
-            kwargs["view"] = LuckButtonView(bot.db_path, roll, interaction.user.display_name, lang)
+            kwargs["view"] = LuckButtonView(bot.db_path, roll, interaction.user.display_name, lang, talent_lines)
         if roll.private:
             kwargs["ephemeral"] = True
         await interaction.response.send_message(**kwargs)
@@ -209,8 +221,19 @@ def register_commands(bot: CocBot) -> None:
         await reply_error(interaction, getattr(error, "original", error))
 
 
+def check_default_ruleset() -> None:
+    """Start-up check: an unknown COC_DEFAULT_RULESET would make every new investigator fail later."""
+    from cocbot.rulesets import ENV_DEFAULT, default_ruleset
+    try:
+        default_ruleset()
+    except ValueError:
+        raise SystemExit(f"{ENV_DEFAULT} has an unknown value. Set it to coc7e (standard Call of Cthulhu 7e) "
+                         f"or pulp (Pulp Cthulhu), or leave it unset for coc7e.") from None
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    check_default_ruleset()
     if not settings.DISCORD_TOKEN:
         raise SystemExit("DISCORD_TOKEN is missing. Copy .env.example to .env and set it.")
     CocBot().run(settings.DISCORD_TOKEN, log_handler=None)

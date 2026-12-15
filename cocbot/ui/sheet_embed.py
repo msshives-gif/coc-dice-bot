@@ -15,9 +15,9 @@ _STATUS_COLOR = {
 
 
 def build_sheet_embed(
-    inv: Investigator, skill_names: Mapping[str, str], active_here: bool = False
+    inv: Investigator, skill_names: Mapping[str, str], active_here: bool = False, lang: str = "en"
 ) -> discord.Embed:
-    text = build_sheet_text(inv, skill_names, active_here)
+    text = build_sheet_text(inv, skill_names, active_here, lang)
     e = discord.Embed(title=text.title, description=text.description,
                       color=_STATUS_COLOR.get(inv.status, discord.Color.blurple()))
     for name, value, inline in text.fields:

@@ -68,9 +68,23 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     async def archived_autocomplete(self, interaction: discord.Interaction, current: str):
         return await self._choices(interaction, current, archived=True)
 
+    def _ruleset_for(self, interaction: discord.Interaction) -> str:
+        """The ruleset of the investigator a command is about (its investigator option, else the active
+        one), for catalogue lookups; the default ruleset when there is none."""
+        from cocbot.rulesets import default_ruleset
+        ref = getattr(getattr(interaction, "namespace", None), "investigator", None)
+        try:
+            return self._resolve(interaction, ref or None).ruleset
+        except CharacterError:
+            return default_ruleset()
+
     async def skill_autocomplete(self, interaction: discord.Interaction, current: str):
+        from cocbot.occupations.service import all_skill_keys
+        ruleset = self._ruleset_for(interaction)
         with get_conn(self.db_path) as conn:
-            return [app_commands.Choice(name=label[:100], value=key) for key, label in search_skills(conn, current)]
+            offered = set(all_skill_keys(conn, ruleset))     # Pulp-only skills for Pulp heroes only
+            found = [(key, label) for key, label in search_skills(conn, current, 50) if key in offered]
+        return [app_commands.Choice(name=label[:100], value=key) for key, label in found[:25]]
 
     def _resolve(self, interaction: discord.Interaction, ref: Optional[str], include_archived: bool = False):
         """Explicit reference, else the active investigator for this context."""
@@ -85,8 +99,13 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     # --- commands ------------------------------------------------------------
     @app_commands.command(name="create", description="Create a new investigator (opens a form)")
-    async def create(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_modal(BioModal(self.ctx(interaction), None, from_panel=False))
+    @app_commands.describe(ruleset="Rules this investigator uses (default: the server's default)")
+    @app_commands.choices(ruleset=[app_commands.Choice(name="Pulp Cthulhu", value="pulp"),
+                                   app_commands.Choice(name="Call of Cthulhu 7e", value="coc7e")])
+    async def create(self, interaction: discord.Interaction,
+                     ruleset: Optional[app_commands.Choice[str]] = None) -> None:
+        chosen = ruleset.value if ruleset is not None else None
+        await interaction.response.send_modal(BioModal(self.ctx(interaction), None, from_panel=False, ruleset=chosen))
 
     @app_commands.command(name="list", description="List your investigators and which one is active here")
     @app_commands.describe(show_archived="Include archived investigators")
@@ -218,8 +237,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         from cocbot.occupations import catalogue
         from cocbot.ui.creation_text import occupation_label
         from cocbot.preferences import get_language
+        ruleset = self._ruleset_for(interaction)          # Pulp heroes see Pulp occupations first
         with get_conn(self.db_path) as conn:
-            found = catalogue.search(conn, interaction.user.id, current, 25)
+            found = catalogue.search(conn, interaction.user.id, current, 25, ruleset=ruleset)
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
         return [app_commands.Choice(name=occupation_label(o, lang)[:100], value=str(o.id)) for o in found]
 
@@ -255,7 +275,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                 except InvalidState as e:
                     if getattr(e.args[0] if e.args else None, "code", None) != "confirm_occupation_change":
                         raise
-                    target = catalogue.find(svc.conn, ctx.owner_id, occupation)
+                    target = catalogue.find(svc.conn, ctx.owner_id, occupation, ruleset=inv.ruleset)
                     content = error_text(e, ctx).removeprefix("⚠️ ")
                     step, state = "occupation", {"pending": target.id}
             embed, view = render_step(ctx, inv.id, step, **state)
@@ -273,7 +293,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                        occupation_points: Optional[app_commands.Range[int, 0, 99]] = None,
                        interest_points: Optional[app_commands.Range[int, 0, 99]] = None,
                        investigator: Optional[str] = None) -> None:
-        from apps.discord_bot.creation_views import creation
+        from apps.discord_bot.creation_views import _archetype_name, creation
         from cocbot.i18n import skill_names
         from cocbot.ui.creation_text import budget_line
         ctx = self.ctx(interaction)
@@ -294,7 +314,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         shown = value if value is not None else render("value_base", ctx.lang)
         await interaction.response.send_message(
             render("alloc_reply", ctx.lang, inv=inv.name, skill=names.get(sd.key, skill) if sd else skill, value=shown)
-            + "\n" + budget_line(check, ctx.lang), ephemeral=True)
+            + "\n" + budget_line(check, ctx.lang, inv.is_pulp, _archetype_name(inv)), ephemeral=True)
 
     # autocomplete wiring
     creation.autocomplete("investigator")(live_autocomplete)

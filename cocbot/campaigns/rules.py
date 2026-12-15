@@ -22,7 +22,10 @@ LUCK_CAPS = (0, 10, 25)                 # 0 = no limit on Luck spent per roll
 PULP_TALENTS_RANGE = (0, 4)
 PULP_FUMBLE_COSTS = (0, 10, 25)         # 0 = not allowed
 _FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending", "ruleset", "luck_cap", "pulp_talents",
-           "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost")
+           "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost", "allow_other_ruleset")
+# The four fields upstream's profile has (28dc1fe). The fork's fields are left out of the stored JSON
+# while they hold their defaults, so a standard 7e profile stays readable by upstream code.
+_UPSTREAM_FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending")
 
 
 class RulesError(ValueError):
@@ -41,6 +44,8 @@ class CampaignRules:
     pulp_avoid_death: bool = True  # Pulp: Avoiding Certain Death allowed
     pulp_halve_san: bool = True    # Pulp: Luck may halve a Sanity loss
     pulp_fumble_cost: int = 10     # Pulp: Luck to ignore a fumble/malfunction (0 = not allowed)
+    allow_other_ruleset: bool = False   # investigators of the other ruleset may join (sheet numbers follow
+                                        # the hero; roll and Luck rules follow the campaign)
 
     def to_check_rules(self) -> CheckRules:
         return CheckRules(
@@ -54,7 +59,12 @@ class CampaignRules:
         return self.critical_max == 1 and self.fumble == "raw"
 
     def to_json(self) -> str:
-        return json.dumps({"schema": SCHEMA, **asdict(self)}, sort_keys=True)
+        data = asdict(self)
+        defaults = asdict(CampaignRules())
+        for key in _FIELDS:
+            if key not in _UPSTREAM_FIELDS and data[key] == defaults[key]:
+                del data[key]
+        return json.dumps({"schema": SCHEMA, **data}, sort_keys=True)
 
 
 RAW_PROFILE = CampaignRules()
@@ -88,7 +98,7 @@ def validate(values: Mapping[str, Any]) -> CampaignRules:
     lo, hi = PULP_TALENTS_RANGE
     if not _is_int(rules.pulp_talents) or not lo <= rules.pulp_talents <= hi:
         raise RulesError(Msg("rules_pulp_talents", lo=lo, hi=hi))
-    for name in ("pulp_avoid_death", "pulp_halve_san"):
+    for name in ("pulp_avoid_death", "pulp_halve_san", "allow_other_ruleset"):
         if not isinstance(getattr(rules, name), bool):
             raise RulesError(Msg("rules_flag", name=name))
     if not _is_int(rules.pulp_fumble_cost) or rules.pulp_fumble_cost not in PULP_FUMBLE_COSTS:

@@ -18,7 +18,9 @@ from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, Campai
 from cocbot.characters.service import CharacterError, InvestigatorService, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, render
+from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import mention, role_name, rules_summary
+from cocbot.ui.pulp_text import ruleset_name
 
 CAMPAIGN_DESC = "Campaign (defaults to this channel's campaign)"
 
@@ -116,6 +118,7 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
         body = render("camp_info_body", ctx.lang, keeper=mention(keeper[0]) if keeper else "—",
                       role=role_name(role, ctx.lang) if role else "—", version=version,
                       rules=rules_summary(rules, ctx.lang))
+        body += "\n" + render("pp_camp_ruleset", ctx.lang, ruleset=ruleset_name(rules.ruleset, ctx.lang))
         if cctx is not None:
             body += "\n" + render("camp_info_playing", ctx.lang, name=cctx.investigator.name)
         embed = discord.Embed(title=render("camp_info_title", ctx.lang, name=camp.name)[:256], description=body,
@@ -200,6 +203,15 @@ FUMBLE_CHOICES = [app_commands.Choice(name="RAW: 96-100 below 50, else 100", val
                   app_commands.Choice(name="Only 100", value="only_100")]
 VISIBILITY_CHOICES = [app_commands.Choice(name="Public", value="public"),
                       app_commands.Choice(name="Private (roller + Keeper log)", value="private")]
+# Pulp rule profile fields (docs/PULP.md 1.20, 2.20; values from cocbot.campaigns.rules).
+RULESET_CHOICES = [app_commands.Choice(name="Standard Call of Cthulhu 7e", value="coc7e"),
+                   app_commands.Choice(name="Pulp Cthulhu", value="pulp")]
+LUCK_CAP_CHOICES = [app_commands.Choice(name="No limit", value=0),
+                    app_commands.Choice(name="At most 10 Luck per roll", value=10),
+                    app_commands.Choice(name="At most 25 Luck per roll", value=25)]
+FUMBLE_COST_CHOICES = [app_commands.Choice(name="10 Luck (book default)", value=10),
+                       app_commands.Choice(name="25 Luck", value=25),
+                       app_commands.Choice(name="Not allowed", value=0)]
 
 
 class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console for campaigns you run"):
@@ -293,17 +305,33 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @app_commands.describe(critical_max="Rolls at or under this are criticals (1 = RAW, up to 5)",
                            fumble="Fumble rule", roll_visibility="Who sees /check results in campaign channels",
                            luck_spending="Optional rule: players may spend campaign Luck to lower a roll",
-                           campaign=CAMPAIGN_DESC)
-    @app_commands.choices(fumble=FUMBLE_CHOICES, roll_visibility=VISIBILITY_CHOICES)
+                           campaign=CAMPAIGN_DESC,
+                           ruleset="Standard 7e or Pulp Cthulhu (roll rules and Pulp Luck spends)",
+                           luck_cap="Pulp option: most Luck one roll may take",
+                           talents="Pulp option: talents per hero at creation (book: 2)",
+                           certain_death="Pulp option: allow Avoiding Certain Death",
+                           halve_sanity="Pulp option: allow halving a Sanity loss with Luck",
+                           fumble_cost="Pulp option: Luck to ignore a fumble or malfunction")
+    @app_commands.choices(fumble=FUMBLE_CHOICES, roll_visibility=VISIBILITY_CHOICES, ruleset=RULESET_CHOICES,
+                          luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES)
     async def rules(self, interaction: discord.Interaction,
                     critical_max: Optional[app_commands.Range[int, 1, 5]] = None,
                     fumble: Optional[app_commands.Choice[str]] = None,
                     roll_visibility: Optional[app_commands.Choice[str]] = None,
                     campaign: Optional[str] = None,
-                    luck_spending: Optional[bool] = None) -> None:
+                    luck_spending: Optional[bool] = None,
+                    ruleset: Optional[app_commands.Choice[str]] = None,
+                    luck_cap: Optional[app_commands.Choice[int]] = None,
+                    talents: Optional[app_commands.Range[int, 0, 4]] = None,
+                    certain_death: Optional[bool] = None,
+                    halve_sanity: Optional[bool] = None,
+                    fumble_cost: Optional[app_commands.Choice[int]] = None) -> None:
         ctx = self.ctx(interaction)
+        pulp = {"ruleset": ruleset.value if ruleset else None, "luck_cap": luck_cap.value if luck_cap else None,
+                "pulp_talents": talents, "pulp_avoid_death": certain_death, "pulp_halve_san": halve_sanity,
+                "pulp_fumble_cost": fumble_cost.value if fumble_cost else None}
         changing = (critical_max is not None or fumble is not None or roll_visibility is not None
-                    or luck_spending is not None)
+                    or luck_spending is not None or any(v is not None for v in pulp.values()))
         try:
             camp = self._resolve(interaction, campaign, (ROLE_KEEPER,) if changing else KEEPER_ROLES)
             with get_conn(self.db_path) as conn:
@@ -313,16 +341,31 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                         interaction.user.id, camp.id, critical_max=critical_max,
                         fumble=fumble.value if fumble else None,
                         roll_visibility=roll_visibility.value if roll_visibility else None,
-                        luck_spending=luck_spending)
+                        luck_spending=luck_spending, **pulp)
                 else:
                     version, current = svc.rules(interaction.user.id, camp.id)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        await _send(interaction, render("kp_rules_now", ctx.lang, campaign=camp.name, version=version,
-                                        rules=rules_summary(current, ctx.lang)))
+        text = render("kp_rules_now", ctx.lang, campaign=camp.name, version=version,
+                      rules=rules_summary(current, ctx.lang))
+        if current.ruleset == PULP and not current.luck_spending:
+            text += "\n" + render("pp_kp_rules_luck_hint", ctx.lang)
+        await _send(interaction, text)
 
-    for _cmd in (panel, invite, remove):
+    @app_commands.command(name="luck_recovery", description="Pulp: roll Luck recovery for every hero at session start")
+    @app_commands.describe(campaign=CAMPAIGN_DESC)
+    async def luck_recovery(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.pulp_views import keeper_luck_recovery
+        ctx = self.ctx(interaction)
+        try:
+            camp = self._resolve(interaction, campaign)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        await keeper_luck_recovery(interaction, ctx, camp)
+
+    for _cmd in (panel, invite, remove, luck_recovery):
         _cmd.autocomplete("campaign")(_Base.keeper_campaigns)
     for _cmd in (assistant, channel):
         _cmd.autocomplete("campaign")(_Base.primary_campaigns)

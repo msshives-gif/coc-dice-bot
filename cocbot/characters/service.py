@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import random
 import sqlite3
+from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional, Tuple
 
 from cocbot.characters.models import (
@@ -24,13 +25,15 @@ from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill
 from cocbot.mechanics import generation
 from cocbot.mechanics.derived import CHARACTERISTICS, compute_derived
-from cocbot.rulesets import default_ruleset, normalize
+from cocbot.rulesets import PULP, default_ruleset, normalize
 
 MAX_LIVE_INVESTIGATORS = 25   # Discord select menus hold at most 25 options
 NAME_MAX = 64
 TEXT_MAX = 100
 NOTES_MAX = 1000
 AGE_MIN, AGE_MAX = 1, 150
+PULP_AGE_MIN, PULP_AGE_MAX = 15, 90   # docs/PULP.md 1.4 (book p. 23)
+TALENTS_ALLOWED_RANGE = (0, 4)        # docs/PULP.md 1.20: 0, 1, 2 (default), 3 or 4 talents at creation
 SKILL_MIN, SKILL_MAX = 0, 200  # sanity guard; 7e skills can exceed 99 via improvement
 
 GLOBAL_SCOPE = "global"
@@ -65,6 +68,25 @@ class UnspentPoints(InvalidState):
         from cocbot.i18n import Msg
         self.occupation, self.interest = occupation, interest
         super().__init__(Msg("unspent_points", occ=occupation, int=interest))
+
+
+DEFAULT_CREATION_TALENTS = 2          # investigators.creation_talents default (docs/PULP.md 1.8)
+
+
+@dataclass(frozen=True)
+class RulesetSwitch:
+    """Result of ``InvestigatorService.switch_ruleset``: the hero and what the switch cleared, as codes:
+    characteristics, luck, current_values, archetype, low_pulp_hp, talents_allowed, talents,
+    archetype_points, occupation, ruleset_skills (only those that held something)."""
+    investigator: Investigator
+    cleared: Tuple[str, ...]
+
+
+def _check_pulp_age(age: Optional[object]) -> None:
+    """docs/PULP.md 1.4 (book p. 23): a Pulp hero's age, when given, is 15 to 90."""
+    if age is not None and not PULP_AGE_MIN <= int(age) <= PULP_AGE_MAX:  # type: ignore[arg-type]
+        from cocbot.i18n import Msg
+        raise ValidationError(Msg("pulp_age_range", lo=PULP_AGE_MIN, hi=PULP_AGE_MAX, age=age))
 
 
 # --- scopes ------------------------------------------------------------------
@@ -203,7 +225,7 @@ class InvestigatorService:
             raise Conflict(f"You already have an investigator named {clean_name!r}.")
         fields = {"name": clean_name, "status": STATUS_DRAFT, "creation_step": "characteristics",
                   "ruleset": clean_ruleset}
-        fields.update(self._clean_bio(bio))
+        fields.update(self._clean_bio(bio, clean_ruleset))
         try:
             new_id = repo.insert(self.conn, owner, fields)
             self.conn.commit()
@@ -212,11 +234,13 @@ class InvestigatorService:
             raise Conflict(f"You already have an investigator named {clean_name!r}.") from None
         return self.get(owner, new_id)
 
-    def _clean_bio(self, bio: Mapping[str, object]) -> Dict[str, object]:
+    def _clean_bio(self, bio: Mapping[str, object], ruleset: Optional[str] = None) -> Dict[str, object]:
         out: Dict[str, object] = {}
         for key, value in bio.items():
             if key == "age":
                 out["age"] = parse_int(value, "Age", AGE_MIN, AGE_MAX)
+                if ruleset == PULP:
+                    _check_pulp_age(out["age"])
             elif key == "notes":
                 out["notes"] = _clean_text(value, "Notes", NOTES_MAX)
             elif key in ("occupation", "pronouns", "residence", "birthplace"):
@@ -235,7 +259,7 @@ class InvestigatorService:
             ):
                 raise Conflict(f"You already have an investigator named {new_name!r}.")
             changes["name"] = new_name
-        changes.update(self._clean_bio(fields))
+        changes.update(self._clean_bio(fields, inv.ruleset))
         return self._write(inv, changes)
 
     def set_characteristics(
@@ -279,23 +303,146 @@ class InvestigatorService:
         changes.update(_clamp_resources_for(inv, changes))
         return self._sync_allocations(self._write(inv, changes))
 
-    def set_ruleset(self, actor_id: object, investigator_id: int, ruleset: object) -> Investigator:
-        """Switch a draft between standard 7e and Pulp.
-
-        Stored current HP/MP above the new maximum are lowered as for a
-        characteristic edit, and allocated skill values follow the new bases.
-        """
+    def reroll_core(self, actor_id: object, investigator_id: int, rng: Optional[random.Random] = None,
+                    previous_core: Optional[str] = None) -> Investigator:
+        """Re-roll only the core characteristic of a Pulp draft on the core dice, (1D6+13)x5
+        (docs/PULP.md 1.3). When the core has moved (``previous_core``, as reported by
+        ``PulpService.set_archetype``), the old core is re-rolled on its standard dice too.
+        Dice order: the new core's 1D6, then the old core's dice. Nothing else changes."""
+        from cocbot.i18n import Msg
         inv = self.get(actor_id, investigator_id, include_archived=False)
         if inv.status != STATUS_DRAFT:
-            from cocbot.i18n import Msg
-            raise InvalidState(Msg("ruleset_draft_only"))
-        changes: Dict[str, object] = {"ruleset": _clean_ruleset(ruleset)}
+            raise InvalidState(Msg("not_draft"))
+        if not inv.is_pulp:
+            raise InvalidState(Msg("pulp_only"))
+        core = inv.core_characteristic
+        if not core:
+            raise InvalidState(Msg("archetype_required"))
+        old = None
+        if previous_core is not None and str(previous_core).strip():
+            old = str(previous_core).strip().upper()
+            if old not in CHARACTERISTICS:
+                raise ValidationError(Msg("core_previous_invalid", stat=old))
+            if old == core:
+                old = None
+        rng = rng or random.Random()
+        changes: Dict[str, object] = {
+            CHAR_COLUMNS[core]: generation.roll_characteristic(core, rng, ruleset=inv.ruleset, core=True)}
+        if old:
+            changes[CHAR_COLUMNS[old]] = generation.roll_characteristic(old, rng, ruleset=inv.ruleset)
         changes.update(_clamp_resources_for(inv, changes))
         return self._sync_allocations(self._write(inv, changes))
 
-    def set_low_pulp_hp(self, actor_id: object, investigator_id: int, enabled: bool) -> Investigator:
-        """Per-hero optional rule: hit points (CON+SIZ)/10 instead of /5 (Pulp only has an effect)."""
+    def set_ruleset(self, actor_id: object, investigator_id: int, ruleset: object) -> Investigator:
+        """Switch a draft between standard 7e and Pulp; see ``switch_ruleset`` (which also says what
+        was cleared)."""
+        return self.switch_ruleset(actor_id, investigator_id, ruleset).investigator
+
+    def switch_ruleset(self, actor_id: object, investigator_id: int, ruleset: object) -> "RulesetSwitch":
+        """Switch a draft between standard 7e and Pulp, clearing everything that depends on the
+        ruleset (fix round FX2): characteristics, Luck and stored current values (rolled on the other
+        dice), archetype and core, talents (with their starting-skill rows), archetype points, the
+        low-pulp flag, the creation talents setting, the occupation with its picks and points when
+        the new ruleset does not offer it, and picks, points and hand-entered values on skills the
+        new ruleset does not have. Switching to the ruleset the draft already has changes nothing.
+        A switch to Pulp is refused while the age is outside 15-90 (docs/PULP.md 1.4)."""
+        from cocbot.i18n import Msg
+        from cocbot.occupations import catalogue
+        from cocbot.occupations.service import sync_allocated_skills
         inv = self.get(actor_id, investigator_id, include_archived=False)
+        if inv.status != STATUS_DRAFT:
+            raise InvalidState(Msg("ruleset_draft_only"))
+        new = _clean_ruleset(ruleset)
+        if new == inv.ruleset:
+            return RulesetSwitch(inv, ())
+        if new == PULP:
+            _check_pulp_age(inv.age)
+        changes: Dict[str, object] = {"ruleset": new, "creation_step": "characteristics"}
+        cleared: List[str] = []
+        if any(v is not None for v in inv.characteristics.values()):
+            changes.update({column: None for column in CHAR_COLUMNS.values()})
+            cleared.append("characteristics")
+        if inv.luck is not None:
+            changes["luck"] = None
+            cleared.append("luck")
+        if any(v is not None for v in (inv.hp_current, inv.mp_current, inv.san_current)):
+            changes.update({"hp_current": None, "mp_current": None, "san_current": None})
+            cleared.append("current_values")
+        if inv.archetype_key or inv.core_characteristic:
+            changes.update({"archetype_key": None, "core_characteristic": None})
+            cleared.append("archetype")
+        if inv.low_pulp_hp:
+            changes["low_pulp_hp"] = 0
+            cleared.append("low_pulp_hp")
+        if inv.creation_talents != DEFAULT_CREATION_TALENTS:
+            changes["creation_talents"] = DEFAULT_CREATION_TALENTS
+            cleared.append("talents_allowed")
+        conn = self.conn
+        try:
+            if conn.execute("DELETE FROM investigator_talents WHERE investigator_id=?", (inv.id,)).rowcount:
+                cleared.append("talents")
+            if conn.execute("UPDATE investigator_skill_points SET archetype_points=0 WHERE investigator_id=? "
+                            "AND archetype_points > 0", (inv.id,)).rowcount:
+                cleared.append("archetype_points")
+            if inv.occupation_id:
+                occ = catalogue.get(conn, inv.occupation_id)
+                if occ is None or catalogue.find(conn, inv.owner_user_id, str(occ.id), ruleset=new) is None:
+                    conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id,))
+                    conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=?", (inv.id,))
+                    changes.update({"occupation_id": None, "skill_point_stat": None})
+                    if occ is not None and inv.occupation == occ.name_en[:100]:
+                        changes["occupation"] = None      # the name set_occupation wrote
+                    cleared.append("occupation")
+            other = "SELECT key FROM skill_defs WHERE ruleset IS NOT NULL AND ruleset <> ?"
+            dropped = 0
+            for table in ("investigator_occupation_picks", "investigator_skill_points", "investigator_skills"):
+                dropped += conn.execute(f"DELETE FROM {table} WHERE investigator_id=? AND skill_key IN ({other})",
+                                        (inv.id, new)).rowcount
+            if dropped:
+                cleared.append("ruleset_skills")
+            conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
+                         "AND interest_points=0 AND archetype_points=0", (inv.id,))
+            repo.update(conn, inv.id, changes)
+            fresh = repo.get(conn, inv.id)
+            sync_allocated_skills(conn, fresh)       # drops talent starting-skill rows; new bases
+            conn.commit()
+        except sqlite3.IntegrityError as e:
+            conn.rollback()
+            raise ValidationError(f"Rejected by the database: {e}") from None
+        except sqlite3.Error:
+            conn.rollback()
+            raise
+        return RulesetSwitch(self.get(actor_id, inv.id), tuple(cleared))
+
+    def set_talents_allowed(self, actor_id: object, investigator_id: int, allowed: object) -> Investigator:
+        """Number of pulp talents this hero takes at creation, 0-4 (default 2; docs/PULP.md 1.8,
+        1.20). Pulp drafts only. Used by ``PulpService.set_creation_talents`` and ``finalize``."""
+        from cocbot.i18n import Msg
+        inv = self.get(actor_id, investigator_id, include_archived=False)
+        if not inv.is_pulp:
+            raise InvalidState(Msg("pulp_only"))
+        if inv.status != STATUS_DRAFT:
+            raise InvalidState(Msg("not_draft"))
+        lo, hi = TALENTS_ALLOWED_RANGE
+        try:
+            if isinstance(allowed, bool):
+                raise ValueError(allowed)
+            n = int(str(allowed).strip())
+        except ValueError:
+            n = None
+        if n is None or not lo <= n <= hi:
+            raise ValidationError(Msg("talents_allowed_range", lo=lo, hi=hi))
+        return self._write(inv, {"creation_talents": n})
+
+    def set_low_pulp_hp(self, actor_id: object, investigator_id: int, enabled: bool) -> Investigator:
+        """Per-hero optional rule: hit points (CON+SIZ)/10 instead of /5 (docs/PULP.md 1.19). Pulp
+        drafts only: on a finished hero it is the Keeper's call, not a player switch."""
+        from cocbot.i18n import Msg
+        inv = self.get(actor_id, investigator_id, include_archived=False)
+        if not inv.is_pulp:
+            raise InvalidState(Msg("low_pulp_pulp_only"))
+        if inv.status != STATUS_DRAFT:
+            raise InvalidState(Msg("not_draft"))
         changes: Dict[str, object] = {"low_pulp_hp": 1 if enabled else 0}
         changes.update(_clamp_resources_for(inv, changes))
         return self._write(inv, changes)
@@ -307,6 +454,11 @@ class InvestigatorService:
         if sd is None:
             raise ValidationError(f"Unknown skill {skill!r}.")
         n = parse_int(value, sd.display_name, SKILL_MIN, SKILL_MAX)
+        if n is not None:
+            from cocbot.occupations.service import skill_offered
+            if not skill_offered(self.conn, inv.ruleset, sd.key):     # Pulp-only skills (docs/PULP.md 1.16)
+                from cocbot.i18n import Msg
+                raise ValidationError(Msg("skill_not_in_ruleset", {sd.key: sd.display_name}, skill=sd.key))
         if inv.status == STATUS_DRAFT and inv.occupation_id:
             # Occupation-based creation: every skill value must come from points, so
             # hand-entered values would bypass the rules. Progression edits resume
@@ -318,7 +470,8 @@ class InvestigatorService:
         if n is None:
             repo.remove_skill(self.conn, inv.id, sd.key)
         else:
-            repo.set_skill(self.conn, inv.id, sd.key, n)
+            # on a draft the value is hand-entered, so the creation writers treat it as such (reconcile)
+            repo.set_skill(self.conn, inv.id, sd.key, n, source="manual" if inv.status == STATUS_DRAFT else None)
         if sd.key == "cthulhu_mythos":
             # Maximum SAN = 99 - Cthulhu Mythos: a stored current SAN above the
             # new maximum is lowered to it (the implicit value is capped in the model).
@@ -355,9 +508,10 @@ class InvestigatorService:
 
     def finalize(self, actor_id: object, investigator_id: int, confirm_unspent: bool = False,
                  talents_allowed: Optional[int] = None) -> Investigator:
-        """Finish creation. A Pulp hero with an occupation also needs an archetype and core
-        characteristic, passes the talent checks (``talents_allowed``: the number in force, None
-        for the default) and confirms unspent archetype points too (docs/PULP.md 1.2, 1.8, 1.13)."""
+        """Finish creation. A Pulp hero with an occupation also needs an archetype and a core
+        characteristic a core roll can give, passes the talent checks (``talents_allowed``: the number
+        in force, None for the hero's own setting) and confirms unspent archetype points too
+        (docs/PULP.md 1.2, 1.3, 1.8, 1.13)."""
         inv = self.get(actor_id, investigator_id, include_archived=False)
         if inv.status == STATUS_READY:
             return inv

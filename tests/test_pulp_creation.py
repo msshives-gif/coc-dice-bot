@@ -370,6 +370,7 @@ class FinalizeTests(Base):
         errors = e.exception.args[0].params["errors"]
         self.assertEqual(codes(errors), ["archetype_required", "talents_too_few"])
         self.pulp.set_archetype(ALICE, self.hero.id, "beefcake")
+        self.inv_svc.set_characteristics(ALICE, self.hero.id, {"STR": 80})   # FX1: a value a core roll can give
         self.pulp.set_creation_talents(ALICE, self.hero.id, ["keen_vision", "endurance"])
         self.svc.allocate_archetype(ALICE, self.hero.id, {"climb": 50, "listen": 40})
         with self.assertRaises(UnspentPulpPoints) as e:
@@ -383,6 +384,7 @@ class FinalizeTests(Base):
     def test_talent_number_in_force(self):
         self.spend_all()
         self.pulp.set_archetype(ALICE, self.hero.id, "beefcake")
+        self.inv_svc.set_characteristics(ALICE, self.hero.id, {"STR": 80})   # FX1: a value a core roll can give
         self.svc.allocate_archetype(ALICE, self.hero.id, {"climb": 50, "listen": 50})
         self.pulp.set_creation_talents(ALICE, self.hero.id, ["keen_vision"], allowed=1)
         with self.assertRaises(InvalidState):

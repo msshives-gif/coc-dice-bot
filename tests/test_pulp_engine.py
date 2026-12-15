@@ -198,13 +198,15 @@ class ServiceTests(unittest.TestCase):
         inv = self.svc.set_resources(ALICE, inv.id, hp=20)
         self.assertEqual(inv.hp, 20)
         inv = self.svc.set_ruleset(ALICE, inv.id, "coc7e")
-        self.assertEqual((inv.ruleset, inv.hp_current, inv.hp), ("coc7e", 11, 11))   # lowered like a stat edit
+        # fix round FX2: a switch clears the characteristics and stored current values (other dice)
+        self.assertEqual((inv.ruleset, inv.hp_current, inv.hp, inv.characteristics["CON"]), ("coc7e", None, None, None))
+        inv = self.svc.set_characteristics(ALICE, inv.id, {"CON": 60, "SIZ": 50})
         inv = self.svc.set_ruleset(ALICE, inv.id, "pulp")
-        self.assertEqual((inv.hp_current, inv.derived().hp_max), (11, 22))           # raising never heals
+        self.assertEqual((inv.ruleset, inv.hp_current, inv.characteristics["CON"]), ("pulp", None, None))
         with self.assertRaises(ValidationError):
             self.svc.set_ruleset(ALICE, inv.id, "dnd")
         inv = self.svc.set_characteristics(ALICE, inv.id, {k: 50 for k in ("STR", "DEX", "APP", "INT", "POW", "EDU")}
-                                           | {"LUCK": 50})
+                                           | {"CON": 60, "SIZ": 50, "LUCK": 50})
         inv = self.svc.finalize(ALICE, inv.id)
         with self.assertRaises(InvalidState):
             self.svc.set_ruleset(ALICE, inv.id, "coc7e")

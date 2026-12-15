@@ -25,7 +25,8 @@ from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvalidState, InvestigatorService, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
-from cocbot.occupations.service import load_archetype_points, sync_allocated_skills
+from cocbot.db.repo_skill_defs import skill_display_names
+from cocbot.occupations.service import CreationService, load_archetype_points, sync_allocated_skills
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
@@ -34,6 +35,7 @@ TALENT_KINDS = ("pulp", "insane")
 # Which sources each kind of talent may come from (investigator_talents CHECK lists the values).
 _SOURCES = {"pulp": ("creation", "award"), "insane": ("insanity",)}
 CAMPAIGN_REQUEST_SEP = "#"     # recover_luck_campaign stores request_id + "#" + investigator id per row
+CAMPAIGN_RECOVERY_KIND = "recover_luck_campaign"   # the campaign-level row of one recovery request
 
 
 # --- results -------------------------------------------------------------------------------------
@@ -44,6 +46,12 @@ class ArchetypeResult:
     archetype_key: Optional[str]
     core: Optional[str]
     dropped: Tuple[Tuple[str, int], ...]      # (skill, archetype points) removed by the change
+    # FX1: the core value present is not a core roll (the core was set or moved over filled
+    # characteristics); core_reroll lists what InvestigatorService.reroll_core would roll (the new
+    # core, then the old core when it moved and has a value), previous_core is the old core when it moved.
+    core_unrolled: bool = False
+    core_reroll: Tuple[str, ...] = ()
+    previous_core: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -84,6 +92,7 @@ class PulpActionResult:
     halved: bool = False
     resilient_points: int = 0
     round_number: Optional[int] = None
+    next_round_cost: Optional[int] = None     # stay_conscious: Luck for the next round (1, 2, 4...; FX7)
     talent_key: Optional[str] = None
     recovery_roll: Optional[int] = None       # recover_luck: the 1D100
     recovery_beat_luck: Optional[bool] = None
@@ -178,6 +187,9 @@ class PulpService:
             chosen = str(core).strip().upper()
             if chosen not in arch.core:
                 raise ValidationError(Msg("archetype_core_invalid", core=chosen, options=options))
+        old_core = inv.core_characteristic
+        moved = chosen != old_core
+        reroll = tuple(k for k in (chosen, old_core) if moved and k and inv.characteristics.get(k) is not None)
         try:
             keep = data.expand_skills(arch.skills, self.conn)
             dropped = self._drop_archetype_points(inv, keep)
@@ -186,7 +198,9 @@ class PulpService:
         except sqlite3.Error:
             self.conn.rollback()
             raise
-        return ArchetypeResult(fresh, arch.key, chosen, dropped)
+        return ArchetypeResult(fresh, arch.key, chosen, dropped,
+                               core_unrolled=moved and inv.characteristics.get(chosen) is not None,
+                               core_reroll=reroll, previous_core=old_core if moved else None)
 
     def clear_archetype(self, actor_id: object, investigator_id: int) -> ArchetypeResult:
         """Remove the archetype and core characteristic; all archetype points go with them."""
@@ -202,14 +216,19 @@ class PulpService:
 
     # --- talents ---------------------------------------------------------------------------------
     def set_creation_talents(self, actor_id: object, investigator_id: int, talent_keys: Sequence[str],
-                             allowed: int = R.DEFAULT_TALENTS) -> TalentsResult:
+                             allowed: Optional[int] = None) -> TalentsResult:
         """docs/PULP.md 1.8, 1.9, 1.20: the hero's creation talents become exactly ``talent_keys``.
+        ``allowed`` None (the default) is the hero's own setting (``Investigator.creation_talents``,
+        set with ``InvestigatorService.set_talents_allowed``); a number overrides it for this call.
+        A newly chosen talent with a starting skill (Mythos Knowledge) is refused while that skill
+        has an unreconciled hand-entered value (``reconcile_first``).
 
         Rejects (nothing saved) more than ``allowed``, unknown keys, duplicates and a talent the
         hero already has from another source. Fewer than ``allowed`` and a missing required
         talent are returned as ``problems`` (they block finishing, not saving).
         """
         inv = self._pulp(actor_id, investigator_id, draft=True)
+        allowed = inv.creation_talents if allowed is None else int(allowed)
         keys = [str(k).strip().lower() for k in talent_keys]
         known = data.talents()
         for k in keys:
@@ -225,7 +244,9 @@ class PulpService:
         for k in keys:
             if k in others:
                 raise ValidationError(Msg("talent_already_held", key=known[k].name))
+        starts = self._start_gate(inv, [k for k in keys if k not in inv.talents])
         try:
+            self._clear_base_values(inv, starts)
             self.conn.execute("DELETE FROM investigator_talents WHERE investigator_id=? AND kind='pulp' "
                               "AND source='creation'", (inv.id,))
             for k in keys:
@@ -254,7 +275,9 @@ class PulpService:
             raise ValidationError(Msg("talent_unknown", key=key))
         if key in inv.talents:
             raise ValidationError(Msg("talent_already_held", key=catalogue[key].name))
+        starts = self._start_gate(inv, [key])
         try:
+            self._clear_base_values(inv, starts)
             repo.add_talent(self.conn, inv.id, key, kind, source)
             changes = self._apply_start(actor_id, inv, key)
             fresh = self._finish(actor_id, inv)
@@ -281,6 +304,34 @@ class PulpService:
         changes = tuple((k, before.get(k, 0), fresh.skills.get(k, 0)) for k in sorted(set(before) | set(fresh.skills))
                         if before.get(k, 0) != fresh.skills.get(k, 0))
         return TalentChange(fresh, key, row[1], row[2], False, changes)
+
+    def _start_gate(self, inv: Investigator, keys: Sequence[str]) -> List[str]:
+        """FX4: during creation a talent's starting skill never replaces a hand-entered value. Returns
+        the starting skills of ``keys`` (drafts only); raises ``reconcile_first`` when one of them has an
+        unreconciled hand-entered value. A finished hero keeps the higher value (``_apply_start``)."""
+        if inv.status != STATUS_DRAFT:
+            return []
+        skills = []
+        for key in keys:
+            t = data.talent(key)
+            start = t.effects.get("starting_skill") if t else None
+            if start:
+                skills.append(start["skill"])
+        if not skills:
+            return []
+        manual = CreationService(self.conn).unreconciled(inv)
+        for skill in skills:
+            if skill in manual:
+                raise InvalidState(Msg("reconcile_first", skill_display_names(self.conn, [skill]), skill=skill,
+                                       value=manual[skill]))
+        return skills
+
+    def _clear_base_values(self, inv: Investigator, skills: Sequence[str]) -> None:
+        """Remove hand-entered values equal to base on ``skills`` (they carry no information; the
+        unreconciled ones were refused by ``_start_gate``), so the starting value can be written."""
+        for skill in skills:
+            self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
+                              "AND source='manual' AND specialization=''", (inv.id, skill))
 
     def _apply_start(self, actor_id: object, inv: Investigator, key: str) -> Tuple[Tuple[str, int, int], ...]:
         t = data.talent(key)
@@ -404,10 +455,13 @@ class PulpService:
     # --- 2.2 It's Only a Scratch ------------------------------------------------------------------
     def scratch(self, actor_id: object, rng, guild_id: Optional[object] = None, channel_id: Optional[object] = None,
                 request_id: Optional[object] = None) -> PulpActionResult:
-        """20 Luck for 1D6 hit points at once, never above the maximum."""
+        """20 Luck for 1D6 hit points at once, never above the maximum. Refused at maximum hit
+        points, where it would heal nothing (book p. 61: it answers damage taken; FX7)."""
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
-            self._need(luck, R.SCRATCH_COST)
             hp, hp_max = self._hp(hero.inv)
+            if hp >= hp_max:
+                raise InvalidState(Msg("pulp_scratch_full", hp=hp))
+            self._need(luck, R.SCRATCH_COST)
             d = int(rng.randint(1, 6))
             after = min(hp_max, hp + d)
             return {"luck_after": luck - R.SCRATCH_COST, "hp_before": hp, "hp_after": after, "hp_max": hp_max,
@@ -479,7 +533,7 @@ class PulpService:
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             cost = R.stay_conscious_cost(n)
             self._need(luck, cost)
-            return {"luck_after": luck - cost, "round_number": n}
+            return {"luck_after": luck - cost, "round_number": n, "next_round_cost": R.stay_conscious_cost(n + 1)}
         return self._run(actor_id, guild_id, channel_id, "stay_conscious", request_id, plan)
 
     # --- talents with a fixed Luck cost (1.8) -----------------------------------------------------
@@ -518,23 +572,33 @@ class PulpService:
     def recover_luck_campaign(self, actor_id: object, campaign_id: int, rng,
                               request_id: Optional[object] = None) -> CampaignRecovery:
         """A Keeper or assistant rolls Luck recovery for every active participant at once, in join
-        order (one transaction). Participants with no Luck value are skipped and listed."""
-        prefix = None if request_id is None else f"{request_id}{CAMPAIGN_REQUEST_SEP}"
+        order (one transaction), in an active campaign only. Participants with no Luck value are
+        skipped and listed. The request is recorded once at campaign level (a
+        'recover_luck_campaign' row holding the participants' event ids and the skipped ids), so a
+        replay of ``request_id`` returns the first result, including when everyone was skipped."""
         if self.conn.in_transaction:
             self.conn.commit()
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             camp = self.campaigns.require_keeper(actor_id, campaign_id)
-            if prefix is not None:
-                rows = self.conn.execute(
-                    "SELECT * FROM pulp_events WHERE substr(request_id, 1, ?) = ? OR request_id = ? ORDER BY event_id",
-                    (len(prefix), prefix, str(request_id))).fetchall()
-                if rows:
-                    if any(r["kind"] != "recover_luck" or r["user_id"] != str(actor_id) or r["campaign_id"] != camp.id
-                           or r["request_id"] == str(request_id) for r in rows):
+            if request_id is not None:
+                row = self.conn.execute("SELECT * FROM pulp_events WHERE request_id = ?",
+                                        (str(request_id),)).fetchone()
+                if row is not None:
+                    if row["kind"] != CAMPAIGN_RECOVERY_KIND or row["user_id"] != str(actor_id) \
+                            or row["campaign_id"] != camp.id:
                         raise InvalidState(Msg("pulp_request_reused"))
+                    detail = json.loads(row["detail_json"])
+                    ids = [int(i) for i in detail.get("event_ids", [])]
+                    marks = ",".join("?" for _ in ids) or "NULL"
+                    rows = self.conn.execute(f"SELECT * FROM pulp_events WHERE event_id IN ({marks}) "
+                                             f"ORDER BY event_id", ids).fetchall()
                     self.conn.rollback()
-                    return CampaignRecovery(camp.id, tuple(_result_from_row(r, True) for r in rows), (), replayed=True)
+                    return CampaignRecovery(camp.id, tuple(_result_from_row(r, True) for r in rows),
+                                            tuple(int(i) for i in detail.get("skipped", [])), replayed=True)
+            if camp.status != "active":
+                raise InvalidState(Msg("pulp_campaign_inactive"))
+            prefix = None if request_id is None else f"{request_id}{CAMPAIGN_REQUEST_SEP}"
             version, rules = self.campaigns.channel_rules(camp.id)
             if rules.ruleset != PULP:
                 raise InvalidState(Msg("pulp_rules_off"))
@@ -550,12 +614,17 @@ class PulpService:
                 outcome = self._recovery_outcome(inv, int(inv.luck), rng)
                 key = None if prefix is None else f"{prefix}{p.investigator_id}"
                 results.append(self._apply(actor_id, hero, "recover_luck", None, outcome, request_key=key))
+            self.conn.execute(
+                "INSERT INTO pulp_events (user_id, investigator_id, campaign_id, kind, luck_before, luck_after, "
+                "detail_json, request_id) VALUES (?, NULL, ?, ?, NULL, NULL, ?, ?)",
+                (str(actor_id), camp.id, CAMPAIGN_RECOVERY_KIND,
+                 json.dumps({"event_ids": [r.event_id for r in results], "skipped": skipped}, sort_keys=True),
+                 None if request_id is None else str(request_id)))
         except Exception:
             self.conn.rollback()
             raise
         self.conn.commit()
         return CampaignRecovery(camp.id, tuple(results), tuple(skipped))
-
 
 def random_talents(n: int, rng) -> List[R.RolledTalent]:
     """docs/PULP.md 1.8 (see ``rules.random_talents``)."""

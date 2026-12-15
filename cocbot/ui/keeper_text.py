@@ -12,6 +12,7 @@ from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.service import RESOURCES, Event, ResourceChange, RosterEntry, resource_max, resource_value
 from cocbot.characters.service import ValidationError
 from cocbot.i18n import Msg, label, render
+from cocbot.ui.pulp_text import keeper_pulp_field, rules_pulp_summary
 
 
 def mention(user_id: object) -> str:
@@ -23,6 +24,11 @@ def resource_name(field: str, lang: str) -> str:
 
 
 def rules_summary(rules: CampaignRules, lang: str) -> str:
+    pulp = rules_pulp_summary(rules, lang)       # '' for a standard 7e profile
+    return (f"{_rules_core(rules, lang)} · {pulp}" if pulp else _rules_core(rules, lang))
+
+
+def _rules_core(rules: CampaignRules, lang: str) -> str:
     return render("rules_summary", lang, critical=f"{rules.critical_max:02d}",
                   fumble=render(f"rules_fumble_{rules.fumble}", lang),
                   visibility=render(f"rules_vis_{rules.roll_visibility}", lang),
@@ -142,8 +148,10 @@ def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str) -> Scr
         resources.append(f"**{resource_name(field, lang)}** {v}" + (f" / {maximum}" if maximum is not None else ""))
     conditions = ", ".join(f"`{c.label}`" for c in entry.conditions) or render("kp_none", lang)
     title = inv.name + (f" — {inv.occupation}" if inv.occupation else "")
+    pulp = keeper_pulp_field(inv, lang)          # Pulp heroes: archetype and talents
     fields = (
         (render("kp_detail_resources", lang), "\n".join(resources)),
+        *([(pulp[0], pulp[1][:1024])] if pulp is not None else []),
         (render("kp_detail_conditions", lang), conditions[:1024]),
         (render("kp_recent", lang), history_text(recent, lang, limit=1024)),
     )

@@ -56,6 +56,8 @@ def rules_note(campaign_name: str, version: Optional[int], rules: CampaignRules)
         extras.append("Luck spending on")
     if rules.luck_cap:
         extras.append(f"Luck cap {rules.luck_cap}")
+    if rules.allow_other_ruleset:
+        extras.append("other rulesets allowed")
     if extras:
         parts.append(", ".join(extras))
     return " · ".join(parts)

@@ -223,3 +223,55 @@ Written for a **new player who has never seen the bot**. Give them only: "Type `
 ### Languages and resuming
 - [ ] With `/language 简体中文` the group panel ("第 1/2 组", **保存选择**), interest screen (**兴趣技能**, **移除**, **确认移除**) and the edit menu are Chinese; Bilingual shows both and nothing is cut off badly.
 - [ ] Close Discord mid-creation, reopen with `/character edit` → **Occupation & skills**: saved groups are still ticked; unsaved ticks are gone (they were never saved).
+
+## Pulp Cthulhu at the table (lane C2)
+
+Needs a finished Pulp hero (H) for account A, a standard 7e investigator for account B, and later a Keeper K. Use a channel that is not linked to a campaign unless a step says otherwise. Every Luck command first shows a private confirmation with the arithmetic; nothing changes until **Confirm**.
+
+### /check with talents
+1. Give H **Keen Vision** with `/pulp talent_add talent:Keen Vision kind:Pulp talent` and set Spot Hidden.
+2. `/check spot_hidden`.
+   - [ ] The result shows two tens dice and the line "Keen Vision: +1 bonus die (talent, added automatically)".
+3. `/check spot_hidden talents:False`.
+   - [ ] One die, no talent line.
+4. Add **Night Vision** and repeat step 2.
+   - [ ] A "Night Vision may apply here: ..." reminder appears under the result.
+
+### Luck on a Pulp roll
+1. Make a skill roll that can take Luck and press **Spend Luck**.
+   - [ ] The prompt says spending Luck forfeits the improvement (experience) check.
+2. Spend it, then `/rolls roll:<n>`.
+   - [ ] "Improvement check: not earned — Luck was spent on this roll (Pulp rule)".
+3. Repeat with account B (standard 7e).
+   - [ ] No Pulp line in the prompt; a natural success upgraded with Luck still shows "earned".
+
+### /pulp Luck spends (account A)
+- [ ] `/pulp scratch`: the prompt shows "Luck L − 20 = …" and "HP h + 1D6 (at most max)"; **Confirm** posts "HP h + d = …" publicly in the channel; Luck and HP on `/character view` match.
+- [ ] `/pulp cheat_death` says it spends **every** Luck point; below 30 Luck it refuses with no buttons.
+- [ ] `/pulp shrug_fumble`: 10 Luck, and says the roll still fails.
+- [ ] `/pulp sanity loss:8`: costs 16 and the loss becomes 4; SAN on the sheet is unchanged.
+- [ ] `/pulp conscious round:1`, `round:2`, `round:3`: costs 1, 2 and 4.
+- [ ] `/pulp talent_luck` offers only talents with a Luck cost (e.g. Tough Guy 10).
+- [ ] **Cancel** on any prompt changes nothing.
+- [ ] Account B gets a polite "standard Call of Cthulhu 7e investigator" refusal for every `/pulp` command except `table` and `reference`.
+
+### Other /pulp commands
+- [ ] `/pulp recover` shows the 1D100, the comparison with current Luck, the dice and "Luck x + y = z"; in a campaign channel it points to `/keeper luck_recovery`.
+- [ ] `/pulp wound damage:<n>` names dead / dying / unconscious / CON roll / just hurt and changes nothing.
+- [ ] `/pulp heal kind:First Aid` rolls 1D4 and saves the new HP (never above the maximum); in a campaign channel it only shows the number for the Keeper.
+- [ ] `/pulp table` for each table posts the roll and the entry publicly; "Insane talent" suggests `/pulp talent_add kind:insane`.
+- [ ] `/pulp talents`, `talent_add`, `talent_remove` list, add and remove talents.
+- [ ] `/pulp reference` shows each topic in English, 简体中文 and bilingual without being cut off.
+
+### Campaign (K, A)
+1. K: `/keeper rules ruleset:Pulp Cthulhu luck_spending:True`.
+   - [ ] The reply ends with "Pulp Cthulhu · Luck limit per roll none · …"; `/campaign info` shows "Ruleset: Pulp Cthulhu".
+2. K: `/keeper rules certain_death:False halve_sanity:False fumble_cost:Not allowed`.
+   - [ ] A's `/pulp cheat_death`, `sanity loss:8` and `shrug_fumble` in the campaign channel are refused, with no buttons.
+3. A: `/pulp scratch` in the campaign channel.
+   - [ ] Uses the campaign values; the personal sheet is unchanged; the Keeper Console history lists it.
+4. A: `/keeper luck_recovery` is refused. K: `/keeper luck_recovery` → **Confirm** posts one table, one row per hero.
+5. K: `/keeper panel` → choose A's hero.
+   - [ ] A "Pulp hero" field shows the archetype and talents.
+6. Set `COC_DEFAULT_RULESET=nonsense` and start the bot.
+   - [ ] It exits at once with a message naming `coc7e` and `pulp`.

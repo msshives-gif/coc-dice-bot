@@ -15,6 +15,27 @@ ALTER TABLE investigators ADD COLUMN core_characteristic TEXT
 -- optional low-pulp hit points, (CON+SIZ)/10, per hero (docs/PULP.md 1.19)
 ALTER TABLE investigators ADD COLUMN low_pulp_hp INTEGER NOT NULL DEFAULT 0
   CHECK (low_pulp_hp IN (0, 1));
+-- number of pulp talents taken at creation, per hero (docs/PULP.md 1.8, 1.20; drafts only)
+ALTER TABLE investigators ADD COLUMN creation_talents INTEGER NOT NULL DEFAULT 2
+  CHECK (creation_talents BETWEEN 0 AND 4);
+
+-- The application only writes known rulesets (cocbot.rulesets); the database holds to it too.
+-- SQLite cannot add a CHECK to the existing column from 006, so two triggers do it.
+CREATE TRIGGER IF NOT EXISTS trg_investigators_ruleset_insert
+BEFORE INSERT ON investigators
+FOR EACH ROW
+WHEN NEW.ruleset NOT IN ('coc7e', 'pulp')
+BEGIN
+  SELECT RAISE(ABORT, 'unknown ruleset');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_investigators_ruleset_update
+BEFORE UPDATE OF ruleset ON investigators
+FOR EACH ROW
+WHEN NEW.ruleset NOT IN ('coc7e', 'pulp')
+BEGIN
+  SELECT RAISE(ABORT, 'unknown ruleset');
+END;
 
 -- Pulp talents and insane talents a hero has (keys from data/pulp).
 CREATE TABLE IF NOT EXISTS investigator_talents (
@@ -89,6 +110,9 @@ INSERT OR IGNORE INTO skill_def_aliases(lang, alias, skill_id) VALUES ('zh', 'å¿
 -- (campaign Luck and hit points) or outside one (the personal sheet). Append-only like
 -- roll_events: the only change allowed is the investigator or campaign reference becoming
 -- NULL when that row is deleted (ON DELETE SET NULL).
+-- A Keeper's campaign Luck recovery also writes one campaign-level row (kind
+-- 'recover_luck_campaign', no investigator, no Luck values) holding the request, the event ids
+-- of the participants' rows and who was skipped, so a replay returns the first result.
 
 CREATE TABLE IF NOT EXISTS pulp_events (
   event_id        INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -96,14 +120,16 @@ CREATE TABLE IF NOT EXISTS pulp_events (
   investigator_id INTEGER REFERENCES investigators(investigator_id) ON DELETE SET NULL,
   campaign_id     INTEGER REFERENCES campaigns(campaign_id) ON DELETE SET NULL,
   kind            TEXT    NOT NULL CHECK (kind IN ('scratch', 'avoid_death', 'ignore_fumble', 'halve_sanity',
-                                                   'stay_conscious', 'talent_spend', 'recover_luck')),
-  luck_before     INTEGER NOT NULL CHECK (luck_before >= 0),
-  luck_after      INTEGER NOT NULL CHECK (luck_after >= 0),
+                                                   'stay_conscious', 'talent_spend', 'recover_luck',
+                                                   'recover_luck_campaign')),
+  luck_before     INTEGER CHECK (luck_before IS NULL OR luck_before >= 0),
+  luck_after      INTEGER CHECK (luck_after IS NULL OR luck_after >= 0),
   hp_before       INTEGER CHECK (hp_before IS NULL OR hp_before >= 0),
   hp_after        INTEGER CHECK (hp_after IS NULL OR hp_after >= 0),
   detail_json     TEXT    NOT NULL DEFAULT '{}',
   request_id      TEXT    UNIQUE,
-  created_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CHECK ((kind = 'recover_luck_campaign') = (luck_before IS NULL AND luck_after IS NULL))
 );
 CREATE INDEX IF NOT EXISTS idx_pulp_events_investigator ON pulp_events(investigator_id, event_id);
 CREATE INDEX IF NOT EXISTS idx_pulp_events_campaign ON pulp_events(campaign_id, event_id);

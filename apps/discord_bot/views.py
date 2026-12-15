@@ -18,7 +18,8 @@ from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvestigatorService, guild_scope, GLOBAL_SCOPE
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_skill_defs import skill_display_names
-from cocbot.mechanics.generation import ROLL_FORMULAS
+from cocbot.mechanics import generation
+from cocbot.mechanics.generation import ROLL_FORMULAS  # noqa: F401  (kept for importers)
 from cocbot.ui.sheet_embed import build_list_embed, build_sheet_embed
 from cocbot.ui.sheet_text import build_list_page, selection_summary
 
@@ -66,7 +67,7 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     shown = cctx.investigator if cctx is not None else inv
     names = skill_display_names(svc.conn, shown.skills.keys())
     active = svc.active(inv.owner_user_id, guild_id)
-    embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id))
+    embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id), lang=lang)
     if cctx is not None:
         conditions = CampaignService(svc.conn).conditions(cctx.campaign.id, inv.id)
         title, text = campaign_sheet_note(cctx.campaign.name, [c.label for c in conditions], lang)
@@ -162,9 +163,11 @@ class OwnedModal(discord.ui.Modal):
 class BioModal(OwnedModal):
     """Create a new investigator (investigator_id=None) or edit biography."""
 
-    def __init__(self, ctx: Ctx, inv: Optional[Investigator] = None, from_panel: bool = True):
+    def __init__(self, ctx: Ctx, inv: Optional[Investigator] = None, from_panel: bool = True,
+                 ruleset: Optional[str] = None):
         super().__init__(ctx, "New investigator" if inv is None else f"Biography — {inv.name}"[:45],
                          None if inv is None else inv.id, from_panel)
+        self.ruleset = ruleset      # new investigators only; None = default_ruleset()
         self.name_input = _text("Name", inv.name if inv else None, required=True, max_length=64)
         self.occupation_input = _text("Occupation", inv.occupation if inv else None, placeholder="e.g. Antiquarian")
         self.age_input = _text("Age", inv.age if inv else None, max_length=3, placeholder="15-89 is typical")
@@ -177,7 +180,7 @@ class BioModal(OwnedModal):
         bio = dict(occupation=self.occupation_input.value, age=self.age_input.value,
                    residence=self.residence_input.value, birthplace=self.birthplace_input.value)
         if self.investigator_id is None:
-            inv = svc.create(self.ctx.owner_id, self.name_input.value, **bio)
+            inv = svc.create(self.ctx.owner_id, self.name_input.value, self.ruleset, **bio)
             # First investigator in this context becomes active automatically.
             if svc.active(self.ctx.owner_id, self.ctx.guild_id) is None:
                 svc.select(self.ctx.owner_id, inv.id, self.ctx.guild_id)
@@ -185,19 +188,30 @@ class BioModal(OwnedModal):
         return svc.update_bio(self.ctx.owner_id, self.investigator_id, name=self.name_input.value, **bio)
 
     def created_message(self, inv: Investigator) -> Optional[str]:
+        from cocbot.i18n import render
+        from apps.discord_bot.pulp_creation_views import rules_name
+        rules = render("pc_created_rules", self.ctx.lang, rules=rules_name(inv.ruleset, self.ctx.lang))
+        if inv.is_pulp:
+            return render("pc_created_pulp", self.ctx.lang, name=inv.name) + "\n" + rules
         return (f"✅ Created **{inv.name}** as a draft. Next: enter or roll characteristics, then "
                 f"**Occupation & skills** to choose an occupation and spend skill points. "
-                f"Everything saves as you go, so you can stop and continue later.")
+                f"Everything saves as you go, so you can stop and continue later.\n" + rules)
 
 
 class CharacteristicsModal(OwnedModal):
     def __init__(self, ctx: Ctx, inv: Investigator, keys: Tuple[str, ...]):
         super().__init__(ctx, f"Characteristics — {inv.name}"[:45], inv.id)
         self.inputs = {}
+        formulas = generation.formulas(inv.ruleset, inv.core_characteristic if inv.is_pulp else None)
         for key in keys:
             current = inv.luck if key == "LUCK" else inv.characteristics.get(key)
-            label = f"{'Luck' if key == 'LUCK' else key} (RAW roll: {ROLL_FORMULAS[key]})"
-            ti = _text(label, current, max_length=3, placeholder="0-99")
+            if inv.is_pulp:      # Pulp dice and the quick-fire hint (docs/PULP.md 1.3, 1.5, 1.18)
+                from apps.discord_bot.pulp_creation_views import characteristic_input
+                label, placeholder = characteristic_input(inv, key, ctx.lang)
+            else:
+                label = f"{'Luck' if key == 'LUCK' else key} (RAW roll: {formulas[key]})"
+                placeholder = "0-99"
+            ti = _text(label, current, max_length=3, placeholder=placeholder)
             self.inputs[key] = ti
             self.add_item(ti)
 
@@ -288,6 +302,31 @@ class EditorView(OwnedView):
             self.archive_button.style = discord.ButtonStyle.danger
         if inv.is_complete is False:
             self.finish_button.disabled = True
+        self._ruleset_buttons(inv, draft)
+
+    def _ruleset_buttons(self, inv: Investigator, draft: bool) -> None:
+        """Row 3. A standard 7e draft gets only the ruleset switch; a Pulp hero gets Archetype and
+        Talents (drafts) and the Pulp options panel (docs/PULP.md 1.2, 1.8, 1.19)."""
+        from cocbot.i18n import label
+        lang = self.ctx.lang
+        keep = set()
+        if not inv.is_pulp:
+            if draft:
+                keep.add(self.rules_button)
+        else:
+            keep.add(self.pulp_options_button)
+            if draft:
+                keep.update((self.archetype_button, self.talents_button))
+            elif self.in_campaign:
+                self.pulp_options_button.disabled = True
+        for b in (self.rules_button, self.archetype_button, self.talents_button, self.pulp_options_button):
+            if b not in keep:
+                self.remove_item(b)
+        from apps.discord_bot.pulp_creation_views import rules_name
+        self.rules_button.label = label("pc_btn_rules", lang, 80, rules=rules_name(inv.ruleset, lang))
+        self.archetype_button.label = label("pc_btn_archetype", lang, 80)
+        self.talents_button.label = label("pc_btn_talents", lang, 80)
+        self.pulp_options_button.label = label("pc_btn_options", lang, 80)
 
     @discord.ui.button(label="Biography", style=discord.ButtonStyle.secondary, emoji="🪪", row=0)
     async def bio_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -307,14 +346,25 @@ class EditorView(OwnedView):
     async def roll_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         inv = self._fresh()
         has_values = any(v is not None for v in inv.characteristics.values()) or inv.luck is not None
-        if has_values and self.confirm != "roll":
+        no_core = inv.is_pulp and not inv.core_characteristic      # docs/PULP.md 1.3: the archetype picks it
+        if (has_values or no_core) and self.confirm != "roll":
             embed, _ = render_panel(self.ctx, inv.id)
-            await interaction.response.edit_message(
-                content="This replaces every characteristic and Luck. Click again to confirm.",
-                embed=embed, view=EditorView(self.ctx, inv, confirm="roll", in_campaign=self.in_campaign))
+            view = EditorView(self.ctx, inv, confirm="roll", in_campaign=self.in_campaign)
+            content = "This replaces every characteristic and Luck. Click again to confirm."
+            if no_core:
+                from cocbot.i18n import label, render
+                content = render("pc_roll_no_arch", self.ctx.lang, formula=generation.CORE_FORMULA)
+                if has_values:
+                    content += "\n" + render("pc_roll_overwrite", self.ctx.lang)
+                view.roll_button.label = label("pc_btn_roll_anyway", self.ctx.lang, 80)
+            await interaction.response.edit_message(content=content, embed=embed, view=view)
             return
         with service(self.ctx) as svc:
             inv = svc.roll_characteristics(self.ctx.owner_id, inv.id)
+        if inv.is_pulp:
+            from apps.discord_bot.pulp_creation_views import rolled_text
+            await refresh_panel(interaction, self.ctx, inv.id, content=rolled_text(inv, self.ctx.lang))
+            return
         await refresh_panel(interaction, self.ctx, inv.id,
                             content="🎲 Rolled with the standard method: 3D6×5 (STR, CON, DEX, APP, POW, Luck), "
                                     "(2D6+6)×5 (SIZ, INT, EDU).")
@@ -369,6 +419,27 @@ class EditorView(OwnedView):
         with service(self.ctx) as svc:
             inv = svc.archive(self.ctx.owner_id, self.inv.id)
         await refresh_panel(interaction, self.ctx, inv.id, content=f"🗄️ **{inv.name}** archived.")
+
+    # Row 3: ruleset and Pulp hero controls (labels set in _ruleset_buttons).
+    @discord.ui.button(label="Rules", style=discord.ButtonStyle.secondary, emoji="⚙️", row=3)
+    async def rules_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        from apps.discord_bot.pulp_creation_views import show_ruleset
+        await show_ruleset(interaction, self.ctx, self.inv.id)
+
+    @discord.ui.button(label="Archetype", style=discord.ButtonStyle.primary, emoji="🦸", row=3)
+    async def archetype_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        from apps.discord_bot.creation_views import open_creation
+        await open_creation(interaction, self.ctx, self.inv.id, "archetype")
+
+    @discord.ui.button(label="Talents", style=discord.ButtonStyle.primary, emoji="✨", row=3)
+    async def talents_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        from apps.discord_bot.creation_views import open_creation
+        await open_creation(interaction, self.ctx, self.inv.id, "talents")
+
+    @discord.ui.button(label="Pulp options", style=discord.ButtonStyle.secondary, emoji="⚙️", row=3)
+    async def pulp_options_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        from apps.discord_bot.pulp_creation_views import show_options
+        await show_options(interaction, self.ctx, self.inv.id, self.in_campaign)
 
     def _fresh(self) -> Investigator:
         with service(self.ctx) as svc:

@@ -45,6 +45,7 @@ class Investigator:
     archetype_key: Optional[str] = None           # Pulp archetype
     core_characteristic: Optional[str] = None     # Pulp core characteristic key (STR..EDU)
     low_pulp_hp: bool = False                     # Pulp optional (CON+SIZ)/10 hit points
+    creation_talents: int = 2                     # Pulp talents taken at creation (0-4; docs/PULP.md 1.8, 1.20)
     talents: Tuple[str, ...] = ()                 # pulp and insane talent keys, in insertion order
 
     # --- derived ---------------------------------------------------------

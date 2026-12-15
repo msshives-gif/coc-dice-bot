@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.i18n import Msg
 from cocbot.pulp import data
@@ -230,7 +230,8 @@ def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.A
     """Problems with a hero's creation talents (1.8, 1.9, 1.20): (errors, warnings).
 
     Errors block finishing: fewer than ``allowed`` talents (None: the archetype's number, else 2),
-    or an archetype's required talent missing (Cold Blooded: Hardened). More than the number in
+    or an archetype's required talent missing (Cold Blooded: Hardened) when at least one talent is
+    allowed (with 0 allowed nothing can be required). More than the number in
     force is a warning only, since outside campaigns the default is not binding (1.20).
     """
     n = int(allowed) if allowed is not None else (archetype.talent_count if archetype else DEFAULT_TALENTS)
@@ -241,11 +242,50 @@ def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.A
         errors.append(Msg("talents_too_few", have=have, n=n))
     elif have > n:
         warnings.append(Msg("warn_talents_over", have=have, n=n))
-    for req in (archetype.required_talents if archetype else ()):
+    for req in (archetype.required_talents if archetype and n >= 1 else ()):   # FX9: only when one is allowed
         if req not in creation_talents:
             t = data.talent(req)
             errors.append(Msg("talent_required_missing", key=t.name if t else req))
     return errors, warnings
+
+
+# --- core characteristic (1.3) ----------------------------------------------------------------
+
+CORE_MIN, CORE_MAX = 70, 95       # 1.3: (1D6+13)x5; the quick-fire array's 90 (1.18) lies inside
+
+
+@dataclass(frozen=True)
+class CoreProblem:
+    """Why a hero's core characteristic cannot be a core roll (shown by the creation check)."""
+    characteristic: str           # STR..EDU
+    value: int
+    reason: str                   # "below_core_range": under CORE_MIN, which no core roll gives
+
+
+def core_problem(core: Optional[str], characteristics: Mapping[str, Optional[int]]) -> Optional[CoreProblem]:
+    """docs/PULP.md 1.3: a core characteristic below 70 was not rolled on the core dice (it came
+    from the standard dice before the core was chosen, or was typed in). None when there is no
+    core or no value yet, or the value is possible."""
+    if not core:
+        return None
+    value = characteristics.get(core)
+    if value is None or int(value) >= CORE_MIN:
+        return None
+    return CoreProblem(core, int(value), "below_core_range")
+
+
+# --- psychic skills (1.17; book p. 25, 86) ----------------------------------------------------------
+
+PSYCHIC_TALENT = "psychic_power"           # each one gives one psychic skill (p. 25)
+PSYCHIC_SKILLS_PER_TALENT = 1
+PSYCHIC_ROUTE_ARCHETYPES = ("mystic",)     # p. 86: the Mystic archetype and the Occultist and
+PSYCHIC_ROUTE_OCCUPATIONS = ("occultist", "pulp_occultist", "pulp_yogi")   # Yogi occupations
+
+
+def psychic_route_ok(archetype_key: Optional[str], occupation_key: Optional[str]) -> bool:
+    """p. 86: psychic skills are open to the Mystic archetype and the Occultist and Yogi occupations
+    (at the Keeper's discretion). Anyone else gets a note, not a block."""
+    return archetype_key in PSYCHIC_ROUTE_ARCHETYPES or occupation_key in PSYCHIC_ROUTE_OCCUPATIONS
 
 
 # --- roll tables (3.1, 3.2, 3.3, 4.3) -----------------------------------------------------------
@@ -302,6 +342,8 @@ def check_modifiers(talent_keys: Iterable[str], subject_kind: str, subject_key: 
 __all__ = [
     "AVOID_DEATH_HEAL_BONUS", "AVOID_DEATH_MIN", "FUMBLE_COST", "HEAL_KINDS", "Healing", "LUCK_MAX", "LuckRecovery",
     "RolledTalent", "SCRATCH_COST", "TableRoll", "WOUND_OUTCOMES", "WoundOutcome", "avoid_death_eligible",
+    "CORE_MAX", "CORE_MIN", "CoreProblem", "PSYCHIC_ROUTE_ARCHETYPES", "PSYCHIC_ROUTE_OCCUPATIONS",
+    "PSYCHIC_SKILLS_PER_TALENT", "PSYCHIC_TALENT", "core_problem", "psychic_route_ok",
     "DEFAULT_TALENTS", "check_modifiers", "halve_sanity_loss", "talent_problems", "healing", "insane_talent_key", "insane_talents", "luck_recovery",
     "random_talents", "resilient", "roll_table", "stay_conscious_cost", "wound_outcome",
 ]

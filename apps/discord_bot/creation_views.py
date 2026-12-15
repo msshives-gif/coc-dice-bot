@@ -29,7 +29,9 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import CATALOG, Msg, label, localized_names, occupation_name, render, skill_names
 from cocbot.occupations import catalogue
 from cocbot.occupations.rules import MODE_ADD, MODE_SET, CTHULHU_MYTHOS, alternative_stats, pick_positions, suggested_stat
-from cocbot.occupations.service import BatchRejected, CreationService, load_picks, load_points, skill_bases
+from cocbot.occupations.service import (
+    BatchRejected, CreationService, all_skill_keys, load_picks, load_points, skill_bases,
+)
 from cocbot.ui.creation_text import (
     STEP_TITLES,  # noqa: F401  (re-exported for compatibility)
     allocation_pages,
@@ -93,6 +95,19 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
         inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("not_draft"))
+        if inv.is_pulp:
+            from apps.discord_bot import pulp_creation_views as pulp
+            if step is None:
+                step = pulp.pulp_next_step(svc, inv)
+            if step == "characteristics":
+                raise InvalidState(Msg("pc_chars_next"))
+            r = R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn))
+            if step in pulp.PULP_STEPS:
+                embed, view = pulp.PULP_STEPS[step](r, **state)
+                pulp.apply_pulp_nav(view, step)
+                return embed, view
+        elif step in ("archetype", "talents"):
+            raise InvalidState(Msg("pulp_only"))
         if step is None:
             step = svc.next_step(inv)
         if step == "characteristics":
@@ -103,7 +118,10 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
         r = R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn))
         builder = {"occupation": _occupation_step, "choices": _choices_step,
                    "allocation": _allocation_step, "review": _review_step}[step]
-        return builder(r, **state)
+        embed, view = builder(r, **state)
+        if inv.is_pulp:
+            pulp.apply_pulp_nav(view, step)
+        return embed, view
 
 
 def _base_embed(r: R, step: str) -> discord.Embed:
@@ -116,16 +134,19 @@ class StepView(OwnedView):
     def __init__(self, ctx: Ctx, investigator_id: int, step: str):
         super().__init__(ctx, timeout=PANEL_TIMEOUT)
         self.investigator_id = investigator_id
+        self.nav_items: List[discord.ui.Item] = []      # row 4; a Pulp hero's steps replace them
         for s in STEPS:
             b = discord.ui.Button(label=label(STEP_NAV[s], ctx.lang, 80), row=4,
                                   style=discord.ButtonStyle.primary if s == step else discord.ButtonStyle.secondary,
                                   disabled=s == step)
             b.callback = self._goto(s)  # type: ignore[assignment]
             self.add_item(b)
+            self.nav_items.append(b)
         sheet = discord.ui.Button(label=label("nav_sheet", ctx.lang, 80), emoji="📄", row=4,
                                   style=discord.ButtonStyle.secondary)
         sheet.callback = self._to_sheet  # type: ignore[assignment]
         self.add_item(sheet)
+        self.nav_items.append(sheet)
 
     def t(self, code: str, **kw) -> str:
         return render(code, self.ctx.lang, **kw)
@@ -277,10 +298,11 @@ def _occupation_step(r: R, page: int = 0, query: str = "",
                      pending: Optional[int] = None) -> Tuple[discord.Embed, discord.ui.View]:
     e = _base_embed(r, "occupation")
     occ = r.svc.occupation_of(r.inv)
-    total = catalogue.count_visible(r.svc.conn, r.ctx.owner_id, query)
+    total = catalogue.count_visible(r.svc.conn, r.ctx.owner_id, query, ruleset=r.inv.ruleset)
     pages = max(1, -(-total // OPTIONS_PER_PAGE))
     page = min(max(0, page), pages - 1)
-    found = catalogue.search(r.svc.conn, r.ctx.owner_id, query, OPTIONS_PER_PAGE, page * OPTIONS_PER_PAGE)
+    found = catalogue.search(r.svc.conn, r.ctx.owner_id, query, OPTIONS_PER_PAGE, page * OPTIONS_PER_PAGE,
+                             ruleset=r.inv.ruleset)
     if occ:
         e.description = r.t("occ_current", name=occupation_label(occ, r.lang))
         for name, value in occupation_detail(occ, r.names, r.lang):
@@ -580,9 +602,12 @@ class ChoicesStepView(PickerMixin, StepView):
 def _allocation_step(r: R, page: int = 0, mode: str = MODE_SET, picking: bool = False,
                      category: Optional[str] = None, query: str = "", ppage: int = 0,
                      screen: str = "overview", selected: Optional[str] = None, last: Optional[str] = None,
-                     confirm_remove: bool = False, origin: str = "overview",
+                     confirm_remove: bool = False, origin: str = "overview", apage: int = 0,
                      ) -> Tuple[discord.Embed, discord.ui.View]:
     check = r.svc.check_for(r.inv)
+    if screen == "archetype":                 # Pulp archetype points (docs/PULP.md 1.13)
+        from apps.discord_bot.pulp_creation_views import archetype_points_screen
+        return archetype_points_screen(r, check, apage, page, mode)
     left = (check.occupation_remaining, check.interest_remaining)
     if picking:
         return _interest_picker_step(r, check, mode, page, category, query, ppage, origin, last)
@@ -591,11 +616,13 @@ def _allocation_step(r: R, page: int = 0, mode: str = MODE_SET, picking: bool = 
     pages, other = allocation_pages(check)
     page = min(max(0, page), len(pages) - 1)
     e = _base_embed(r, "allocation")
-    e.description = budget_line(check, r.lang)[:4096]
+    pulp = r.inv.is_pulp
+    e.description = budget_line(check, r.lang, pulp, _archetype_name(r.inv))[:4096]
     e.add_field(name=r.t("alloc_page_field", p=page + 1, pages=len(pages))[:256],
-                value=rows_table(pages[page], r.names, r.lang), inline=False)
+                value=rows_table(pages[page], r.names, r.lang, pulp), inline=False)
     if other:
-        e.add_field(name=r.t("alloc_other_field")[:256], value=rows_table(other[:12], r.names, r.lang), inline=False)
+        e.add_field(name=r.t("alloc_other_field")[:256], value=rows_table(other[:12], r.names, r.lang, pulp),
+                    inline=False)
     how = r.t("alloc_how_set" if mode == MODE_SET else "alloc_how_add") + "\n" + r.t("alloc_how_common")
     e.add_field(name=r.t("alloc_how_field")[:256], value=how[:1024], inline=False)
     occ = r.svc.occupation_of(r.inv)
@@ -621,14 +648,14 @@ def _allocation_step(r: R, page: int = 0, mode: str = MODE_SET, picking: bool = 
                                  {row.key: (row.base, row.occupation_points, row.interest_points)
                                   for row in check.rows},
                                  stat_options, mode, left,
-                                 [(row.key, row.is_occupation_skill) for row in editable][:25])
+                                 [(row.key, row.is_occupation_skill) for row in editable][:25], pulp=pulp)
 
 
 class AllocationStepView(StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, keys: List[str], page: int, pages: int, names: dict,
                  values: dict, stat_options: Optional[list] = None, mode: str = MODE_SET,
                  left: Tuple[Optional[int], Optional[int]] = (None, None),
-                 editable: Optional[List[Tuple[str, bool]]] = None):
+                 editable: Optional[List[Tuple[str, bool]]] = None, pulp: bool = False):
         super().__init__(ctx, investigator_id, "allocation")
         self.keys, self.page, self.names, self.values, self.mode, self.left = keys, page, names, values, mode, left
         self.occupation_keys = {k for k, occ in (editable or []) if occ}
@@ -663,6 +690,11 @@ class AllocationStepView(StepView):
                                   style=discord.ButtonStyle.secondary)
         other.callback = self._other  # type: ignore[assignment]
         self.add_item(other)
+        if pulp:
+            arch = discord.ui.Button(label=label("pc_btn_arch_points", lang, 80), emoji="🦸", row=0,
+                                     style=discord.ButtonStyle.primary)
+            arch.callback = self._archetype_points  # type: ignore[assignment]
+            self.add_item(arch)
         toggle = discord.ui.Button(
             label=label("btn_mode_set" if mode == MODE_SET else "btn_mode_add", lang, 80),
             emoji="✏️" if mode == MODE_SET else "➕", row=1, style=discord.ButtonStyle.success)
@@ -706,6 +738,9 @@ class AllocationStepView(StepView):
 
     async def _interest(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "allocation", page=self.page, mode=self.mode, screen="interest")
+
+    async def _archetype_points(self, interaction: discord.Interaction) -> None:
+        await self.show(interaction, "allocation", page=self.page, mode=self.mode, screen="archetype")
 
     async def _on_edit_one(self, interaction: discord.Interaction) -> None:
         key = self.edit_select.values[0]
@@ -789,12 +824,14 @@ class PointsModal(discord.ui.Modal):
 def _interest_picker_step(r: R, check, mode: str, page: int, category: Optional[str], query: str,
                           ppage: int, origin: str = "overview",
                           last: Optional[str] = None) -> Tuple[discord.Embed, discord.ui.View]:
-    keys = [k for k in r.names if k != CTHULHU_MYTHOS]
+    offered = set(all_skill_keys(r.svc.conn, r.inv.ruleset))      # Pulp-only skills for Pulp heroes only
+    keys = [k for k in r.names if k != CTHULHU_MYTHOS and k in offered]
     pp = picker_page(keys, build_search_index(r.svc.conn), category, query, ppage)
     points = load_points(r.svc.conn, r.inv.id)
     e = _base_embed(r, "allocation")
     status = _picker_status(r, pp)
-    e.description = (r.t("interest_pick_header") + "\n" + budget_line(check, r.lang)
+    e.description = (r.t("interest_pick_header") + "\n" + budget_line(check, r.lang, r.inv.is_pulp,
+                                                                        _archetype_name(r.inv))
                      + (f"\n\n{status}" if status else ""))[:4096]
     extra = {k: f"+{points[k][1]}" for k in pp.keys if points.get(k, (0, 0))[1]}
     return e, InterestPickerView(r.ctx, r.inv.id, pp, r.names, skill_bases(r.svc.conn, r.inv), extra, page, mode,
@@ -880,7 +917,7 @@ def _interest_screen(r: R, check, mode: str, page: int, selected: Optional[str],
         selected = None
         confirm_remove = False
     e = _base_embed(r, "allocation")
-    e.description = budget_line(check, r.lang)[:4096]
+    e.description = budget_line(check, r.lang, r.inv.is_pulp, _archetype_name(r.inv))[:4096]
     listing = [("👉 " if row.key == selected else "• ")
                + r.t("interest_row", skill=r.names.get(row.key, row.key), interest=row.interest_points,
                      total=row.total) for row in rows] or [r.t("interest_none")]
@@ -1048,18 +1085,31 @@ def _review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, discord.ui
     manual = r.svc.unreconciled(r.inv)
     bases = skill_bases(r.svc.conn, r.inv)
     e = _base_embed(r, "review")
-    e.description = (f"**{occupation_label(occ, r.lang)}**\n{budget_line(check, r.lang)}\n\n"
-                     f"{review_text(check, r.lang, r.nbl)}")[:4096]
-    rows = [row for row in check.rows if row.occupation_points or row.interest_points or row.is_occupation_skill]
-    e.add_field(name=r.t("review_skills"), value=rows_table(rows[:15], r.names, r.lang), inline=False)
+    pulp = r.inv.is_pulp
+    e.description = (f"**{occupation_label(occ, r.lang)}**\n{budget_line(check, r.lang, pulp, _archetype_name(r.inv))}"
+                     f"\n\n{review_text(check, r.lang, r.nbl)}")[:4096]
+    rows = [row for row in check.rows if row.occupation_points or row.interest_points or row.is_occupation_skill
+            or row.archetype_points]
+    e.add_field(name=r.t("review_skills"), value=rows_table(rows[:15], r.names, r.lang, pulp), inline=False)
+    if pulp:
+        from apps.discord_bot.pulp_creation_views import hero_summary_field
+        e.add_field(**hero_summary_field(r))
     if manual:
         lines = [r.t("manual_line", skill=r.names.get(k, k), value=v, base=bases.get(k, "?"))
                  for k, v in sorted(manual.items())]
         e.add_field(name=r.t("review_manual_title")[:256],
                     value=(r.t("review_manual_body") + "\n" + "\n".join(lines))[:1024], inline=False)
     unspent = check.unspent if check.ok else (0, 0)
+    if pulp and check.ok:
+        unspent = (*check.unspent, check.archetype_unspent)      # three budgets (docs/PULP.md 1.13)
     return e, ReviewStepView(r.ctx, r.inv.id, check.ok, unspent, confirm,
                              [(k, r.names.get(k, k), v) for k, v in sorted(manual.items())])
+
+
+def _archetype_name(inv: Investigator) -> Optional[str]:
+    from cocbot.pulp import data as pulp_data
+    arch = pulp_data.archetype(inv.archetype_key) if inv.is_pulp and inv.archetype_key else None
+    return arch.name if arch else None
 
 
 def check_bases(svc: CreationService, inv: Investigator, keys) -> dict:

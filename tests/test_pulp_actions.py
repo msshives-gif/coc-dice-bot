@@ -293,7 +293,8 @@ class CampaignActionTests(Base):
 
     def test_standard_campaign_refuses_a_pulp_hero(self):
         """B1 regime rule: the campaign's rule profile decides roll rules (here: no Pulp spends)."""
-        self.camps.set_rules(KEEPER, self.camp.id, ruleset="coc7e")
+        # FX3: with a Pulp participant the switch needs other rulesets allowed in the same change
+        self.camps.set_rules(KEEPER, self.camp.id, ruleset="coc7e", allow_other_ruleset=True)
         with self.assertRaises(InvalidState):
             self.svc.ignore_fumble(ALICE, channel_id=CH)
 
@@ -315,7 +316,7 @@ class CampaignActionTests(Base):
         self.assertTrue(again.replayed)
         self.assertEqual([r.luck_after for r in again.results], [24, 65])
         self.assertEqual((self.campaign_values(self.ada)[0], self.campaign_values(carol)[0]), (24, 65))
-        self.assertEqual(len(self.events()), 2)
+        self.assertEqual(len(self.events()), 3)       # two participants + the campaign-level request row (FX13)
 
 
 if __name__ == "__main__":

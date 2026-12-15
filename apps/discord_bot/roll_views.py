@@ -9,7 +9,7 @@ a stale or replayed confirmation cannot charge Luck twice.
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Optional, Sequence, Tuple
 
 import discord
 
@@ -54,8 +54,11 @@ def campaign_name(conn, roll: Roll) -> Optional[str]:
     return camp.name if camp else None
 
 
-def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str) -> discord.Embed:
-    """The check result, built only from the stored roll (so it looks the same before and after Luck)."""
+def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
+               extra_lines: Sequence[str] = ()) -> discord.Embed:
+    """The check result, built only from the stored roll (so it looks the same before and after Luck).
+
+    ``extra_lines`` (Pulp talent dice and reminders from /check) are shown under the result."""
     with get_conn(db_path) as conn:
         name = campaign_name(conn, roll)
     actor = f"{roll.investigator_name} · {display_name}" if roll.investigator_name else display_name
@@ -72,7 +75,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str) -> discor
         rules=roll.rules.to_check_rules(),
         context_note=rules_note(name, roll.rules_version, roll.rules) if name else None,
         level_override=roll.effective_level,
-        extra_lines=result_lines(roll, lang),
+        extra_lines=result_lines(roll, lang) + list(extra_lines),
         roll_id=roll.id,
     )
     return build_check_embed_old(inp)
@@ -81,9 +84,10 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str) -> discor
 class LuckButtonView(discord.ui.View):
     """Attached to a check result whose roll can take Luck."""
 
-    def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str):
+    def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = ()):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
+        self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
         self.private = roll.private
         self.luck_button = discord.ui.Button(label=label("luck_button", lang, 80), emoji="🍀",
                                              style=discord.ButtonStyle.secondary)
@@ -106,7 +110,8 @@ class LuckButtonView(discord.ui.View):
             await _reply(interaction, f"⚠️ {render(status.reason, lang)}")
             return
         view = LuckConfirmView(self.db_path, status, self.display_name, lang,
-                               public_message=None if self.private else getattr(interaction, "message", None))
+                               public_message=None if self.private else getattr(interaction, "message", None),
+                               extra_lines=self.extra_lines)
         embed = discord.Embed(description=luck_prompt(status, lang, name)[:4000], color=discord.Color.green())
         if self.private:
             await interaction.response.edit_message(content=None, embed=embed, view=view)
@@ -118,9 +123,10 @@ class LuckConfirmView(discord.ui.View):
     """Private confirmation: one button per reachable difficulty, plus Cancel."""
 
     def __init__(self, db_path: str, status: LuckStatus, display_name: str, lang: str,
-                 public_message: Optional[discord.Message] = None):
+                 public_message: Optional[discord.Message] = None, extra_lines: Sequence[str] = ()):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.display_name, self.lang = db_path, display_name, lang
+        self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
         self.roll = status.roll
         self.owner = status.roll.user_id
         self.version = status.roll.state_version
@@ -157,7 +163,7 @@ class LuckConfirmView(discord.ui.View):
             done = render("luck_spent_done", self.lang, cost=r.luck_spent, natural=f"{r.natural:02d}",
                           effective=f"{r.effective:02d}", level=render(f"lvl_{r.effective_level.name}", self.lang),
                           before=result.luck_before, after=result.luck_after)
-            embed = roll_embed(self.db_path, r, self.display_name, self.lang)
+            embed = roll_embed(self.db_path, r, self.display_name, self.lang, self.extra_lines)
             if self.public_message is None:
                 await interaction.response.edit_message(content=done, embed=embed, view=None)
                 return
@@ -173,9 +179,10 @@ class LuckConfirmView(discord.ui.View):
         if self.public_message is None:
             with get_conn(self.db_path) as conn:
                 roll = RollService(conn).get(interaction.user.id, self.roll.id)
-            embed = roll_embed(self.db_path, roll, self.display_name, self.lang)
+            embed = roll_embed(self.db_path, roll, self.display_name, self.lang, self.extra_lines)
             await interaction.response.edit_message(
-                content=cancelled, embed=embed, view=LuckButtonView(self.db_path, roll, self.display_name, self.lang))
+                content=cancelled, embed=embed,
+                view=LuckButtonView(self.db_path, roll, self.display_name, self.lang, self.extra_lines))
             return
         await interaction.response.edit_message(content=cancelled, embed=None, view=None)
 

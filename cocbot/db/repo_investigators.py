@@ -16,7 +16,7 @@ _UPDATABLE = {
     "name", "status", "occupation", "age", "pronouns", "residence", "birthplace",
     "luck", "hp_current", "mp_current", "san_current", "creation_step", "notes", "archived_at",
     "status_before_archive", "occupation_id", "creation_validated", "skill_point_stat",
-    "ruleset", "archetype_key", "core_characteristic", "low_pulp_hp",
+    "ruleset", "archetype_key", "core_characteristic", "low_pulp_hp", "creation_talents",
     *CHAR_COLUMNS.values(),
 }
 
@@ -51,6 +51,7 @@ def _row_to_investigator(row: sqlite3.Row, skills: Mapping[str, int],
         archetype_key=row["archetype_key"],
         core_characteristic=row["core_characteristic"],
         low_pulp_hp=bool(row["low_pulp_hp"]),
+        creation_talents=int(row["creation_talents"]),
         talents=tuple(talents),
     )
 
@@ -159,16 +160,30 @@ def delete(conn: sqlite3.Connection, investigator_id: int) -> None:
     conn.execute("DELETE FROM investigators WHERE investigator_id=?", (int(investigator_id),))
 
 
-def set_skill(conn: sqlite3.Connection, investigator_id: int, skill_key: str, value: int) -> None:
-    conn.execute(
-        f"""
-        INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value)
-        VALUES (?, ?, '', ?)
-        ON CONFLICT(investigator_id, skill_key, specialization)
-        DO UPDATE SET value=excluded.value, updated_at={NOW}
-        """,
-        (int(investigator_id), skill_key, int(value)),
-    )
+def set_skill(conn: sqlite3.Connection, investigator_id: int, skill_key: str, value: int,
+              source: Optional[str] = None) -> None:
+    """Write one skill value. ``source`` ('manual' or 'allocation') also replaces the row's source;
+    None keeps an existing row's source (a new row gets the column default, 'manual')."""
+    if source is None:
+        conn.execute(
+            f"""
+            INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value)
+            VALUES (?, ?, '', ?)
+            ON CONFLICT(investigator_id, skill_key, specialization)
+            DO UPDATE SET value=excluded.value, updated_at={NOW}
+            """,
+            (int(investigator_id), skill_key, int(value)),
+        )
+    else:
+        conn.execute(
+            f"""
+            INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value, source)
+            VALUES (?, ?, '', ?, ?)
+            ON CONFLICT(investigator_id, skill_key, specialization)
+            DO UPDATE SET value=excluded.value, source=excluded.source, updated_at={NOW}
+            """,
+            (int(investigator_id), skill_key, int(value), source),
+        )
     conn.execute(f"UPDATE investigators SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
 
 

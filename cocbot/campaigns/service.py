@@ -351,6 +351,7 @@ class CampaignService:
         current = self._active_participant_of_user(campaign_id, actor_id)
         if current is not None:
             raise InvalidState(Msg("already_participating"))
+        self._ruleset_gate(campaign_id, inv)
         if m and m.status in ("invited", "active"):
             with self._tx():
                 self._set_member(campaign_id, actor_id, ROLE_PLAYER, "active")
@@ -396,10 +397,34 @@ class CampaignService:
             raise InvalidState(Msg("request_investigator_unavailable"))
         if self._active_participant_of_user(campaign_id, user_id) is not None:
             raise InvalidState(Msg("already_participating"))
+        self._ruleset_gate(campaign_id, inv)    # the campaign's ruleset may have changed since the request
         with self._tx():
             self._set_member(campaign_id, user_id, ROLE_PLAYER, "active", invited_by=actor_id)
             self._activate(campaign_id, user_id, inv, actor_id)
         return "active"
+
+    def _ruleset_gate(self, campaign_id: int, inv: Investigator) -> None:
+        """A participant plays the campaign's ruleset unless the campaign allows others (rule
+        ``allow_other_ruleset``). Checked by every path that activates a participant (join, approve)."""
+        _, rules = self._rules(campaign_id)
+        if inv.ruleset != rules.ruleset and not rules.allow_other_ruleset:
+            raise InvalidState(Msg("join_ruleset_mismatch", name=inv.name, hero=inv.ruleset, campaign=rules.ruleset))
+
+    def join_warnings(self, campaign_id: int, inv: Investigator) -> Tuple[Msg, ...]:
+        """Notes to show when ``inv`` joins (or a Keeper approves it); they never block. Internal read:
+        the caller already holds the investigator through an authorized path (its owner, or
+        ``pending`` for a Keeper). A hero of another ruleset where the campaign allows it, and a Pulp
+        hero whose creation talents differ from the campaign's ``pulp_talents`` (docs/PULP.md 1.20)."""
+        _, rules = self._rules(campaign_id)
+        out: List[Msg] = []
+        if inv.ruleset != rules.ruleset and rules.allow_other_ruleset:
+            out.append(Msg("join_ruleset_mixed", name=inv.name, hero=inv.ruleset, campaign=rules.ruleset))
+        if inv.is_pulp:
+            have = sum(1 for _, kind, source, _ in repo.load_talents(self.conn, inv.id)
+                       if kind == "pulp" and source == "creation")
+            if have != rules.pulp_talents:
+                out.append(Msg("join_talents_differ", name=inv.name, have=have, n=rules.pulp_talents))
+        return tuple(out)
 
     def deny(self, actor_id: object, campaign_id: int, user_id: object) -> None:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
@@ -667,12 +692,24 @@ class CampaignService:
     def set_rules(self, actor_id: object, campaign_id: int, **changes: object) -> Tuple[int, CampaignRules]:
         self._require(campaign_id, actor_id, (ROLE_KEEPER,))
         version, current = self._rules(campaign_id)
+        explicit = {k: v for k, v in changes.items() if v is not None}
         try:
-            new = validate({**dataclasses.asdict(current), **{k: v for k, v in changes.items() if v is not None}})
+            new = validate({**dataclasses.asdict(current), **explicit})
         except RulesError as e:
             raise ValidationError(e.args[0]) from None
+        if new.ruleset == PULP and current.ruleset != PULP and "luck_spending" not in explicit:
+            # Luck spending is a core Pulp rule (docs/PULP.md 2.1, book p. 60)
+            new = dataclasses.replace(new, luck_spending=True)
         if new == current:
             return version, current
+        if (new.ruleset, new.allow_other_ruleset) != (current.ruleset, current.allow_other_ruleset) \
+                and not new.allow_other_ruleset:
+            others = [inv for inv in (repo.get(self.conn, p.investigator_id)
+                                      for p in self.active_participants(campaign_id))
+                      if inv is not None and inv.ruleset != new.ruleset]
+            if others:
+                raise InvalidState(Msg("rules_ruleset_mixed", ruleset=new.ruleset,
+                                       who=", ".join(inv.name for inv in others)))
         with self._tx():
             self.conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) "
                               "VALUES (?, ?, ?, ?)", (int(campaign_id), version + 1, new.to_json(), str(actor_id)))

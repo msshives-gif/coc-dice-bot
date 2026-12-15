@@ -45,11 +45,71 @@ def characteristic_line(inv: Investigator) -> str:
     return "\n".join(" · ".join(parts[i:i + 4]) for i in range(0, len(parts), 4))
 
 
+def hp_rule_text(inv: Investigator, lang: str = "en") -> str:
+    """A Pulp hero's hit point rule with its arithmetic (docs/PULP.md 1.7, 1.19); the result is the
+    model's own derived maximum, the template only names the rule."""
+    from cocbot.i18n import render
+    d = inv.derived()
+    con, siz = inv.characteristics.get("CON"), inv.characteristics.get("SIZ")
+    low = bool(inv.low_pulp_hp)
+    if con is None or siz is None or d.hp_max is None:
+        return render("pc_hp_unknown_low" if low else "pc_hp_unknown_double", lang)
+    return render("pc_hp_low" if low else "pc_hp_double", lang, con=con, siz=siz, hp=d.hp_max)
+
+
+def _talent_lines(inv: Investigator, lang: str) -> List[str]:
+    """One line per talent: name and own-words summary; insane talents marked (docs/PULP.md 1.8, 3.3)."""
+    from cocbot.i18n import render
+    from cocbot.pulp import data as pulp_data
+    from cocbot.pulp.rules import insane_talents
+    insane = insane_talents()
+    lang = "en" if lang == "both" else lang      # names and summaries are English data: no doubled lines
+    lines = []
+    for key in inv.talents:
+        t = pulp_data.talent(key)
+        if t is not None:
+            lines.append(render("pc_tal_line", lang, name=t.name, summary=t.summary))
+        elif key in insane:
+            lines.append(render("pc_sheet_insane", lang, name=insane[key].name, summary=insane[key].summary))
+        else:
+            lines.append(key)
+    return lines
+
+
+def _pulp_parts(inv: Investigator, lang: str) -> Tuple[str, Tuple[str, str, bool], str]:
+    """(description line, talents field, footer) for a Pulp hero."""
+    from cocbot.i18n import render
+    from cocbot.pulp import data as pulp_data
+    arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
+    if arch is not None and inv.core_characteristic:
+        hero = render("pc_sheet_hero", lang, arch=arch.name, core=inv.core_characteristic)
+    else:
+        hero = render("pc_sheet_hero_no_arch", lang)
+    lines = _talent_lines(inv, lang)
+    value = _lines_within(lines, 1000) if lines else render("pc_sheet_talents_none", lang)
+    field = (render("pc_sheet_talents", lang, n=len(lines)), value, False)
+    return hero, field, render("pc_sheet_footer", lang, id=inv.id)
+
+
+def _lines_within(lines: Sequence[str], limit: int) -> str:
+    out: List[str] = []
+    size = 0
+    for i, line in enumerate(lines):
+        if size + len(line) + 1 > limit:
+            out.append(f"… +{len(lines) - i}")
+            break
+        out.append(line)
+        size += len(line) + 1
+    return "\n".join(out)
+
+
 def build_sheet_text(
     inv: Investigator,
     skill_names: Mapping[str, str],
     active_here: bool = False,
+    lang: str = "en",
 ) -> SheetText:
+    """Sheet layout. lang is used for the Pulp parts only; a standard 7e sheet is unchanged."""
     d = inv.derived()
     bio_bits = [b for b in (
         inv.occupation,
@@ -61,13 +121,17 @@ def build_sheet_text(
     desc = [status_badge(inv) + ("  ·  ⭐ Active here" if active_here else "")]
     if bio_bits:
         desc.append(" · ".join(bio_bits))
+    pulp = _pulp_parts(inv, lang) if inv.is_pulp else None
+    if pulp:
+        desc.append(pulp[0])
 
     fields: List[Tuple[str, str, bool]] = [
         ("Characteristics", characteristic_line(inv), False),
         (
             "Status",
             f"**HP** {_v(inv.hp)}/{_v(d.hp_max)} · **MP** {_v(inv.mp)}/{_v(d.mp_max)} · "
-            f"**SAN** {_v(inv.san)}/{d.san_max} · **Luck** {_v(inv.luck)}",
+            f"**SAN** {_v(inv.san)}/{d.san_max} · **Luck** {_v(inv.luck)}"
+            + ("\n" + _pulp_hp_line(inv, lang) if pulp else ""),
             False,
         ),
         (
@@ -84,6 +148,8 @@ def build_sheet_text(
     else:
         fields.append(("Trained skills", "None yet — skills use base values. Add with `/character skill`.", False))
 
+    if pulp:
+        fields.append(pulp[1])
     if inv.missing_characteristics and not inv.is_archived:
         fields.append(("To finish the basic sheet", "Missing: " + ", ".join(inv.missing_characteristics), False))
     if inv.notes:
@@ -93,8 +159,13 @@ def build_sheet_text(
         title=inv.name,
         description="\n".join(desc),
         fields=fields,
-        footer=f"Investigator #{inv.id} · CoC 7e",
+        footer=pulp[2] if pulp else f"Investigator #{inv.id} · CoC 7e",
     )
+
+
+def _pulp_hp_line(inv: Investigator, lang: str) -> str:
+    from cocbot.i18n import render
+    return render("pc_sheet_hp_rule", lang, rule=hp_rule_text(inv, lang))
 
 
 def _chunk(lines: Sequence[str], limit: int) -> str:
