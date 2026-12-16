@@ -132,8 +132,9 @@ def skill_display_names(conn: sqlite3.Connection, keys: Iterable[str], lang: str
     return {r["key"]: r["name"] for r in rows}
 
 
-def search_skills(conn: sqlite3.Connection, prefix: str, limit: int = 25) -> List[tuple]:
-    """(key, display) pairs for autocomplete across all languages."""
+def search_skills(conn: sqlite3.Connection, prefix: str, limit: int = 25, lang: str = "both") -> List[tuple]:
+    """(key, display) pairs for autocomplete. The search covers every language; the display follows
+    ``lang``: English, Chinese (English where there is no Chinese name), or both."""
     p = (prefix or "").strip().lower()
     rows = conn.execute(
         """
@@ -154,7 +155,9 @@ def search_skills(conn: sqlite3.Connection, prefix: str, limit: int = 25) -> Lis
     out = []
     for r in rows:
         label = r["en"] or r["key"]
-        if r["zh"]:
+        if r["zh"] and lang == "zh":
+            label = r["zh"]
+        elif r["zh"] and lang != "en":
             label = f"{label} / {r['zh']}"
         out.append((r["key"], label))
     return out

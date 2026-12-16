@@ -80,10 +80,12 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     async def skill_autocomplete(self, interaction: discord.Interaction, current: str):
         from cocbot.occupations.service import all_skill_keys
+        from cocbot.preferences import get_language
         ruleset = self._ruleset_for(interaction)
         with get_conn(self.db_path) as conn:
+            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
             offered = set(all_skill_keys(conn, ruleset))     # Pulp-only skills for Pulp heroes only
-            found = [(key, label) for key, label in search_skills(conn, current, 50) if key in offered]
+            found = [(key, label) for key, label in search_skills(conn, current, 50, lang) if key in offered]
         return [app_commands.Choice(name=label[:100], value=key) for key, label in found[:25]]
 
     def _resolve(self, interaction: discord.Interaction, ref: Optional[str], include_archived: bool = False):
@@ -177,7 +179,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         await interaction.response.send_message(msg, ephemeral=True)
 
     @app_commands.command(name="skill", description="Set a trained skill value on an investigator")
-    @app_commands.describe(skill="Skill name (English or 中文)", value="Skill value (0-200)",
+    @app_commands.describe(skill="Skill name", value="Skill value (0-200)",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def skill(self, interaction: discord.Interaction, skill: str, value: app_commands.Range[int, 0, 200],
                     investigator: Optional[str] = None) -> None:
@@ -256,7 +258,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         await open_creation(interaction, ctx, inv.id, edit=False)
 
     @app_commands.command(name="occupation", description="Choose an investigator's occupation (searchable)")
-    @app_commands.describe(occupation="Occupation (English or 中文)",
+    @app_commands.describe(occupation="Occupation",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def occupation(self, interaction: discord.Interaction, occupation: str,
                          investigator: Optional[str] = None) -> None:
@@ -285,7 +287,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         await interaction.response.send_message(content=content, embed=embed, view=view, ephemeral=True)
 
     @app_commands.command(name="allocate", description="Spend creation skill points on one skill")
-    @app_commands.describe(skill="Skill (English or 中文)",
+    @app_commands.describe(skill="Skill",
                            occupation_points="Occupation points on this skill (omit to keep, 0 to clear)",
                            interest_points="Personal interest points on this skill (omit to keep, 0 to clear)",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")

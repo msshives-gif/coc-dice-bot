@@ -40,26 +40,26 @@ from cocbot.ui.pulp_text import (
 )
 
 TABLE_CHOICES = [
-    app_commands.Choice(name="Bout of madness (real time) / 疯狂发作（即时）", value="bout_real_time"),
-    app_commands.Choice(name="Bout of madness (summary) / 疯狂发作（总结）", value="bout_summary"),
-    app_commands.Choice(name="Insane talent / 疯狂天赋", value="insane_talents"),
-    app_commands.Choice(name="Failed casting / 施法失败", value="failed_casting"),
-    app_commands.Choice(name="Random talents / 随机天赋", value="random_talents"),
+    app_commands.Choice(name="Bout of madness (real time)", value="bout_real_time"),
+    app_commands.Choice(name="Bout of madness (summary)", value="bout_summary"),
+    app_commands.Choice(name="Insane talent", value="insane_talents"),
+    app_commands.Choice(name="Failed casting", value="failed_casting"),
+    app_commands.Choice(name="Random talents", value="random_talents"),
 ]
 HEAL_CHOICES = [
-    app_commands.Choice(name="First Aid / 急救", value="first_aid"),
-    app_commands.Choice(name="Medicine / 医学", value="medicine"),
-    app_commands.Choice(name="Natural healing (one day) / 自然恢复（一天）", value="natural"),
+    app_commands.Choice(name="First Aid", value="first_aid"),
+    app_commands.Choice(name="Medicine", value="medicine"),
+    app_commands.Choice(name="Natural healing (one day)", value="natural"),
 ]
 KIND_CHOICES = [
-    app_commands.Choice(name="Pulp talent (an award) / 低俗天赋（奖励）", value="pulp"),
-    app_commands.Choice(name="Insane talent / 疯狂天赋", value="insane"),
+    app_commands.Choice(name="Pulp talent (an award)", value="pulp"),
+    app_commands.Choice(name="Insane talent", value="insane"),
 ]
 _TOPIC_NAMES = {
-    "luck": "Luck spends and limits / 幸运", "healing": "Healing / 治疗", "dying": "Wounds and dying / 伤势与濒死",
-    "combat": "Combat tweaks / 战斗调整", "psychic": "Psychic powers / 超能力", "casting": "Casting / 施法",
-    "dual_wielding": "Dual wielding / 双持武器", "mooks": "Mooks / 杂兵", "cash": "Cash and assets / 现金与资产",
-    "sanity": "Insanity / 疯狂",
+    "luck": "Luck spends and limits", "healing": "Healing", "dying": "Wounds and dying",
+    "combat": "Combat tweaks", "psychic": "Psychic powers", "casting": "Casting",
+    "dual_wielding": "Dual wielding", "mooks": "Mooks", "cash": "Cash and assets",
+    "sanity": "Insanity",
 }
 TOPIC_CHOICES = [app_commands.Choice(name=_TOPIC_NAMES[t], value=t) for t in REFERENCE_TOPICS]
 # Talent sources by kind for talents added after creation (docs/PULP.md 2.19, 3.3).

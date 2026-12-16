@@ -12,6 +12,9 @@ In a channel linked to a campaign:
 Outside campaign channels nothing changes: personal investigator, RAW rules,
 public result. The standalone profile carries the rolling investigator's
 ruleset (standard 7e when no investigator is involved).
+
+A roll asked for with ``hidden`` (``/check hidden:True``) is private wherever it is made: only the
+roller sees it, and a campaign participant's is logged for the Keepers like any private roll.
 """
 from __future__ import annotations
 
@@ -34,10 +37,11 @@ class CheckPlan:
     campaign: Optional[Campaign] = None
     rules_version: Optional[int] = None
     context: Optional[CampaignContext] = None       # set when rolling as a campaign participant
+    hidden: bool = False                            # the roller asked that only they see the result
 
     @property
     def private(self) -> bool:
-        return self.campaign is not None and self.rules.roll_visibility == "private"
+        return self.hidden or (self.campaign is not None and self.rules.roll_visibility == "private")
 
     @property
     def note(self) -> Optional[str]:
@@ -96,11 +100,12 @@ def check_ruleset(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
 
 
 def plan_check(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
-               channel_id: Optional[object], raw: str) -> CheckPlan:
+               channel_id: Optional[object], raw: str, hidden: bool = False) -> CheckPlan:
     camp, ctx, inv, version, rules = _scope(conn, user_id, guild_id, channel_id)
     if camp is None or rules is None:
         target = resolve_check_target(conn, user_id, guild_id, raw, investigator=inv)
         roller = target.investigator
-        return CheckPlan(target, standalone_profile(roller.ruleset) if roller is not None else STANDALONE_PROFILE)
+        return CheckPlan(target, standalone_profile(roller.ruleset) if roller is not None else STANDALONE_PROFILE,
+                         hidden=hidden)
     target = resolve_check_target(conn, user_id, guild_id, raw, investigator=inv, ruleset=rules.ruleset)
-    return CheckPlan(target, rules, camp, version, ctx)
+    return CheckPlan(target, rules, camp, version, ctx, hidden)

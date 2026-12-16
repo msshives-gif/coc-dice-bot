@@ -44,6 +44,18 @@ def check_view_limits(tc, view):
         tc.assertLessEqual(len(items), 1 if selects else 5, f"row {row}")
 
 
+def screen_texts(embed, view):
+    """Every piece of text one screen shows: the embed and each component's label, placeholder and options."""
+    out = [embed.title, embed.description, getattr(embed.footer, "text", None)]
+    for f in embed.fields:
+        out += [f.name, f.value]
+    for item in view.children:
+        out += [getattr(item, "label", None), getattr(item, "placeholder", None)]
+        for o in getattr(item, "options", []):
+            out += [o.label, o.description]
+    return [t for t in out if t]
+
+
 def check_embed_limits(tc, embed):
     tc.assertLessEqual(len(embed), 6000)
     tc.assertLessEqual(len(embed.title or ""), 256)
@@ -617,6 +629,9 @@ class PulpDiscordTests(unittest.TestCase):
                     check_view_limits(self, view)
                     if lang == "zh":
                         self.assertTrue(CJK.search(embed.description or ""), embed.title)
+                    if lang == "en":           # an English-language user sees no Chinese on any screen
+                        for text in screen_texts(embed, view):
+                            self.assertIsNone(CJK.search(text), text)
             ap = screens[-3][1]
             modal = self.build(lambda: P.ArchetypePointsModal(ap))
             self.assertLessEqual(len(modal.children), 5)

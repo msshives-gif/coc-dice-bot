@@ -24,16 +24,16 @@ from cocbot.characters.service import CharacterError, InvestigatorService
 from cocbot.config import settings
 from cocbot.db.connection import get_conn
 from cocbot.db.bootstrap import bootstrap
-from cocbot.db.repo_skill_defs import search_skills, skill_display_names
+from cocbot.db.repo_skill_defs import search_skills
 from cocbot.mechanics.checks import RAW_RULES
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE, parse_and_roll
 from cocbot.ui.check_embed_old import CheckEmbedInput
 
 log = logging.getLogger("cocbot")
 
-DIFFICULTY_CHOICES = [app_commands.Choice(name="Regular / 常规", value="regular"),
-                      app_commands.Choice(name="Hard / 困难", value="hard"),
-                      app_commands.Choice(name="Extreme / 极难", value="extreme")]
+DIFFICULTY_CHOICES = [app_commands.Choice(name="Regular", value="regular"),
+                      app_commands.Choice(name="Hard", value="hard"),
+                      app_commands.Choice(name="Extreme", value="extreme")]
 
 
 class CocBot(commands.Bot):
@@ -93,24 +93,25 @@ def register_commands(bot: CocBot) -> None:
     tree = bot.tree
 
     @tree.command(name="roll", description="Roll dice like d20, 2d6+1, 1d100.")
-    @app_commands.describe(expr="Dice expression (e.g., d20, 2d6+1, 1d100)")
-    async def roll(interaction: discord.Interaction, expr: str) -> None:
+    @app_commands.describe(expr="Dice expression (e.g., d20, 2d6+1, 1d100)", hidden="Only you see the result")
+    async def roll(interaction: discord.Interaction, expr: str, hidden: bool = False) -> None:
         try:
             result = parse_and_roll(expr)
         except ValueError as e:
             await interaction.response.send_message(f"❌ {e}", ephemeral=True)
             return
-        await interaction.response.send_message(f"🎲 `{expr}` → **{result}**")
+        await interaction.response.send_message(f"🎲 `{expr}` → **{result}**", **({"ephemeral": True} if hidden else {}))
 
     @tree.command(
         name="check",
-        description="CoC 7e check: a target number, a skill (EN/中文) or a characteristic, using your investigator.",
+        description="CoC 7e check: a target number, a skill or a characteristic, using your investigator.",
     )
     @app_commands.describe(
-        target_or_skill="Number (1-100), skill (listen / 聆听) or characteristic (STR, Luck, SAN)",
+        target_or_skill="Number (1-100), skill (e.g. Listen) or characteristic (STR, Luck, SAN)",
         bonus_penalty="Bonus (+) or penalty (-) dice",
         difficulty="Required difficulty (default Regular)",
         talents="Pulp heroes: add talent bonus dice automatically (default on)",
+        hidden="Only you see the result (a campaign player's hidden roll is still logged for the Keeper)",
     )
     @app_commands.choices(difficulty=DIFFICULTY_CHOICES)
     async def check(
@@ -119,6 +120,7 @@ def register_commands(bot: CocBot) -> None:
         bonus_penalty: app_commands.Range[int, -MAX_BONUS_PENALTY_DICE, MAX_BONUS_PENALTY_DICE] = 0,
         difficulty: Optional[app_commands.Choice[str]] = None,
         talents: bool = True,
+        hidden: bool = False,
     ) -> None:
         from cocbot.preferences import get_language
         from cocbot.ui.pulp_text import check_talent_lines, check_talents
@@ -126,7 +128,7 @@ def register_commands(bot: CocBot) -> None:
             with get_conn(bot.db_path) as conn:
                 lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
                 plan = plan_check(conn, interaction.user.id, interaction.guild_id,
-                                  getattr(interaction, "channel_id", None), target_or_skill)
+                                  getattr(interaction, "channel_id", None), target_or_skill, hidden=hidden)
                 dice, talent_lines = bonus_penalty, []
                 if talents:     # Pulp talents (check_modifiers decides; nothing for standard 7e)
                     bonus, applied, reminders = check_talents(plan.rules, plan.target)
@@ -154,7 +156,7 @@ def register_commands(bot: CocBot) -> None:
             kwargs["ephemeral"] = True
         await interaction.response.send_message(**kwargs)
 
-    @tree.command(name="rolls", description="Your recent checks (private) / 你最近的检定")
+    @tree.command(name="rolls", description="Your recent checks (private)")
     @app_commands.describe(roll="Show one roll in detail (its number, e.g. 12)")
     async def rolls(interaction: discord.Interaction, roll: Optional[app_commands.Range[int, 1]] = None) -> None:
         from cocbot.preferences import get_language
@@ -171,11 +173,14 @@ def register_commands(bot: CocBot) -> None:
     @check.autocomplete("target_or_skill")
     async def check_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         if current.strip().isdigit():
-            return [app_commands.Choice(name=f"Target {current.strip()}", value=current.strip())]
+            return [app_commands.Choice(name=f"Target {current.strip()}"[:100], value=current.strip()[:100])]
         from cocbot.campaigns.checks import check_ruleset
+        from cocbot.i18n import skill_names_by_lang
         from cocbot.occupations.service import all_skill_keys
+        from cocbot.preferences import get_language
         choices: List[app_commands.Choice[str]] = []
         with get_conn(bot.db_path) as conn:
+            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
             channel_id = getattr(interaction, "channel_id", None)
             # CX10: the ruleset /check resolves names under here; Pulp-only skills only where Pulp is in force
             offered = set(all_skill_keys(conn, check_ruleset(conn, interaction.user.id, interaction.guild_id,
@@ -185,27 +190,30 @@ def register_commands(bot: CocBot) -> None:
                 InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
             cur = current.strip().lower()
             if inv is not None:
-                names = skill_display_names(conn, inv.skills.keys())
+                by = skill_names_by_lang(conn)
                 for key, value in sorted(inv.skills.items(), key=lambda kv: -kv[1]):
-                    label = names.get(key, key)
-                    if not cur or cur in label.lower() or cur in key:
+                    en = by["en"].get(key, key)
+                    zh = by["zh"].get(key) or en
+                    label = en if lang == "en" or zh == en else zh if lang == "zh" else f"{en} / {zh}"
+                    if not cur or cur in en.lower() or cur in zh.lower() or cur in key:
                         choices.append(app_commands.Choice(name=f"{label} {value} ({inv.name})"[:100], value=key))
                 for stat, (en, zh) in STAT_LABELS.items():
                     value = inv.stat(stat)
                     if value is not None and (not cur or cur in en.lower() or cur in zh):
-                        choices.append(app_commands.Choice(name=f"{en} / {zh} {value}", value=en))
+                        shown = en if lang == "en" else zh if lang == "zh" else f"{en} / {zh}"
+                        choices.append(app_commands.Choice(name=f"{shown} {value}", value=en))
             seen = {c.value for c in choices}
-            for key, label in search_skills(conn, current, 200):
+            for key, label in search_skills(conn, current, 200, lang):
                 if key not in seen and key in offered:
                     choices.append(app_commands.Choice(name=label[:100], value=key))
         return choices[:25]
 
-    @tree.command(name="language", description="Display language for creation steps / 选择显示语言")
-    @app_commands.describe(language="English, 简体中文, or both / 英文、简体中文或双语")
+    @tree.command(name="language", description="Display language for creation steps and skill lists")
+    @app_commands.describe(language="English, Chinese, or both")
     @app_commands.choices(language=[
         app_commands.Choice(name="English", value="en"),
-        app_commands.Choice(name="简体中文", value="zh"),
-        app_commands.Choice(name="Bilingual / 双语", value="both"),
+        app_commands.Choice(name="Chinese (Simplified)", value="zh"),
+        app_commands.Choice(name="Bilingual (English + Chinese)", value="both"),
     ])
     async def language(interaction: discord.Interaction,
                        language: Optional[app_commands.Choice[str]] = None) -> None:

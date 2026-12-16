@@ -107,6 +107,13 @@ rolls it on request, or only shows a reminder, is listed in [docs/PULP.md](docs/
 * **Keeper options per campaign**: ruleset, a per-roll Luck cap, number of talents, and switches for
   the optional spends (low, mid or high pulp)
 
+Two changes outside Pulp. `/check` and `/roll` take `hidden:True`, which shows the result only to the person
+rolling; a campaign player's hidden check is still logged for the Keepers, like any private roll. And
+the text Discord fixes when commands are registered (command and option descriptions, the choices of
+an option) is in English only, while everything the bot builds itself (forms, their hints, and the
+skill, characteristic and occupation names in lists) follows `/language` (English by default;
+searching by a Chinese name still works).
+
 Set `COC_DEFAULT_RULESET=pulp` to make new investigators and campaigns start as Pulp;
 `/character create ruleset:` and `/keeper rules ruleset:` choose per investigator and per campaign.
 
@@ -282,7 +289,7 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 /character creation                 occupation → choices → skill points → review (resumable)
 /character occupation occupation:医生   choose an occupation (autocomplete, EN/中文)
 /character allocate skill:Law occupation_points:40   spend creation points on one skill
-/language language:简体中文          display language for the creation steps (English / 简体中文 / both)
+/language language:Chinese          display language for the creation steps and lists (English / Chinese / both)
 /character edit | archive | restore | delete
 ```
 

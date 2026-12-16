@@ -271,7 +271,8 @@ class SkillSearchModal(discord.ui.Modal):
         super().__init__(title=label("picker_search_title", lang, 45), timeout=PANEL_TIMEOUT)
         self.parent = parent
         self.query_input = _text(label("picker_search_label", lang, 45), getattr(parent.picker, "query", "") or None,
-                                 required=True, max_length=40, placeholder="Spot Hidden / 侦查")
+                                 required=True, max_length=40,
+                                 placeholder=label("picker_search_example", lang, 100))
         self.add_item(self.query_input)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
@@ -400,7 +401,7 @@ class OccupationSearchModal(discord.ui.Modal):
         super().__init__(title=label("occ_search_title", lang, 45), timeout=PANEL_TIMEOUT)
         self.parent = parent
         self.query_input = _text(label("occ_search_label", lang, 45), parent.query, max_length=40,
-                                 placeholder="doctor / 医生")
+                                 placeholder=label("occ_search_example", lang, 100))
         self.add_item(self.query_input)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:

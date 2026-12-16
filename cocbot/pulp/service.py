@@ -121,7 +121,8 @@ class CampaignRecovery:
 
 def private_outcome(campaign: Optional[object], rules: Optional[CampaignRules]) -> bool:
     """CX7: a Pulp outcome stays private (to the player and the campaign history) when it happens in a
-    campaign whose roll visibility is private, as /check results do (CheckPlan.private). DX1: the
+    campaign whose roll visibility is private, as /check results do there. A /check made with
+    ``hidden`` does not make later Pulp spends private (docs/PULP.md section 7). DX1: the
     actions decide it inside their own transaction, from the rules in force when they run."""
     return campaign is not None and rules is not None and rules.roll_visibility == "private"
 

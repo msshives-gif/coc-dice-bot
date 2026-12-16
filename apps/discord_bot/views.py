@@ -229,7 +229,9 @@ class CharacteristicsModal(OwnedModal):
 class SkillModal(OwnedModal):
     def __init__(self, ctx: Ctx, inv: Investigator):
         super().__init__(ctx, f"Skill — {inv.name}"[:45], inv.id)
-        self.skill_input = _text("Skill (English or 中文)", required=True, max_length=60, placeholder="Spot Hidden / 侦查")
+        from cocbot.i18n import label
+        self.skill_input = _text(label("picker_search_label", ctx.lang, 45), required=True, max_length=60,
+                                 placeholder=label("picker_search_example", ctx.lang, 100))
         self.value_input = _text("Value (blank = untrained, use base)", max_length=3, placeholder="0-200")
         self.add_item(self.skill_input)
         self.add_item(self.value_input)

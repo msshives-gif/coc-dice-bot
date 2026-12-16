@@ -45,7 +45,7 @@ def occupation_label(occ: Occupation, lang: str = "en") -> str:
     if occ.is_homebrew:
         tags.append(render("tag_homebrew", lang))
     suffix = f" [{', '.join(tags)}]" if tags else ""
-    name = occ.display_name if lang == "en" else occupation_name(occ, lang)
+    name = occupation_name(occ, lang)
     return f"{name}{suffix}"
 
 
@@ -74,7 +74,7 @@ def occupation_detail(occ: Occupation, names: Mapping[str, str], lang: str = "en
     if occ.is_homebrew:
         notes.append(render("note_homebrew", lang))
     notes += [f"⚠ {i}" for i in occ.issues[:4] if not i.startswith("homebrew")]
-    if occ.keeper_note_zh:
+    if occ.keeper_note_zh and lang != "en":        # the note exists in Chinese only
         notes.append(render("note_keeper", lang, text=occ.keeper_note_zh))
     if notes:
         fields.append((render("f_notes", lang), _clip("\n".join(notes))))

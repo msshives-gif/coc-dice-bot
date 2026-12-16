@@ -128,7 +128,7 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 ## 6. Privacy and history
 
 * `/rolls` (ephemeral) lists the caller's own recent rolls; `/rolls roll:<id>` shows one with dice and state changes. Nobody can read another user's rolls through it.
-* Private rolls: the result, the Luck prompt and the updated result are all ephemeral to the roller. Keepers of that campaign see them in the campaign history (as designed in M3A) — the `roll` campaign event now references the roll ID instead of free text.
+* Private rolls: the result, the Luck prompt and the updated result are all ephemeral to the roller. Keepers of that campaign see them in the campaign history (as designed in M3A) — the `roll` campaign event now references the roll ID instead of free text. A roll made with `hidden:True` (this fork) is private in the same way wherever it is made; only a campaign participant's, made in that campaign's channel, is written to its history.
 * Public rolls: the Luck confirmation is private; only the updated public result is visible to others.
 
 ## 7. Single source of truth

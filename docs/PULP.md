@@ -149,7 +149,23 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 - `/check` has a `talents` option, which does nothing without a Pulp hero;
 - the message after `/character create` names the rules the investigator uses;
 - `/keeper rules` lists the Pulp options among its parameters (on a standard 7e campaign only the
-  Luck limit per roll has an effect, as a house rule, item 2.20).
+  Luck limit per roll has an effect, as a house rule, item 2.20);
+- `/check` and `/roll` have a `hidden` option (not from any book: the fork's own). A hidden result is
+  shown only to the person rolling. A hidden `/check` is stored as a private roll wherever it is made,
+  and when a campaign participant makes one in the campaign channel it is written to the campaign
+  history for the Keepers, as rolls in a private campaign are. A Keeper's or outsider's hidden roll
+  is not written there. `/roll` is never stored, hidden or not. Hiding covers the roll and Luck spent on
+  it with the button under the result; a separate `/pulp` Luck spend made afterwards (ignoring a fumble,
+  say) is announced as usual, in the channel unless the campaign keeps rolls private;
+- the text Discord fixes when commands are registered (command and option descriptions, the choices
+  of an option) is English only. Upstream shows English and Chinese together there, so a
+  Chinese-language user no longer gets Chinese in those places. Everything the bot builds itself
+  follows `/language` (English, Chinese or both): forms and their hints, and the skill, characteristic
+  and occupation names offered in lists. Chinese names and aliases are still accepted as input, and a
+  check typed in full with a Chinese name is labelled with it (one picked from the list is labelled
+  in English, as upstream). An occupation's Keeper note exists in Chinese only and is shown only when the
+  language is Chinese or both. The import notes on 19 standard occupations (the "approximation" lines)
+  still quote the Chinese source terms.
 
 Other limits:
 
