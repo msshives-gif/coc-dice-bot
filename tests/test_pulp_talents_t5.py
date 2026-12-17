@@ -20,6 +20,16 @@ from tests.test_pulp_talent_parts import ALL_TALENTS, LANGS
 
 ALICE, KEEPER, TABLE = play.ALICE, play.KEEPER, play.TABLE
 
+# Authored here, not read from the code under test: the two tag marks, and how a talent is named.
+AUTO_MARK, MANUAL_MARK = "🤖", "✋"
+NAMES = {"night_vision": "Night Vision", "beady_eye": "Beady Eye"}
+
+
+def _book_name(key: str) -> str:
+    """An insane talent's name as the book's table gives it: the key's words, first letter capital."""
+    return key.replace("_", " ").capitalize()
+
+
 # Y1: every declared part with a failure consequence (census below), and how this walk rolls it: the subject, the
 # skill set first (None: a characteristic), the required difficulty, the bonus/penalty asked for, the dice that make
 # it fail (units first, then the tens dice), and the free part held for "an applied effect makes it succeed" with the
@@ -74,9 +84,9 @@ class LoaderTests(unittest.TestCase):
     _part = staticmethod(t4.TextTests._part)
 
     def test_y6_label_length_is_bounded(self):
-        self.assertTrue(all(len(p.label) <= data.LABEL_MAX for k in ALL_TALENTS for p in R.talent_parts(k)
-                            if p.label))
-        for n, refused in ((data.LABEL_MAX + 1, True), (200, True), (data.LABEL_MAX, False)):
+        # authored limit: a label is at most 40 characters (the brief's figure), not read from the loader
+        self.assertTrue(all(len(p.label) <= 40 for k in ALL_TALENTS for p in R.talent_parts(k) if p.label))
+        for n, refused in ((41, True), (200, True), (40, False)):
             problems = self._planted(lambda d, n=n: self._part(d, "beady_eye", "melee").update(label="x" * n))
             with self.subTest(length=n):
                 self.assertEqual(any("label" in p for p in problems), refused, problems)
@@ -111,8 +121,8 @@ class RowNameTests(unittest.TestCase):
                     for surface, text in surfaces.items():
                         walked += 1
                         with self.subTest(talent=key, part=pid, how=how, lang=lang, surface=surface):
-                            self.assertIn(T.talent_display(key), text)
-                            self.assertIn(f"{T.talent_display(key)} ({lab})", text)
+                            self.assertIn(NAMES[key], text)
+                            self.assertIn(f"{NAMES[key]} ({lab})", text)
         self.assertEqual(walked, len(LABELLED) * 2 * len(LANGS) * 3)
         # control: a part with no label is named by the talent alone
         row = RollTalent(1, 2, "power_lifter", "lift", "applied", "bonus_die", 0, 1, "1", "r", "t")
@@ -243,10 +253,13 @@ class KeeperAgreementTests(_Helpers):
                             self.assertNotIn(part.on_fail, lines[first])              # replaced: no instruction
                             want = render("ev_rt_replaced_by", T.data_lang(lang), tag=T.tag("auto"), new=last)
                             self.assertIn(want, lines[first])
-                            self.assertIn(T.talent_display(key), lines[first])        # its history stays
+                            self.assertIn(AUTO_MARK, lines[first])                    # authored: the bot's tag
+                            self.assertIn(_book_name(key), lines[first])                   # its history stays
                         else:
                             self.assertEqual(last, first)
-                            self.assertIn(T.talent_display(key), lines[last])
+                            self.assertIn(_book_name(key), lines[last])
+                        if due:
+                            self.assertIn(MANUAL_MARK, lines[last])                   # authored: the Keeper's to apply
         self.assertEqual(walked, {"none": 48, "met": 48, "luck_turn": 45, "applied": 18, "luck_fail": 3})
 
     # --- the reproductions in the GPT report (M1 and its table) and Opus F1 ---------------------------------------
@@ -384,13 +397,13 @@ class MessageTests(_Helpers):
         mod = self.last()[0]
         self.roll("disguise", (3, 7))                                           # 73 fails: not earned
         plain = self.last()[0]
-        name = T.talent_display("master_of_disguise")
+        name = "Master of Disguise"                                             # authored
         for lang in LANGS:
             self.lang(ALICE, lang)
             text = self.rolls_detail(ALICE, mod)
             with self.subTest(lang=lang, roll="talent"):
                 self.assertEqual(text.count(name), 1, text)
-                tag = render("pp_tag_auto", T.data_lang(lang))
+                tag = AUTO_MARK                                                  # authored: the bot withholds it
                 self.assertIn(tag, text)
                 self.assertLess(text.index(tag), text.index(name))
                 self.assertEqual(text.count("Improvement check") + text.count("成长检定"), 1, text)
