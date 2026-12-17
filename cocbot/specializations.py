@@ -20,6 +20,7 @@ choice the hero has to make.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import sqlite3
 import unicodedata
@@ -42,6 +43,11 @@ CHILDREN_MAX = 200                     # per family, counting definitions in use
 SEP = "__"
 _REFUSED = set("*_~|`>#@:") | set("()[]{}<>（）【】「」『』〔〕《》〈〉")
 _OPEN, _CLOSE = "(（", ")）"
+# Letters and symbols that show nothing (Hangul fillers, the blank braille pattern): refused wherever they
+# appear, like control and format characters (docs/PULP.md "Specializations").
+_BLANK = frozenset(chr(c) for c in (0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800))
+# Scripts whose accents fold away in the identity rule; marks on any other script carry meaning and stay.
+_FOLDED_SCRIPTS = ("LATIN ", "GREEK ", "CYRILLIC ")
 
 # A use of a specialization: a row holding its key for any investigator (module docstring).
 _USED = ("SELECT skill_key FROM investigator_occupation_picks UNION SELECT skill_key FROM investigator_skill_points "
@@ -77,14 +83,26 @@ def short_name(parent_key: str) -> str:
 # --- identity -----------------------------------------------------------------------------------
 
 def normal_form(text: object) -> str:
-    """The one identity rule for names: NFKC, case-folded, combining marks removed (any script), control
-    and format characters dropped, and every run of spaces and punctuation made one space."""
-    s = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", str(text or "")).casefold())
+    """The one identity rule for names: NFKC, case-folded, combining marks removed where they sit on a
+    Latin, Greek or Cyrillic letter (kept on every other script: ガ is not カ), control and format characters
+    dropped, and every run of spaces and punctuation made one space."""
+    return _normal_form(str(text or ""))
+
+
+@functools.lru_cache(maxsize=8192)
+def _normal_form(text: str) -> str:
+    s = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", text).casefold())
     kept = []
+    base = ""                                  # the letter the next combining mark sits on
     for ch in s:
         cat = unicodedata.category(ch)
-        if cat in ("Mn", "Me", "Cc", "Cf"):
+        if cat in ("Cc", "Cf"):
             continue
+        if cat in ("Mn", "Me"):
+            if not unicodedata.name(base, "").startswith(_FOLDED_SCRIPTS):
+                kept.append(ch)
+            continue
+        base = ch
         kept.append(" " if cat[0] in "PZ" or ch.isspace() else ch)
     return " ".join(unicodedata.normalize("NFC", "".join(kept)).split())
 
@@ -106,15 +124,15 @@ def key_for(parent_key: str, label: str) -> str:
 
 
 def clean_label(text: object) -> str:
-    """The label as stored: trimmed and inner spaces collapsed, the player's spelling otherwise kept (the
-    first letter is upper-cased only where that keeps the length). Refused, with a catalogue message:
-    line breaks, control and format characters (zero-width and direction marks), the characters Discord
-    or the "<Family> (<Label>)" name would misread, a name with no letter or digit, and a stored form
-    longer than LABEL_MAX characters."""
+    """The label as stored: the player's spelling, trimmed, with runs of spaces (a tab too) made one space
+    and nothing else changed (no change of case). Refused, with a catalogue message: line breaks, control
+    and format characters (zero-width and direction marks) and the blank letters (_BLANK) anywhere, the
+    characters Discord or the "<Family> (<Label>)" name would misread, a name with no letter or digit, and
+    a stored form longer than LABEL_MAX characters."""
     raw = str(text or "")
     if "\n" in raw or "\r" in raw:
         raise ValidationError(Msg("spec_label_newline"))
-    if any(unicodedata.category(ch) in ("Cc", "Cf") and ch not in " \t" for ch in raw):
+    if any((unicodedata.category(ch) in ("Cc", "Cf") and ch not in " \t") or ch in _BLANK for ch in raw):
         raise ValidationError(Msg("spec_label_invisible"))
     label = " ".join(raw.split())
     if not label:
@@ -124,21 +142,49 @@ def clean_label(text: object) -> str:
         raise ValidationError(Msg("spec_label_chars", chars=" ".join(bad)))
     if not any(unicodedata.category(ch)[0] in "LN" for ch in label):
         raise ValidationError(Msg("spec_label_no_letter"))
-    first = label[0].upper()
-    if len(first) == 1:
-        label = first + label[1:]
     if len(label) > LABEL_MAX:
         raise ValidationError(Msg("spec_label_long", n=len(label), max=LABEL_MAX))
     return label
 
 
-def display_names(conn: sqlite3.Connection, parent_key: str, label: str) -> Dict[str, str]:
-    """{"en": "Language (French)", "zh": "外语 (French)"}: the family part in each language, the label as
-    stored. The names ``ensure`` writes, and the names shown for one not saved yet."""
+def spec_name(conn: sqlite3.Connection, parent_key: str, label: str, lang: str = "en") -> str:
+    """The one display name of a specialization for a viewer's language: the family's name in that
+    language, then the stored label in brackets ("Language (French)", "外语 (French)"; "both": the two
+    joined with " · " when they differ). Every screen, receipt and title shows this (docs/PULP.md)."""
+    en = f"{family_name(parent_key)} ({label})"
     zh_parent = conn.execute("SELECT i.name FROM skill_def_i18n i JOIN skill_defs sd ON sd.skill_id = i.skill_id "
                              "WHERE sd.key = ? AND i.lang = 'zh'", (parent_key,)).fetchone()
-    return {"en": f"{family_name(parent_key)} ({label})",
-            "zh": f"{zh_parent[0] if zh_parent else family_name(parent_key)} ({label})"}
+    zh = f"{zh_parent[0] if zh_parent else family_name(parent_key)} ({label})"
+    return zh if lang == "zh" else (f"{en} · {zh}" if lang == "both" and zh != en else en)
+
+
+def display_names(conn: sqlite3.Connection, parent_key: str, label: str) -> Dict[str, str]:
+    """{"en": ..., "zh": ...} from ``spec_name``: the names ``ensure`` writes, and the names shown for one
+    not saved yet."""
+    return {lang: spec_name(conn, parent_key, label, lang) for lang in ("en", "zh")}
+
+
+def carried(conn: sqlite3.Connection, keys: Sequence[str]) -> List[Tuple[str, str, str]]:
+    """(key, family, stored label) of each defined specialization among ``keys``: what a screen carries so
+    that a save after the definition went (its last use removed) makes it again (``ensure_all``), and so
+    that its name can still be shown."""
+    out = []
+    for key in dict.fromkeys(k for k in keys if family_of(k)):
+        row = conn.execute("SELECT parent_key, spec_label FROM skill_defs WHERE key = ? AND parent_key IS NOT NULL",
+                           (key,)).fetchone()
+        if row is not None:
+            out.append((key, row[0], row[1]))
+    return out
+
+
+def names_for(conn: sqlite3.Connection, keys: Sequence[str], lang: str,
+              pending: Sequence[Tuple[str, str, str]] = ()) -> Dict[str, str]:
+    """``spec_name`` in ``lang`` for each specialization among ``keys`` that is defined, or carried in
+    ``pending`` as (key, family, label)."""
+    have = {p[0]: p for p in carried(conn, keys)}
+    for p in pending:
+        have.setdefault(p[0], tuple(p))
+    return {k: spec_name(conn, p[1], p[2], lang) for k, p in have.items() if k in keys}
 
 
 def prepare(conn: sqlite3.Connection, parent_key: str, label: object) -> Tuple[str, str, bool]:
@@ -152,20 +198,35 @@ def prepare(conn: sqlite3.Connection, parent_key: str, label: object) -> Tuple[s
     row = conn.execute("SELECT spec_label FROM skill_defs WHERE key = ?", (key,)).fetchone()
     if row is not None:
         return key, (row[0] or text), True
-    names = display_names(conn, parent_key, text)
-    for name in names.values():
-        for candidate in dict.fromkeys((name, name.replace(" (", "(", 1))):
-            other = conn.execute(
-                "SELECT sd.key FROM skill_def_aliases a JOIN skill_defs sd ON sd.skill_id = a.skill_id "
-                "WHERE lower(a.alias) = lower(?) UNION SELECT sd.key FROM skill_def_i18n i JOIN skill_defs sd "
-                "ON sd.skill_id = i.skill_id WHERE lower(i.name) = lower(?)", (candidate, candidate)).fetchone()
-            if other is not None and other[0] != key:
-                raise ValidationError(Msg("spec_label_taken", name=candidate, skill=other[0]))
+    _refuse_taken(conn, parent_key, key, text)
     live = conn.execute(f"SELECT COUNT(*) FROM skill_defs WHERE parent_key = ? AND key IN ({_USED})",
                         (parent_key,)).fetchone()[0]
     if live >= CHILDREN_MAX:
         raise ValidationError(Msg("spec_too_many", n=CHILDREN_MAX, skill=parent_key))
     return key, text, False
+
+
+def _refuse_taken(conn: sqlite3.Connection, parent_key: str, key: str, text: str) -> None:
+    """Refuse a label whose names would identify another skill: its normal form equals that of the label
+    part of another skill's name or alias in this family ("Language(Own)": Own, Ówn, Own.), or a name or
+    alias it would create (either language, with or without the space) has the normal form of another
+    skill's name, alias or key. Compared in Python with ``normal_form``, never with SQL lower()."""
+    label_nf = normal_form(text)
+    wanted = {normal_form(n) for n in display_names(conn, parent_key, text).values()}
+    family = {normal_form(family_name(parent_key))} | {normal_form(r[0]) for r in conn.execute(
+        "SELECT i.name FROM skill_def_i18n i JOIN skill_defs sd ON sd.skill_id = i.skill_id WHERE sd.key = ? "
+        "UNION ALL SELECT a.alias FROM skill_def_aliases a JOIN skill_defs sd ON sd.skill_id = a.skill_id "
+        "WHERE sd.key = ?", (parent_key, parent_key))}
+    for other, name in conn.execute(
+            "SELECT sd.key, i.name FROM skill_def_i18n i JOIN skill_defs sd ON sd.skill_id = i.skill_id "
+            "UNION ALL SELECT sd.key, a.alias FROM skill_def_aliases a JOIN skill_defs sd ON sd.skill_id = a.skill_id "
+            "UNION ALL SELECT key, key FROM skill_defs"):
+        if other == key:
+            continue
+        parts = split_name(name)
+        if normal_form(name) in wanted or (parts is not None and normal_form(parts[1]) == label_nf
+                                           and normal_form(parts[0]) in family):
+            raise ValidationError(Msg("spec_label_taken", name=name, skill=other))
 
 
 def ensure(conn: sqlite3.Connection, parent_key: str, label: object) -> str:
@@ -244,13 +305,23 @@ def parse_name(conn: sqlite3.Connection, text: object) -> Optional[Tuple[str, st
 
 
 def lookup(conn: sqlite3.Connection, text: object) -> Optional[str]:
-    """The key of an existing specialization written as "<family> (<label>)" in any spelling with the same
-    normal form, with either language's family name; None otherwise."""
+    """The key of an existing specialization written in any spelling with the same normal form as
+    "<family> (<label>)" with either language's family name (or as one of its names); None otherwise."""
     parsed = parse_name(conn, text)
-    if parsed is None:
+    if parsed is not None:
+        key = key_for(*parsed)
+        if conn.execute("SELECT 1 FROM skill_defs WHERE key = ?", (key,)).fetchone():
+            return key
+    nf = normal_form(text)
+    if not nf:
         return None
-    key = key_for(*parsed)
-    return key if conn.execute("SELECT 1 FROM skill_defs WHERE key = ?", (key,)).fetchone() else None
+    for key, name in conn.execute(
+            "SELECT sd.key, i.name FROM skill_def_i18n i JOIN skill_defs sd ON sd.skill_id = i.skill_id "
+            "WHERE sd.parent_key IS NOT NULL UNION ALL SELECT sd.key, a.alias FROM skill_def_aliases a "
+            "JOIN skill_defs sd ON sd.skill_id = a.skill_id WHERE sd.parent_key IS NOT NULL"):
+        if normal_form(name) == nf:
+            return key
+    return None
 
 
 # --- lists --------------------------------------------------------------------------------------
@@ -301,7 +372,7 @@ def name_options(conn: sqlite3.Connection, parent_key: str, investigator_id: Opt
     return (out + rest)[:limit]
 
 
-__all__ = ["CHILDREN_MAX", "FAMILIES", "KEY_MAX", "LABEL_MAX", "children", "clean_label", "display_names",
+__all__ = ["CHILDREN_MAX", "FAMILIES", "KEY_MAX", "LABEL_MAX", "carried", "children", "clean_label", "display_names",
            "drop_unused", "ensure", "ensure_all", "family_name", "family_of", "held", "is_family", "key_for",
-           "lookup", "name_options", "normal_form", "parent_of", "parse_name", "prepare", "short_name", "slug",
-           "split_name", "suggestions"]
+           "lookup", "name_options", "names_for", "normal_form", "parent_of", "parse_name", "prepare", "short_name", "slug",
+           "spec_name", "split_name", "suggestions"]

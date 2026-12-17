@@ -1,7 +1,7 @@
 PRAGMA foreign_keys = ON;
 -- 104: skill specializations (docs/PULP.md "Specializations"; cocbot/specializations.py).
--- A specialization such as Language (French) is a skill_defs row the bot adds the first time a player
--- names it, keyed <parent>__<slug>. These two columns say which family it belongs to and the name the
+-- A specialization such as Language (French) is a skill_defs row the bot adds with the first save that
+-- uses it (and removes with its last use), keyed <parent>__<slug>. These two columns say which family it belongs to and the name the
 -- player gave it; both are NULL on every other skill, including every row that exists before this
 -- migration.
 --

@@ -56,23 +56,29 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   change of archetype), the specialization goes in the same save. A use is a pick, points or a value
   held by any investigator; old rolls keep their own text and do not count.
 - **Which names are the same.** Two names are the same specialization when they match after
-  ignoring letter case, accents and other marks over letters (in any script), full-width forms, and
-  spaces and punctuation between words: French, FRENCH and Ｆｒｅｎｃｈ are one; Français and Francais
-  are one; Ancient Greek and ancient-greek are one. The spelling kept is the first one saved, with
-  only its spaces tidied (and a first letter capitalised where that does not change its length). The
-  same rule finds a specialization typed in `/check`, `/character skill` or any other command, with
-  the family's English or Chinese name ("外语 (French)").
+  ignoring letter case, full-width forms, spaces and punctuation between words, and accents on Latin,
+  Greek and Cyrillic letters: French, FRENCH and Ｆｒｅｎｃｈ are one; Français and Francais are one;
+  Ancient Greek and ancient-greek are one; Ελληνικά and Ελληνικα are one. Marks on letters of other
+  scripts change the word, so they are kept: ガ and カ, or กิน and กน, are two names. Letters that are
+  distinct letters, not marked ones (Ø and O, ı and i), stay distinct. The spelling kept is the
+  first one saved, exactly as typed except that spaces at the ends are dropped and a run of spaces
+  (or a tab) becomes one; letter case is never changed. The same rule finds a specialization typed
+  in `/check`, `/character skill` or any other command in any matching spelling, with the family's
+  English or Chinese name ("外语 (French)"), and no spelling of a specialization reaches another skill.
 - **Names refused, with the reason:** more than 24 characters; more than one line; invisible
-  characters (zero-width spaces, direction marks, control characters); no letter or digit at all
-  ("!!!"); the characters `* _ ~ | > # @ :`, backticks or brackets; and a name that would give the
-  specialization a name another skill already has ("Language (Own)" belongs to Own Language). A name
-  in another script works.
+  characters anywhere in the name (zero-width spaces, direction marks, control characters, and the
+  letters that show nothing: the Hangul fillers and the blank braille pattern); no letter or digit at
+  all ("!!!"); the characters `* _ ~ | > # @ :`, backticks or brackets; and a name that matches, by the
+  rule above, a name of another skill: "Own", "Ówn" and "Own." in Language are refused because
+  Language(Own) is Own Language, and "Foreign" in any spelling because Language(Foreign) is the
+  family's own skill. A name in another script works.
 - **Limit.** A family holds at most 200 specializations in use at once.
 
 - **Where a name is asked for.** One screen does it everywhere: a menu of the book's suggestions
   first, then the specializations in use (the hero's own first), at most 25, and **Type another…**
   for a new name. Ticking several family skills at once on the Choices step asks for each name in
-  turn; the group is saved when the last one is named. Suggestions, names only: Pilot: Aircraft, Boat, Dirigible, Balloon
+  turn; the group is saved when the last one is named (**Save choices** is off on the naming screens
+  until then, and **Back** drops the whole selection). Suggestions, names only: Pilot: Aircraft, Boat, Dirigible, Balloon
   (Keeper Rulebook pp. 71-72); Survival: Desert, Sea, Arctic (p. 77); Lore: Dream, Necronomicon,
   UFO, Vampire, Werewolf, Yaddithian (pp. 68-69); Language: none, since the book names the
   language (pp. 66-67).
@@ -89,8 +95,8 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   the occupation cannot be finished until it is named. A family in a "choose" or "any" slot leads
   to naming too; the pick stored is the specialization. One family may fill several slots with
   different specializations. Changing the named one returns its occupation points, as any changed
-  pick does: the screen shows the points to be returned before **Save choices**, and if the saved
-  choices change in between (another panel), nothing is saved and the screen shows the new numbers.
+  pick does: the screen shows the points to be returned before **Save choices** (see "Confirmations"
+  below).
   A hero may hold more languages than the occupation gives, on interest points.
 - **Archetypes.** Where an archetype lists a family (Adventurer: Language, Pilot, Survival), the
   Archetype points screen lists the hero's specializations of it and an **Add** button to name
@@ -104,8 +110,17 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   do not grow as players name specializations; the lists about one investigator (the creation
   panel, the Interest picker, the Archetype points screen, the `/check` and `/character skill`
   autocompletes) add that investigator's own, and other players' never take their places. A name is
-  shown the same everywhere: the family part in the reader's language, the label as saved. In the
-  English skills table a long name is shortened by its family ("Lang (Mandarin)", "Surv (Arctic)").
+  shown the same everywhere: the family part in the reader's language, the label as saved, on every
+  screen, receipt and title, including the sheet, the `/check` title and the `/character skill`
+  reply, whatever language the name was typed in. A receipt for a save that removed a specialization
+  (its last use) still names it. In the English skills table a long name is shortened by its family
+  ("Lang (Mandarin)", "Surv (Arctic)").
+- **Confirmations.** A creation screen that shows a number of points and asks for a second press
+  applies only those numbers: **Save choices** with points to be returned, the interest screen's
+  **Confirm remove**, and Review's **Confirm: finish and lose N points**. If the numbers changed in
+  between (another panel), nothing is saved and the confirmation is shown again with the numbers as
+  they are now. A screen that has just removed a specialization (points taken to 0, a refused form)
+  still knows its name, so its **Edit … again** button saves it again.
 
 ### Mixing rulesets in one campaign
 
@@ -465,7 +480,7 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   follows `/language` (English, Chinese or both): forms and their hints, and the skill, characteristic
   and occupation names offered in lists. Chinese names and aliases are still accepted as input, and a
   check typed in full with a Chinese name is labelled with it (one picked from the list is labelled
-  in English, as upstream). An occupation's Keeper note exists in Chinese only and is shown only when the
+  in English, as upstream); a specialization's check is labelled in the player's language. An occupation's Keeper note exists in Chinese only and is shown only when the
   language is Chinese or both. The remaining import notes on standard occupations (the "approximation"
   lines, for Art/Craft and a few others) still quote the Chinese source terms.
 
@@ -494,6 +509,10 @@ Other limits:
   interest points, **Other skill** (whose pages reach every skill) edits the rest;
 - a bare domain name or invite text ("example.com") is accepted as a specialization name, and
   Discord may show it as a link;
+- specialization names are screened for the invisible characters listed in "Specializations" only.
+  Other unusual characters are not screened: letters that show as blank in some fonts, and look-alike
+  letters from different scripts (a Cyrillic "о" in a Latin word), which make two names that look the
+  same but are different specializations;
 - in the English fixed-width skills table, Chinese characters and emoji in a specialization's name
   take more width than one column, so that row's numbers may not line up with the others;
 - a skill cannot go above 200 at creation, a technical limit; the book leaves values over 100 to the

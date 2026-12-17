@@ -512,7 +512,8 @@ class CreationService:
 
     def allocate_batch(self, actor_id: object, investigator_id: int,
                        proposals: Dict[str, Tuple[Optional[int], Optional[int]]],
-                       mode: str = MODE_SET, pending: Sequence[Tuple[str, str, str]] = ()
+                       mode: str = MODE_SET, pending: Sequence[Tuple[str, str, str]] = (),
+                       expect: Optional[Dict[str, Tuple[Optional[int], Optional[int]]]] = None,
                        ) -> Tuple[Investigator, BatchResult]:
         """Apply several allocation edits atomically: all of them, or none.
 
@@ -520,10 +521,17 @@ class CreationService:
         ``rules.evaluate_batch`` for the semantics of ``mode``. Raises
         ``BatchRejected`` (nothing saved) if any edit or the final budgets break
         the rules. ``pending``: specializations named on the screen, defined here in the same
-        transaction as the points (cocbot.specializations.ensure).
+        transaction as the points (cocbot.specializations.ensure). ``expect``: skill key -> the
+        (occupation, interest) points a confirmation showed (None: not shown); when the saved points no
+        longer are those, nothing is saved (ChoicesChanged) and the confirmation is shown again.
         """
         inv = self._draft(actor_id, investigator_id)
         try:
+            if expect is not None:
+                now = load_points(self.conn, inv.id)
+                for key, shown in expect.items():
+                    if any(s is not None and s != c for s, c in zip(shown, now.get(key, (0, 0)))):
+                        raise ChoicesChanged(Msg("points_stale"))
             specs.ensure_all(self.conn, pending)
             resolved: Dict[str, Tuple[Optional[int], Optional[int]]] = {}
             for skill, value in proposals.items():

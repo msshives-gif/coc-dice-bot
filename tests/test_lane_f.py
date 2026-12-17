@@ -95,7 +95,7 @@ class IdentityTests(Base):
         label = self.conn.execute("SELECT spec_label FROM skill_defs WHERE key = ?", (key,)).fetchone()[0]
         self.assertEqual(label, "ß" + "a" * 23)
         self.assertEqual(self.conn.execute("SELECT spec_label FROM skill_defs WHERE key = ?",
-                                           (self.name("lore", "ufo"),)).fetchone()[0], "Ufo")
+                                           (self.name("lore", "ufo"),)).fetchone()[0], "ufo")
 
     def test_every_resolver_finds_any_spelling_with_either_family_name(self):
         from cocbot.characters.check_target import resolve_check_target

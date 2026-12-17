@@ -66,6 +66,8 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     cctx = campaign_context_for(svc, inv, channel_id)
     shown = cctx.investigator if cctx is not None else inv
     names = skill_display_names(svc.conn, shown.skills.keys())
+    from cocbot.specializations import names_for         # a specialization: the family in the viewer's language
+    names.update(names_for(svc.conn, list(shown.skills), lang))
     active = svc.active(inv.owner_user_id, guild_id)
     embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id), lang=lang)
     notes = creation_notes_field(svc.conn, shown, lang)      # stored when creation was finished from Review
