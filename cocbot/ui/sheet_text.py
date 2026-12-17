@@ -63,14 +63,21 @@ def _talent_lines(inv: Investigator, lang: str) -> List[str]:
     from cocbot.pulp import data as pulp_data
     from cocbot.pulp.rules import insane_talents
     insane = insane_talents()
+    from cocbot.pulp.rules import talent_parts
+    from cocbot.ui.pulp_text import tag_mark
     lang = "en" if lang == "both" else lang      # names and summaries are English data: no doubled lines
     lines = []
     for key in inv.talents:
+        # lane T1 (T2g): which tags the talent's parts carry, the bot's and the player's
+        modes = {p.mode for p in talent_parts(key)}
+        marks = "".join(tag_mark(m) for m in ("auto", "manual") if m in modes)
+        marks = f" {marks}" if marks else ""
         t = pulp_data.talent(key)
         if t is not None:
-            lines.append(render("pc_tal_line", lang, name=t.name, summary=t.summary))
+            lines.append(render("pc_sheet_tal_line", lang, name=t.name, marks=marks, summary=t.summary))
         elif key in insane:
-            lines.append(render("pc_sheet_insane", lang, name=insane[key].name, summary=insane[key].summary))
+            lines.append(render("pc_sheet_insane", lang, name=insane[key].name, marks=marks,
+                                summary=insane[key].summary))
         else:
             lines.append(key)
     return lines

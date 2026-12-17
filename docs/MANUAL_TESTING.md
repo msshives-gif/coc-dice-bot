@@ -312,7 +312,7 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
 
 ### 5. /check with a talent die (A, campaign channel)
 1. Add **Keen Vision**: `/pulp talent_add talent:Keen Vision kind:Pulp talent` (outside the campaign channel), then `/check spot_hidden` in the campaign channel.
-   - [ ] Two tens dice and "Keen Vision: +1 bonus die (talent, added automatically)"; `talents:False` rolls one die [1.8].
+   - [ ] Two tens dice and "🤖 Auto · **Keen Vision**: +1 bonus die, added by the bot."; `talents:False` rolls one die and says, under ✋ Manual, that the die was not added [1.8].
 2. On a roll that can take Luck, press **Spend Luck**.
    - [ ] The prompt says spending Luck forfeits the improvement check [2.8].
 
@@ -338,3 +338,24 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
 - [ ] `/pulp reference` shows each topic in English, 简体中文 and bilingual without being cut off.
 - [ ] Account B gets a polite "standard Call of Cthulhu 7e investigator" refusal for every `/pulp` command except `table` and `reference`.
 - [ ] Set `COC_DEFAULT_RULESET=nonsense` and start the bot: it exits at once naming `coc7e` and `pulp`.
+
+### Talents: the two tags (A, a channel not linked to a campaign)
+Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) or ✋ Manual (yours to apply).
+1. Add **Night Vision**, **Hardened**, **Resilient** and **Tough Guy** (`/pulp talent_add`), and an insane talent: `/pulp talent_add talent:Insane strength kind:Insane talent`.
+2. `/check spot_hidden` and `/check handgun`.
+   - [ ] One ✋ Manual line per Night Vision part, each saying the bot did not apply it.
+3. `/check STR` until one fails.
+   - [ ] ✋ Manual lines for Insane strength: the bonus die (say so before rolling) and the failure consequence; after a failure the consequence is in bold with ⚠️. No die was added.
+4. `/check SAN`.
+   - [ ] ✋ Manual lines for Hardened and for Resilient (pointing to `/pulp sanity`).
+5. `/pulp sanity loss:6 resilient:2` → **Confirm**.
+   - [ ] 🤖 Auto line for Resilient's points; ✋ Manual line "The bot does not change SAN".
+6. `/pulp talent_luck talent:Tough Guy`.
+   - [ ] The prompt: 🤖 Auto "the bot takes the Luck", then "Then yours to apply:" and a ✋ Manual line (take up to 5 off the damage before `/pulp wound`). The public post has both lines.
+   - [ ] `/pulp talent_luck talent:resilient` is refused and names `/pulp sanity`.
+7. `/pulp wound damage:8`.
+   - [ ] A ✋ Manual line for Tough Guy (and for Insane constitution, if held); nothing on the sheet changes.
+8. `/pulp talents` and `/character view`.
+   - [ ] Each talent listed part by part, each part with its tag (or "Creation") and its command; on the sheet each talent shows 🤖 and/or ✋.
+9. Repeat 2 and 6 with `/language` set to 简体中文 and to bilingual.
+   - [ ] Every talent line still starts with a tag (Chinese: 🤖 自动 / ✋ 手动; talent texts stay in English).

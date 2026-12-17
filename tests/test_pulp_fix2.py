@@ -53,7 +53,7 @@ class HealCapTests(Fix2Base):
         res = self.pulp.heal(ALICE, "first_aid", SeqRandom([3]), guild_id=GUILD, channel_id=CH, request_id="h1")
         self.assertEqual((res.heal_amount, res.heal, res.hp_after, res.applied), (3, 1, 24, False))
         for lang in ("en", "zh"):
-            self.assertIn(render("pp_heal_keeper", lang, amount=1), T.heal_text(res, lang))
+            self.assertIn(render("pp_heal_keeper", lang, tag=T.tag("manual"), amount=1), T.heal_text(res, lang))
         self.assertNotIn("add 3 HP", T.heal_text(res, "en"))
 
     def test_planted_stored_hp_above_the_maximum_gains_nothing(self):
@@ -109,7 +109,9 @@ class RecoveryRowTests(Fix2Base):
         for lang in LANGS:
             text = T.recovery_table(rec, "Night", lang)
             self._sum_check(text, 16)
-        self.assertIn("1D10+5 + 1D10 Lucky (4 + 5 + 7) = +16", T.recovery_table(rec, "Night", "en"))
+        en = T.recovery_table(rec, "Night", "en")
+        self.assertIn("1D10+5 + 1D10 (4 + 5 + 7) = +16", en)
+        self.assertIn("🤖 Auto · **Lucky** (", en)                     # lane T1: the Lucky die, tagged, own line
         # 2D10+10 branch: Luck 96, 1D100 99 -> 3 + 3 + 10, Lucky 2 -> 18 (Luck stops at 99)
         rec = self.pulp.recover_luck_campaign(KEEPER, camp.id, SeqRandom([99, 3, 3, 2]), request_id="r2")
         for lang in LANGS:
@@ -387,9 +389,12 @@ class MessageSizeTests(Fix2Base):
             text = T.talents_text(inv, lang)
             parts = self.assert_parts(text)
             self.assertGreater(len(parts), 1, lang)
-            if lang == "both":
+            if lang == "both":      # lane T1: listed part by part; English-only part texts are not doubled
+                en = T.talents_text(inv, "en")
                 for key in inv.talents:
-                    self.assertEqual(text.count(T.talent_summary(key)), 1, key)
+                    for part in R.talent_parts(key):
+                        self.assertGreaterEqual(text.count(part.text), 1, (key, part.id))
+                        self.assertEqual(text.count(part.text), en.count(part.text), (key, part.id))
 
     def test_every_table_entry_fits_one_message(self):
         for key, table in pulp_data.tables().items():
@@ -418,25 +423,29 @@ class MessageSizeTests(Fix2Base):
                 continue
             p = PulpPreview("talent_spend", 1, "N" * 64, 1, "C" * 100, 99, t.luck_cost, 99 - t.luck_cost,
                             talent_key=t.key)
+            en = T.confirm_text(p, "en")
             for lang in LANGS:
                 text = T.confirm_text(p, lang)
                 self.assertLessEqual(len(text), T.EMBED_LIMIT)
-                if lang == "both":
-                    self.assertEqual(text.count(t.summary), 1)
-                    self.assertEqual(text.count(t.name), 1)
+                if lang == "both":      # lane T1: part lines replace the summary; English-only data appears once
+                    for part in t.parts:
+                        self.assertEqual(text.count(part.text), en.count(part.text), part.id)
+                    self.assertEqual(text.count(t.name), en.count(t.name))
 
     def test_check_reminder_lines(self):
-        everything = tuple(pulp_data.talents())
-        keys = [r[0] for r in self.conn.execute("SELECT key FROM skill_defs")]
+        everything = tuple(_all_talent_keys())          # lane T3: insane talents show at their rolls too
+        subjects = [("skill", r[0]) for r in self.conn.execute("SELECT key FROM skill_defs")] + [
+            ("characteristic", c) for c in pulp_data.CHARACTERISTICS + ("SAN", "LUCK")]
         worst = 0
-        for key in keys:
-            _, applied, reminders = R.check_modifiers(everything, "skill", key)
+        for kind, key in subjects:
+            _, manual = R.check_parts(everything, kind, key)
             for lang in LANGS:
-                lines = T.check_talent_lines(applied, reminders, lang, capped_at=2)
-                worst = max(worst, len("\n".join(lines)))
-                if lang == "both":
-                    for k in reminders:
-                        self.assertEqual("\n".join(lines).count(T.talent_summary(k)), 1)
+                for failed in (False, True):
+                    lines = T.talent_check_lines(everything, kind, key, lang, capped_at=2, failed=failed)
+                    worst = max(worst, len("\n".join(lines)))
+                    if lang == "both":
+                        for h in manual:
+                            self.assertEqual("\n".join(lines).count(h.part.text), 1, (key, h.talent))
         self.assertLessEqual(worst, 1500)       # inside the 4096 check embed description, beside the result lines
 
     def test_recovery_table_for_a_big_table_is_split(self):

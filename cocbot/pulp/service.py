@@ -72,6 +72,9 @@ class TalentChange:
     added: bool
     skill_changes: Tuple[Tuple[str, int, int], ...]   # (skill, before, after) from a starting_skill effect
     campaigns: Tuple[int, ...] = ()           # CX6: campaigns whose history got an event for the change
+    san_before: Optional[int] = None          # T2e: the sheet's current SAN before and after the change
+    san_after: Optional[int] = None           # (adding Mythos Knowledge may lower it to the new maximum)
+    san_max: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -378,7 +381,8 @@ class PulpService:
         except sqlite3.Error:
             self.conn.rollback()
             raise
-        return TalentChange(fresh, key, kind, source, True, changes, campaigns)
+        return TalentChange(fresh, key, kind, source, True, changes, campaigns, san_before=inv.san_current,
+                            san_after=fresh.san_current, san_max=fresh.derived().san_max)
 
     def remove_talent(self, actor_id: object, investigator_id: int, talent_key: str) -> TalentChange:
         """Remove a talent from a finished, non-archived Pulp hero (a draft is refused, CX6). The hero's
@@ -642,6 +646,10 @@ class PulpService:
         if key not in hero.inv.talents or t is None:
             raise InvalidState(Msg("talent_not_held", key=t.name if t else key))
         if isinstance(t.luck_cost, bool) or not isinstance(t.luck_cost, int):
+            commands = R.auto_commands(key)     # T2b: where the bot does use it (Resilient: /pulp sanity)
+            if commands:
+                raise InvalidState(Msg("pulp_talent_no_cost_use", key=t.name,
+                                       commands=", ".join(f"`{c}`" for c in commands)))
             raise InvalidState(Msg("pulp_talent_no_cost", key=t.name))
         self._need(luck, t.luck_cost)
         return {"cost": t.luck_cost, "luck_after": luck - t.luck_cost, "talent_key": key}

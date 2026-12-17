@@ -298,7 +298,7 @@ class PulpDiscordTests(unittest.TestCase):
         fields = {f.name: f.value for f in sheet.fields}
         con, siz = FULL["CON"], FULL["SIZ"]
         self.assertIn("Talents (2)", fields)
-        self.assertIn("**Keen Vision**: Bonus die on Spot Hidden rolls.", fields["Talents (2)"])
+        self.assertIn("**Keen Vision** 🤖: Bonus die on Spot Hidden rolls.", fields["Talents (2)"])   # lane T1 marks
         inv = self.inv(inv_id)
         self.assertIn(f"HP rule: double hit points (Pulp): (CON {inv.characteristics['CON']} + SIZ "
                       f"{inv.characteristics['SIZ']}) ÷ 5 = **{(inv.characteristics['CON'] + inv.characteristics['SIZ']) // 5}**",

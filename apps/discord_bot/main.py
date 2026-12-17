@@ -129,17 +129,18 @@ def register_commands(bot: CocBot) -> None:
                 lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
                 plan = plan_check(conn, interaction.user.id, interaction.guild_id,
                                   getattr(interaction, "channel_id", None), target_or_skill, hidden=hidden)
-                dice, talent_lines = bonus_penalty, []
-                if talents:     # Pulp talents (check_modifiers decides; nothing for standard 7e)
-                    bonus, applied, reminders = check_talents(plan.rules, plan.target)
-                    wanted = bonus_penalty + bonus
-                    dice = max(-MAX_BONUS_PENALTY_DICE, min(MAX_BONUS_PENALTY_DICE, wanted))
-                    talent_lines = check_talent_lines(
-                        applied, reminders, lang, MAX_BONUS_PENALTY_DICE if wanted > MAX_BONUS_PENALTY_DICE else None)
+                # Pulp talents (check_modifiers decides; nothing for standard 7e). talents:false turns off the
+                # automatic dice only: the tagged talent lines still show (lane T1, T4).
+                bonus = check_talents(plan.rules, plan.target)[0] if talents else 0
+                wanted = bonus_penalty + bonus
+                dice = max(-MAX_BONUS_PENALTY_DICE, min(MAX_BONUS_PENALTY_DICE, wanted))
                 roll = RollService(conn).roll_check(
                     plan, interaction.user.id, guild_id=interaction.guild_id,
                     channel_id=getattr(interaction, "channel_id", None), bonus_penalty=dice,
                     difficulty=difficulty.value if difficulty else "regular")
+                talent_lines = check_talent_lines(
+                    plan.rules, plan.target, lang, dice_on=talents,
+                    capped_at=MAX_BONUS_PENALTY_DICE if wanted > MAX_BONUS_PENALTY_DICE else None, failed=not roll.met)
                 status = RollService(conn).luck_status(interaction.user.id, roll.id)
         except CheckTargetError as e:
             await interaction.response.send_message(f"❌ {e}", ephemeral=True)

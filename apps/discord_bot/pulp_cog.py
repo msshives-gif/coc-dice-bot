@@ -209,7 +209,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             await reply_error(interaction, e, ctx)
             return
         w = R.wound_outcome(hp_max, hp, damage)
-        await self._send(interaction, wound_text(hero.inv.name, w, camp, ctx.lang))
+        await self._send(interaction, wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents))
 
     @app_commands.command(name="heal", description="Roll First Aid, Medicine or a day of natural healing")
     @app_commands.describe(kind="How the hero is healed",

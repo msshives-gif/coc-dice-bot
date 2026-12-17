@@ -23,7 +23,6 @@ FUMBLE_COST = 10                  # 2.4 ignore a fumble/malfunction (campaign ru
 
 # 2.15 healing
 NATURAL_PER_DAY = 2
-QUICK_HEALER_PER_DAY = 3
 HEAL_KINDS = ("first_aid", "medicine", "natural")
 
 WOUND_OUTCOMES = ("dead", "dying", "unconscious", "con_roll", "hurt")
@@ -52,17 +51,38 @@ class LuckRecovery:
 
 def luck_recovery(luck: int, rng, lucky: bool = False) -> LuckRecovery:
     """docs/PULP.md 2.9: roll 1D100; higher than current Luck gains 2D10+10, otherwise 1D10+5.
-    The Lucky talent adds 1D10 (talents.json lucky, luck_recovery_bonus). Luck is capped at 99.
+    The Lucky talent adds its die (talents.json lucky, luck_recovery_bonus: 1D10). Luck is capped at 99.
 
-    Dice order: the D100, then the gain's D10s, then Lucky's D10.
+    Dice order: the D100, then the gain's D10s, then Lucky's die.
     """
     roll = int(rng.randint(1, 100))
     beat = roll > int(luck)
     dice = (_die(rng, 10), _die(rng, 10)) if beat else (_die(rng, 10),)
     gain = sum(dice) + (10 if beat else 5)
-    lucky_die = _die(rng, 10) if lucky else None
+    lucky_die = _die(rng, lucky_die_sides()) if lucky else None
     gain += lucky_die or 0
     return LuckRecovery(int(luck), roll, beat, dice, lucky_die, gain, min(LUCK_MAX, int(luck) + gain))
+
+
+def _talent_effect(talent_key: str, name: str):
+    """A value the code uses from a talent's data/pulp effects (the one source, T1)."""
+    t = data.talent(talent_key)
+    if t is None or name not in t.effects:
+        raise ValueError(f"talents.json: {talent_key} has no effect {name!r}")
+    return t.effects[name]
+
+
+def quick_healer_per_day() -> int:
+    """2.15: a day of natural healing with Quick Healer (talents.json quick_healer, healing_per_day)."""
+    return int(_talent_effect("quick_healer", "healing_per_day"))
+
+
+def lucky_die_sides() -> int:
+    """2.9: the sides of Lucky's extra die (talents.json lucky, luck_recovery_bonus "1D10")."""
+    m = re.fullmatch(r"1D(\d+)", str(_talent_effect("lucky", "luck_recovery_bonus")))
+    if m is None:
+        raise ValueError("talents.json: lucky luck_recovery_bonus is not 1Dn")
+    return int(m.group(1))
 
 
 # --- 2.5 Sanity loss ----------------------------------------------------------------------------
@@ -164,14 +184,14 @@ def healing(kind: str, rng=None, extreme: bool = False, quick_healer: bool = Fal
     * first_aid, medicine: 1D4; an Extreme success gives 4 (always for Medicine and for
       First Aid when stabilizing; optional for ordinary First Aid, so the caller decides by
       passing ``extreme``).
-    * natural: 2 a day, 3 with Quick Healer; a successful daily Medicine roll adds 1.
+    * natural: 2 a day, 3 with Quick Healer (talents.json); a successful daily Medicine roll adds 1.
       Assumption: with Quick Healer and a Medicine success that is 4 (the book says the
       Medicine roll increases the day's healing by one point).
     """
     if kind not in HEAL_KINDS:
         raise ValueError(f"unknown healing kind {kind!r}")
     if kind == "natural":
-        amount = (QUICK_HEALER_PER_DAY if quick_healer else NATURAL_PER_DAY) + (1 if medicine_success else 0)
+        amount = (quick_healer_per_day() if quick_healer else NATURAL_PER_DAY) + (1 if medicine_success else 0)
         return Healing(kind, (), amount)
     if extreme:
         return Healing(kind, (), 4)
@@ -317,35 +337,81 @@ def roll_table(table_key: str, rng) -> TableRoll:
     return TableRoll(table_key, table.die, roll, entry)
 
 
-# --- /check talent dice (plan.md decision; talents.json bonus_die / reminder) ---------------------
+# --- /check talent parts (talents.json / tables.json parts; docs/PULP.md "Talents in play") ----------
 
-def check_modifiers(talent_keys: Iterable[str], subject_kind: str, subject_key: Optional[str]
-                    ) -> Tuple[int, Tuple[str, ...], Tuple[str, ...]]:
-    """Bonus dice the hero's talents give unconditionally to a /check subject.
+def talent_parts(key: str) -> Tuple["data.Part", ...]:
+    """The parts of a pulp or insane talent (none for an unknown key)."""
+    t = data.talent(key)
+    if t is not None:
+        return t.parts
+    entry = insane_talents().get(key)
+    return entry.parts if entry is not None else ()
 
-    ``subject_kind`` is "skill" (a skill key) or "characteristic" (STR..EDU, as /check names
-    them); a numeric target gets nothing. Returns (bonus_dice, applied, reminders): at most one
-    bonus die from talents in total, every talent that grants it, and the talents whose effect
-    on this subject depends on the situation (shown as reminders, never applied). Keys that are
-    not pulp talents (insane talents) are ignored.
-    """
+
+@dataclass(frozen=True)
+class HeldPart:
+    talent: str                   # the talent key (pulp or insane)
+    part: "data.Part"
+
+
+def check_parts(talent_keys: Iterable[str], subject_kind: str, subject_key: Optional[str]
+                ) -> Tuple[Tuple[HeldPart, ...], Tuple[HeldPart, ...]]:
+    """(automatic, manual) parts of the held talents, pulp and insane, whose "check:" moments name this
+    /check subject. ``subject_kind`` is "skill" (a skill key; a family skill covers its specializations) or
+    "characteristic" (STR..EDU, SAN, LUCK as /check names them); a numeric target gets nothing. Creation
+    parts never match (they have no moments). Insane talents have manual parts only (T3)."""
     if subject_kind not in ("skill", "characteristic") or not subject_key:
-        return 0, (), ()
+        return (), ()
     key = subject_key.upper() if subject_kind == "characteristic" else subject_key
     from cocbot.specializations import family_of
     family = family_of(key) if subject_kind == "skill" else None   # Linguist's Language covers French too
-    known = data.talents()
-    applied: List[str] = []
-    reminders: List[str] = []
+    auto: List[HeldPart] = []
+    manual: List[HeldPart] = []
     for tk in dict.fromkeys(talent_keys):
-        t = known.get(tk)
-        if t is None:
-            continue
-        if key in t.bonus_die or (family and family in t.bonus_die):
-            applied.append(tk)
-        elif key in t.reminder or (family and family in t.reminder):
-            reminders.append(tk)
-    return (1 if applied else 0), tuple(applied), tuple(reminders)
+        for p in talent_parts(tk):
+            subjects = p.subjects
+            if key in subjects or (family and family in subjects):
+                (auto if p.mode == "auto" else manual).append(HeldPart(tk, p))
+    return tuple(auto), tuple(manual)
+
+
+# Where each moment is used (T2f; the talent_luck refusal names them, T2b). Slash commands are not translated.
+MOMENT_COMMANDS: Dict[str, Tuple[str, ...]] = {
+    "check": ("/check",), "talent_luck": ("/pulp talent_luck",), "wound": ("/pulp wound",),
+    "sanity_loss": ("/pulp sanity",), "heal": ("/pulp heal",),
+    "luck_recovery": ("/pulp recover", "/keeper luck_recovery"), "talent_add": ("/pulp talent_add",),
+}
+
+
+def part_commands(part: "data.Part") -> Tuple[str, ...]:
+    """The commands where a part's moments happen, in order, no repeats (none for a part with no moment)."""
+    out: List[str] = []
+    for m in part.on:
+        for c in MOMENT_COMMANDS.get("check" if m.startswith(data.CHECK_PREFIX) else m, ()):
+            if c not in out:
+                out.append(c)
+    return tuple(out)
+
+
+def auto_commands(key: str) -> Tuple[str, ...]:
+    """The commands in which the bot itself uses a talent (its automatic parts), e.g. Resilient: /pulp sanity."""
+    out: List[str] = []
+    for p in talent_parts(key):
+        if p.mode == "auto":
+            out.extend(c for c in part_commands(p) if c not in out)
+    return tuple(out)
+
+
+def check_modifiers(talent_keys: Iterable[str], subject_kind: str, subject_key: Optional[str]
+                    ) -> Tuple[int, Tuple[str, ...], Tuple[str, ...]]:
+    """Bonus dice the hero's talents give a /check subject, from ``check_parts``: (bonus_dice, applied,
+    reminders). At most one bonus die from talents in total; ``applied`` lists every talent with an
+    automatic part here, ``reminders`` every other talent (pulp or insane) with a manual part here (shown,
+    never applied)."""
+    auto, manual = check_parts(talent_keys, subject_kind, subject_key)
+    applied = tuple(dict.fromkeys(h.talent for h in auto))
+    reminders = tuple(k for k in dict.fromkeys(h.talent for h in manual) if k not in applied)
+    return (1 if applied else 0), applied, reminders
 
 
 __all__ = [
@@ -353,6 +419,7 @@ __all__ = [
     "RolledTalent", "SCRATCH_COST", "TableRoll", "WOUND_OUTCOMES", "WoundOutcome", "avoid_death_eligible",
     "CORE_MAX", "CORE_MIN", "PSYCHIC_ROUTE_ARCHETYPES", "PSYCHIC_ROUTE_OCCUPATIONS",
     "PSYCHIC_SKILLS_PER_TALENT", "PSYCHIC_TALENT", "core_value_unusual", "psychic_route_ok",
-    "DEFAULT_TALENTS", "check_modifiers", "halve_sanity_loss", "talent_problems", "healing", "insane_talent_key", "insane_talents", "luck_recovery",
+    "DEFAULT_TALENTS", "HeldPart", "check_modifiers", "check_parts", "lucky_die_sides", "MOMENT_COMMANDS", "auto_commands", "part_commands", "quick_healer_per_day",
+    "talent_parts", "halve_sanity_loss", "talent_problems", "healing", "insane_talent_key", "insane_talents", "luck_recovery",
     "random_talents", "resilient", "roll_table", "stay_conscious_cost", "talent_table_order", "wound_outcome",
 ]
