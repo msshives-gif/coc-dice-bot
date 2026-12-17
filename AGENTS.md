@@ -27,6 +27,11 @@ fix rounds): `docs/audit/`.
 
 - Tests: `python -m pytest -q` from the project's virtual environment. The whole suite passes
   before any commit, including after docs-only changes (some tests read the docs).
+- Suite time: the run ends with its wall time against a budget (`BUDGET_SECONDS` in
+  `tests/conftest.py`) and the slowest test files. Over budget is a defect to fix before adding
+  tests: share the set-up or split the slow file. Tests get their database from
+  `tests.helpers.fresh_db`, which copies one bootstrapped database; `tests/test_helpers_db.py`
+  holds that copy to a real bootstrap.
 - Every user-facing string lives in `cocbot/i18n.py` in English and Chinese.
 - Keep changes to upstream's files small so upstream can still be merged; Pulp code lives in
   `cocbot/pulp/`, `cocbot/rulesets.py`, `cocbot/ui/pulp_text.py`, `apps/discord_bot/pulp_*.py` and
