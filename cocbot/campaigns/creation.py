@@ -104,15 +104,12 @@ NO_CAMPAIGN_OPTION = "none"      # the "No campaign" entry of /character create'
 @dataclass(frozen=True)
 class CreationPlan:
     """What /character create decided before its form opens: the campaign (None: none), the ruleset (None: the
-    default ruleset) and how many campaigns the player could have chosen here."""
+    default ruleset), how many campaigns the player could have chosen here and, when the campaign's ruleset replaced
+    the ruleset option (lane Hr), the ruleset that was asked for (None: no override)."""
     campaign: Optional[CreationCampaign]
     ruleset: Optional[str]
     choices: int
-
-
-def _rules_names(ruleset: str) -> dict:
-    from cocbot.i18n import render
-    return {lang: render("pc_rules_pulp" if ruleset == PULP else "pc_rules_coc7e", lang) for lang in ("en", "zh")}
+    asked: Optional[str] = None
 
 
 def channel_campaign(conn: sqlite3.Connection, channel_id: Optional[object]) -> Optional[CreationCampaign]:
@@ -130,8 +127,9 @@ def plan_creation(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
     campaign the player may not choose here is refused); (2) the campaign of the channel the command was used in;
     (3) the only campaign of choosable_campaigns, when there is exactly one; (4) none. The ruleset: the ruleset
     option, else the campaign's, else None (the default). A ruleset option the campaign does not accept (another
-    ruleset, and the campaign allows no other) is refused, so no form opens."""
-    from cocbot.characters.service import NotFound, ValidationError
+    ruleset, and the campaign allows no other) is replaced by the campaign's ruleset (lane Hr), and the plan says
+    which ruleset was asked for."""
+    from cocbot.characters.service import NotFound
     from cocbot.i18n import Msg
     from cocbot.rulesets import normalize
     listed = choosable_campaigns(conn, user_id, guild_id)
@@ -149,10 +147,10 @@ def plan_creation(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
                 raise NotFound(Msg("ha_campaign_not_choosable"))
     else:
         camp = channel_campaign(conn, channel_id) or (listed[0] if len(listed) == 1 else None)
+    asked = None
     if ruleset and camp is not None and not camp.accepts(normalize(ruleset)):
-        raise ValidationError(Msg("ha_create_mismatch", campaign=camp.name, rules=_rules_names(camp.ruleset),
-                                  chosen=_rules_names(normalize(ruleset))))
-    return CreationPlan(camp, ruleset or (camp.ruleset if camp is not None else None), len(listed))
+        asked, ruleset = normalize(ruleset), camp.ruleset        # lane Hr: the campaign's ruleset wins
+    return CreationPlan(camp, ruleset or (camp.ruleset if camp is not None else None), len(listed), asked)
 
 
 def talents_in_force(conn: sqlite3.Connection, inv) -> int:

@@ -246,13 +246,14 @@ class BioModal(OwnedModal):
 
     def __init__(self, ctx: Ctx, inv: Optional[Investigator] = None, from_panel: bool = True,
                  ruleset: Optional[str] = None, campaign_id: Optional[int] = None, campaign_choices: int = 0,
-                 campaign_name: Optional[str] = None):
+                 campaign_name: Optional[str] = None, ruleset_asked: Optional[str] = None):
         super().__init__(ctx, "New investigator" if inv is None else f"Biography — {inv.name}"[:45],
                          None if inv is None else inv.id, from_panel, None if inv is None else inv.rev)
         self.ruleset = ruleset      # new investigators only; None = default_ruleset()
         # lane Ha, new investigators only: the campaign /character create decided, and how many it could choose from
         self.campaign_id, self.campaign_choices = campaign_id, campaign_choices
         self.campaign_name, self.campaign_gone = campaign_name, False      # lane Ha2: closed before the form came back
+        self.ruleset_asked = ruleset_asked      # lane Hr: the ruleset option the campaign's replaced (None: none)
         self.name_input = _text("Name", inv.name if inv else None, required=True, max_length=64)
         self.occupation_input = _text("Occupation", inv.occupation if inv else None, placeholder="e.g. Antiquarian")
         self.age_input = _text("Age", inv.age if inv else None, max_length=3, placeholder="15-89 is typical")
@@ -280,13 +281,16 @@ class BioModal(OwnedModal):
         from cocbot.i18n import render
         from apps.discord_bot.pulp_creation_views import rules_name
         rules = render("pc_created_rules", self.ctx.lang, rules=rules_name(inv.ruleset, self.ctx.lang))
-        from apps.discord_bot.campaign_choice_views import created_campaign_line
+        from apps.discord_bot.campaign_choice_views import created_campaign_line, created_override_line
         if self.campaign_gone:          # lane Ha2
             line = render("ha_created_gone", self.ctx.lang, campaign=self.campaign_name or "?")
         else:
             line = created_campaign_line(self.ctx, inv, self.campaign_choices)      # lane Ha
         if line:
             rules += "\n" + line
+        if self.ruleset_asked:          # lane Hr
+            rules += "\n" + created_override_line(self.ctx.lang, inv, self.ruleset_asked, self.campaign_name or "?",
+                                                   self.campaign_gone)
         if inv.is_pulp:
             from apps.discord_bot.pulp_creation_views import knacks_text
             from cocbot.campaigns.creation import talents_in_force

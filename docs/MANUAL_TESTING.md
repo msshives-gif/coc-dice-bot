@@ -368,9 +368,14 @@ tester with another active investigator gets the stated result.
 2. In C1, `/character create` with no options, name "Cal": made for Alpha.
 3. In L, `/character create` with no options, name "Dee": made for no campaign, and the reply says there are 2
    campaigns to choose from and points to **Campaign**.
-4. In C1, `/character create ruleset:Pulp Cthulhu`: refused with a message, no form opens, no new investigator in
-   `/character list`. K turns on `/keeper rules other_rulesets:True` in C1; the same command now opens the form
-   (close it).
+4. In C1 (Alpha plays Call of Cthulhu 7e), `/character create ruleset:Pulp Cthulhu`, name "Gil": the form opens and
+   Gil is made for Alpha as a 7e investigator (the reply's rules line reads "Rules: **Call of Cthulhu 7e**", and the
+   editor shows **Rules**, not Pulp options). The reply has one more line: Alpha plays Call of Cthulhu 7e, so Gil uses
+   it, not Pulp Cthulhu as asked, and a Pulp investigator is made with `campaign:` No campaign or for a campaign that
+   takes Pulp Cthulhu. Then in C1, `/character create ruleset:Pulp Cthulhu campaign:` No campaign, name "Hap": the
+   reply says "Rules: **Pulp Cthulhu**", Hap is made for no campaign, and there is no such line. K turns on
+   `/keeper rules other_rulesets:True` in C1; `/character create ruleset:Pulp Cthulhu` in C1 now opens the form for
+   a Pulp investigator made for Alpha, with no such line (close it). Archive Gil and Hap.
 5. In L, type `/character create campaign:alpha` without picking from the list, name "Eve": made for Alpha.
 6. In a direct message to the bot, after K invited A to Alpha only: `/character create`, name "Fay": made for Alpha.
    (A campaign closed while its form is open cannot be arranged from Discord, which has no command to archive or

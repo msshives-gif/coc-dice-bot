@@ -111,14 +111,15 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     # --- commands ------------------------------------------------------------
     @app_commands.command(name="create", description="Create a new investigator (opens a form)")
-    @app_commands.describe(ruleset="Rules this investigator uses (default: its campaign's, else the server's default)",
+    @app_commands.describe(ruleset="Rules it uses (default: its campaign's, else the server's); a campaign that takes no other wins",
                            campaign="Campaign it is made for (default: this channel's, or your only one here)")
     @app_commands.choices(ruleset=[app_commands.Choice(name="Pulp Cthulhu", value="pulp"),
                                    app_commands.Choice(name="Call of Cthulhu 7e", value="coc7e")])
     async def create(self, interaction: discord.Interaction,
                      ruleset: Optional[app_commands.Choice[str]] = None, campaign: Optional[str] = None) -> None:
         """lane Ha: the campaign and the ruleset are decided before the form, which has to be the first answer
-        (cocbot.campaigns.creation.plan_creation); a ruleset the campaign does not take opens no form."""
+        (cocbot.campaigns.creation.plan_creation); a ruleset the campaign does not take is replaced by the campaign's
+        (lane Hr), and the message after the form says so."""
         from cocbot.campaigns.creation import plan_creation
         ctx = self.ctx(interaction)
         chosen = ruleset.value if ruleset is not None else None
@@ -131,7 +132,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         await interaction.response.send_modal(BioModal(
             ctx, None, from_panel=False, ruleset=plan.ruleset,
             campaign_id=plan.campaign.id if plan.campaign is not None else None, campaign_choices=plan.choices,
-            campaign_name=plan.campaign.name if plan.campaign is not None else None))
+            campaign_name=plan.campaign.name if plan.campaign is not None else None, ruleset_asked=plan.asked))
 
     async def campaign_autocomplete(self, interaction: discord.Interaction, current: str):
         """lane Ha: "No campaign", then the campaigns the player may make an investigator for here."""

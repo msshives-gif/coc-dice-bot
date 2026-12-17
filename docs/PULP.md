@@ -186,7 +186,11 @@ name of exactly one campaign in that list, in any case. So a campaign named "non
 another campaign in the list, is reached by picking it from the list; a value that is none of these is refused as a
 campaign that cannot be chosen here. A campaign archived or gone by the time the form is sent leaves
 the draft made for no campaign, and the message after creation says so. The ruleset is the `ruleset` option, else the campaign's, else the default; a `ruleset` the campaign does
-not take (another ruleset, and `other_rulesets` is off) is refused before the form opens and nothing is created. The
+not take (another ruleset, and `other_rulesets` is off) is replaced by the campaign's: the form opens, the
+investigator is made with the campaign's ruleset for that campaign, and the message after creation adds a line saying
+which ruleset was asked for and that an investigator of it is made with "No campaign" or for a campaign that takes it
+(the owner's decision). If that campaign closes before the form is sent, the investigator still has the ruleset decided
+at the command, and the line says the **Rules** (7e) or **Switch** (Pulp options) control changes it. The
 message after creation names the campaign and its cap (or says there is none, and that there are several to choose
 from when there are). On a draft, the **Campaign** button (sheet editor, and Pulp options) opens a small screen to
 choose another campaign or none; it changes no ruleset, and says so when the campaign plays the other one (the
@@ -701,7 +705,9 @@ Other limits:
   long campaign name, can show its last refusal cut short to fit one message; nothing is saved, and the refusals
   before it are whole. The join line in the campaign history is fitted to its 200 characters by naming fewer skills;
   the helper that does it is used only where a bare count of the skills fits, since given less room than that it
-  would return more than the room;
+  would return more than the room. The ruleset of a new investigator is decided when `/character create` is used: a
+  Keeper's change to the campaign's ruleset or its `other_rulesets` while the form is open is not followed, and a
+  line saying the campaign's ruleset replaced the one asked for then names the ruleset the campaign had at the command;
 - **Rearrange** judges only the bot's own rolls. The characteristic forms still take any numbers,
   as upstream (they are how dice rolled at the table are entered), a draft can be rolled again as often
   as the player likes, and the sheet does not say whether its numbers were rolled or typed. The limit

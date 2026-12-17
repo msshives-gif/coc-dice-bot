@@ -1604,11 +1604,19 @@ CATALOG: Dict[str, tuple] = {
     "ha_created_several": ("No campaign was chosen, and there are {n} campaigns you could make it for here: choose "
                            "one with **Campaign** on the sheet editor (or in Pulp options).",
         "未选择团，而此处有 {n} 个团可选：请用角色卡编辑器（或低俗选项）中的“团”选择一个。"),
-    "ha_create_mismatch": ("Campaign **{campaign}** plays {rules} and takes no investigator of another ruleset, so "
-                           "nothing was created with {chosen}. Leave out `ruleset` to use the campaign's, or choose "
-                           "another campaign (or No campaign).",
-        "**{campaign}** 团使用{rules}，不接受其他规则的调查员，因此未以{chosen}创建任何调查员。"
-        "不填 `ruleset` 即使用该团的规则，或选择其他团（或“不为任何团”）。"),
+    # lane Hr: /character create was given a ruleset the campaign does not take; the campaign's ruleset replaced it
+    "hr_created_override": ("Campaign **{campaign}** plays {rules} and takes no investigator of another ruleset, so "
+                            "this investigator uses {rules}, not {asked} as asked. For a {asked} investigator, use "
+                            "`/character create` with `campaign:` No campaign, or a campaign that takes {asked}.",
+        "**{campaign}** 团使用{rules}，不接受其他规则的调查员，因此此调查员使用{rules}，而非所选的{asked}。"
+        "如需{asked}调查员，请使用 `/character create` 并将 `campaign:` 设为“不为任何团”，或设为接受{asked}的团。"),
+    "hr_created_override_gone": ("When you used the command, campaign **{campaign}** played {rules} and took no "
+                                 "investigator of another ruleset, so this investigator uses {rules}, not {asked} as "
+                                 "asked. To change its ruleset, use {control}.",
+        "使用命令时，**{campaign}** 团使用{rules}，不接受其他规则的调查员，因此此调查员使用{rules}，而非所选的{asked}。"
+        "如需更改其规则，请使用{control}。"),
+    "hr_control_rules": ("**Rules** on the sheet editor", "角色卡编辑器上的“规则”"),
+    "hr_control_switch": ("**Switch to Call of Cthulhu 7e** in **Pulp options**", "低俗选项中的“切换为第七版”"),
     "ha_btn_campaign": ("Campaign", "团"),
     "ha_campaign_title": ("{name} — Campaign", "{name} — 团"),
     "ha_campaign_intro": ("The campaign this investigator is made for. Creation follows its cap on starting skills "

@@ -55,6 +55,18 @@ def created_campaign_line(ctx: Ctx, inv: Investigator, choices: int) -> Optional
     return None
 
 
+def created_override_line(lang: str, inv: Investigator, asked: str, campaign: str, gone: bool) -> str:
+    """lane Hr, after /character create: the ruleset option asked for was replaced by the campaign's, which the
+    investigator uses, and how to get one of the asked ruleset (No campaign, or a campaign that takes it). When the
+    campaign closed before the form came back the investigator keeps the ruleset decided at the command, and the
+    line names the draft's control that changes it (Rules on the sheet editor; Switch in Pulp options)."""
+    params = dict(campaign=campaign, rules=_rules_msg(inv.ruleset), asked=_rules_msg(asked))
+    if gone:
+        control = Msg("hr_control_switch" if inv.is_pulp else "hr_control_rules")
+        return render("hr_created_override_gone", lang, control=control, **params)
+    return render("hr_created_override", lang, **params)
+
+
 def campaign_control_shown(conn, inv: Investigator, user_id: object, guild_id: Optional[object]) -> bool:
     """lane Ha2: whether a screen offers the Campaign control: on a draft made for a campaign, or for a player who
     has a campaign to choose here. Otherwise the screens are as they were before campaigns reached creation."""

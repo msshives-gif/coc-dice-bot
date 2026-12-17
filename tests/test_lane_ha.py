@@ -613,20 +613,6 @@ class DiscordTests(unittest.TestCase):
         self.assertEqual(self.heroes()[0].ruleset, "pulp")
         self.assertIn("Made for campaign **Pulp night**", kw["content"])
 
-    def test_create_refuses_a_ruleset_the_campaign_does_not_take(self):
-        from apps.discord_bot.characters_cog import app_commands
-        pulp = app_commands.Choice(name="Pulp Cthulhu", value="pulp")
-        cid = self.campaign("Seven", 7001, ruleset="coc7e")
-        modal, (kind, args, _) = self.create(pulp, channel=7001)
-        self.assertIsNone(modal)                                              # no form
-        self.assertEqual(kind, "send_message")
-        self.assertIn("takes no investigator of another ruleset", args[0])
-        self.assertEqual(self.heroes(), [])                                   # no row
-        with self.conn() as conn:
-            CampaignService(conn).set_rules(D_KEEPER, cid, allow_other_ruleset=True)
-        modal, _ = self.create(pulp, channel=7001)
-        self.assertEqual((modal.ruleset, self.made_for()), ("pulp", cid))
-
     def test_create_with_no_campaign_to_choose_says_nothing_new(self):
         _, (_, _, kw) = self.create(channel=LOUNGE)
         self.assertIsNone(self.made_for())
