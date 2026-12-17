@@ -95,8 +95,9 @@ def roster_screen(campaign_name: str, entries: Sequence[RosterEntry], pending_co
     if pending_count:
         lines.append("")
         lines.append(render("kp_pending", lang, count=pending_count))
-    footer = render("kp_footer", lang, version=rules_version, rules=rules_summary(rules, lang),
-                    role=role_name(role, lang))
+    # lane Tk2, Z6: the summary rendered per language, so a bilingual footer carries each language once
+    footer = render("kp_footer", lang, version=rules_version, rules={c: rules_summary(rules, c) for c in ("en", "zh")},
+                    role={c: role_name(role, c) for c in ("en", "zh")})
     return Screen(label("kp_roster_title", lang, 256, name=campaign_name), "\n".join(lines)[:4000], (), footer[:2048])
 
 

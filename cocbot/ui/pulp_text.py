@@ -208,7 +208,8 @@ def manual_detail(part, lang: str, luck_note: bool = True, on_check: bool = Fals
     W5: ``can_pay=False`` (no Luck scope for the hero here) leaves out the "declare it" hint of a part that costs Luck,
     which /check would refuse."""
     if on_check and R.keeper_choice(part.apply) and not part.how:
-        # lane Tk, K1: a part with two effects has no button after the roll: it is named before the roll
+        # lane Tk, K1: a part with two effects has no button after the roll: it is named before the roll (lane Tk2, Z5:
+        # the part's text in data/pulp/talents.json says when it is picked, not who picks)
         return " ".join((part.text, render("tk_part_declare_first", lang)))
     bits = [part.text]
     if part.how:

@@ -1400,7 +1400,7 @@ CATALOG: Dict[str, tuple] = {
     "pp_part_line": ("{tag} · **{talent}**: {text}", "{tag} · **{talent}**：{text}"),
     "pp_part_not_applied": ("Not applied by the bot.", "机器人未应用。"),
     "pp_part_gives_one": ("Its effect: {a}.", "效果：{a}。"),
-    "pp_part_gives_choice": ("Its effect: {a} or {b} (the Keeper picks).", "效果：{a}或{b}（由守秘人决定）。"),
+    "pp_part_gives_choice": ("Its effect: {a} or {b} (picked before the roll).", "效果：{a}或{b}（于掷骰前选定）。"),
     "pp_apply_bonus_die": ("a bonus die", "一个奖励骰"),
     "pp_apply_easier": ("the roll one difficulty level easier", "难度降低一级"),
     "pp_apply_drop_penalty": ("one penalty die fewer", "少一个惩罚骰"),
@@ -1685,6 +1685,22 @@ CATALOG: Dict[str, tuple] = {
         "{who} 撤回了在 **{skill}** 上使用 **{talent}** 的请求。未进行掷骰。"),
     "tk_rolled_private": ("{who} made the roll on **{skill}**; its result is private (this campaign's rule).",
         "{who} 已在 **{skill}** 上掷骰；结果不公开（本团规则）。"),
+    # lane Tk2: a request pinned to its campaign and investigator (Z1), one press at a time (Z2), its window (Z3), the
+    # dice asked (Z5)
+    "tk_request_bonus": ("Bonus dice asked for: {n}.", "要求的奖励骰：{n} 个。"),
+    "tk_request_penalty": ("Penalty dice asked for: {n}.", "要求的惩罚骰：{n} 个。"),
+    "tk_gone": ("{who}'s request to use **{talent}** on **{skill}** no longer applies. Nothing was rolled; a new `/check` starts afresh.",
+        "{who} 在 **{skill}** 上使用 **{talent}** 的请求已不再适用。未进行掷骰；请重新使用 `/check`。"),
+    "tk_gone_campaign": ("This channel is no longer the table of the campaign this request was made in, so nothing was rolled.",
+        "此频道已不再是发出该请求的战役所在频道，因此未进行掷骰。"),
+    "tk_gone_hero": ("The investigator this request was made for is no longer the one you play in this campaign, so nothing was rolled.",
+        "该请求所针对的调查员已不再是你在本团扮演的角色，因此未进行掷骰。"),
+    "tk_pick_withdrawn": ("Whoever picked the effect is no longer a Keeper of this campaign: the pick was cleared and nothing was rolled. Wait for a Keeper to pick again.",
+        "选择效果的人已不再是本团的守秘人：该选择已清除，未进行掷骰。请等待守秘人重新选择。"),
+    "tk_pick_changed": ("The Keeper's pick changed before your roll: nothing was rolled. The request shows the current pick.",
+        "在你掷骰之前守秘人的选择已更改：未进行掷骰。请求中显示的是当前的选择。"),
+    "tk_expired": ("This request has ended: it lasts {minutes} minutes from when it was posted. Nothing was rolled; a new `/check` starts afresh.",
+        "此请求已结束：它自发布起持续 {minutes} 分钟。未进行掷骰；请重新使用 `/check`。"),
     # --- END lane Tk ----------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",

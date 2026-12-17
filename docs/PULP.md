@@ -377,7 +377,7 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
 77, so which way each part takes is our reading):
 
 - **Declared before the roll**, with the `declare` option of `/check` (its list offers the hero's parts for
-  the subject typed, one entry per effect). A part with a cost or a risk can only be used this way: Master of
+  the subject typed, one entry per effect; Scary, Shadow and Handy follow their own rule, below). A part with a cost or a risk can only be used this way: Master of
   Disguise's die, bought with 10 Luck, and every insane talent's roll benefit. Free parts can be declared too.
   The bot pays the Luck the way `/pulp talent_luck` does (campaign or personal Luck, logged the same way),
   applies the effect to the roll being made (a bonus die within the limit of five; a penalty die waived only
@@ -390,11 +390,13 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
   refuse for a reason it already knows: nothing where the rules in force are not Pulp, and no part that costs
   Luck for a hero with no Luck in that channel (a Keeper's or an outsider's own hero in a campaign channel); the
   manual lines leave out their "declare it" hint in the same cases. Not enough Luck, and a bonus die at the limit
-  of five, are still offered and refused with their reason, since both change from roll to roll. Whether the
+  of five, are still offered and refused with their reason, since both change from roll to roll (except for Scary,
+  Shadow and Handy, whose entries follow the dice and the difficulty already filled in, below). Whether the
   talent is held and the part usable is decided again inside the step that writes the roll. A roll made with Master of Disguise's die earns no improvement
   check. When a roll made with a declared insane talent does not meet its required difficulty, its consequence
   is shown under the manual tag for the Keeper to apply; a success shows none.
-- **Applied after the roll**, with a button under the result, for the free parts (no cost, no risk). The
+- **Applied after the roll**, with a button under the result, for the free parts with one effect (no cost, no
+  risk; Scary, Shadow and Handy, whose parts have two, get no button: below). The
   roll is never changed: the bot writes a new roll, copied from the old one, with the change (a bonus die: one
   more tens die rolled and added, or, when the roll had penalty dice, the last one dropped; one penalty die
   fewer: the last tens die dropped; one step easier: the same dice, the required difficulty one step lower),
@@ -422,18 +424,32 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
     the roll.
 
   When the Keeper picks, `/check` rolls nothing and posts a request in the channel, public whatever the roll's
-  visibility: who asks, the talent, the skill and the difficulty required, and that a Keeper picks (an effect
-  the player typed anyway is not used, and the request says so). A Keeper or assistant of the campaign presses
-  one of the effect buttons (anyone else is told only a Keeper can; it is checked on each press) and may press
-  the other to change the pick until the roll is made. The roller has **Roll without the talent** and
-  **Cancel** from the start, and **Roll with it** once a Keeper has picked; nobody else can press them. A roll
-  goes through `/check` itself with the options asked, planned again at that moment (the hero's talents and
-  the campaign's rules as they are then: a talent lost or an effect no longer possible is refused and the
-  request stays open), with the effect picked, recorded as declared, and is made once (a second press makes
-  no second roll). A public roll turns the request into the roll's result message, with its usual buttons; a
-  private one (the campaign's rule) leaves one line on the request saying a roll was made and is private, and
-  the roller gets the result privately, with the Keeper's record of it as for any private roll. Cancel rolls
-  nothing. Nothing is stored before the roll: the request is only the message.
+  visibility: who asks, the talent, the skill, the difficulty required, the bonus or penalty dice asked for (when
+  not zero), and that a Keeper picks (an effect the player typed anyway is not used, and the request says so). The
+  names in it are plain text: no message of the bot notifies anyone, so a hero named "@everyone" pings nobody. A
+  Keeper or assistant of the campaign presses one of the effect buttons (anyone else is told only a Keeper can; it
+  is checked on each press) and may press the other to change the pick until the roll is made. The roller has
+  **Roll without the talent** and **Cancel** from the start, and **Roll with it** once a Keeper has picked; nobody
+  else can press them. Presses on one request are handled one at a time, in the order they arrive, each seeing
+  what the one before it left.
+  - A request is for the campaign and the investigator it was made for. If, at either roll button, the channel is
+    no longer that campaign's (unlinked, linked to another campaign, the campaign archived) or the roller no longer
+    plays that investigator there (they left, or joined again with another hero), nothing is rolled, the roller is
+    told why, and the request closes with a line saying it no longer applies; a new `/check` starts afresh.
+  - **Roll with it** rolls the pick shown on the roller's screen when they pressed. If the pick has changed since,
+    nothing is rolled, the roller is told so and the request stays open, showing the current pick. If whoever
+    picked is no longer a Keeper or assistant of the campaign, nothing is rolled, the pick is cleared and the
+    request waits for a Keeper again.
+  - Otherwise the roll goes through `/check` itself with the options asked, planned again at that moment: the
+    hero's values and talents and the campaign's rules (who picks, the visibility) are as they are then, so a
+    talent lost or an effect no longer possible is refused and the request stays open. It carries the effect
+    picked, is recorded as declared, and is made once (a second press makes no second roll). A public roll turns
+    the request into the roll's result message, with its usual buttons; a private one (the campaign's rule) leaves
+    one line on the request saying a roll was made and is private, and the roller gets the result privately, with
+    the Keeper's record of it as for any private roll. Cancel rolls nothing.
+  - Nothing is stored before the roll: the request is only the message. Once it has been rolled, cancelled or
+    closed, its message is not changed again and its buttons refuse. A request ends 30 minutes after it was
+    posted, whatever is pressed in between: a press after that is refused and changes nothing.
   The `declare` list shows one entry for such a part where the Keeper picks ("the Keeper picks the effect"),
   the two effects where the player does, and the one effect where only one is possible, read from the
   options already filled in (a difficulty given after `declare` is not seen by the list).
@@ -508,7 +524,7 @@ roll; the bot then adds no die, and the table applies it.
 | Fleet Footed (p. 25) | For one fight, foes get no outnumbering bonus against the hero in hand-to-hand fighting. | manual | `/pulp talent_luck` | Shown, not applied; costs 10 Luck, paid with `/pulp talent_luck` |
 | Quick Draw (p. 25) | Gets the +50 DEX of a readied firearm in the DEX order without having it readied. | manual | - | Shown, not applied |
 | Rapid Fire (p. 25) | No penalty die for firing several handgun shots in one round. | manual | `/check` (handgun) | A button applies it after the roll (or `/check declare:` before it) |
-| Scary (p. 26) | Intimidate rolls are one difficulty level easier or get a bonus die (the Keeper picks). | manual | `/check` (intimidate) | Named before the roll with `/check declare:`; in a campaign whose rule says so the Keeper picks the effect (no button after the roll) |
+| Scary (p. 26) | Intimidate rolls are one difficulty level easier or get a bonus die (picked before the roll). | manual | `/check` (intimidate) | Named before the roll with `/check declare:`; in a campaign whose rule says so the Keeper picks the effect (no button after the roll) |
 | Gadget (p. 26) | Starts play with one weird science gadget. | creation | - | Applied when the hero is made |
 | Gadget (p. 26) | Can also build weird science gadgets, where the Keeper allows them (p. 86). | manual | - | Shown, not applied |
 | Lucky (p. 26) | Luck Recovery rolls regain 1D10 more Luck. | automatic | `/pulp recover`, `/keeper luck_recovery` | The bot applies it |
@@ -516,9 +532,9 @@ roll; the bot then adds no die, and the table applies it.
 | Mythos Knowledge (p. 26) | Awarded later: Cthulhu Mythos rises to 10 if it is lower. | automatic | `/pulp talent_add` | The bot applies it |
 | Mythos Knowledge (p. 26) | Awarded later: current SAN drops to the new maximum (99 minus Cthulhu Mythos) if it is above it. | automatic | `/pulp talent_add` | The bot applies it |
 | Weird Science (p. 26) | Can build and repair weird science devices (p. 86). | manual | - | Shown, not applied |
-| Shadow (p. 26) | Stealth rolls are one difficulty level easier or get a bonus die (the Keeper picks). | manual | `/check` (stealth) | Named before the roll with `/check declare:`; in a campaign whose rule says so the Keeper picks the effect (no button after the roll) |
+| Shadow (p. 26) | Stealth rolls are one difficulty level easier or get a bonus die (picked before the roll). | manual | `/check` (stealth) | Named before the roll with `/check declare:`; in a campaign whose rule says so the Keeper picks the effect (no button after the roll) |
 | Shadow (p. 26) | While unseen, can make two surprise attacks before being located. | manual | `/check` (stealth) | Shown, not applied |
-| Handy (p. 26) | Operate Heavy Machinery, Electrical Repair and Mechanical Repair rolls are one difficulty level easier or get a bonus die (the Keeper picks). | manual | `/check` (electrical repair, mechanical repair, operate heavy machinery) | Named before the roll with `/check declare:`; in a campaign whose rule says so the Keeper picks the effect (no button after the roll) |
+| Handy (p. 26) | Operate Heavy Machinery, Electrical Repair and Mechanical Repair rolls are one difficulty level easier or get a bonus die (picked before the roll). | manual | `/check` (electrical repair, mechanical repair, operate heavy machinery) | Named before the roll with `/check declare:`; in a campaign whose rule says so the Keeper picks the effect (no button after the roll) |
 | Animal Companion (p. 26) | Starts play with a loyal animal companion (a dog, a cat, a parrot...). | creation | - | Applied when the hero is made |
 | Animal Companion (p. 26) | Bonus die on Animal Handling rolls. | automatic | `/check` (animal handling) | The bot applies it |
 | Master of Disguise (p. 26) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
@@ -699,8 +715,9 @@ Other limits:
   remembered per player only until the bot restarts, and apply to every draft that player opens;
 - in bilingual mode a few lines put a value already shown in both languages inside each language's
   line, so it reads twice: the number of talents in the message after creating a Pulp hero, the
-  ruleset's name in that message, the hit point formula on the Pulp options panel, and every setting
-  of the rules summary in `/keeper rules` and `/campaign info`. The campaign and cap lines do not;
+  ruleset's name in that message, and the hit point formula on the Pulp options panel. The rules summary,
+  the role and the ruleset in `/keeper rules`, `/campaign info` and the Keeper panel's footer, and the
+  campaign and cap lines, show each language once;
 - the skills list is a fixed-width table in English and a plain list in Chinese and bilingual mode
   (Chinese text does not line up in a table). With two-digit points an ordinary English row is at most
   36 characters and a row holding points from all three budgets is 40, which can wrap on a narrow
@@ -789,9 +806,9 @@ Other limits:
   cannot be chosen on the Talents step, and the bot does not run psychic combat;
 - the talent buttons under a roll, like its Luck button, stop answering 30 minutes after the roll or when the
   bot restarts (Discord then says the interaction failed); the talent can still be declared on the next roll;
-- a request waiting for the Keeper to pick the effect of Scary, Shadow or Handy is lost when the bot restarts
-  or 30 minutes after it was posted (its buttons then stop answering, as above): nothing was rolled, so the
-  player makes the `/check` again;
+- a request waiting for the Keeper to pick the effect of Scary, Shadow or Handy ends 30 minutes after it was
+  posted (a press then is refused, or, once its buttons have stopped answering, Discord says the interaction
+  failed) and is lost when the bot restarts: nothing was rolled, so the player makes the `/check` again;
 - a roll the roller hides with `hidden:true` names the effect of Scary, Shadow or Handy itself (in
   `declare`), even in a campaign where the Keeper picks: asking the Keeper in the channel would show the roll;
 - a talent applied after a roll cannot be undone: the old roll stays, marked as replaced, and the new one

@@ -1279,7 +1279,8 @@ class ScreenTests(Recorded, spec_tests.ScreenTests):
         # CampaignService.join shares its name with str.join, which is everywhere: its one caller is the
         # /campaign join command (CampaignCog.join), a command typed fresh, which passes none
         # RollTalentService.check shares its name with CreationService.check (a read) and others: its one caller
-        # is /check in main.py, play, which passes none
+        # is run_check in roll_views.py (the path of /check and of the Keeper request's two roll buttons), play,
+        # which passes none
         writers = {q.split(".")[-1] for _, q in WRITERS} - {"join", "check"}
         fresh = {("characters_cog.py", n) for n in ("select", "unselect", "skill", "archive", "restore",
                                                      "occupation", "allocate", "create")}

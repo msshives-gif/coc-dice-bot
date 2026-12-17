@@ -39,7 +39,10 @@ DIFFICULTY_CHOICES = [app_commands.Choice(name="Regular", value="regular"),
 class CocBot(commands.Bot):
     def __init__(self, db_path: Optional[str] = None) -> None:
         intents = discord.Intents.default()
-        super().__init__(command_prefix=commands.when_mentioned, intents=intents)
+        # lane Tk2, Z4: no message the bot sends notifies anyone (none relies on it; names chosen by users, such as a
+        # hero named "@everyone", are shown as text only)
+        super().__init__(command_prefix=commands.when_mentioned, intents=intents,
+                         allowed_mentions=discord.AllowedMentions.none())
         self.db_path = str(db_path or settings.DB_PATH)
 
     async def setup_hook(self) -> None:

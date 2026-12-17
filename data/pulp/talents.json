@@ -876,7 +876,7 @@
     {
      "id": "intimidate",
      "mode": "manual",
-     "text": "Intimidate rolls are one difficulty level easier or get a bonus die (the Keeper picks).",
+     "text": "Intimidate rolls are one difficulty level easier or get a bonus die (picked before the roll).",
      "on": [
       "check:intimidate"
      ],
@@ -1010,7 +1010,7 @@
     {
      "id": "stealth",
      "mode": "manual",
-     "text": "Stealth rolls are one difficulty level easier or get a bonus die (the Keeper picks).",
+     "text": "Stealth rolls are one difficulty level easier or get a bonus die (picked before the roll).",
      "on": [
       "check:stealth"
      ],
@@ -1044,7 +1044,7 @@
     {
      "id": "repair",
      "mode": "manual",
-     "text": "Operate Heavy Machinery, Electrical Repair and Mechanical Repair rolls are one difficulty level easier or get a bonus die (the Keeper picks).",
+     "text": "Operate Heavy Machinery, Electrical Repair and Mechanical Repair rolls are one difficulty level easier or get a bonus die (picked before the roll).",
      "on": [
       "check:electrical_repair",
       "check:mechanical_repair",

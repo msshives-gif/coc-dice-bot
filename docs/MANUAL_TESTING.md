@@ -552,7 +552,7 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
 
 ### Talents: one button per part, the Keeper's record, names (A and K; a campaign channel C with private rolls, and a channel not linked to one)
 1. Away from C: add **Beady Eye**, **Night Vision**, **Master of Disguise**, **Power Lifter** and the insane talents **Insane language**, **Insane strength** and **Insane vision**; set Spot Hidden 60.
-2. `/check handgun bonus_penalty:-2`: two buttons, **Beady Eye (small target): one penalty die fewer** and **Beady Eye (into a melee): …**; `/check handgun declare:` lists both parts by the same names; after pressing one, `/rolls roll:<new>` names the part, each row starting with 🤖 / ✋.
+2. `/check handgun bonus_penalty:-2`: three buttons, **Beady Eye (small target): one penalty die fewer**, **Beady Eye (into a melee): …** and **Night Vision (shooting in the dark): …**; `/check handgun declare:` lists the three by the same names; after pressing a Beady Eye one, `/rolls roll:<new>` names the part, each row starting with 🤖 / ✋.
 3. `/check language_foreign declare:` and pick **Insane language**: the roll keeps the skill's result; the Insane language text and what to do stay on the message, and a ✋ line says "judged against 75, not the skill" with the number; a number above 75 gets the ⚠️ consequence for the Keeper, one at or below 75 none.
 4. `/pulp talent_luck talent:Insane strength` and `/pulp talent_luck talent:insane_strength` both say it has no fixed Luck cost; `/pulp talent_remove talent:Power Lifter` (by its name) removes it.
 5. `/language` 简体中文, then `/check disguise declare:power_lifter` (removed in step 4, so not held): the refusal says, in Chinese, that the talent is not held. A 200-character made-up `declare:` value is repeated cut short. `/language` English again.
@@ -564,22 +564,25 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
 8. In C, K with a personal Pulp hero holding Master of Disguise and Resilient: `/check disguise declare:` does not list Master of Disguise; `/check SAN` says "Change SAN on your sheet yourself." A Pulp hero in a campaign under standard rules gets an empty `declare:` list.
 
 ### Talents: the Keeper picks the effect of Scary, Shadow and Handy (A the player and K the Keeper, two accounts; a campaign channel C and a channel not linked to one)
-1. Away from C: A adds **Scary** and **Handy**; set Intimidate 50 and Mechanical Repair 40. A joins C (Pulp rules, public rolls); K is C's Keeper.
+Follow the steps in order: each leaves things as the next one expects.
+1. Away from C: A adds **Scary** and **Handy** (`/pulp talent_add kind:Pulp talent`); set Intimidate 50 and Mechanical Repair 40. A joins C (Pulp rules, public rolls, `talent_pick` left at the Keeper); K is C's Keeper.
 2. In C, A types `/check intimidate difficulty:Hard declare:` and opens the list.
    - [ ] One Scary entry, "Scary: the Keeper picks the effect (before the roll)". With `difficulty` left at Regular the list shows only **Scary: a bonus die**.
-3. A picks it and sends. Nothing is rolled.
+3. A picks the Hard entry and sends. Nothing is rolled.
    - [ ] A public message in C (not "only you can see this"): A's hero and name, Scary, Intimidate, Hard, and that a Keeper picks; buttons **Keeper: the roll one difficulty level easier**, **Keeper: a bonus die**, **Roll without the talent**, **Cancel the request**. No **Roll with it** yet.
    - [ ] A presses a Keeper button: a private "Only a Keeper of this campaign can pick the effect"; the message is unchanged. K presses **Roll without the talent**: a private "Only the player who asked…".
 4. K presses **Keeper: a bonus die**.
    - [ ] The message now says K picked a bonus die and A can roll with it; **Roll with it** appears. K presses **Keeper: the roll one difficulty level easier**: the pick changes.
 5. A presses **Roll with it**.
-   - [ ] The request becomes the roll's result: Hard became Regular (or a bonus die was added, by K's pick), a 🤖 Auto "declared before the roll" line names Scary and the effect, and the usual Luck button. Pressing anything left of the request does nothing more; `/rolls` shows one roll.
-6. `/check intimidate difficulty:Hard declare:scary:intimidate:bonus_die` in C: a request again, saying the effect named in `declare:` is not used. A presses **Cancel the request**: the message says it was withdrawn; nothing in `/rolls`.
-7. A request, K picks, then K sets `/keeper rules roll_visibility:Private`, and A presses **Roll with it**.
-   - [ ] The request becomes one line saying the roll was made and is private; A sees the result privately (with its buttons); K finds the roll in `/keeper panel` → History, naming Scary as declared.
-8. A request, then K removes Scary from A (or A removes it away from C), then A presses **Roll without the talent** after K picks: the roll is made without Scary. Another request, Scary removed, **Roll with it**: refused privately (Scary not held); the request stays open.
+   - [ ] The request becomes the roll's result, judged at Regular, with a 🤖 Auto "declared before the roll" line naming Scary and the roll one difficulty level easier; the Luck button is there when Luck can be spent on that roll (not, for one, on a critical success). Pressing anything left of the request gets "This request is closed"; `/rolls` shows one roll.
+6. `/check intimidate difficulty:Hard bonus_penalty:1 declare:scary:intimidate:bonus_die` in C: a request again, saying one bonus die was asked for and that the effect named in `declare:` is not used. A presses **Cancel the request**: the message says it was withdrawn; `/rolls` still shows one roll.
+7. A request (as in step 3), K picks, then K sets `/keeper rules roll_visibility:Private`, and A presses **Roll with it**.
+   - [ ] The request becomes one line saying the roll was made and is private; A sees the result privately (with its buttons); K finds the roll in `/keeper panel` → History, naming Scary as declared. K sets `/keeper rules roll_visibility:Public` again.
+8. A request; then, away from C, A removes Scary (`/pulp talent_remove talent:Scary`); K picks; A presses **Roll with it**: refused privately (the hero does not have Scary), the request stays open. A presses **Roll without the talent**: the roll is made at Hard with no Scary line. Away from C, A adds Scary again (`/pulp talent_add talent:Scary kind:Pulp talent`).
 9. `/check intimidate difficulty:Hard hidden:true declare:scary` in C: refused, listing both effects (a hidden roll names its own); with `declare:scary:intimidate:easier` it rolls privately at Regular, no request.
-10. K sets `/keeper rules talent_pick:The player picks`: `/keeper rules` shows "the player picks the effect"; `/check intimidate difficulty:Hard declare:scary` is refused listing both effects; the `declare:` list shows both.
-11. K's own Pulp hero with Scary rolling in C: names the effect itself, no request. Away from C, A's `declare:scary` at Hard: refused listing both.
-12. Wait 30 minutes after a request (or restart the bot) and press one of its buttons: Discord says the interaction failed; nothing was rolled.
-13. `/language` 简体中文 and bilingual: the request, its buttons and its answers in that language, each language once per line.
+10. A request; K runs `/keeper channel link:False` in C; A presses **Roll without the talent**.
+   - [ ] Nothing is rolled; A is told privately that the channel is no longer the table of the request's campaign; the request becomes a line saying it no longer applies, with no buttons. K runs `/keeper channel link:True` in C.
+11. A request; K picks. Wait until 30 minutes after the request was posted and A presses **Roll with it**: refused privately ("This request has ended…"; or, if nobody pressed anything for those 30 minutes or the bot restarted, Discord says the interaction failed); nothing is rolled.
+12. A and K set `/language` 简体中文, then bilingual: in each, a request, its buttons and its answers (a Keeper button pressed by A) are in that language, each language once per line. A cancels each request. Both set `/language` English again.
+13. K sets `/keeper rules talent_pick:The player picks`: the reply shows "the player picks the effect"; `/check intimidate difficulty:Hard declare:scary` is refused listing both effects; the `declare:` list shows both. K sets `/keeper rules talent_pick:The Keeper picks` again.
+14. K's own Pulp hero holding Scary, rolling in C: `declare:scary` at Hard is refused listing both effects (K names it), and `declare:scary:intimidate:easier` rolls with no request. Away from C, A's `declare:scary` at Hard: refused listing both.

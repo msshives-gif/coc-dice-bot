@@ -116,11 +116,12 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
             role = svc.role_of(camp.id, interaction.user.id)
             cctx = svc.context(interaction.user.id, ctx.channel_id)
         body = render("camp_info_body", ctx.lang, keeper=mention(keeper[0]) if keeper else "—",
-                      role=role_name(role, ctx.lang) if role else "—", version=version,
-                      rules=rules_summary(rules, ctx.lang))
-        body += "\n" + render("pp_camp_ruleset", ctx.lang, ruleset=ruleset_name(rules.ruleset, ctx.lang))
+                      role={c: role_name(role, c) for c in ("en", "zh")} if role else "—", version=version,
+                      rules={c: rules_summary(rules, c) for c in ("en", "zh")})   # lane Tk2, Z6: each language once
+        ruleset = {c: ruleset_name(rules.ruleset, c) for c in ("en", "zh")}
+        body += "\n" + render("pp_camp_ruleset", ctx.lang, ruleset=ruleset)
         if rules.allow_other_ruleset:          # fix round FX3
-            body += "\n" + render("pp_camp_other_allowed", ctx.lang, ruleset=ruleset_name(rules.ruleset, ctx.lang))
+            body += "\n" + render("pp_camp_other_allowed", ctx.lang, ruleset=ruleset)
         if cctx is not None:
             body += "\n" + render("camp_info_playing", ctx.lang, name=cctx.investigator.name)
         embed = discord.Embed(title=render("camp_info_title", ctx.lang, name=camp.name)[:256], description=body,
@@ -376,10 +377,10 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             await reply_error(interaction, e, ctx)
             return
         text = render("kp_rules_now", ctx.lang, campaign=camp.name, version=version,
-                      rules=rules_summary(current, ctx.lang))
+                      rules={c: rules_summary(current, c) for c in ("en", "zh")})   # lane Tk2, Z6
         if current.ruleset == PULP or current.allow_other_ruleset:     # CX11: a plain 7e campaign reads as before
             text += "\n" + render("pp_kp_rules_other_on" if current.allow_other_ruleset else "pp_kp_rules_other_off",
-                                  ctx.lang, ruleset=ruleset_name(current.ruleset, ctx.lang))
+                                  ctx.lang, ruleset={c: ruleset_name(current.ruleset, c) for c in ("en", "zh")})
         if before is not None and luck_spending is None and current.luck_spending and not before.luck_spending:
             # Luck spending came on without the Keeper setting it: only the move to Pulp does that (fix round
             # FX6, book p. 60), so say why
