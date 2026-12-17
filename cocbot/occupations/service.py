@@ -579,6 +579,10 @@ class CreationService:
         held = sum(1 for t in inv.talents if t == pulp_rules.PSYCHIC_TALENT)
         if held and len(on) > held * pulp_rules.PSYCHIC_SKILLS_PER_TALENT:
             c.warnings.append(Msg("warn_psychic_many", n=len(on), allowed=held * pulp_rules.PSYCHIC_SKILLS_PER_TALENT))
+        if held and len(on) < held * pulp_rules.PSYCHIC_SKILLS_PER_TALENT:
+            # the talent with no power funded (book pp. 25, 34): a reminder, since a power may be left at 0
+            c.warnings.append(Msg("warn_psychic_unused", n=len(on),
+                                  allowed=held * pulp_rules.PSYCHIC_SKILLS_PER_TALENT))
         if (held or on) and not pulp_rules.psychic_route_ok(inv.archetype_key, occupation_key):
             c.warnings.append(Msg("warn_psychic_route"))
 

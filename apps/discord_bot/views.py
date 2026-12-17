@@ -430,8 +430,9 @@ class EditorView(OwnedView):
         with service(self.ctx) as svc:
             inv = svc.finalize(self.ctx.owner_id, self.inv.id)
         if inv.creation_validated:
-            from apps.discord_bot.creation_views import CREATION_FINISHED_MESSAGE
-            message = CREATION_FINISHED_MESSAGE.format(name=inv.name)
+            from apps.discord_bot.creation_views import CREATION_FINISHED_MESSAGE, creation_finished_text
+            message = (creation_finished_text(inv.name, self.ctx.lang, True) if inv.is_pulp
+                       else CREATION_FINISHED_MESSAGE.format(name=inv.name))
         else:
             message = FINISHED_MESSAGE.format(name=inv.name)
         if inv.is_pulp and not inv.creation_validated:

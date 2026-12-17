@@ -222,6 +222,17 @@ Other limits:
   until the characteristics are rolled again. Rearrange first, then apply any typed changes such as
   standard 7e age adjustments. A core moved away and back is still marked as pending on the Archetype
   step, as before;
+- skills the books split by specialization are single skills here: Pilot, Other Language, Survival and
+  Lore hold one value each, and the sheet does not say which aircraft, language, environment or field
+  it stands for; nor does it record the choice a talent asks for (Fast Load's firearm, Linguist's
+  languages). Note these in the investigator's notes until the bot records them;
+- a skill cannot go above 200 at creation, a technical limit; the book leaves values over 100 to the
+  Keeper (item 1.15);
+- Lore is offered to Pulp heroes only, although the Keeper Rulebook lists it as an uncommon skill
+  (p. 56, 68), so a standard 7e investigator cannot take it;
+- a Pulp hero can be finished with no age entered; an age that is entered is checked (item 1.4);
+- a hero holding Psychic Power with no points on a psychic skill gets a reminder on Review, not a
+  block, since a power may be left at 0;
 - **Show all skills** and the point forms' mode (set, or add and remove) on the Skill points screens are
   remembered per player only until the bot restarts, and apply to every draft that player opens;
 - the skills list is a fixed-width table in English and a plain list in Chinese and bilingual mode

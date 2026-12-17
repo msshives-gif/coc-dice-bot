@@ -24,6 +24,7 @@ How the Pulp Cthulhu support in this fork was built and checked. The rules check
 | Fix round 3 and its confirmation | d6057d1..c8a33ea | `lane-fix3`, `audit-u1-confirm`, `audit-u2-gpt` |
 | Hidden rolls and English-only menus (not Pulp rules) | the commit after 37a3b10 | briefs `audit-v-hidden-english`, `audit-w-closing`; report `audit-v2-gpt`; thread `review-hidden-english` |
 | Rearranging rolled characteristics (the owner's house rule, both rulesets) | the commit after 05856cb | briefs `audit-x-rearrange`, `audit-y-rearrange-closing`; report `audit-x2-gpt`; thread `review-rearrange` |
+| A play-through of character creation checked against both books (seven characters) | fdf81a5, fixes in the commit after | brief `playthrough-creation`; report `playthrough-astra` |
 | The skills panel on the creation screens, and the point forms' labels and modes | the commit after 5b348d8 | briefs `audit-z-skills-panel`, `audit-aa-skills-panel-closing`, `audit-ab-point-forms-confirm`; reports `audit-z2-gpt`, `audit-aa2-gpt`; thread `review-skills-panel` |
 
 Builders and the `r1`, `r2`, `s1`, `s2`, `t1`, `u1` reviewers were Claude Opus agents; the `gpt` reviewers and the independent transcription were GPT models run through the Codex CLI. Every review round had at least one reviewer from each family, each starting without the other's findings. Full test suite at c8a33ea: 607 passed, 3178 subtests (upstream baseline at 28dc1fe: 308 passed, 1451 subtests).

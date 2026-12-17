@@ -57,8 +57,10 @@ STEP_NAV = {"occupation": "nav_occupation", "choices": "nav_choices", "allocatio
 CREATION_FINISHED_MESSAGE = CATALOG["creation_finished"][0]
 
 
-def creation_finished_text(name: str, lang: str = "en") -> str:
-    return render("creation_finished", lang, name=name)
+def creation_finished_text(name: str, lang: str = "en", pulp: bool = False) -> str:
+    """The message after Finish. Pulp heroes take no age adjustments (docs/PULP.md 1.4), so theirs does
+    not send them to the Keeper for any."""
+    return render("pc_creation_finished" if pulp else "creation_finished", lang, name=name)
 
 
 @contextmanager
@@ -1319,7 +1321,7 @@ class ReviewStepView(StepView):
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        await refresh_panel(interaction, self.ctx, inv.id, content=creation_finished_text(inv.name, self.ctx.lang))
+        await refresh_panel(interaction, self.ctx, inv.id, content=creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp))
 
 
 async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,

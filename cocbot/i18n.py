@@ -318,6 +318,10 @@ CATALOG: Dict[str, tuple] = {
                           "checks. Age adjustments are not automated yet; confirm them with your Keeper.",
                           "✅ **{name}** 创建完成：职业、技能选择和技能点数符合机器人检查的规则。"
                           "年龄调整尚未自动化，请与守密人确认。"),
+    "pc_creation_finished": ("✅ **{name}** is created: archetype, talents, occupation, skill choices and skill "
+                             "points meet the rules the bot checks. Pulp heroes take no age adjustments.",
+                             "✅ **{name}** 创建完成：原型、天赋、职业、技能选择和技能点数符合机器人检查的规则。"
+                             "低俗英雄不作年龄调整。"),
     "table_skill": ("Skill", "技能"),
     "alloc_reply": ("**{inv}**: {skill} = **{value}**", "**{inv}**：{skill} = **{value}**"),
     "value_base": ("base", "基础值"),
@@ -1152,6 +1156,11 @@ CATALOG: Dict[str, tuple] = {
                           "({allowed} here). Move the points off the extra psychic skills.",
                           "点数分配在 {n} 项超能力技能上，但每个“超能力”天赋只提供一项超能力技能（此处为 {allowed} 项）。"
                           "请把多余超能力技能上的点数移走。"),
+    "warn_psychic_unused": ("Psychic Power gives a psychic skill to put points into (Clairvoyance, Divination, "
+                            "Medium, Psychometry or Telekinesis), and {n} of {allowed} has points. A power with no "
+                            "points starts at 0.",
+                            "“超能力”天赋提供一项可分配点数的超能力技能（千里眼、占卜、通灵、接触感应或念动力），"
+                            "目前 {allowed} 项中有 {n} 项分配了点数。未分配点数的能力从 0 开始。"),
     "warn_psychic_route": ("Psychic skills are for the Mystic archetype or the Occultist and Yogi occupations, at "
                            "the Keeper's discretion. Check with your Keeper.",
                            "超能力技能适用于神秘主义者原型或神秘学家、瑜伽士职业，由守秘人决定。请与守秘人确认。"),

@@ -61,7 +61,7 @@ class UpgradeFrom015Tests(unittest.TestCase):
         before = self.snapshot()
         inv_before = dict(self.conn.execute("SELECT * FROM investigators").fetchone())
         points_before = dict(self.conn.execute("SELECT * FROM investigator_skill_points").fetchone())
-        self.assertEqual(migrate(self.conn), ["100_pulp.sql", "101_characteristic_rolls.sql"])
+        self.assertEqual(migrate(self.conn), ["100_pulp.sql", "101_characteristic_rolls.sql", "102_mathematics_base.sql"])
         self.assertEqual(self.snapshot(), before)
         inv_after = dict(self.conn.execute("SELECT * FROM investigators").fetchone())
         self.assertEqual({k: inv_after[k] for k in inv_before}, inv_before)
@@ -123,7 +123,11 @@ class PulpSkillTests(unittest.TestCase):
         before, after = _skill_rows(self.old), _skill_rows(self.conn)
         self.assertEqual(len(before), 85)
         self.assertEqual(set(after) - set(before), set(self.EXPECTED))
-        self.assertEqual({k: after[k] for k in before}, before)          # keys, categories and bases unchanged
+        # keys, categories and bases unchanged, but for Mathematics, corrected from 1 to 10 by migration 102
+        # (Keeper Rulebook pp. 56, 75)
+        self.assertEqual(before["mathematics"][1], 1)
+        expected = dict(before, mathematics=(before["mathematics"][0], 10) + tuple(before["mathematics"][2:]))
+        self.assertEqual({k: after[k] for k in before}, expected)
         for key, (category, base) in self.EXPECTED.items():
             with self.subTest(key=key):
                 self.assertEqual(after[key], (category, base, 0, None))

@@ -458,7 +458,7 @@ class MigrationTests(unittest.TestCase):
             conn.commit()
             before = dict(conn.execute("SELECT * FROM investigators").fetchone())
             self.assertNotIn("char_rolls", before)
-            self.assertEqual(migrate(conn, MIGRATIONS_DIR), ["101_characteristic_rolls.sql"])
+            self.assertEqual(migrate(conn, MIGRATIONS_DIR)[0], "101_characteristic_rolls.sql")
             after = dict(conn.execute("SELECT * FROM investigators").fetchone())
             self.assertEqual({k: after[k] for k in before}, before)
             self.assertEqual({k: after[k] for k in set(after) - set(before)}, {"char_rolls": None})
