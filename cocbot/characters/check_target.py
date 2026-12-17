@@ -55,6 +55,16 @@ _STAT_ALIASES: Dict[str, str] = {
 }
 
 
+# Named rolls on a characteristic (lane T2, U7): the typed text -> its canonical name. CheckTarget.alias keeps
+# it, so a talent can tell an Idea roll from an INT roll (cocbot/pulp/data.py NAMED_ROLLS).
+_NAMED_ROLL_ALIASES: Dict[str, str] = {"idea": "idea", "灵感": "idea", "know": "know", "知识": "know"}
+
+
+def named_roll_for(text: str) -> str:
+    """The canonical named roll ("idea", "know") the text is, or "" for anything else."""
+    return _NAMED_ROLL_ALIASES.get(text.strip().lower(), "")
+
+
 def stat_key_for(text: str) -> Optional[str]:
     return _STAT_ALIASES.get(text.strip().lower())
 
@@ -75,6 +85,7 @@ class CheckTarget:
     investigator: Optional[Investigator] = None
     base_value: Optional[int] = None
     key: Optional[str] = None       # skill key or characteristic key ("LUCK", "SAN", ...); None for numbers
+    alias: str = ""                 # the named roll typed ("idea" for INT, "know" for EDU); "" otherwise
 
 
 def resolve_check_target(
@@ -115,7 +126,7 @@ def resolve_check_target(
             raise CheckTargetError(f"**{inv.name}** has no {label} value yet. Set it with `/character edit`.")
         detail = "current" if stat == "SAN" else "characteristic"
         return CheckTarget(value=int(value), label=label, detail=detail, kind="characteristic", investigator=inv,
-                           key=stat)
+                           key=stat, alias=named_roll_for(text))
 
     from cocbot.occupations.service import skill_offered
     in_force = inv.ruleset if inv is not None else (ruleset or default_ruleset())

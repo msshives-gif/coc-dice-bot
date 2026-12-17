@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import sqlite3
 from dataclasses import dataclass
@@ -28,7 +29,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg
 from cocbot.mechanics.checks import SuccessLevel, success_level
-from cocbot.mechanics.dice import roll_d100_bonus_penalty_candidates
+from cocbot.mechanics.dice import D100BPCandidates, roll_d100_bonus_penalty_candidates
 from cocbot.rolls.rules import (
     DIFFICULTIES,
     REGULAR,
@@ -84,6 +85,10 @@ class Roll:
     state_version: int
     created_at: str
     updated_at: str
+    # From the talent rows (migration 105; cocbot/pulp/roll_talents.py), filled in when the roll is read:
+    no_improvement_talent: Optional[str] = None     # a talent used on this roll (or the rolls it replaces) withholds it
+    replaces: Optional[int] = None                  # the roll this one replaced (a talent applied after that roll)
+    replaced_by: Optional[int] = None               # the roll that replaced this one
 
     @property
     def met(self) -> bool:
@@ -102,7 +107,9 @@ class Roll:
         """Skill rolls whose *natural* result met the required difficulty; under Pulp, only
         without Luck spent (see ``improvement_check_earned``)."""
         return improvement_check_earned(self.subject_kind, self.attempt, self.natural_level, self.difficulty,
-                                        self.luck_spent, self.rules.ruleset)
+                                        self.luck_spent, self.rules.ruleset,
+                                        talent_withholds=self.no_improvement_talent is not None,
+                                        replaced=self.replaced_by is not None)
 
     def facts(self) -> RollFacts:
         return RollFacts(self.subject_kind, self.subject_key, self.investigator_id is not None, self.attempt,
@@ -153,7 +160,10 @@ _COLUMNS = ("roll_id, user_id, investigator_id, investigator_name, campaign_id, 
             "effective, effective_level, state_version, created_at, updated_at")
 
 
-def _roll(r: sqlite3.Row) -> Roll:
+def _roll(r: sqlite3.Row, conn: Optional[sqlite3.Connection] = None) -> Roll:
+    if conn is not None:
+        from cocbot.pulp.roll_talents import talent_facts      # the talent rows on and around this roll
+        return dataclasses.replace(_roll(r), **talent_facts(conn, int(r[0])))
     return Roll(int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], int(r[11]), r[12], r[13],
                 int(r[14]), json.loads(r[15]), int(r[16]), level_from_name(r[17]), from_json(r[18]), r[19], r[20],
                 r[21], r[22], int(r[23]), int(r[24]), level_from_name(r[25]), int(r[26]), r[27], r[28])
@@ -168,8 +178,9 @@ class RollService:
     # --- recording -------------------------------------------------------------------------
     def roll_check(self, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
                    channel_id: Optional[object] = None, bonus_penalty: int = 0,
-                   difficulty: str = REGULAR) -> Roll:
-        """Roll the dice for ``plan`` and store the result permanently."""
+                   difficulty: str = REGULAR, commit: bool = True) -> Roll:
+        """Roll the dice for ``plan`` and store the result permanently. ``commit=False``: the caller owns the
+        transaction (a talent declared with the roll is paid and recorded in the same one, lane T2)."""
         if difficulty not in DIFFICULTIES:
             raise ValidationError(Msg("difficulty_invalid", modes=", ".join(DIFFICULTIES)))
         dice = roll_d100_bonus_penalty_candidates(bp=bonus_penalty)
@@ -204,16 +215,45 @@ class RollService:
                 self.campaigns.record_roll(
                     plan.context, f"#{roll_id} {target.label} {target.value} ({difficulty}): "
                                   f"{dice.chosen:02d} {level.name.lower()}", roll_id=roll_id, commit=False)
-            self.conn.commit()
+            if commit:
+                self.conn.commit()
         except Exception:
-            self.conn.rollback()
+            if commit:
+                self.conn.rollback()
             raise
         return self._get(roll_id)  # type: ignore[return-value]
+
+    def insert_replacement(self, old: Roll, dice: D100BPCandidates, bonus_penalty: int, difficulty: str) -> int:
+        """A NEW roll row copied from ``old`` (same roller, hero, subject, target, rules snapshot, visibility,
+        campaign and Luck scope) with other dice or another required difficulty: a talent applied after the
+        roll (lane T2, U4; the roll row itself never changes). Result and level follow from the dice as for a
+        fresh roll. A private campaign roll gets the Keeper record a fresh one gets. The caller owns the
+        transaction and records the talent row naming ``old``."""
+        if difficulty not in DIFFICULTIES:
+            raise ValidationError(Msg("difficulty_invalid", modes=", ".join(DIFFICULTIES)))
+        level = success_level(dice.chosen, old.target, old.rules.to_check_rules())
+        dice_json = json.dumps({"candidates": dice.candidates, "tens": dice.tens_candidates, "ones": dice.ones},
+                               sort_keys=True)
+        cur = self.conn.execute(
+            "INSERT INTO rolls (user_id, investigator_id, investigator_name, campaign_id, channel_id, guild_id, "
+            "luck_scope, subject_kind, subject_key, subject_label, target, base_value, difficulty, "
+            "bonus_penalty, dice_json, natural, natural_level, rules_json, rules_version, visibility, "
+            "effective, effective_level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (old.user_id, old.investigator_id, old.investigator_name, old.campaign_id, old.channel_id,
+             old.guild_id, old.luck_scope, old.subject_kind, old.subject_key, old.subject_label, old.target,
+             old.base_value, difficulty, int(bonus_penalty), dice_json, dice.chosen, level.name, old.rules.to_json(),
+             old.rules_version, old.visibility, dice.chosen, level.name))
+        roll_id = int(cur.lastrowid)
+        if old.private and old.luck_scope == "campaign" and old.campaign_id is not None:
+            self.campaigns._log(old.campaign_id, old.user_id, "roll", old.investigator_id, "roll", None,
+                                f"#{roll_id} {old.subject_label} {old.target} ({difficulty}): "
+                                f"{dice.chosen:02d} {level.name.lower()}"[:200], ref_id=roll_id)
+        return roll_id
 
     # --- reading (roller only) -------------------------------------------------------------
     def _get(self, roll_id: int) -> Optional[Roll]:
         r = self.conn.execute(f"SELECT {_COLUMNS} FROM rolls WHERE roll_id=?", (int(roll_id),)).fetchone()
-        return _roll(r) if r else None
+        return _roll(r, self.conn) if r else None
 
     def get(self, user_id: object, roll_id: int) -> Roll:
         roll = self._get(roll_id)
@@ -224,7 +264,7 @@ class RollService:
     def recent(self, user_id: object, limit: int = 10) -> List[Roll]:
         rows = self.conn.execute(f"SELECT {_COLUMNS} FROM rolls WHERE user_id=? ORDER BY roll_id DESC LIMIT ?",
                                  (str(user_id), int(limit))).fetchall()
-        return [_roll(r) for r in rows]
+        return [_roll(r, self.conn) for r in rows]
 
     def events(self, user_id: object, roll_id: int) -> List[RollEvent]:
         self.get(user_id, roll_id)

@@ -345,7 +345,7 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
 2. `/check spot_hidden` and `/check handgun`.
    - [ ] One ✋ Manual line per Night Vision part, each saying the bot did not apply it.
 3. `/check STR` until one fails.
-   - [ ] ✋ Manual lines for Insane strength: the bonus die (say so before rolling) and the failure consequence; after a failure the consequence is in bold with ⚠️. No die was added.
+   - [ ] ✋ Manual lines for Insane strength: the bonus die (declare it with `/check declare:`) and the failure consequence; after a failure the consequence is in bold with ⚠️. No die was added.
 4. `/check SAN`.
    - [ ] ✋ Manual lines for Hardened and for Resilient (pointing to `/pulp sanity`).
 5. `/pulp sanity loss:6 resilient:2` → **Confirm**.
@@ -359,3 +359,19 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
    - [ ] Each talent listed part by part, each part with its tag (or "Creation") and its command; on the sheet each talent shows 🤖 and/or ✋.
 9. Repeat 2 and 6 with `/language` set to 简体中文 and to bilingual.
    - [ ] Every talent line still starts with a tag (Chinese: 🤖 自动 / ✋ 手动; talent texts stay in English).
+
+### Talents: declare before the roll, apply after it (A, a channel not linked to a campaign)
+1. Add **Power Lifter**, **Scary**, **Master of Disguise**, **Sharp Witted** and the insane talent **Insane strength**. Note A's Luck.
+2. `/check STR` until one fails.
+   - [ ] Under the result: the 🍀 Luck button and a ✋ **Power Lifter: a bonus die** button; the Power Lifter line says to press its button if it applies; the Insane strength line names `/check declare:`.
+   - [ ] Press **Power Lifter**: the message now shows a new roll number with one more tens die, a 🤖 Auto line "applied after the roll by @A … replaces roll #N", and no Power Lifter button.
+   - [ ] `/rolls`: the first roll is marked "replaced by #…"; `/rolls roll:<new>` has a Talents field naming the roll it replaces.
+   - [ ] B presses a talent button on A's roll: "Only the player who rolled…", nothing changes.
+3. `/check STR declare:` and pick **Insane strength: a bonus die (before the roll)**.
+   - [ ] The roll has a bonus die and a 🤖 Auto "declared before the roll" line; if it fails, a ✋ Manual ⚠️ line for the Keeper; if it succeeds, no consequence line.
+4. `/check disguise declare:` and pick **Master of Disguise: a bonus die (10 Luck, before the roll)**.
+   - [ ] A's Luck is 10 lower; the line says "10 Luck paid"; `/rolls roll:<id>` says no improvement check, naming Master of Disguise.
+   - [ ] With less than 10 Luck: refused, nothing rolled, Luck unchanged.
+5. `/check intimidate difficulty:Hard`: two buttons, **Scary: the roll one difficulty level easier** and **Scary: a bonus die**. Spend Luck on it first: the updated result has no buttons left (Luck spent ends applying talents).
+6. `/check INT` adds Sharp Witted's die (🤖 Auto); `/check idea` shows no Sharp Witted line and adds no die.
+7. Wait 30 minutes after a roll (or restart the bot) and press a talent button: Discord says the interaction failed; nothing changes.

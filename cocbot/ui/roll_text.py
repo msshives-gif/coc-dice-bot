@@ -62,6 +62,10 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None) ->
     tags = []
     if roll.private:
         tags.append(render("rolls_private", lang))
+    if roll.replaces:                       # lane T2: a talent applied after a roll writes a new roll
+        tags.append(render("rolls_replaces_tag", lang, id=roll.replaces))
+    if roll.replaced_by:
+        tags.append(render("rolls_replaced_tag", lang, id=roll.replaced_by))
     if roll.campaign_id and campaign_names and roll.campaign_id in campaign_names:
         tags.append(campaign_names[roll.campaign_id])
     tail = f" · {' · '.join(tags)}" if tags else ""
@@ -92,6 +96,11 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
     if roll.subject_kind == "skill":
         if roll.improvement_eligible:
             imp = render("rolls_improvement_yes", lang)
+        elif roll.replaced_by:                                   # lane T2: the talent rows decide these two
+            imp = render("rt_improvement_replaced", lang, id=roll.replaced_by)
+        elif roll.no_improvement_talent:
+            from cocbot.ui.pulp_text import talent_display
+            imp = render("rt_improvement_talent", lang, talent=talent_display(roll.no_improvement_talent))
         elif roll.luck_spent and roll.rules.ruleset == PULP:     # docs/PULP.md 2.8: any Luck spent
             imp = render("pp_improvement_no_luck", lang)
         elif roll.met and roll.luck_spent:

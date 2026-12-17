@@ -190,9 +190,11 @@ class BookValues(unittest.TestCase):
         self.assertEqual(t["keen_vision"].bonus_die, ("spot_hidden",))
         self.assertEqual(t["endurance"].bonus_die, ("CON",))
         self.assertEqual(t["strong_willed"].bonus_die, ("POW",))
-        # Sharp Witted excludes Idea rolls, and the bot rolls Idea as INT: a reminder, not a bonus die
-        self.assertEqual(t["sharp_witted"].bonus_die, ())
-        self.assertIn("INT", t["sharp_witted"].reminder)
+        # Sharp Witted excludes Idea rolls: lane T2 (U7) tells an Idea roll from an INT roll (CheckTarget.alias), so
+        # the die is automatic on INT with "except": ["idea"] (tests/test_pulp_roll_talents.py covers the Idea roll)
+        self.assertEqual(t["sharp_witted"].bonus_die, ("INT",))
+        die = next(p for p in t["sharp_witted"].parts if p.id == "die")
+        self.assertEqual((die.mode, die.except_aliases), ("auto", ("idea",)))
         # Power Lifter applies only to lifting; Scary is at the Keeper's discretion
         self.assertEqual(t["power_lifter"].bonus_die, ())
         self.assertIn("STR", t["power_lifter"].reminder)

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from cocbot.i18n import Msg
+from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
 from cocbot.pulp import data
 
 LUCK_MAX = 99                     # 2.9: Luck never exceeds 99
@@ -354,12 +355,14 @@ class HeldPart:
     part: "data.Part"
 
 
-def check_parts(talent_keys: Iterable[str], subject_kind: str, subject_key: Optional[str]
+def check_parts(talent_keys: Iterable[str], subject_kind: str, subject_key: Optional[str], alias: str = ""
                 ) -> Tuple[Tuple[HeldPart, ...], Tuple[HeldPart, ...]]:
     """(automatic, manual) parts of the held talents, pulp and insane, whose "check:" moments name this
     /check subject. ``subject_kind`` is "skill" (a skill key; a family skill covers its specializations) or
     "characteristic" (STR..EDU, SAN, LUCK as /check names them); a numeric target gets nothing. Creation
-    parts never match (they have no moments). Insane talents have manual parts only (T3)."""
+    parts never match (they have no moments). Insane talents have manual parts only (T3). ``alias``: the named
+    roll the player typed (CheckTarget.alias, "idea" or "know"); a part whose ``except`` lists it does not
+    match (lane T2, U7: Sharp Witted is on INT but not on Idea)."""
     if subject_kind not in ("skill", "characteristic") or not subject_key:
         return (), ()
     key = subject_key.upper() if subject_kind == "characteristic" else subject_key
@@ -370,6 +373,8 @@ def check_parts(talent_keys: Iterable[str], subject_kind: str, subject_key: Opti
     for tk in dict.fromkeys(talent_keys):
         for p in talent_parts(tk):
             subjects = p.subjects
+            if alias and alias in p.except_aliases:
+                continue
             if key in subjects or (family and family in subjects):
                 (auto if p.mode == "auto" else manual).append(HeldPart(tk, p))
     return tuple(auto), tuple(manual)
@@ -402,16 +407,65 @@ def auto_commands(key: str) -> Tuple[str, ...]:
     return tuple(out)
 
 
-def check_modifiers(talent_keys: Iterable[str], subject_kind: str, subject_key: Optional[str]
+def check_modifiers(talent_keys: Iterable[str], subject_kind: str, subject_key: Optional[str], alias: str = ""
                     ) -> Tuple[int, Tuple[str, ...], Tuple[str, ...]]:
     """Bonus dice the hero's talents give a /check subject, from ``check_parts``: (bonus_dice, applied,
     reminders). At most one bonus die from talents in total; ``applied`` lists every talent with an
     automatic part here, ``reminders`` every other talent (pulp or insane) with a manual part here (shown,
     never applied)."""
-    auto, manual = check_parts(talent_keys, subject_kind, subject_key)
+    auto, manual = check_parts(talent_keys, subject_kind, subject_key, alias)
     applied = tuple(dict.fromkeys(h.talent for h in auto))
     reminders = tuple(k for k in dict.fromkeys(h.talent for h in manual) if k not in applied)
     return (1 if applied else 0), applied, reminders
+
+
+# --- talent effects on a roll (lane T2; docs/PULP.md "Talents in play") --------------------------------------
+# One step easier: Extreme -> Hard -> Regular (only above Regular). Bonus and penalty dice net against each other;
+# MAX_DICE is the bot's limit on that net count.
+EASIER = {"extreme": "hard", "hard": "regular"}
+MAX_DICE = MAX_BONUS_PENALTY_DICE
+
+
+def effect_possible(effect: str, net: int, difficulty: str) -> bool:
+    """Whether a talent effect can act on a roll with this net dice count and required difficulty: a bonus die
+    while the net count is below the limit; a penalty die dropped only while there is one (net below zero);
+    one step easier only above Regular."""
+    if effect == "bonus_die":
+        return net < MAX_DICE
+    if effect == "drop_penalty":
+        return net < 0
+    if effect == "easier":
+        return difficulty in EASIER
+    return False
+
+
+def with_effect(effect: str, net: int, difficulty: str) -> Tuple[int, str]:
+    """The (net dice count, required difficulty) after the effect (call ``effect_possible`` first)."""
+    if not effect_possible(effect, net, difficulty):
+        raise ValueError(f"{effect} is not possible at net {net}, {difficulty}")
+    if effect == "easier":
+        return net, EASIER[difficulty]
+    return net + 1, difficulty
+
+
+def applied_tens(tens: Sequence[int], net: int, effect: str, extra_tens: Optional[int] = None) -> Tuple[List[int], int]:
+    """The tens dice and net count of a roll after a talent applied to it once rolled (U4): a bonus die at a net
+    count of zero or more rolls one more tens die (``extra_tens``) and appends it; at a negative count, and for
+    a dropped penalty die, the last tens die is dropped; one step easier leaves the dice alone."""
+    tens = list(tens)
+    if len(tens) != abs(net) + 1:
+        raise ValueError("one tens die per bonus or penalty die, plus one")
+    if effect == "easier":
+        return tens, net
+    if effect == "bonus_die" and net >= 0:
+        if net >= MAX_DICE:
+            raise ValueError("at the bonus-dice limit")
+        if extra_tens is None:
+            raise ValueError("a bonus die needs the extra tens die")
+        return tens + [int(extra_tens)], net + 1
+    if effect in ("bonus_die", "drop_penalty") and net < 0:
+        return tens[:-1], net + 1
+    raise ValueError(f"{effect} is not possible at net {net}")
 
 
 __all__ = [
@@ -419,7 +473,7 @@ __all__ = [
     "RolledTalent", "SCRATCH_COST", "TableRoll", "WOUND_OUTCOMES", "WoundOutcome", "avoid_death_eligible",
     "CORE_MAX", "CORE_MIN", "PSYCHIC_ROUTE_ARCHETYPES", "PSYCHIC_ROUTE_OCCUPATIONS",
     "PSYCHIC_SKILLS_PER_TALENT", "PSYCHIC_TALENT", "core_value_unusual", "psychic_route_ok",
-    "DEFAULT_TALENTS", "HeldPart", "check_modifiers", "check_parts", "lucky_die_sides", "MOMENT_COMMANDS", "auto_commands", "part_commands", "quick_healer_per_day",
+    "DEFAULT_TALENTS", "EASIER", "MAX_DICE", "applied_tens", "effect_possible", "with_effect", "HeldPart", "check_modifiers", "check_parts", "lucky_die_sides", "MOMENT_COMMANDS", "auto_commands", "part_commands", "quick_healer_per_day",
     "talent_parts", "halve_sanity_loss", "talent_problems", "healing", "insane_talent_key", "insane_talents", "luck_recovery",
     "random_talents", "resilient", "roll_table", "stay_conscious_cost", "talent_table_order", "wound_outcome",
 ]

@@ -556,13 +556,13 @@
     },
     {
      "id": "die",
-     "mode": "manual",
+     "mode": "auto",
      "text": "Bonus die on INT rolls, but not on Idea rolls.",
      "on": [
       "check:INT"
      ],
-     "apply": [
-      "bonus_die"
+     "except": [
+      "idea"
      ]
     }
    ],

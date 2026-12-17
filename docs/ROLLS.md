@@ -52,6 +52,8 @@ Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_opt
 | Skill, natural failure turned into a success with Luck | ✘ (KRB p. 99) |
 | Skill, natural Regular success when Hard was required, raised to Hard with Luck | ✘ (the required level was bought) |
 | Characteristic, Luck, SAN or numeric roll | ✘ (only skills improve through checks) |
+| A roll replaced by another (a Pulp talent applied after the roll) | ✘ (the replacement is judged on its own dice) |
+| A Pulp roll made with a talent part that withholds the check (Master of Disguise's die) | ✘ (docs/PULP.md "Talents in play") |
 
 `/rolls roll:N` shows the result for skill rolls ("Improvement check: earned / not earned"). Ticking the sheet and the development phase are not implemented yet.
 
@@ -95,6 +97,8 @@ Triggers make `natural`, `natural_level`, `target`, `difficulty`, dice, subject,
 **Upgrade path:** the first version of 014 limited `target` to 1–100. Migration `015_rolls_target_range.py` detects that constraint and rebuilds `rolls` with SQLite's documented table-rebuild procedure (foreign keys off, copy every row, drop, rename, recreate indexes and triggers, `foreign_key_check`) in one transaction. IDs, the AUTOINCREMENT counter, `roll_events` and pushed-attempt links are preserved; on any error nothing changes. It does nothing on fresh databases or when run again.
 
 `roll_events` — append-only state changes of a roll (now: `luck_spent`), with actor, before/after effective result and Luck, and `request_id UNIQUE` (the Discord interaction ID), so a replayed interaction cannot apply twice.
+
+`roll_talents` (migration 105, the fork's; `rolls` and `roll_events` are not altered) — append-only, one row per Pulp talent part that acted on a roll: `auto` (the automatic talent die, or one the bot could not add), `declared` (asked for with `/check declare:`, with the Luck paid) or `applied` (a button after the roll). A roll row still never changes apart from Luck, so applying a talent after a roll writes a **new** roll row, copied from the old one with the changed dice or required difficulty, and the `applied` row on the new roll names the roll it replaces (each roll can be replaced once). `request_id` is unique here too. The improvement check above reads these rows (`Roll.no_improvement_talent`, `Roll.replaced_by`). Details: docs/PULP.md "Talents in play".
 
 ## 5. Luck spending flow
 

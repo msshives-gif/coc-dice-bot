@@ -400,7 +400,7 @@ class MigrationTests(unittest.TestCase):
                 others = {t: [tuple(r) for r in conn.execute(f"SELECT * FROM {t} ORDER BY rowid")]
                           for t in ("investigators", "investigator_skills", "investigator_skill_points",
                                     "skill_def_i18n", "skill_def_aliases")}
-                self.assertEqual(migrate(conn), ["104_specializations.sql"])
+                self.assertEqual(migrate(conn), ["104_specializations.sql", "105_roll_talents.sql"])
                 after = [tuple(r) for r in conn.execute(f"SELECT {', '.join(cols)} FROM skill_defs ORDER BY key")]
                 ruleset = cols.index("ruleset")
                 lore_before = next(r for r in before if r[cols.index("key")] == "lore")

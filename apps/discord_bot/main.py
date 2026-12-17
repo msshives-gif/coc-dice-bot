@@ -17,8 +17,7 @@ from cocbot.characters.check_target import (
     CheckTargetError,
 )
 from cocbot.campaigns.checks import CheckPlan, plan_check
-from cocbot.rolls.service import RollService
-from apps.discord_bot.roll_views import LuckButtonView, detail_embed, recent_embed, roll_embed
+from apps.discord_bot.roll_views import detail_embed, recent_embed, roll_embed, roll_view
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvestigatorService
 from cocbot.config import settings
@@ -112,6 +111,7 @@ def register_commands(bot: CocBot) -> None:
         difficulty="Required difficulty (default Regular)",
         talents="Pulp heroes: add talent bonus dice automatically (default on)",
         hidden="Only you see the result (a campaign player's hidden roll is still logged for the Keeper)",
+        declare="Pulp heroes: a talent to use on this roll, said before it (pick from the list; Luck costs are paid)",
     )
     @app_commands.choices(difficulty=DIFFICULTY_CHOICES)
     async def check(
@@ -121,27 +121,22 @@ def register_commands(bot: CocBot) -> None:
         difficulty: Optional[app_commands.Choice[str]] = None,
         talents: bool = True,
         hidden: bool = False,
+        declare: Optional[str] = None,
     ) -> None:
         from cocbot.preferences import get_language
-        from cocbot.ui.pulp_text import check_talent_lines, check_talents
+        from cocbot.pulp.roll_talents import RollTalentService
         try:
             with get_conn(bot.db_path) as conn:
                 lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
                 plan = plan_check(conn, interaction.user.id, interaction.guild_id,
                                   getattr(interaction, "channel_id", None), target_or_skill, hidden=hidden)
-                # Pulp talents (check_modifiers decides; nothing for standard 7e). talents:false turns off the
-                # automatic dice only: the tagged talent lines still show (lane T1, T4).
-                bonus = check_talents(plan.rules, plan.target)[0] if talents else 0
-                wanted = bonus_penalty + bonus
-                dice = max(-MAX_BONUS_PENALTY_DICE, min(MAX_BONUS_PENALTY_DICE, wanted))
-                roll = RollService(conn).roll_check(
+                # Pulp talents (lane T2): a declared part acts on the roll, then the automatic talent die (nothing
+                # for standard 7e; talents:false turns it off), all recorded with the roll in its transaction.
+                roll = RollTalentService(conn).check(
                     plan, interaction.user.id, guild_id=interaction.guild_id,
-                    channel_id=getattr(interaction, "channel_id", None), bonus_penalty=dice,
-                    difficulty=difficulty.value if difficulty else "regular")
-                talent_lines = check_talent_lines(
-                    plan.rules, plan.target, lang, dice_on=talents,
-                    capped_at=MAX_BONUS_PENALTY_DICE if wanted > MAX_BONUS_PENALTY_DICE else None, failed=not roll.met)
-                status = RollService(conn).luck_status(interaction.user.id, roll.id)
+                    channel_id=getattr(interaction, "channel_id", None), bonus_penalty=bonus_penalty,
+                    difficulty=difficulty.value if difficulty else "regular", talents_on=talents,
+                    declare=declare, request_id=getattr(interaction, "id", None)).roll
         except CheckTargetError as e:
             await interaction.response.send_message(f"❌ {e}", ephemeral=True)
             return
@@ -149,10 +144,11 @@ def register_commands(bot: CocBot) -> None:
             await reply_error(interaction, e)
             return
 
-        embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang, talent_lines)
+        embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang)
         kwargs = {"embed": embed}
-        if status.eligible:
-            kwargs["view"] = LuckButtonView(bot.db_path, roll, interaction.user.display_name, lang, talent_lines)
+        view = roll_view(bot.db_path, roll, interaction.user.display_name, lang)
+        if view is not None:
+            kwargs["view"] = view
         if roll.private:
             kwargs["ephemeral"] = True
         await interaction.response.send_message(**kwargs)
@@ -218,6 +214,41 @@ def register_commands(bot: CocBot) -> None:
                 if key not in seen:
                     choices.append(app_commands.Choice(name=label[:100], value=key))
         return choices[:25]
+
+    @check.autocomplete("declare")
+    async def declare_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
+        """Lane T2: the hero's held talent parts that can act on a roll, for the subject typed when it resolves
+        (every such part when it does not); declare-only parts and free ones."""
+        from cocbot.preferences import get_language
+        from cocbot.pulp.roll_talents import declare_choices
+        from cocbot.rulesets import PULP
+        from cocbot.ui.pulp_text import declare_choice_label
+        typed = str(getattr(getattr(interaction, "namespace", None), "target_or_skill", None) or "").strip()
+        channel_id = getattr(interaction, "channel_id", None)
+        with get_conn(bot.db_path) as conn:
+            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            plan = None
+            if typed:
+                try:
+                    plan = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, typed)
+                except (CheckTargetError, CharacterError):
+                    plan = None
+            if plan is not None:
+                inv = plan.target.investigator
+                found = (declare_choices(inv.talents, plan.target.kind, plan.target.key, plan.target.alias)
+                         if inv is not None and plan.rules.ruleset == PULP else [])
+            else:
+                ctx = CampaignService(conn).context(interaction.user.id, channel_id)
+                inv = ctx.investigator if ctx is not None else \
+                    InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
+                found = declare_choices(inv.talents) if inv is not None else []
+        cur = (current or "").strip().lower()
+        out: List[app_commands.Choice[str]] = []
+        for c in found:
+            name = declare_choice_label(c, lang)
+            if not cur or cur in name.lower() or cur in c.value:
+                out.append(app_commands.Choice(name=name[:100], value=c.value[:100]))
+        return out[:25]
 
     @tree.command(name="language", description="Display language for creation steps and skill lists")
     @app_commands.describe(language="English, Chinese, or both")

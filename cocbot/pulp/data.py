@@ -31,7 +31,10 @@ PART_MOMENTS = ("talent_luck", "wound", "sanity_loss", "heal", "luck_recovery", 
 CHECK_PREFIX = "check:"
 CHECK_EXTRA_SUBJECTS = ("SAN", "LUCK")           # besides skill keys and the eight characteristics
 PART_APPLY = ("bonus_die", "easier", "drop_penalty")
-PART_FIELDS = ("id", "mode", "text", "on", "apply", "declare", "luck", "on_fail", "no_improvement", "how")
+PART_FIELDS = ("id", "mode", "text", "on", "apply", "declare", "luck", "on_fail", "no_improvement", "how", "except")
+# Named rolls on a characteristic that /check tells apart from the characteristic itself (CheckTarget.alias):
+# a part's "except" lists the ones it does not cover (Sharp Witted: INT, but not Idea).
+NAMED_ROLLS: Dict[str, str] = {"idea": "INT", "know": "EDU"}
 SLOT_KINDS = ("fixed", "choose", "any")
 
 
@@ -70,7 +73,8 @@ class Part:
     check, ``apply`` (bonus_die / easier / drop_penalty; two entries: the Keeper chooses), ``declare`` (said
     before the roll: it has a cost or a risk), ``luck`` (its Luck cost), ``on_fail`` (the consequence of a
     failed roll) and ``no_improvement`` (a success through it earns no improvement check, p. 62).
-    ``how``: what the player does by hand when there is no ``apply``."""
+    ``how``: what the player does by hand when there is no ``apply``. ``except_aliases`` (data key "except"):
+    named rolls (NAMED_ROLLS) its check moments do not cover, e.g. an INT part that is not for Idea rolls."""
     id: str
     mode: str
     text: str
@@ -81,6 +85,7 @@ class Part:
     on_fail: Optional[str] = None
     no_improvement: bool = False
     how: Optional[str] = None
+    except_aliases: Tuple[str, ...] = ()
 
     @property
     def subjects(self) -> Tuple[str, ...]:
@@ -96,7 +101,7 @@ def _parts(raw: Optional[Iterable[dict]]) -> Tuple[Part, ...]:
             id=str(p.get("id", "")), mode=str(p.get("mode", "")), text=str(p.get("text", "")),
             on=tuple(p.get("on", ())), apply=tuple(p.get("apply", ())), declare=bool(p.get("declare", False)),
             luck=p.get("luck"), on_fail=p.get("on_fail"), no_improvement=bool(p.get("no_improvement", False)),
-            how=p.get("how"),
+            how=p.get("how"), except_aliases=tuple(p.get("except", ())),
         ))
     return tuple(out)
 
@@ -327,6 +332,16 @@ def validate(conn: sqlite3.Connection) -> List[str]:
                 problems.append(f"{pw}: manual part with neither apply nor how")
             if p.get("declare") and not p.get("apply"):
                 problems.append(f"{pw}: declare without apply")
+            exc = p.get("except", [])
+            if not isinstance(exc, list):
+                problems.append(f"{pw}: except is not a list")
+                exc = []
+            subjects = [m[len(CHECK_PREFIX):] for m in p.get("on", []) if m.startswith(CHECK_PREFIX)]
+            for a in exc:
+                if a not in NAMED_ROLLS:
+                    problems.append(f"{pw}: unknown named roll '{a}' in except")
+                elif NAMED_ROLLS[a] not in subjects:
+                    problems.append(f"{pw}: except '{a}' names a roll on {NAMED_ROLLS[a]}, not one of its subjects")
 
     for k in _dupes([t["key"] for t in tal]):
         problems.append(f"talents: duplicate key '{k}'")
@@ -374,7 +389,7 @@ def validate(conn: sqlite3.Connection) -> List[str]:
 
 
 __all__ = [
-    "Archetype", "CHARACTERISTICS", "CHECK_EXTRA_SUBJECTS", "CHECK_PREFIX", "GROUP_TOKENS", "PART_APPLY",
+    "Archetype", "CHARACTERISTICS", "NAMED_ROLLS", "CHECK_EXTRA_SUBJECTS", "CHECK_PREFIX", "GROUP_TOKENS", "PART_APPLY",
     "PART_MODES", "PART_MOMENTS", "Part", "RollTable", "TableEntry", "Talent",
     "archetype", "archetypes", "data_dir", "expand_skills", "occupations_path", "talent", "talents",
     "tables", "validate",
