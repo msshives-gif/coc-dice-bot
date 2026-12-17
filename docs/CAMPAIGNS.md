@@ -77,13 +77,13 @@ Every change creates a new version with author and time. Checks in a campaign ch
 
 ### Rolls are open to the Keeper; private channels
 
-In a campaign's channels, a participant's `/check` and Pulp actions are open to the Keeper. Each of them there (a `/check`, a Keeper-picks request and its roll, a Pulp Luck spend, `/pulp table`, `/pulp heal`, a talent change) is posted in the channel; `/check hidden:true` by a participant is refused there, with nothing rolled. Hiding still works where there is no Keeper to see for: a Keeper's or assistant's own hidden `/check`, one by someone who does not play in the campaign, any `/check` outside a campaign's channels, and `/roll hidden:true` everywhere.
+In a campaign's channels, a participant's `/check` and Pulp actions are open to the Keeper. Each of them there (a `/check`, a Keeper-picks request and its roll, a Pulp Luck spend, `/pulp table`, `/pulp heal`, a talent change) is posted in the channel; `/check hidden:true` and `/roll hidden:true` by a participant are refused there, with nothing rolled. Hiding still works where there is no Keeper to see for: a Keeper's or assistant's own hidden `/check` or `/roll`, one by someone who does not play in the campaign, and any outside a campaign's channels.
 
 For rolls the rest of the table should not see, the Keeper gives each player a private channel:
 
 1. In Discord, the Keeper creates a channel per player and lets only that player, the Keeper, any assistant Keepers and the bot see it (Discord's channel permissions).
 2. In that channel, the Keeper runs `/keeper channel link:True` (with `campaign:` if they run more than one). A campaign takes any number of linked channels.
-3. The player's `/check` and Pulp actions there are campaign rolls like any other: the player rolls with the campaign view of their hero, under the campaign's rules, and both the player and the Keeper see them as they happen (`/roll hidden:true` hides there too, as above).
+3. The player's `/check` and Pulp actions there are campaign rolls like any other: the player rolls with the campaign view of their hero, under the campaign's rules, and both the player and the Keeper see them as they happen (`hidden:true` on `/check` or `/roll` is refused there too, as above).
 
 The bot cannot tell whether a linked channel is private: who can read a channel is set by Discord's permissions, not by the bot, and every linked channel behaves the same. Rolls made before this change that were stored private stay private, and their "private roll" lines stay in the campaign history.
 

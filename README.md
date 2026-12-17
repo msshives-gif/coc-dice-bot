@@ -96,8 +96,8 @@ Built as a personal passion project to support real tabletop play rather than a 
   assistants stay with the primary Keeper
 * **/keeper rules**: versioned per-campaign rules — critical range 01–05, fumble rule (RAW or 100
   only). Only rules the engine supports are offered
-* The Keeper sees a participant's `/check` and Pulp actions in a campaign's channels (`/roll hidden:True`,
-  and a hidden `/check` by a Keeper or by anyone not playing, stay hidden). For rolls the table should not see, the Keeper
+* The Keeper sees a participant's `/check`, `/roll` and Pulp actions in a campaign's channels (a hidden
+  `/check` or `/roll` by a Keeper or by anyone not playing stays hidden). For rolls the table should not see, the Keeper
   makes each player a Discord channel only the two of them (and any assistants and the bot) can see and
   links it with `/keeper channel link:True`; the bot cannot tell whether a channel is private, that is
   Discord's permissions (docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels")
@@ -141,7 +141,7 @@ rolls it on request, or only shows a reminder, is listed in [docs/PULP.md](docs/
   the optional spends (low, mid or high pulp)
 
 Two changes outside Pulp. `/check` and `/roll` take `hidden:True`, which shows the result only to the person
-rolling; a campaign player's `/check` in the campaign's channels cannot be hidden (it is refused: the Keeper
+rolling; a campaign player's `/check` or `/roll` in the campaign's channels cannot be hidden (it is refused: the Keeper
 sees a participant's rolls there). And
 the text Discord fixes when commands are registered (command and option descriptions, the choices of
 an option) is in English only, while everything the bot builds itself (forms, their hints, and the

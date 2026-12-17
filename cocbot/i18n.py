@@ -1707,7 +1707,7 @@ CATALOG: Dict[str, tuple] = {
     # --- BEGIN lane Kv: the Keeper sees every roll in a campaign's channels (docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels") ---
     "kv_hidden_refused": ("Rolls in **{campaign}**'s channels are open to the Keeper, so nothing was rolled. Roll again "
                           "without `hidden`; for a roll the table should not see, use your private channel with the Keeper.",
-        "**{campaign}** 的频道中的检定对守秘人公开，因此未进行掷骰。请不带 `hidden` 重新检定；若不想让其他玩家看到，"
+        "**{campaign}** 的频道中的掷骰对守秘人公开，因此未进行掷骰。请不带 `hidden` 重新掷骰；若不想让其他玩家看到，"
         "请在你与守秘人的私人频道中掷骰。"),
     "kv_rules_private_retired": ("Private rolls are no longer a campaign setting: the Keeper sees every roll in the "
                                  "campaign's channels. For rolls the table should not see, give each player a private "

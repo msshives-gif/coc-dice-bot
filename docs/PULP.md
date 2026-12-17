@@ -665,8 +665,8 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   Luck limit per roll has an effect, as a house rule, item 2.20);
 - `/check` and `/roll` have a `hidden` option (not from any book: the fork's own). A hidden result is
   shown only to the person rolling, and a hidden `/check` is stored as a private roll. A campaign
-  participant cannot hide a `/check` in the campaign's channels: the Keeper sees a participant's rolls there, so it
-  is refused and nothing is rolled; a roll the table should not see is made in the player's private
+  participant cannot hide a `/check` or a `/roll` in the campaign's channels: the Keeper sees a participant's rolls there,
+  so it is refused and nothing is rolled; a roll the table should not see is made in the player's private
   channel with the Keeper, linked to the campaign (docs/CAMPAIGNS.md, "Rolls are open to the Keeper;
   private channels"). A Keeper's, an assistant's, a non-participant's and anyone's outside a campaign
   stay hidden, written to no campaign history. `/roll` is never stored, hidden or not. Hiding covers the roll and Luck spent on it

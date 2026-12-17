@@ -14,7 +14,8 @@ ruleset (standard 7e when no investigator is involved).
 
 A roll asked for with ``hidden`` (``/check hidden:True``) is private: only the roller sees it. Lane Kv: a
 campaign participant's is refused (the Keeper sees every roll in a campaign's channels; a player's private channel
-with the Keeper is linked to the campaign instead), and the campaign's stored ``roll_visibility`` is no longer read.
+with the Keeper is linked to the campaign instead), and the campaign's stored ``roll_visibility`` is no longer read. Lane Kv3:
+``/roll hidden:True`` by the same people in the same channels is refused by the same decision (``_refuse_hidden``).
 """
 from __future__ import annotations
 
@@ -100,11 +101,25 @@ def check_ruleset(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
     return rules.ruleset if camp is not None and rules is not None else default_ruleset()
 
 
+def _refuse_hidden(camp: Optional[Campaign], ctx: Optional[CampaignContext], hidden: bool) -> None:
+    """The one decision, for /check (plan_check) and /roll (refuse_hidden_roll): a hidden roll by a participant (a
+    player with an active investigator in this channel's active campaign, _scope's context) is refused; the Keeper sees
+    every roll in a campaign's channels (lane Kv; lane Kv3 for /roll). Nothing is rolled."""
+    if hidden and ctx is not None:
+        raise InvalidState(Msg("kv_hidden_refused", campaign=camp.name))
+
+
+def refuse_hidden_roll(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
+                       channel_id: Optional[object]) -> None:
+    """Lane Kv3: /roll hidden:true is refused exactly where /check hidden:true is (InvalidState); otherwise returns."""
+    camp, ctx, _, _, _ = _scope(conn, user_id, guild_id, channel_id)
+    _refuse_hidden(camp, ctx, True)
+
+
 def plan_check(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
                channel_id: Optional[object], raw: str, hidden: bool = False) -> CheckPlan:
     camp, ctx, inv, version, rules = _scope(conn, user_id, guild_id, channel_id)
-    if hidden and ctx is not None:      # lane Kv: a participant's roll is open to the Keeper; nothing is rolled
-        raise InvalidState(Msg("kv_hidden_refused", campaign=camp.name))
+    _refuse_hidden(camp, ctx, hidden)
     if camp is None or rules is None:
         target = resolve_check_target(conn, user_id, guild_id, raw, investigator=inv)
         roller = target.investigator

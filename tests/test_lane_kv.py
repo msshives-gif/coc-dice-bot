@@ -35,6 +35,10 @@ CJK = re.compile(r"[一-鿿]")
 # authored from the brief (V1): the lane's refusal of /check hidden:true by a participant, as the participant sees it
 KV_REFUSED = ("⚠️ Rolls in **Masks**'s channels are open to the Keeper, so nothing was rolled. Roll again without "
               "`hidden`; for a roll the table should not see, use your private channel with the Keeper.")
+# lane Kv3, authored: the same refusal in Chinese (its 检定 "check" made 掷骰 "roll", true for /roll too) and in both
+KV_REFUSED_ZH = ("⚠️ **Masks** 的频道中的掷骰对守秘人公开，因此未进行掷骰。请不带 `hidden` 重新掷骰；若不想让其他玩家看到，"
+                 "请在你与守秘人的私人频道中掷骰。")
+KV_REFUSED_BOTH = KV_REFUSED + "\n" + KV_REFUSED_ZH[len("⚠️ "):]
 RETIRED = ("Private rolls are no longer a campaign setting: the Keeper sees every roll in the campaign's channels. For "
            "rolls the table should not see, give each player a private channel with you and link it with "
            "`/keeper channel link:True`.")
@@ -58,8 +62,10 @@ def expected(who, action, hidden):
     """The table, by hand from the brief: (outcome, refusal text or None, rolls.visibility stored by /check or None).
     The stored rule is not an argument: under "private" every cell is as under "public" (V1)."""
     _, _, here, participant, keeper = WHO[who]
-    if action == "/roll":                                               # V2: as today, everywhere
-        return (CALLER if hidden else PUBLIC), None, None
+    if action == "/roll":
+        if participant and hidden:                                      # lane Kv3: refused as /check is
+            return REFUSED, KV_REFUSED, None
+        return (CALLER if hidden else PUBLIC), None, None              # V2: as before for everyone else
     if action == "/check":
         if participant and hidden:                                      # V1
             return REFUSED, KV_REFUSED, None
@@ -119,6 +125,38 @@ class TableTests(unittest.TestCase):
     def rows(self):
         return self.q("SELECT COUNT(*) FROM rolls")[0][0]
 
+    def history_rows(self):
+        return self.q("SELECT COUNT(*) FROM campaign_events")[0][0]
+
+    def roll(self, i, expr, hidden):
+        """Lane Kv3: /roll driven with its dice function watched; (the watch, campaign_events rows before the call)."""
+        from unittest import mock
+        import apps.discord_bot.main as main
+        history = self.history_rows()
+        with mock.patch.object(main, "parse_and_roll", wraps=main.parse_and_roll) as dice:
+            self.arun(self.bot.tree.get_command("roll").callback(i, expr, hidden))
+        return dice, history
+
+    def test_a_participants_hidden_roll_is_refused_in_every_language_before_the_expression_is_read(self):
+        """Lane Kv3, invariant 2: the refusal in English, Chinese and both; a bad expression with hidden:true by a
+        participant gets the refusal, without hidden the expression error as before."""
+        from cocbot.preferences import set_language
+        for lang, text in (("en", KV_REFUSED), ("zh", KV_REFUSED_ZH), ("both", KV_REFUSED_BOTH)):
+            with self.conn() as c:
+                set_language(c, ALICE, lang)
+            for expr in ("1d6", "not dice"):
+                i = self._it("participant")
+                dice, _ = self.roll(i, expr, True)
+                with self.subTest(lang=lang, expr=expr):
+                    self.assertEqual(i.response.calls, [("send_message", (text,), {"ephemeral": True})])
+                    self.assertEqual(dice.call_count, 0)
+        i = self._it("participant")
+        dice, _ = self.roll(i, "not dice", False)
+        (kind, a, k), = i.response.calls
+        self.assertTrue(a[0].startswith("❌ "), a)                      # the expression error, as before
+        self.assertNotIn("Keeper", a[0])
+        self.assertEqual((k, dice.call_count), ({"ephemeral": True}, 1))
+
     def history_rolls(self):
         """Every "private roll" line in any campaign's history (invariant 2)."""
         return self.q("SELECT COUNT(*) FROM campaign_events WHERE kind='roll'")[0][0]
@@ -136,8 +174,14 @@ class TableTests(unittest.TestCase):
         before = self.rows()
         i = self._it(who)
         if action == "/roll":
-            self.arun(self.bot.tree.get_command("roll").callback(i, "1d6", hidden))
-            self.assertEqual(self.rows(), before)                       # /roll stores nothing
+            dice, history = self.roll(i, "1d6", hidden)
+            self.assertEqual((self.rows(), self.history_rows()), (before, history))      # /roll stores nothing
+            (kind, a, k), = i.response.calls
+            if not a[0].startswith("🎲"):                                 # lane Kv3: a refusal; no dice were rolled
+                self.assertTrue(k.get("ephemeral"))
+                self.assertEqual(dice.call_count, 0)
+                return REFUSED, (a[0] if a[0] == KV_REFUSED else None), None
+            self.assertEqual(dice.call_count, 1)
             return self._shown(i.response.calls[0]), None, None
         if action in ("/check", "/check with a Keeper-picks request"):
             request = action != "/check"

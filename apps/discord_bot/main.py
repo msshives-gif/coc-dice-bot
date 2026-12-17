@@ -16,7 +16,7 @@ from cocbot.characters.check_target import (
     CheckTarget,
     CheckTargetError,
 )
-from cocbot.campaigns.checks import CheckPlan, plan_check
+from cocbot.campaigns.checks import CheckPlan, plan_check, refuse_hidden_roll
 from apps.discord_bot.roll_views import CheckArgs, detail_embed, keeper_request, recent_embed, roll_embed, roll_view, \
     run_check
 from cocbot.campaigns.service import CampaignService
@@ -122,8 +122,21 @@ def register_commands(bot: CocBot) -> None:
     tree = bot.tree
 
     @tree.command(name="roll", description="Roll dice like d20, 2d6+1, 1d100.")
-    @app_commands.describe(expr="Dice expression (e.g., d20, 2d6+1, 1d100)", hidden="Only you see the result")
+    @app_commands.describe(expr="Dice expression (e.g., d20, 2d6+1, 1d100)",
+                           hidden="Only you see the result (a campaign's players cannot use it in the campaign's channels)")
     async def roll(interaction: discord.Interaction, expr: str, hidden: bool = False) -> None:
+        if hidden:      # lane Kv3: refused as /check hidden:true is (before the expression is read; nothing rolled)
+            from apps.discord_bot.views import Ctx
+            from cocbot.preferences import get_language
+            lang, channel_id = "en", getattr(interaction, "channel_id", None)
+            try:
+                with get_conn(bot.db_path) as conn:
+                    lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+                    refuse_hidden_roll(conn, interaction.user.id, interaction.guild_id, channel_id)
+            except CharacterError as e:
+                await reply_error(interaction, e, Ctx(bot.db_path, interaction.user.id, interaction.guild_id, lang,
+                                                      channel_id))
+                return
         try:
             result = parse_and_roll(expr)
         except ValueError as e:
