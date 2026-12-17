@@ -10,16 +10,22 @@ the posting, names that ping nobody, the messages' wording and the bilingual rul
 Lane Tk3 (the y-tests): a roll press that fails closes its request, every press acknowledged before it waits its turn,
 the window counted from the sending, a pick that did not land, a pick in a channel that left the campaign, and the two
 tests review B showed missing, authored from that brief.
+Lane Tk4 (the q-tests): fakes that hold every waiting point of a press, the schedule matrix (every ordered pair of press
+kinds, every waiting point of the first held, equal to the same presses one after the other), the census of waiting
+points read from the source, and a failure planted at each of them, authored from that brief.
 """
+import ast
 import asyncio
 import json
+import os
 import re
+import sys
 import unittest
 
 from cocbot.i18n import CATALOG, render
 from cocbot.pulp import rules as R
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD, FakeResponse
+from tests.test_discord_layer import HAVE_DISCORD, FakeFollowup, FakeResponse
 from tests.test_pulp_talent_parts import ALL_TALENTS
 
 ALICE, BOB, KEEPER, TABLE, LOUNGE, GUILD = play.ALICE, play.BOB, play.KEEPER, play.TABLE, play.LOUNGE, play.GUILD
@@ -57,28 +63,121 @@ BOTH_SETTLED_BY = {("participant, keeper rule", False): "keeper", ("participant,
                    ("the Keeper in their own channel", True): "player"}
 
 
-def _it(uid, channel, landed=None, gate=None, response=None):
+_RV = os.path.join("apps", "discord_bot", "roll_views.py")
+_PLANT = {"at": None, "hits": []}       # lane Tk4, Q3(d): the one waiting point where a failure is planted
+
+
+class _Planted(Exception):
+    """A failure planted at one waiting point (lane Tk4, Q3 d)."""
+
+
+def _site():
+    """The place in roll_views.py the running call was made from: (qualified function name, line)."""
+    f = sys._getframe(1)
+    while f is not None and not f.f_code.co_filename.endswith(_RV):
+        f = f.f_back
+    return (f.f_code.co_qualname, f.f_lineno) if f is not None else None
+
+
+def _planted_here():
+    """Raise the planted failure when the running call comes from the waiting point it is planted at."""
+    at, site = _PLANT["at"], _site()
+    if at is not None and site is not None and site[0] == at[0] and at[1] <= site[1] <= at[2]:
+        _PLANT["hits"].append(site)
+        raise _Planted(site)
+
+
+class _Ack(FakeResponse):
+    """Lane Tk4, Q3(a): a press's response as Discord gives it. Its first response is awaited and can be held like
+    an edit or a follow-up (the press's ``holds``); it is done only once it has completed; one first response per
+    interaction (also while the first is still on its way)."""
+    press = None
+
+    def __init__(self):
+        super().__init__()
+        self.started = False
+
+    async def _record(self, kind, *a, **k):
+        assert not self.started, "interaction responded to twice"
+        self.started = True
+        if self.press is not None:
+            await self.press.wait("ack")
+        self._done = True
+        self.calls.append((kind, a, k))
+
+
+class _Followup(FakeFollowup):
+    """Lane Tk4, Q3(a): a follow-up needs the press acknowledged (completed), and can be held or fail."""
+
+    def __init__(self, press):
+        super().__init__()
+        self.press = press
+
+    async def send(self, *a, **k):
+        assert self.press.response.is_done(), "a follow-up sent before the press was acknowledged"
+        await self.press.wait("followup")
+        self.calls.append((a, k))
+
+
+def _buttons(view):
+    """What a message's buttons look like (None: no view)."""
+    if view is None:
+        return None
+    return tuple((type(i).__name__, getattr(i, "label", None), str(getattr(i, "style", None)),
+                  str(getattr(i, "emoji", None))) for i in view.children)
+
+
+def _embed(e):
+    if e is None:
+        return None
+    d = e.to_dict()
+    d.pop("timestamp", None)
+    return json.dumps(d, sort_keys=True, ensure_ascii=False)
+
+
+def _message(k):
+    """A message as the table sees it: content, embed, buttons."""
+    return k.get("content"), _embed(k.get("embed")), _buttons(k.get("view"))
+
+
+def _it(uid, channel, landed=None, gate=None, response=None, board=None):
     """Lane Tk3, Y2: play.it's interaction with what a press that was acknowledged answers through: Discord's edit of
     the original response (the request's message), recorded in ``edits``; it needs the press acknowledged first, and
-    the fake response still allows one first response. Lane Tk2, Z2: the edit lands only once ``gate`` is set (None:
-    at once), noting the order in which edits land in ``landed`` as (user, keyword arguments)."""
+    the response allows one first response. Lane Tk2, Z2: the edit lands only once ``gate`` is set (None: at once),
+    noting the order in which edits land in ``landed`` as (user, keyword arguments).
+    Lane Tk4, Q3(a): every waiting point of the press (its acknowledgement, its edit, its first follow-up) can be
+    held: ``holds`` maps "ack", "edit" or "followup" to an event the first such call waits for, and ``reached`` notes
+    each point reached while held; ``board`` (a list) gets the message as each edit lands, with its buttons."""
     p = play.it(uid, channel)
-    if response is not None:
-        p.response = response
-    p.edits = []
+    p.response = response if response is not None else _Ack()
+    p.response.press = p
+    p.followup = _Followup(p)
+    p.edits, p.holds, p.reached, p.points = [], {}, [], []
+
+    async def wait(point):
+        p.points.append(point)
+        _planted_here()
+        hold = p.holds.pop(point, None)
+        if hold is not None:
+            p.reached.append(point)
+            await hold.wait()
+    p.wait = wait
 
     async def edit_original_response(*a, **k):
         assert p.response.is_done(), "the original response edited before the press was acknowledged"
         if gate is not None:
             await gate.wait()
+        await p.wait("edit")
         p.edits.append(("edit_original_response", a, k))
         if landed is not None:
             landed.append((uid, k))
+        if board is not None:
+            board.append((uid, _message(k), list(k["view"].children) if k.get("view") is not None else []))
     p.edit_original_response = edit_original_response
     return p
 
 
-class _Deadline(FakeResponse):
+class _Deadline(_Ack):
     """Lane Tk3, Y2: a response past Discord's deadline for a first response once ``expired`` is set: any first
     response then fails as Discord answers it (404, Unknown interaction)."""
     expired = False
@@ -1180,6 +1279,427 @@ class KeeperPickTests(_Helpers):
             p = self.press(view.roll_without_button, ALICE, dice=(5, 2))
             self.assertEqual(self.ephemeral(p), ended)
             self.assertEqual(self.everything(), before)
+
+
+    # --- lane Tk4, Q3: the order of presses by construction, and the checks that cover the class -------------------------
+    REQUEST_ID = 777000000000000001             # the /check of every request below (each run starts from the same file)
+    DICE = (5, 2, 7, 6, 1, 4, 3, 8, 9, 5, 2, 7)
+    # (b) the press kinds: the button on the screen and who presses it
+    KINDS = {"a Keeper's first pick": ("pick easier", KEEPER),
+             "a change of pick": ("pick bonus_die", CAROL),
+             "Roll with it (current screen)": ("with", ALICE),
+             "Roll with it (screen showing the previous pick)": ("with previous", ALICE),
+             "Roll without": ("without", ALICE),
+             "Cancel": ("cancel", ALICE),
+             "a bystander's refused press": ("without", BOB),
+             "another campaign's Keeper's refused press": ("pick bonus_die", DAVE)}
+    # the screen each pair starts from: no pick yet when a first pick is in the pair (there is no "Roll with it" then),
+    # else the Keeper picked a bonus die and then changed it to easier (the previous screen's "Roll with it" carries a
+    # bonus die)
+    ON_SCREEN = {"none": ("a Keeper's first pick", "a change of pick", "Roll without", "Cancel",
+                          "a bystander's refused press", "another campaign's Keeper's refused press"),
+                 "changed": ("a change of pick", "Roll with it (current screen)",
+                             "Roll with it (screen showing the previous pick)", "Roll without", "Cancel",
+                             "a bystander's refused press", "another campaign's Keeper's refused press")}
+    # authored: per visibility, the waiting points of the first press of a pair (it runs first in either order):
+    # ack + edit, ack + followup (refusals), ack + edit + followup (a private roll). "changed": 7 seconds x (public
+    # 7 kinds x 2 points = 14; private 14 + 2) = 210; "none": a first pick first (2 points x 6 seconds x 2) = 24, a first
+    # pick second (public 5 x 2 = 10; private 11) = 21. 210 + 24 + 21 = 255.
+    MATRIX_CELLS = 255
+
+    def _snapshots(self):
+        self.table()
+        with open(self.db, "rb") as fh:
+            snaps = {"public": fh.read()}
+        self.rule(roll_visibility="private")
+        with open(self.db, "rb") as fh:
+            snaps["private"] = fh.read()
+        self._snaps = snaps
+
+    def _screen(self, setup, vis):
+        """A request on its first screen, from the same database file every time; then the presses ``setup`` names.
+        Returns (view, the buttons on the screen by name, the board of messages as they landed)."""
+        import dataclasses
+        from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+        with open(self.db, "wb") as fh:
+            fh.write(self._snaps[vis])
+        i = play.it(ALICE, TABLE, interaction_id=self.REQUEST_ID)
+        self.arun(self.bot.tree.get_command("check").callback(i, "intimidate", 0, play.choice("hard"), True, False,
+                                                              "scary"))
+        kind, args, k = i.response.calls[0]
+        view = k["view"]
+        board = [(None, _message({"content": args[0], "view": view}), list(view.children))]
+
+        def by(effect, uid):
+            self.arun(view.pick_buttons[effect].callback(_it(uid, TABLE, board=board)))
+        previous = None
+        if setup == "changed":
+            by("bonus_die", KEEPER)
+            previous = view.roll_with_button
+            by("easier", KEEPER)
+        elif setup == "withdrawn":
+            from cocbot.campaigns.service import CampaignService
+            by("bonus_die", CAROL)
+            with self.conn() as c:
+                CampaignService(c).set_assistant(KEEPER, self.cid, CAROL, False)
+        elif setup != "none":
+            by("easier", KEEPER)
+        if setup == "unlinked":
+            self._unlink()
+        elif setup == "expired":
+            view.posted_at -= LUCK_WINDOW_SECONDS
+        elif setup == "impossible":                                     # a CharacterError, a stated refusal
+            view.args = dataclasses.replace(view.args, difficulty="regular")
+        elif setup == "unknown skill":                                  # a CheckTargetError, a stated refusal
+            view.args = dataclasses.replace(view.args, target_or_skill="no such skill at all")
+        buttons = {"pick easier": view.pick_buttons["easier"], "pick bonus_die": view.pick_buttons["bonus_die"],
+                   "with": view.roll_with_button, "with previous": previous, "without": view.roll_without_button,
+                   "cancel": view.cancel_button}
+        return view, buttons, board
+
+    def _rows(self, table):
+        with self.conn() as c:
+            cols = [r[1] for r in c.execute(f"PRAGMA table_info({table})") if not r[1].endswith("_at")]
+            return [tuple(r) for r in c.execute(f"SELECT {', '.join(cols)} FROM {table} ORDER BY rowid")]
+
+    @staticmethod
+    def _told(p):
+        return (tuple(kind for kind, _, _ in p.response.calls),
+                tuple((a[0] if a else None, _embed(k.get("embed")), _buttons(k.get("view")), k.get("ephemeral"))
+                      for a, k in p.followup.calls),
+                tuple(_message(k) for _, _, k in p.edits))
+
+    def _pair(self, setup, vis, first, second, hold=None):
+        """Two presses dispatched in this order through the view's real callbacks: one after the other (``hold``
+        None, the reference), or with the first press's waiting point ``hold`` held until the second press has gone as
+        far as it can. Returns (the outcome, the first press)."""
+        view, buttons, board = self._screen(setup, vis)
+        (n1, u1), (n2, u2) = self.KINDS[first], self.KINDS[second]
+        p1, p2 = _it(u1, TABLE, board=board), _it(u2, TABLE, board=board)
+        play.feed(*self.DICE)
+
+        async def settle():
+            for _ in range(30):
+                await asyncio.sleep(0)
+
+        async def run():
+            if hold is None:
+                out = []
+                for b, p in ((buttons[n1], p1), (buttons[n2], p2)):
+                    out.append(*(await asyncio.gather(b.callback(p), return_exceptions=True)))
+                return out
+            gate = asyncio.Event()
+            p1.holds[hold] = gate
+            t1 = asyncio.ensure_future(buttons[n1].callback(p1))
+            await settle()
+            t2 = asyncio.ensure_future(buttons[n2].callback(p2))
+            await settle()
+            gate.set()
+            return await asyncio.gather(t1, t2, return_exceptions=True)
+        errors = tuple(type(r).__name__ if isinstance(r, BaseException) else None for r in self.arun(run()))
+        outcome = {"rows": {t: self._rows(t) for t in ("rolls", "roll_talents", "campaign_events")},
+                   "public message": board[-1][1], "told": (self._told(p1), self._told(p2)), "errors": errors,
+                   "request": (view.pick, view.picked_by_id, view.closed, view.is_finished(), _buttons(view))}
+        return outcome, p1
+
+    def test_q3b_the_schedule_matrix(self):
+        """Every ordered pair of press kinds, every waiting point of the first press held until the second has gone as
+        far as it can, public and private: everything equals the same two presses one after the other."""
+        self._snapshots()
+        cells = 0
+        for vis in ("public", "private"):
+            for setup, kinds in self.ON_SCREEN.items():
+                for first in kinds:
+                    for second in kinds:
+                        if setup == "none" and "a Keeper's first pick" not in (first, second):
+                            continue
+                        reference, p1 = self._pair(setup, vis, first, second)
+                        points = list(dict.fromkeys(p1.points))
+                        for point in points:
+                            got, held = self._pair(setup, vis, first, second, hold=point)
+                            with self.subTest(vis=vis, first=first, second=second, held=point):
+                                self.assertEqual(held.reached, [point])
+                                self.assertEqual(got, reference)
+                            cells += 1
+        self.assertEqual(cells, self.MATRIX_CELLS)
+
+    # (d) the failure census: for every waiting point of the census, the presses that reach it with a failure planted
+    # there, each as (screen, visibility, presses, rolls written, request closed). A press is (button, presser);
+    # "overlap": a Keeper's pick held at its acknowledgement while the roller's "Roll without" waits its turn.
+    _PICK, _BYSTANDERS = [("pick bonus_die", KEEPER)], [("pick bonus_die", DAVE), ("without", BOB), ("cancel", BOB)]
+    FAILURES = {
+        ("_reply", "interaction.followup.send", 1): [("picked", "public", [p], 0, False) for p in _BYSTANDERS],
+        ("_reply", "interaction.response.send_message", 1): [],    # not reached: every press is acknowledged first
+        ("KeeperPickView._turn", "asyncio.wait", 1): [("overlap", "public", None, 0, False)],
+        ("KeeperPickView._refuse", "_reply", 1): [("picked", "public", [p], 0, False) for p in _BYSTANDERS],
+        ("KeeperPickView._gone", "interaction.edit_original_response", 1): [
+            ("unlinked", "public", _PICK, 0, False), ("unlinked", "public", [("without", ALICE)], 0, False)],
+        ("KeeperPickView._gone", "interaction.followup.send", 1): [
+            ("unlinked", "public", _PICK, 0, True), ("unlinked", "private", [("with", ALICE)], 0, True)],
+        ("KeeperPickView._redraw", "interaction.edit_original_response", 1): [
+            ("picked", "public", _PICK, 0, False), ("withdrawn", "public", [("with", ALICE)], 0, False)],
+        ("KeeperPickView._failed", "interaction.followup.send", 1): [
+            ("after commit", "public", [("without", ALICE)], 1, True),
+            ("after commit", "private", [("with", ALICE)], 1, True)],
+        ("KeeperPickView._pick.<locals>.cb", "interaction.response.defer", 1): [("picked", "public", _PICK, 0, False)],
+        ("KeeperPickView._pick.<locals>.cb", "self._turn", 1): [("picked", "public", _PICK, 0, False)],
+        ("KeeperPickView._pick.<locals>.cb", "self._refuse", 1): [("expired", "public", _PICK, 0, False)],
+        ("KeeperPickView._pick.<locals>.cb", "self._refuse", 2): [
+            ("picked", "public", [("pick bonus_die", DAVE)], 0, False)],
+        ("KeeperPickView._pick.<locals>.cb", "self._gone", 1): [("unlinked", "public", _PICK, 0, False)],
+        ("KeeperPickView._pick.<locals>.cb", "self._redraw", 1): [("picked", "private", _PICK, 0, False)],
+        ("KeeperPickView._roll.<locals>.cb", "interaction.response.defer", 1): [
+            ("picked", "public", [("with", ALICE)], 0, False), ("picked", "private", [("without", ALICE)], 0, False)],
+        ("KeeperPickView._roll.<locals>.cb", "self._turn", 1): [
+            ("picked", "public", [("with", ALICE)], 0, False), ("picked", "private", [("without", ALICE)], 0, False)],
+        ("KeeperPickView._roll.<locals>.cb", "self._roll_body", 1): [
+            ("picked", "public", [("with", ALICE)], 0, False), ("picked", "private", [("without", ALICE)], 0, False)],
+        ("KeeperPickView._roll_body", "self._refuse", 1): [("picked", "public", [("with", BOB)], 0, False)],
+        ("KeeperPickView._roll_body", "self._refuse", 2): [("expired", "public", [("without", ALICE)], 0, False)],
+        ("KeeperPickView._roll_body", "self._refuse", 3): [("changed", "public", [("with previous", ALICE)], 0, False)],
+        ("KeeperPickView._roll_body", "self._gone", 1): [("unlinked", "public", [("with", ALICE)], 0, False)],
+        ("KeeperPickView._roll_body", "self._redraw", 1): [("withdrawn", "public", [("with", ALICE)], 0, False)],
+        ("KeeperPickView._roll_body", "interaction.followup.send", 1): [
+            ("withdrawn", "public", [("with", ALICE)], 0, False)],
+        ("KeeperPickView._roll_body", "_reply", 1): [("unknown skill", "public", [("without", ALICE)], 0, False)],
+        ("KeeperPickView._roll_body", "_reply", 2): [("impossible", "public", [("with", ALICE)], 0, False)],
+        ("KeeperPickView._roll_body", "interaction.edit_original_response", 1): [
+            ("picked", "public", [("with", ALICE)], 1, True), ("picked", "public", [("without", ALICE)], 1, True)],
+        ("KeeperPickView._roll_body", "interaction.edit_original_response", 2): [
+            ("picked", "private", [("with", ALICE)], 1, True), ("picked", "private", [("without", ALICE)], 1, True)],
+        ("KeeperPickView._roll_body", "interaction.followup.send", 2): [
+            ("picked", "private", [("with", ALICE)], 1, True), ("picked", "private", [("without", ALICE)], 1, True)],
+        ("KeeperPickView._roll_body", "self._failed", 1): [
+            ("after commit", "public", [("without", ALICE)], 1, True),
+            ("after commit", "private", [("with", ALICE)], 1, True)],
+        ("KeeperPickView._cancel", "interaction.response.defer", 1): [
+            ("picked", "public", [("cancel", ALICE)], 0, False)],
+        ("KeeperPickView._cancel", "self._turn", 1): [("picked", "public", [("cancel", ALICE)], 0, False)],
+        ("KeeperPickView._cancel", "self._refuse", 1): [("picked", "public", [("cancel", BOB)], 0, False)],
+        ("KeeperPickView._cancel", "self._refuse", 2): [("expired", "public", [("cancel", ALICE)], 0, False)],
+        ("KeeperPickView._cancel", "interaction.edit_original_response", 1): [
+            ("picked", "public", [("cancel", ALICE)], 0, False)],
+    }
+    FAILURE_CASES = 48          # authored: the scenarios listed above
+
+    def test_q3d_the_failure_census(self):
+        """A failure planted at every waiting point of the census. A roll press: at most one roll, and once a roll may be
+        stored no press on the request rolls or cancels; a stated refusal leaves it open with nothing written. A pick
+        or a cancel: nothing rolled, and the buttons the bot answers are the buttons on the message as the table last
+        saw it. Every request left open still rolls once afterwards: a failing press never blocks the line."""
+        import inspect
+        import sqlite3
+        from unittest import mock
+        from apps.discord_bot import roll_views
+        from apps.discord_bot.roll_views import KeeperPickView
+        from cocbot.pulp.roll_talents import RollTalentService
+        self.assertEqual(set(self.FAILURES), set(_census()))
+        self._snapshots()
+        lines = _census()
+        real_check = RollTalentService.check
+
+        def after_commit(svc, *a, **k):
+            real_check(svc, *a, **k)
+            raise sqlite3.OperationalError("database is locked")
+
+        def planting(owner, name):
+            """The awaited callable ``owner.name``, failing when called from the planted waiting point."""
+            real = inspect.getattr_static(owner, name)
+            fn = real.__func__ if isinstance(real, staticmethod) else real
+
+            def wrapper(*a, **k):
+                _planted_here()
+                return fn(*a, **k)
+            return mock.patch.object(owner, name, staticmethod(wrapper) if isinstance(real, staticmethod) else wrapper)
+        patches = [planting(KeeperPickView, n) for n in ("_turn", "_refuse", "_gone", "_redraw", "_failed",
+                                                         "_roll_body")]
+        patches += [planting(roll_views, "_reply"), planting(asyncio, "wait")]
+        cases = 0
+        for site, scenarios in self.FAILURES.items():
+            for setup, vis, presses, rolls, closed in scenarios:
+                view, buttons, board = self._screen("picked" if setup in ("overlap", "after commit") else setup, vis)
+                before, before_rows = self.everything(), self.q("SELECT COUNT(*) FROM rolls")[0][0]
+                play.feed(*self.DICE)
+                _PLANT["at"], _PLANT["hits"] = (site[0],) + lines[site], []
+                try:
+                    with mock.patch.object(RollTalentService, "check", after_commit) if setup == "after commit" \
+                            else mock.patch.object(RollTalentService, "check", real_check):
+                        for p in patches:
+                            p.start()
+                        try:
+                            self.arun(self._planted_presses(setup, presses, buttons, board))
+                        finally:
+                            for p in reversed(patches):
+                                p.stop()
+                finally:
+                    _PLANT["at"] = None
+                with self.subTest(site=site, setup=setup, vis=vis, presses=presses):
+                    self.assertEqual(len(_PLANT["hits"]), 1, "the planted failure fired once")
+                    self.assertEqual(self.q("SELECT COUNT(*) FROM rolls")[0][0], before_rows + rolls)
+                    if not rolls:
+                        self.assertEqual(self.everything(), before)
+                    self.assertEqual(view.closed, closed)
+                    if not rolls:                       # the buttons answered are the buttons on the message
+                        answered = [] if view.is_finished() else list(view.children)
+                        shown = board[-1][2]
+                        self.assertEqual(len(answered), len(shown))
+                        for a, s in zip(answered, shown):
+                            self.assertIs(a, s)
+                    after = self.everything()
+                    if closed:                          # no press on it rolls or cancels
+                        for name in ("with", "without", "cancel"):
+                            if buttons[name] is None:
+                                continue
+                            p = _it(ALICE, TABLE)
+                            self.arun(buttons[name].callback(p))
+                            self.assertEqual(self.ephemeral(p), "⚠️ This request is closed.")
+                            self.assertEqual(self.everything(), after)
+                    else:                               # the line is free: the request still rolls, once
+                        p = _it(ALICE, TABLE)
+                        play.feed(*self.DICE)
+                        self.arun(view.roll_without_button.callback(p))
+                        self.assertEqual(self.q("SELECT COUNT(*) FROM rolls")[0][0],
+                                         before_rows + (setup not in ("expired", "unknown skill", "unlinked")))
+                cases += 1
+        self.assertEqual(cases, self.FAILURE_CASES)
+
+    async def _planted_presses(self, setup, presses, buttons, board):
+        """The presses of one failure-census case, each failing press's exception kept from the test."""
+        if setup == "overlap":
+            gate = asyncio.Event()
+            k, a = _it(KEEPER, TABLE, board=board), _it(ALICE, TABLE, board=board)
+            k.holds["ack"] = gate
+            t1 = asyncio.ensure_future(buttons["pick bonus_die"].callback(k))
+            for _ in range(10):
+                await asyncio.sleep(0)
+            t2 = asyncio.ensure_future(buttons["without"].callback(a))
+            for _ in range(10):
+                await asyncio.sleep(0)
+            gate.set()
+            await asyncio.gather(t1, t2, return_exceptions=True)
+            return
+        for name, uid in presses:
+            await asyncio.gather(buttons[name].callback(_it(uid, TABLE, board=board)), return_exceptions=True)
+
+    def test_q3a_the_fakes_model_waiting(self):
+        """The acknowledgement is awaited and can be held; an edit or a follow-up before it completed fails, and so
+        does a second first response."""
+        async def run():
+            p = _it(ALICE, TABLE)
+            gate = asyncio.Event()
+            p.holds["ack"] = gate
+            ack = asyncio.ensure_future(p.response.defer())
+            await asyncio.sleep(0)
+            self.assertEqual((p.reached, p.response.is_done()), (["ack"], False))
+            with self.assertRaises(AssertionError):
+                await p.edit_original_response(content="x", embed=None, view=None)
+            with self.assertRaises(AssertionError):
+                await p.followup.send("x", ephemeral=True)
+            with self.assertRaises(AssertionError):
+                await p.response.send_message("x", ephemeral=True)      # one first response, even while on its way
+            gate.set()
+            await ack
+            self.assertTrue(p.response.is_done())
+            with self.assertRaises(AssertionError):
+                await p.response.defer()
+            await p.edit_original_response(content="x", embed=None, view=None)
+            await p.followup.send("x", ephemeral=True)
+            self.assertEqual((len(p.edits), len(p.followup.calls)), (1, 1))
+            q = _it(ALICE, TABLE)
+            gates = {point: asyncio.Event() for point in ("edit", "followup")}    # the other waiting points hold too
+            q.holds.update(gates)
+            await q.response.defer()
+            e = asyncio.ensure_future(q.edit_original_response(content="y", embed=None, view=None))
+            f = asyncio.ensure_future(q.followup.send("y", ephemeral=True))
+            await asyncio.sleep(0)
+            self.assertEqual((q.reached, q.edits, q.followup.calls), (["edit", "followup"], [], []))
+            for gate in gates.values():
+                gate.set()
+            await asyncio.gather(e, f)
+            self.assertEqual((len(q.edits), len(q.followup.calls)), (1, 1))
+            self.assertEqual(q.holds, {})                              # each held once, then released
+        self.arun(run())
+# --- lane Tk4, Q3(c): the waiting-point census --------------------------------------------------------------------------
+# Every await in KeeperPickView and in the functions it calls from apps/discord_bot/roll_views.py (run_check, the one
+# path of a roll, waits for nothing): (function, what is awaited, its number among those awaits in the function), and
+# what it is for the schedule matrix: "ack", "edit" or "followup" (a waiting point the matrix holds), "line" (the
+# press's turn), "inner" (the request's own coroutine, whose awaits are listed here too), "unreached" (not reached
+# from a request: every press is acknowledged first). Authored at lane Tk4; a new await fails the census until it is
+# listed here and in the failure census (KeeperPickTests.FAILURES).
+CENSUS = [
+    ("_reply", "interaction.followup.send", 1, "followup"),
+    ("_reply", "interaction.response.send_message", 1, "unreached"),
+    ("KeeperPickView._turn", "asyncio.wait", 1, "line"),
+    ("KeeperPickView._refuse", "_reply", 1, "inner"),
+    ("KeeperPickView._gone", "interaction.edit_original_response", 1, "edit"),
+    ("KeeperPickView._gone", "interaction.followup.send", 1, "followup"),
+    ("KeeperPickView._redraw", "interaction.edit_original_response", 1, "edit"),
+    ("KeeperPickView._failed", "interaction.followup.send", 1, "followup"),
+    ("KeeperPickView._pick.<locals>.cb", "interaction.response.defer", 1, "ack"),
+    ("KeeperPickView._pick.<locals>.cb", "self._turn", 1, "line"),
+    ("KeeperPickView._pick.<locals>.cb", "self._refuse", 1, "inner"),
+    ("KeeperPickView._pick.<locals>.cb", "self._refuse", 2, "inner"),
+    ("KeeperPickView._pick.<locals>.cb", "self._gone", 1, "inner"),
+    ("KeeperPickView._pick.<locals>.cb", "self._redraw", 1, "inner"),
+    ("KeeperPickView._roll.<locals>.cb", "interaction.response.defer", 1, "ack"),
+    ("KeeperPickView._roll.<locals>.cb", "self._turn", 1, "line"),
+    ("KeeperPickView._roll.<locals>.cb", "self._roll_body", 1, "inner"),
+    ("KeeperPickView._roll_body", "self._refuse", 1, "inner"),
+    ("KeeperPickView._roll_body", "self._refuse", 2, "inner"),
+    ("KeeperPickView._roll_body", "self._refuse", 3, "inner"),
+    ("KeeperPickView._roll_body", "self._gone", 1, "inner"),
+    ("KeeperPickView._roll_body", "self._redraw", 1, "inner"),
+    ("KeeperPickView._roll_body", "interaction.followup.send", 1, "followup"),
+    ("KeeperPickView._roll_body", "_reply", 1, "inner"),
+    ("KeeperPickView._roll_body", "_reply", 2, "inner"),
+    ("KeeperPickView._roll_body", "interaction.edit_original_response", 1, "edit"),
+    ("KeeperPickView._roll_body", "interaction.edit_original_response", 2, "edit"),
+    ("KeeperPickView._roll_body", "interaction.followup.send", 2, "followup"),
+    ("KeeperPickView._roll_body", "self._failed", 1, "inner"),
+    ("KeeperPickView._cancel", "interaction.response.defer", 1, "ack"),
+    ("KeeperPickView._cancel", "self._turn", 1, "line"),
+    ("KeeperPickView._cancel", "self._refuse", 1, "inner"),
+    ("KeeperPickView._cancel", "self._refuse", 2, "inner"),
+    ("KeeperPickView._cancel", "interaction.edit_original_response", 1, "edit"),
+]
+
+
+def _census():
+    """The awaits found in roll_views.py for KeeperPickView and the module functions it calls: {(function, what is
+    awaited, number): (first line, last line)}. Raises if run_check waits for anything."""
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), _RV), encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    module = {n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    view = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "KeeperPickView")
+    found, numbers = {}, {}
+
+    def walk(node, qual):
+        for ch in ast.iter_child_nodes(node):
+            if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                walk(ch, f"{qual}.{ch.name}.<locals>")
+                continue
+            if isinstance(ch, ast.Await):
+                where = qual.removesuffix(".<locals>")
+                what = ast.unparse(ch.value.func if isinstance(ch.value, ast.Call) else ch.value)
+                numbers[(where, what)] = numbers.get((where, what), 0) + 1
+                found[(where, what, numbers[(where, what)])] = (ch.lineno, ch.end_lineno)
+            walk(ch, qual)
+    for item in view.body:
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            walk(item, f"KeeperPickView.{item.name}.<locals>")
+    called = {n.id for n in ast.walk(view) if isinstance(n, ast.Name) and n.id in module}
+    for name in sorted(called):
+        walk(module[name], f"{name}.<locals>")
+    assert "run_check" in called and not isinstance(module["run_check"], ast.AsyncFunctionDef)
+    assert not any(isinstance(n, ast.Await) for n in ast.walk(module["run_check"]))
+    return found
+
+
+class WaitingPointCensusTests(unittest.TestCase):
+    def test_q3c_every_waiting_point_is_listed(self):
+        self.assertEqual(sorted(_census()), sorted(c[:3] for c in CENSUS))
+        self.assertEqual(len(CENSUS), 34)
+        self.assertLessEqual({c[3] for c in CENSUS}, {"ack", "edit", "followup", "line", "inner", "unreached"})
 
 
 class RuleTests(unittest.TestCase):
