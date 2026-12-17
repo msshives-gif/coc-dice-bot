@@ -17,6 +17,7 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.i18n import Msg
 from cocbot.occupations.catalogue import NOT_SELECTABLE, Occupation, SlotDef
+from cocbot.specializations import family_of, is_family, suggestions
 
 SKILL_CREATION_MAX = 99
 CREDIT_RATING = "credit_rating"
@@ -97,6 +98,35 @@ def interest_budget(chars: Mapping[str, Optional[int]]) -> Budget:
 
 # --- picks -----------------------------------------------------------------------
 
+def named_slot(slot: SlotDef) -> bool:
+    """A fixed slot whose skill is a family's own (Other Language, Pilot, Survival, Lore): the hero
+    names the specialization, so it is a choice with one pick (docs/PULP.md "Specializations")."""
+    return slot.kind == "fixed" and bool(slot.options) and is_family(slot.options[0])
+
+
+def is_choice(slot: SlotDef) -> bool:
+    """Whether the slot holds picks the player makes."""
+    return slot.kind != "fixed" or named_slot(slot)
+
+
+def choice_count(slot: SlotDef) -> int:
+    return 1 if named_slot(slot) else slot.count
+
+
+def fixed_taken(occ: Occupation) -> List[str]:
+    """Fixed skills no pick may repeat (a family's own skill is not one: it is named in its slot)."""
+    return [s.options[0] for s in occ.slots if s.kind == "fixed" and not named_slot(s)]
+
+
+def name_first(key: str, names: Optional[Mapping[str, str]] = None) -> Msg:
+    """Refusal for points on a family's own skill: name the specialization (with the book's
+    suggestions where it has a list)."""
+    sug = suggestions(key)
+    if sug:
+        return Msg("spec_points_name", dict(names or {}), skill=key, examples=", ".join(sug))
+    return Msg("spec_points_name_free", dict(names or {}), skill=key)
+
+
 def slot_options(slot: SlotDef, all_skills: Sequence[str]) -> List[str]:
     if slot.kind == "any":
         return [k for k in all_skills if k not in NOT_SELECTABLE]
@@ -105,17 +135,18 @@ def slot_options(slot: SlotDef, all_skills: Sequence[str]) -> List[str]:
 
 def pick_positions(occ: Occupation) -> List[Tuple[int, int]]:
     """(slot_index, pick_index) for every choice the player must make."""
-    return [(i, p) for i, s in enumerate(occ.slots) if s.kind != "fixed" for p in range(s.count)]
+    return [(i, p) for i, s in enumerate(occ.slots) if is_choice(s) for p in range(choice_count(s))]
 
 
 def occupation_skills(occ: Occupation, picks: Mapping[Tuple[int, int], str]) -> List[str]:
-    """Fixed skills, chosen skills (in slot order) and Credit Rating."""
+    """Fixed skills, chosen skills (in slot order) and Credit Rating. A fixed slot naming a family's own
+    skill contributes the specialization picked for it, never the family's own skill."""
     out: List[str] = []
     for i, s in enumerate(occ.slots):
-        if s.kind == "fixed":
+        if not is_choice(s):
             out.append(s.options[0])
         else:
-            for p in range(s.count):
+            for p in range(choice_count(s)):
                 k = picks.get((i, p))
                 if k:
                     out.append(k)
@@ -129,11 +160,14 @@ def validate_pick(occ: Occupation, picks: Mapping[Tuple[int, int], str], slot_in
     if not 0 <= slot_index < len(occ.slots):
         return Msg("pick_no_such")
     slot = occ.slots[slot_index]
-    if slot.kind == "fixed" or not 0 <= pick_index < slot.count:
+    if not is_choice(slot) or not 0 <= pick_index < choice_count(slot):
         return Msg("pick_no_such")
-    if skill_key not in slot_options(slot, all_skills):
+    options = slot_options(slot, all_skills)
+    if skill_key not in options and family_of(skill_key) not in options:    # a specialization of a listed family
         return Msg("pick_not_option")
-    taken = set(occ.fixed_skills) | {k for pos, k in picks.items() if pos != (slot_index, pick_index)}
+    if is_family(skill_key):                     # the pick stored is the specialization, never the family
+        return Msg("spec_pick_name", skill=skill_key)
+    taken = set(fixed_taken(occ)) | {k for pos, k in picks.items() if pos != (slot_index, pick_index)}
     if skill_key in taken:
         return Msg("pick_taken")
     return None
@@ -289,6 +323,8 @@ def allocation_error(
         return Msg("points_negative")
     if skill_key == CTHULHU_MYTHOS and (new_occ or new_int):
         return Msg("mythos_no_raise")
+    if is_family(skill_key) and (new_occ or new_int):
+        return name_first(skill_key)
     if new_occ and skill_key not in occupation_skills(occ, picks):
         return Msg("occ_points_not_allowed")
     total = base + new_occ + new_int + int(archetype_points)
@@ -396,6 +432,9 @@ def evaluate_batch(
                 continue
         if (new_o, new_i) == (old_o, old_i):
             continue
+        if is_family(key) and (new_o > old_o or new_i > old_i):   # lowering old points stays allowed
+            errors.append(name_first(key, names))
+            continue
         base = bases.get(key)
         if base is None:
             errors.append(Msg("base_unknown", names, skill=key))
@@ -502,6 +541,9 @@ def evaluate_archetype_batch(
                 errors.append(Msg("points_negative"))
                 continue
         if new == old:
+            continue
+        if is_family(key) and new > old:
+            errors.append(name_first(key, names))
             continue
         base = bases.get(key)
         if base is None:

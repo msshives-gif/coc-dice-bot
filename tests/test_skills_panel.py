@@ -158,6 +158,8 @@ class PanelScreenTests(unittest.TestCase):
             occ = catalogue.find(conn, str(ALICE), "pulp_archaeologist", ruleset="pulp")
             svc.set_occupation(ALICE, hero.id, str(occ.id))
             svc.set_slot_picks(ALICE, hero.id, 7, ["navigate"])
+            from cocbot.specializations import ensure       # lane S: the occupation's Language is named
+            svc.set_slot_picks(ALICE, hero.id, 3, [ensure(conn, "language_foreign", "Latin")])
             svc.allocate_batch(ALICE, hero.id, {"archaeology": (50, None), "spot_hidden": (30, 10),
                                                 "credit_rating": (25, None), "dodge": (None, 20),
                                                 "climb": (None, 10)})
@@ -200,7 +202,7 @@ class PanelScreenTests(unittest.TestCase):
             "  Dodge               60  40+20i",                # DEX 80 / 2
             "» History              5",
             "  Jump                40  20+20a",                # archetype points only
-            "» Language(Foreign)    1",
+            "» Language (Latin)     1",                       # named (lane S): base 1 as Language (Other)
             "» Library Use         20",
             "• Mechanical Repair   10",
             "• Navigate            10",
@@ -246,7 +248,8 @@ class PanelScreenTests(unittest.TestCase):
         text = "\n".join(f.value for f in kw["embed"].fields if f.name == "Skills (continued)")
         lines = self.panel(kw["embed"]) + [x for x in text.split("\n") if x and x != "```"]
         with get_conn(self.db) as conn:
-            names, keys = skill_names(conn, "en"), all_skill_keys(conn, "pulp")
+            # lane S: and the hero's own specialization (Language (Latin)), which general lists leave out
+            names, keys = skill_names(conn, "en"), all_skill_keys(conn, "pulp") + ["language_foreign__latin"]
         shown = [x[2:20].rstrip() for x in lines[1:]]
         names["credit_rating"] = "Credit (10-40)"
         expected = sorted((n if len(n) <= 18 else n[:17] + "…") for n in (names[k] for k in keys))
@@ -303,7 +306,9 @@ class PanelScreenTests(unittest.TestCase):
             inv = svc.investigators.create(BOB, "N" * 64, "coc7e")
             svc.investigators.set_characteristics(BOB, inv.id, dict(FULL, INT=90))
             svc.set_occupation(BOB, inv.id, "animal_trainer")
-            keys = [k for k in all_skill_keys(conn, "coc7e") if k not in ("cthulhu_mythos", "credit_rating")]
+            from cocbot.specializations import is_family     # lane S: a family's own skill takes no points
+            keys = [k for k in all_skill_keys(conn, "coc7e")
+                    if k not in ("cthulhu_mythos", "credit_rating") and not is_family(k)]
             svc.allocate_batch(BOB, inv.id, {k: (None, 2) for k in keys})
             total = len(set(keys) | {r.key for r in svc.check_for(InvestigatorService(conn).get(BOB, inv.id)).rows
                                      if r.is_occupation_skill})
@@ -320,7 +325,8 @@ class PanelScreenTests(unittest.TestCase):
                     text += "\n" + "\n".join(f.value for f in embed.fields if f.name.startswith("Skills"))
                     listed = len(re.findall(r"^[▶■▫] \*\*", text, re.M))
                     left_out = re.search(r"… and (\d+) more skills not shown", text)
-                    expected = total + (1 if show_all and step == "allocation" else 0)     # + Cthulhu Mythos
+                    # + Cthulhu Mythos and the four families' own skills (Language, Pilot, Survival, Lore)
+                    expected = total + (5 if show_all and step == "allocation" else 0)
                     self.assertEqual(listed + (int(left_out.group(1)) if left_out else 0), expected)
                     self.assertGreater(listed, 40)
                     if left_out:                                    # cut only when the embed is really full

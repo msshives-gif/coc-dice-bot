@@ -543,7 +543,7 @@ class IntegrationTests(unittest.TestCase):
                     self.hero(BOB, "Bob", "coc7e", finish=True)
                 interaction = it(BOB)
                 cmd = self.chars.app_command.get_command("skill")
-                self.arun(cmd.callback(self.chars, interaction, "lore", 30))
+                self.arun(cmd.callback(self.chars, interaction, "telekinesis", 30))   # lane S: Lore is 7e too
                 text = text_of(interaction.response.calls[0])
                 self.assertIn("请选择其他技能" if zh else "Choose another skill", text)
             with self.subTest(lang=lang, case="pulp_age_range (FX11)"):
@@ -784,14 +784,15 @@ class SwitchPreviewTests(unittest.TestCase):
         self.creation.set_occupation(ALICE, a.id, "accountant")
         inv = self.check(a.id, "pulp", ("characteristics", "luck"))
         self.assertIsNotNone(inv.occupation_id)
-        # 2. a full Pulp draft with a Pulp occupation, archetype points and Lore: the occupation goes
+        # 2. a full Pulp draft with a Pulp occupation, archetype points and Medium (Pulp-only; Lore is a
+        #    standard skill since lane S): the occupation goes
         b = self.svc.create(ALICE, "Bea", "pulp")
         self.pulp.set_archetype(ALICE, b.id, "adventurer", "DEX")
         self.svc.set_characteristics(ALICE, b.id, {**FULL, "DEX": 80})
         self.pulp.set_creation_talents(ALICE, b.id, ["lore", "keen_vision"])
         self.creation.set_occupation(ALICE, b.id, "pulp_archaeologist")
         self.creation.allocate_archetype(ALICE, b.id, {"climb": 20})
-        self.creation.allocate(ALICE, b.id, "lore", interest_points=20)
+        self.creation.allocate(ALICE, b.id, "medium", interest_points=20)
         inv = self.check(b.id, "coc7e", ("characteristics", "luck", "archetype", "talents", "archetype_points",
                                          "occupation", "ruleset_skills"))
         self.assertIsNone(inv.occupation_id)
@@ -800,11 +801,11 @@ class SwitchPreviewTests(unittest.TestCase):
         self.svc.set_low_pulp_hp(ALICE, c.id, True)
         self.svc.set_talents_allowed(ALICE, c.id, 3)
         self.check(c.id, "coc7e", ("low_pulp_hp", "talents_allowed"))
-        # 4. a Pulp draft keeping its occupation, with Lore points on it: only the skill rows go
+        # 4. a Pulp draft keeping its occupation, with Medium points on it: only the skill rows go
         d = self.svc.create(ALICE, "Dee", "pulp")
         self.svc.set_characteristics(ALICE, d.id, FULL)
         self.creation.set_occupation(ALICE, d.id, "accountant")
-        self.creation.allocate(ALICE, d.id, "lore", interest_points=10)
+        self.creation.allocate(ALICE, d.id, "medium", interest_points=10)
         inv = self.check(d.id, "coc7e", ("characteristics", "luck", "ruleset_skills"))
         self.assertIsNotNone(inv.occupation_id)
         # 5. the same ruleset: nothing, and the same refusals as the switch

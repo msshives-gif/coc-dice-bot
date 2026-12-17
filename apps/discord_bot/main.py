@@ -191,7 +191,14 @@ def register_commands(bot: CocBot) -> None:
             cur = current.strip().lower()
             if inv is not None:
                 by = skill_names_by_lang(conn)
-                for key, value in sorted(inv.skills.items(), key=lambda kv: -kv[1]):
+                from cocbot.occupations.service import skill_bases
+                from cocbot.specializations import held
+                values = dict(inv.skills)
+                spec_only = [k for k in held(conn, inv.id) if k not in values]   # picked, at its base
+                if spec_only:
+                    bases = skill_bases(conn, inv)
+                    values.update({k: bases[k] for k in spec_only if bases.get(k) is not None})
+                for key, value in sorted(values.items(), key=lambda kv: -kv[1]):
                     en = by["en"].get(key, key)
                     zh = by["zh"].get(key) or en
                     label = en if lang == "en" or zh == en else zh if lang == "zh" else f"{en} / {zh}"

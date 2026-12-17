@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Collection, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.occupations.rules import SkillRow
+from cocbot.specializations import family_of, short_name
 
 NAME_WIDTH = 18
 # (on the current form, occupation skill, neither)
@@ -51,6 +52,15 @@ def panel_rows(check_rows: Sequence[SkillRow], bases: Mapping[str, Optional[int]
     return sorted(rows, key=lambda r: (names.get(r.key, r.key).casefold(), r.key)), unknown
 
 
+def fit_name(key: str, name: str, width: int = NAME_WIDTH) -> str:
+    """A name for the English table's name column: a specialization too long for it first gets its family's
+    short name ("Lang (Mandarin)", "Surv (Arctic)"), and anything still too long is cut with an ellipsis."""
+    family = family_of(key)
+    if len(name) > width and family and "(" in name:
+        name = f"{short_name(family)} {name[name.index('('):]}"
+    return name if len(name) <= width else name[:width - 1] + "…"
+
+
 def _mark(row: SkillRow, form_keys: Sequence[str], lang: str) -> str:
     form, occ, none = marks(lang)
     if row.key in form_keys:
@@ -74,7 +84,7 @@ def panel_lines(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = 
         if lang == "en":
             if is_credit:                                   # in the name column, so the row stays narrow
                 name = f"Credit ({credit[0]}-{credit[1]})"  # type: ignore[index]
-            shown = name if len(name) <= NAME_WIDTH else name[:NAME_WIDTH - 1] + "…"
+            shown = fit_name(r.key, name)
             parts = ""
             if has_points(r):
                 parts = f"  {base}" + "".join(f"+{points}{letter}" for points, letter, _, _ in sources if points)

@@ -62,7 +62,7 @@ class UpgradeFrom015Tests(unittest.TestCase):
         inv_before = dict(self.conn.execute("SELECT * FROM investigators").fetchone())
         points_before = dict(self.conn.execute("SELECT * FROM investigator_skill_points").fetchone())
         self.assertEqual(migrate(self.conn), ["100_pulp.sql", "101_characteristic_rolls.sql", "102_mathematics_base.sql",
-                                              "103_creation_notes.sql"])
+                                              "103_creation_notes.sql", "104_specializations.sql"])
         self.assertEqual(self.snapshot(), before)
         inv_after = dict(self.conn.execute("SELECT * FROM investigators").fetchone())
         self.assertEqual({k: inv_after[k] for k in inv_before}, inv_before)
@@ -134,8 +134,10 @@ class PulpSkillTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertEqual(after[key], (category, base, 0, None))
         flags = dict(self.conn.execute("SELECT key, ruleset FROM skill_defs").fetchall())
-        self.assertEqual({k for k, v in flags.items() if v is not None}, set(self.EXPECTED))
-        self.assertEqual({flags[k] for k in self.EXPECTED}, {"pulp"})
+        # lane S: migration 104 clears Lore's flag (an uncommon standard skill, Keeper Rulebook p. 56)
+        self.assertEqual({k for k, v in flags.items() if v is not None}, set(self.EXPECTED) - {"lore"})
+        self.assertEqual({flags[k] for k in self.EXPECTED if k != "lore"}, {"pulp"})
+        self.assertIsNone(flags["lore"])
 
     def test_names_in_both_languages_and_lookup_for_everyone(self):
         from cocbot.db.repo_skill_defs import resolve_skill
@@ -150,14 +152,15 @@ class PulpSkillTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(resolve_skill(text, conn=self.conn).key, key)
 
-    def test_skill_lists_coc7e_85_pulp_91(self):
+    def test_skill_lists_coc7e_86_pulp_91(self):
+        """Lane S: Lore is offered under standard 7e too (migration 104; Keeper Rulebook p. 56), so 85 + Lore."""
         from cocbot.occupations.service import all_skill_keys
         coc7e, pulp = all_skill_keys(self.conn), all_skill_keys(self.conn, "pulp")
-        self.assertEqual(len(coc7e), 85)
+        self.assertEqual(len(coc7e), 86)
         self.assertEqual(all_skill_keys(self.conn, "coc7e"), coc7e)
-        self.assertEqual(set(coc7e), set(_skill_rows(self.old)))          # control: the pre-Pulp catalogue
+        self.assertEqual(set(coc7e), set(_skill_rows(self.old)) | {"lore"})   # control: the pre-Pulp catalogue
         self.assertEqual(len(pulp), 91)
-        self.assertEqual(set(pulp) - set(coc7e), set(self.EXPECTED))
+        self.assertEqual(set(pulp) - set(coc7e), set(self.EXPECTED) - {"lore"})
 
     def test_picker_groups_pulp_skills(self):
         from cocbot.ui.skill_picker import group_label, group_of, picker_page, build_search_index

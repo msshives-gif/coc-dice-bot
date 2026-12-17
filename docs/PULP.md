@@ -32,13 +32,52 @@ form); **none** = not modelled (Keeper handles it).
 | 1.13 | Archetype points: 100, only on the archetype's skills, unspent points are lost | 34 | auto |
 | 1.14 | Personal interest points: INT x 2, any skill, not Cthulhu Mythos unless the Keeper agrees | 34 | auto (creation puts no points into Cthulhu Mythos; a value the Keeper agrees to is set on the finished sheet) |
 | 1.15 | No cap on points in one skill at creation; skills above 100% are allowed at the Keeper's discretion | 34, 60 | auto (pulp heroes are not held to the 99 creation cap) |
-| 1.16 | Skill list and bases as on the hero sheet. Differences from the bot's 7e list: Computer Use base 00; Lore (01, specializations); five psychic skills at 00 (Clairvoyance, Divination, Medium, Psychometry, Telekinesis) | 35-36, 84, 271 | auto |
-| 1.17 | Psychic skills need the Psychic Power talent, one psychic skill per talent; Lore needs the Lore talent; psychic powers suit the Mystic archetype and the Occultist and Yogi occupations | 25, 86 | auto (warnings, not blocks) |
+| 1.16 | Skill list and bases as on the hero sheet. Differences from the bot's 7e list: Computer Use base 00; five psychic skills at 00 (Clairvoyance, Divination, Medium, Psychometry, Telekinesis). Lore (01, by specialization) is on the hero sheet; the Keeper Rulebook lists it too, as an uncommon skill (p. 56, pp. 68-69), so the bot offers it under both rulesets (see "Specializations") | 35-36, 84, 271 | auto |
+| 1.17 | Psychic skills need the Psychic Power talent, one psychic skill per talent; Lore needs the Lore talent; psychic powers suit the Mystic archetype and the Occultist and Yogi occupations | 25, 86 | auto (warnings, not blocks; the Lore talent covers every Lore specialization) |
 | 1.18 | Quick-fire creation: 90 in the core characteristic and 80, 70, 60, 60, 50, 50, 40 in the others; skill array 80, 70, 70, 60, 60, 50, 50, 50, 40 over eight occupation skills and Credit Rating; five other skills +20; then archetype points | 41 | ref (the characteristic array is shown as a hint on the entry forms; the skill array is not offered) |
 | 1.19 | Optional: hit points (CON+SIZ)/10 for low pulp | 42 | auto (per-hero switch in Pulp options, drafts only) |
 | 1.20 | Optional: number of talents 0, 1, 3 or (high pulp) 4 instead of 2 | 8, 42 | auto (per-hero setting in Pulp options, 0-4, default 2, drafts only; a campaign's talents number is compared at join and shown as a note, not a block) |
 | 1.21 | Cash and assets by Credit Rating (1930s table); living standards | 35, 42 | ref |
 | 1.22 | Backstory tables (description, ideology, significant people, possessions, traits) | 38-41 | none |
+
+### Specializations
+
+The books split some skills by specialization (Keeper Rulebook p. 56; Pulp Cthulhu p. 36). The bot
+names four of them: Language (Other), Pilot, Survival and Lore. A specialization is made the first
+time a player names it ("Language (French)") and is then a skill like any other, shared by every
+player: occupation points, interest points, archetype points, the sheet, the creation panel and
+`/check` all treat it as one. Naming the same one twice, in any letter case or spacing, gives the
+one skill. A name is 1 to 24 characters on one line, without `* _ ~ | > # @ :`, backticks or
+brackets; a name in another script works. A family holds at most 200 specializations.
+
+- **Where a name is asked for.** One screen does it everywhere: a menu of the specializations
+  already named (the hero's own first) and the book's suggestions, at most 25, and **Type
+  another…** for a new name. Suggestions, names only: Pilot: Aircraft, Boat, Dirigible, Balloon
+  (Keeper Rulebook pp. 71-72); Survival: Desert, Sea, Arctic (p. 77); Lore: Dream, Necronomicon,
+  UFO, Vampire, Werewolf, Yaddithian (pp. 68-69); Language: none, since the book names the
+  language (pp. 66-67).
+- **The family's own skill takes no points.** Language (Foreign), Pilot, Survival and Lore stay
+  in the lists as the way to name one; occupation, interest and archetype points on them are
+  refused with a message naming the suggestions. Points already on one (from before) may be
+  lowered. `/check` on the family's own skill still rolls its base.
+- **Occupations.** A fixed occupation skill that is a family (most often Language (Other)) is a
+  choice the hero makes on the Choices step: the specialization named is the occupation skill, and
+  the occupation cannot be finished until it is named. A family in a "choose" or "any" slot leads
+  to naming too; the pick stored is the specialization. One family may fill several slots with
+  different specializations. Changing the named one returns its occupation points, as any changed
+  pick does. A hero may hold more languages than the occupation gives, on interest points.
+- **Archetypes.** Where an archetype lists a family (Adventurer: Language, Pilot, Survival), the
+  Archetype points screen lists the hero's specializations of it and an **Add** button to name
+  another; any specialization of a listed family may take archetype points.
+- **Talents.** Linguist's bonus die applies to every Language specialization; the Lore talent
+  unlocks every Lore specialization (item 1.17).
+- **Lore under standard 7e.** A standard 7e investigator may take a Lore specialization; Review
+  then notes that Lore is an uncommon skill needing the Keeper's agreement (Keeper Rulebook p. 56).
+- **Lists.** General lists (Show all skills for nobody in particular, the skill counts in section 6)
+  do not grow as players name specializations; the lists about one investigator (the creation
+  panel, the Interest picker, the Archetype points screen, the `/check` autocomplete) add that
+  investigator's own. In the English skills table a long name is shortened by its family
+  ("Lang (Mandarin)", "Surv (Arctic)").
 
 ### Mixing rulesets in one campaign
 
@@ -52,7 +91,8 @@ always did. Not from the book: this is the bot's rule.
 
 ### Skills under each ruleset
 
-The Pulp-only skills (Lore and the five psychic skills) exist only where Pulp is in force. `/check`
+The Pulp-only skills (the five psychic skills) exist only where Pulp is in force; Lore is offered
+under both rulesets (item 1.16). `/check`
 and its autocomplete resolve skill names under the rolling investigator's ruleset; with no
 investigator, under the campaign's ruleset in a campaign channel, otherwise the default ruleset. A
 standard 7e user typing a Pulp-only skill gets the usual unknown-skill answer.
@@ -222,14 +262,20 @@ Other limits:
   until the characteristics are rolled again. Rearrange first, then apply any typed changes such as
   standard 7e age adjustments. A core moved away and back is still marked as pending on the Archetype
   step, as before;
-- skills the books split by specialization are single skills here: Pilot, Other Language, Survival and
-  Lore hold one value each, and the sheet does not say which aircraft, language, environment or field
-  it stands for; nor does it record the choice a talent asks for (Fast Load's firearm, Linguist's
-  languages). Note these in the investigator's notes until the bot records them;
+- of the skills the books split by specialization, the bot names Language (Other), Pilot, Survival and
+  Lore ("Specializations" in section 1). Not yet named: Art and Craft, Science (its specializations are
+  separate fixed skills here) and Own Language, which stay single skills, and the choice a talent asks
+  for (Fast Load's firearm, Linguist's languages); note these in the investigator's notes;
+- a name typed for a specialization is shared with every player and is never removed or renamed by
+  the bot; the naming menu shows at most 25 (the hero's own first, then others', then the book's
+  suggestions) and **Type another…** reaches the rest. A name in another script gets a key made from
+  a short hash of it;
+- `/character skill` and its autocomplete list the general skills; a specialization is set there by
+  typing its full name ("Language (French)") once it has been named;
 - a skill cannot go above 200 at creation, a technical limit; the book leaves values over 100 to the
   Keeper (item 1.15);
-- Lore is offered to Pulp heroes only, although the Keeper Rulebook lists it as an uncommon skill
-  (p. 56, 68), so a standard 7e investigator cannot take it;
+- Lore is offered under standard 7e too, as the Keeper Rulebook's uncommon skill (p. 56, pp. 68-69);
+  the bot notes it for the Keeper at Review but does not ask for the Keeper's agreement itself;
 - a Pulp hero can be finished with no age entered; an age that is entered is checked (item 1.4);
 - a hero holding Psychic Power with no points on a psychic skill gets a reminder on Review, not a
   block, since a power may be left at 0;

@@ -690,21 +690,21 @@ CATALOG: Dict[str, tuple] = {
                            "{luck_old}.\n"
                            "• You choose an **archetype** (the kind of hero, with bonus skill points for its skills) "
                            "and **talents** (special knacks, normally two).\n"
-                           "• Computer Use starts at 00; Lore and the psychic skills become available.",
+                           "• Computer Use starts at 00; the psychic skills become available.",
                            "将 **{name}** 从克苏鲁的呼唤第七版切换为 **低俗克苏鲁**？变化如下：\n"
                            "• 生命值翻倍：(体质 + 体型) ÷ 5，而不是 ÷ 10。\n"
                            "• 属性需用低俗骰子重新掷出；幸运改用 {luck_new} 掷出，而不是 {luck_old}。\n"
                            "• 需选择一个**原型**（英雄类型，为其技能提供额外技能点）和**天赋**（特殊本领，通常两项）。\n"
-                           "• 计算机使用的基础值为 00；学识和超能力技能变为可用。"),
+                           "• 计算机使用的基础值为 00；超能力技能变为可用。"),
     "pc_ruleset_to_coc7e": ("Switch **{name}** back to standard **Call of Cthulhu 7e**? What changes:\n"
                             "• Hit points: (CON + SIZ) ÷ 10.\n"
                             "• Characteristics are rolled again on the standard dice; Luck is rolled {luck_new} "
                             "instead of {luck_old}.\n"
-                            "• Archetypes, talents, Lore and the psychic skills are not used.",
+                            "• Archetypes, talents and the psychic skills are not used; Lore needs the Keeper's agreement.",
                             "将 **{name}** 切换回标准 **克苏鲁的呼唤第七版**？变化如下：\n"
                             "• 生命值：(体质 + 体型) ÷ 10。\n"
                             "• 属性需用标准骰子重新掷出；幸运改用 {luck_new} 掷出，而不是 {luck_old}。\n"
-                            "• 不使用原型、天赋、学识和超能力技能。"),
+                            "• 不使用原型、天赋和超能力技能；学识需经守密人同意。"),
     "pc_btn_switch_pulp": ("Switch to Pulp Cthulhu", "切换为低俗克苏鲁"),
     "pc_btn_switch_coc7e": ("Switch to Call of Cthulhu 7e", "切换为第七版"),
     "pc_ruleset_done": ("Rules are now **{rules}**.", "规则已改为 **{rules}**。"),
@@ -1325,6 +1325,56 @@ CATALOG: Dict[str, tuple] = {
     "arr_refused": ("That arrangement is not allowed: a number would come to characteristics rolled on weaker "
                     "dice without one at least as high going back in exchange.",
                     "不允许这样分配：较弱骰子的属性换入了较强骰子的数值，却没有换出一个不低于它的数值。"),
+    # --- BEGIN lane S: skill specializations (cocbot.specializations; docs/PULP.md "Specializations") ----
+    "spec_label_newline": ("A specialization name is one line.", "专精名称只能是一行。"),
+    "spec_label_empty": ("Type a name for the specialization.", "请输入专精名称。"),
+    "spec_label_chars": ("A specialization name cannot contain these characters: {chars}",
+                         "专精名称不能包含这些字符：{chars}"),
+    "spec_label_long": ("That name is {n} characters; a specialization name is at most {max}.",
+                        "该名称有 {n} 个字符；专精名称最多 {max} 个字符。"),
+    "spec_not_family": ("That skill has no specializations to name.", "该技能没有可命名的专精。"),
+    "spec_too_many": ("{skill} already has {n} specializations, the most the bot keeps. Pick one of them.",
+                      "{skill} 已有 {n} 个专精，已达上限。请从中选择一个。"),
+    "spec_pick_name": ("{skill} has to be named: choose which one, and that specialization is the pick.",
+                       "{skill} 需要指定具体专精，所选专精即为本项选择。"),
+    "spec_points_name": ("{skill} takes no points itself: name the specialization first (the rules suggest "
+                         "{examples}; any other name works too).",
+                         "{skill} 本身不能分配点数：请先指定专精（规则书建议：{examples}；也可填写其他名称）。"),
+    "spec_points_name_free": ("{skill} takes no points itself: name the specialization first (for example "
+                              "which language).",
+                              "{skill} 本身不能分配点数：请先指定专精（例如哪一门语言）。"),
+    "warn_lore_uncommon": ("{skill}: Lore is an uncommon skill in standard Call of Cthulhu; it needs the "
+                           "Keeper's agreement.",
+                           "{skill}：学识在标准克苏鲁的呼唤中是少见技能，需经守密人同意。"),
+    "spec_slot": ("{skill} (name one)", "{skill}（需指定）"),
+    "spec_title": ("Name the {skill}", "指定{skill}"),
+    "spec_intro": ("Choose a specialization in the menu, or press **Type another…** to name a new one. "
+                   "A name another player gave is shared.",
+                   "在菜单中选择一个专精，或按 **填写其他……** 命名新的专精。其他玩家命名的专精可共用。"),
+    "spec_intro_choice": ("This occupation skill is a specialization: the one you name is the occupation "
+                          "skill and takes the occupation points.",
+                          "该本职技能是一项专精：你指定的专精即为本职技能，可分配职业点数。"),
+    "spec_intro_interest": ("Personal interest points go to the specialization you name.",
+                            "兴趣点数将分配给你指定的专精。"),
+    "spec_intro_arch": ("Archetype points go to the specialization you name. It is listed on the archetype "
+                        "points screen until you save points on it.",
+                        "原型点数将分配给你指定的专精。在你为其保存点数之前，它会列在原型点数页面上。"),
+    "spec_select_ph": ("Choose a specialization", "选择专精"),
+    "spec_opt_yours": ("Yours", "你已拥有"),
+    "spec_opt_named": ("Named already", "已有人命名"),
+    "spec_opt_suggested": ("Suggested in the rules", "规则书建议"),
+    "spec_none_yet": ("None named yet: type one.", "尚无已命名的专精：请填写一个。"),
+    "spec_btn_type": ("Type another…", "填写其他……"),
+    "spec_modal_title": ("Name a specialization", "命名专精"),
+    "spec_modal_label": ("Name of the specialization", "专精名称"),
+    "spec_modal_points": ("Interest points", "兴趣点数"),
+    "spec_example_language": ("e.g. French, Arabic, Mandarin", "例如：法语、阿拉伯语、普通话"),
+    "spec_named_msg": ("{skill} chosen.", "已选择 {skill}。"),
+    "spec_btn_add": ("Add a specialization…", "添加专精……"),
+    "spec_btn_add_family": ("Add {skill}…", "添加{skill}……"),
+    "spec_ap_entry": ("{skill}: name a specialization with the button below to give it points.",
+                      "{skill}：用下方按钮指定专精后才能分配点数。"),
+    # --- END lane S ----------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

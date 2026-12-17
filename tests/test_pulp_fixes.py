@@ -173,11 +173,12 @@ class RulesetSwitchTests(Base):
                                            "WHERE investigator_id=?", (hero.id,)).fetchone()[0], 0)
 
     def test_standard_occupation_stays_but_pulp_only_skills_go(self):
-        """Planted: a standard occupation kept across the switch, with points on Lore (Pulp-only)."""
+        """Planted: a standard occupation kept across the switch, with points on Medium (Pulp-only; lane S
+        made Lore a standard skill, so it is no longer the example)."""
         hero = self.draft()
         self.svc.set_occupation(ALICE, hero.id, "accountant")
         hero = self.get(hero)
-        self.svc.allocate_batch(ALICE, hero.id, {"lore": (0, 20), "listen": (0, 10)})
+        self.svc.allocate_batch(ALICE, hero.id, {"medium": (0, 20), "listen": (0, 10)})
         sw = self.inv.switch_ruleset(ALICE, hero.id, "coc7e")
         self.assertIn("ruleset_skills", sw.cleared)
         self.assertNotIn("occupation", sw.cleared)
@@ -311,7 +312,7 @@ class PulpSkillTests(Base):
         self.assertEqual(e.exception.args[0].code, "skill_not_in_ruleset")
         self.svc.set_occupation(BOB, std.id, "accountant")
         std = self.get(std, BOB)
-        for call in (lambda: self.svc.allocate(BOB, std.id, "lore", 0, 10),
+        for call in (lambda: self.svc.allocate(BOB, std.id, "telekinesis", 0, 10),
                      lambda: self.svc.allocate_batch(BOB, std.id, {"medium": (0, 10)}),
                      lambda: self.svc.preview_batch(std, {"psychometry": (0, 10)})):
             with self.assertRaises(ValidationError) as e:
@@ -323,10 +324,11 @@ class PulpSkillTests(Base):
         with self.assertRaises(ValidationError):
             self.svc.reconcile(BOB, std.id, "divination", "convert")
         self.assertEqual(load_points(self.conn, std.id), {})
-        self.assertFalse(occ_service.skill_offered(self.conn, "coc7e", "lore"))
-        self.assertTrue(occ_service.skill_offered(self.conn, "pulp", "lore"))
+        self.assertFalse(occ_service.skill_offered(self.conn, "coc7e", "clairvoyance"))
+        self.assertTrue(occ_service.skill_offered(self.conn, "pulp", "clairvoyance"))
+        self.assertTrue(occ_service.skill_offered(self.conn, "coc7e", "lore"))      # lane S: standard, uncommon
         self.assertTrue(occ_service.skill_offered(self.conn, "coc7e", "listen"))
-        self.inv.set_skill(ALICE, self.draft().id, "lore", 20)            # control: a Pulp hero may
+        self.inv.set_skill(ALICE, self.draft().id, "clairvoyance", 20)    # control: a Pulp hero may
 
 
 # --- FX6 switching a campaign to Pulp turns Luck spending on ------------------------------------------

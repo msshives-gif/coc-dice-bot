@@ -11,7 +11,7 @@ from typing import List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.i18n import localize, render
 from cocbot.occupations.catalogue import Occupation, SlotDef
-from cocbot.occupations.rules import AllocationChange, BatchResult, Budget, CreationCheck, SkillRow
+from cocbot.occupations.rules import AllocationChange, BatchResult, Budget, CreationCheck, SkillRow, named_slot
 
 STEP_CODES = {
     "characteristics": "step_characteristics",
@@ -50,6 +50,9 @@ def occupation_label(occ: Occupation, lang: str = "en") -> str:
 
 
 def slot_text(slot: SlotDef, names: Mapping[str, str], lang: str = "en") -> str:
+    if named_slot(slot):                         # Other Language and the like: the hero names it
+        name = _n(names, slot.options[0])
+        return render("spec_slot", lang, skill={"en": name, "zh": name})
     if slot.kind == "fixed":
         return _n(names, slot.options[0])
     if slot.kind == "any":
@@ -85,13 +88,13 @@ def choices_text(occ: Occupation, picks: Mapping[Tuple[int, int], str], names: M
                  current: Optional[Tuple[int, int]] = None, lang: str = "en") -> str:
     lines = []
     for i, s in enumerate(occ.slots):
-        if s.kind == "fixed":
+        if s.kind == "fixed" and not named_slot(s):
             lines.append(f"✔ {_n(names, s.options[0])}")
             continue
-        for p in range(s.count):
+        for p in range(1 if named_slot(s) else s.count):
             k = picks.get((i, p))
             marker = "👉" if (i, p) == current else ("✔" if k else "○")
-            label = slot_text(s, names, lang) if s.count == 1 else f"{slot_text(s, names, lang)} ({p + 1}/{s.count})"
+            label = slot_text(s, names, lang) if s.count == 1 or named_slot(s) else f"{slot_text(s, names, lang)} ({p + 1}/{s.count})"
             lines.append(f"{marker} {_n(names, k) if k else '—'}  ·  _{label}_")
     lines.append("✔ " + render("credit_rating_always", lang))
     return _clip("\n".join(lines), 4000)

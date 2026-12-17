@@ -185,7 +185,7 @@ class PulpDiscordTests(unittest.TestCase):
         DEX or APP, 100 points); talents.json; occupations.json (Pulp Archaeologist: EDU x 4, Credit 10-40)."""
         from apps.discord_bot import pulp_creation_views as P
         from apps.discord_bot.creation_views import (
-            AllocationStepView, ChoicesStepView, OccupationStepView, ReviewStepView,
+            AllocationStepView, ChoicesStepView, ChoiceSpecView, OccupationStepView, ReviewStepView,
         )
         from apps.discord_bot.views import EditorView, render_panel
         kw = self.create("Ada", "pulp")
@@ -248,6 +248,9 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertTrue(hasattr(occ_view, "pulp_nav"))
         occ_id = self._occupation_id("pulp_archaeologist")
         _, _, kw = self.click(occ_view.choose, occ_id, False)
+        # lane S: the occupation's Language (Other) is the first choice group, named (saved at once)
+        self.assertIsInstance(kw["view"], ChoiceSpecView)
+        _, _, kw = self.click(kw["view"].named, "Latin")
         self.assertIsInstance(kw["view"], ChoicesStepView)
         _, _, kw = self.click(kw["view"].apply_pick, "astronomy")
         alloc = kw["view"]
@@ -394,7 +397,8 @@ class PulpDiscordTests(unittest.TestCase):
         _, _, kw = self.click(kw["view"].pulp_options_button.callback)
         _, _, kw = self.click(kw["view"].switch_button.callback)
         self.assertIn("Hit points: (CON + SIZ) ÷ 10", kw["embed"].description)
-        self.assertIn("Archetypes, talents, Lore and the psychic skills are not used", kw["embed"].description)
+        self.assertIn("Archetypes, talents and the psychic skills are not used; Lore needs the Keeper's agreement",
+                      kw["embed"].description)                   # lane S: Lore is a standard skill
         self.assertIn("The switch clears nothing", kw["embed"].description)
         _, _, kw = self.click(kw["view"]._confirm)
         self.assertEqual(self.inv(inv_id).ruleset, "coc7e")
@@ -510,12 +514,13 @@ class PulpDiscordTests(unittest.TestCase):
             svc = CreationService(conn)
             svc.set_occupation(ALICE, inv_id, "pulp_archaeologist")
             svc.set_pick(ALICE, inv_id, 7, 0, "astronomy")
-            svc.allocate(ALICE, inv_id, "lore", interest_points=20)
+            from cocbot.specializations import ensure       # lane S: the points go on a Lore specialization
+            svc.allocate(ALICE, inv_id, ensure(conn, "lore", "Dream"), interest_points=20)
         embed, review = self.step(inv_id, "review")
         d = embed.description
         self.assertIn("Choose an archetype and its core characteristic.", d)
         self.assertIn("0 of 2 pulp talents chosen.", d)
-        self.assertIn("Lore has points but needs the Lore talent", d)
+        self.assertIn("Lore (Dream) has points but needs the Lore talent", d)
         self.assertTrue(review.finish_btn.disabled)
         self.assertIn("**Archetype:** —", d)
         zh, _ = self.step(inv_id, "review", lang="zh")
@@ -536,7 +541,8 @@ class PulpDiscordTests(unittest.TestCase):
         seven_id = kw["view"].inv.id
         it = fake_interaction(ALICE)
         it.namespace = SimpleNamespace(investigator=str(seven_id))
-        self.assertNotIn("lore", [c.value for c in self.arun(self.cog.skill_autocomplete(it, "lore"))])
+        # lane S: Lore is an uncommon standard skill (migration 104), offered to everyone
+        self.assertIn("lore", [c.value for c in self.arun(self.cog.skill_autocomplete(it, "lore"))])
         self.assertNotIn("telekinesis", [c.value for c in self.arun(self.cog.skill_autocomplete(it, "tele"))])
         with self.svc() as conn:
             from cocbot.characters.service import InvestigatorService
@@ -641,9 +647,11 @@ class PulpDiscordTests(unittest.TestCase):
             self.assertLessEqual(len(modal.title), 45)
             for ti in modal.children:
                 self.assertLessEqual(len(ti.label), 45)
-        # the archetype-point pages cover exactly the archetype's 27 skills (archetypes.json, groups expanded)
+        # the archetype-point pages cover the archetype's 27 skills (archetypes.json, groups expanded) but for
+        # Language, Pilot and Survival, which since lane S are named first: 24 rows on 5 pages, 3 add buttons
         _, ap = self.step(inv_id, "allocation", screen="archetype", apage=5)
-        self.assertEqual(ap.keys, ["survival", "swim"])
+        self.assertEqual(ap.keys, ["mechanical_repair", "ride", "stealth", "swim"])
+        self.assertEqual(len(ap.add_buttons), 3)
 
     def test_sheet_with_four_talents_an_insane_talent_and_many_skills_fits(self):
         """Item 4: a hero holding four talents (docs/PULP.md 1.20 high pulp), an insane talent (3.3) and

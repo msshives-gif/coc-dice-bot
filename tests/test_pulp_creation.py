@@ -49,9 +49,12 @@ class Base(unittest.TestCase):
         self.conn.close()
 
     def author(self, other_pick="climb"):
-        """Pulp Author (p. 26): slot 3 Natural World/Occult, slot 7 any one skill."""
+        """Pulp Author (p. 26): slot 3 Natural World/Occult, slot 4 Language (Other), named since lane S
+        (Latin here), slot 7 any one skill."""
+        from cocbot.specializations import ensure
         self.svc.set_occupation(ALICE, self.hero.id, "pulp_author")
         self.svc.set_pick(ALICE, self.hero.id, 3, 0, "occult")
+        self.svc.set_pick(ALICE, self.hero.id, 4, 0, ensure(self.svc.conn, "language_foreign", "Latin"))
         return self.svc.set_pick(ALICE, self.hero.id, 7, 0, other_pick)
 
     def skills(self, inv_id, owner=ALICE):
@@ -167,15 +170,18 @@ class SkillListTests(Base):
         opts = self.svc.pick_options(hero, 7, 0)
         for key in ("lore", "clairvoyance", "divination", "medium", "psychometry", "telekinesis"):   # PULP.md 1.16
             self.assertIn(key, opts)
-        self.svc.set_pick(ALICE, self.hero.id, 7, 0, "lore")
+        # lane S: Lore is named (Lore (Dream)); the pick is the specialization
+        from cocbot.specializations import ensure
+        self.svc.set_pick(ALICE, self.hero.id, 7, 0, ensure(self.svc.conn, "lore", "Dream"))
         self.svc.set_slot_picks(ALICE, self.hero.id, 7, ["telekinesis"])
-        # control: a standard 7e investigator never gets them
+        # control: a standard 7e investigator never gets the psychic skills (Lore is standard since lane S)
         self.svc.set_occupation(BOB, self.std.id, "accountant")
         std = self.inv_svc.get(BOB, self.std.id)
         std_opts = self.svc.pick_options(std, 6, 0)
-        self.assertFalse({"lore", "telekinesis", "clairvoyance"} & set(std_opts))
+        self.assertFalse({"telekinesis", "clairvoyance"} & set(std_opts))
+        self.assertIn("lore", std_opts)
         with self.assertRaises(ValidationError):
-            self.svc.set_pick(BOB, self.std.id, 6, 0, "lore")
+            self.svc.set_pick(BOB, self.std.id, 6, 0, "clairvoyance")
         with self.assertRaises(ValidationError):
             self.svc.set_slot_picks(BOB, self.std.id, 6, ["telekinesis", "charm"])
 
@@ -348,8 +354,11 @@ class ArchetypePointTests(Base):
         self.assertIn("warn_age", codes(self.svc.check(BOB, self.std.id).warnings))
 
     def test_unlock_needs_talent_is_a_warning(self):
-        """docs/PULP.md 1.17: Lore and the psychic skills need their talent; a warning, not an error."""
-        self.svc.allocate_batch(ALICE, self.hero.id, {"lore": (0, 10), "telekinesis": (0, 10)})
+        """docs/PULP.md 1.17: Lore and the psychic skills need their talent; a warning, not an error. Lane S:
+        the points go on a Lore specialization (Lore itself takes none)."""
+        from cocbot.specializations import ensure
+        dream = ensure(self.svc.conn, "lore", "Dream")
+        self.svc.allocate_batch(ALICE, self.hero.id, {dream: (0, 10), "telekinesis": (0, 10)})
         c = self.svc.check(ALICE, self.hero.id)
         self.assertEqual(codes(c.warnings).count("warn_needs_talent"), 2)
         self.assertNotIn("warn_needs_talent", codes(c.errors))

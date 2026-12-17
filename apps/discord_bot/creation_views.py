@@ -29,6 +29,8 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import CATALOG, Msg, label, localized_names, occupation_name, render, skill_names
 from cocbot.occupations import catalogue
 from cocbot.occupations.rules import MODE_ADD, MODE_SET, CTHULHU_MYTHOS, alternative_stats, pick_positions, suggested_stat
+from cocbot.occupations.rules import choice_count, is_choice, named_slot
+from cocbot import specializations as specs
 from cocbot.occupations.service import (
     BatchRejected, CreationService, all_skill_keys, load_picks, load_points, skill_bases,
 )
@@ -450,12 +452,14 @@ class HomebrewModal(discord.ui.Modal):
 # **Save choices**. Switching group discards unsaved ticks.
 
 def choice_slots(occ) -> List[int]:
-    return [i for i, s in enumerate(occ.slots) if s.kind != "fixed"]
+    """Slots holding choices: every choose/any slot, and a fixed slot naming a family's own skill
+    (Other Language: the hero names the language)."""
+    return [i for i, s in enumerate(occ.slots) if is_choice(s)]
 
 
 def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[str]] = None,
                   category: Optional[str] = None, query: str = "", page: int = 0,
-                  pos: Optional[int] = None) -> Tuple[discord.Embed, discord.ui.View]:
+                  pos: Optional[int] = None, naming: Optional[str] = None) -> Tuple[discord.Embed, discord.ui.View]:
     occ = r.svc.occupation_of(r.inv)
     slots = choice_slots(occ)
     picks = load_picks(r.svc.conn, r.inv.id)
@@ -469,15 +473,19 @@ def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[st
         group = slots.index(positions[min(max(0, pos), len(positions) - 1)][0])
     if group is None:                                # first group with an empty pick
         group = next((g for g, i in enumerate(slots)
-                      if any((i, p) not in picks for p in range(occ.slots[i].count))), 0)
+                      if any((i, p) not in picks for p in range(choice_count(occ.slots[i])))), 0)
     group = min(max(0, group), len(slots) - 1)
     slot_i = slots[group]
     slot = occ.slots[slot_i]
-    saved = tuple(picks[(slot_i, p)] for p in range(slot.count) if (slot_i, p) in picks)
+    count = choice_count(slot)
+    saved = tuple(picks[(slot_i, p)] for p in range(count) if (slot_i, p) in picks)
     draft = tuple(saved if draft is None else draft)
-    # options: everything this slot allows that no other slot (or a fixed skill) uses
+    if named_slot(slot):                             # Other Language and the like: named, never ticked
+        naming = slot.options[0]
+    # options: everything this slot allows that no other slot (or a fixed skill) uses, and the
+    # specializations already picked or ticked here
     options = r.svc.pick_options(r.inv, slot_i, 0)
-    options = list(dict.fromkeys([*options, *[k for k in saved if k not in options]]))
+    options = list(dict.fromkeys([*options, *[k for k in (*saved, *draft) if k not in options]]))
     pp = picker_page(options, build_search_index(r.svc.conn), category, query, page,
                      keep_order=slot.kind == "choose")
     refunds: List[Tuple[str, int]] = []
@@ -490,20 +498,25 @@ def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[st
     done = sum(1 for p in positions if p in picks)
     lines = [r.t("choices_header", occ=occupation_label(occ, r.lang), done=done, total=len(positions),
                  left=len(positions) - done), "",
-             choices_text(occ, picks, r.names, current=(slot_i, 0) if slot.count == 1 else None, lang=r.lang), "",
+             choices_text(occ, picks, r.names, current=(slot_i, 0) if count == 1 else None, lang=r.lang), "",
              r.t("group_title", i=group + 1, n=len(slots), slot=slot_text(slot, r.names, r.lang))]
     chosen = ", ".join(r.names.get(k, k) for k in draft)
-    lines.append(r.t("group_selected", k=len(draft), n=slot.count, skills=chosen) if draft
+    lines.append(r.t("group_selected", k=len(draft), n=count, skills=chosen) if draft
                  else r.t("group_selected_none"))
     lines.append(r.t("group_unsaved") if draft != saved else r.t("group_saved_state") if saved else "")
     for skill, points in refunds:
         lines.append("↩️ " + r.t("group_refund", skill=r.names.get(skill, skill), points=points))
+    if naming:                                       # the naming screen (docs/PULP.md "Specializations")
+        lines += ["", *spec_lines(r, naming, "spec_intro_choice")]
+        e.description = "\n".join(x for x in lines if x is not None)[:4096]
+        return e, ChoiceSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), slots, group, draft, saved,
+                                 count, back=not named_slot(slot))
     status = _picker_status(r, pp)
     if status:
         lines += ["", status]
     e.description = "\n".join(x for x in lines if x is not None)[:4096]
     return e, ChoicesStepView(r.ctx, r.inv.id, slots, group, pp, draft, saved, r.names,
-                              skill_bases(r.svc.conn, r.inv), slot.count)
+                              skill_bases(r.svc.conn, r.inv), count)
 
 
 class ChoicesStepView(PickerMixin, StepView):
@@ -553,15 +566,20 @@ class ChoicesStepView(PickerMixin, StepView):
         """Ticks on this page replace this page's part of the draft; the rest of the draft stays."""
         on_page = set(self.picker.keys)
         new = [k for k in self.draft if k not in on_page] + [k for k in self.picker.keys if k in keys]
+        family = next((k for k in new if specs.is_family(k)), None)
+        if family is not None:       # a family's own skill is not a pick: name the specialization first
+            kept = tuple(k for k in new if not specs.is_family(k))
+            await self.show(interaction, "choices", **self._state(draft=kept, naming=family))
+            return
         if len(new) > self.count:
             await reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx)
             return
-        if len(new) == self.count and tuple(new) != self.saved and self._refunds(new) == []:
+        if len(new) == self.count and tuple(new) != self.saved and self.refunds_for(new) == []:
             await self.save_group(interaction, new)          # a full group that returns no points: saved now
             return
         await self.show(interaction, "choices", **self._state(draft=tuple(new)))
 
-    def _refunds(self, keys: Sequence[str]) -> Optional[List[Tuple[str, int]]]:
+    def refunds_for(self, keys: Sequence[str]) -> Optional[List[Tuple[str, int]]]:
         """Occupation points saving ``keys`` would return; None when the group cannot be saved as it is
         (the draft is shown, and Save choices reports why)."""
         try:
@@ -597,7 +615,7 @@ class ChoicesStepView(PickerMixin, StepView):
             return
         saved = self.t("group_saved_msg", skills=", ".join(names.get(k, k) for k in keys) or "—")
         open_groups = [g for g, i in enumerate(self.slots)
-                       if any((i, p) not in picks for p in range(occ.slots[i].count))]
+                       if any((i, p) not in picks for p in range(choice_count(occ.slots[i])))]
         if not open_groups:
             await self.show(interaction, "allocation", content=saved + "\n" + self.t("choices_done"))
             return
@@ -615,19 +633,257 @@ class ChoicesStepView(PickerMixin, StepView):
         await self.save_group(interaction, keys)
 
 
+# --- naming a specialization (cocbot.specializations; docs/PULP.md "Specializations") -------------
+#
+# One screen for every place a family's own skill (Language, Pilot, Survival, Lore) has to be named:
+# a menu of the specializations already named (the hero's own first) and the book's suggestions, and
+# **Type another…** for a new name. What happens to the one chosen depends on where the screen was
+# opened: an occupation choice (ChoiceSpecView), personal interest points (InterestSpecView) or archetype
+# points (ArchetypeSpecView).
+
+def spec_options(r: R, family: str) -> List[Tuple[str, str]]:
+    """(label, description) for the naming menu, at most 25."""
+    mine = set(specs.held(r.svc.conn, r.inv.id))
+    out = []
+    for text, key in specs.name_options(r.svc.conn, family, r.inv.id):
+        code = "spec_opt_yours" if key in mine else "spec_opt_named" if key else "spec_opt_suggested"
+        out.append((text, r.lbl(code, 100)))
+    return out
+
+
+def spec_lines(r: R, family: str, intro: str) -> List[str]:
+    lines = [f"**{r.t('spec_title', skill=family)}**", r.t(intro), r.t("spec_intro")]
+    if not specs.children(r.svc.conn, family) and not specs.suggestions(family):
+        lines.append(r.t("spec_none_yet"))
+    return lines
+
+
+class SpecNameView(StepView):
+    """The naming menu and the **Type another…** button; subclasses say what choosing one does (``use``)."""
+
+    two_fields = False             # the typed form also asks for interest points
+
+    def __init__(self, ctx: Ctx, investigator_id: int, step: str, family: str, options: Sequence[Tuple[str, str]]):
+        super().__init__(ctx, investigator_id, step)
+        self.family = family
+        lang = ctx.lang
+        if options:
+            self.spec_select = discord.ui.Select(
+                placeholder=label("spec_select_ph", lang, 150), row=0,
+                options=[discord.SelectOption(label=text[:100], value=text[:100], description=desc[:100])
+                         for text, desc in list(options)[:OPTIONS_PER_PAGE]])
+            self.spec_select.callback = self._on_select  # type: ignore[assignment]
+            self.add_item(self.spec_select)
+        self.type_button = discord.ui.Button(label=label("spec_btn_type", lang, 80), emoji="✏️", row=1,
+                                             style=discord.ButtonStyle.primary)
+        self.type_button.callback = self._on_type  # type: ignore[assignment]
+        self.add_item(self.type_button)
+
+    def add_back(self, callback) -> None:
+        self.back_button = discord.ui.Button(label=label("btn_back", self.ctx.lang, 80), emoji="↩️", row=1,
+                                             style=discord.ButtonStyle.secondary)
+        self.back_button.callback = callback  # type: ignore[assignment]
+        self.add_item(self.back_button)
+
+    async def _on_select(self, interaction: discord.Interaction) -> None:
+        await self.named(interaction, self.spec_select.values[0])
+
+    async def _on_type(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_modal(SpecNameModal(self))
+
+    async def named(self, interaction: discord.Interaction, text: str, points: Optional[str] = None) -> None:
+        try:
+            with creation(self.ctx) as (_, svc):
+                key = specs.ensure(svc.conn, self.family, text)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        await self.use(interaction, key, points)
+
+    async def use(self, interaction: discord.Interaction, key: str,
+                  points: Optional[str]) -> None:  # pragma: no cover - overridden
+        raise NotImplementedError
+
+
+class SpecNameModal(discord.ui.Modal):
+    """**Type another…**: the name (the book's suggestions, or an example, as the placeholder); from the
+    Interest picker also the interest points, so one submission does both."""
+
+    def __init__(self, parent: SpecNameView):
+        lang = parent.ctx.lang
+        super().__init__(title=label("spec_modal_title", lang, 45), timeout=PANEL_TIMEOUT)
+        self.parent = parent
+        sug = specs.suggestions(parent.family)
+        ph = ", ".join(sug) if sug else label("spec_example_language", "en" if lang == "both" else lang, 100)
+        self.name_input = _text(label("spec_modal_label", lang, 45), None, required=True,
+                                max_length=specs.LABEL_MAX, placeholder=ph[:100])
+        self.add_item(self.name_input)
+        self.points_input = None
+        if parent.two_fields:
+            set_mode = getattr(parent, "mode", MODE_SET) == MODE_SET
+            self.points_input = _text(label("spec_modal_points", lang, 45), None, max_length=3 if set_mode else 4,
+                                      placeholder=label("field_ph_set" if set_mode else "field_ph_add", lang, 100))
+            self.add_item(self.points_input)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await self.parent.named(interaction, self.name_input.value,
+                                None if self.points_input is None else (self.points_input.value or ""))
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
+        await reply_error(interaction, error, self.parent.ctx)
+
+
+class ChoiceSpecView(SpecNameView):
+    """Choices step: the specialization named is this group's pick. It is saved at once unless saving
+    would return occupation points (then **Save choices**), the rule of the other groups."""
+
+    def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Sequence[Tuple[str, str]],
+                 slots: List[int], group: int, draft: Sequence[str], saved: Sequence[str], count: int,
+                 back: bool = False):
+        super().__init__(ctx, investigator_id, "choices", family, options)
+        self.slots, self.group, self.draft, self.saved, self.count = slots, group, tuple(draft), tuple(saved), count
+        lang = ctx.lang
+        if back:                                  # opened by ticking the family in a group: back to its menu
+            self.add_back(self._back)
+        if len(slots) > 1:
+            for code, target in (("btn_prev_group", group - 1), ("btn_next_group", group + 1)):
+                b = discord.ui.Button(label=label(code, lang, 80), row=2, style=discord.ButtonStyle.secondary,
+                                      disabled=not 0 <= target < len(slots))
+                b.callback = self._goto_group(target)  # type: ignore[assignment]
+                self.add_item(b)
+        self.save_button = discord.ui.Button(label=label("btn_save_group", lang, 80), emoji="✅", row=3,
+                                             style=discord.ButtonStyle.success, disabled=self.draft == self.saved)
+        self.save_button.callback = self._save  # type: ignore[assignment]
+        self.add_item(self.save_button)
+
+    # the Choices step's own rules for saving a group (the view supplies slots, group, saved, _state)
+    refunds_for = ChoicesStepView.refunds_for
+    save_group = ChoicesStepView.save_group
+
+    def _state(self, **kw):
+        state = {"group": self.group, "draft": self.draft}
+        state.update(kw)
+        return state
+
+    def _goto_group(self, target: int):
+        async def cb(interaction: discord.Interaction) -> None:
+            await self.show(interaction, "choices", group=target)
+        return cb
+
+    async def _back(self, interaction: discord.Interaction) -> None:
+        await self.show(interaction, "choices", **self._state())
+
+    async def _save(self, interaction: discord.Interaction) -> None:
+        await self.save_group(interaction, self.draft)
+
+    async def use(self, interaction: discord.Interaction, key: str, points: Optional[str]) -> None:
+        new = tuple(k for k in self.draft if k != key) + (key,)
+        if len(new) > self.count:
+            if self.count == 1:
+                new = (key,)
+            else:
+                await reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx)
+                return
+        if len(new) == self.count and new != self.saved and self.refunds_for(new) == []:
+            await self.save_group(interaction, new)
+            return
+        with creation(self.ctx) as (_, svc):
+            name = skill_names(svc.conn, self.ctx.lang).get(key, key)
+        await self.show(interaction, "choices", content=self.t("spec_named_msg", skill={"en": name, "zh": name}),
+                        **self._state(draft=new))
+
+
+class InterestSpecView(SpecNameView):
+    """Interest picker: a listed specialization opens the interest-points form for it; a typed one is
+    named and given its points in one form."""
+
+    two_fields = True
+
+    def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Sequence[Tuple[str, str]],
+                 alloc_page: int, mode: str, left: Tuple[Optional[int], Optional[int]],
+                 points: Dict[str, Tuple[int, int]], names: Dict[str, str], origin: str = "overview",
+                 last: Optional[str] = None, picker_state: Optional[dict] = None):
+        super().__init__(ctx, investigator_id, "allocation", family, options)
+        self.alloc_page, self.mode, self.left, self.points, self.names = alloc_page, mode, left, points, names
+        self.origin, self.last, self.picker_state = origin, last, dict(picker_state or {})
+        self.add_back(self._back)
+
+    async def _back(self, interaction: discord.Interaction) -> None:
+        await self.show(interaction, "allocation", page=self.alloc_page, mode=self.mode, picking=True,
+                        origin=self.origin, last=self.last, **self.picker_state)
+
+    async def use(self, interaction: discord.Interaction, key: str, points: Optional[str]) -> None:
+        with creation(self.ctx) as (_, svc):
+            self.names = skill_names(svc.conn, self.ctx.lang)
+        if points is None:
+            await interaction.response.send_modal(InterestPointsModal(self, key))   # type: ignore[arg-type]
+            return
+        current = self.points.get(key, (0, 0))[1]
+        if signed_in_set(points, self.mode):
+            await self.submit_batch(interaction, {}, [Msg("batch_signed_in_set", skill=key, text=points.strip())],
+                                    skill_key=key)
+            return
+        try:
+            value = parse_points(points, self.mode, current)
+        except ValueError as e:
+            await self.submit_batch(interaction, {}, [Msg("batch_bad_number", skill=key, text=str(e))], skill_key=key)
+            return
+        await self.submit_batch(interaction, {} if value is None else {key: (None, value)}, [], skill_key=key)
+
+    async def submit_batch(self, interaction: discord.Interaction,
+                           proposals: Dict[str, Tuple[Optional[int], Optional[int]]],
+                           parse_errors: List[Msg], skill_key: Optional[str] = None) -> None:
+        await submit_batch(self, interaction, proposals, parse_errors, self.alloc_page, self.mode,
+                           screen="interest", selected=skill_key, last=skill_key or self.last)
+
+
+class ArchetypeSpecView(SpecNameView):
+    """Archetype points: the specialization named is listed on the archetype points screen (carried in
+    that screen's state) until points are saved on it."""
+
+    def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Sequence[Tuple[str, str]],
+                 apage: int, alloc_page: int, mode: str, named: Sequence[str]):
+        super().__init__(ctx, investigator_id, "allocation", family, options)
+        self.apage, self.alloc_page, self.mode, self.named_keys = apage, alloc_page, mode, tuple(named)
+        self.add_back(self._back)
+
+    async def _back(self, interaction: discord.Interaction) -> None:
+        await self.show(interaction, "allocation", screen="archetype", apage=self.apage, page=self.alloc_page,
+                        mode=self.mode, named=self.named_keys)
+
+    async def use(self, interaction: discord.Interaction, key: str, points: Optional[str]) -> None:
+        with creation(self.ctx) as (_, svc):
+            name = skill_names(svc.conn, self.ctx.lang).get(key, key)
+        await self.show(interaction, "allocation", screen="archetype", page=self.alloc_page, mode=self.mode,
+                        named=tuple(dict.fromkeys((*self.named_keys, key))), focus=key,
+                        content=self.t("spec_named_msg", skill={"en": name, "zh": name}))
+
+
 # --- step: allocation -----------------------------------------------------------------
 
 def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: bool = False,
                      category: Optional[str] = None, query: str = "", ppage: int = 0,
                      screen: str = "overview", selected: Optional[str] = None, last: Optional[str] = None,
                      confirm_remove: bool = False, origin: str = "overview", apage: int = 0,
+                     naming: Optional[str] = None, named: Sequence[str] = (), focus: Optional[str] = None,
                      ) -> Tuple[discord.Embed, discord.ui.View]:
     check = r.svc.check_for(r.inv)
     mode = point_mode(r.ctx, mode)            # the player's mode, also after going to another step and back
     if screen == "archetype":                 # Pulp archetype points (docs/PULP.md 1.13)
         from apps.discord_bot.pulp_creation_views import archetype_points_screen
-        return archetype_points_screen(r, check, apage, page, mode)
+        if naming:
+            e = _base_embed(r, "allocation")
+            e.description = "\n".join(spec_lines(r, naming, "spec_intro_arch"))[:4096]
+            return e, ArchetypeSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), apage, page, mode, named)
+        return archetype_points_screen(r, check, apage, page, mode, named=named, focus=focus)
     left = (check.occupation_remaining, check.interest_remaining)
+    if picking and naming:                    # a family's own skill picked for interest points: name it
+        e = _base_embed(r, "allocation")
+        e.description = (budget_line(check, r.lang, r.inv.is_pulp, _archetype_name(r.inv)) + "\n\n"
+                         + "\n".join(spec_lines(r, naming, "spec_intro_interest")))[:4096]
+        return e, InterestSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), page, mode, left,
+                                   load_points(r.svc.conn, r.inv.id), r.names, origin, last,
+                                   {"category": category, "query": query, "ppage": ppage})
     if picking:
         return _interest_picker_step(r, check, mode, page, category, query, ppage, origin, last)
     if screen == "interest":
@@ -750,8 +1006,8 @@ def set_show_all_skills(ctx: Ctx, value: bool) -> None:
 def _skills_blocks(r: R, check, occ, full: bool, form_keys: Sequence[str], limits: Sequence[int],
                    total: int) -> List[str]:
     """The skills panel as text blocks (cocbot.ui.skills_panel.pack) for this hero's screen."""
-    rows, unknown = skills_panel.panel_rows(check.rows, skill_bases(r.svc.conn, r.inv),
-                                            all_skill_keys(r.svc.conn, r.inv.ruleset), r.names, full,
+    offered = all_skill_keys(r.svc.conn, r.inv.ruleset) + specs.held(r.svc.conn, r.inv.id)
+    rows, unknown = skills_panel.panel_rows(check.rows, skill_bases(r.svc.conn, r.inv), offered, r.names, full,
                                             current=r.inv.skills)
     credit = (occ.credit_min, occ.credit_max) if occ is not None else None
     lines = skills_panel.panel_lines(rows, r.names, r.lang, r.inv.is_pulp, form_keys, credit, unknown)
@@ -963,6 +1219,7 @@ def _interest_picker_step(r: R, check, mode: str, page: int, category: Optional[
                           ppage: int, origin: str = "overview",
                           last: Optional[str] = None) -> Tuple[discord.Embed, discord.ui.View]:
     offered = set(all_skill_keys(r.svc.conn, r.inv.ruleset))      # Pulp-only skills for Pulp heroes only
+    offered.update(specs.held(r.svc.conn, r.inv.id))               # and the hero's own specializations
     keys = [k for k in r.names if k != CTHULHU_MYTHOS and k in offered]
     pp = picker_page(keys, build_search_index(r.svc.conn), category, query, ppage)
     points = load_points(r.svc.conn, r.inv.id)
@@ -1004,6 +1261,12 @@ class InterestPickerView(PickerMixin, StepView):
                         category=category, query=query, ppage=page, origin=self.origin, last=self.last)
 
     async def picker_selected(self, interaction: discord.Interaction, skill_key: str) -> None:
+        if specs.is_family(skill_key):              # name the specialization first (docs/PULP.md)
+            pp = self.picker
+            await self.show(interaction, "allocation", page=self.alloc_page, mode=self.mode, picking=True,
+                            naming=skill_key, category=pp.category, query=pp.query, ppage=pp.page,
+                            origin=self.origin, last=self.last)
+            return
         await interaction.response.send_modal(InterestPointsModal(self, skill_key))
 
     async def submit_batch(self, interaction: discord.Interaction,

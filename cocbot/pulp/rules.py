@@ -332,6 +332,8 @@ def check_modifiers(talent_keys: Iterable[str], subject_kind: str, subject_key: 
     if subject_kind not in ("skill", "characteristic") or not subject_key:
         return 0, (), ()
     key = subject_key.upper() if subject_kind == "characteristic" else subject_key
+    from cocbot.specializations import family_of
+    family = family_of(key) if subject_kind == "skill" else None   # Linguist's Language covers French too
     known = data.talents()
     applied: List[str] = []
     reminders: List[str] = []
@@ -339,9 +341,9 @@ def check_modifiers(talent_keys: Iterable[str], subject_kind: str, subject_key: 
         t = known.get(tk)
         if t is None:
             continue
-        if key in t.bonus_die:
+        if key in t.bonus_die or (family and family in t.bonus_die):
             applied.append(tk)
-        elif key in t.reminder:
+        elif key in t.reminder or (family and family in t.reminder):
             reminders.append(tk)
     return (1 if applied else 0), tuple(applied), tuple(reminders)
 

@@ -445,16 +445,24 @@ class TalentsStepView(StepView):
 
 # --- allocation: archetype points (docs/PULP.md 1.13) --------------------------------------------
 
-def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mode: str = MODE_SET
+def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mode: str = MODE_SET,
+                            named: Sequence[str] = (), focus: Optional[str] = None,
                             ) -> Tuple[discord.Embed, "ArchetypePointsView"]:
+    """``named``: specializations just named on this screen, listed until points are saved on them;
+    ``focus``: open the page holding that skill."""
+    from cocbot import specializations as specs
     inv = r.inv
     if not inv.is_pulp:
         raise InvalidState(Msg("pulp_only"))
     arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
     if arch is None:
         raise InvalidState(Msg("archetype_required"))
-    keys = archetype_skill_keys(r.svc.conn, inv)
+    listed = archetype_skill_keys(r.svc.conn, inv, named)
+    families = [k for k in listed if specs.is_family(k)]          # the "name one" entries: no points
+    keys = [k for k in listed if not specs.is_family(k)]
     pages = [keys[i:i + ALLOC_PAGE] for i in range(0, len(keys), ALLOC_PAGE)] or [[]]
+    if focus in keys:
+        apage = keys.index(focus) // ALLOC_PAGE
     apage = min(max(0, apage), len(pages) - 1)
     arch_points = load_archetype_points(r.svc.conn, inv.id)
     points = load_points(r.svc.conn, inv.id)
@@ -477,18 +485,30 @@ def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mo
         values[k] = (0 if base is None else base, a, None if base is None else total)
     e.add_field(name=r.t("pc_ap_page_field", p=apage + 1, pages=len(pages))[:256],
                 value=_clip("\n".join(lines) or "—", FIELD_LIMIT), inline=False)
+    if families:
+        e.add_field(name=r.t("spec_btn_add")[:256],
+                    value=_clip("\n".join(r.t("spec_ap_entry", skill=f) for f in families), FIELD_LIMIT), inline=False)
+    adds = [(f, r.lbl("spec_btn_add", 80) if len(families) == 1 else r.lbl("spec_btn_add_family", 80, skill=f))
+            for f in families]
     return e, ArchetypePointsView(r.ctx, inv.id, pages[apage], apage, len(pages), r.names, values,
-                                  check.archetype_remaining, alloc_page, mode)
+                                  check.archetype_remaining, alloc_page, mode, adds=adds, named=named)
 
 
 class ArchetypePointsView(StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, keys: List[str], apage: int, pages: int,
                  names: Dict[str, str], values: Dict[str, Tuple[int, int, Optional[int]]], left: Optional[int],
-                 alloc_page: int = 0, mode: str = MODE_SET):
+                 alloc_page: int = 0, mode: str = MODE_SET, adds: Sequence[Tuple[str, str]] = (),
+                 named: Sequence[str] = ()):
         super().__init__(ctx, investigator_id, "allocation")
         lang = ctx.lang
         self.keys, self.apage, self.names, self.values, self.left = keys, apage, names, values, left
-        self.alloc_page, self.mode = alloc_page, mode
+        self.alloc_page, self.mode, self.named = alloc_page, mode, tuple(named)
+        self.add_buttons = []
+        for family, text in list(adds)[:5]:      # "Add a specialization…" (docs/PULP.md "Specializations")
+            b = discord.ui.Button(label=text[:80], emoji="➕", row=1, style=discord.ButtonStyle.success)
+            b.callback = self._add(family)  # type: ignore[assignment]
+            self.add_buttons.append(b)
+            self.add_item(b)
         edit = discord.ui.Button(label=label("pc_btn_ap_edit", lang, 80), emoji="✏️", row=0,
                                  style=discord.ButtonStyle.primary, disabled=not keys)
         edit.callback = self._edit  # type: ignore[assignment]
@@ -507,7 +527,13 @@ class ArchetypePointsView(StepView):
     def _page(self, delta: int):
         async def cb(interaction: discord.Interaction) -> None:
             await self.show(interaction, "allocation", screen="archetype", apage=self.apage + delta,
-                            page=self.alloc_page, mode=self.mode)
+                            page=self.alloc_page, mode=self.mode, named=self.named)
+        return cb
+
+    def _add(self, family: str):
+        async def cb(interaction: discord.Interaction) -> None:
+            await self.show(interaction, "allocation", screen="archetype", apage=self.apage, page=self.alloc_page,
+                            mode=self.mode, named=self.named, naming=family)
         return cb
 
     async def _back(self, interaction: discord.Interaction) -> None:
@@ -533,7 +559,7 @@ class ArchetypePointsView(StepView):
                     await reply_error(interaction, e, self.ctx)
                     return
         await self.show(interaction, "allocation", screen="archetype", apage=self.apage, page=self.alloc_page,
-                        mode=self.mode, content=archetype_result_text(result, names, lang, nbl))
+                        mode=self.mode, named=self.named, content=archetype_result_text(result, names, lang, nbl))
 
 
 class ArchetypePointsModal(OwnedModal):

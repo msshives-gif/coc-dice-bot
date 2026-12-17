@@ -229,7 +229,7 @@ class Fix2DiscordTests(_Base):
 
     # --- CX10: /check under the ruleset in force --------------------------------------------------------
     def test_cx10_check_and_autocomplete_follow_the_ruleset(self):
-        for text in ("lore", "学识", "念力"):
+        for text in ("telekinesis", "千里眼", "念力"):          # lane S: Lore is a standard skill too now
             interaction = it(BOB)
             self.arun(self.bot.tree.get_command("check").callback(interaction, text, 0, None, True))
             self.assertEqual(interaction.response.calls[0][1][0], f"❌ Unknown skill or characteristic: `{text}`.")
@@ -239,8 +239,10 @@ class Fix2DiscordTests(_Base):
         auto = self.bot.tree.get_command("check")._params["target_or_skill"].autocomplete
         bob = [c.value for c in self.arun(auto(it(BOB), "lo"))]
         ada = [c.value for c in self.arun(auto(it(ALICE), "lo"))]
-        self.assertNotIn("lore", bob)
+        self.assertIn("lore", bob)                                      # lane S: an uncommon standard skill
         self.assertIn("lore", ada)
+        self.assertNotIn("clairvoyance", [c.value for c in self.arun(auto(it(BOB), "clair"))])
+        self.assertIn("clairvoyance", [c.value for c in self.arun(auto(it(ALICE), "clair"))])
         self.assertNotIn("telekinesis", [c.value for c in self.arun(auto(it(BOB), "念"))])
         self.assertIn("locksmith", bob)                                 # control: standard skills stay
 

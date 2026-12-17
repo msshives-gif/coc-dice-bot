@@ -225,6 +225,30 @@ Written for a **new player who has never seen the bot**. Give them only: "Type `
 - [ ] With `/language 简体中文` the group panel ("第 1/2 组", **保存选择**), interest screen (**兴趣技能**, **移除**, **确认移除**) and the edit menu are Chinese; Bilingual shows both and nothing is cut off badly.
 - [ ] Close Discord mid-creation, reopen with `/character edit` → **Occupation & skills**: saved groups are still ticked; unsaved ticks are gone (they were never saved).
 
+## Specializations (Language, Pilot, Survival, Lore)
+
+Account A with a standard 7e draft whose characteristics are filled in; account B the same. Rules
+basis: docs/PULP.md, "Specializations".
+
+1. A: **Occupation & skills** → choose **Antiquarian** → on the Choices step go to the group "Language(Foreign) (name one)".
+   - [ ] One menu is empty (nobody has named a language yet) and **Type another…** opens a form whose hint is "e.g. French, Arabic, Mandarin".
+2. Type `french` and submit.
+   - [ ] "✅ Saved: Language (French)"; the group is ticked and the panel moves to the next open group. Changing it later to German on a skill that holds occupation points warns that they will be returned and waits for **Save choices**.
+3. In the "any one skill" group search `pilot` and tick **Pilot**.
+   - [ ] The naming screen opens with Aircraft, Boat, Dirigible, Balloon ("Suggested in the rules"); choosing **Aircraft** saves "Pilot (Aircraft)" as the pick.
+4. Skill points: give Language (French) occupation points; then **Other skill** → search `language` → tick **Language(Foreign)** → **Type another…** → name `Arabic` with `20` interest points in the same form.
+   - [ ] Language (French) and Language (Arabic) are two rows with their own values; occupation points on Arabic are refused (it is not an occupation skill).
+5. Try to give points to the bare family: **Other skill** → **Survival** is a naming screen, never a points form; `/character allocate skill:survival` is refused with "name the specialization first (the rules suggest Desert, Sea, Arctic …)".
+6. B: Antiquarian → the Language group.
+   - [ ] The menu lists French and Arabic ("Named already"); choosing one works.
+7. A: give a Lore specialization interest points (**Other skill** → Lore → Dream) → **Review**.
+   - [ ] The amber line lists "Lore (Dream): Lore is an uncommon skill in standard Call of Cthulhu; it needs the Keeper's agreement."
+8. A: finish; select the investigator; `/check` and type `fren`.
+   - [ ] The autocomplete shows "Language (French) <value> (name)"; `/check Language (French)` rolls that value; `/check Language(Foreign)` still rolls the base 1.
+9. A Pulp hero with the Adventurer archetype: **Archetype points**.
+   - [ ] Language, Pilot and Survival are not point rows; **Add Language(Foreign)…**, **Add Pilot…**, **Add Survival…** name one, which is then listed until points are saved on it. With **Linguist**, `/check Language (French)` gets its bonus die; Lore (Dream) points without the Lore talent are a Review warning.
+10. `/language 简体中文` and bilingual: the naming screen, its form and the archetype buttons are in that language and nothing is cut off; in English no Chinese appears except a name a player typed in Chinese.
+
 ## Pulp Cthulhu: one full session
 
 Accounts: player A, a Keeper K, and player B with a finished standard 7e investigator. Rules basis:

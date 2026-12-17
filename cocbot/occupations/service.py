@@ -30,6 +30,7 @@ from cocbot.occupations import catalogue
 from cocbot.occupations.catalogue import CatalogueError, Occupation
 from cocbot.rulesets import base_override, normalize
 from cocbot.pulp import data as pulp_data
+from cocbot import specializations as specs
 from cocbot.occupations.rules import (
     CTHULHU_MYTHOS,
     MODE_ADD,
@@ -40,6 +41,9 @@ from cocbot.occupations.rules import (
     evaluate_archetype_batch,
     evaluate_batch,
     allocation_error,
+    choice_count,
+    fixed_taken,
+    is_choice,
     alternative_stats,
     check_creation,
     interest_budget,
@@ -101,25 +105,31 @@ def skill_bases(conn: sqlite3.Connection, inv: Investigator) -> Dict[str, Option
 
 def all_skill_keys(conn: sqlite3.Connection, ruleset: Optional[str] = None) -> List[str]:
     """Skill keys offered under ``ruleset`` (None = standard 7e): skills with no ruleset flag
-    plus those flagged for it, so the Pulp-only skills are left out of 7e lists."""
-    return [r[0] for r in conn.execute("SELECT key FROM skill_defs WHERE ruleset IS NULL OR ruleset = ? ORDER BY key",
-                                       (normalize(ruleset),))]
+    plus those flagged for it, so the Pulp-only skills are left out of 7e lists. Specializations
+    (migration 104) are left out: the lists about one investigator add the ones that investigator holds
+    (cocbot.specializations.held)."""
+    return [r[0] for r in conn.execute("SELECT key FROM skill_defs WHERE (ruleset IS NULL OR ruleset = ?) "
+                                       "AND parent_key IS NULL ORDER BY key", (normalize(ruleset),))]
 
 
 def skill_offered(conn: sqlite3.Connection, ruleset: Optional[str], key: str) -> bool:
     """Whether skill ``key`` exists under ``ruleset`` (the same rule as ``all_skill_keys``): the Pulp-only
     skills are not offered to a standard 7e investigator. Every writer of a skill value or of points
-    calls it (set_skill, preview_batch, reconcile)."""
-    return conn.execute("SELECT 1 FROM skill_defs WHERE key = ? AND (ruleset IS NULL OR ruleset = ?)",
+    calls it (set_skill, preview_batch, reconcile). A specialization is offered where its parent is."""
+    return conn.execute("SELECT 1 FROM skill_defs c LEFT JOIN skill_defs p ON p.key = c.parent_key "
+                        "WHERE c.key = ? AND (CASE WHEN c.parent_key IS NULL THEN c.ruleset ELSE p.ruleset END IS NULL "
+                        "OR CASE WHEN c.parent_key IS NULL THEN c.ruleset ELSE p.ruleset END = ?)",
                         (key, normalize(ruleset))).fetchone() is not None
 
 
 def load_picks(conn: sqlite3.Connection, investigator_id: int) -> Dict[Tuple[int, int], str]:
+    """The occupation picks made. A pick of a family's own skill (Language (Foreign) itself; stored before
+    specializations existed) counts as not made yet: the hero names it."""
     rows = conn.execute(
         "SELECT slot_index, pick_index, skill_key FROM investigator_occupation_picks WHERE investigator_id=?",
         (investigator_id,),
     ).fetchall()
-    return {(int(r[0]), int(r[1])): r[2] for r in rows}
+    return {(int(r[0]), int(r[1])): r[2] for r in rows if not specs.is_family(r[2])}
 
 
 def load_points(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, Tuple[int, int]]:
@@ -154,13 +164,26 @@ def talent_starting_values(inv: Investigator) -> Dict[str, int]:
     return out
 
 
-def archetype_skill_keys(conn: sqlite3.Connection, inv: Investigator) -> List[str]:
-    """Skills the hero's archetype points may go to (group tokens expanded); [] without an archetype."""
+def archetype_skill_keys(conn: sqlite3.Connection, inv: Investigator, named: Sequence[str] = ()) -> List[str]:
+    """Skills the hero's archetype points may go to (group tokens expanded); [] without an archetype.
+
+    Where the archetype lists a family's own skill (Language, Pilot, Survival), that skill stays listed
+    as the entry to name one (it takes no points) and is followed by the specializations of it the hero
+    holds or has just named (``named``, e.g. the keys of a batch being saved)."""
     arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
     if arch is None:
         return []
     offered = set(all_skill_keys(conn, inv.ruleset))
-    return [k for k in pulp_data.expand_skills(arch.skills, conn) if k in offered]
+    mine = list(dict.fromkeys([*specs.held(conn, inv.id), *named]))
+    out: List[str] = []
+    for k in pulp_data.expand_skills(arch.skills, conn):
+        if k not in offered:
+            continue
+        out.append(k)
+        if specs.is_family(k):
+            out += [c for c in mine if specs.family_of(c) == k and c not in out
+                    and skill_offered(conn, inv.ruleset, c)]
+    return list(dict.fromkeys(out))
 
 
 def unlock_warnings(conn: sqlite3.Connection, skill_keys: Sequence[str], talent_keys: Sequence[str],
@@ -174,8 +197,9 @@ def unlock_warnings(conn: sqlite3.Connection, skill_keys: Sequence[str], talent_
         if not unlocks or t.key in held:
             continue
         for key in pulp_data.expand_skills(unlocks, conn):
-            if key in skill_keys:
-                out.append(Msg("warn_needs_talent", names or {}, skill=key, talent=t.name))
+            for spent in skill_keys:        # a talent unlocking a family (Lore) unlocks its specializations
+                if spent == key or specs.family_of(spent) == key:
+                    out.append(Msg("warn_needs_talent", names or {}, skill=spent, talent=t.name))
     return out
 
 
@@ -344,9 +368,10 @@ class CreationService:
         being an occupation skill.
         """
         occ = self._require_occupation(inv)
-        if not 0 <= slot_index < len(occ.slots) or occ.slots[slot_index].kind == "fixed":
+        if not 0 <= slot_index < len(occ.slots) or not is_choice(occ.slots[slot_index]):
             raise ValidationError(Msg("pick_no_such"))
         slot = occ.slots[slot_index]
+        count = choice_count(slot)
         resolved: List[str] = []
         for k in keys:
             sd = resolve_skill(k, conn=self.conn)
@@ -355,8 +380,8 @@ class CreationService:
             if sd.key in resolved:
                 raise ValidationError(Msg("pick_taken"))
             resolved.append(sd.key)
-        if len(resolved) > slot.count:
-            raise ValidationError(Msg("group_too_many", n=slot.count))
+        if len(resolved) > count:
+            raise ValidationError(Msg("group_too_many", n=count))
         picks = load_picks(self.conn, inv.id)
         others = {pos: k for pos, k in picks.items() if pos[0] != slot_index}
         new_picks = dict(others)
@@ -413,7 +438,7 @@ class CreationService:
         occ = self._require_occupation(inv)
         picks = load_picks(self.conn, inv.id)
         opts = slot_options(occ.slots[slot_index], all_skill_keys(self.conn, inv.ruleset))
-        used = set(occ.fixed_skills) | {k for pos, k in picks.items() if pos != (slot_index, pick_index)}
+        used = set(fixed_taken(occ)) | {k for pos, k in picks.items() if pos != (slot_index, pick_index)}
         return [k for k in opts if k not in used]
 
     # --- allocation --------------------------------------------------------------
@@ -526,8 +551,12 @@ class CreationService:
         if not inv.is_pulp:
             names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
                                         + list(manual))
-            return check_creation(occ, inv.characteristics, load_picks(self.conn, inv.id), points,
-                                  skill_bases(self.conn, inv), manual, names, inv.skill_point_stat)
+            c = check_creation(occ, inv.characteristics, load_picks(self.conn, inv.id), points,
+                               skill_bases(self.conn, inv), manual, names, inv.skill_point_stat)
+            # Lore is an uncommon skill in standard 7e (Keeper Rulebook p. 56): a note for the Keeper
+            c.warnings += [Msg("warn_lore_uncommon", names, skill=k) for k, (o, i) in points.items()
+                           if (o or i) and (k == "lore" or specs.family_of(k) == "lore")]
+            return c
         arch_points = load_archetype_points(self.conn, inv.id)
         names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
                                     + list(manual) + list(arch_points))
@@ -624,7 +653,8 @@ class CreationService:
         for key in proposals:
             if key in manual:
                 raise InvalidState(Msg("reconcile_first", names, skill=key, value=manual[key]))
-        return evaluate_archetype_batch(archetype_skill_keys(self.conn, inv), load_archetype_points(self.conn, inv.id),
+        return evaluate_archetype_batch(archetype_skill_keys(self.conn, inv, list(proposals)),
+                                        load_archetype_points(self.conn, inv.id),
                                         load_points(self.conn, inv.id), proposals, skill_bases(self.conn, inv),
                                         arch.bonus_points, mode, SKILL_MAX, names)
 

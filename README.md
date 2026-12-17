@@ -39,6 +39,13 @@ Built as a personal passion project to support real tabletop play rather than a 
   skills** adds the untouched skills. The point forms label each field with the skill's value and the
   points it has from that budget, and all three budgets follow the switch between setting points and
   adding or removing them
+* **Specializations** (this fork): Language (Other), Pilot, Survival and Lore are named, as on a paper
+  sheet: "Language (French)", "Pilot (Aircraft)". One screen asks for the name wherever it is needed (an
+  occupation's Other Language, ticking Pilot in a choice group, the Interest picker, a Pulp archetype's
+  points): pick one already named, one of the book's suggestions, or type another. Each named one is its
+  own skill with its own points and value, so a hero can hold several languages; the family's own skill
+  takes no points. Lore is offered to standard 7e investigators too, with a note for the Keeper
+  (details: `docs/PULP.md`, "Specializations")
 * Choose from 113 occupations (searchable in English and Chinese) or a
   custom one, make the occupation's skill choices, then spend occupation points (from the
   occupation's formula) and personal interest points (INT×2) with both budgets tracked. The bot
@@ -114,8 +121,9 @@ rolls it on request, or only shows a reminder, is listed in [docs/PULP.md](docs/
 
 * **Pulp heroes**: 22 archetypes with their core characteristic (rolled (1D6+13)×5) and 100 bonus
   skill points as a third budget, 40 pulp talents (chosen or rolled), 68 pulp occupations, doubled
-  hit points (or the low-pulp option), Luck rolled (2D6+6)×5, no age modifiers, the psychic skills
-  and Lore, Computer Use starting at 0
+  hit points (or the low-pulp option), Luck rolled (2D6+6)×5, no age modifiers, the psychic skills,
+  Computer Use starting at 0; Lore by specialization, which the Lore talent unlocks and Linguist's
+  bonus die reaches every named language
 * **Talents on rolls**: a talent that always gives a bonus die adds it to `/check` and says so;
   conditional talents are shown as a reminder under the result
 * **Luck the Pulp way**: spending Luck on a roll is on by default and forfeits that roll's

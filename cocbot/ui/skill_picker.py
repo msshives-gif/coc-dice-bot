@@ -45,8 +45,13 @@ _ORDER: Dict[str, int] = {k: n for n, (_, _, _, keys) in enumerate(GROUPS) for k
 _ORDER_IN_GROUP: Dict[str, int] = {k: n for _, _, _, keys in GROUPS for n, k in enumerate(keys)}
 
 
+def _family(key: str) -> str:
+    from cocbot.specializations import family_of
+    return family_of(key) or key            # a specialization sits with its family (Language (French))
+
+
 def group_of(key: str) -> str:
-    return _GROUP_OF.get(key, OTHER_GROUP[0])
+    return _GROUP_OF.get(key) or _GROUP_OF.get(_family(key), OTHER_GROUP[0])
 
 
 _GROUP_LABELS: Dict[str, Tuple[str, str]] = {g: (en, zh) for g, en, zh, _ in GROUPS}
@@ -60,7 +65,8 @@ def group_label(group: str, lang: str) -> str:
 
 
 def sort_key(key: str) -> Tuple[int, int, str]:
-    return (_ORDER.get(key, len(GROUPS)), _ORDER_IN_GROUP.get(key, 0), key)
+    fam = _family(key)
+    return (_ORDER.get(fam, len(GROUPS)), _ORDER_IN_GROUP.get(fam, 0), key)
 
 
 # --- search -------------------------------------------------------------------------------

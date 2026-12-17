@@ -174,7 +174,8 @@ class WoundTests(unittest.TestCase):
 # --- CX10 skills under the ruleset in force -------------------------------------------------------------
 
 class SkillRulesetTests(Fix2Base):
-    PULP_ONLY = ("lore", "学识", "Lore", "念力", "念动力", "clairvoyance", "千里眼", "psychometry")
+    # lane S: Lore left this list (migration 104: an uncommon standard skill, Keeper Rulebook p. 56)
+    PULP_ONLY = ("念力", "念动力", "clairvoyance", "千里眼", "psychometry", "Telekinesis")
 
     def test_standard_7e_hero_gets_the_28dc1fe_answer(self):
         std = self.finished(BOB, "Bo", "coc7e")
@@ -197,18 +198,19 @@ class SkillRulesetTests(Fix2Base):
     def test_no_investigator_uses_the_campaign_then_the_default(self):
         with no_default_env():
             with self.assertRaises(CheckTargetError) as e:             # outside campaigns: default 7e
-                CK.plan_check(self.conn, CAROL, GUILD, None, "lore")
-            self.assertEqual(str(e.exception), UNKNOWN.format("lore"))
+                CK.plan_check(self.conn, CAROL, GUILD, None, "telekinesis")
+            self.assertEqual(str(e.exception), UNKNOWN.format("telekinesis"))
             self.assertEqual(CK.check_ruleset(self.conn, CAROL, GUILD, None), "coc7e")
             std = self.campaign("coc7e")                               # planted: no hero in a 7e campaign channel
             with self.assertRaises(CheckTargetError):
                 CK.plan_check(self.conn, KEEPER, GUILD, CH, "念力")
             self.camps.set_rules(KEEPER, std.id, ruleset="pulp")
-            plan = CK.plan_check(self.conn, KEEPER, GUILD, CH, "lore")
-            self.assertEqual((plan.target.key, plan.target.value), ("lore", 1))   # Lore base 01 (docs/PULP.md 1.16)
+            plan = CK.plan_check(self.conn, KEEPER, GUILD, CH, "telekinesis")
+            self.assertEqual((plan.target.key, plan.target.value), ("telekinesis", 0))   # base 00 (docs/PULP.md 1.16)
             self.assertEqual(CK.check_ruleset(self.conn, KEEPER, GUILD, CH), "pulp")
         with mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "pulp"}):
-            self.assertEqual(CK.plan_check(self.conn, CAROL, GUILD, None, "lore").target.value, 1)
+            self.assertEqual(CK.plan_check(self.conn, CAROL, GUILD, None, "telekinesis").target.value, 0)
+        self.assertEqual(CK.plan_check(self.conn, CAROL, GUILD, None, "lore").target.value, 1)   # lane S: 7e too
 
     def test_participant_rolls_under_their_own_ruleset(self):
         hero = self.finished(BOB, "Bo", "coc7e")
@@ -216,7 +218,7 @@ class SkillRulesetTests(Fix2Base):
         self.seat(camp, BOB, hero)
         self.assertEqual(CK.check_ruleset(self.conn, BOB, GUILD, CH), "coc7e")
         with self.assertRaises(CheckTargetError):
-            CK.plan_check(self.conn, BOB, GUILD, CH, "lore")
+            CK.plan_check(self.conn, BOB, GUILD, CH, "clairvoyance")
 
 
 # --- CX12 the core characteristic's pending flag ----------------------------------------------------------
