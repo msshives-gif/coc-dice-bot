@@ -218,6 +218,9 @@ LUCK_CAP_CHOICES = [app_commands.Choice(name="No limit", value=0),
 FUMBLE_COST_CHOICES = [app_commands.Choice(name="10 Luck (book default)", value=10),
                        app_commands.Choice(name="25 Luck", value=25),
                        app_commands.Choice(name="Not allowed", value=0)]
+# lane Tk, K2: who picks the effect of a talent part with two effects (cocbot.campaigns.rules.TALENT_PICK_MODES)
+TALENT_PICK_CHOICES = [app_commands.Choice(name="The Keeper picks (asked before the roll)", value="keeper"),
+                       app_commands.Choice(name="The player picks (in declare:)", value="player")]
 
 
 class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console for campaigns you run"):
@@ -328,9 +331,10 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                            halve_sanity="Pulp option: allow halving a Sanity loss with Luck",
                            fumble_cost="Pulp option: Luck to ignore a fumble or malfunction",
                            other_rulesets="Let investigators of another ruleset join (their sheet, this campaign's rolls)",
-                           skill_cap="Highest starting skill value at creation (30-200; 0 = no cap; default 80)")
+                           skill_cap="Highest starting skill value at creation (30-200; 0 = no cap; default 80)",
+                           talent_pick="Pulp: who picks the effect of Scary, Shadow and Handy (default the Keeper)")
     @app_commands.choices(fumble=FUMBLE_CHOICES, roll_visibility=VISIBILITY_CHOICES, ruleset=RULESET_CHOICES,
-                          luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES)
+                          luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES, talent_pick=TALENT_PICK_CHOICES)
     async def rules(self, interaction: discord.Interaction,
                     critical_max: Optional[app_commands.Range[int, 1, 5]] = None,
                     fumble: Optional[app_commands.Choice[str]] = None,
@@ -344,12 +348,14 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                     halve_sanity: Optional[bool] = None,
                     fumble_cost: Optional[app_commands.Choice[int]] = None,
                     other_rulesets: Optional[bool] = None,
-                    skill_cap: Optional[app_commands.Range[int, 0, 200]] = None) -> None:
+                    skill_cap: Optional[app_commands.Range[int, 0, 200]] = None,
+                    talent_pick: Optional[app_commands.Choice[str]] = None) -> None:
         ctx = self.ctx(interaction)
         pulp = {"ruleset": ruleset.value if ruleset else None, "luck_cap": luck_cap.value if luck_cap else None,
                 "pulp_talents": talents, "pulp_avoid_death": certain_death, "pulp_halve_san": halve_sanity,
                 "pulp_fumble_cost": fumble_cost.value if fumble_cost else None,
-                "allow_other_ruleset": other_rulesets, "skill_cap": skill_cap}     # skill_cap: lane Ha
+                "allow_other_ruleset": other_rulesets, "skill_cap": skill_cap,     # skill_cap: lane Ha
+                "talent_pick": talent_pick.value if talent_pick else None}         # lane Tk, K2
         changing = (critical_max is not None or fumble is not None or roll_visibility is not None
                     or luck_spending is not None or any(v is not None for v in pulp.values()))
         try:

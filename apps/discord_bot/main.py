@@ -17,7 +17,8 @@ from cocbot.characters.check_target import (
     CheckTargetError,
 )
 from cocbot.campaigns.checks import CheckPlan, plan_check
-from apps.discord_bot.roll_views import detail_embed, recent_embed, roll_embed, roll_view
+from apps.discord_bot.roll_views import CheckArgs, detail_embed, keeper_request, recent_embed, roll_embed, roll_view, \
+    run_check
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvestigatorService
 from cocbot.config import settings
@@ -100,6 +101,20 @@ def specialization_title(conn, plan: CheckPlan, lang: str) -> CheckPlan:
     return dataclasses.replace(plan, target=dataclasses.replace(plan.target, label=name))
 
 
+def _asked(ns) -> tuple:
+    """Lane Tk, K4: (net dice, difficulty, hidden) a /check's autocomplete reads from the options already filled in
+    (unset: 0, "regular", False)."""
+    try:
+        net = int(getattr(ns, "bonus_penalty", 0) or 0)
+    except (TypeError, ValueError):
+        net = 0
+    difficulty = getattr(ns, "difficulty", None)
+    difficulty = str(getattr(difficulty, "value", difficulty) or "regular").lower()
+    if difficulty not in ("regular", "hard", "extreme"):
+        difficulty = "regular"
+    return net, difficulty, bool(getattr(ns, "hidden", False))
+
+
 def register_commands(bot: CocBot) -> None:
     tree = bot.tree
 
@@ -137,21 +152,18 @@ def register_commands(bot: CocBot) -> None:
     ) -> None:
         from apps.discord_bot.views import Ctx
         from cocbot.preferences import get_language
-        from cocbot.pulp.roll_talents import RollTalentService
         lang = "en"
+        channel_id = getattr(interaction, "channel_id", None)
+        args = CheckArgs(target_or_skill, bonus_penalty, difficulty.value if difficulty else "regular", talents, hidden,
+                         declare)
         try:
             with get_conn(bot.db_path) as conn:
                 lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
-                plan = plan_check(conn, interaction.user.id, interaction.guild_id,
-                                  getattr(interaction, "channel_id", None), target_or_skill, hidden=hidden)
-                plan = specialization_title(conn, plan, lang)
-                # Pulp talents (lane T2): a declared part acts on the roll, then the automatic talent die (nothing
-                # for standard 7e; talents:false turns it off), all recorded with the roll in its transaction.
-                roll = RollTalentService(conn).check(
-                    plan, interaction.user.id, guild_id=interaction.guild_id,
-                    channel_id=getattr(interaction, "channel_id", None), bonus_penalty=bonus_penalty,
-                    difficulty=difficulty.value if difficulty else "regular", talents_on=talents,
-                    declare=declare, request_id=getattr(interaction, "id", None)).roll
+            # Pulp talents (lane T2): a declared part acts on the roll, then the automatic talent die (nothing
+            # for standard 7e; talents:false turns it off), all recorded with the roll in its transaction. Lane Tk: the
+            # plan and the roll go through run_check, the path the Keeper's request rolls through too.
+            plan, out = run_check(bot.db_path, interaction.user.id, interaction.guild_id, channel_id, args, lang,
+                                  getattr(interaction, "id", None))
         except CheckTargetError as e:
             await interaction.response.send_message(f"❌ {e}", ephemeral=True)
             return
@@ -160,7 +172,15 @@ def register_commands(bot: CocBot) -> None:
             await reply_error(interaction, e, Ctx(bot.db_path, interaction.user.id, interaction.guild_id, lang,
                                                   getattr(interaction, "channel_id", None)))
             return
-
+        if out.ask is not None:
+            # lane Tk, K5: a Keeper picks the declared part's effect first; the request is public, nothing is rolled
+            text, request = keeper_request(bot.db_path, plan, out.ask, args, roller=interaction.user.id,
+                                           display_name=interaction.user.display_name, lang=lang,
+                                           guild_id=interaction.guild_id, channel_id=channel_id,
+                                           request_id=getattr(interaction, "id", None))
+            await interaction.response.send_message(text, view=request)
+            return
+        roll = out.roll
         embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang)
         kwargs = {"embed": embed}
         view = roll_view(bot.db_path, roll, interaction.user.display_name, lang)
@@ -237,19 +257,22 @@ def register_commands(bot: CocBot) -> None:
         """Lane T2: the hero's held talent parts that can act on a roll, for the subject typed when it resolves
         (every such part when it does not); declare-only parts and free ones."""
         from cocbot.preferences import get_language
-        from cocbot.pulp.roll_talents import declare_choices
+        from cocbot.pulp.roll_talents import declare_choices, settle_choices
         from cocbot.campaigns.rules import standalone_profile
         from cocbot.rolls.service import luck_scope
         from cocbot.rulesets import PULP
         from cocbot.ui.pulp_text import declare_choice_label
-        typed = str(getattr(getattr(interaction, "namespace", None), "target_or_skill", None) or "").strip()
+        ns = getattr(interaction, "namespace", None)
+        typed = str(getattr(ns, "target_or_skill", None) or "").strip()
         channel_id = getattr(interaction, "channel_id", None)
+        # lane Tk, K4: the other options as filled in so far (who settles a two-effect part depends on them)
+        net, asked_difficulty, hidden = _asked(ns)
         with get_conn(bot.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
             plan = None
             if typed:
                 try:
-                    plan = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, typed)
+                    plan = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, typed, hidden=hidden)
                 except (CheckTargetError, CharacterError):
                     plan = None
             if plan is not None:
@@ -257,7 +280,7 @@ def register_commands(bot: CocBot) -> None:
             else:
                 # no subject yet: the rules and Luck scope of this channel (a numeric target names no skill)
                 try:
-                    plan = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, "1")
+                    plan = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, "1", hidden=hidden)
                 except (CheckTargetError, CharacterError):
                     return []
                 ctx = CampaignService(conn).context(interaction.user.id, channel_id)
@@ -271,6 +294,7 @@ def register_commands(bot: CocBot) -> None:
                 found = (declare_choices(inv.talents, plan.target.kind, plan.target.key, plan.target.alias,
                                          can_pay=can_pay) if plan.target.investigator is not None
                          else declare_choices(inv.talents, can_pay=can_pay))
+                found = settle_choices(found, plan, net, asked_difficulty)
         cur = (current or "").strip().lower()
         out: List[app_commands.Choice[str]] = []
         for c in found:

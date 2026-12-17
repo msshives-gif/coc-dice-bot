@@ -364,6 +364,9 @@ def doc_status(key, p):
         if p.on_fail:
             bits.append("when the declared roll fails, the consequence is shown for the Keeper")
         return "; ".join(bits)
+    if p.apply and R.keeper_choice(p.apply):     # lane Tk, K1: two effects: before the roll only
+        return ("Named before the roll with `/check declare:`; in a campaign whose rule says so the Keeper picks the "
+                "effect (no button after the roll)")
     if p.apply:
         return "A button applies it after the roll (or `/check declare:` before it)"
     bits = ["Shown, not applied"]

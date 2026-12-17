@@ -203,15 +203,13 @@ def manual_detail(part, lang: str, luck_note: bool = True, on_check: bool = Fals
     to press it if it applies (``button="button"``); one whose button did not fit says to declare it next time
     (``button="overflow"``); a declare part names the ``/check declare:`` option and that the bot takes its Luck then.
     A part with a Luck cost says so (V2), except on the payment's own receipt (``luck_note=False``).
-    Lane T4, W1: on a /check message a part with two effects (the Keeper's choice) names only what is on offer: the
-    one effect its button gives (``offered``), or, with no button, that its choice is declared before the roll.
+    Lane Tk, K1: on a /check message a part with two effects (the Keeper's choice) has no button: the line says it is
+    named before the roll with ``/check declare:``.
     W5: ``can_pay=False`` (no Luck scope for the hero here) leaves out the "declare it" hint of a part that costs Luck,
     which /check would refuse."""
-    if on_check and len(part.apply) >= 2 and not part.how:     # W1: its text, then one sentence: only what is on offer
-        if button == "button" and offered:
-            return " ".join((part.text, render("pp_part_press_one", lang,
-                                               effect={c: render(f"pp_apply_{offered}", c) for c in ("en", "zh")})))
-        return " ".join((part.text, render("pp_part_choice_declare", lang)))
+    if on_check and R.keeper_choice(part.apply) and not part.how:
+        # lane Tk, K1: a part with two effects has no button after the roll: it is named before the roll
+        return " ".join((part.text, render("tk_part_declare_first", lang)))
     bits = [part.text]
     if part.how:
         bits += [part.how, who_line(part, lang, campaign)]
@@ -387,6 +385,8 @@ def declare_choice_label(choice, lang: str) -> str:
         extra = render("rt_choice_luck", lang, luck=part.luck)
     elif part is not None and part.declare:
         extra = render("rt_choice_declare", lang)
+    if getattr(choice, "keeper", False):          # lane Tk, K4: one entry, the Keeper picks the effect
+        return label("tk_choice_keeper", lang, 100, talent=part_name(choice.talent_key, part))
     effect = f"pp_apply_{choice.effect}" if choice.effect else "rt_effect_declared_none"   # lane T3, V4
     return label("rt_choice", lang, 100, talent=part_name(choice.talent_key, part),
                  effect={c: render(effect, c) for c in ("en", "zh")}, extra=extra)
@@ -862,9 +862,11 @@ def rules_pulp_summary(rules: CampaignRules, lang: str) -> str:
     cap = str(rules.luck_cap) if rules.luck_cap else render("pp_rules_no_cap", lang)
     fumble = (render("pp_rules_luck_cost", lang, n=rules.pulp_fumble_cost) if rules.pulp_fumble_cost
               else render("pp_rules_not_allowed", lang))
-    return render("pp_rules_pulp", lang, cap=cap, talents=rules.pulp_talents,
-                  avoid=on if rules.pulp_avoid_death else off, halve=on if rules.pulp_halve_san else off,
-                  fumble=fumble)
+    # lane Tk, K2: who picks a two-effect talent's effect, after the Pulp settings (each passed as a message, so a
+    # bilingual summary shows each language once)
+    return render("tk_rules_pulp", lang, pick=Msg(f"tk_rules_pick_{rules.talent_pick}"), pulp=Msg(
+        "pp_rules_pulp", cap=cap, talents=rules.pulp_talents, avoid=on if rules.pulp_avoid_death else off,
+        halve=on if rules.pulp_halve_san else off, fumble=fumble))
 
 
 def keeper_pulp_field(inv: Investigator, lang: str, limit: int = FIELD_LIMIT) -> Optional[Tuple[str, str]]:

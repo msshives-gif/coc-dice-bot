@@ -353,12 +353,13 @@ class TalentRollTests(_Helpers):
             ("effect impossible on this roll", "spot_hidden", "night_vision:spot:easier",
              "cannot give the roll one difficulty level easier on this roll"),
             ("no penalty die to drop", "handgun", "night_vision:shoot:drop_penalty", "cannot give one penalty die fewer"),
-            ("Keeper's choice without the choice", "intimidate", "scary:intimidate", "Say which use of Scary"),
+            # lane Tk: at Hard both effects are possible and, outside a campaign, the player names one
+            ("Keeper's choice without the choice", "intimidate", "scary:intimidate", "Say which use of Scary", "hard"),
         ]
-        for name, text, declare, expected in cases:
+        for name, text, declare, expected, *difficulty in cases:
             before = self.counts()
             with self.subTest(name):
-                i = self.roll(text, (3, 7), declare=declare)
+                i = self.roll(text, (3, 7), declare=declare, difficulty=difficulty[0] if difficulty else None)
                 self.assertIn(expected, self.text(i))
                 self.assertEqual(self.counts(), before)
         # not enough Luck
@@ -432,13 +433,13 @@ class TalentRollTests(_Helpers):
             i = play.it(ALICE)
             i.namespace.target_or_skill = subject
             return [(c.name, c.value) for c in self.arun(cb(i, ""))]
-        self.assertEqual(ask("intimidate"), [("Scary: the roll one difficulty level easier", "scary:intimidate:easier"),
-                                             ("Scary: a bonus die", "scary:intimidate:bonus_die")])
+        # lane Tk, K4: the difficulty not given yet is Regular, where only the bonus die is possible: one entry
+        self.assertEqual(ask("intimidate"), [("Scary: a bonus die", "scary:intimidate:bonus_die")])
         self.assertEqual(ask("disguise"), [("Master of Disguise: a bonus die (10 Luck, before the roll)",
                                             "master_of_disguise:die:bonus_die")])
         self.assertEqual(ask("STR"), [("Insane strength: a bonus die (before the roll)", "insane_strength:die:bonus_die")])
         self.assertEqual({v for _, v in ask("not a skill")},
-                         {"scary:intimidate:easier", "scary:intimidate:bonus_die", "master_of_disguise:die:bonus_die",
+                         {"scary:intimidate:bonus_die", "master_of_disguise:die:bonus_die",
                           "insane_strength:die:bonus_die"})
 
     # --- U4 / U5 / U6: applied after the roll -----------------------------------------------------------------
@@ -471,12 +472,12 @@ class TalentRollTests(_Helpers):
         self.assertIn(f"Replaces roll #{old_id}.", d["Talents"])
 
     def test_u4_u6_replaced_skill_roll_earns_no_improvement_and_the_replacement_is_judged_on_its_dice(self):
-        self.skill("Intimidate", 50)
-        self.give("scary")
-        i = self.roll("intimidate", (3, 2))                                     # 23 against 50: a success
+        self.skill("Spot Hidden", 50)
+        self.give("night_vision")          # lane Tk: a one-effect part (Scary's button is gone, K1)
+        i = self.roll("spot_hidden", (3, 2), difficulty="hard")                  # 23 against Hard 25: a success
         old_id = self.last_roll()[0]
         self.assertNotIn("no:", self.detail(old_id)["📈"])                       # control before the apply
-        self.press(self.kw(i)["view"], "Scary: a bonus die", dice=(9,))          # 23, 93: still 23
+        self.press(self.kw(i)["view"], "Night Vision (spotting in the dark)")     # Regular, the same 23
         new_id = self.last_roll()[0]
         self.assertIn(f"no: this roll was replaced by roll #{new_id}", self.detail(old_id)["📈"])
         self.assertNotIn("no:", self.detail(new_id)["📈"])
@@ -492,12 +493,18 @@ class TalentRollTests(_Helpers):
         self.assertEqual((bp, natural), (0, 25))
         self.assertEqual(json.loads(dice)["tens"], [2])
         self.give("handy")
+        self.give("night_vision")
         self.skill("Mechanical Repair", 40)
+        self.skill("Spot Hidden", 40)
         i = self.roll("mechanical_repair", (5, 4), difficulty="hard")          # 45 against Hard 20
+        # lane Tk, K1: a Keeper's-choice part gets no button after the roll (it is named before it)
+        view = self.kw(i).get("view")
+        self.assertEqual([b.label for b in (view.apply_buttons if view else ())], [])
+        i = self.roll("spot_hidden", (5, 4), difficulty="hard")                # a one-effect easier part instead
         view = self.kw(i)["view"]
-        # lane T4, W1: a Keeper's-choice part gets one button after the roll: above Regular, the easier difficulty
-        self.assertEqual(sorted(b.label for b in view.apply_buttons), ["Handy: the roll one difficulty level easier"])
-        self.press(view, "Handy: the roll one")
+        self.assertEqual(sorted(b.label for b in view.apply_buttons),
+                         ["Night Vision (spotting in the dark): the roll one difficulty level easier"])
+        self.press(view, "Night Vision (spotting")
         _, bp, diff, natural, dice = self.last_roll()
         self.assertEqual((bp, diff, natural), (0, "regular", 45))
 

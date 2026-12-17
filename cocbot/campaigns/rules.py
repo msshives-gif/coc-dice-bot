@@ -23,8 +23,10 @@ PULP_TALENTS_RANGE = (0, 4)
 PULP_FUMBLE_COSTS = (0, 10, 25)         # 0 = not allowed
 # lane Ha: the optional cap on starting skill values (Keeper Rulebook p. 48; the default 80 is the owner's choice)
 SKILL_CAP_RANGE = (30, 200)             # or 0 = no cap
+# lane Tk: who picks the effect of a part with two effects (Scary, Shadow, Handy) declared before a roll
+TALENT_PICK_MODES = ("keeper", "player")
 _FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending", "ruleset", "luck_cap", "pulp_talents",
-           "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost", "allow_other_ruleset", "skill_cap")
+           "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost", "allow_other_ruleset", "skill_cap", "talent_pick")
 # The four fields upstream's profile has (28dc1fe). The fork's fields are left out of the stored JSON
 # while they hold their defaults, so a standard 7e profile stays readable by upstream code.
 _UPSTREAM_FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending")
@@ -49,6 +51,7 @@ class CampaignRules:
     allow_other_ruleset: bool = False   # investigators of the other ruleset may join (sheet numbers follow
                                         # the hero; roll and Luck rules follow the campaign)
     skill_cap: int = 80            # lane Ha: highest starting skill value at creation (0 = no cap; docs/PULP.md)
+    talent_pick: str = "keeper"    # lane Tk: "keeper" or "player" picks a two-effect part's effect (docs/PULP.md)
 
     def to_check_rules(self) -> CheckRules:
         return CheckRules(
@@ -109,6 +112,8 @@ def validate(values: Mapping[str, Any]) -> CampaignRules:
     lo, hi = SKILL_CAP_RANGE
     if not _is_int(rules.skill_cap) or not (rules.skill_cap == 0 or lo <= rules.skill_cap <= hi):
         raise RulesError(Msg("ha_rules_skill_cap", lo=lo, hi=hi))
+    if not isinstance(rules.talent_pick, str) or rules.talent_pick not in TALENT_PICK_MODES:
+        raise RulesError(Msg("tk_rules_talent_pick", modes=", ".join(TALENT_PICK_MODES)))
     return rules
 
 

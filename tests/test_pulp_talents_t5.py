@@ -45,12 +45,13 @@ WALK = {
     ("insane_driver", "die"): ("drive_auto", ("Drive Auto", 50), "regular", 0, (5, 9, 9), None, None),
     ("insane_language", "speak"): ("Language (French)", ("Language (French)", 90), "regular", 0, (5, 9), None, None),
     ("insane_accuracy", "die"): ("handgun", ("Handgun", 50), "regular", -2, (5, 2, 9), "fast_load", "-"),
-    ("insanely_intimidating", "die"): ("intimidate", ("Intimidate", 50), "regular", 0, (5, 9, 9), "scary", 0),
+    # lane Tk, K1: Scary (two effects) has no button after the roll any more, and no other free part acts here
+    ("insanely_intimidating", "die"): ("intimidate", ("Intimidate", 50), "regular", 0, (5, 9, 9), None, None),
     ("insanely_hard_to_hit", "die"): ("dodge", ("Dodge", 50), "regular", 0, (5, 9, 9), None, None),
     ("insane_sense_of_direction", "way"): ("Luck", None, "regular", 0, (5, 9), None, None),
     ("insane_vision", "die"): ("spot_hidden", ("Spot Hidden", 50), "hard", 0, (0, 3, 3), "night_vision", "-"),
     ("insane_hearing", "die"): ("listen", ("Listen", 50), "regular", 0, (5, 9, 9), None, None),
-    ("insane_stealth", "die"): ("stealth", ("Stealth", 50), "regular", 0, (5, 9, 9), "shadow", 0),
+    ("insane_stealth", "die"): ("stealth", ("Stealth", 50), "regular", 0, (5, 9, 9), None, None),   # Shadow: as Scary
 }
 NO_LUCK = {("insane_sense_of_direction", "way")}          # Luck is never spent on a Luck roll
 # Y3: the talents with two labelled parts (lane T4, W3), our own words
@@ -260,7 +261,8 @@ class KeeperAgreementTests(_Helpers):
                             self.assertIn(_book_name(key), lines[last])
                         if due:
                             self.assertIn(MANUAL_MARK, lines[last])                   # authored: the Keeper's to apply
-        self.assertEqual(walked, {"none": 48, "met": 48, "luck_turn": 45, "applied": 18, "luck_fail": 3})
+        # lane Tk: two parts fewer with an applied effect (Scary, Shadow), in three languages: 18 - 6
+        self.assertEqual(walked, {"none": 48, "met": 48, "luck_turn": 45, "applied": 12, "luck_fail": 3})
 
     # --- the reproductions in the GPT report (M1 and its table) and Opus F1 ---------------------------------------
     def test_y1_gpt_m1_language_after_luck(self):
@@ -282,7 +284,7 @@ class KeeperAgreementTests(_Helpers):
                 self.assertNotIn(on_fail, lines[self.last()[0]])
 
     def test_y1_gpt_table_rows(self):
-        """Insane accuracy (four applies, then 55 -> 50 with Luck); Insanely intimidating (Scary: Hard to Regular);
+        """Insane accuracy (four applies, then 55 -> 50 with Luck); Insanely intimidating (lane Tk: Scary no longer applied after the roll, the line stands);
         Insane vision (Hard 32 -> 25 with Luck): the player's message and the Keeper's history both cleared."""
         for k in ("insane_accuracy", "insanely_intimidating", "insane_vision"):
             self.give(k, "insane", "insanity")
@@ -317,14 +319,13 @@ class KeeperAgreementTests(_Helpers):
                 i = self.roll("intimidate", (0, 4, 4), difficulty="hard", hidden=True, channel=TABLE,
                               declare="insanely_intimidating:die:bonus_die")    # 40 fails Hard 25
                 first = self.last()[0]
-                self.view = i.response.calls[0][2]["view"]
                 self.assertIn(on_fail, i.response.calls[0][2]["embed"].description)
-                final = self.apply("scary", "-")
+                # lane Tk, K1: Scary is no longer applied after the roll: no button, and the Keeper's line stands
+                view = i.response.calls[0][2].get("view")
+                self.assertFalse([b for b in (view.apply_buttons if view else ()) if b.label.startswith("Scary")])
                 lines, _ = self.keeper_lines(lang)
-                self.assertNotIn(on_fail, final)
-                self.assertNotIn(on_fail, lines[first])
-                self.assertNotIn(on_fail, lines[first + 1])
-                self.assertIn(f"#{first + 1}" if lang != "zh" else f"第 {first + 1} 号", lines[first])
+                self.assertIn(on_fail, lines[first])
+                self.assertEqual(self.last()[0], first)
             with self.subTest(row="vision", lang=lang):
                 on_fail = _part("insane_vision", "die").on_fail
                 i = self.roll("spot_hidden", (2, 3, 3), difficulty="hard", hidden=True, channel=TABLE,

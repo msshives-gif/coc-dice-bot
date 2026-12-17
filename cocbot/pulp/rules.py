@@ -469,16 +469,19 @@ def with_effect(effect: str, net: int, difficulty: str) -> Tuple[int, str]:
     return net + 1, difficulty
 
 
+def keeper_choice(apply: Sequence[str]) -> bool:
+    """Lane Tk: a part whose data gives two effects (Scary, Shadow, Handy: one level easier or a bonus die, as the
+    Keeper decides). The one decision for every reader: such a part is used only before the roll (no button after it;
+    the service refuses applying it), and who settles its effect is decided by roll_talents.settle."""
+    return len(apply) >= 2
+
+
 def after_roll_effect(apply: Sequence[str], net: int, difficulty: str) -> Optional[str]:
     """Lane T4, W1: the one effect a part can give after the roll is seen (its button), or None. A part with one
-    effect gives it when it is possible. A part with two (the Keeper's choice: Scary, Shadow, Handy) gives one only,
-    fixed by facts the dice do not change: the easier difficulty when the required difficulty is above Regular,
-    otherwise the bonus die; its other effect can only be declared before the roll. So pressing after seeing the dice
-    never beats always pressing (each effect alone can only help)."""
-    if len(apply) >= 2:
-        if "easier" in apply and difficulty in EASIER:
-            return "easier"
-        return "bonus_die" if "bonus_die" in apply and effect_possible("bonus_die", net, difficulty) else None
+    effect gives it when it is possible. Lane Tk: a part with two (keeper_choice) gives none after the roll: it is
+    named before the roll with `/check declare:`."""
+    if keeper_choice(apply):
+        return None
     if len(apply) == 1 and effect_possible(apply[0], net, difficulty):
         return apply[0]
     return None
@@ -509,7 +512,7 @@ __all__ = [
     "RolledTalent", "SCRATCH_COST", "TableRoll", "WOUND_OUTCOMES", "WoundOutcome", "avoid_death_eligible",
     "CORE_MAX", "CORE_MIN", "PSYCHIC_ROUTE_ARCHETYPES", "PSYCHIC_ROUTE_OCCUPATIONS",
     "PSYCHIC_SKILLS_PER_TALENT", "PSYCHIC_TALENT", "core_value_unusual", "psychic_route_ok",
-    "DEFAULT_TALENTS", "EASIER", "MAX_DICE", "after_roll_effect", "applied_tens", "talent_key_for", "effect_possible", "with_effect", "HeldPart", "check_modifiers", "check_parts", "lucky_die_sides", "MOMENT_COMMANDS", "auto_commands", "part_commands", "quick_healer_per_day",
+    "DEFAULT_TALENTS", "EASIER", "MAX_DICE", "after_roll_effect", "keeper_choice", "applied_tens", "talent_key_for", "effect_possible", "with_effect", "HeldPart", "check_modifiers", "check_parts", "lucky_die_sides", "MOMENT_COMMANDS", "auto_commands", "part_commands", "quick_healer_per_day",
     "talent_parts", "halve_sanity_loss", "talent_problems", "healing", "insane_talent_key", "insane_talents", "luck_recovery",
     "random_talents", "resilient", "roll_table", "stay_conscious_cost", "talent_table_order", "wound_outcome",
 ]

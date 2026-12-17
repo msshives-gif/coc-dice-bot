@@ -70,6 +70,7 @@ Only settings the engine actually supports are offered:
 | Fumble rule | `raw` (96–100 when skill < 50, else 100) or `only_100` | `CheckRules.fumble_low_skill_threshold` |
 | Roll visibility | `public` (posted in the channel) or `private` (only the roller sees the result; the roll is recorded in the campaign history for the Keepers) | `/check` response mode |
 | Cap on starting skills (`skill_cap`) | 30–200, or 0 for none; 80 unless the Keeper changes it | character creation for investigators made for the campaign (docs/PULP.md, "Making a character for a campaign"); a note when a hero over it joins |
+| Who picks a two-effect talent's effect (`talent_pick`) | `keeper` (the default) or `player` | `/check declare:` for Scary, Shadow and Handy when both effects are possible: `keeper` posts a request a Keeper answers before the roll (docs/PULP.md, "Talents in play"); `player` has the player name it |
 
 Every change creates a new version with author and time. Checks in a campaign channel by a participating player use the current version, and the result shows the campaign name and rules version. Checks anywhere else use RAW rules, as before. Luck spending is a setting too (`/keeper rules luck_spending:`), and Pulp adds its own (docs/PULP.md). No toggle is shown for pushed rolls or combat options, and standard 7e has none for Sanity (Pulp has one, docs/PULP.md); those don't exist yet.
 

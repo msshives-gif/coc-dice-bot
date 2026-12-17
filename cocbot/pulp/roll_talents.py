@@ -153,10 +153,13 @@ class Choice:
     talent_key: str
     part_id: str
     effect: str
+    keeper: bool = False          # lane Tk: the Keeper picks this part's effect (no effect in the value)
 
     @property
     def value(self) -> str:
         """The ``/check declare:`` value (and what a typed value is read as)."""
+        if self.keeper:
+            return f"{self.talent_key}:{self.part_id}"
         return f"{self.talent_key}:{self.part_id}:{self.effect}"
 
     @property
@@ -189,12 +192,77 @@ def _choices(held: Sequence[R.HeldPart]) -> List[Choice]:
 
 def after_roll_choices(held: Sequence[R.HeldPart], roll) -> List[Choice]:
     """Lane T4, W1: at most one choice per part after the roll, the effect "rules.after_roll_effect" fixes from the
-    roll's net dice and required difficulty (never two effects of one part once the dice are seen)."""
+    roll's net dice and required difficulty; lane Tk, K1: none for a part with two effects (rules.keeper_choice)."""
     out = []
     for h in held:
         effect = R.after_roll_effect(h.part.apply, roll.bonus_penalty, roll.difficulty)
         if effect is not None:
             out.append(Choice(h.talent, h.part.id, effect))
+    return out
+
+
+# --- lane Tk, K3: who settles the effect of a part with two effects -------------------------------------------
+
+SETTLE_IMPOSSIBLE, SETTLE_ONE, SETTLE_KEEPER, SETTLE_PLAYER = "impossible", "one", "keeper", "player"
+
+
+@dataclass(frozen=True)
+class Settling:
+    who: str                      # SETTLE_IMPOSSIBLE, SETTLE_ONE, SETTLE_KEEPER or SETTLE_PLAYER
+    effects: Tuple[str, ...]      # the part's effects possible on this roll, in the data's order
+
+
+def settle(plan: CheckPlan, part: data.Part, net: int, difficulty: str) -> Settling:
+    """Lane Tk, K3: the one decision, for a /check about to be made with a part of two effects (rules.keeper_choice)
+    declared, of how its effect is settled. ``net`` and ``difficulty``: the roll as asked, before any talent acts on
+    it. No effect possible: refused. One possible: that one, nobody is asked. Two: the Keeper, when the roller plays
+    in this channel's campaign (the plan has a campaign context), that campaign's rule says so (talent_pick "keeper")
+    and the roller did not hide the roll (``hidden:true``); otherwise the player names it."""
+    effects = tuple(e for e in part.apply if R.effect_possible(e, net, difficulty))
+    if not effects:
+        return Settling(SETTLE_IMPOSSIBLE, ())
+    if len(effects) == 1:
+        return Settling(SETTLE_ONE, effects)
+    keeper = plan.context is not None and plan.rules.talent_pick == "keeper" and not plan.hidden
+    return Settling(SETTLE_KEEPER if keeper else SETTLE_PLAYER, effects)
+
+
+@dataclass(frozen=True)
+class KeeperAsk:
+    """Lane Tk, K5: a /check that waits for a Keeper to pick the effect of a declared part (nothing was rolled)."""
+    talent_key: str
+    part_id: str
+    effects: Tuple[str, ...]
+    typed: str = ""               # an effect the player named anyway (not used)
+
+
+class KeeperPicks(Exception):
+    """Raised by resolve_declare when a Keeper picks the effect; RollTalentService.check turns it into its outcome."""
+
+    def __init__(self, ask: KeeperAsk) -> None:
+        super().__init__(ask.talent_key)
+        self.ask = ask
+
+
+def settle_choices(choices: Sequence[Choice], plan: CheckPlan, net: int, difficulty: str) -> List[Choice]:
+    """Lane Tk, K4: the ``/check declare:`` entries after settle: for a part with two effects, one entry saying the
+    Keeper picks (value without an effect) where the Keeper settles it, its two entries where the player does, the one
+    possible effect where only one is, none where none is. Other parts pass unchanged."""
+    out: List[Choice] = []
+    seen = set()
+    for c in choices:
+        part = c.part
+        if part is None or not R.keeper_choice(part.apply):
+            out.append(c)
+            continue
+        if (c.talent_key, c.part_id) in seen:
+            continue
+        seen.add((c.talent_key, c.part_id))
+        s = settle(plan, part, net, difficulty)
+        if s.who == SETTLE_KEEPER:
+            out.append(Choice(c.talent_key, c.part_id, "", keeper=True))
+        else:
+            out.extend(Choice(c.talent_key, c.part_id, e) for e in s.effects)
     return out
 
 
@@ -231,8 +299,9 @@ class TalentDisplay:
 
 @dataclass(frozen=True)
 class CheckOutcome:
-    roll: object                  # cocbot.rolls.service.Roll
+    roll: object                  # cocbot.rolls.service.Roll (None when a Keeper is asked first: ``ask``)
     replayed: bool = False
+    ask: Optional[KeeperAsk] = None   # lane Tk, K5: nothing rolled; a Keeper picks the declared part's effect
 
 
 @dataclass(frozen=True)
@@ -282,11 +351,15 @@ class RollTalentService:
         self.conn.execute("BEGIN IMMEDIATE")
 
     # --- U3: declared before the roll -----------------------------------------------------------------------
-    def resolve_declare(self, plan: CheckPlan, text: str, talents: Optional[Sequence[str]] = None
+    def resolve_declare(self, plan: CheckPlan, text: str, talents: Optional[Sequence[str]] = None, *,
+                        net: Optional[int] = None, difficulty: str = "regular", keeper_picked: bool = False
                         ) -> Tuple[R.HeldPart, str]:
         """The held part and effect ``/check declare:`` names for this roll, or the refusal. ``talents``: the hero's
         talents as read now (lane T4, W12: the check runs again inside the roll's transaction); default the plan's.
-        The talent may be typed by its key or its name (W7); a typed value echoed in a refusal is cut short (W6)."""
+        The talent may be typed by its key or its name (W7); a typed value echoed in a refusal is cut short (W6).
+        Lane Tk: with the roll as asked (``net``, ``difficulty``), a part with two effects is settled by ``settle``;
+        where a Keeper settles it, KeeperPicks is raised, unless ``keeper_picked`` (the value carries the Keeper's
+        pick, from the request's "Roll with it")."""
         from cocbot.ui.pulp_text import talent_display
         key, part_id, effect = parse_choice(text)
         if plan.rules.ruleset != PULP:
@@ -304,6 +377,8 @@ class RollTalentService:
                 if h.talent == key and _declarable(h.part) and (not part_id or h.part.id == part_id)]
         if not held:
             raise InvalidState(Msg("rt_part_not_here", talent=name, subject=target.label))
+        if net is not None and len(held) == 1 and R.keeper_choice(held[0].part.apply):
+            return held[0], self._settled(plan, held[0], name, effect, int(net), difficulty, keeper_picked)
         options = _choices(held)
         if effect:
             options = [c for c in options if c.effect == effect]
@@ -313,23 +388,60 @@ class RollTalentService:
         c = options[0]
         return next(h for h in held if h.part.id == c.part_id), c.effect
 
+    @staticmethod
+    def _settled(plan: CheckPlan, held: R.HeldPart, name: str, effect: str, net: int, difficulty: str,
+                 keeper_picked: bool) -> str:
+        """Lane Tk, K3/K4: the effect of a declared part with two effects, as settle decides, or the refusal."""
+        part = held.part
+        s = settle(plan, part, net, difficulty)
+
+        def impossible(e: str) -> InvalidState:
+            return InvalidState(Msg("rt_impossible", talent=name, effect=Msg(f"pp_apply_{e}")))
+
+        def choose(effects: Sequence[str]) -> InvalidState:
+            return InvalidState(Msg("rt_choose", talent=name, options=", ".join(
+                f"``{Choice(held.talent, part.id, e).value}``" for e in effects)))
+        if s.who == SETTLE_IMPOSSIBLE:
+            raise impossible(effect if effect in part.apply else "bonus_die")
+        if s.who == SETTLE_KEEPER:
+            if keeper_picked and effect in s.effects:
+                return effect
+            if keeper_picked:
+                raise impossible(effect) if effect in part.apply else choose(s.effects)
+            raise KeeperPicks(KeeperAsk(held.talent, part.id, s.effects, effect))
+        if effect in s.effects:
+            return effect
+        if effect in part.apply:
+            raise impossible(effect)
+        if s.who == SETTLE_ONE and not effect:
+            return s.effects[0]
+        raise choose(s.effects)
+
     def check(self, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
               channel_id: Optional[object] = None, bonus_penalty: int = 0, difficulty: str = "regular",
               talents_on: bool = True, declare: Optional[str] = None,
-              request_id: Optional[object] = None, expect_rev: Optional[int] = None) -> CheckOutcome:
+              request_id: Optional[object] = None, expect_rev: Optional[int] = None,
+              keeper_picked: bool = False) -> CheckOutcome:
         """/check: the declared part (if any) acts on the roll being made, then the automatic talent die as
         before (at most one, within the limit), then the roll is made; Luck paid, roll and talent rows are written
         in one transaction. A replayed interaction returns the roll it made. A part paid from the personal sheet's
         Luck moves the investigator's revision (docs/PULP.md "Out-of-date screens"); ``expect_rev`` is compared
-        then, as for the other Luck actions (play passes none)."""
+        then, as for the other Luck actions (play passes none). Lane Tk: a declared part whose effect a Keeper picks
+        rolls nothing and returns the question (``ask``); ``keeper_picked`` is set only by the request's "Roll with it",
+        whose value carries the Keeper's pick."""
         from cocbot.ui.pulp_text import talent_display
         declared: Optional[Tuple[R.HeldPart, str]] = None
         net = int(bonus_penalty)
+        asked = (net, difficulty)                  # the roll as asked: what settle reads (lane Tk, K3)
         if declare and str(declare).strip():
             prior = self._prior(request_id, user_id, "declared")
             if prior is not None:
                 return CheckOutcome(self.rolls.get(user_id, prior.roll_id), replayed=True)
-            declared = self.resolve_declare(plan, declare)
+            try:
+                declared = self.resolve_declare(plan, declare, net=asked[0], difficulty=asked[1],
+                                                keeper_picked=keeper_picked)
+            except KeeperPicks as k:
+                return CheckOutcome(None, ask=k.ask)
             held, effect = declared
             if effect:                  # a declare part with no effect changes nothing on the dice (V4)
                 if not R.effect_possible(effect, net, difficulty):
@@ -347,7 +459,11 @@ class RollTalentService:
         try:
             if declared is not None:
                 # lane T4, W12: held and usable, decided again on the talents as they stand inside the transaction
-                again = self.resolve_declare(plan, declare, self._talents(inv.id if inv is not None else None))
+                try:
+                    again = self.resolve_declare(plan, declare, self._talents(inv.id if inv is not None else None),
+                                                 net=asked[0], difficulty=asked[1], keeper_picked=keeper_picked)
+                except KeeperPicks:
+                    raise InvalidState(Msg("pulp_changed")) from None
                 if (again[0].talent, again[0].part.id, again[1]) != (declared[0].talent, declared[0].part.id,
                                                                      declared[1]):
                     raise InvalidState(Msg("pulp_changed"))
@@ -415,13 +531,13 @@ class RollTalentService:
         part = next((h.part for h in manual if h.talent == talent_key and h.part.id == part_id), None)
         if part is None or not part.apply or part.declare or effect not in part.apply:
             return Msg("rt_part_not_here", talent=name, subject=roll.subject_label)
+        if R.keeper_choice(part.apply):
+            # lane Tk, K1: a part with two effects is named before the roll (/check declare:), never after it
+            return Msg("tk_apply_before_roll", talent=name)
         if any(t.talent_key == talent_key and t.part_id == part_id for t in chain_rows(self.conn, roll.id)):
             return Msg("rt_apply_used", talent=name)
         if not R.effect_possible(effect, roll.bonus_penalty, roll.difficulty):
             return Msg("rt_impossible", talent=name, effect=Msg(f"pp_apply_{effect}"))
-        if effect != R.after_roll_effect(part.apply, roll.bonus_penalty, roll.difficulty):
-            # lane T4, W1: a Keeper's-choice part gives after the roll only the effect the dice cannot choose
-            return Msg("rt_apply_other_effect", talent=name, effect=Msg(f"pp_apply_{effect}"))
         return None
 
     def apply(self, user_id: object, roll_id: int, talent_key: str, part_id: str, effect: str,
@@ -475,7 +591,8 @@ class RollTalentService:
         return TalentDisplay(rows_, dice_, manual, buttons, overflow, True)
 
 
-__all__ = ["ApplyOutcome", "CheckOutcome", "Choice", "MAX_COMPONENTS", "RollTalent", "RollTalentService",
+__all__ = ["ApplyOutcome", "CheckOutcome", "Choice", "KeeperAsk", "KeeperPicks", "Settling", "settle",
+           "settle_choices", "MAX_COMPONENTS", "RollTalent", "RollTalentService",
            "ECHO_MAX", "after_roll_choices", "consequence", "echo", "keeper_record",
            "TalentDisplay", "chain", "chain_rows", "declare_choices", "parse_choice", "replaced_by", "replaces",
            "rows", "talent_facts"]

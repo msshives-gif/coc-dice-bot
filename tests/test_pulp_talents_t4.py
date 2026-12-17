@@ -30,10 +30,11 @@ CAROL = 444444444444444444
 # W1: the Keeper's-choice parts (two effects, the Keeper picks; p. 26), authored from the book
 KEEPER_CHOICE = {("scary", "intimidate"): "intimidate", ("shadow", "stealth"): "stealth",
                  ("handy", "repair"): "mechanical_repair"}
-# W1: the one effect such a part gives after the roll, by required difficulty and net dice (None: no button)
-AFTER_ROLL = {("regular", -2): "bonus_die", ("regular", 0): "bonus_die", ("regular", 4): "bonus_die",
-              ("regular", 5): None, ("hard", -2): "easier", ("hard", 0): "easier", ("hard", 5): "easier",
-              ("extreme", 0): "easier", ("extreme", 5): "easier"}
+# W1: the one effect such a part gives after the roll, by required difficulty and net dice (None: no button). Lane Tk,
+# K1 (the owner: "Those three should be before the roll"): none, on every row; the effect is named before the roll
+AFTER_ROLL = {("regular", -2): None, ("regular", 0): None, ("regular", 4): None,
+              ("regular", 5): None, ("hard", -2): None, ("hard", 0): None, ("hard", 5): None,
+              ("extreme", 0): None, ("extreme", 5): None}
 # W3: the talents with two parts a player chooses between, and their labels (our own words)
 LABELLED = {("night_vision", "spot"): "spotting in the dark", ("night_vision", "shoot"): "shooting in the dark",
             ("beady_eye", "small"): "small target", ("beady_eye", "melee"): "into a melee"}
@@ -93,20 +94,15 @@ class AfterRollChoiceTests(unittest.TestCase):
         return out
 
     def test_pressing_after_seeing_the_dice_never_beats_always_pressing(self):
-        """Every die face enumerated: with the single button the roller's best strategy (press or not, after seeing
-        the dice) has the same success chance as always pressing."""
+        """Lane Tk, K1: a Keeper's-choice part offers nothing after the roll at any difficulty or net dice (-5..+5), so
+        no choice is made once the dice are seen (the control below shows what such a choice would be worth)."""
         checked = 0
-        for skill in (1, 25, 40, 50, 60, 80, 99):
-            for difficulty in ("regular", "hard", "extreme"):
-                for net in (-2, -1, 0, 1, 2):
-                    effect = R.after_roll_effect(("easier", "bonus_die"), net, difficulty)
-                    with self.subTest(skill=skill, difficulty=difficulty, net=net, effect=effect):
-                        outcomes = self._p_success(skill, difficulty, net, effect)
-                        always = sum(a for _, a in outcomes) / len(outcomes)
-                        best = sum(max(b, a) for b, a in outcomes) / len(outcomes)
-                        self.assertEqual(best, always)
-                        checked += 1
-        self.assertEqual(checked, 7 * 3 * 5)
+        for difficulty in ("regular", "hard", "extreme"):
+            for net in range(-5, 6):
+                with self.subTest(difficulty=difficulty, net=net):
+                    self.assertIsNone(R.after_roll_effect(("easier", "bonus_die"), net, difficulty))
+                    checked += 1
+        self.assertEqual(checked, 3 * 11)
         # control: the old two buttons (the roller picks after seeing) beat either effect alone (Opus M1: 60, Hard)
         easier = self._p_success(60, "hard", 0, "easier")
         bonus = self._p_success(60, "hard", 0, "bonus_die")
@@ -357,6 +353,8 @@ class CommandTests(_Helpers):
 
     # --- W1 -------------------------------------------------------------------------------------------------
     def test_w1_no_roll_message_offers_two_effects_of_one_part(self):
+        """Lane Tk, K1: no button at all for a Keeper's-choice part after the roll; its line says to name it before the
+        roll; either effect pressed anyway through the service is refused with tk_apply_before_roll, nothing written."""
         from cocbot.characters.service import CharacterError
         from cocbot.pulp.roll_talents import RollTalentService
         for (key, pid), subject in KEEPER_CHOICE.items():
@@ -375,16 +373,16 @@ class CommandTests(_Helpers):
                 line = line.split(part.text, 1)[1]          # what the line says beyond the talent's own description
                 with self.subTest(talent=key, difficulty=difficulty, net=net):
                     walked += 1
-                    self.assertLessEqual(len(labels), 1)
-                    self.assertEqual(labels, [f"{name}: {names[want]}"] if want else [])
-                    for e, n in names.items():          # the line names only what is on offer
-                        (self.assertIn if e == want else self.assertNotIn)(n, line)
-                    if want:                            # the other effect, pressed anyway, is refused; nothing written
-                        other = next(e for e in names if e != want)
+                    self.assertIsNone(want)
+                    self.assertEqual(labels, [])
+                    self.assertIn("named before the roll, in `/check declare:`", line)
+                    for n in names.values():            # the line offers no effect
+                        self.assertNotIn(n, line)
+                    for e in names:                     # pressed anyway: refused, nothing written
                         before = self.counts()
-                        with self.conn() as c, self.assertRaises(CharacterError) as e:
-                            RollTalentService(c).apply(ALICE, self.last()[0], key, pid, other)
-                        self.assertIn(e.exception.args[0].code, ("rt_apply_other_effect", "rt_impossible"))
+                        with self.conn() as c, self.assertRaises(CharacterError) as err:
+                            RollTalentService(c).apply(ALICE, self.last()[0], key, pid, e)
+                        self.assertEqual(err.exception.args[0].code, "tk_apply_before_roll")
                         self.assertEqual(self.counts(), before)
         self.assertEqual(walked, len(AFTER_ROLL) * 3)
 
@@ -502,13 +500,14 @@ class CommandTests(_Helpers):
         cases = [("disguise", "insane_strength:die:bonus_die", "talent_not_held"),
                  ("STR", "night_vision:spot:easier", "rt_part_not_here"),
                  ("spot_hidden", "night_vision:spot:easier", "rt_impossible"),
-                 ("intimidate", "scary:intimidate", "rt_choose"),
+                 ("intimidate", "scary:intimidate", "rt_choose", "hard"),   # lane Tk: two effects possible at Hard
                  ("disguise", "master_of_disguise:die:bonus_die", "pulp_luck_short")]
         for lang in ("zh", "both"):
             self.lang(ALICE, lang)
-            for subject, declare, code in cases:
+            for subject, declare, code, *difficulty in cases:
                 before = self.counts()
-                text = play.text_of(self.roll(subject, (3, 7, 2), declare=declare).response.calls[0])
+                text = play.text_of(self.roll(subject, (3, 7, 2), declare=declare,
+                                              difficulty=difficulty[0] if difficulty else None).response.calls[0])
                 with self.subTest(lang=lang, code=code):
                     self.assertRegex(text, "[一-鿿]")                       # Chinese is there
                     if lang == "zh":
@@ -587,12 +586,12 @@ class CommandTests(_Helpers):
     def test_w10_keeper_record_names_declared_parts_and_replacements(self):
         self.campaign()
         self.give("insane_strength", "insane", "insanity")
-        self.give("shadow")
-        self.skill("Stealth", 60)
+        self.give("night_vision")          # lane Tk: a one-effect part (Shadow's button is gone, K1)
+        self.skill("Spot Hidden", 60)
         on_fail = next(p for p in R.talent_parts("insane_strength")).on_fail
         self.roll("STR", (9, 9, 8), hidden=True, channel=TABLE, declare="insane_strength:die:bonus_die")   # 89 fails
         self.roll("STR", (3, 9, 2), hidden=True, channel=TABLE, declare="insane_strength:die:bonus_die")   # 23
-        i = self.roll("stealth", (5, 7), difficulty="hard", hidden=True, channel=TABLE)                      # 75
+        i = self.roll("spot_hidden", (5, 7), difficulty="hard", hidden=True, channel=TABLE)                  # 75
         old = self.last()[0]
         self.arun(i.response.calls[0][2]["view"].apply_buttons[0].callback(play.it(ALICE, TABLE)))
         new = self.last()[0]
@@ -604,11 +603,11 @@ class CommandTests(_Helpers):
                       f"to apply: {on_fail}", lines[0])
         self.assertIn("declared before the roll", lines[1])
         self.assertNotIn(on_fail, lines[1])                                     # control: 23 succeeds
-        self.assertNotIn("Shadow", lines[2])
-        self.assertIn(f"#{old} Stealth 60 (hard)", lines[2])
-        self.assertIn(f"#{new} Stealth 60 (regular)", lines[3])                 # the same subject label
-        self.assertIn(f"🤖 Auto · Shadow: the roll one difficulty level easier, applied after the roll; this roll "
-                      f"replaces roll #{old}", lines[3])
+        self.assertNotIn("Night Vision", lines[2])
+        self.assertIn(f"#{old} Spot Hidden 60 (hard)", lines[2])
+        self.assertIn(f"#{new} Spot Hidden 60 (regular)", lines[3])             # the same subject label
+        self.assertIn(f"🤖 Auto · Night Vision (spotting in the dark): the roll one difficulty level easier, applied "
+                      f"after the roll; this roll replaces roll #{old}", lines[3])
         for lang in LANGS:                                                      # tagged in every language
             for line in self.history(lang):
                 for seg in re.split(r" · (?=🤖|✋)", line)[1:]:

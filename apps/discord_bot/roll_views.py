@@ -9,12 +9,14 @@ a stale or replayed confirmation cannot charge Luck twice.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import Optional, Sequence, Tuple
 
 import discord
 
 from cocbot.campaigns.checks import rules_note
 from cocbot.campaigns.service import CampaignService
+from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
@@ -243,6 +245,198 @@ class LuckConfirmView(discord.ui.View):
         await interaction.response.edit_message(content=cancelled, embed=None, view=None)
 
 
+# --- lane Tk, K5: a Keeper picks the effect of a declared part, then the roller rolls ---------------------------
+
+@dataclass(frozen=True)
+class CheckArgs:
+    """The options of one /check, kept so the request's roll buttons make the same roll later."""
+    target_or_skill: str
+    bonus_penalty: int = 0
+    difficulty: str = "regular"
+    talents: bool = True
+    hidden: bool = False
+    declare: Optional[str] = None
+
+
+def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel_id: Optional[object],
+              args: CheckArgs, lang: str, request_id: Optional[object], *, declare: Optional[str] = None,
+              keeper_picked: bool = False):
+    """The one path of a /check (the command, and the request's "Roll with it" and "Roll without the talent"): the
+    plan made now (the hero and the campaign's rules as they are), then RollTalentService.check. ``declare`` replaces
+    the stored option (the request's buttons). Returns (plan, CheckOutcome); refusals raise as the command's do."""
+    from apps.discord_bot.main import specialization_title
+    from cocbot.campaigns.checks import plan_check
+    from cocbot.pulp.roll_talents import RollTalentService
+    with get_conn(db_path) as conn:
+        plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
+        plan = specialization_title(conn, plan, lang)
+        out = RollTalentService(conn).check(
+            plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=args.bonus_penalty,
+            difficulty=args.difficulty, talents_on=args.talents, declare=declare if declare is not None else args.declare,
+            request_id=request_id, keeper_picked=keeper_picked)
+    return plan, out
+
+
+def _effect(effect: str) -> dict:
+    return {c: render(f"pp_apply_{effect}", c) for c in ("en", "zh")}
+
+
+class KeeperPickView(discord.ui.View):
+    """Lane Tk, K5: the public request a /check posts when a Keeper picks a declared part's effect (nothing rolled
+    yet). One button per possible effect for a Keeper or assistant of the campaign (checked on each press); for the
+    roller "Roll without the talent" and "Cancel" always, and "Roll with it" once a Keeper has picked. The roll is made
+    through run_check with the original command's interaction id, so it is made once. In memory only: after
+    LUCK_WINDOW_SECONDS or a restart the buttons no longer answer (docs/PULP.md section 7)."""
+
+    def __init__(self, db_path: str, *, roller: object, display_name: str, hero: str, lang: str,
+                 guild_id: Optional[object], channel_id: Optional[object], request_id: object, campaign_id: int,
+                 args: CheckArgs, talent_key: str, part_id: str, effects: Sequence[str], skill: str,
+                 typed: str = ""):
+        super().__init__(timeout=LUCK_WINDOW_SECONDS)
+        self.db_path, self.roller, self.display_name, self.lang = db_path, str(roller), display_name, lang
+        self.guild_id, self.channel_id, self.request_id, self.campaign_id = guild_id, channel_id, request_id, campaign_id
+        self.args, self.talent_key, self.part_id, self.effects = args, talent_key, part_id, tuple(effects)
+        self.skill, self.typed = skill, typed
+        self.who = f"{hero} · {display_name}" if hero else display_name
+        self.pick: Optional[str] = None
+        self.picked_by = ""
+        self.closed = False
+        self._draw()
+
+    # --- what the message shows ---
+    def _draw(self) -> None:
+        self.clear_items()
+        self.pick_buttons = {}
+        for effect in self.effects:
+            b = discord.ui.Button(label=label("tk_btn_pick", self.lang, 80, effect=_effect(effect)),
+                                  style=discord.ButtonStyle.success if effect == self.pick
+                                  else discord.ButtonStyle.secondary)
+            b.callback = self._pick(effect)  # type: ignore[assignment]
+            self.pick_buttons[effect] = b
+            self.add_item(b)
+        self.roll_with_button: Optional[discord.ui.Button] = None
+        if self.pick is not None:
+            self.roll_with_button = discord.ui.Button(label=label("tk_btn_roll_with", self.lang, 80),
+                                                      style=discord.ButtonStyle.primary, emoji="🎲")
+            self.roll_with_button.callback = self._roll(True)  # type: ignore[assignment]
+            self.add_item(self.roll_with_button)
+        self.roll_without_button = discord.ui.Button(label=label("tk_btn_roll_without", self.lang, 80),
+                                                     style=discord.ButtonStyle.secondary)
+        self.roll_without_button.callback = self._roll(False)  # type: ignore[assignment]
+        self.add_item(self.roll_without_button)
+        self.cancel_button = discord.ui.Button(label=label("tk_btn_cancel", self.lang, 80),
+                                               style=discord.ButtonStyle.danger)
+        self.cancel_button.callback = self._cancel  # type: ignore[assignment]
+        self.add_item(self.cancel_button)
+
+    def _talent(self) -> str:
+        from cocbot.pulp.roll_talents import Choice
+        from cocbot.ui.pulp_text import part_name
+        c = Choice(self.talent_key, self.part_id, "")
+        return part_name(self.talent_key, c.part)
+
+    def content(self) -> str:
+        from cocbot.ui.roll_text import difficulty_name
+        diff = {c: difficulty_name(self.args.difficulty, c) for c in ("en", "zh")}
+        lines = [render("tk_request", self.lang, who=self.who, talent=self._talent(), skill=self.skill,
+                        difficulty=diff)]
+        if self.typed:
+            lines.append(render("tk_request_typed", self.lang))
+        if self.pick is None:
+            lines.append(render("tk_request_waiting", self.lang, who=self.who))
+        else:
+            lines.append(render("tk_request_picked", self.lang, keeper=self.picked_by, effect=_effect(self.pick),
+                                who=self.who))
+        return "\n".join(lines)[:2000]
+
+    # --- presses ---
+    async def _refuse(self, interaction: discord.Interaction, code: str) -> None:
+        lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+        await _reply(interaction, f"⚠️ {render(code, lang)}")
+
+    def _pick(self, effect: str):
+        async def cb(interaction: discord.Interaction) -> None:
+            if self.closed:
+                await self._refuse(interaction, "tk_closed")
+                return
+            try:
+                with get_conn(self.db_path) as conn:
+                    CampaignService(conn).require_keeper(interaction.user.id, self.campaign_id)   # on each press
+            except CharacterError:
+                await self._refuse(interaction, "tk_not_keeper")
+                return
+            self.pick, self.picked_by = effect, interaction.user.display_name
+            self._draw()
+            await interaction.response.edit_message(content=self.content(), embed=None, view=self)
+        return cb
+
+    def _roll(self, with_talent: bool):
+        async def cb(interaction: discord.Interaction) -> None:
+            if str(interaction.user.id) != self.roller:
+                await self._refuse(interaction, "tk_not_roller")
+                return
+            if self.closed or (with_talent and self.pick is None):
+                await self._refuse(interaction, "tk_closed")
+                return
+            declare = f"{self.talent_key}:{self.part_id}:{self.pick}" if with_talent else ""
+            try:
+                _, out = run_check(self.db_path, interaction.user.id, self.guild_id, self.channel_id, self.args,
+                                   self.lang, self.request_id, declare=declare, keeper_picked=with_talent)
+            except CheckTargetError as e:
+                await _reply(interaction, f"❌ {e}")
+                return
+            except CharacterError as e:
+                lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+                await _reply(interaction, _err(e, lang))            # the request stays open
+                return
+            if out.roll is None:                                     # cannot happen: the pick is in the value
+                await self._refuse(interaction, "tk_closed")
+                return
+            self.closed = True
+            self.stop()
+            roll = out.roll
+            embed = roll_embed(self.db_path, roll, self.display_name, self.lang)
+            view = roll_view(self.db_path, roll, self.display_name, self.lang)
+            if not roll.private:
+                # the request message becomes the roll's result message, with its usual buttons
+                await interaction.response.edit_message(content=None, embed=embed, view=view)
+                return
+            # private (the campaign's rule, as it is now): the public message says only that a roll was made
+            await interaction.response.edit_message(
+                content=render("tk_rolled_private", self.lang, who=self.who, skill=self.skill), embed=None, view=None)
+            kwargs = {"embed": embed, "ephemeral": True}
+            if view is not None:
+                kwargs["view"] = view
+            await interaction.followup.send(**kwargs)
+        return cb
+
+    async def _cancel(self, interaction: discord.Interaction) -> None:
+        if str(interaction.user.id) != self.roller:
+            await self._refuse(interaction, "tk_not_roller")
+            return
+        if self.closed:
+            await self._refuse(interaction, "tk_closed")
+            return
+        self.closed = True
+        self.stop()
+        await interaction.response.edit_message(
+            content=render("tk_cancelled", self.lang, who=self.who, talent=self._talent(), skill=self.skill),
+            embed=None, view=None)
+
+
+def keeper_request(db_path: str, plan, ask, args: CheckArgs, *, roller: object, display_name: str, lang: str,
+                   guild_id: Optional[object], channel_id: Optional[object], request_id: object
+                   ) -> Tuple[str, KeeperPickView]:
+    """Lane Tk, K5: the request message (its text and view) for a /check whose declared part's effect a Keeper
+    picks. The caller posts it publicly, whatever the roll's visibility."""
+    inv = plan.target.investigator
+    view = KeeperPickView(db_path, roller=roller, display_name=display_name, hero=inv.name if inv is not None else "",
+                          lang=lang, guild_id=guild_id, channel_id=channel_id, request_id=request_id,
+                          campaign_id=plan.campaign.id, args=args, talent_key=ask.talent_key, part_id=ask.part_id,
+                          effects=ask.effects, skill=plan.target.label, typed=ask.typed)
+    return view.content(), view
+
+
 def recent_embed(db_path: str, user_id: int, lang: str) -> discord.Embed:
     with get_conn(db_path) as conn:
         rolls = RollService(conn).recent(user_id, limit=10)
@@ -276,4 +470,5 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str) -> discord
     return e
 
 
-__all__ = ["LuckButtonView", "LuckConfirmView", "detail_embed", "recent_embed", "roll_embed", "roll_view"]
+__all__ = ["CheckArgs", "KeeperPickView", "LuckButtonView", "LuckConfirmView", "detail_embed", "keeper_request",
+           "recent_embed", "roll_embed", "roll_view", "run_check"]
