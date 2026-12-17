@@ -882,11 +882,10 @@ class CreationService:
             cap = self.creation_cap(inv)
             if inv.is_pulp:   # archetype points count; no 99 cap (docs/PULP.md 1.13, 1.15)
                 err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i),
-                                       skill_max=SKILL_MAX, archetype_points=arch_on, cap=cap,
-                                       old_points=cur_o + cur_i)
+                                       skill_max=SKILL_MAX, archetype_points=arch_on, cap=cap)
             else:
                 err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i),
-                                       cap=cap, old_points=cur_o + cur_i)
+                                       cap=cap)
             if err:
                 raise ValidationError(Msg("convert_failed", names, skill=sd.key, value=value, reason=err))
             try:

@@ -84,8 +84,8 @@ Every change creates a new version with author and time. Checks in a campaign ch
 
 ## 7. Discord interface
 
-* `/campaign create`, `/campaign info`, `/campaign join`, `/campaign leave`. Joining in a channel linked to the campaign uses that campaign. A hero with skills over the campaign's cap on starting skills (and above their base; Credit Rating excepted) joins with a note listing them, which never blocks and is kept with the join in the history.
-* `/character create campaign:` makes a draft for a campaign (docs/PULP.md, "Making a character for a campaign"); `/keeper rules skill_cap:` sets that campaign's cap on starting skills, and the rules summary shows it.
+* `/campaign create`, `/campaign info`, `/campaign join`, `/campaign leave`. Joining in a channel linked to the campaign uses that campaign. A hero with skills over the campaign's cap on starting skills (and above their base; Credit Rating and Cthulhu Mythos excepted) joins with a note listing them (at most 8 by name, then how many more), which never blocks and is kept with the join in the history (as many names as its 200 characters hold, then how many more).
+* `/character create campaign:` makes a draft for a campaign, picked from the list or typed as its exact name (docs/PULP.md, "Making a character for a campaign"); `/keeper rules skill_cap:` sets that campaign's cap on starting skills, and the rules summary shows it.
 * `/keeper panel`, `/keeper invite`, `/keeper remove`, `/keeper assistant`, `/keeper channel`, `/keeper rules`.
   Join requests are approved or denied from the panel (**Review a join request…**); `/keeper invite` on a user with a pending request also approves it, so no separate `/keeper approve` command is needed.
 * The panel is ephemeral and shows:

@@ -188,10 +188,12 @@ def _merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str,
     return tuple(p for k, p in out.items() if k in keep)
 
 
-def _base_embed(r: R, step: str) -> discord.Embed:
+def _base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.Embed:
+    """A creation step's embed; its footer (``footer_code``: what saving does on this step) always ends with the
+    campaign line (lane Ha; Ha2: a step with its own footer text keeps it too)."""
     from apps.discord_bot.campaign_choice_views import header_line
     e = discord.Embed(title=f"{r.inv.name} — {step_title(step, r.lang)}"[:256], color=discord.Color.dark_teal())
-    footer = r.t("footer_saves")
+    footer = r.t(footer_code)
     made_for = header_line(r.svc.conn, r.inv, r.lang)       # lane Ha: the campaign and its cap, read now
     if made_for:
         footer += "\n" + made_for
@@ -581,8 +583,7 @@ def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[st
     occ = r.svc.occupation_of(r.inv)
     slots = choice_slots(occ)
     picks = load_picks(r.svc.conn, r.inv.id)
-    e = _base_embed(r, "choices")
-    e.set_footer(text=r.t("footer_choices")[:2048])     # ticks are not saved as they are made (see above)
+    e = _base_embed(r, "choices", "footer_choices")     # ticks are not saved as they are made (see above)
     if not slots:
         e.description = r.t("choices_none", occ=occupation_label(occ, r.lang))
         return e, ChoicesStepView(r.ctx, r.inv.id, [], 0, None, (), (), r.names, {}, 0)

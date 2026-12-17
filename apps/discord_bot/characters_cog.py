@@ -130,7 +130,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             return
         await interaction.response.send_modal(BioModal(
             ctx, None, from_panel=False, ruleset=plan.ruleset,
-            campaign_id=plan.campaign.id if plan.campaign is not None else None, campaign_choices=plan.choices))
+            campaign_id=plan.campaign.id if plan.campaign is not None else None, campaign_choices=plan.choices,
+            campaign_name=plan.campaign.name if plan.campaign is not None else None))
 
     async def campaign_autocomplete(self, interaction: discord.Interaction, current: str):
         """lane Ha: "No campaign", then the campaigns the player may make an investigator for here."""
@@ -344,6 +345,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                        investigator: Optional[str] = None) -> None:
         from apps.discord_bot.creation_views import _archetype_name, creation
         from cocbot.i18n import skill_names
+        from cocbot.occupations.service import BatchRejected
         from cocbot.ui.creation_text import budget_line
         ctx = self.ctx(interaction)
         if occupation_points is None and interest_points is None:
@@ -357,6 +359,16 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                 names = skill_names(svc.conn, ctx.lang)
                 inv = svc.allocate(ctx.owner_id, inv.id, skill, occupation_points, interest_points)
                 check = svc.check_for(inv)
+        except BatchRejected as e:
+            if len(e.result.errors) > 1:      # lane Ha2: several errors, each in the reader's language
+                from cocbot.i18n import localize, localized_names
+                with get_conn(self.db_path) as conn:
+                    names = localized_names(conn)
+                text = "\n".join(localize(m, ctx.lang, names) for m in e.result.errors)
+                await interaction.response.send_message(f"⚠️ {text}"[:2000], ephemeral=True)
+                return
+            await reply_error(interaction, e, ctx)
+            return
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return

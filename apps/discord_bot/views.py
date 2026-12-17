@@ -245,12 +245,14 @@ class BioModal(OwnedModal):
     """Create a new investigator (investigator_id=None) or edit biography."""
 
     def __init__(self, ctx: Ctx, inv: Optional[Investigator] = None, from_panel: bool = True,
-                 ruleset: Optional[str] = None, campaign_id: Optional[int] = None, campaign_choices: int = 0):
+                 ruleset: Optional[str] = None, campaign_id: Optional[int] = None, campaign_choices: int = 0,
+                 campaign_name: Optional[str] = None):
         super().__init__(ctx, "New investigator" if inv is None else f"Biography — {inv.name}"[:45],
                          None if inv is None else inv.id, from_panel, None if inv is None else inv.rev)
         self.ruleset = ruleset      # new investigators only; None = default_ruleset()
         # lane Ha, new investigators only: the campaign /character create decided, and how many it could choose from
         self.campaign_id, self.campaign_choices = campaign_id, campaign_choices
+        self.campaign_name, self.campaign_gone = campaign_name, False      # lane Ha2: closed before the form came back
         self.name_input = _text("Name", inv.name if inv else None, required=True, max_length=64)
         self.occupation_input = _text("Occupation", inv.occupation if inv else None, placeholder="e.g. Antiquarian")
         self.age_input = _text("Age", inv.age if inv else None, max_length=3, placeholder="15-89 is typical")
@@ -263,8 +265,13 @@ class BioModal(OwnedModal):
         bio = dict(occupation=self.occupation_input.value, age=self.age_input.value,
                    residence=self.residence_input.value, birthplace=self.birthplace_input.value)
         if self.investigator_id is None:
+            campaign_id = self.campaign_id
+            if campaign_id is not None:      # lane Ha2: gone or archived since the command: made for no campaign
+                from cocbot.campaigns.creation import campaign_for_creation
+                if campaign_for_creation(svc.conn, campaign_id) is None:
+                    campaign_id, self.campaign_gone = None, True
             inv = svc.create(self.ctx.owner_id, self.name_input.value, self.ruleset,
-                             creation_campaign_id=self.campaign_id, **bio)
+                             creation_campaign_id=campaign_id, **bio)
             # First investigator in this context becomes active automatically.
             if svc.active(self.ctx.owner_id, self.ctx.guild_id) is None:
                 svc.select(self.ctx.owner_id, inv.id, self.ctx.guild_id)
@@ -277,11 +284,18 @@ class BioModal(OwnedModal):
         from apps.discord_bot.pulp_creation_views import rules_name
         rules = render("pc_created_rules", self.ctx.lang, rules=rules_name(inv.ruleset, self.ctx.lang))
         from apps.discord_bot.campaign_choice_views import created_campaign_line
-        line = created_campaign_line(self.ctx, inv, self.campaign_choices)      # lane Ha
+        if self.campaign_gone:          # lane Ha2
+            line = render("ha_created_gone", self.ctx.lang, campaign=self.campaign_name or "?")
+        else:
+            line = created_campaign_line(self.ctx, inv, self.campaign_choices)      # lane Ha
         if line:
             rules += "\n" + line
         if inv.is_pulp:
-            return render("pc_created_pulp", self.ctx.lang, name=inv.name) + "\n" + rules
+            from apps.discord_bot.pulp_creation_views import knacks_text
+            from cocbot.campaigns.creation import talents_in_force
+            with get_conn(self.ctx.db_path) as conn:      # lane Ha2: the number of talents THIS draft takes
+                knacks = knacks_text(talents_in_force(conn, inv), self.ctx.lang)
+            return render("pc_created_pulp", self.ctx.lang, name=inv.name, knacks=knacks) + "\n" + rules
         return (f"✅ Created **{inv.name}** as a draft. Next: enter or roll characteristics, then "
                 f"**Occupation & skills** to choose an occupation and spend skill points. "
                 f"Everything saves as you go, so you can stop and continue later.\n" + rules)
@@ -411,6 +425,12 @@ class EditorView(OwnedView):
         self._build(ctx, inv, confirm, draft)
         self._lay_out()
 
+    @staticmethod
+    def _campaign_control(ctx: Ctx, inv: Investigator) -> bool:
+        from apps.discord_bot.campaign_choice_views import campaign_control_shown
+        with get_conn(ctx.db_path) as conn:
+            return campaign_control_shown(conn, inv, ctx.owner_id, ctx.guild_id)
+
     def _lay_out(self) -> None:
         """Put the buttons still on the editor in LAYOUT's rows and order."""
         kept = set(self.children)
@@ -430,11 +450,12 @@ class EditorView(OwnedView):
         if not draft or arrangement.live_rolls(inv) is None:
             self.remove_item(self.arrange_button)     # nothing the bot rolled is on the sheet to rearrange
         self.campaign_button.label = _label("ha_btn_campaign", ctx.lang, self.LABEL_MAX)
+        if not draft or not self._campaign_control(ctx, inv):     # lane Ha2: no campaign to choose, none held
+            self.remove_item(self.campaign_button)
         if not draft:
             self.remove_item(self.roll_button)
             self.remove_item(self.finish_button)
             self.remove_item(self.creation_button)
-            self.remove_item(self.campaign_button)
         elif inv.occupation_id:
             # Occupation-based creation: finishing happens on the Review step (with its
             # reconcile and unspent-points confirmations); skills come from points only.

@@ -70,6 +70,16 @@ def talents_number(inv: Investigator, conn=None) -> int:
     return talents_in_force(conn, inv)
 
 
+def talent_rule_text(n: int, lang: str) -> str:
+    """lane Ha2: how many talents a draft takes, said in words that fit the number (0, 1, more)."""
+    return render("ha_talent_rule_0" if n == 0 else "ha_talent_rule_1" if n == 1 else "pc_talent_rule", lang, n=n)
+
+
+def knacks_text(n: int, lang: str) -> str:
+    """lane Ha2: the number of talents in the message after creating a Pulp hero (0-4: docs/PULP.md 1.20)."""
+    return render(f"ha_knacks_{min(max(int(n), 0), 4)}", lang)
+
+
 def pulp_next_step(svc, inv: Investigator) -> str:
     """Where a Pulp hero resumes, in the book's order (docs/PULP.md 1.1): archetype, characteristics,
     talents, then the occupation steps as for any investigator."""
@@ -156,9 +166,11 @@ def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = 
         e.add_field(name=r.t("pc_f_core"), value=core_text[:FIELD_LIMIT], inline=False)
         e.add_field(name=r.t("pc_f_arch_skills", points=shown.bonus_points)[:256],
                     value=_clip(_skill_list(r, shown.skills), FIELD_LIMIT), inline=False)
-        rule = [r.t("pc_talent_rule", n=shown.talent_count)]
-        if shown.required_talents:
-            rule.append(r.t("pc_talent_required", list=_talent_names(shown.required_talents)))
+        n = talents_number(inv, r.svc.conn)          # lane Ha2: the number THIS draft takes (campaign's or own)
+        rule = [talent_rule_text(n, r.lang)]
+        required = pulp_rules.required_talents(shown, n)
+        if required:
+            rule.append(r.t("pc_talent_required", list=_talent_names(required)))
         if shown.recommended_talents:
             rule.append(r.t("pc_talent_recommended", list=_talent_names(shown.recommended_talents)))
         e.add_field(name=r.t("pc_f_talent_rule"), value=_clip(" ".join(rule), FIELD_LIMIT), inline=False)
@@ -387,9 +399,13 @@ class TalentsStepView(StepView):
             entries = sorted((t for t in talents if t.table == table), key=lambda t: t.roll)
             options = [discord.SelectOption(label=t.name[:100], value=t.key, description=_clip(t.summary, 100),
                                             default=t.key in self.chosen) for t in entries]
+            # lane Ha2: a list holding more of the hero's talents than the number in force (its campaign lowered
+            # it, even to 0) stays usable, so they can be removed; adding is judged by the service
+            held_here = sum(1 for t in entries if t.key in self.chosen)
             sel = discord.ui.Select(
                 placeholder=label("pc_tal_ph", lang, 150, table=render(f"pc_table_{table}", lang)), row=row,
-                options=options[:25], min_values=0, max_values=max(1, min(len(options), n)), disabled=n == 0)
+                options=options[:25], min_values=0, max_values=max(1, min(len(options), max(n, held_here))),
+                disabled=n == 0 and held_here == 0)
             sel.callback = self._on_table(table)  # type: ignore[assignment]
             self.table_selects[table] = sel
             self.add_item(sel)
@@ -661,6 +677,8 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
             from apps.discord_bot.views import campaign_context_for
             in_campaign = campaign_context_for(svc, inv, ctx.channel_id) is not None
         decided = creation_rules(svc.conn, inv)       # lane Ha: a campaign that decides the number of talents
+        from apps.discord_bot.campaign_choice_views import campaign_control_shown
+        campaign_button = campaign_control_shown(svc.conn, inv, ctx.owner_id, ctx.guild_id)     # lane Ha2
     if not inv.is_pulp:
         raise InvalidState(Msg("pulp_only"))
     lang = ctx.lang
@@ -677,12 +695,12 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
     if in_campaign:
         body += "\n\n" + render("pc_options_campaign", lang)
     e.description = _clip(body, 4096)
-    return e, PulpOptionsView(ctx, inv, in_campaign, campaign_talents=decided.talents)
+    return e, PulpOptionsView(ctx, inv, in_campaign, campaign_talents=decided.talents, campaign_button=campaign_button)
 
 
 class PulpOptionsView(OwnedView):
     def __init__(self, ctx: Ctx, inv: Investigator, in_campaign: bool = False,
-                 campaign_talents: Optional[int] = None):
+                 campaign_talents: Optional[int] = None, campaign_button: bool = False):
         super().__init__(ctx)
         lang = ctx.lang
         self.inv, self.in_campaign = inv, in_campaign
@@ -718,7 +736,7 @@ class PulpOptionsView(OwnedView):
         back.callback = self._back  # type: ignore[assignment]
         self.add_item(back)
         self.campaign_button = None
-        if draft:          # lane Ha: the campaign this hero is made for
+        if draft and campaign_button:          # lane Ha: the campaign this hero is made for (Ha2: when there is one)
             cb = discord.ui.Button(label=label("ha_btn_campaign", lang, 80), emoji="🎯", row=2,
                                    style=discord.ButtonStyle.secondary)
             cb.callback = self._campaign  # type: ignore[assignment]

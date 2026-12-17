@@ -180,12 +180,18 @@ draft can be **made for a campaign**, and creation then follows that campaign's 
 and the campaigns the player may make a character for here: the active campaigns with a channel linked in this
 server, and the active campaigns the player is invited to or plays in (so it works in a direct message too). With no
 option, the draft is made for this channel's campaign; else, when that list holds exactly one campaign, for it; else
-for none. The ruleset is the `ruleset` option, else the campaign's, else the default; a `ruleset` the campaign does
+for none. A campaign's name typed in the option instead of picked from the list is taken when it matches, in any
+case, the name of exactly one campaign in that list. A campaign archived or gone by the time the form is sent leaves
+the draft made for no campaign, and the message after creation says so. The ruleset is the `ruleset` option, else the campaign's, else the default; a `ruleset` the campaign does
 not take (another ruleset, and `other_rulesets` is off) is refused before the form opens and nothing is created. The
 message after creation names the campaign and its cap (or says there is none, and that there are several to choose
 from when there are). On a draft, the **Campaign** button (sheet editor, and Pulp options) opens a small screen to
 choose another campaign or none; it changes no ruleset, and says so when the campaign plays the other one (the
-**Rules** / **Switch** controls do that, clearing what they clear). A finished investigator keeps the campaign it was
+**Rules** / **Switch** controls do that, clearing what they clear). The button is there only when the draft is made
+for a campaign or the player has one to choose here: a player with no campaign sees the screens as before. The
+screen's list always holds the draft's own campaign, selected, and says how many it leaves out when there are more
+than it can show; its **Back** returns to where it was opened, or to the sheet editor when that place is gone (Pulp
+options after a switch to 7e elsewhere). A finished investigator keeps the campaign it was
 made for; the sheet names it in any channel.
 
 **What creation follows.** The campaign's rules are read each time they are used, never copied onto the
@@ -200,16 +206,24 @@ as no campaign.
   starts at EDU); and Credit Rating follows its occupation's range instead. Cthulhu Mythos keeps its own rule, and a
   specialization is a skill like any other. A point entry that would leave a skill over the cap is refused, naming the
   skill, the value, the cap and the campaign, unless it lowers that skill's points (a Keeper who lowers the cap leaves
-  players able to spend down); at Review each skill over the cap is an error that blocks Finish. The cap sits beside
+  players able to spend down); at Review the skills over the cap are one error that blocks Finish, naming the cap,
+  the campaign and up to 8 of the skills with their values, then how many more. The cap sits beside
   the per-ruleset maximum (99 for 7e, 200 for Pulp), which is unchanged; no campaign, or a cap of 0, means no cap.
   Values typed by hand and finished investigators are not capped: the cap is a creation rule. When a finished hero
-  joins a campaign, skills above both the campaign's cap and their base (Credit Rating excepted) are listed in a note
-  that never blocks, also recorded with the join in the campaign history.
+  joins a campaign, skills above both the campaign's cap and their base (Credit Rating and Cthulhu Mythos excepted)
+  are listed in a note that never blocks, also recorded with the join in the campaign history. Every such list names
+  at most 8 skills, then how many more; the history line, which holds 200 characters, names as many as fit, then
+  how many more.
 - *The ruleset.* A draft whose ruleset the campaign does not take gets a Review warning (not an error) pointing to
-  the ruleset switch and to the Campaign control.
+  the ruleset switch and to the Campaign control. Kept with the finished hero's notes, it is worded without those
+  controls, which a finished hero does not have.
 - *The number of Pulp talents.* For a Pulp hero made for a Pulp campaign, the number of talents is the campaign's
   `talents` setting (item 1.20) instead of the hero's own; the Pulp options panel shows it as set by the campaign. At
-  Finish the number in force becomes the hero's own setting.
+  Finish the number in force becomes the hero's own setting, and from then on that stored number is the hero's,
+  whatever the campaign says later (`/pulp table` random talents too; with 0 it says that nothing is rolled). The
+  message after creation and the archetype preview give the number this draft takes. A hero holding more talents than
+  the number in force (the Keeper lowered it, even to 0) can remove them on the Talents step: a choice that only
+  removes is always accepted; one that adds is judged against the number.
 
 Every creation step's footer names the campaign and its cap; the skill-point help says the cap in place of "Max 99".
 
@@ -597,12 +611,16 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 Other limits:
 
 - making a character for a campaign ("Making a character for a campaign"): the campaign lists (the `campaign`
-  option's list and the Campaign screen) show at most 24 campaigns besides "No campaign"; a campaign with no channel
+  option's list and the Campaign screen) show at most 24 campaigns besides "No campaign" (the Campaign screen always
+  holds the draft's own campaign and says how many it leaves out; the option's list narrows as a name is typed); a campaign with no channel
   linked anywhere is offered only to its invited and active members. A change of characteristics can raise a skill's
   base above the cap after points were spent on it, which shows as an error at Review and is put right by lowering its
   points. A 7e campaign's cap above 99 leaves 99 in force. The cap and the talents number follow only the campaign the
   draft was made for: joining another campaign checks nothing more than the join notes. The join note kept in the
-  campaign history is stored in English, whatever the reader's language;
+  campaign history is stored in English, whatever the reader's language. Once a Keeper sets a cap other than 80 (0
+  included), the campaign's rules carry a setting the code before the cap cannot read: going back to an older version
+  of the bot needs those campaigns' caps set back to 80 first (the rules versions saved before that keep the
+  setting);
 - **Rearrange** judges only the bot's own rolls. The characteristic forms still take any numbers,
   as upstream (they are how dice rolled at the table are entered), a draft can be rolled again as often
   as the player likes, and the sheet does not say whether its numbers were rolled or typed. The limit
@@ -702,10 +720,6 @@ Other limits:
   offer to re-roll the previous core is no longer shown;
 - Re-roll and Keep on the Archetype step go on to Talents even when other characteristics are still
   empty; the Characteristics step can be reached from the panel;
-- the archetype preview describes Cold Blooded's required talent even when the hero's talents setting
-  is 0;
-- lowering a hero's talents setting to 0 keeps talents already chosen; remove them while the setting
-  still allows the menu;
 - a Keeper Luck recovery in a private campaign with no heroes says the result is in the history,
   although there is nothing to record;
 - a ruleset-switch refusal that names very many long-named investigators can exceed one message;

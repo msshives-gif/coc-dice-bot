@@ -812,8 +812,11 @@ class InvestigatorService:
                 raise UnspentPoints(occ_left, int_left)
             # The Review notes travel with the finished hero, for the Keeper (unspent points are not kept:
             # finishing with them was confirmed just now).
-            from cocbot.i18n import encode_msgs
+            from cocbot.i18n import Msg, encode_msgs
             notes = [w for w in check.warnings if getattr(w, "code", None) not in UNSPENT_NOTE_CODES]
+            # lane Ha2: the ruleset note is kept in a wording that names no control only a draft has
+            notes = [Msg("ha_note_ruleset", **w.params) if getattr(w, "code", None) == "ha_warn_ruleset" else w
+                     for w in notes]
             return self._write(inv, {"status": STATUS_READY, "creation_step": None, "creation_validated": 1,
                                      "creation_notes": encode_msgs(notes), **talents})
         return self._write(inv, {"status": STATUS_READY, "creation_step": None, **talents})

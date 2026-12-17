@@ -344,43 +344,74 @@ is now, and a second press there saves.
 
 Needs a Keeper K and a player A, one server with two campaign channels C1 and C2 and a channel L linked to no
 campaign. K: `/campaign create name:Alpha` in C1 and `/campaign create name:Beta` in C2 (Beta: `/keeper rules
-ruleset:Pulp Cthulhu`).
+ruleset:Pulp Cthulhu`). Every step below that views or edits an investigator names it (`investigator:`), so a
+tester with another active investigator gets the stated result.
+
+### Before any campaign exists (A)
+
+1. Before K creates Alpha and Beta: `/character create` in L makes "Plain"; the reply says nothing about campaigns.
+   `/character edit investigator:Plain`: the third row of the editor reads Make active, Rules, Archive, Finish unchecked (no
+   **Campaign**). After K creates the campaigns, the same command shows **Campaign** before Archive, Finish last.
 
 ### Which campaign (A)
 
-1. In L, `/character create campaign:` shows "No campaign", Alpha and Beta. Pick Beta, fill the form: the reply says
-   "Made for campaign **Beta**: starting skills capped at 80" and the hero is Pulp (no `ruleset` given).
-2. In C1, `/character create` with no options: made for Alpha.
-3. In L, `/character create` with no options: made for no campaign, and the reply says there are 2 campaigns to
-   choose from and points to **Campaign**.
+1. In L, `/character create campaign:` shows "No campaign", Alpha and Beta. Pick Beta, name it "Bea": the reply says
+   "Made for campaign **Beta**: starting skills capped at 80" and Bea is Pulp (no `ruleset` given).
+2. In C1, `/character create` with no options, name "Cal": made for Alpha.
+3. In L, `/character create` with no options, name "Dee": made for no campaign, and the reply says there are 2
+   campaigns to choose from and points to **Campaign**.
 4. In C1, `/character create ruleset:Pulp Cthulhu`: refused with a message, no form opens, no new investigator in
-   `/character list`. K turns on `/keeper rules other_rulesets:True` in C1; the same command now opens the form.
-5. In a direct message to the bot, after K invited A to Alpha only: `/character create` makes it for Alpha.
+   `/character list`. K turns on `/keeper rules other_rulesets:True` in C1; the same command now opens the form
+   (close it).
+5. In L, type `/character create campaign:alpha` without picking from the list, name "Eve": made for Alpha.
+6. In a direct message to the bot, after K invited A to Alpha only: `/character create`, name "Fay": made for Alpha.
+   (A campaign closed while its form is open cannot be arranged from Discord, which has no command to archive or
+   delete a campaign; the suite covers it.)
 
-### The cap (A, a 7e draft made for Alpha, occupation Government Official)
+### The cap (A, on Cal: occupation Government Official)
 
-1. The skill-point step's footer reads "Made for campaign Alpha · starting skills capped at 80" and the help says
-   "Max 80 per skill with points".
+1. `/character creation investigator:Cal`: the skill-point step's footer reads "Made for campaign Alpha · starting
+   skills capped at 80" and the help says "Max 80 per skill with points". The Choices step's footer ends with the same
+   line.
 2. Put 60 occupation points on Listen (80): saved. Put 61: refused, naming Listen, 81, the cap 80 and Alpha.
 3. Put 90 on Credit Rating: saved. Put 1 interest point on Language (Own) with EDU 85: refused.
 4. K: `/keeper rules skill_cap:0` in C1. A: Listen to 70 (90) is saved. K: `/keeper rules skill_cap:80`. A: the
-   next screen's footer says 80, Review lists Listen 90 as an error and Finish is refused; Listen to 65 (85) is
-   saved, to 71 is refused; down to 60 clears the error.
-5. `/character view` in L names Alpha under "Made for".
+   next screen's footer says 80, Review shows one cap error naming Listen 90, and Finish is refused; Listen to 65 (85)
+   is saved, to 71 is refused; down to 60 clears the error.
+5. K: `/keeper rules skill_cap:0`; A raises nine skills of Cal over 30; K: `/keeper rules skill_cap:30`. Review shows
+   one cap error naming eight skills and "and 1 more"; Finish answers with a refusal that fits one message.
+6. `/character view investigator:Cal` in L names Alpha under "Made for".
 
-### The Campaign screen (A)
+### The Campaign screen (A, on Cal)
 
-1. On a draft's sheet editor, **Campaign** shows the list with the current campaign selected. Pick Beta (Pulp) for
-   a 7e draft: saved, and the screen says Beta plays Pulp Cthulhu and names **Rules**; the ruleset is unchanged.
-2. Open a second editor of the same draft, change the biography there, then pick a campaign on the first screen:
-   "This screen was out of date", nothing saved.
-3. **Back** returns to the sheet editor (or to Pulp options when opened from there).
+1. `/character edit investigator:Cal`, **Campaign** shows the list with Alpha selected. Pick Beta (Pulp): saved, and
+   the screen says Beta plays Pulp Cthulhu and names **Rules**; Cal's ruleset is unchanged. Pick Alpha again.
+2. Open a second `/character edit investigator:Cal`, change the biography there, then pick a campaign on the first
+   screen: "This screen was out of date", nothing saved.
+3. **Back** returns to the sheet editor.
+4. On Bea: Pulp options, **Campaign**; in another `/character edit investigator:Bea` switch Bea to 7e; on the first
+   screen pick a campaign (out of date, redrawn), then **Back**: the sheet editor of Bea opens, not an error.
 
-### Talents (A, a Pulp draft made for Beta; K: `/keeper rules talents:3` in C2)
+### Talents (A, on Bea; K: `/keeper rules talents:3` in C2)
 
-1. Pulp options says "Talents at creation: 3, set by campaign Beta" and its talents list cannot be changed.
-2. The Talents step lets three talents be chosen; with two, Review reports too few.
-3. Finish with three, then `/campaign join` Beta after K's invite: no note about talents.
+1. `/character create campaign:Beta`, name "Hal": the reply says "3) **Talents**, three special knacks"; the
+   Archetype step's preview of any archetype says "Choose 3 talents."
+2. On Hal: Pulp options says "Talents at creation: 3, set by campaign Beta" and its talents list cannot be changed.
+3. On Hal: the Talents step lets three talents be chosen (one from each of three lists); with two, Review reports too
+   few.
+4. K: `/keeper rules talents:1` in C2. On Hal's Talents step, clear one list, then another: each removal is saved;
+   with two held, picking in the fourth list is refused; Review's note about too many talents goes once one is left.
+   K: `/keeper rules talents:0`; Hal's last talent's list can still be cleared.
+5. K: `/keeper rules talents:3` again; Hal takes three talents, finishes, and `/campaign join` Beta after K's
+   invite: no note about talents. K: `/keeper rules talents:1`; with Hal active, `/pulp table table:random talents`
+   rolls three.
+
+### Joining with skills over the cap (A, K)
+
+1. On a finished investigator "Ian" (`/character skill investigator:Ian`), set nine skills to 85 and Cthulhu Mythos to
+   85. `/campaign join investigator:Ian` Alpha without an invite: the reply lists eight skills and "and 1 more", not
+   Cthulhu Mythos. K opens the request in `/keeper panel`: the same note; approve: the note again. The campaign
+   history's join line names as many skills as fit and ends with how many more.
 
 ## Pulp Cthulhu: one full session
 

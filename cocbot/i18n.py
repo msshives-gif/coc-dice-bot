@@ -674,11 +674,11 @@ CATALOG: Dict[str, tuple] = {
     "pc_created_rules": ("Rules: **{rules}**.", "规则：**{rules}**。"),
     "pc_created_pulp": ("✅ Created **{name}** as a draft Pulp hero. Pulp heroes are made in the book's order: "
                         "1) **Archetype**, the kind of hero you play (it picks your *core characteristic*, the one "
-                        "rolled with better dice); 2) characteristics; 3) **Talents**, two special knacks; "
+                        "rolled with better dice); 2) characteristics; 3) **Talents**, {knacks}; "
                         "4) occupation and skill points. Start here: choose an archetype from the list below. "
                         "Everything saves as you go, so you can stop and continue later.",
                         "✅ 已创建低俗英雄草稿 **{name}**。低俗英雄按规则书的顺序创建：1) **原型**，即你扮演的英雄类型"
-                        "（它决定你的*核心属性*，该属性用更好的骰子掷出）；2) 属性；3) **天赋**，两项特殊本领；"
+                        "（它决定你的*核心属性*，该属性用更好的骰子掷出）；2) 属性；3) **天赋**，{knacks}；"
                         "4) 职业与技能点数。请从下方列表中选择原型开始。所有操作即时保存，可随时中断后继续。"),
     "pc_btn_rules": ("Rules: {rules}", "规则：{rules}"),
     "pc_btn_archetype": ("Archetype", "原型"),
@@ -1551,9 +1551,32 @@ CATALOG: Dict[str, tuple] = {
     "ha_over_cap": ("{skill} would be {total}: over {cap}, the cap on starting skills of campaign **{campaign}**. "
                     "Nothing was saved. (Lowering its points is always allowed.)",
         "{skill} 将为 {total}：超过 **{campaign}** 团的起始技能上限 {cap}。未保存任何内容。（降低其点数总是可以的。）"),
-    "ha_over_cap_review": ("{skill} is {total}: over {cap}, the cap on starting skills of campaign **{campaign}**. "
-                           "Lower its points.",
-        "{skill} 为 {total}：超过 **{campaign}** 团的起始技能上限 {cap}。请降低其点数。"),
+    "ha_over_cap_review": ("Over {cap}, the cap on starting skills of campaign **{campaign}**: {skills}. Lower their "
+                           "points.",
+        "超过 **{campaign}** 团的起始技能上限 {cap}：{skills}。请降低其点数。"),
+    # lane Ha2: a list of skills over a cap (cocbot.occupations.rules.over_cap_list): at most 8 named, then a count
+    "ha_list_item": ("{skill} {total}", "{skill} {total}"),
+    "ha_list_join": ("{first}, {next}", "{first}、{next}"),
+    "ha_list_more": ("{items} and {n} more", "{items}，另有 {n} 项"),
+    "ha_list_count": ("{n} skills", "{n} 项技能"),
+    "ha_join_over_cap_history": ("**{name}** has skills over the cap on starting skills ({cap}): {skills}",
+        "**{name}** 有技能超过起始技能上限（{cap}）：{skills}"),
+    "ha_note_ruleset": ("Made for campaign **{campaign}**, which plays {rules} and takes no investigator of another "
+                        "ruleset; this investigator plays another one.",
+        "为 **{campaign}** 团创建，该团使用{rules}，不接受其他规则的调查员；此调查员使用其他规则。"),
+    "ha_knacks_0": ("no special knacks (this hero takes none)", "不选特殊本领（该英雄不选天赋）"),
+    "ha_knacks_1": ("one special knack", "一项特殊本领"),
+    "ha_knacks_2": ("two special knacks", "两项特殊本领"),
+    "ha_knacks_3": ("three special knacks", "三项特殊本领"),
+    "ha_knacks_4": ("four special knacks", "四项特殊本领"),
+    "ha_talent_rule_0": ("This hero takes no talents.", "该英雄不选天赋。"),
+    "ha_talent_rule_1": ("Choose 1 talent.", "选择 1 项天赋。"),
+    "ha_campaign_more_hidden": ("{n} more campaigns you may choose are not shown here (the list holds 24).",
+        "另有 {n} 个可选的团未在此显示（列表最多 24 个）。"),
+    "ha_created_gone": ("Campaign **{campaign}** is no longer open, so this investigator is made for no campaign.",
+        "**{campaign}** 团已不再开放，因此此调查员不为任何团创建。"),
+    "ha_table_random_zero": ("This hero takes no talents at creation (its number is 0), so nothing was rolled.",
+        "该英雄创建时不选天赋（数量为 0），因此未掷骰。"),
     "ha_warn_ruleset": ("Campaign **{campaign}** plays {rules} and takes no investigator of another ruleset: switch "
                         "this one's ruleset (**Rules** on the sheet, or **Switch** in Pulp options) or choose another "
                         "campaign (**Campaign**) before joining.",

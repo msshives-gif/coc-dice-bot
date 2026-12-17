@@ -387,9 +387,15 @@ class CampaignService:
                               "WHERE campaign_id=? AND investigator_id=?", (int(campaign_id), inv.id))
         # lane Ha: skills over the campaign's cap on starting skills, kept with the join in the campaign history
         # (a direct join by an invited player tells the Keeper nothing else); its English text, like a reason
-        note = self._cap_note(campaign_id, inv)
-        self._log(campaign_id, actor_id, "join", investigator_id=inv.id, new=str(user_id),
-                  reason=None if note is None else str(note)[:REASON_MAX_LEN])
+        # lane Ha2: composed to fit the reason's length: as many names as fit, then how many more (over_cap_list)
+        over = self._cap_over(campaign_id, inv)
+        reason = None
+        if over is not None:
+            from cocbot.occupations.rules import fit_over_cap_list
+            cap, entries = over
+            reason = fit_over_cap_list(lambda skills: str(Msg("ha_join_over_cap_history", name=inv.name, cap=cap,
+                                                              skills=skills)), entries, REASON_MAX_LEN)
+        self._log(campaign_id, actor_id, "join", investigator_id=inv.id, new=str(user_id), reason=reason)
 
     def pending(self, actor_id: object, campaign_id: int) -> List[Tuple[Member, Optional[Investigator]]]:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
@@ -449,27 +455,38 @@ class CampaignService:
         return tuple(out)
 
     def _cap_note(self, campaign_id: int, inv: Investigator) -> Optional[Msg]:
-        """lane Ha: the joining hero's skills whose value is over the campaign's cap on starting skills and above the
-        skill's base (Credit Rating excepted: it follows its occupation's range); None when there are none or the
-        campaign has no cap. A note, never a block (docs/PULP.md "Making a character for a campaign")."""
+        """lane Ha: the joining hero's skills over the campaign's cap on starting skills (_cap_over), as a note; None
+        when there are none or the campaign has no cap. A note, never a block (docs/PULP.md "Making a character for
+        a campaign"). Its list is bounded (lane Ha2: cocbot.occupations.rules.over_cap_list)."""
+        over = self._cap_over(campaign_id, inv)
+        if over is None:
+            return None
+        from cocbot.occupations.rules import over_cap_list
+        cap, entries = over
+        return Msg("ha_join_over_cap", name=inv.name, cap=cap, skills=over_cap_list(entries))
+
+    def _cap_over(self, campaign_id: int, inv: Investigator) -> Optional[Tuple[int, List[Tuple[Dict[str, str], int]]]]:
+        """The campaign's cap and the hero's skills whose value is over it and above the skill's base, each as (its
+        name per language, value); Credit Rating (it follows its occupation's range) and Cthulhu Mythos (not raised
+        at creation; lane Ha2) excepted. None when there are none or the campaign has no cap."""
         _, rules = self._rules(campaign_id)
         if not rules.skill_cap:
             return None
         from cocbot.i18n import skill_names
-        from cocbot.occupations.rules import CREDIT_RATING
+        from cocbot.occupations.rules import CREDIT_RATING, CTHULHU_MYTHOS
         from cocbot.occupations.service import skill_bases
         from cocbot.specializations import names_for
         bases = skill_bases(self.conn, inv)
         over = [(k, int(v)) for k, v in sorted(inv.skills.items())
-                if k != CREDIT_RATING and int(v) > rules.skill_cap and int(v) > int(bases.get(k) or 0)]
+                if k not in (CREDIT_RATING, CTHULHU_MYTHOS) and int(v) > rules.skill_cap
+                and int(v) > int(bases.get(k) or 0)]
         if not over:
             return None
-        listed = {}
+        names = {}
         for lang in ("en", "zh"):
-            names = skill_names(self.conn, lang)
-            names.update(names_for(self.conn, [k for k, _ in over], lang))
-            listed[lang] = ", ".join(f"{names.get(k, k)} {v}" for k, v in over)
-        return Msg("ha_join_over_cap", name=inv.name, cap=rules.skill_cap, skills=listed)
+            names[lang] = skill_names(self.conn, lang)
+            names[lang].update(names_for(self.conn, [k for k, _ in over], lang))
+        return rules.skill_cap, [({lang: names[lang].get(k, k) for lang in ("en", "zh")}, v) for k, v in over]
 
     def deny(self, actor_id: object, campaign_id: int, user_id: object) -> None:
         self._require(campaign_id, actor_id, KEEPER_ROLES)

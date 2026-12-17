@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, from_json
+from cocbot.characters.models import STATUS_DRAFT
 from cocbot.rulesets import PULP
 
 
@@ -141,6 +142,9 @@ def plan_creation(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
         else:
             ref = text.lstrip("#")
             camp = next((c for c in listed if ref.isdigit() and c.id == int(ref)), None)
+            if camp is None:      # lane Ha2: typed, not picked: the name of exactly one campaign here, any case
+                named = [c for c in listed if c.name.strip().lower() == text.lower()]
+                camp = named[0] if len(named) == 1 else None
             if camp is None:
                 raise NotFound(Msg("ha_campaign_not_choosable"))
     else:
@@ -153,7 +157,11 @@ def plan_creation(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
 
 def talents_in_force(conn: sqlite3.Connection, inv) -> int:
     """The number of Pulp talents ``inv`` takes at creation: its campaign's ``pulp_talents`` when the
-    campaign decides it (creation_rules), else the hero's own setting (docs/PULP.md 1.8, 1.20)."""
+    campaign decides it (creation_rules), else the hero's own setting (docs/PULP.md 1.8, 1.20). A finished hero is
+    not governed by creation rules (lane Ha2): its own stored number, whatever its campaign says now (Finish stores
+    the number in force)."""
+    if inv.status != STATUS_DRAFT:
+        return int(inv.creation_talents)
     decided = creation_rules(conn, inv).talents
     return int(inv.creation_talents) if decided is None else int(decided)
 

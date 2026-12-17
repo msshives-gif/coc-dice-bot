@@ -696,6 +696,8 @@ def random_talents_groups(rolled, lang: str, wanted: Optional[int] = None,
               for r in rolled]
     tail = ([render("pp_table_random_fewer", lang, n=len(rolled), wanted=wanted)]
             if wanted is not None and len(rolled) < wanted else [])
+    if wanted == 0:          # lane Ha2: a hero whose number of talents is 0 is told so, not shown a bare heading
+        tail = [render("ha_table_random_zero", lang)]
     return [render("pp_table_random_title", lang)], groups, tail
 
 

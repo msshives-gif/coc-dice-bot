@@ -13,7 +13,7 @@ Choices where the rules leave room are documented in docs/OCCUPATIONS.md §6.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.i18n import Msg
 from cocbot.occupations.catalogue import NOT_SELECTABLE, Occupation, SlotDef
@@ -43,6 +43,34 @@ def over_cap(cap: Optional[SkillCap], key: str, total: int, points: int) -> bool
 
 def cap_msg(code: str, cap: SkillCap, key: str, total: int, names: Optional[Mapping[str, str]] = None) -> Msg:
     return Msg(code, dict(names or {}), skill=key, total=total, cap=cap.value, campaign=cap.campaign)
+
+
+LIST_MOST = 8          # lane Ha2: a list of skills over a cap names at most this many, then "and N more"
+
+
+def over_cap_list(entries: Sequence[Tuple[object, int]], most: int = LIST_MOST) -> Msg:
+    """lane Ha2, the one place every message listing skills over a cap uses (Review, the join note and its
+    history line): "A 85, B 90 and N more", naming at most ``most`` of ``entries`` ((skill, value) pairs; a skill
+    is a key, localized when the message is shown, or its name per language), counting the rest in the reader's
+    language. ``most`` 0: only the count."""
+    shown = [Msg("ha_list_item", skill=k, total=int(v)) for k, v in list(entries)[:max(0, most)]]
+    if not shown:
+        return Msg("ha_list_count", n=len(entries))
+    out = shown[0]
+    for item in shown[1:]:
+        out = Msg("ha_list_join", first=out, next=item)
+    rest = len(entries) - len(shown)
+    return Msg("ha_list_more", items=out, n=rest) if rest else out
+
+
+def fit_over_cap_list(make: Callable[[Msg], str], entries: Sequence[Tuple[object, int]], room: int) -> str:
+    """lane Ha2: ``make(over_cap_list(...))`` for a place with a hard length (the join event's reason): as many
+    names as fit in ``room`` characters, then the count of the rest; never a cut word, never silent about the rest."""
+    for most in range(min(LIST_MOST, len(entries)), 0, -1):
+        text = make(over_cap_list(entries, most))
+        if len(text) <= room:
+            return text
+    return make(over_cap_list(entries, 0))
 
 
 @dataclass(frozen=True)
@@ -298,6 +326,7 @@ def check_creation(
         c.errors.append(Msg("occ_overspent", n=spent_o - ob.total))
     if ib.total is not None and spent_i > ib.total:
         c.errors.append(Msg("int_overspent", n=spent_i - ib.total))
+    capped: List[Tuple[str, int]] = []
     for r in rows:
         if r.occupation_points and not r.is_occupation_skill:
             c.errors.append(Msg("not_occ_skill_has_points", names, skill=r.key))
@@ -306,7 +335,10 @@ def check_creation(
         if r.total > skill_max:
             c.errors.append(Msg(_over_code("over_max", skill_max), names, skill=r.key, total=r.total, max=skill_max))
         elif over_cap(cap, r.key, r.total, r.occupation_points + r.interest_points + r.archetype_points):
-            c.errors.append(cap_msg("ha_over_cap_review", cap, r.key, r.total, names))     # type: ignore[arg-type]
+            capped.append((r.key, r.total))
+    if capped:          # lane Ha2: one error for every skill over the cap, its list bounded (over_cap_list)
+        c.errors.append(Msg("ha_over_cap_review", names, cap=cap.value, campaign=cap.campaign,  # type: ignore[union-attr]
+                            skills=over_cap_list(capped)))
     cr = next(r for r in rows if r.key == CREDIT_RATING)
     if not occ.credit_min <= cr.total <= occ.credit_max:
         c.errors.append(Msg("credit_range", value=cr.total, min=occ.credit_min, max=occ.credit_max))
@@ -340,12 +372,11 @@ def allocation_error(
     skill_max: int = SKILL_CREATION_MAX,
     archetype_points: int = 0,
     cap: Optional[SkillCap] = None,
-    old_points: int = 0,
 ) -> Optional[str]:
     """Validate one skill's allocation at the moment it is entered (used when converting).
 
     ``archetype_points`` already on the skill (Pulp) count towards its total. ``cap`` (lane Ha): refused over it
-    unless the edit lowers the skill's points (``old_points``: occupation + interest before)."""
+    (converting a hand-entered value: the skill has no points before it, so there is nothing to lower; lane Ha2)."""
     if new_occ < 0 or new_int < 0:
         return Msg("points_negative")
     if skill_key == CTHULHU_MYTHOS and (new_occ or new_int):
@@ -357,7 +388,7 @@ def allocation_error(
     total = base + new_occ + new_int + int(archetype_points)
     if total > skill_max:
         return Msg(_over_code("over_max_creation", skill_max), total=total, max=skill_max)
-    if over_cap(cap, skill_key, total, new_occ + new_int + int(archetype_points)) and new_occ + new_int >= old_points:
+    if over_cap(cap, skill_key, total, new_occ + new_int + int(archetype_points)):
         return cap_msg("ha_over_cap", cap, skill_key, total)     # type: ignore[arg-type]
     ob, ib = budgets
     if ob is None or ib is None:

@@ -308,7 +308,8 @@ class PulpService:
         A newly chosen talent with a starting skill (Mythos Knowledge) is refused while that skill
         has an unreconciled hand-entered value (``reconcile_first``).
 
-        Rejects (nothing saved) more than ``allowed``, unknown keys, duplicates and a talent the
+        Rejects (nothing saved) more than ``allowed`` (lane Ha2: unless the set adds nothing to the creation
+        talents held, a pure removal, which is always accepted), unknown keys, duplicates and a talent the
         hero already has from another source. Fewer than ``allowed`` and a missing required
         talent are returned as ``problems`` (they block finishing, not saving).
         """
@@ -326,10 +327,13 @@ class PulpService:
         for k in keys:
             if keys.count(k) > 1:
                 raise ValidationError(Msg("talent_duplicate", key=known[k].name))
-        if len(keys) > int(allowed):
+        held = repo.load_talents(self.conn, inv.id)
+        # lane Ha2: a set that adds nothing to the creation talents held (a pure removal) is always accepted, so a
+        # hero whose campaign lowered its number can come down to it; a set that adds anything is judged as before
+        removal = set(keys) <= {k for k, kind, source, _ in held if kind == "pulp" and source == "creation"}
+        if len(keys) > int(allowed) and not removal:
             raise ValidationError(Msg("talent_too_many", n=int(allowed)))
-        others = {k for k, kind, source, _ in repo.load_talents(self.conn, inv.id)
-                  if not (kind == "pulp" and source == "creation")}
+        others = {k for k, kind, source, _ in held if not (kind == "pulp" and source == "creation")}
         for k in keys:
             if k in others:
                 raise ValidationError(Msg("talent_already_held", key=known[k].name))

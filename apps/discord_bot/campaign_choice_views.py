@@ -54,6 +54,25 @@ def created_campaign_line(ctx: Ctx, inv: Investigator, choices: int) -> Optional
     return None
 
 
+def campaign_control_shown(conn, inv: Investigator, user_id: object, guild_id: Optional[object]) -> bool:
+    """lane Ha2: whether a screen offers the Campaign control: on a draft made for a campaign, or for a player who
+    has a campaign to choose here. Otherwise the screens are as they were before campaigns reached creation."""
+    if inv.status != STATUS_DRAFT:
+        return False
+    return creation_rules(conn, inv).campaign is not None or bool(choosable_campaigns(conn, user_id, guild_id))
+
+
+def shown_campaigns(listed: Sequence[CreationCampaign], current: Optional[int]) -> List[CreationCampaign]:
+    """The campaigns the select holds (24 at most, beside "No campaign"): the first by name, and always the draft's
+    own campaign when it is among those the player may choose (lane Ha2)."""
+    shown = list(listed)[:OPTIONS_MAX - 1]
+    if current is not None and current not in {c.id for c in shown}:
+        mine = [c for c in listed if c.id == current]
+        if mine:
+            shown = shown[:OPTIONS_MAX - 2] + mine
+    return shown
+
+
 def render_campaign_choice(ctx: Ctx, investigator_id: int, origin: str = "editor"
                            ) -> Tuple[discord.Embed, "CampaignChoiceView"]:
     """The Campaign screen of a draft; ``origin`` ("editor" or "options"): where its Back button returns."""
@@ -77,6 +96,9 @@ def render_campaign_choice(ctx: Ctx, investigator_id: int, origin: str = "editor
             lines.append(render("ha_campaign_unlisted", lang, campaign=camp.name))
     if not listed:
         lines.append(render("ha_campaign_none_here", lang))
+    hidden = len(listed) - len(shown_campaigns(listed, camp.id if camp is not None else None))
+    if hidden > 0:          # lane Ha2: the select holds 24; say how many it leaves out
+        lines.append(render("ha_campaign_more_hidden", lang, n=hidden))
     e = discord.Embed(title=render("ha_campaign_title", lang, name=inv.name)[:256], description="\n".join(lines)[:4096],
                       color=discord.Color.dark_gold())
     return e, CampaignChoiceView(ctx, inv, listed, camp.id if camp is not None else None, origin)
@@ -91,7 +113,7 @@ class CampaignChoiceView(OwnedView):
         self.rev = inv.rev
         options = [discord.SelectOption(label=label("ha_no_campaign", lang, 100), value=NO_CAMPAIGN,
                                         default=current is None)]
-        for c in list(listed)[:OPTIONS_MAX - 1]:
+        for c in shown_campaigns(listed, current):
             options.append(discord.SelectOption(
                 label=c.name[:100], value=str(c.id), default=c.id == current,
                 description=label("ha_campaign_option_desc", lang, 100, rules=_rules_name(c.ruleset, lang),
@@ -127,11 +149,16 @@ class CampaignChoiceView(OwnedView):
         await interaction.response.edit_message(content=content, embed=embed, view=view)
 
     async def _back(self, interaction: discord.Interaction) -> None:
-        if self.origin == "options":
-            from apps.discord_bot.pulp_creation_views import show_options
-            await show_options(interaction, self.ctx, self.inv.id)
-            return
         from apps.discord_bot.views import refresh_panel
+        if self.origin == "options":
+            from apps.discord_bot.pulp_creation_views import render_options
+            try:
+                embed, view = render_options(self.ctx, self.inv.id)
+            except CharacterError:      # lane Ha2: no Pulp options for this draft now (switched elsewhere): the editor
+                await refresh_panel(interaction, self.ctx, self.inv.id)
+                return
+            await interaction.response.edit_message(content=None, embed=embed, view=view)
+            return
         await refresh_panel(interaction, self.ctx, self.inv.id)
 
     def redraw(self) -> Tuple[discord.Embed, "CampaignChoiceView"]:
