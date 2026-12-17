@@ -77,6 +77,7 @@ class StorageTests(unittest.TestCase):
         self.ins(conn)                                          # controls: each kind of row the bot writes
         self.ins(conn, effect=None)
         self.ins(conn, how="declared", request="r1", luck=10)
+        self.ins(conn, how="declared", effect=None, request="r0")   # lane T3, V4: a declared part with no effect
         self.ins(conn, roll_id=2, how="applied", effect="easier", replaces=1, request="r2")
         conn.commit()
         for name, sql in {"update": "UPDATE roll_talents SET effect='easier' WHERE row_id=1",
@@ -86,7 +87,7 @@ class StorageTests(unittest.TestCase):
         planted = {
             "unknown how": dict(how="other"),
             "unknown effect": dict(effect="halve"),
-            "declared without effect": dict(how="declared", effect=None),
+            "applied without effect": dict(roll_id=3, how="applied", effect=None, replaces=2, request="r5"),
             "applied without the roll it replaces": dict(how="applied"),
             "auto naming a replaced roll": dict(roll_id=3, replaces=1),
             "request id reused": dict(how="declared", request="r1"),
@@ -382,12 +383,12 @@ class TalentRollTests(_Helpers):
         self.assertEqual(self.rows(rid), [(rid, "insane_strength", "die", "declared", "bonus_die", 0, None)])
         desc = self.kw(i)["embed"].description
         self.assertIn("✋ Manual · **Insane strength**: ⚠️ **This roll did not meet its required difficulty. "
-                      "For the Keeper to apply: Something goes wrong", desc)
+                      "For the Keeper to apply: The Keeper chooses what goes wrong", desc)
         self.assertNotIn("If you invoked", desc)
         i = self.roll("STR", (3, 9, 2), declare="insane_strength:die:bonus_die")      # 93, 23: 23 succeeds
         desc = self.kw(i)["embed"].description
         self.assertIn("declared before the roll: a bonus die", desc)
-        self.assertNotIn("Something goes wrong", desc)
+        self.assertNotIn("The Keeper chooses what goes wrong", desc)
 
     def test_u3_declared_die_adds_to_the_automatic_one_within_the_limit(self):
         self.skill("Spot Hidden", 60)

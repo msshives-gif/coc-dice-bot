@@ -86,7 +86,8 @@ class PartsDataTests(unittest.TestCase):
             (lambda r: first(r, "keen_vision")["parts"][0].update(on=["check:spot_hiden"]),
              "unknown subject 'spot_hiden'"),
             (lambda r: first(r, "hardened")["parts"][0].pop("how"), "manual part with neither apply nor how"),
-            (lambda r: first(r, "alert")["parts"][0].update(declare=True), "declare without apply"),
+            (lambda r: first(r, "psychic_power")["parts"][1].update(resource="sp"), "resource 'sp'"),   # lane T3, V7
+            (lambda r: first(r, "keen_vision")["parts"][0].update(resource="san"), "resource 'san'"),  # not manual
             (lambda r: first(r, "lucky").update(parts=[]), "talent lucky: no parts"),
             (lambda r: insane(r, "Insane stealth").pop("parts"), "insane talent Insane stealth: no parts"),
         ]
@@ -120,7 +121,7 @@ class PartsDataTests(unittest.TestCase):
             ("master_of_disguise", "Hard Spot Hidden or Psychology"),        # p. 26
             ("insane_recall", "temporarily insane"),                         # p. 77
             ("insane_language", "initial reading of a tome"),               # p. 77
-            ("insane_brutality", "Hard Fast Talk, Charm or Intimidate"),    # p. 78
+            ("insane_brutality", "Hard roll of Charm, Fast Talk or Intimidate"),    # p. 78 (reworded, lane T3 V11)
             ("insane_brutality", "only one person may try that each round"),
             ("insane_skill_augmentation", "meeting one gives a partial or flawed result"),   # pp. 78-79
             ("insane_skill_augmentation", "meeting both the full goal"),
@@ -150,26 +151,32 @@ class PartsDataTests(unittest.TestCase):
 
 def _surfaces(key, part, moment, lang):
     """Every text that shows this part at this moment, as the commands build them."""
-    if moment.startswith(data.CHECK_PREFIX):
-        subject = moment[len(data.CHECK_PREFIX):]
-        kind = _subject_kind(subject)
-        return {f"check {subject} {variant}": "\n".join(T.talent_check_lines([key], kind, subject, lang, **opts))
+    if moment.startswith(data.CHECK_PREFIX) or moment == data.ANY_SKILL_CHECK:
+        subjects = ([moment[len(data.CHECK_PREFIX):]] if moment.startswith(data.CHECK_PREFIX)
+                    else ["history", "spot_hidden"])                    # lane T3, V3: any skill roll
+        return {f"check {subject} {variant}": "\n".join(T.talent_check_lines([key], _subject_kind(subject), subject,
+                                                                            lang, **opts))
+                for subject in subjects
                 for variant, opts in (("on", {}), ("off", {"dice_on": False}), ("capped", {"capped_at": 5}),
-                                      ("failed", {"failed": True}))}
+                                      ("failed", {"failed": True}), ("campaign", {"campaign": True}))}
     if moment == "talent_luck":
         t = data.talent(key)
         p = PulpPreview("talent_spend", 1, "Ada", None, None, 50, t.luck_cost, 50 - t.luck_cost, talent_key=key)
         res = PulpActionResult("talent_spend", 1, "Ada", None, 50, 50 - t.luck_cost, t.luck_cost, talent_key=key)
         return {"confirm": T.confirm_text(p, lang), "receipt": T.outcome_text(res, lang)}
     if moment == "wound":
-        return {"wound": T.wound_text("Ada", R.wound_outcome(24, 20, 6), None, lang, [key])}
+        return {"wound": T.wound_text("Ada", R.wound_outcome(24, 20, 6), None, lang, [key]),
+                "campaign wound": T.wound_text("Ada", R.wound_outcome(24, 20, 6), "Masks", lang, [key])}
     if moment == "sanity_loss":
         p = PulpPreview("halve_sanity", 1, "Ada", None, None, 50, 4, 46, sanity_loss=8, sanity_half=8,
                         sanity_loss_after=4, halved=False, resilient_points=4)
         res = PulpActionResult("halve_sanity", 1, "Ada", None, 50, 46, 4, sanity_loss=8, sanity_loss_after=4,
                                resilient_points=4)
-        return {"confirm": T.confirm_text(p, lang), "receipt": T.outcome_text(res, lang),
-                "campaign receipt": T.outcome_text(res, lang, "Masks")}
+        off = PulpPreview("halve_sanity", 1, "Ada", 7, "Masks", 50, 4, 46, sanity_loss=8, sanity_half=8,
+                          sanity_loss_after=4, halved=False, halve_allowed=False, resilient_points=4)
+        return {"confirm": T.confirm_text(p, lang, [key]), "receipt": T.outcome_text(res, lang, talents=[key]),
+                "campaign receipt": T.outcome_text(res, lang, "Masks", [key]),
+                "campaign confirm, halving turned off here": T.confirm_text(off, lang, [key])}       # lane T3, V6
     if moment == "heal":
         res = PulpActionResult("heal", 1, "Ada", None, 50, 50, 0, hp_before=10, hp_after=13, hp_max=24, heal=3,
                                heal_kind="natural", heal_amount=3, quick_healer=True, applied=True)
@@ -260,7 +267,7 @@ class TagInvariantTests(unittest.TestCase):
         self.assertIn("🤖 Auto: The bot takes the 10 Luck and records the spend. · uses `/pulp talent_luck`", en)
         self.assertIn("Creation: Knows one Lore specialization", en)
         self.assertIn("· uses `/pulp sanity`", en)
-        self.assertIn("If the roll fails: Something goes wrong", en)
+        self.assertIn("If the roll fails: The Keeper chooses what goes wrong", en)
 
     def test_sheet_marks_each_talents_tags(self):
         from cocbot.ui.sheet_text import _talent_lines
@@ -313,10 +320,10 @@ class TalentCommandTests(_PlayHelpers):
         desc = self.check(play.ALICE, "STR", 9, 9)["embed"].description          # 99 against STR 60: fails
         self.assertIn("✋ Manual · **Insane strength**: Bonus die on one STR roll. Not applied by the bot.", desc)
         self.assertIn("✋ Manual · **Insane strength**: ⚠️ **This roll failed. If you invoked Insane strength and "
-                      "the failure stands: Something goes wrong", desc)
+                      "the failure stands: The Keeper chooses what goes wrong", desc)
         self.assertEqual(self.stored_bp(), 0)                                    # never an automatic die
         desc = self.check(play.ALICE, "STR", 3, 2)["embed"].description          # control: 23 succeeds
-        self.assertIn("**Insane strength**: if a roll made with it fails: Something goes wrong", desc)
+        self.assertIn("**Insane strength**: if a roll made with it fails: The Keeper chooses what goes wrong", desc)
         self.assertNotIn("This roll failed", desc)
         desc = self.check(play.ALICE, "DEX", 9, 9)["embed"].description          # another subject: nothing
         self.assertNotIn("Insane strength", desc)

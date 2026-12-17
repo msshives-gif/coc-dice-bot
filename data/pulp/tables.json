@@ -199,7 +199,7 @@
         "bonus_die"
        ],
        "declare": true,
-       "on_fail": "Something goes wrong; the Keeper picks: the hero takes 1D3 plus damage bonus in damage, or the thing being worked on breaks."
+       "on_fail": "The Keeper chooses what goes wrong: the hero takes 1D3 plus damage bonus in damage, or the thing being worked on breaks."
       }
      ]
     },
@@ -222,7 +222,7 @@
         "bonus_die"
        ],
        "declare": true,
-       "on_fail": "Something goes wrong; the Keeper picks: the hero takes 1D4 damage, or breaks the thing being worked on."
+       "on_fail": "The Keeper chooses what goes wrong: the hero takes 1D4 damage, or breaks the thing being worked on."
       }
      ]
     },
@@ -245,7 +245,7 @@
         "bonus_die"
        ],
        "declare": true,
-       "on_fail": "Something goes wrong; the Keeper picks: the hero passes out, or the effect is dangerously stronger than meant."
+       "on_fail": "The Keeper chooses what goes wrong: the hero faints, or the effect turns out dangerously stronger than meant."
       }
      ]
     },
@@ -266,7 +266,8 @@
         "check:CON"
        ],
        "how": "Roll /check CON; on a success enter half the damage in /pulp wound.",
-       "on_fail": "The hero takes the full damage and is incapacitated for 1D3 rounds."
+       "on_fail": "The hero takes the full damage and is incapacitated for 1D3 rounds.",
+       "declare": true
       }
      ]
     },
@@ -308,7 +309,8 @@
        "mode": "manual",
        "text": "Bonus die on an EDU, Know or skill roll to remember something the hero could once have heard or seen.",
        "on": [
-        "check:EDU"
+        "check:EDU",
+        "any_skill_check"
        ],
        "apply": [
         "bonus_die"
@@ -379,8 +381,9 @@
        "on": [
         "check:language_foreign"
        ],
-       "how": "Roll against 75 (/check 75) instead of the language skill.",
-       "on_fail": "The hero forgets their own language for 1D6 days and speaks the new one in its place."
+       "how": "The bot does not change the target: roll the language with /check and declare this talent (/check declare:), then compare the number with 75 yourself (not with the skill). The bot judges the roll against the skill, so the Keeper decides whether it failed against 75 and applies the rest.",
+       "on_fail": "The hero forgets their own language for 1D6 days and speaks the new one in its place.",
+       "declare": true
       }
      ]
     },
@@ -475,7 +478,8 @@
         "check:LUCK"
        ],
        "how": "Name the goal; the Keeper gives the way; then roll Luck (/check Luck).",
-       "on_fail": "The hero walks straight into a trap or some danger."
+       "on_fail": "The hero walks straight into a trap or some danger.",
+       "declare": true
       }
      ]
     },
@@ -592,7 +596,7 @@
       {
        "id": "frenzy",
        "mode": "manual",
-       "text": "Once striking, the hero cannot stop until a killing blow, unless knocked out or talked down with a Hard Fast Talk, Charm or Intimidate roll; only one person may try that each round.",
+       "text": "Once striking, the hero cannot stop until a killing blow, unless knocked out or talked down by someone who succeeds at a Hard roll of Charm, Fast Talk or Intimidate; only one person may try that each round.",
        "on": [
         "check:axe",
         "check:brawl",
@@ -634,7 +638,8 @@
        "mode": "manual",
        "text": "A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN.",
        "on": [],
-       "how": "Subtract the SAN yourself: the bot does not change SAN."
+       "how": "Subtract that SAN from the sheet: the bot does not change SAN.",
+       "resource": "san"
       }
      ]
     }

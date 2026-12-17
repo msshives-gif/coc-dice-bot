@@ -375,3 +375,22 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
 5. `/check intimidate difficulty:Hard`: two buttons, **Scary: the roll one difficulty level easier** and **Scary: a bonus die**. Spend Luck on it first: the updated result has no buttons left (Luck spent ends applying talents).
 6. `/check INT` adds Sharp Witted's die (🤖 Auto); `/check idea` shows no Sharp Witted line and adds no die.
 7. Wait 30 minutes after a roll (or restart the bot) and press a talent button: Discord says the interaction failed; nothing changes.
+
+### Talents: costs, who applies, more surfaces (A and K; a campaign channel C and a channel not linked to one)
+1. Away from C: add **Tough Guy**, **Hardened**, **Resilient**, **Resourceful**, **Psychic Power** and the insane talents **Insane recall**, **Insane language**, **Insane sense of direction** and **Insane strength**.
+2. `/pulp wound damage:8` and `/pulp talents`.
+   - [ ] Tough Guy's damage line says "Costs 10 Luck: `/pulp talent_luck`"; after `/pulp talent_luck talent:Tough Guy` the public receipt's line does not repeat the cost.
+   - [ ] `/pulp talents` with every talent held: each message after the first starts with a talent's heading (• …), never with a part line.
+3. `/check history` (a skill) until one fails, then spend Luck on a failed Insane strength roll that Luck can rescue.
+   - [ ] Insane recall's ✋ line is under the History roll; Insane recall's failure line is in bold after the failure.
+   - [ ] After the Luck spend turns the STR roll into a success, the updated message has no bold ⚠️ failure line.
+4. `/check Luck declare:` and pick **Insane sense of direction: no change to the dice (before the roll)**.
+   - [ ] The dice are unchanged; a ✋ "declared before the roll and recorded" line; on a failure a ✋ ⚠️ line for the Keeper.
+   - [ ] `/check` on a language with Insane language held: its line says the bot does not change the target, to compare with 75 and to declare it.
+5. `/pulp sanity loss:4 resilient:2`: the prompt and the post show a ✋ line for Hardened.
+6. `/pulp talent_luck talent:Insane strength`: "Insane strength has no fixed Luck cost." (not "does not have").
+7. `/pulp table table:Insane talent` and `/pulp table table:Random talents`: each talent shown part by part, each part with 🤖 / ✋ (or "Creation"), no untagged summary.
+8. In C (A joined, Pulp rules): `/check SAN` shows Resilient's line ending "In a campaign the Keeper changes SAN"; away from C it ends "Change SAN on your sheet yourself."
+9. In C, with A's personal SAN 45, the campaign's SAN 95 (K sets it), POW 95 and Mythos 0: `/pulp talent_add talent:Mythos Knowledge kind:Pulp talent`.
+   - [ ] The receipt says "current SAN in **C** 95 → 89"; `/check SAN` in C rolls against 89.
+10. K opens A's detail in the Keeper Console after a Tough Guy spend and a Resilient Sanity spend: each history line names the talent after 🤖 Auto.

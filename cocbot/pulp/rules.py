@@ -362,7 +362,8 @@ def check_parts(talent_keys: Iterable[str], subject_kind: str, subject_key: Opti
     "characteristic" (STR..EDU, SAN, LUCK as /check names them); a numeric target gets nothing. Creation
     parts never match (they have no moments). Insane talents have manual parts only (T3). ``alias``: the named
     roll the player typed (CheckTarget.alias, "idea" or "know"); a part whose ``except`` lists it does not
-    match (lane T2, U7: Sharp Witted is on INT but not on Idea)."""
+    match (lane T2, U7: Sharp Witted is on INT but not on Idea). A part with the any_skill_check moment matches
+    every skill subject (lane T3, V3: Insane recall)."""
     if subject_kind not in ("skill", "characteristic") or not subject_key:
         return (), ()
     key = subject_key.upper() if subject_kind == "characteristic" else subject_key
@@ -375,7 +376,8 @@ def check_parts(talent_keys: Iterable[str], subject_kind: str, subject_key: Opti
             subjects = p.subjects
             if alias and alias in p.except_aliases:
                 continue
-            if key in subjects or (family and family in subjects):
+            if key in subjects or (family and family in subjects) or (
+                    subject_kind == "skill" and data.ANY_SKILL_CHECK in p.on):   # lane T3, V3: any skill roll
                 (auto if p.mode == "auto" else manual).append(HeldPart(tk, p))
     return tuple(auto), tuple(manual)
 
@@ -385,6 +387,7 @@ MOMENT_COMMANDS: Dict[str, Tuple[str, ...]] = {
     "check": ("/check",), "talent_luck": ("/pulp talent_luck",), "wound": ("/pulp wound",),
     "sanity_loss": ("/pulp sanity",), "heal": ("/pulp heal",),
     "luck_recovery": ("/pulp recover", "/keeper luck_recovery"), "talent_add": ("/pulp talent_add",),
+    data.ANY_SKILL_CHECK: ("/check",),
 }
 
 

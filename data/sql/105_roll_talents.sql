@@ -6,7 +6,8 @@ PRAGMA foreign_keys = ON;
 --   how:    auto (the bot added it with the roll), declared (asked for with /check declare: before the roll),
 --           applied (a button pressed after the roll; replaces_roll_id names the roll it replaces)
 --   effect: bonus_die, easier, drop_penalty, or NULL (an automatic die the bot did not add: talent dice off,
---           or the roll already at the bonus-dice limit)
+--           or the roll already at the bonus-dice limit; or a declared part with no effect on the dice, recorded so
+--           its failure consequence is shown: lane T3)
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS roll_talents (
@@ -22,7 +23,7 @@ CREATE TABLE IF NOT EXISTS roll_talents (
   request_id        TEXT UNIQUE,
   created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   CHECK ((how = 'applied') = (replaces_roll_id IS NOT NULL)),
-  CHECK (how = 'auto' OR effect IS NOT NULL),
+  CHECK (how IN ('auto', 'declared') OR effect IS NOT NULL),
   CHECK (replaces_roll_id IS NULL OR replaces_roll_id < roll_id)
 );
 CREATE INDEX IF NOT EXISTS idx_roll_talents_roll ON roll_talents(roll_id, row_id);

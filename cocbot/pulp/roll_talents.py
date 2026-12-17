@@ -128,18 +128,27 @@ def parse_choice(text: str) -> Tuple[str, str, str]:
 
 
 def _choices(held: Sequence[R.HeldPart]) -> List[Choice]:
-    return [Choice(h.talent, h.part.id, e) for h in held if h.part.mode == "manual" for e in h.part.apply]
+    """One choice per effect of each manual part; a declare part with no effect (lane T3, V4: the bot records it and
+    changes nothing on the dice) is one choice with an empty effect."""
+    return [Choice(h.talent, h.part.id, e) for h in held if h.part.mode == "manual"
+            for e in (h.part.apply or (("",) if h.part.declare else ()))]
+
+
+def _declarable(part: data.Part) -> bool:
+    return part.mode == "manual" and bool(part.apply or part.declare)
 
 
 def declare_choices(talent_keys: Sequence[str], subject_kind: Optional[str] = None, subject_key: Optional[str] = None,
                     alias: str = "") -> List[Choice]:
     """What ``/check declare:`` offers: every held manual part with ``apply`` on this subject (declare-only parts
-    and free ones), one choice per effect; with no subject, every such part the hero holds."""
+    and free ones), one choice per effect, and every declare part with no effect (lane T3, V4); with no subject,
+    every such part the hero holds that has a check moment."""
     if subject_kind is None:
         held = [R.HeldPart(k, p) for k in dict.fromkeys(talent_keys) for p in R.talent_parts(k)
-                if p.mode == "manual" and p.apply and p.subjects]
+                if _declarable(p) and (p.subjects or data.ANY_SKILL_CHECK in p.on)]
         return _choices(held)
-    return _choices([h for h in R.check_parts(talent_keys, subject_kind, subject_key, alias)[1] if h.part.apply])
+    return _choices([h for h in R.check_parts(talent_keys, subject_kind, subject_key, alias)[1]
+                     if _declarable(h.part)])
 
 
 # --- what the message shows -----------------------------------------------------------------------------------
@@ -221,7 +230,7 @@ class RollTalentService:
         if key not in inv.talents:
             raise InvalidState(Msg("talent_not_held", key=name))
         held = [h for h in R.check_parts(inv.talents, target.kind, target.key, target.alias)[1]
-                if h.talent == key and h.part.apply and (not part_id or h.part.id == part_id)]
+                if h.talent == key and _declarable(h.part) and (not part_id or h.part.id == part_id)]
         if not held:
             raise InvalidState(Msg("rt_part_not_here", talent=name, subject=target.label))
         options = _choices(held)
@@ -249,10 +258,11 @@ class RollTalentService:
                 return CheckOutcome(self.rolls.get(user_id, prior.roll_id), replayed=True)
             declared = self.resolve_declare(plan, declare)
             held, effect = declared
-            if not R.effect_possible(effect, net, difficulty):
-                raise InvalidState(Msg("rt_impossible", talent=talent_display(held.talent),
-                                       effect=Msg(f"pp_apply_{effect}")))
-            net, difficulty = R.with_effect(effect, net, difficulty)
+            if effect:                  # a declare part with no effect changes nothing on the dice (V4)
+                if not R.effect_possible(effect, net, difficulty):
+                    raise InvalidState(Msg("rt_impossible", talent=talent_display(held.talent),
+                                           effect=Msg(f"pp_apply_{effect}")))
+                net, difficulty = R.with_effect(effect, net, difficulty)
         inv = plan.target.investigator
         auto: Tuple[R.HeldPart, ...] = ()
         if inv is not None and plan.rules.ruleset == PULP:
@@ -271,8 +281,8 @@ class RollTalentService:
                 self._insert(roll.id, h.talent, h.part.id, "auto", "bonus_die" if added else None, 0, None, user_id,
                              None)
             if declared is not None:
-                self._insert(roll.id, declared[0].talent, declared[0].part.id, "declared", declared[1], luck, None,
-                             user_id, request_id)
+                self._insert(roll.id, declared[0].talent, declared[0].part.id, "declared", declared[1] or None, luck,
+                             None, user_id, request_id)
         except Exception:
             self.conn.rollback()
             raise

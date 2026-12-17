@@ -403,18 +403,25 @@ class MessageSizeTests(Fix2Base):
                 for lang in LANGS:
                     text = T.table_text(tr, lang)
                     self.assertEqual(len(self.assert_parts(text)), 1)
-                    if lang == "both":
+                    if lang == "both" and key == "insane_talents":    # lane T3, V6: the tagged parts, not the summary
+                        for p in entry.parts:
+                            self.assertEqual(text.count(p.text), 1)
+                    elif lang == "both":
                         self.assertEqual(text.count(entry.summary), 1)
 
     def test_random_talents_longest_four(self):
         longest = sorted(pulp_data.talents().values(), key=lambda t: -len(t.summary))[:4]
         rolled = [R.RolledTalent(1, 1, t.key) for t in longest]
-        for lang in LANGS:
-            text = T.random_talents_text(rolled, lang, wanted=4)
-            self.assertEqual(len(self.assert_parts(text)), 1)
+        for lang in LANGS:          # lane T3: the tagged parts replace the summary; sent split between talents (V9)
+            parts = T.random_talents_messages(rolled, lang, wanted=4)
+            for p in parts:
+                self.assertLessEqual(len(p), T.MESSAGE_LIMIT)
+            text = "\n".join(parts)
+            self.assertEqual(text, T.random_talents_text(rolled, lang, wanted=4))      # nothing cut
             if lang == "both":
                 for t in longest:
-                    self.assertEqual(text.count(t.summary), 1)
+                    for part in t.parts:
+                        self.assertEqual(text.count(part.text), 1)
 
     def test_talent_spend_confirmation_and_outcome(self):
         from cocbot.pulp.service import PulpPreview
@@ -446,7 +453,9 @@ class MessageSizeTests(Fix2Base):
                     if lang == "both":
                         for h in manual:
                             self.assertEqual("\n".join(lines).count(h.part.text), 1, (key, h.talent))
-        self.assertLessEqual(worst, 1500)       # inside the 4096 check embed description, beside the result lines
+        # inside the 4096 check embed description, beside the result lines. Lane T3 raised it from 1500: Insane recall
+        # now shows on every skill roll (V3); measured worst 1601 (handgun, every talent held, failed roll).
+        self.assertLessEqual(worst, 1800)
 
     def test_recovery_table_for_a_big_table_is_split(self):
         rows = tuple(PulpActionResult("recover_luck", i, "N" * 64, 1, 98, 99, 0, recovery_roll=100,
