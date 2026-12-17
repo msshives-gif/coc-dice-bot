@@ -1946,9 +1946,23 @@ class KeeperPickTests(_Helpers):
             ("picked", "public", self._AWO, "raise", "not found after commit", 1, True, "easier", (F,)),
             ("picked", "public", self._AWO, "raise", "not found in the plan", 0, False, "easier", (NF,)),
             ("picked", "public", self._AW, "raise", "not found in resolve", 0, False, "easier", (NF,))]
+        # lane Kv2, Z1: EVERY exception at that read after the commit, whatever its class, closes the request with one
+        # roll and the /rolls warning: a CheckTargetError (which the view reads as a stated refusal), an SQLite error
+        # and a plain RuntimeError, for both roll buttons (the NotFound above is the CharacterError case)
+        cases += [
+            ("picked", "public", self._AW, "raise", "target error after commit", 1, True, "easier", (F,)),
+            ("picked", "public", self._AWO, "raise", "target error after commit", 1, True, "easier", (F,)),
+            ("picked", "public", self._AW, "raise", "locked after commit", 1, True, "easier", (F,)),
+            ("picked", "public", self._AWO, "raise", "locked after commit", 1, True, "easier", (F,)),
+            ("picked", "public", self._AW, "raise", "runtime after commit", 1, True, "easier", (F,)),
+            ("picked", "public", self._AWO, "raise", "runtime after commit", 1, True, "easier", (F,))]
         return cases
-    FAULT_CASES = 44            # authored: 14 waiting points x 2 ways (28), 5 exceptions (F3), 7 cancellations (F4);
+    FAULT_CASES = 50            # authored: 14 waiting points x 2 ways (28), 5 exceptions (F3), 7 cancellations (F4);
                                 # lane Kv: the private result's two waiting points gone; V8: 2 pins and 2 controls
+                                # (28 + 5 + 7 + 4 = 44); lane Kv2, Z1: 3 more classes x 2 buttons = 6 (44 + 6 = 50)
+    # lane Kv2, Z1: the exception planted at the read of the stored roll once its transaction is committed, by `where`
+    _AFTER_COMMIT_READ = ("not found after commit", "target error after commit", "locked after commit",
+                          "runtime after commit")
 
     def _raising(self, where, target):
         """F3: the exception planted for `where`, raised only in the press's own task (`target`)."""
@@ -1962,7 +1976,8 @@ class KeeperPickTests(_Helpers):
             raise sqlite3.OperationalError("database is locked")
         if where == "plan":
             return mock.patch("cocbot.campaigns.checks.plan_check", fails)
-        if where.startswith("not found"):                               # lane Kv, V8
+        if where.startswith("not found") or where in self._AFTER_COMMIT_READ:     # lane Kv, V8; lane Kv2, Z1
+            from cocbot.characters.check_target import CheckTargetError
             from cocbot.characters.service import NotFound
             from cocbot.i18n import Msg
             from cocbot.pulp.roll_talents import RollTalentService
@@ -1975,11 +1990,15 @@ class KeeperPickTests(_Helpers):
             if where == "not found in resolve":
                 return mock.patch.object(RollTalentService, "resolve_declare", not_found)
             real_get, raised = RollService._get, []
+            planted = {"not found after commit": lambda: NotFound(Msg("roll_not_found")),
+                       "target error after commit": lambda: CheckTargetError("planted target error"),
+                       "locked after commit": lambda: sqlite3.OperationalError("database is locked"),
+                       "runtime after commit": lambda: RuntimeError("planted")}[where]
 
             def get(svc, roll_id):                  # the read of the stored roll, once the transaction is committed
                 if not raised and not svc.conn.in_transaction and asyncio.current_task() is target[0]:
                     raised.append(roll_id)
-                    raise NotFound(Msg("roll_not_found"))
+                    raise planted()
                 return real_get(svc, roll_id)
             return mock.patch.object(RollService, "_get", get)
         if where == "after commit":

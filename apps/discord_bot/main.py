@@ -140,7 +140,7 @@ def register_commands(bot: CocBot) -> None:
         bonus_penalty="Bonus (+) or penalty (-) dice",
         difficulty="Required difficulty (default Regular)",
         talents="Pulp heroes: add talent bonus dice automatically (default on)",
-        hidden="Only you see the result (not for a campaign's players: their rolls there are open to the Keeper)",
+        hidden="Only you see the result (a campaign's players cannot use it in the campaign's channels)",
         declare="Pulp heroes: a talent to use on this roll, said before it (pick from the list; Luck costs are paid)",
     )
     @app_commands.choices(difficulty=DIFFICULTY_CHOICES)
@@ -154,7 +154,9 @@ def register_commands(bot: CocBot) -> None:
         declare: Optional[str] = None,
     ) -> None:
         from apps.discord_bot.views import Ctx
+        from cocbot.i18n import render
         from cocbot.preferences import get_language
+        from cocbot.pulp.roll_talents import RollStored
         lang = "en"
         channel_id = getattr(interaction, "channel_id", None)
         args = CheckArgs(target_or_skill, bonus_penalty, difficulty.value if difficulty else "regular", talents, hidden,
@@ -174,6 +176,10 @@ def register_commands(bot: CocBot) -> None:
             # lane T4, W6: every refusal of the declare option follows the viewer's language, as the apply refusals do
             await reply_error(interaction, e, Ctx(bot.db_path, interaction.user.id, interaction.guild_id, lang,
                                                   getattr(interaction, "channel_id", None)))
+            return
+        except RollStored:                      # lane Kv2, Z2: the roll is stored; reading it back failed
+            log.exception("/check: the roll is stored, but reading it back failed")
+            await interaction.response.send_message(f"⚠️ {render('kv_roll_stored', lang)}", ephemeral=True)
             return
         if out.ask is not None:
             # lane Tk, K5: a Keeper picks the declared part's effect first; the request is public, nothing is rolled

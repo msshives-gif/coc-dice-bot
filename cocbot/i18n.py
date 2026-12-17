@@ -1714,6 +1714,9 @@ CATALOG: Dict[str, tuple] = {
                                  "channel with you and link it with `/keeper channel link:True`.",
         "“暗骰”已不再是团的设置：守秘人能看到团内各频道中的所有检定。若有不想让其他玩家看到的检定，请为每位玩家建立一个与你"
         "共享的私人频道，并用 `/keeper channel link:True` 将其关联到本团。"),
+    # lane Kv2, Z2: a /check or an after-roll talent whose roll was stored, then reading it back failed
+    "kv_roll_stored": ("The roll was made and stored, but showing it failed: look at `/rolls` to see it.",
+        "这次检定已掷出并记录，但显示时出现故障：请用 `/rolls` 查看。"),
     # --- END lane Kv ----------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",

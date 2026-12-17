@@ -29,6 +29,7 @@ ALICE, BOB, KEEPER, TABLE, LOUNGE, GUILD = play.ALICE, play.BOB, play.KEEPER, pl
 CAROL = 444444444444444444          # an assistant Keeper of the campaign
 DORA = 666666666666666666           # a player member of the campaign with no active hero in it
 DM = 700000000000000055             # a direct message: no guild, a channel no campaign holds
+SIDE = 700000000000000088           # lane Kv2, Z3: a second channel linked to the same campaign
 CJK = re.compile(r"[一-鿿]")
 
 # authored from the brief (V1): the lane's refusal of /check hidden:true by a participant, as the participant sees it
@@ -40,6 +41,7 @@ RETIRED = ("Private rolls are no longer a campaign setting: the Keeper sees ever
 
 # who: (user, channel, in the campaign's channel, a participant, a Keeper role)
 WHO = {"participant": (ALICE, TABLE, True, True, False),
+       "participant in a second linked channel": (ALICE, SIDE, True, True, False),      # lane Kv2, Z3
        "Keeper": (KEEPER, TABLE, True, False, True),
        "assistant": (CAROL, TABLE, True, False, True),
        "member without a hero": (DORA, TABLE, True, False, False),
@@ -91,6 +93,7 @@ class TableTests(unittest.TestCase):
             svc._set_member(self.cid, DORA, "player", "active")           # a member, no hero in the campaign
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Intimidate", 50)
             InvestigatorService(c).select(ALICE, self.ada_id, None)      # Ada answers in a direct message too
+            svc.link_channel(KEEPER, self.cid, SIDE, GUILD)               # lane Kv2, Z3: a second channel of Masks
         self.give("scary")
 
     def tearDown(self):
@@ -212,8 +215,71 @@ class TableTests(unittest.TestCase):
                             self.assertEqual(self.run_cell(who, action, hidden), expected(who, action, hidden))
                             self.assertEqual(self.history_rolls(), 0)          # invariant 2, in every cell
                         walked += 1
-        # authored: 7 who x (3 actions with hidden x 2 + 5 without) = 77 cells per rule, 154 in all
-        self.assertEqual(walked, 154)
+        # authored: 7 who x (3 actions with hidden x 2 + 5 without) = 77 cells per rule, 154 in all; lane Kv2, Z3: the
+        # participant once more in a second linked channel, 8 who x 11 = 88 cells per rule, 176 in all
+        self.assertEqual(walked, 176)
+
+    def _store_private(self):
+        with self.conn() as c:
+            store_rules(c, self.cid, KEEPER, roll_visibility="private")     # as stored before the lane
+
+    def test_heal_by_a_participant_is_posted_for_every_kind_and_option(self):
+        """Lane Kv2, Z3 (review B's surviving mistake: one kind made caller-only): /pulp heal by a participant in
+        either channel of the campaign is posted for every kind and option the command takes, under both stored rules;
+        outside a campaign each is shown only to the caller."""
+        walked = 0
+        for rule in ("public", "private"):
+            if rule == "private":
+                self._store_private()
+            for channel, shown in ((TABLE, PUBLIC), (SIDE, PUBLIC), (LOUNGE, CALLER)):
+                for kind in ("first_aid", "medicine", "natural"):
+                    for extreme in (False, True):
+                        for medicine in (False, True):
+                            call = self.pulp_cmd("heal", play.it(ALICE, channel), play.choice(kind), extreme, medicine)
+                            with self.subTest(rule=rule, channel=channel, kind=kind, extreme=extreme,
+                                              medicine=medicine):
+                                self.assertNotIn("⚠️", play.text_of(call))          # a result, not a refusal
+                                self.assertEqual(self._shown(call), shown)
+                            walked += 1
+        self.assertEqual(walked, 72)        # authored: 2 rules x 3 channels x 3 kinds x 2 x 2 options
+
+    def test_the_luck_button_on_a_participants_check(self):
+        """Lane Kv2, Z3 (review A, lens 1): a participant's /check in either channel of the campaign, under both stored
+        rules: the result is posted; the Luck prompt is shown only to the player; the spend edits the prompt and puts
+        the updated result on the public message."""
+        class Message:                              # the public result message: its edits recorded
+            def __init__(self):
+                self.edits = []
+
+            async def edit(self, **k):
+                self.edits.append(k)
+        for rule in ("public", "private"):
+            if rule == "private":
+                self._store_private()
+            for channel in (TABLE, SIDE):
+                with self.subTest(rule=rule, channel=channel):
+                    play.feed(5, 6)                                     # STR 65 against 60: 5 Luck makes it
+                    i = play.it(ALICE, channel)
+                    self.arun(self.bot.tree.get_command("check").callback(i, "STR", 0, None, True, False))
+                    (kind, _, k), = i.response.calls
+                    self.assertEqual(kind, "send_message")
+                    self.assertNotIn("ephemeral", k)                    # the result is posted
+                    message = Message()
+                    press = play.it(ALICE, channel, message=message)
+                    self.arun(k["view"].luck_button.callback(press))
+                    (kind, _, prompt), = press.response.calls
+                    self.assertEqual((kind, prompt.get("ephemeral")), ("send_message", True))     # the player's
+                    spend = play.it(ALICE, channel)
+                    self.arun(prompt["view"].option_buttons[0].callback(spend))
+                    (kind, _, done), = spend.response.calls
+                    self.assertEqual((kind, done["embed"], done["view"]), ("edit_message", None, None))
+                    self.assertEqual(spend.followup.calls, [])
+                    (edit,), = [message.edits]                          # the updated result, on the public message
+                    self.assertIsNone(edit["content"])
+                    self.assertIsNotNone(edit["embed"])
+                    self.assertEqual(self.q("SELECT visibility, luck_spent FROM rolls ORDER BY roll_id DESC")[0],
+                                     ("public", 5))
+                    self.assertEqual(self.history_rolls(), 0)
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
@@ -295,6 +361,79 @@ class AfterCommitTests(unittest.TestCase):
         self.assertEqual(raised, [roll.id + 1])
 
 
+# lane Kv2, Z2: the answer to a /check or an after-roll talent whose roll was stored, then reading it back failed
+STORED_EN = "The roll was made and stored, but showing it failed: look at `/rolls` to see it."
+STORED_ZH = "这次检定已掷出并记录，但显示时出现故障：请用 `/rolls` 查看。"
+STORED = {"en": "⚠️ " + STORED_EN, "zh": "⚠️ " + STORED_ZH, "both": "⚠️ " + STORED_EN + "\n" + STORED_ZH}
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class StoredRollAnswerTests(unittest.TestCase):
+    """Lane Kv2, Z2: an ordinary /check and the after-roll talent button, with a failure planted at the read of the
+    stored roll once its transaction is committed (a RuntimeError: any class leaves as RollStored), answer the caller
+    privately that the roll is stored and to look at /rolls; the rows are stored."""
+
+    def planted(self):
+        """RollService._get raises once, at its first read outside a transaction (the read after the commit)."""
+        from unittest import mock
+        from cocbot.rolls.service import RollService
+        real_get, raised = RollService._get, []
+
+        def get(rs, roll_id):
+            if not raised and not rs.conn.in_transaction:
+                raised.append(roll_id)
+                raise RuntimeError("planted")
+            return real_get(rs, roll_id)
+        return mock.patch.object(RollService, "_get", get), raised
+
+    def q(self, sql, *args):
+        with self.conn() as c:
+            return [tuple(r) for r in c.execute(sql, args)]
+
+    def language(self, lang):
+        from cocbot.preferences import set_language
+        with self.conn() as c:
+            set_language(c, ALICE, lang)
+
+    def test_check_answers_a_stored_roll(self):
+        for n, lang in enumerate(("en", "zh", "both"), start=1):
+            self.language(lang)
+            patch, raised = self.planted()
+            play.feed(5, 6)
+            i = play.it(ALICE, LOUNGE)
+            with patch:
+                self.arun(self.bot.tree.get_command("check").callback(i, "50", 0, None, True, False))
+            with self.subTest(lang=lang):
+                self.assertEqual(raised, [n])                           # planted at the read of roll #n
+                self.assertEqual(i.response.calls, [("send_message", (STORED[lang],), {"ephemeral": True})])
+                self.assertEqual(i.followup.calls, [])
+                self.assertEqual(self.q("SELECT COUNT(*) FROM rolls")[0][0], n)     # one roll each time
+
+    def test_the_after_roll_talent_button_answers_a_stored_replacement(self):
+        self.give("power_lifter")
+        for n, lang in enumerate(("en", "zh", "both")):
+            self.language(lang)
+            play.feed(9, 9)                                             # STR 99 against 60
+            i = play.it(ALICE, LOUNGE)
+            self.arun(self.bot.tree.get_command("check").callback(i, "STR", 0, None, True, False))
+            view = i.response.calls[0][2]["view"]
+            button = next(b for b in view.apply_buttons if b.custom_id and "Power Lifter" in (b.label or ""))
+            old = 2 * n + 1                                             # rolls #1, #3, #5; their replacements next
+            patch, raised = self.planted()
+            press = play.it(ALICE, LOUNGE)
+            play.feed(2)
+            with patch:
+                self.arun(button.callback(press))
+            with self.subTest(lang=lang):
+                self.assertEqual(raised, [old + 1])                     # planted at the read of the replacement
+                self.assertEqual(press.response.calls, [("send_message", (STORED[lang],), {"ephemeral": True})])
+                self.assertEqual(press.followup.calls, [])              # the roll message is left as it is
+                self.assertEqual(self.q("SELECT COUNT(*) FROM rolls")[0][0], old + 1)
+                self.assertEqual(self.q("SELECT roll_id, talent_key, how, effect, replaces_roll_id FROM roll_talents "
+                                        "WHERE how='applied' ORDER BY row_id DESC")[0],
+                                 (old + 1, "power_lifter", "applied", "bonus_die", old))
+
+
 async def _async(fn):
     return fn()
 
@@ -352,6 +491,27 @@ class RulesDisplayTests(unittest.TestCase):
         self.assertNotIn("roll_visibility", [p.name for p in cmd.parameters])
         self.assertNotIn("roll_visibility", inspect.signature(cmd.callback).parameters)
 
+    def test_another_rule_changed_keeps_a_stored_private_and_reads_public(self):
+        """Lane Kv2, Z3 (review B's surviving mistake: private rewritten to public on an unrelated change): /keeper
+        rules changing another rule on a campaign whose stored rule says private carries "private" into the new rules
+        row unchanged, and every reader still reads public."""
+        import json
+        from cocbot.campaigns.checks import plan_check
+        from cocbot.ui.keeper_text import rules_summary
+        cid = self.campaign()
+        with self.conn() as c:
+            version = store_rules(c, cid, KEEPER, roll_visibility="private")
+        self.keeper_cmd("rules", play.it(KEEPER, TABLE), 2)                    # critical_max 2, nothing else
+        with self.conn() as c:
+            new, text = c.execute("SELECT version, rules_json FROM campaign_rules WHERE campaign_id=? "
+                                  "ORDER BY version DESC LIMIT 1", (cid,)).fetchone()
+            plan = plan_check(c, ALICE, GUILD, TABLE, "50")
+        self.assertEqual(new, version + 1)
+        self.assertEqual(json.loads(text)["critical_max"], 2)
+        self.assertIn('"roll_visibility": "private"', text)                     # the field, byte for byte
+        self.assertEqual((plan.rules.roll_visibility, plan.private), ("private", False))
+        self.assertIn("rolls public", rules_summary(plan.rules, "en"))
+
     def test_no_summary_says_private(self):
         from apps.discord_bot.keeper_views import render_roster
         from apps.discord_bot.views import Ctx
@@ -394,6 +554,7 @@ def _borrow(cls, names):
 _borrow(TableTests, ("arun", "conn", "give", "pulp_cmd", "keeper_cmd", "confirm", "campaign"))
 _borrow(StoredRowTests, ("setUp", "tearDown", "arun", "conn", "give", "keeper_cmd", "campaign"))
 _borrow(RulesDisplayTests, ("setUp", "tearDown", "arun", "conn", "keeper_cmd", "campaign"))
+_borrow(StoredRollAnswerTests, ("setUp", "tearDown", "arun", "conn", "give"))
 
 
 class WordsTests(unittest.TestCase):
@@ -430,7 +591,8 @@ class WordsTests(unittest.TestCase):
                             self.assertNotIn(code, text, (name, code))
 
     def test_the_hidden_options_say_what_they_do(self):
-        """The /check hidden description (Discord: at most 100 characters) no longer promises a Keeper's log."""
+        """The /check hidden description (Discord: at most 100 characters) no longer promises a Keeper's log; lane Kv2,
+        Z3: its exact text, which says a campaign's players cannot use it in the campaign's channels."""
         with open(__import__("os").path.join(__import__("os").path.dirname(__import__("os").path.dirname(
                 __import__("os").path.abspath(__file__))), "apps", "discord_bot", "main.py"), encoding="utf-8") as fh:
             src = fh.read()
@@ -438,3 +600,5 @@ class WordsTests(unittest.TestCase):
         self.assertIsNotNone(desc)
         self.assertLessEqual(len(desc.group(1)), 100)
         self.assertNotIn("logged for the Keeper", desc.group(1))
+        self.assertEqual(desc.group(1),
+                         "Only you see the result (a campaign's players cannot use it in the campaign's channels)")

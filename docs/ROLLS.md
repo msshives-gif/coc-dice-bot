@@ -2,7 +2,9 @@
 
 Status: draft for review on `feature/roll-interactions` (based on `feature/keeper-console`).
 
-## 1. What exists today
+## 1. The starting point (before rolls were stored)
+
+This section describes the bot as this design found it; the sections after it are the design that answered it.
 
 * `/check` (`apps/discord_bot/main.py`) calls `plan_check()` (`cocbot/campaigns/checks.py`), which picks the target, investigator view (personal or campaign), rule profile and visibility. It then rolls with `d100_check_details()`, builds an embed and posts it (ephemeral when the campaign's rolls were private; this fork no longer has that setting, section 6).
 * Nothing about the roll is stored, except a one-line `campaign_events` row of kind `roll` for private campaign rolls (`record_private_roll`). That row is free text and cannot drive later decisions.
@@ -132,7 +134,7 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 ## 6. Privacy and history
 
 * `/rolls` (ephemeral) lists the caller's own recent rolls; `/rolls roll:<id>` shows one with dice and state changes. Nobody can read another user's rolls through it.
-* Private rolls: the result, the Luck prompt and the updated result are all ephemeral to the roller. In this fork a roll is private only when made with `hidden:True`, and a campaign participant cannot hide a `/check` in the campaign's channels (refused: the Keeper sees every roll there; docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels"). The campaign rule that made rolls private is no longer read. A participant's private roll stored before that change keeps its `roll` campaign event, which references the roll ID, and Keepers see it in the campaign history; no command writes a new one.
+* Private rolls: the result, the Luck prompt and the updated result are all ephemeral to the roller. In this fork a roll is private only when made with `hidden:True`, and a campaign participant cannot hide a `/check` in the campaign's channels (refused: the Keeper sees a participant's rolls there; docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels"). The campaign rule that made rolls private is no longer read. A participant's private roll stored before that change keeps its `roll` campaign event, which references the roll ID, and Keepers see it in the campaign history. A roll made since then never writes one; the one way a new line is still written is a talent applied, by a button still on screen, to a roll stored private before the change: the replacement is a new private roll with its own history line, logged for the Keeper like the first roll (docs/PULP.md, "Talents in play").
 * Public rolls: the Luck confirmation is private; only the updated public result is visible to others.
 
 ## 7. Single source of truth

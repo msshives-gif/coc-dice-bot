@@ -135,7 +135,7 @@ class LuckButtonView(discord.ui.View):
         """A talent part applied after the roll (lane T2, U4): the service writes a new roll; the message shows
         it, with a rebuilt view. Only the roller may press (the service answers "not found" to anyone else)."""
         async def cb(interaction: discord.Interaction) -> None:
-            from cocbot.pulp.roll_talents import RollTalentService
+            from cocbot.pulp.roll_talents import RollStored, RollTalentService
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
             try:
                 with get_conn(self.db_path) as conn:
@@ -146,6 +146,10 @@ class LuckButtonView(discord.ui.View):
                 return
             except CharacterError as e:
                 await _reply(interaction, _err(e, lang))
+                return
+            except RollStored:                  # lane Kv2, Z2: the replacement is stored; reading it back failed
+                log.exception("After-roll talent: the roll is stored, but reading it back failed")
+                await _reply(interaction, f"⚠️ {render('kv_roll_stored', lang)}")
                 return
             new = out.roll
             embed = roll_embed(self.db_path, new, self.display_name, self.lang, self.extra_lines)

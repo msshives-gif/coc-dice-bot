@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from cocbot.campaigns.checks import CheckPlan
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.characters.service import InvalidState
 from cocbot.i18n import Msg
 from cocbot.mechanics import dice as D
 from cocbot.pulp import data
@@ -238,15 +238,16 @@ class KeeperAsk:
 
 class RollStored(Exception):
     """Lane Kv, V8: something failed after a roll's transaction was committed, so the roll is stored. Never a
-    CharacterError: a caller reads a CharacterError as a refusal with nothing written (a Keeper's request stays open
-    on one), which is false once the commit is made. Not shown to users."""
+    refusal: a caller reads a CharacterError or a CheckTargetError as a refusal with nothing written (a Keeper's
+    request stays open on one), which is false once the commit is made. Callers answer it with the /rolls warning."""
 
 
 def _after_commit(roll_id: int, read):
-    """The read after a commit: a CharacterError raised there leaves as RollStored (lane Kv, V8)."""
+    """The read after a commit: every Exception raised there leaves as RollStored, whatever its class (lane Kv, V8;
+    lane Kv2, Z1: no list of classes). A cancellation (a BaseException that is not an Exception) passes as it is."""
     try:
         return read()
-    except CharacterError as e:
+    except Exception as e:
         raise RollStored(f"roll #{roll_id} is stored; reading it back failed") from e
 
 

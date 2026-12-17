@@ -138,8 +138,8 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 
 ### Rolls open to the Keeper; a private channel (K the Keeper and P a player, two accounts)
 - [ ] P: `/check STR hidden:True` in #table → only P sees a refusal saying rolls in Masks's channels are open to the Keeper and to use a private channel with the Keeper; nothing is rolled (`/rolls` unchanged) and K's history has no new entry.
-- [ ] P: `/check STR` in #table → posted in #table, K sees it. P: `/pulp heal kind:First Aid` in #table (a Pulp campaign) → posted in #table.
-- [ ] K: `/check STR hidden:True` in #table → only K sees the result, as before; P sees nothing. P: `/check STR hidden:True` in #lounge (no campaign) → only P sees it. `/roll 1d6 hidden:True` anywhere → only the roller sees it.
+- [ ] P: `/check STR` in #table → posted in #table, K sees it. P: `/pulp heal kind:First Aid` in #table → posted in #table. This step needs Masks to be a Pulp campaign (`/keeper rules ruleset:Pulp Cthulhu`, with P's investigator a Pulp one); in a standard 7e campaign P is told it needs Pulp.
+- [ ] K (who has no investigator here): `/check 50 hidden:True` in #table → only K sees the result, as before; P sees nothing. P: `/check STR hidden:True` in #lounge (no campaign) → only P sees it. `/roll 1d6 hidden:True` anywhere → only the roller sees it.
 - [ ] K creates a channel #p-private that only P, K and the bot can see (Discord's channel permissions), and runs `/keeper channel link:True` there.
 - [ ] P: `/check STR` in #p-private → posted there; K sees it, a third account that cannot see the channel does not. The footer names "Masks · rules vN" and the roll uses the campaign values, as in #table. `hidden:True` there is refused like in #table.
 - [ ] K runs `/keeper channel link:False` in #p-private to undo it (or keeps it for play).
@@ -182,7 +182,7 @@ Needs one finished investigator with Luck ≥ 40 selected in the server (e.g. ST
 - [ ] K turns `luck_spending` off while P has a prompt open → P's confirm is refused.
 - [ ] P leaves the campaign with a prompt open → confirm refused.
 - [ ] Same investigator in two campaigns: spending in one leaves the other's Luck unchanged.
-- [ ] In a channel only P and K can see, linked to the campaign (`/keeper channel link:True`): P's result, prompt and updated result are seen by P and K there; Q and X, who cannot see the channel, see nothing; K's history shows the Luck spend.
+- [ ] In a channel only P and K can see, linked to the campaign (`/keeper channel link:True`): P's result and updated result are seen by P and K there, and the prompt only by P; Q and X, who cannot see the channel, see nothing; K's history shows the Luck spend.
 - [ ] Two clients (P on phone and desktop) press Confirm at the same moment → Luck deducted once.
 - [ ] K (not a participant) rolls in the campaign channel with a personal investigator → no Luck option.
 

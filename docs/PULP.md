@@ -293,8 +293,8 @@ holds exactly the rolled numbers under the ruleset and core characteristic they 
 ### Table outcomes
 
 Luck spends, the Keeper's Luck recovery, `/pulp table`, `/pulp heal` and talent changes made in a
-campaign channel are posted in that channel, where the Keeper sees them (the Keeper sees every roll in a
-campaign's channels: docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels"). A campaign
+campaign channel are posted in that channel, where the Keeper sees them (a participant's `/check` and Pulp actions in a
+campaign's channels are open to the Keeper: docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels"). A campaign
 whose stored rules still say rolls are private (a setting that no longer exists) is treated as public.
 A confirmation is answered once: a second press of the same prompt shows the stored result and changes
 nothing. A confirmation also does exactly what it showed, or nothing: if the
@@ -463,9 +463,10 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
     result message, with its usual buttons. Cancel rolls nothing.
   - A roll press that fails, from its first reading of the database to its last answer, otherwise than by one of
     these refusals (the database failing, say, or Discord not taking the result) closes the request, since the
-    roll may already be recorded: no later press on it rolls or cancels, and the roller is told that something
-    failed, that the roll may have been recorded, and to look at `/rolls` and start a new `/check` if needed. That
-    warning is sent once: if it fails too, the request stays closed and the roll is still in `/rolls`. A refusal
+    roll may already be recorded (a failure before the roll closes it too, with nothing rolled): no later press on it
+    rolls or cancels, and the roller is told that something failed, that the roll may have been recorded, and to
+    look at `/rolls` and start a new `/check` if needed. That warning is sent once: if it fails too, the request
+    stays closed. Either way `/rolls` shows the player whether the roll was made. A refusal
     whose private answer does not reach the presser leaves the request as it was; when a public change came before
     that answer and landed (the line that the request no longer applies, a pick cleared), the change stands and only
     the explanation is lost. A request never makes a second roll.
@@ -664,19 +665,30 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   Luck limit per roll has an effect, as a house rule, item 2.20);
 - `/check` and `/roll` have a `hidden` option (not from any book: the fork's own). A hidden result is
   shown only to the person rolling, and a hidden `/check` is stored as a private roll. A campaign
-  participant cannot hide a `/check` in the campaign's channels: the Keeper sees every roll there, so it
+  participant cannot hide a `/check` in the campaign's channels: the Keeper sees a participant's rolls there, so it
   is refused and nothing is rolled; a roll the table should not see is made in the player's private
   channel with the Keeper, linked to the campaign (docs/CAMPAIGNS.md, "Rolls are open to the Keeper;
   private channels"). A Keeper's, an assistant's, a non-participant's and anyone's outside a campaign
   stay hidden, written to no campaign history. `/roll` is never stored, hidden or not. Hiding covers the roll and Luck spent on it
   with the button under the result; a separate `/pulp` Luck spend made afterwards is announced as usual;
-- private rolls for a campaign's players ended (the owner's decision: the Keeper sees every roll). A
+- private rolls for a campaign's players ended (the owner's decision: the Keeper sees a participant's rolls). A
   campaign's stored `roll_visibility` "private" still reads and validates (it is one of the four fields
   upstream's profile stores, and every stored roll keeps its own copy of the rules) but nothing follows it:
   such a campaign plays as public, `/keeper rules` no longer offers the setting and the service refuses
   setting it. What was stored before keeps working: a roll stored private stays private (its message, its
   Luck prompt, a talent applied to it, its `/rolls` tag), and the "private roll" lines already in a
   campaign's history are shown as before;
+- a campaign's stored "private" rule is copied unchanged into every later rules version (a change of another
+  rule keeps it), and no command sets it back to public; everything reads it as public;
+- an ordinary `/check`, or a request's "Roll without the talent", delivered twice with the same interaction id
+  stores two rolls: only a declared part makes a roll safe to repeat (by its request id). Discord delivers an
+  interaction once, so this needs a fault outside the bot;
+- a participant's `/pulp heal` in a campaign's channel is posted there but writes no line in the campaign's
+  history;
+- the `declare` list still offers the Keeper's choice for Scary, Shadow and Handy while `hidden:True` is typed
+  in; the command is then refused, with nothing rolled;
+- when Discord refuses the public post of a participant's campaign action (a Pulp Luck spend, say), the player
+  still gets the result privately, and the Keeper's history keeps the change;
 - the text Discord fixes when commands are registered (command and option descriptions, the choices
   of an option) is English only. Upstream shows English and Chinese together there, so a
   Chinese-language user no longer gets Chinese in those places. Nearly everything the bot builds itself
@@ -801,8 +813,9 @@ Other limits:
   `/pulp wound`, Scratch, Avoiding Certain Death and `/pulp heal`;
 - a button that has stopped (the next-round button once used, a confirmation the bot refused) can still
   look pressable; pressing it again gets Discord's "interaction failed" and changes nothing;
-- if Discord refuses the bot's first reply to `/pulp talent_add`, `/pulp talent_remove` or `/pulp table`,
-  the change is made and logged but no receipt is shown;
+- if Discord refuses the bot's first reply to `/pulp talent_add` or `/pulp talent_remove`, the change is made
+  (and written to the history of each active campaign the hero plays in) but no receipt is shown; if it refuses
+  the first reply to `/pulp table`, nothing is stored and the result reaches no one, so the player rolls again;
 - a long public result goes out in several messages; if a later one is refused, the earlier ones stay in
   the channel while the private notice says the post failed;
 - random talents re-roll a talent the hero already holds, as the book says, so the rolling ends with

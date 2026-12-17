@@ -41,9 +41,11 @@ Stored check records, required difficulty, optional Luck spending (campaign rule
 
 ## M3A — Campaigns and Keeper Console (draft PR for `feature/keeper-console`)
 
-Done in this slice (see `CAMPAIGNS.md`): persistent campaigns linked to channels, primary and assistant Keepers, invite/request/approve, players joining with an investigator from their collection, campaign-side HP/MP/SAN/Luck separate from the permanent sheet, condition labels, the private `/keeper panel` (roster, detail, adjust with confirmation, conditions, history, revert), versioned per-campaign rules (critical range, fumble rule, public/private rolls), campaign-aware `/check` and sheets, and an append-only audit log.
+Done in this slice (see `CAMPAIGNS.md`): persistent campaigns linked to channels, primary and assistant Keepers, invite/request/approve, players joining with an investigator from their collection, campaign-side HP/MP/SAN/Luck separate from the permanent sheet, condition labels, the private `/keeper panel` (roster, detail, adjust with confirmation, conditions, history, revert), versioned per-campaign rules (critical range, fumble rule; this slice's public/private rolls rule is retired in this fork), campaign-aware `/check` and sheets, and an append-only audit log.
 
-Still open for later campaign work: delivering private rolls to Keepers by DM, Keeper-approved edits to permanent sheets, sharing homebrew occupations to a campaign, archiving campaigns from Discord, and the play-at-the-table mechanics of M3 (which will write through `CampaignService` so they are audited).
+In place of private rolls this fork opens a participant's rolls in a campaign's channels to the Keeper, and a player's rolls the table should not see go in a private channel linked to the campaign (`CAMPAIGNS.md`, "Rolls are open to the Keeper; private channels").
+
+Still open for later campaign work: Keeper-approved edits to permanent sheets, sharing homebrew occupations to a campaign, archiving campaigns from Discord, and the play-at-the-table mechanics of M3 (which will write through `CampaignService` so they are audited).
 
 ## M4 — Further Keeper tools
 
