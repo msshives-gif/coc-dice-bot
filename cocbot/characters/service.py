@@ -331,7 +331,8 @@ class InvestigatorService:
     def create(self, actor_id: object, name: object, ruleset: Optional[object] = None, *,
                creation_campaign_id: Optional[int] = None, **bio: object) -> Investigator:
         """A new draft. ``creation_campaign_id`` (lane Ha): the campaign it is made for, as /character create decided
-        it (the command checks that the player may choose it); None: no campaign."""
+        it (the command checks that the player may choose it); None: no campaign. A campaign that is not open (no
+        such row, or archived) means no campaign (lane Ha3: the one rule, cocbot.campaigns.creation)."""
         owner = str(actor_id)
         clean_name = _clean_name(name)
         clean_ruleset = _clean_ruleset(ruleset or default_ruleset())
@@ -344,7 +345,9 @@ class InvestigatorService:
         fields = {"name": clean_name, "status": STATUS_DRAFT, "creation_step": "characteristics",
                   "ruleset": clean_ruleset}
         if creation_campaign_id is not None:
-            fields["creation_campaign_id"] = int(creation_campaign_id)
+            from cocbot.campaigns.creation import campaign_for_creation
+            if campaign_for_creation(self.conn, int(creation_campaign_id)) is not None:
+                fields["creation_campaign_id"] = int(creation_campaign_id)
         fields.update(self._clean_bio(bio, clean_ruleset))
         try:
             new_id = repo.insert(self.conn, owner, fields)

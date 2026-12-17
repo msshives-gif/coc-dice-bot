@@ -282,7 +282,7 @@ def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.A
     if have < n:
         errors.append(Msg("talents_too_few", have=have, n=n))
     elif have > n:
-        warnings.append(Msg("warn_talents_over", have=have, n=n))
+        warnings.append(Msg("ha_warn_talents_over_1" if have == 1 else "warn_talents_over", have=have, n=n))   # Ha3
     for req in required_talents(archetype, n):
         if req not in creation_talents:
             t = data.talent(req)

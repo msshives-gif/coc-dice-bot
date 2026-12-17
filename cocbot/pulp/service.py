@@ -330,9 +330,12 @@ class PulpService:
         held = repo.load_talents(self.conn, inv.id)
         # lane Ha2: a set that adds nothing to the creation talents held (a pure removal) is always accepted, so a
         # hero whose campaign lowered its number can come down to it; a set that adds anything is judged as before
-        removal = set(keys) <= {k for k, kind, source, _ in held if kind == "pulp" and source == "creation"}
+        creation_held = {k for k, kind, source, _ in held if kind == "pulp" and source == "creation"}
+        removal = set(keys) <= creation_held
         if len(keys) > int(allowed) and not removal:
-            raise ValidationError(Msg("talent_too_many", n=int(allowed)))
+            if len(creation_held) > int(allowed):      # lane Ha3: the refusal says what to do (take talents away)
+                raise ValidationError(Msg("ha_talent_take_away_first", n=int(allowed)))
+            raise ValidationError(Msg("ha_talent_too_many_1" if allowed == 1 else "talent_too_many", n=int(allowed)))
         others = {k for k, kind, source, _ in held if not (kind == "pulp" and source == "creation")}
         for k in keys:
             if k in others:

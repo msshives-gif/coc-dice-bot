@@ -141,7 +141,7 @@ def plan_creation(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
             camp = None
         else:
             ref = text.lstrip("#")
-            camp = next((c for c in listed if ref.isdigit() and c.id == int(ref)), None)
+            camp = next((c for c in listed if ref.isdecimal() and c.id == int(ref)), None)   # Ha3: int() takes it
             if camp is None:      # lane Ha2: typed, not picked: the name of exactly one campaign here, any case
                 named = [c for c in listed if c.name.strip().lower() == text.lower()]
                 camp = named[0] if len(named) == 1 else None

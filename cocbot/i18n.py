@@ -1571,6 +1571,21 @@ CATALOG: Dict[str, tuple] = {
     "ha_knacks_4": ("four special knacks", "四项特殊本领"),
     "ha_talent_rule_0": ("This hero takes no talents.", "该英雄不选天赋。"),
     "ha_talent_rule_1": ("Choose 1 talent.", "选择 1 项天赋。"),
+    # lane Ha3: a number of one in the singular (English; the Chinese is the same as the plural entry's), the Talents
+    # step at number 0, and the refusal to add a talent while holding more than the number
+    "ha_talent_too_many_1": ("At most {n} talent may be chosen.", "最多只能选择 {n} 项天赋。"),
+    "ha_warn_talents_over_1": ("{have} pulp talent chosen; the usual number is {n}. Check with your Keeper.",
+        "已选择 {have} 项低俗天赋；通常为 {n} 项。请与守秘人确认。"),
+    "ha_tal_setting_campaign_1": ("This hero takes **{n}** talent at creation, as campaign **{campaign}** sets it.",
+        "该英雄创建时选择 **{n}** 项天赋，由 **{campaign}** 团设定。"),
+    "ha_tal_intro_0": ("**Talents** are special knacks a pulp hero has. This hero takes none at creation, so there is "
+                       "nothing to choose here. A list below that still holds one of its talents stays open so that "
+                       "talent can be removed.",
+        "**天赋**是低俗英雄拥有的特殊本领。此英雄创建时不选天赋，因此此处无需选择。下方仍持有其天赋的列表保持可用，"
+        "以便移除该天赋。"),
+    "ha_talent_take_away_first": ("Nothing was saved: this hero holds more talents than its number now ({n}), so none "
+                                  "can be added. Take talents away first.",
+        "未保存任何内容：此英雄持有的天赋多于当前数量（{n}），因此不能添加。请先移除天赋。"),
     "ha_campaign_more_hidden": ("{n} more campaigns you may choose are not shown here (the list holds 24).",
         "另有 {n} 个可选的团未在此显示（列表最多 24 个）。"),
     "ha_created_gone": ("Campaign **{campaign}** is no longer open, so this investigator is made for no campaign.",

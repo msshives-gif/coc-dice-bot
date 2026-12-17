@@ -342,8 +342,8 @@ is now, and a second press there saves.
 
 ## Making a character for a campaign
 
-Needs a Keeper K and a player A, one server with two campaign channels C1 and C2 and a channel L linked to no
-campaign. K: `/campaign create name:Alpha` in C1 and `/campaign create name:Beta` in C2 (Beta: `/keeper rules
+Needs a Keeper K and a player A, one server with two campaign channels C1 and C2, a channel L linked to no
+campaign and, for the last part, a third channel C3. K: `/campaign create name:Alpha` in C1 and `/campaign create name:Beta` in C2 (Beta: `/keeper rules
 ruleset:Pulp Cthulhu`). Every step below that views or edits an investigator names it (`investigator:`), so a
 tester with another active investigator gets the stated result.
 
@@ -378,8 +378,13 @@ tester with another active investigator gets the stated result.
 4. K: `/keeper rules skill_cap:0` in C1. A: Listen to 70 (90) is saved. K: `/keeper rules skill_cap:80`. A: the
    next screen's footer says 80, Review shows one cap error naming Listen 90, and Finish is refused; Listen to 65 (85)
    is saved, to 71 is refused; down to 60 clears the error.
-5. K: `/keeper rules skill_cap:0`; A raises nine skills of Cal over 30; K: `/keeper rules skill_cap:30`. Review shows
-   one cap error naming eight skills and "and 1 more"; Finish answers with a refusal that fits one message.
+5. K: `/keeper rules skill_cap:0` in C1. A raises eight more of Cal's skills over 30 with personal interest points
+   (Brawl and Spot Hidden 6 each; Climb, Drive Auto, Jump, Library Use, Stealth and Swim 11 each: 78 points), so with
+   Listen at 80 nine skills are over 30. Open Review and press **Finish** once: with points unspent it asks for a
+   confirmation. K: `/keeper rules skill_cap:30` in C1. A presses the confirmation on that same Review: Finish is
+   refused in one message, "Over 30, the cap on starting skills of campaign **Alpha**: Listen 80, …", naming eight
+   skills and "and 1 more". Review drawn again shows the same error and its Finish is disabled. K: `/keeper rules
+   skill_cap:80` in C1: the error is gone.
 6. `/character view investigator:Cal` in L names Alpha under "Made for".
 
 ### The Campaign screen (A, on Cal)
@@ -400,7 +405,8 @@ tester with another active investigator gets the stated result.
 3. On Hal: the Talents step lets three talents be chosen (one from each of three lists); with two, Review reports too
    few.
 4. K: `/keeper rules talents:1` in C2. On Hal's Talents step, clear one list, then another: each removal is saved;
-   with two held, picking in the fourth list is refused; Review's note about too many talents goes once one is left.
+   with two held, picking in the fourth list is refused ("Take talents away first."); Review's note about too many
+   talents goes once one is left.
    K: `/keeper rules talents:0`; Hal's last talent's list can still be cleared.
 5. K: `/keeper rules talents:3` again; Hal takes three talents, finishes, and `/campaign join` Beta after K's
    invite: no note about talents. K: `/keeper rules talents:1`; with Hal active, `/pulp table table:random talents`
@@ -408,10 +414,11 @@ tester with another active investigator gets the stated result.
 
 ### Joining with skills over the cap (A, K)
 
-1. On a finished investigator "Ian" (`/character skill investigator:Ian`), set nine skills to 85 and Cthulhu Mythos to
-   85. `/campaign join investigator:Ian` Alpha without an invite: the reply lists eight skills and "and 1 more", not
-   Cthulhu Mythos. K opens the request in `/keeper panel`: the same note; approve: the note again. The campaign
-   history's join line names as many skills as fit and ends with how many more.
+1. K: `/campaign create name:Gamma` in C3 (its cap is 80, and A is not invited to it). On a finished investigator
+   "Ian" (`/character skill investigator:Ian`), set nine skills to 85 and Cthulhu Mythos to 85. In C3, `/campaign join
+   investigator:Ian`: a request is sent, and the reply lists eight skills and "and 1 more", not Cthulhu Mythos. K opens
+   the request in `/keeper panel` (**Review a join request…**): the same note; approve: the note again. The campaign
+   history's join line names as many skills as fit (all eight here) and ends with "and 1 more".
 
 ## Pulp Cthulhu: one full session
 

@@ -20,14 +20,15 @@ from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.rulesets import PULP
-from cocbot.ui.keeper_text import skill_cap_text
+from cocbot.ui.keeper_text import skill_cap_msg
 
 NO_CAMPAIGN = "none"
 OPTIONS_MAX = 25               # Discord select-menu limit: "No campaign" and 24 campaigns
 
 
-def _rules_name(ruleset: str, lang: str) -> str:
-    return render("pc_rules_pulp" if ruleset == PULP else "pc_rules_coc7e", lang)
+def _rules_msg(ruleset: str) -> Msg:
+    """A ruleset's name as a message: a parameter of another message is rendered in each language with it (Ha3)."""
+    return Msg("pc_rules_pulp" if ruleset == PULP else "pc_rules_coc7e")
 
 
 def header_line(conn, inv: Investigator, lang: str) -> Optional[str]:
@@ -36,7 +37,7 @@ def header_line(conn, inv: Investigator, lang: str) -> Optional[str]:
     cr = creation_rules(conn, inv)
     if cr.campaign is None:
         return None
-    return render("ha_header", lang, campaign=cr.campaign.name, cap=skill_cap_text(cr.cap or 0, lang))
+    return render("ha_header", lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
 
 
 def created_campaign_line(ctx: Ctx, inv: Investigator, choices: int) -> Optional[str]:
@@ -46,7 +47,7 @@ def created_campaign_line(ctx: Ctx, inv: Investigator, choices: int) -> Optional
     with get_conn(ctx.db_path) as conn:
         cr = creation_rules(conn, inv)
     if cr.campaign is not None:
-        return render("ha_created_for", ctx.lang, campaign=cr.campaign.name, cap=skill_cap_text(cr.cap or 0, ctx.lang))
+        return render("ha_created_for", ctx.lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
     if choices > 1:
         return render("ha_created_several", ctx.lang, n=choices)
     if choices == 1:
@@ -88,10 +89,10 @@ def render_campaign_choice(ctx: Ctx, investigator_id: int, origin: str = "editor
     if camp is None:
         lines.append(render("ha_campaign_current_none", lang))
     else:
-        lines.append(render("ha_campaign_current", lang, campaign=camp.name, cap=skill_cap_text(cr.cap or 0, lang)))
+        lines.append(render("ha_campaign_current", lang, campaign=camp.name, cap=skill_cap_msg(cr.cap or 0)))
         if camp.ruleset != inv.ruleset:
             lines.append(render("ha_campaign_ruleset_differs", lang, campaign=camp.name,
-                                rules=_rules_name(camp.ruleset, lang), hero=_rules_name(inv.ruleset, lang)))
+                                rules=_rules_msg(camp.ruleset), hero=_rules_msg(inv.ruleset)))
         if camp.id not in {c.id for c in listed}:
             lines.append(render("ha_campaign_unlisted", lang, campaign=camp.name))
     if not listed:
@@ -116,8 +117,8 @@ class CampaignChoiceView(OwnedView):
         for c in shown_campaigns(listed, current):
             options.append(discord.SelectOption(
                 label=c.name[:100], value=str(c.id), default=c.id == current,
-                description=label("ha_campaign_option_desc", lang, 100, rules=_rules_name(c.ruleset, lang),
-                                  cap=skill_cap_text(c.skill_cap, lang))))
+                description=label("ha_campaign_option_desc", lang, 100, rules=_rules_msg(c.ruleset),
+                                  cap=skill_cap_msg(c.skill_cap))))
         sel = discord.ui.Select(placeholder=label("ha_campaign_ph", lang, 150), options=options, row=0)
         sel.callback = self._on_pick  # type: ignore[assignment]
         self.campaign_select = sel
@@ -144,7 +145,7 @@ class CampaignChoiceView(OwnedView):
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        content = (render("ha_campaign_saved", lang, campaign=cr.campaign.name, cap=skill_cap_text(cr.cap or 0, lang))
+        content = (render("ha_campaign_saved", lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
                    if cr.campaign is not None else render("ha_campaign_saved_none", lang))
         await interaction.response.edit_message(content=content, embed=embed, view=view)
 

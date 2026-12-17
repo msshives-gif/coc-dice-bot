@@ -356,7 +356,8 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     n = talents_number(inv, r.svc.conn)
     chosen = creation_talents(r.svc.conn, inv.id)
     errors, warnings = pulp_rules.talent_problems(chosen, arch, n)
-    lines = [r.t("pc_tal_intro", n=n), "", r.t("pc_tal_count", have=len(chosen), n=n)]
+    lines = [r.t("ha_tal_intro_0" if n == 0 else "pc_tal_intro", n=n), "",      # Ha3: at 0, nothing to choose
+             r.t("pc_tal_count", have=len(chosen), n=n)]
     required = pulp_rules.required_talents(arch, n)          # CX15: the creation check's own rule
     if required:
         lines.append(r.t("pc_talent_required", list=_talent_names(required)))
@@ -376,7 +377,8 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
         lines += [f"❌ {r.t(m.code, **m.params)}" for m in errors] + [f"• {r.t(m.code, **m.params)}" for m in warnings]
     from cocbot.campaigns.creation import creation_rules
     decided = creation_rules(r.svc.conn, inv)          # lane Ha: the campaign's number, when it decides it
-    lines += ["", r.t("ha_tal_setting_campaign", n=n, campaign=decided.campaign.name) if decided.talents is not None
+    lines += ["", r.t("ha_tal_setting_campaign_1" if n == 1 else "ha_tal_setting_campaign", n=n,
+                      campaign=decided.campaign.name) if decided.talents is not None
               else r.t("pc_tal_setting", n=n)]
     if not errors:
         lines += ["", "**" + r.t("pc_btn_next_occupation") + "** ▶"]

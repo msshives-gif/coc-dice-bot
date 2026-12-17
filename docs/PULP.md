@@ -180,8 +180,11 @@ draft can be **made for a campaign**, and creation then follows that campaign's 
 and the campaigns the player may make a character for here: the active campaigns with a channel linked in this
 server, and the active campaigns the player is invited to or plays in (so it works in a direct message too). With no
 option, the draft is made for this channel's campaign; else, when that list holds exactly one campaign, for it; else
-for none. A campaign's name typed in the option instead of picked from the list is taken when it matches, in any
-case, the name of exactly one campaign in that list. A campaign archived or gone by the time the form is sent leaves
+for none. A value typed in the option instead of picked from the list is read in this order: "none" (any case) is No
+campaign; then the number of a campaign in that list, with or without "#" (the list shows it as "(#3)"); then the
+name of exactly one campaign in that list, in any case. So a campaign named "none", or named with the number of
+another campaign in the list, is reached by picking it from the list; a value that is none of these is refused as a
+campaign that cannot be chosen here. A campaign archived or gone by the time the form is sent leaves
 the draft made for no campaign, and the message after creation says so. The ruleset is the `ruleset` option, else the campaign's, else the default; a `ruleset` the campaign does
 not take (another ruleset, and `other_rulesets` is off) is refused before the form opens and nothing is created. The
 message after creation names the campaign and its cap (or says there is none, and that there are several to choose
@@ -189,7 +192,8 @@ from when there are). On a draft, the **Campaign** button (sheet editor, and Pul
 choose another campaign or none; it changes no ruleset, and says so when the campaign plays the other one (the
 **Rules** / **Switch** controls do that, clearing what they clear). The button is there only when the draft is made
 for a campaign or the player has one to choose here: a player with no campaign sees the screens as before. The
-screen's list always holds the draft's own campaign, selected, and says how many it leaves out when there are more
+screen's list holds the draft's own campaign, selected, whenever the player may choose it there (otherwise the screen
+says it is not among them, and choosing another replaces it), and says how many it leaves out when there are more
 than it can show; its **Back** returns to where it was opened, or to the sheet editor when that place is gone (Pulp
 options after a switch to 7e elsewhere). A finished investigator keeps the campaign it was
 made for; the sheet names it in any channel.
@@ -223,9 +227,12 @@ as no campaign.
   whatever the campaign says later (`/pulp table` random talents too; with 0 it says that nothing is rolled). The
   message after creation and the archetype preview give the number this draft takes. A hero holding more talents than
   the number in force (the Keeper lowered it, even to 0) can remove them on the Talents step: a choice that only
-  removes is always accepted; one that adds is judged against the number.
+  removes is always accepted; one that adds is judged against the number, and while the hero holds more than the
+  number the refusal says to take talents away first. At 0 the step asks for no choice.
 
-Every creation step's footer names the campaign and its cap; the skill-point help says the cap in place of "Max 99".
+Every creation step's footer names the campaign and its cap. The skill-point help says the cap in place of "Max 99"
+for a Pulp draft, and for a 7e draft when the cap is below 99 (a 7e cap of 99 or more leaves "Max 99", which is the
+limit in force).
 
 ### Skills under each ruleset
 
@@ -600,27 +607,33 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   say) is announced as usual, in the channel unless the campaign keeps rolls private;
 - the text Discord fixes when commands are registered (command and option descriptions, the choices
   of an option) is English only. Upstream shows English and Chinese together there, so a
-  Chinese-language user no longer gets Chinese in those places. Everything the bot builds itself
+  Chinese-language user no longer gets Chinese in those places. Nearly everything the bot builds itself
   follows `/language` (English, Chinese or both): forms and their hints, and the skill, characteristic
   and occupation names offered in lists. Chinese names and aliases are still accepted as input, and a
   check typed in full with a Chinese name is labelled with it (one picked from the list is labelled
   in English, as upstream); a specialization's check is labelled in the player's language. An occupation's Keeper note exists in Chinese only and is shown only when the
   language is Chinese or both. The remaining import notes on standard occupations (the "approximation"
-  lines, for Art/Craft and a few others) still quote the Chinese source terms.
+  lines, for Art/Craft and a few others) still quote the Chinese source terms. The message after creating a standard
+  7e investigator begins with a paragraph in English only; its lines on the ruleset and the campaign follow the
+  language.
 
 Other limits:
 
 - making a character for a campaign ("Making a character for a campaign"): the campaign lists (the `campaign`
-  option's list and the Campaign screen) show at most 24 campaigns besides "No campaign" (the Campaign screen always
-  holds the draft's own campaign and says how many it leaves out; the option's list narrows as a name is typed); a campaign with no channel
+  option's list and the Campaign screen) show at most 24 campaigns besides "No campaign" (the Campaign screen holds
+  the draft's own campaign whenever the player may choose it there, and says how many it leaves out; the option's list narrows as a name is typed); a campaign with no channel
   linked anywhere is offered only to its invited and active members. A change of characteristics can raise a skill's
   base above the cap after points were spent on it, which shows as an error at Review and is put right by lowering its
   points. A 7e campaign's cap above 99 leaves 99 in force. The cap and the talents number follow only the campaign the
   draft was made for: joining another campaign checks nothing more than the join notes. The join note kept in the
   campaign history is stored in English, whatever the reader's language. Once a Keeper sets a cap other than 80 (0
   included), the campaign's rules carry a setting the code before the cap cannot read: going back to an older version
-  of the bot needs those campaigns' caps set back to 80 first (the rules versions saved before that keep the
-  setting);
+  of the bot needs those campaigns' caps set back to 80 first (the rules versions saved before that, and the rolls
+  made under them, keep the setting). A points form that refuses several skills at once, in bilingual mode with a
+  long campaign name, can show its last refusal cut short to fit one message; nothing is saved, and the refusals
+  before it are whole. The join line in the campaign history is fitted to its 200 characters by naming fewer skills;
+  the helper that does it is used only where a bare count of the skills fits, since given less room than that it
+  would return more than the room;
 - **Rearrange** judges only the bot's own rolls. The characteristic forms still take any numbers,
   as upstream (they are how dice rolled at the table are entered), a draft can be rolled again as often
   as the player likes, and the sheet does not say whether its numbers were rolled or typed. The limit
@@ -676,9 +689,11 @@ Other limits:
   screen and kept;
 - any change to an investigator makes every screen open on it out of date ("Out-of-date screens" in
   section 1), even one that changed something the screen does not show (a biography edit, a Luck spend
-  at the table); the screen is drawn again as it is now and the press is made again. A save that
-  changes nothing (a form submitted unchanged, making the active investigator active again) moves the
-  number too, so it can make other open screens out of date;
+  at the table); the screen is drawn again as it is now and the press is made again. Most saves that
+  change nothing (a biography form submitted unchanged, making the active investigator active again)
+  move the number too, so they can make other open screens out of date. A save that finds nothing to
+  write does not: a points form with no change (it answers that nothing changed), and choosing the
+  occupation, ruleset or campaign the draft already has;
 - the revision is a bare number per investigator, not tied to whom the screen was drawn for. A screen
   sends it only with the investigator it was drawn for (each screen and form keeps that investigator's
   id with the number). The writers that find their investigator when they run (the `/pulp` actions,

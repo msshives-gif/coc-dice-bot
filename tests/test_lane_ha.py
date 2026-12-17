@@ -305,7 +305,8 @@ class LiveTests(Base):
         i = self.hero(cid)
         self.conn.execute("UPDATE campaigns SET status='archived' WHERE campaign_id=?", (cid,))
         self.conn.commit()
-        self.assertEqual(creation_rules(self.conn, self.get(i)), creation_rules(self.conn, self.get(self.hero())))
+        cr = creation_rules(self.conn, self.get(i))
+        self.assertEqual((cr.campaign, cr.cap, cr.talents), (None, None, None))      # Ha3: by hand, not another call
         self.occ.allocate_batch(ALICE, i, {"listen": (79, None)})             # 99: no cap
         self.conn.execute("PRAGMA foreign_keys=OFF")
         self.conn.execute("DELETE FROM campaigns WHERE campaign_id=?", (cid,))
@@ -716,15 +717,14 @@ class DiscordTests(unittest.TestCase):
     # --- invariant 5 on the screens, H7 --------------------------------------------------------------------------
     def test_the_header_line_and_the_help_text_follow_the_keeper_live(self):
         from apps.discord_bot.creation_views import render_step
-        from cocbot.i18n import render
         cid = self.campaign("Night", 7001)
         i = self.draft(cid, occupation="government_officials")
         with self.conn() as conn:
             before = conn.execute("SELECT rev FROM investigators WHERE investigator_id=?", (i,)).fetchone()[0]
         embed, _ = self.build(lambda: render_step(self.ctx(), i, "allocation"))
-        self.assertEqual(embed.footer.text, render("footer_saves", "en")
-                         + "\nMade for campaign Night · starting skills capped at 80")
-        how = next(f.value for f in embed.fields if f.name == render("alloc_how_field", "en"))
+        self.assertEqual(embed.footer.text, "Changes save immediately · resume any time from the sheet editor"
+                         "\nMade for campaign Night · starting skills capped at 80")        # Ha3: written by hand
+        how = next(f.value for f in embed.fields if f.name == "How")
         self.assertIn("Max 80 per skill with points (campaign **Night**)", how)
         self.assertNotIn("Max 99", how)
         it = interaction(D_KEEPER)
@@ -738,8 +738,8 @@ class DiscordTests(unittest.TestCase):
                              before)
         plain = self.draft(None, name="Bea", occupation="government_officials")
         embed, _ = self.build(lambda: render_step(self.ctx(), plain, "allocation"))
-        self.assertEqual(embed.footer.text, render("footer_saves", "en"))
-        how = next(f.value for f in embed.fields if f.name == render("alloc_how_field", "en"))
+        self.assertEqual(embed.footer.text, "Changes save immediately · resume any time from the sheet editor")
+        how = next(f.value for f in embed.fields if f.name == "How")
         self.assertIn("Max 99 per skill", how)
 
     def test_the_sheet_says_which_campaign_in_any_channel(self):
@@ -852,15 +852,17 @@ class DiscordTests(unittest.TestCase):
             with self.conn() as conn:
                 from apps.discord_bot.pulp_creation_views import creation_talents
                 self.assertEqual(creation_talents(conn, i), left)
-            warned = "warn_talents_over" in codes(self.review_of(i).warnings)
+            # Ha3: one held over 0 is the singular warning, a code of its own
+            warned = bool({"warn_talents_over", "ha_warn_talents_over_1"} & set(codes(self.review_of(i).warnings)))
             self.assertEqual(warned, len(left) > number)      # the warning goes when the number is reached
-            if len(left) > number:                            # adding while above the number: refused
+            if len(left) > number:                            # adding while above the number: refused (Ha3: what to do)
                 kind, args, _ = self.click(self.talents_screen(i).save_table, "miscellaneous", ["gadget"])
                 self.assertEqual(kind, "send_message")
-                self.assertIn(f"At most {number} talents may be chosen.", args[0])
-        if number:                                            # at the number, adding is still refused
+                self.assertEqual(args[0], f"⚠️ Nothing was saved: this hero holds more talents than its number now "
+                                          f"({number}), so none can be added. Take talents away first.")
+        if number:                                            # at the number, adding is still refused (Ha3: singular)
             kind, args, _ = self.click(self.talents_screen(i).save_table, "miscellaneous", ["gadget"])
-            self.assertIn(f"At most {number} talents may be chosen.", args[0])
+            self.assertEqual(args[0], "⚠️ At most 1 talent may be chosen.")
         return i
 
     def test_z1_three_talents_come_down_to_a_lowered_one_through_the_step(self):
@@ -913,6 +915,11 @@ class DiscordTests(unittest.TestCase):
         text = it.response.calls[0][1][0] if it.response.calls[0][1] else it.response.calls[0][2]["content"]
         self.assertLessEqual(len(text), 2000)
         self.assertIn(tail, text)
+        # Ha3: the eight it names, by hand: the first eight of the sixty, each once in each language's line
+        eight = ", ".join(f"Language ({'L' * 22}{n:02d}) 85" for n in range(1, 9))
+        self.assertIn(eight + " and 52 more", text)
+        for n in range(1, 9):
+            self.assertEqual(text.count(f"({'L' * 22}{n:02d}) 85"), 2, n)         # the English line and the Chinese
         self.assert_bounded_history(c1)
         # a request, its screen, approved from it
         it = interaction(D_ALICE, channel=7002)
@@ -961,9 +968,10 @@ class DiscordTests(unittest.TestCase):
         capped = [m for m in check.errors if m.code == "ha_over_cap_review"]
         self.assertEqual(len(capped), 1)                       # ONE error for the 20 skills
         named, more = listed(capped[0].params["skills"])
-        self.assertEqual((len(named), more), (8, 12))
-        self.assertTrue(set(k for k, _ in named) <= set(occupation) | set(interest))
-        self.assertEqual({v for _, v in named}, {31})
+        # Ha3: the eight it names, by hand: the occupation's skills in its order (Language (Own) has no points), then
+        # the first of the others
+        self.assertEqual((named, more), ([("charm", 31), ("history", 31), ("intimidate", 31), ("fast_talk", 31),
+                                          ("listen", 31), ("persuade", 31), ("psychology", 31), ("brawl", 31)], 12))
         for lang in LANGS:
             with self.subTest(lang=lang):
                 embed, view = self.build(lambda: render_step(self.ctx(lang), i, "review"))
@@ -974,6 +982,11 @@ class DiscordTests(unittest.TestCase):
                       self.build(lambda: render_step(self.ctx("en"), i, "review"))[0].description)
         self.assertIn(" and 12 more. Lower their points.",
                       self.build(lambda: render_step(self.ctx("en"), i, "review"))[0].description)
+        review_en = self.build(lambda: render_step(self.ctx("en"), i, "review"))[0].description
+        self.assertIn(": Charm 31, History 31, Intimidate 31, Fast Talk 31, Listen 31, Persuade 31, Psychology 31, "
+                      "Brawl 31 and 12 more.", review_en)                       # Ha3: written by hand
+        for skill in ("Charm", "History", "Intimidate", "Fast Talk", "Listen", "Persuade", "Psychology", "Brawl"):
+            self.assertEqual(review_en.count(f"{skill} 31"), 1, skill)            # each once
         with self.conn() as conn:
             try:
                 InvestigatorService(conn).finalize(D_ALICE, i, confirm_unspent=True)
@@ -1214,6 +1227,120 @@ class DiscordTests(unittest.TestCase):
                               embed.description)
                 self.assertEqual([o.label for o in view.campaign_select.options], ["No campaign"])
 
+    # =================================================================================================================
+    # lane Ha3 (last fixes after the closing review). Expected values written by hand from the brief.
+    # =================================================================================================================
+    def test_ha3_y1_a_bilingual_line_holds_each_languages_cap_text_once(self):
+        from apps.discord_bot.campaign_choice_views import render_campaign_choice
+        from apps.discord_bot.creation_views import render_step
+        from apps.discord_bot.views import sheet_embed
+        en, zh = "starting skills capped at 80", "起始技能上限 80"
+        cid = self.campaign("Alpha", 7001, ruleset="pulp")
+        i = self.draft(cid, occupation="government_officials")               # a 7e draft for a Pulp campaign
+        texts = {"footer": self.build(lambda: render_step(self.ctx("both"), i, "allocation"))[0].footer.text}
+        embed, view = self.build(lambda: render_campaign_choice(self.ctx("both"), i))
+        texts["now"] = next(line for line in embed.description.split("\n") if line.startswith("**Now:**"))
+        with self.conn() as conn:
+            svc = InvestigatorService(conn)
+            texts["sheet"] = next(f.value for f in sheet_embed(svc, svc.get(D_ALICE, i), None, None, "both").fields
+                                  if f.name.startswith("Made for"))
+        self.lang(D_ALICE, "both")
+        _, (_, _, kw) = self.create(None, str(cid), channel=7001, name="Bo")
+        texts["created"] = kw["content"]
+        for where, text in texts.items():
+            with self.subTest(where=where):
+                self.assertEqual((text.count(en), text.count(zh)), (1, 1), text)
+        self.assertIn("**Now:** Alpha · starting skills capped at 80", texts["now"])
+        self.assertIn("**当前：**Alpha · 起始技能上限 80", texts["now"])
+        # the other rendered parameters of lane Ha's lines: the ruleset names on the same screen
+        differs = [line for line in embed.description.split("\n") if "Pulp Cthulhu" in line or "低俗克苏鲁" in line]
+        self.assertEqual(sum(line.count("Pulp Cthulhu") for line in differs), 1)
+        self.assertEqual(sum(line.count("低俗克苏鲁") for line in differs), 1)
+
+    def test_ha3_y2_a_digit_int_refuses_is_refused_as_not_choosable(self):
+        self.campaign("Alpha", 7001)
+        modal, (kind, args, _) = self.create(None, chr(0xB2), name="Sup")          # superscript two
+        self.assertIsNone(modal)
+        self.assertEqual(kind, "send_message")
+        self.assertIn("That campaign cannot be chosen here.", args[0])
+        self.assertNotIn("Sup", [h.name for h in self.heroes()])
+
+    def test_ha3_y4_one_talent_reads_in_the_singular(self):
+        from apps.discord_bot.creation_views import render_step
+        cid = self.campaign("Beta", 7001, ruleset="pulp", pulp_talents=1)
+        i = self.draft(cid, ruleset="pulp", archetype="adventurer", occupation="pulp_elected_official")
+        embed, _ = self.build(lambda: render_step(self.ctx(), i, "talents"))
+        self.assertIn("This hero takes **1** talent at creation, as campaign **Beta** sets it.", embed.description)
+        with self.conn() as conn:
+            PulpService(conn).set_creation_talents(D_ALICE, i, ["alert"])
+        kind, args, _ = self.click(self.talents_screen(i).save_table, "miscellaneous", ["gadget"])
+        self.assertEqual(args[0], "⚠️ At most 1 talent may be chosen.")
+        with self.conn() as conn:
+            CampaignService(conn).set_rules(D_KEEPER, cid, pulp_talents=0)
+        embed, _ = self.build(lambda: render_step(self.ctx(), i, "talents"))
+        self.assertIn("1 pulp talent chosen; the usual number is 0. Check with your Keeper.", embed.description)
+
+    def test_ha3_y4_at_number_0_the_talents_step_asks_for_no_choice(self):
+        from apps.discord_bot.creation_views import render_step
+        cid = self.campaign("Zero", 7001, ruleset="pulp", pulp_talents=0)
+        i = self.draft(cid, ruleset="pulp", archetype="adventurer")
+        for lang, expected in (("en", "This hero takes none at creation, so there is nothing to choose here."),
+                               ("zh", "此英雄创建时不选天赋，因此此处无需选择。")):
+            with self.subTest(lang=lang):
+                embed, _ = self.build(lambda: render_step(self.ctx(lang), i, "talents"))
+                self.assertIn(expected, embed.description)
+                self.assertNotIn("Choose **0**", embed.description)
+                self.assertNotIn("选择 **0** 项：", embed.description)
+
+    def test_ha3_y4_adding_while_over_the_number_says_to_take_talents_away(self):
+        from apps.discord_bot.creation_views import render_step
+        cid = self.campaign("Beta", 7001, ruleset="pulp", pulp_talents=3)
+        i = self.draft(cid, ruleset="pulp", archetype="adventurer")
+        with self.conn() as conn:
+            PulpService(conn).set_creation_talents(D_ALICE, i, ["endurance", "hardened", "alert"])
+            CampaignService(conn).set_rules(D_KEEPER, cid, pulp_talents=2)
+        for lang, expected in (("en", "⚠️ Nothing was saved: this hero holds more talents than its number now (2), "
+                                      "so none can be added. Take talents away first."),
+                               ("zh", "⚠️ 未保存任何内容：此英雄持有的天赋多于当前数量（2），因此不能添加。请先移除天赋。")):
+            with self.subTest(lang=lang):
+                view = self.build(lambda: render_step(self.ctx(lang), i, "talents"))[1]
+                it = interaction(D_ALICE)
+                self.arun(as_discord(view.save_table, it, "miscellaneous", ["gadget"]))
+                self.assertEqual(it.response.calls[0][1][0], expected)
+
+    def test_ha3_y5_at_number_0_three_talents_in_one_list_come_down_one_by_one(self):
+        cid = self.campaign("Beta", 7001, ruleset="pulp", pulp_talents=3)
+        i = self.draft(cid, ruleset="pulp", archetype="adventurer")
+        with self.conn() as conn:                     # three of the Combat list
+            PulpService(conn).set_creation_talents(D_ALICE, i, ["alert", "heavy_hitter", "nimble"])
+            CampaignService(conn).set_rules(D_KEEPER, cid, pulp_talents=0)
+        for held, keep in ((3, ["alert", "heavy_hitter"]), (2, ["alert"]), (1, [])):
+            with self.subTest(held=held):
+                combat = self.talents_screen(i).table_selects["combat"]
+                self.assertFalse(combat.disabled)
+                self.assertEqual(combat.max_values, held)       # the player can keep all but one of them
+                kind, _, _ = self.click(self.talents_screen(i).save_table, "combat", keep)
+                self.assertEqual(kind, "edit_message")
+                with self.conn() as conn:
+                    from apps.discord_bot.pulp_creation_views import creation_talents
+                    self.assertEqual(creation_talents(conn, i), keep)
+        self.assertTrue(self.talents_screen(i).table_selects["combat"].disabled)     # 0 held at 0: closed
+
+    def test_ha3_y5_an_invited_player_in_a_direct_message_sees_the_campaign_button(self):
+        from apps.discord_bot.pulp_creation_views import render_options
+        from apps.discord_bot.views import render_panel
+        cid = self.campaign("Alpha", 7001)
+        seven = self.draft(None, name="Seven")
+        pulp = self.draft(None, ruleset="pulp", archetype="adventurer", name="Pulp")
+        dm = dict(guild=None, channel=DM)
+        _, editor = self.build(lambda: render_panel(self.ctx(**dm), seven))
+        self.assertNotIn("Campaign", self.row_labels(editor, 2))            # not invited: nothing to choose there
+        self.invite(cid)
+        _, editor = self.build(lambda: render_panel(self.ctx(**dm), seven))
+        self.assertEqual(self.row_labels(editor, 2), ["Make active", "Rules", "Campaign", "Archive", "Finish unchecked"])
+        _, options = self.build(lambda: render_options(self.ctx(**dm), pulp))
+        self.assertIn(options.campaign_button, options.children)
+
 
 
 # --- lane Ha2: service-level pins (expected values by hand) -------------------------------------------------------
@@ -1293,9 +1420,9 @@ class Ha2ServiceTests(Base):
                     self.camps.approve(KEEPER, cid, ALICE)
                 else:
                     self.camps.invite(KEEPER, cid, ALICE)
+                name = {"approve": "Hero 1", "invite": "Hero 3"}[path]         # Ha3: by hand (hero() numbers them)
                 self.assertEqual(self.reason(cid),
-                                 f"**{self.get(i).name}** has skills over the cap on starting skills (80): "
-                                 "Library Use 85")
+                                 f"**{name}** has skills over the cap on starting skills (80): Library Use 85")
 
     def test_z7_the_join_note_skips_a_skill_over_the_cap_only_through_its_base(self):
         i = self.finished({"language_own": 85, "library_use": 85})          # Language (Own) = EDU 85: its base
@@ -1330,3 +1457,17 @@ class Ha2ServiceTests(Base):
         self.assertIsNone(self.get(i).creation_campaign_id)
         self.assertEqual(self.rev(i), r)
         self.assertIsNone(creation_rules(self.conn, self.get(i)).campaign)
+
+
+# --- lane Ha3: service-level pins (expected values by hand) -------------------------------------------------------
+class Ha3ServiceTests(Base):
+    def test_y3_a_campaign_with_no_row_or_archived_means_no_campaign(self):
+        made = self.inv.create(ALICE, "Ghost", creation_campaign_id=9999)       # no such campaign
+        self.assertEqual((made.name, made.creation_campaign_id), ("Ghost", None))
+        cid = self.campaign()
+        self.conn.execute("UPDATE campaigns SET status='archived' WHERE campaign_id=?", (cid,))
+        self.conn.commit()
+        made = self.inv.create(ALICE, "Arch", creation_campaign_id=cid)
+        self.assertEqual((made.name, made.creation_campaign_id), ("Arch", None))
+        open_ = self.campaign(name="Open")
+        self.assertEqual(self.inv.create(ALICE, "Kept", creation_campaign_id=open_).creation_campaign_id, open_)

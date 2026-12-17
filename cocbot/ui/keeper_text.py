@@ -33,7 +33,14 @@ def rules_summary(rules: CampaignRules, lang: str) -> str:
 
 def skill_cap_text(cap: int, lang: str) -> str:
     """lane Ha: a campaign's cap on starting skills in words (0: no cap)."""
-    return render("ha_rules_cap_on", lang, cap=cap) if cap else render("ha_rules_cap_off", lang)
+    msg = skill_cap_msg(cap)
+    return render(msg.code, lang, **msg.params)
+
+
+def skill_cap_msg(cap: int) -> Msg:
+    """lane Ha3: the same words as a message, for a parameter of another message (rendered in each language with
+    it, so a bilingual line never carries both languages' cap text twice)."""
+    return Msg("ha_rules_cap_on", cap=cap) if cap else Msg("ha_rules_cap_off")
 
 
 def _rules_core(rules: CampaignRules, lang: str) -> str:

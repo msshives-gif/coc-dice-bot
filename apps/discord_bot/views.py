@@ -88,12 +88,12 @@ def made_for_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, st
     """lane Ha: the campaign the investigator was made for (a draft: with the cap in force); None: no campaign."""
     from cocbot.campaigns.creation import creation_rules
     from cocbot.i18n import label, render
-    from cocbot.ui.keeper_text import skill_cap_text
+    from cocbot.ui.keeper_text import skill_cap_msg
     cr = creation_rules(conn, inv)
     if cr.campaign is None:
         return None
     if inv.status == STATUS_DRAFT:
-        value = render("ha_sheet_value_draft", lang, campaign=cr.campaign.name, cap=skill_cap_text(cr.cap or 0, lang))
+        value = render("ha_sheet_value_draft", lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
     else:
         value = render("ha_sheet_value", lang, campaign=cr.campaign.name)
     return label("ha_sheet_title", lang, 256), value[:1024]
@@ -265,13 +265,10 @@ class BioModal(OwnedModal):
         bio = dict(occupation=self.occupation_input.value, age=self.age_input.value,
                    residence=self.residence_input.value, birthplace=self.birthplace_input.value)
         if self.investigator_id is None:
-            campaign_id = self.campaign_id
-            if campaign_id is not None:      # lane Ha2: gone or archived since the command: made for no campaign
-                from cocbot.campaigns.creation import campaign_for_creation
-                if campaign_for_creation(svc.conn, campaign_id) is None:
-                    campaign_id, self.campaign_gone = None, True
             inv = svc.create(self.ctx.owner_id, self.name_input.value, self.ruleset,
-                             creation_campaign_id=campaign_id, **bio)
+                             creation_campaign_id=self.campaign_id, **bio)
+            # lane Ha2: gone or archived since the command: the service made it for no campaign (Ha3: its rule)
+            self.campaign_gone = self.campaign_id is not None and inv.creation_campaign_id is None
             # First investigator in this context becomes active automatically.
             if svc.active(self.ctx.owner_id, self.ctx.guild_id) is None:
                 svc.select(self.ctx.owner_id, inv.id, self.ctx.guild_id)
