@@ -362,7 +362,7 @@ class EditorView(OwnedView):
         if confirm == "archive":
             self.archive_button.label = "Confirm archive"
             self.archive_button.style = discord.ButtonStyle.danger
-        if confirm == "finish":          # a Pulp hero finished as a basic sheet (fix round FX15)
+        if confirm == "finish":          # finishing as a basic sheet, either ruleset (FX15, F11)
             from cocbot.i18n import label
             self.finish_button.label = label("pc_btn_finish_basic_confirm", ctx.lang, self.LABEL_MAX)
             self.finish_button.style = discord.ButtonStyle.danger
@@ -470,13 +470,14 @@ class EditorView(OwnedView):
             await open_creation(interaction, self.ctx, self.inv.id, "review")
             return
         fresh = self._fresh()
-        if fresh.is_pulp and self.confirm != "finish":
-            # Fix round FX15: a basic sheet skips the Pulp creation checks; say which, and how to get them.
+        if self.confirm != "finish":
+            # Both rulesets confirm first (fix round F11): a basic sheet skips the creation checks; say
+            # which (Pulp: fix round FX15), and how to get them.
             from cocbot.i18n import render
             embed, _ = render_panel(self.ctx, fresh.id)
             view = EditorView(self.ctx, fresh, confirm="finish", in_campaign=self.in_campaign)
-            await interaction.response.edit_message(content=render("pc_basic_finish_warning", self.ctx.lang),
-                                                    embed=embed, view=view)
+            code = "pc_basic_finish_warning" if fresh.is_pulp else "basic_finish_warning"
+            await interaction.response.edit_message(content=render(code, self.ctx.lang), embed=embed, view=view)
             return
         with service(self.ctx) as svc:
             inv = svc.finalize(self.ctx.owner_id, self.inv.id)

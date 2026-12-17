@@ -506,6 +506,8 @@ class InvestigatorService:
             repo.update(conn, inv.id, plan.changes)
             fresh = repo.get(conn, inv.id)
             sync_allocated_skills(conn, fresh)       # drops talent starting-skill rows; new bases
+            from cocbot.specializations import drop_unused
+            drop_unused(conn)                        # specializations whose last points went
             conn.commit()
         except sqlite3.IntegrityError as e:
             conn.rollback()
@@ -549,17 +551,36 @@ class InvestigatorService:
         return self._write(inv, changes)
 
     def set_skill(self, actor_id: object, investigator_id: int, skill: str, value: object) -> Investigator:
-        """Set a trained skill value. ``value`` blank/None removes it (back to base)."""
+        """Set a trained skill value. ``value`` blank/None removes it (back to base).
+
+        A specialization may be written "<family> (<label>)" in either language: one not defined yet is
+        defined for this hero in the same transaction. A family's own skill (Language, Pilot, Survival,
+        Lore) is never set above its base: the player names the specialization (docs/PULP.md)."""
+        from cocbot import specializations as specs
         inv = self.get(actor_id, investigator_id, include_archived=False)
+        try:
+            return self._set_skill(inv, actor_id, skill, value, specs)
+        except Exception:
+            self.conn.rollback()
+            raise
+
+    def _set_skill(self, inv: Investigator, actor_id: object, skill: str, value: object, specs) -> Investigator:
         sd = resolve_skill(skill, conn=self.conn)
         if sd is None:
-            raise ValidationError(f"Unknown skill {skill!r}.")
+            parsed = specs.parse_name(self.conn, skill)
+            n = parse_int(value, str(skill), SKILL_MIN, SKILL_MAX)
+            if parsed is None or n is None:
+                raise ValidationError(f"Unknown skill {skill!r}.")
+            sd = resolve_skill(specs.ensure(self.conn, *parsed), conn=self.conn)
         n = parse_int(value, sd.display_name, SKILL_MIN, SKILL_MAX)
         if n is not None:
-            from cocbot.occupations.service import skill_offered
+            from cocbot.occupations.service import skill_bases, skill_offered
             if not skill_offered(self.conn, inv.ruleset, sd.key):     # Pulp-only skills (docs/PULP.md 1.16)
                 from cocbot.i18n import Msg
                 raise ValidationError(Msg("skill_not_in_ruleset", {sd.key: sd.display_name}, skill=sd.key))
+            if specs.is_family(sd.key) and n > (skill_bases(self.conn, inv).get(sd.key) or 0):
+                from cocbot.occupations.rules import name_first
+                raise ValidationError(name_first(sd.key, {sd.key: sd.display_name}))
         if inv.status == STATUS_DRAFT and inv.occupation_id:
             # Occupation-based creation: every skill value must come from points, so
             # hand-entered values would bypass the rules. Progression edits resume
@@ -579,6 +600,7 @@ class InvestigatorService:
             san_max = 99 - (n or 0)
             if inv.san_current is not None and inv.san_current > san_max:
                 repo.update(self.conn, inv.id, {"san_current": san_max})
+        specs.drop_unused(self.conn)          # a specialization whose last value went
         self.conn.commit()
         return self.get(actor_id, inv.id)
 
@@ -680,6 +702,8 @@ class InvestigatorService:
             raise InvalidState("Archive the investigator first; only archived investigators can be deleted.")
         self._ensure_not_in_campaign(inv)
         repo.delete(self.conn, inv.id)
+        from cocbot.specializations import drop_unused
+        drop_unused(self.conn)                # specializations only this investigator used
         self.conn.commit()
 
     # --- active selection --------------------------------------------------------

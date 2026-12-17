@@ -43,41 +43,69 @@ form); **none** = not modelled (Keeper handles it).
 ### Specializations
 
 The books split some skills by specialization (Keeper Rulebook p. 56; Pulp Cthulhu p. 36). The bot
-names four of them: Language (Other), Pilot, Survival and Lore. A specialization is made the first
-time a player names it ("Language (French)") and is then a skill like any other, shared by every
-player: occupation points, interest points, archetype points, the sheet, the creation panel and
-`/check` all treat it as one. Naming the same one twice, in any letter case or spacing, gives the
-one skill. A name is 1 to 24 characters on one line, without `* _ ~ | > # @ :`, backticks or
-brackets; a name in another script works. A family holds at most 200 specializations.
+names four of them: Language (Other), Pilot, Survival and Lore. A specialization ("Language (French)")
+is a skill like any other once it is saved: occupation points, interest points, archetype points, the
+sheet, the creation panel and `/check` all treat it as one, and every player is offered the ones in use.
 
-- **Where a name is asked for.** One screen does it everywhere: a menu of the specializations
-  already named (the hero's own first) and the book's suggestions, at most 25, and **Type
-  another…** for a new name. Suggestions, names only: Pilot: Aircraft, Boat, Dirigible, Balloon
+- **When one exists.** Choosing or typing a name on a naming screen saves nothing by itself. The
+  specialization is created by the same save as the first thing that uses it: the occupation pick,
+  the points, or a value set with `/character skill` or the sheet's **Skill** form. A form that is
+  refused (points that are not a number, a budget overspent) or a screen left without saving leaves
+  nothing behind. When the last use goes (a pick changed or cleared, points taken back to 0 or
+  returned, a hand-entered value removed, the investigator deleted, archetype points dropped by a
+  change of archetype), the specialization goes in the same save. A use is a pick, points or a value
+  held by any investigator; old rolls keep their own text and do not count.
+- **Which names are the same.** Two names are the same specialization when they match after
+  ignoring letter case, accents and other marks over letters (in any script), full-width forms, and
+  spaces and punctuation between words: French, FRENCH and Ｆｒｅｎｃｈ are one; Français and Francais
+  are one; Ancient Greek and ancient-greek are one. The spelling kept is the first one saved, with
+  only its spaces tidied (and a first letter capitalised where that does not change its length). The
+  same rule finds a specialization typed in `/check`, `/character skill` or any other command, with
+  the family's English or Chinese name ("外语 (French)").
+- **Names refused, with the reason:** more than 24 characters; more than one line; invisible
+  characters (zero-width spaces, direction marks, control characters); no letter or digit at all
+  ("!!!"); the characters `* _ ~ | > # @ :`, backticks or brackets; and a name that would give the
+  specialization a name another skill already has ("Language (Own)" belongs to Own Language). A name
+  in another script works.
+- **Limit.** A family holds at most 200 specializations in use at once.
+
+- **Where a name is asked for.** One screen does it everywhere: a menu of the book's suggestions
+  first, then the specializations in use (the hero's own first), at most 25, and **Type another…**
+  for a new name. Ticking several family skills at once on the Choices step asks for each name in
+  turn; the group is saved when the last one is named. Suggestions, names only: Pilot: Aircraft, Boat, Dirigible, Balloon
   (Keeper Rulebook pp. 71-72); Survival: Desert, Sea, Arctic (p. 77); Lore: Dream, Necronomicon,
   UFO, Vampire, Werewolf, Yaddithian (pp. 68-69); Language: none, since the book names the
   language (pp. 66-67).
-- **The family's own skill takes no points.** Language (Foreign), Pilot, Survival and Lore stay
-  in the lists as the way to name one; occupation, interest and archetype points on them are
-  refused with a message naming the suggestions. Points already on one (from before) may be
-  lowered. `/check` on the family's own skill still rolls its base.
+- **The family's own skill never holds a trained value.** Language (Foreign), Pilot, Survival and
+  Lore stay in the lists as the way to name one; occupation, interest and archetype points on them,
+  and a value above the base set with `/character skill` or the sheet's **Skill** form (drafts and
+  finished investigators alike), are refused with a message to name the specialization. Points or a
+  value already on one (from before) may be lowered, and Review notes them. `/check` on the
+  family's own skill still rolls its base. `/character skill` takes a new specialization written in
+  full ("Language (German)", "外语(German)"), so one learnt in play can be recorded, and its
+  autocomplete offers the investigator's own.
 - **Occupations.** A fixed occupation skill that is a family (most often Language (Other)) is a
   choice the hero makes on the Choices step: the specialization named is the occupation skill, and
   the occupation cannot be finished until it is named. A family in a "choose" or "any" slot leads
   to naming too; the pick stored is the specialization. One family may fill several slots with
   different specializations. Changing the named one returns its occupation points, as any changed
-  pick does. A hero may hold more languages than the occupation gives, on interest points.
+  pick does: the screen shows the points to be returned before **Save choices**, and if the saved
+  choices change in between (another panel), nothing is saved and the screen shows the new numbers.
+  A hero may hold more languages than the occupation gives, on interest points.
 - **Archetypes.** Where an archetype lists a family (Adventurer: Language, Pilot, Survival), the
   Archetype points screen lists the hero's specializations of it and an **Add** button to name
-  another; any specialization of a listed family may take archetype points.
+  another; any specialization of a listed family may take archetype points, and keeps them when the
+  archetype or core changes to one that still lists the family.
 - **Talents.** Linguist's bonus die applies to every Language specialization; the Lore talent
   unlocks every Lore specialization (item 1.17).
 - **Lore under standard 7e.** A standard 7e investigator may take a Lore specialization; Review
   then notes that Lore is an uncommon skill needing the Keeper's agreement (Keeper Rulebook p. 56).
 - **Lists.** General lists (Show all skills for nobody in particular, the skill counts in section 6)
   do not grow as players name specializations; the lists about one investigator (the creation
-  panel, the Interest picker, the Archetype points screen, the `/check` autocomplete) add that
-  investigator's own. In the English skills table a long name is shortened by its family
-  ("Lang (Mandarin)", "Surv (Arctic)").
+  panel, the Interest picker, the Archetype points screen, the `/check` and `/character skill`
+  autocompletes) add that investigator's own, and other players' never take their places. A name is
+  shown the same everywhere: the family part in the reader's language, the label as saved. In the
+  English skills table a long name is shortened by its family ("Lang (Mandarin)", "Surv (Arctic)").
 
 ### Mixing rulesets in one campaign
 
@@ -248,8 +276,8 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   and occupation names offered in lists. Chinese names and aliases are still accepted as input, and a
   check typed in full with a Chinese name is labelled with it (one picked from the list is labelled
   in English, as upstream). An occupation's Keeper note exists in Chinese only and is shown only when the
-  language is Chinese or both. The import notes on 19 standard occupations (the "approximation" lines)
-  still quote the Chinese source terms.
+  language is Chinese or both. The remaining import notes on standard occupations (the "approximation"
+  lines, for Art/Craft and a few others) still quote the Chinese source terms.
 
 Other limits:
 
@@ -266,12 +294,18 @@ Other limits:
   Lore ("Specializations" in section 1). Not yet named: Art and Craft, Science (its specializations are
   separate fixed skills here) and Own Language, which stay single skills, and the choice a talent asks
   for (Fast Load's firearm, Linguist's languages); note these in the investigator's notes;
-- a name typed for a specialization is shared with every player and is never removed or renamed by
-  the bot; the naming menu shows at most 25 (the hero's own first, then others', then the book's
-  suggestions) and **Type another…** reaches the rest. A name in another script gets a key made from
-  a short hash of it;
-- `/character skill` and its autocomplete list the general skills; a specialization is set there by
-  typing its full name ("Language (French)") once it has been named;
+- a specialization in use is shared with every player and is not renamed by the bot; its spelling is
+  the first one saved. The naming menu shows at most 25 (the book's suggestions, then the hero's own,
+  then others') and **Type another…** reaches the rest. A name that is not plain ASCII letters and
+  digits, or is too long for a readable key, gets a key made from a hash of its matching form;
+- the 200-per-family limit is counted without a lock shared between database connections, so two
+  saves at the same moment can pass it by one; the bot runs as one process, which makes this unlikely;
+- the personal-interest management screen's selector lists at most 25 skills; with more holding
+  interest points, **Other skill** (whose pages reach every skill) edits the rest;
+- a bare domain name or invite text ("example.com") is accepted as a specialization name, and
+  Discord may show it as a link;
+- in the English fixed-width skills table, Chinese characters and emoji in a specialization's name
+  take more width than one column, so that row's numbers may not line up with the others;
 - a skill cannot go above 200 at creation, a technical limit; the book leaves values over 100 to the
   Keeper (item 1.15);
 - Lore is offered under standard 7e too, as the Keeper Rulebook's uncommon skill (p. 56, pp. 68-69);

@@ -146,7 +146,10 @@ def history_text(events: Sequence[Event], lang: str, names: Optional[Mapping[int
     return "\n".join(out)
 
 
-def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str) -> Screen:
+def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str,
+                  notes: Optional[Tuple[str, str]] = None) -> Screen:
+    """``notes``: the "Keeper notes (from creation)" field stored when creation was finished from Review
+    (apps.discord_bot.views.creation_notes_field: within the field limits, in the viewer's language)."""
     inv = entry.investigator
     resources = []
     for field in RESOURCES:
@@ -160,6 +163,7 @@ def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str) -> Scr
         (render("kp_detail_resources", lang), "\n".join(resources)),
         *([pulp] if pulp is not None else []),
         (render("kp_detail_conditions", lang), conditions[:1024]),
+        *([(notes[0][:256], notes[1][:1024])] if notes is not None else []),
         (render("kp_recent", lang), history_text(recent, lang, limit=1024)),
     )
     return Screen(title[:256], render("kp_detail_player", lang, user=mention(entry.participant.user_id)), fields)

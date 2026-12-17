@@ -129,13 +129,22 @@ class NamingTests(Base):
                                            "sd.skill_id=i.skill_id WHERE sd.key=?", (first,)).fetchone()[0], 2)
 
     def test_a_family_holds_at_most_200(self):
+        """Lane F (F2 d): the limit counts definitions in use."""
         from cocbot.characters.service import ValidationError
-        for n in range(200):
-            self.name("lore", f"Tome {n}")
+        from cocbot.specializations import drop_unused
+        a = self.seven()
+        for n in range(200):                            # each one used: a point row on Alice's hero
+            self.conn.execute("INSERT INTO investigator_skill_points (investigator_id, skill_key, interest_points) "
+                              "VALUES (?, ?, 1)", (a, self.name("lore", f"Tome {n}")))
+        self.conn.commit()
         with self.assertRaises(ValidationError) as e:
             self.name("lore", "Tome 200")
         self.assertEqual(e.exception.args[0].code, "spec_too_many")
         self.assertEqual(self.name("lore", "Tome 7"), "lore__tome_7")     # an existing one is still found
+        # a use goes, its definition goes with it, and the place is free again
+        self.conn.execute("DELETE FROM investigator_skill_points WHERE skill_key = 'lore__tome_3'")
+        self.assertEqual(drop_unused(self.conn), 1)
+        self.assertEqual(self.name("lore", "Tome 200"), "lore__tome_200")
 
 
 # --- I7 labels ------------------------------------------------------------------------------------------
@@ -167,7 +176,7 @@ class LabelTests(Base):
 
     def test_a_non_latin_label_works_and_keeps_its_key(self):
         key = self.name("language_foreign", "普通话")
-        self.assertRegex(key, r"^language_foreign__u[0-9a-f]{8}$")
+        self.assertRegex(key, r"^language_foreign___[0-9a-f]{16}$")      # lane F (F4 b): a hash of the normal form
         self.assertEqual(self.name("language_foreign", " 普通话 "), key)
         self.assertNotEqual(self.name("language_foreign", "粤语"), key)
         from cocbot.db.repo_skill_defs import resolve_skill
@@ -216,8 +225,9 @@ class PointsTests(Base):
     def test_two_languages_each_from_the_right_budget(self):
         from cocbot.occupations.service import BatchRejected, load_points
         a = self.seven()
-        french, arabic = self.name("language_foreign", "French"), self.name("language_foreign", "Arabic")
+        french = self.name("language_foreign", "French")
         self.svc.set_pick(ALICE, a, ANTIQUARIAN_LANGUAGE_SLOT, 0, french)
+        arabic = self.name("language_foreign", "Arabic")      # named with its use (lane F: F2)
         self.svc.allocate_batch(ALICE, a, {french: (40, 5), arabic: (None, 20)})
         with self.assertRaises(BatchRejected) as e:
             self.svc.allocate_batch(ALICE, a, {arabic: (10, None)})
@@ -292,10 +302,11 @@ class PointsTests(Base):
         with self.assertRaises(ValidationError) as e:                     # another family does not fit the slot
             self.svc.set_pick(ALICE, a, ANTIQUARIAN_LANGUAGE_SLOT, 0, self.name("pilot", "Boat"))
         self.assertEqual(e.exception.args[0].code, "pick_not_option")
-        french, german = self.name("language_foreign", "French"), self.name("language_foreign", "German")
+        french = self.name("language_foreign", "French")
         self.svc.set_pick(ALICE, a, ANTIQUARIAN_LANGUAGE_SLOT, 0, french)
         self.assertNotIn("picks_missing", codes(self.svc.check_for(self.get(a)).errors))
         self.svc.allocate_batch(ALICE, a, {french: (30, 10)})
+        german = self.name("language_foreign", "German")      # named with its use (lane F: F2)
         _, refunds = self.svc.preview_slot_picks(self.get(a), ANTIQUARIAN_LANGUAGE_SLOT, [german])
         self.assertEqual(refunds, [(french, 30)])
         self.svc.set_slot_picks(ALICE, a, ANTIQUARIAN_LANGUAGE_SLOT, [german])
@@ -342,8 +353,8 @@ class PulpTests(Base):
 
     def test_lore_specialization_warns_without_the_talent_and_is_uncommon_in_7e(self):
         from cocbot.pulp.service import PulpService
-        dream = self.name("lore", "Dream")
         h = self.pulp()
+        dream = self.name("lore", "Dream")                     # named with its use (lane F: F2)
         self.svc.allocate(ALICE, h, dream, interest_points=10)
         warnings = self.svc.check_for(self.get(h)).warnings
         self.assertEqual([(w.code, w.params["skill"]) for w in warnings if w.code == "warn_needs_talent"],
@@ -676,8 +687,10 @@ class ScreenTests(unittest.TestCase):
         a = self.hero()
         h = self.hero("pulp", "pulp_archaeologist", archetype="adventurer", owner=BOB)
         with self.conn() as conn:
-            for n in range(30):                                            # more than one menu holds
-                ensure(conn, "pilot", f"Craft {n}")
+            for n in range(30):                                            # more than one menu holds; each in use
+                conn.execute("INSERT INTO investigator_skill_points (investigator_id, skill_key, interest_points) "
+                             "VALUES (?, ?, 1)", (h, ensure(conn, "pilot", f"Craft {n}")))
+            conn.commit()
         for lang in LANGS:
             screens = [self.step(a, "choices", lang=lang, group=1),
                        self.step(a, "choices", lang=lang, group=3, naming="pilot"),
@@ -705,8 +718,10 @@ class ScreenTests(unittest.TestCase):
             pilot = screens[1][1]
             self.assertEqual(len(pilot.spec_select.options), 25)
         # a label typed in Chinese is the player's own text: an English user sees it, and only it
-        with self.conn() as conn:
-            ensure(conn, "language_foreign", "普通话")
+        with self.conn() as conn:                                          # in use by Bob's hero
+            conn.execute("INSERT INTO investigator_skill_points (investigator_id, skill_key, interest_points) "
+                         "VALUES (?, ?, 1)", (h, ensure(conn, "language_foreign", "普通话")))
+            conn.commit()
         embed, view = self.step(a, "choices", group=1)
         texts = screen_texts(embed, view)
         self.assertEqual([t for t in texts if CJK.search(t)], ["普通话"])

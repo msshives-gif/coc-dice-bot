@@ -3421,9 +3421,7 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": [
-    "approximation: 驾驶（飞行器或船）: specialization '飞行器或船' kept as generic pilot"
-   ]
+   "issues": []
   },
   {
    "key": "criminal_gangster",
@@ -3982,9 +3980,7 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": [
-    "approximation: 驾驶（船）: specialization '船' kept as generic pilot"
-   ]
+   "issues": []
   },
   {
    "key": "doctor",
@@ -4066,7 +4062,6 @@
    "keeper_note_zh": null,
    "verified": false,
    "issues": [
-    "approximation: 外语（拉丁文）: specialization '拉丁文' kept as generic language_foreign",
     "approximation: restriction to academic/study skills is not enforced; agree with your Keeper"
    ]
   },
@@ -5372,9 +5367,7 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": [
-    "approximation: 外语（拉丁文）: specialization '拉丁文' kept as generic language_foreign"
-   ]
+   "issues": []
   },
   {
    "key": "gambler",
@@ -7026,9 +7019,7 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": [
-    "approximation: 生存（阿尔卑斯或类似）: specialization '阿尔卑斯或类似' kept as generic survival"
-   ]
+   "issues": []
   },
   {
    "key": "museum_administrator",
@@ -7665,9 +7656,7 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": [
-    "approximation: 外语（拉丁文）: specialization '拉丁文' kept as generic language_foreign"
-   ]
+   "issues": []
   },
   {
    "key": "photographer",
@@ -7917,9 +7906,7 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": [
-    "approximation: 驾驶（飞行器）: specialization '飞行器' kept as generic pilot"
-   ]
+   "issues": []
   },
   {
    "key": "aerobatic_pilot_classic",
@@ -8007,9 +7994,7 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": [
-    "approximation: 驾驶（飞行器）: specialization '飞行器' kept as generic pilot"
-   ]
+   "issues": []
   },
   {
    "key": "police_detective",
@@ -8924,10 +8909,7 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": [
-    "approximation: 驾驶（船）: specialization '船' kept as generic pilot",
-    "approximation: 生存（海上）: specialization '海上' kept as generic survival"
-   ]
+   "issues": []
   },
   {
    "key": "seafarers_civilian_ship_seafarers",
@@ -9020,9 +9002,7 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": [
-    "approximation: 驾驶（船）: specialization '船' kept as generic pilot"
-   ]
+   "issues": []
   },
   {
    "key": "salesman",

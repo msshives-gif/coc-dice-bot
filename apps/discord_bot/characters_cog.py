@@ -81,11 +81,20 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     async def skill_autocomplete(self, interaction: discord.Interaction, current: str):
         from cocbot.occupations.service import all_skill_keys
         from cocbot.preferences import get_language
-        ruleset = self._ruleset_for(interaction)
+        from cocbot.rulesets import default_ruleset
+        from cocbot.specializations import held
+        ref = getattr(getattr(interaction, "namespace", None), "investigator", None)
+        try:
+            inv = self._resolve(interaction, ref or None)
+        except CharacterError:
+            inv = None
+        ruleset = inv.ruleset if inv is not None else default_ruleset()
         with get_conn(self.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
             offered = set(all_skill_keys(conn, ruleset))     # Pulp-only skills for Pulp heroes only
-            found = [(key, label) for key, label in search_skills(conn, current, 50, lang) if key in offered]
+            if inv is not None:
+                offered.update(held(conn, inv.id))           # and the hero's own specializations
+            found = search_skills(conn, current, 25, lang, only=offered)   # others never take a place
         return [app_commands.Choice(name=label[:100], value=key) for key, label in found[:25]]
 
     def _resolve(self, interaction: discord.Interaction, ref: Optional[str], include_archived: bool = False):

@@ -69,10 +69,12 @@ def render_roster(ctx: Ctx, campaign_id: int) -> Tuple[discord.Embed, "RosterVie
 
 
 def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int) -> Tuple[discord.Embed, "DetailView"]:
+    from apps.discord_bot.views import creation_notes_field
     with campaigns(ctx) as svc:
         entry = svc.entry(ctx.owner_id, campaign_id, investigator_id)
         recent = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=5)
-    return to_embed(detail_screen(entry, recent, ctx.lang)), DetailView(ctx, campaign_id, entry)
+        notes = creation_notes_field(svc.conn, entry.investigator, ctx.lang)   # the Keeper's language
+    return to_embed(detail_screen(entry, recent, ctx.lang, notes)), DetailView(ctx, campaign_id, entry)
 
 
 def render_history(ctx: Ctx, campaign_id: int, investigator_id: Optional[int]) -> Tuple[discord.Embed, "HistoryView"]:

@@ -447,9 +447,11 @@ class TalentsStepView(StepView):
 
 def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mode: str = MODE_SET,
                             named: Sequence[str] = (), focus: Optional[str] = None,
+                            named_specs: Sequence[Tuple[str, str, str]] = (),
                             ) -> Tuple[discord.Embed, "ArchetypePointsView"]:
-    """``named``: specializations just named on this screen, listed until points are saved on them;
-    ``focus``: open the page holding that skill."""
+    """``named``: specializations just named on this screen, listed until points are saved on them
+    (``named_specs``: the (key, family, label) of those not defined yet: the save that gives one points
+    defines it); ``focus``: open the page holding that skill."""
     from cocbot import specializations as specs
     inv = r.inv
     if not inv.is_pulp:
@@ -467,6 +469,8 @@ def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mo
     arch_points = load_archetype_points(r.svc.conn, inv.id)
     points = load_points(r.svc.conn, inv.id)
     bases = skill_bases(r.svc.conn, inv)
+    for key, family, _ in named_specs:                    # named, not saved yet: the family's base
+        bases.setdefault(key, bases.get(family))
     rows = {row.key: row for row in check.rows}
     e = _base_embed(r, "allocation")
     # the forms here follow the mode too
@@ -491,18 +495,19 @@ def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mo
     adds = [(f, r.lbl("spec_btn_add", 80) if len(families) == 1 else r.lbl("spec_btn_add_family", 80, skill=f))
             for f in families]
     return e, ArchetypePointsView(r.ctx, inv.id, pages[apage], apage, len(pages), r.names, values,
-                                  check.archetype_remaining, alloc_page, mode, adds=adds, named=named)
+                                  check.archetype_remaining, alloc_page, mode, adds=adds, named=named,
+                                  named_specs=named_specs)
 
 
 class ArchetypePointsView(StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, keys: List[str], apage: int, pages: int,
                  names: Dict[str, str], values: Dict[str, Tuple[int, int, Optional[int]]], left: Optional[int],
                  alloc_page: int = 0, mode: str = MODE_SET, adds: Sequence[Tuple[str, str]] = (),
-                 named: Sequence[str] = ()):
+                 named: Sequence[str] = (), named_specs: Sequence[Tuple[str, str, str]] = ()):
         super().__init__(ctx, investigator_id, "allocation")
         lang = ctx.lang
         self.keys, self.apage, self.names, self.values, self.left = keys, apage, names, values, left
-        self.alloc_page, self.mode, self.named = alloc_page, mode, tuple(named)
+        self.alloc_page, self.mode, self.named, self.named_specs = alloc_page, mode, tuple(named), tuple(named_specs)
         self.add_buttons = []
         for family, text in list(adds)[:5]:      # "Add a specialization…" (docs/PULP.md "Specializations")
             b = discord.ui.Button(label=text[:80], emoji="➕", row=1, style=discord.ButtonStyle.success)
@@ -527,13 +532,13 @@ class ArchetypePointsView(StepView):
     def _page(self, delta: int):
         async def cb(interaction: discord.Interaction) -> None:
             await self.show(interaction, "allocation", screen="archetype", apage=self.apage + delta,
-                            page=self.alloc_page, mode=self.mode, named=self.named)
+                            page=self.alloc_page, mode=self.mode, named=self.named, named_specs=self.named_specs)
         return cb
 
     def _add(self, family: str):
         async def cb(interaction: discord.Interaction) -> None:
             await self.show(interaction, "allocation", screen="archetype", apage=self.apage, page=self.alloc_page,
-                            mode=self.mode, named=self.named, naming=family)
+                            mode=self.mode, named=self.named, naming=family, named_specs=self.named_specs)
         return cb
 
     async def _back(self, interaction: discord.Interaction) -> None:
@@ -545,21 +550,29 @@ class ArchetypePointsView(StepView):
     async def submit(self, interaction: discord.Interaction, proposals: Dict[str, Optional[int]],
                      parse_errors: List[Msg]) -> None:
         lang = self.ctx.lang
+        # only the names given points are defined by this save; the others stay named on the screen
+        named_specs = tuple(p for p in self.named_specs if p[0] in proposals)
         with creation(self.ctx) as (_, svc):
-            nbl = localized_names(svc.conn)
-            names = skill_names(svc.conn, lang)
             if parse_errors:
                 result = ArchetypeBatchResult([], list(parse_errors), 0, 0, 0, {})
             else:
                 try:
-                    _, result = svc.allocate_archetype(self.ctx.owner_id, self.investigator_id, proposals, self.mode)
+                    _, result = svc.allocate_archetype(self.ctx.owner_id, self.investigator_id, proposals, self.mode,
+                                                       pending=named_specs)
                 except ArchetypeRejected as e:
                     result = e.result
                 except CharacterError as e:
                     await reply_error(interaction, e, self.ctx)
                     return
+            nbl = localized_names(svc.conn)              # read after the save: a specialization it defined
+            names = {**self.names, **skill_names(svc.conn, lang)}
+            from cocbot import specializations as specs
+            for key, family, text in self.named_specs:       # one still not defined, under the name it was given
+                for code, name in specs.display_names(svc.conn, family, text).items():
+                    nbl.setdefault(code, {}).setdefault(key, name)
         await self.show(interaction, "allocation", screen="archetype", apage=self.apage, page=self.alloc_page,
-                        mode=self.mode, named=self.named, content=archetype_result_text(result, names, lang, nbl))
+                        mode=self.mode, named=self.named, named_specs=self.named_specs,
+                        content=archetype_result_text(result, names, lang, nbl))
 
 
 class ArchetypePointsModal(OwnedModal):

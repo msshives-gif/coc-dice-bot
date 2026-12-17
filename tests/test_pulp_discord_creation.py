@@ -667,7 +667,8 @@ class PulpDiscordTests(unittest.TestCase):
             repo.add_talent(conn, inv_id, "insane_strength", "insane", "insanity")
             conn.commit()
             svc = InvestigatorService(conn)
-            for key in [r[0] for r in conn.execute("SELECT key FROM skill_defs ORDER BY key")][:70]:
+            from cocbot.specializations import is_family       # lane F (F3): a family's own skill takes no value
+            for key in [r[0] for r in conn.execute("SELECT key FROM skill_defs ORDER BY key") if not is_family(r[0])][:70]:
                 svc.set_skill(ALICE, inv_id, key, 55)
         for lang in LANGS:
             embed, view = self.build(lambda: render_panel(self.ctx(lang), inv_id))

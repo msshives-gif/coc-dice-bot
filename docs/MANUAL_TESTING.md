@@ -248,6 +248,24 @@ basis: docs/PULP.md, "Specializations".
 9. A Pulp hero with the Adventurer archetype: **Archetype points**.
    - [ ] Language, Pilot and Survival are not point rows; **Add Language(Foreign)…**, **Add Pilot…**, **Add Survival…** name one, which is then listed until points are saved on it. With **Linguist**, `/check Language (French)` gets its bonus die; Lore (Dream) points without the Lore talent are a Review warning.
 10. `/language 简体中文` and bilingual: the naming screen, its form and the archetype buttons are in that language and nothing is cut off; in English no Chinese appears except a name a player typed in Chinese.
+11. Nothing is kept until it is used. A: **Other skill** → **Survival** → **Type another…** → name `Raft`, points `abc`.
+    - [ ] "Nothing was saved"; opening the Survival naming screen again shows no Raft. On the Archetype points screen, **Add…** → type `Greek` → **Back**: Greek is gone from every naming menu (for B too).
+12. Same specialization, any spelling. A names a language `Français` on the Choices step; B types `FRANCAIS` in the same group.
+    - [ ] B's menu shows "Français" and B's typed name gives the same skill; `/check language (francais)` and `/check 外语 (Français)` roll it.
+13. Refused names: `Own` (the name Language (Own) belongs to Own Language), `!!!`, a name pasted with a zero-width space, 25 letters.
+    - [ ] Each is refused with its reason; nothing is saved.
+14. Ticking two families at once: a Doctor's "any two" group → category Knowledge → tick **Language(Foreign)** and **Lore** together.
+    - [ ] The Language naming screen comes first, then the Lore one; after both, the group holds both specializations.
+15. Two panels: give the named Language 10 occupation points. Open the Choices step in two panels. In the first, type another language (the screen shows 10 points to be returned) and leave it. In the second, change the language, save, and give the new one 33 occupation points. Back in the first, press **Save choices**.
+    - [ ] "Nothing was saved", and the screen now shows 33 points to be returned from the new language; pressing **Save choices** again saves it.
+16. The family's own skill takes no value: on a basic sheet (no occupation) use the sheet's **Skill** form with `Pilot` and `75`, and `/character skill skill:Survival value:65` on a finished investigator.
+    - [ ] Both are refused with "name the specialization first"; `/character skill skill:Survival (Desert) value:65` works, and the autocomplete then offers "Survival (Desert)".
+17. Changing archetype keeps what it still allows: a Pulp Adventurer with 30 archetype points on Pilot (Aircraft) presses **Take** again on Adventurer, then changes core.
+    - [ ] Pilot (Aircraft) keeps its 30; changing to an archetype that does not list Pilot removes them and says so.
+18. **Finish unchecked** on a standard 7e basic sheet.
+    - [ ] It asks first (**Confirm unchecked**), as for a Pulp hero; the second press finishes.
+19. Keeper: a finished investigator with Keeper notes from creation joins a campaign; the Keeper opens it from the Keeper console.
+    - [ ] The detail screen shows "Keeper notes (from creation)" in the Keeper's language.
 
 ## Pulp Cthulhu: one full session
 

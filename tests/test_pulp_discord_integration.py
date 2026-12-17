@@ -571,10 +571,14 @@ class IntegrationTests(unittest.TestCase):
         _, _, kw = self.click(kw["view"].finish_button.callback)
         self.assertEqual(self.inv(iid).status, "ready")
         self.assertIn("Pulp checks not made on this basic sheet: archetype, talents, skill points.", kw["content"])
-        # control: a standard 7e basic sheet finishes on the first click, with no Pulp line
+        # control: a standard 7e basic sheet confirms too (lane F, F11: both rulesets), with no Pulp line
         seven = self.hero(BOB, "Bob", "coc7e", select=False)
         panel = self.build(lambda: render_panel(self.ctx(BOB), seven)[1])
         _, _, kw = self.click(panel.finish_button.callback, user=BOB)
+        self.assertEqual(self.inv(seven).status, "draft")
+        self.assertEqual(kw["view"].finish_button.label, "Confirm unchecked")
+        self.assertNotIn("Pulp", kw["content"])
+        _, _, kw = self.click(kw["view"].finish_button.callback, user=BOB)
         self.assertEqual(self.inv(seven).status, "ready")
         self.assertNotIn("Pulp", kw["content"])
 

@@ -26,7 +26,8 @@ from cocbot.characters.service import InvalidState, InvestigatorService, NotFoun
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
 from cocbot.db.repo_skill_defs import skill_display_names
-from cocbot.occupations.service import CreationService, load_archetype_points, sync_allocated_skills
+from cocbot.occupations.service import (CreationService, archetype_skill_keys, load_archetype_points,
+                                       sync_allocated_skills)
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
@@ -218,6 +219,8 @@ class PulpService:
         san_max = fresh.derived().san_max
         if fresh.san_current is not None and san_max is not None and fresh.san_current > san_max:
             repo.update(self.conn, inv.id, {"san_current": san_max})
+        from cocbot.specializations import drop_unused
+        drop_unused(self.conn)                 # a specialization whose last points went (docs/PULP.md)
         self.conn.commit()
         return self.investigators.get(actor_id, inv.id)
 
@@ -260,7 +263,8 @@ class PulpService:
             # the same core keeps its flag.
             changes["core_pending"] = 1 if inv.characteristics.get(chosen) is not None else 0
         try:
-            keep = data.expand_skills(arch.skills, self.conn)
+            # the skills the new archetype allows, by the one definition (its specializations included)
+            keep = archetype_skill_keys(self.conn, dataclasses.replace(inv, archetype_key=arch.key))
             dropped = self._drop_archetype_points(inv, keep)
             repo.update(self.conn, inv.id, changes)
             fresh = self._finish(actor_id, inv)

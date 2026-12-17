@@ -210,8 +210,11 @@ def register_commands(bot: CocBot) -> None:
                         shown = en if lang == "en" else zh if lang == "zh" else f"{en} / {zh}"
                         choices.append(app_commands.Choice(name=f"{shown} {value}", value=en))
             seen = {c.value for c in choices}
-            for key, label in search_skills(conn, current, 200, lang):
-                if key not in seen and key in offered:
+            if inv is not None:                  # the hero's own specializations; nobody else's
+                from cocbot.specializations import held
+                offered.update(held(conn, inv.id))
+            for key, label in search_skills(conn, current, 25 + len(seen), lang, only=offered):
+                if key not in seen:
                     choices.append(app_commands.Choice(name=label[:100], value=key))
         return choices[:25]
 

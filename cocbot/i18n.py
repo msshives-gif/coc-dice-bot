@@ -16,6 +16,7 @@ if the combined text would not fit.
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
@@ -1375,6 +1376,26 @@ CATALOG: Dict[str, tuple] = {
     "spec_ap_entry": ("{skill}: name a specialization with the button below to give it points.",
                       "{skill}：用下方按钮指定专精后才能分配点数。"),
     # --- END lane S ----------------------------------------------------------------------------
+    # --- BEGIN lane F: fix round for specializations and the creation screens ------------------
+    "spec_label_invisible": ("A specialization name cannot contain invisible or control characters "
+                             "(zero-width spaces, direction marks).",
+                             "专精名称不能包含不可见字符或控制字符（零宽空格、文字方向标记）。"),
+    "spec_label_no_letter": ("A specialization name needs at least one letter or digit.",
+                             "专精名称至少要有一个字母或数字。"),
+    "spec_label_taken": ("\"{name}\" is already the name of {skill}. Choose another name.",
+                         "“{name}”已是{skill}的名称，请换一个名称。"),
+    "group_stale": ("These choices changed after this screen was shown (another panel?). Nothing was saved: "
+                    "check the points that would be returned below and save again.",
+                    "此页面显示之后这些选择已有变动（另一个面板？）。未保存任何内容：请查看下方将退回的点数后再保存。"),
+    "warn_family_points": ("{skill} holds points or a value on the skill itself, which has to be named: move "
+                           "them to the specialization (for example Language (French)).",
+                           "{skill} 本身持有点数或数值，但该技能需要指定专精：请改到具体专精上（例如 外语 (French)）。"),
+    "basic_finish_warning": ("Finish unchecked skips the occupation and skill-point checks: the sheet is "
+                             "finished as it is. Press **Confirm unchecked** to finish anyway, or use "
+                             "**Occupation & skills** for the checked route.",
+                             "不检查直接完成会跳过职业和技能点检查，角色卡按现状完成。仍要完成请按**确认：不检查完成**，"
+                             "或使用**职业与技能**走检查流程。"),
+    # --- END lane F ----------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),
@@ -1384,6 +1405,7 @@ CATALOG: Dict[str, tuple] = {
 
 # Params holding canonical skill keys, localized at render time.
 _SKILL_PARAMS = {"skill"}
+_KEY_LIKE = re.compile(r"[a-z0-9_]+")
 
 
 def fallback_name(key: str) -> str:
@@ -1405,7 +1427,8 @@ def _render_one(code: str, lang: str, params: Mapping[str, Any], names: Optional
         elif isinstance(v, dict) and ("en" in v or "zh" in v):
             values[k] = v.get(lang) or v.get("en") or v.get("zh") or ""
         elif k in _SKILL_PARAMS and isinstance(v, str):
-            values[k] = names_l.get(v) or names_en.get(v) or fallback_name(v)
+            # a key is localized; a name already rendered (Lore (UFO)) is shown as it is, never re-cased
+            values[k] = names_l.get(v) or names_en.get(v) or (fallback_name(v) if _KEY_LIKE.fullmatch(v) else v)
         else:
             values[k] = v
     return template.format(**values)

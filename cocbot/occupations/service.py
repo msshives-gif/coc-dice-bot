@@ -8,6 +8,7 @@ and are mirrored into ``investigator_skills`` (source='allocation') so that
 from __future__ import annotations
 
 import sqlite3
+from types import SimpleNamespace
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from cocbot.characters.models import STATUS_DRAFT, Investigator
@@ -78,6 +79,11 @@ class BatchRejected(ValidationError):
         # Single error: keep the Msg itself so it can be localized; several: English summary
         # (the Discord layer renders ``result.errors`` individually).
         super().__init__(result.errors[0] if len(result.errors) == 1 else "\n".join(result.errors))
+
+
+class ChoicesChanged(InvalidState):
+    """A confirmed change of occupation choices no longer matches the saved state the player was shown
+    (another panel saved in between); nothing was saved."""
 
 
 class ArchetypeRejected(ValidationError):
@@ -169,7 +175,9 @@ def archetype_skill_keys(conn: sqlite3.Connection, inv: Investigator, named: Seq
 
     Where the archetype lists a family's own skill (Language, Pilot, Survival), that skill stays listed
     as the entry to name one (it takes no points) and is followed by the specializations of it the hero
-    holds or has just named (``named``, e.g. the keys of a batch being saved)."""
+    holds or has just named (``named``, e.g. the keys of a batch being saved, or of one named on a screen
+    and not saved yet). This is the one definition of "skills this archetype allows": every writer of
+    archetype points uses it (allocate_archetype, PulpService.set_archetype)."""
     arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
     if arch is None:
         return []
@@ -180,9 +188,8 @@ def archetype_skill_keys(conn: sqlite3.Connection, inv: Investigator, named: Seq
         if k not in offered:
             continue
         out.append(k)
-        if specs.is_family(k):
-            out += [c for c in mine if specs.family_of(c) == k and c not in out
-                    and skill_offered(conn, inv.ruleset, c)]
+        if specs.is_family(k):           # a specialization is offered where its family is
+            out += [c for c in mine if specs.family_of(c) == k and c not in out]
     return list(dict.fromkeys(out))
 
 
@@ -281,6 +288,7 @@ class CreationService:
         sync_allocated_skills(self.conn, fresh)
         if step:
             repo.update(self.conn, inv.id, {"creation_step": step})
+        specs.drop_unused(self.conn)          # a specialization this change stopped using (docs/PULP.md)
         self.conn.commit()
         return self.investigators.get(actor_id, inv.id)
 
@@ -359,13 +367,15 @@ class CreationService:
             self.conn.rollback()
             raise
 
-    def preview_slot_picks(self, inv: Investigator, slot_index: int, keys: Sequence[str]
+    def preview_slot_picks(self, inv: Investigator, slot_index: int, keys: Sequence[str],
+                           pending: Sequence[Tuple[str, str, str]] = ()
                            ) -> Tuple[List[str], List[Tuple[str, int]]]:
         """Validate a whole group of picks for one slot without saving.
 
         Returns (resolved keys, refunds) where refunds lists (skill, occupation
         points) that saving would return to the budget because the skill stops
-        being an occupation skill.
+        being an occupation skill. ``pending``: (key, family, label) of specializations
+        named on a screen and not saved yet (cocbot.specializations); their keys need no row.
         """
         occ = self._require_occupation(inv)
         if not 0 <= slot_index < len(occ.slots) or not is_choice(occ.slots[slot_index]):
@@ -373,8 +383,9 @@ class CreationService:
         slot = occ.slots[slot_index]
         count = choice_count(slot)
         resolved: List[str] = []
+        named = {p[0] for p in pending}
         for k in keys:
-            sd = resolve_skill(k, conn=self.conn)
+            sd = SimpleNamespace(key=k) if k in named else resolve_skill(k, conn=self.conn)
             if sd is None:
                 raise ValidationError(Msg("unknown_skill", text=repr(str(k))))
             if sd.key in resolved:
@@ -398,16 +409,31 @@ class CreationService:
         return resolved, refunds
 
     def set_slot_picks(self, actor_id: object, investigator_id: int, slot_index: int,
-                       keys: Sequence[str]) -> Investigator:
+                       keys: Sequence[str], pending: Sequence[Tuple[str, str, str]] = (),
+                       expect: Optional[Tuple[Sequence[str], Sequence[Tuple[str, int]]]] = None) -> Investigator:
         """Replace every pick of one slot at once (all or nothing).
 
         Occupation points on skills that leave the occupation are refunded;
-        personal-interest points stay.
+        personal-interest points stay. ``pending``: specializations named on the screen, defined
+        here in the same transaction (cocbot.specializations.ensure). ``expect``: (the slot's saved
+        picks, the refunds) the player was shown; when the saved state no longer gives exactly
+        those, nothing is saved (ChoicesChanged) and the screen is shown again.
         """
         inv = self._draft(actor_id, investigator_id)
         occ = self._require_occupation(inv)
-        resolved, _ = self.preview_slot_picks(inv, slot_index, keys)
-        picks = load_picks(self.conn, inv.id)
+        try:
+            specs.ensure_all(self.conn, pending)
+            resolved, refunds = self.preview_slot_picks(inv, slot_index, keys)
+            picks = load_picks(self.conn, inv.id)
+            if expect is not None:
+                saved = tuple(picks[(slot_index, p)] for p in range(choice_count(occ.slots[slot_index]))
+                              if (slot_index, p) in picks)
+                if saved != tuple(expect[0]) or sorted(refunds) != sorted(tuple(r) for r in expect[1]):
+                    raise ChoicesChanged(Msg("group_stale"))
+        except Exception:
+            if pending:                           # nothing else was written yet
+                self.conn.rollback()
+            raise
         removed = [k for pos, k in picks.items() if pos[0] == slot_index and k not in resolved]
         try:
             self.conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=? AND slot_index=?",
@@ -421,7 +447,7 @@ class CreationService:
                 self._drop_occupation_points(inv.id, k, occ, new_picks)
             done = len(new_picks) == len(pick_positions(occ))
             return self._commit_and_reload(actor_id, inv, "allocation" if done else "choices")
-        except sqlite3.Error:
+        except Exception:
             self.conn.rollback()
             raise
 
@@ -486,25 +512,35 @@ class CreationService:
 
     def allocate_batch(self, actor_id: object, investigator_id: int,
                        proposals: Dict[str, Tuple[Optional[int], Optional[int]]],
-                       mode: str = MODE_SET) -> Tuple[Investigator, BatchResult]:
+                       mode: str = MODE_SET, pending: Sequence[Tuple[str, str, str]] = ()
+                       ) -> Tuple[Investigator, BatchResult]:
         """Apply several allocation edits atomically: all of them, or none.
 
         ``proposals`` maps skill key -> (occupation, interest); see
         ``rules.evaluate_batch`` for the semantics of ``mode``. Raises
         ``BatchRejected`` (nothing saved) if any edit or the final budgets break
-        the rules.
+        the rules. ``pending``: specializations named on the screen, defined here in the same
+        transaction as the points (cocbot.specializations.ensure).
         """
         inv = self._draft(actor_id, investigator_id)
-        resolved: Dict[str, Tuple[Optional[int], Optional[int]]] = {}
-        for skill, value in proposals.items():
-            sd = resolve_skill(skill, conn=self.conn)
-            if sd is None:
-                raise ValidationError(Msg("unknown_skill", text=repr(str(skill))))
-            resolved[sd.key] = value
-        result = self.preview_batch(inv, resolved, mode)
-        if not result.ok:
-            raise BatchRejected(result)
+        try:
+            specs.ensure_all(self.conn, pending)
+            resolved: Dict[str, Tuple[Optional[int], Optional[int]]] = {}
+            for skill, value in proposals.items():
+                sd = resolve_skill(skill, conn=self.conn)
+                if sd is None:
+                    raise ValidationError(Msg("unknown_skill", text=repr(str(skill))))
+                resolved[sd.key] = value
+            result = self.preview_batch(inv, resolved, mode)
+            if not result.ok:
+                raise BatchRejected(result)
+        except Exception:
+            if pending:                           # nothing else was written yet
+                self.conn.rollback()
+            raise
         if not result.changes:
+            if pending:
+                self.conn.rollback()              # a specialization named for nothing is not kept
             return inv, result
         try:
             for ch in result.changes:
@@ -531,7 +567,7 @@ class CreationService:
                         (inv.id, ch.key, o, i),
                     )
             return self._commit_and_reload(actor_id, inv, "allocation"), result
-        except sqlite3.Error:
+        except Exception:
             self.conn.rollback()
             raise
 
@@ -556,6 +592,7 @@ class CreationService:
             # Lore is an uncommon skill in standard 7e (Keeper Rulebook p. 56): a note for the Keeper
             c.warnings += [Msg("warn_lore_uncommon", names, skill=k) for k, (o, i) in points.items()
                            if (o or i) and (k == "lore" or specs.family_of(k) == "lore")]
+            c.warnings += self._family_warnings(inv, points, {}, manual, names)
             return c
         arch_points = load_archetype_points(self.conn, inv.id)
         names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
@@ -565,7 +602,21 @@ class CreationService:
                            skill_max=SKILL_MAX, archetype_points=arch_points)
         c.warnings = [w for w in c.warnings if getattr(w, "code", None) != "warn_age"]   # docs/PULP.md 1.4
         self._pulp_checks(inv, c, points, arch_points, talents_allowed, names, occ.key)
+        c.warnings += self._family_warnings(inv, points, arch_points, manual, names)
         return c
+
+    def _family_warnings(self, inv: Investigator, points: Dict[str, Tuple[int, int]], arch_points: Dict[str, int],
+                         manual: Dict[str, int], names: Dict[str, str]) -> List[Msg]:
+        """Points or a hand-entered value above base on a family's own skill (rows from before
+        specializations): a note to name the specialization (docs/PULP.md "Specializations")."""
+        bases = skill_bases(self.conn, inv)
+        out = []
+        for k in dict.fromkeys([*points, *arch_points, *manual]):
+            if not specs.is_family(k):
+                continue
+            if sum(points.get(k, (0, 0))) or arch_points.get(k, 0) or (k in manual and manual[k] != bases.get(k)):
+                out.append(Msg("warn_family_points", {**names, **skill_display_names(self.conn, [k])}, skill=k))
+        return out
 
     def _pulp_checks(self, inv: Investigator, c: CreationCheck, points: Dict[str, Tuple[int, int]],
                      arch_points: Dict[str, int], talents_allowed: Optional[int], names: Dict[str, str],
@@ -659,20 +710,30 @@ class CreationService:
                                         arch.bonus_points, mode, SKILL_MAX, names)
 
     def allocate_archetype(self, actor_id: object, investigator_id: int, proposals: Dict[str, Optional[int]],
-                           mode: str = MODE_SET) -> Tuple[Investigator, ArchetypeBatchResult]:
+                           mode: str = MODE_SET, pending: Sequence[Tuple[str, str, str]] = ()
+                           ) -> Tuple[Investigator, ArchetypeBatchResult]:
         """Apply archetype-point edits atomically (all or none); raises BatchRejected-like
-        ``ArchetypeRejected`` when any edit or the final budget breaks the rules."""
+        ``ArchetypeRejected`` when any edit or the final budget breaks the rules. ``pending``: as in
+        allocate_batch."""
         inv = self._pulp_draft(actor_id, investigator_id)
-        resolved: Dict[str, Optional[int]] = {}
-        for skill, value in proposals.items():
-            sd = resolve_skill(skill, conn=self.conn)
-            if sd is None:
-                raise ValidationError(Msg("unknown_skill", text=repr(str(skill))))
-            resolved[sd.key] = value
-        result = self.preview_archetype_batch(inv, resolved, mode)
-        if not result.ok:
-            raise ArchetypeRejected(result)
+        try:
+            specs.ensure_all(self.conn, pending)
+            resolved: Dict[str, Optional[int]] = {}
+            for skill, value in proposals.items():
+                sd = resolve_skill(skill, conn=self.conn)
+                if sd is None:
+                    raise ValidationError(Msg("unknown_skill", text=repr(str(skill))))
+                resolved[sd.key] = value
+            result = self.preview_archetype_batch(inv, resolved, mode)
+            if not result.ok:
+                raise ArchetypeRejected(result)
+        except Exception:
+            if pending:                           # nothing else was written yet
+                self.conn.rollback()
+            raise
         if not result.changes:
+            if pending:
+                self.conn.rollback()              # a specialization named for nothing is not kept
             return inv, result
         try:
             for ch in result.changes:
@@ -690,7 +751,7 @@ class CreationService:
             self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
                               "AND interest_points=0 AND archetype_points=0", (inv.id,))
             return self._commit_and_reload(actor_id, inv, "allocation"), result
-        except sqlite3.Error:
+        except Exception:
             self.conn.rollback()
             raise
 

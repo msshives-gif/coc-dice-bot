@@ -21,6 +21,7 @@ from apps.discord_bot.views import (
     Ctx,
     OwnedView,
     _text,
+    error_text,
     reply_error,
 )
 from cocbot.characters.models import STATUS_DRAFT, Investigator
@@ -32,7 +33,7 @@ from cocbot.occupations.rules import MODE_ADD, MODE_SET, CTHULHU_MYTHOS, alterna
 from cocbot.occupations.rules import choice_count, is_choice, named_slot
 from cocbot import specializations as specs
 from cocbot.occupations.service import (
-    BatchRejected, CreationService, all_skill_keys, load_picks, load_points, skill_bases,
+    BatchRejected, ChoicesChanged, CreationService, all_skill_keys, load_picks, load_points, skill_bases,
 )
 from cocbot.ui import skills_panel
 from cocbot.ui.creation_text import (
@@ -105,7 +106,8 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
                 step = pulp.pulp_next_step(svc, inv)
             if step == "characteristics":
                 raise InvalidState(Msg("pc_chars_next"))
-            r = R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn))
+            r = _with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
+                              state.get("named_specs"))
             if step in pulp.PULP_STEPS:
                 embed, view = pulp.PULP_STEPS[step](r, **state)
                 pulp.apply_pulp_nav(view, step)
@@ -119,13 +121,41 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
         occ = svc.occupation_of(inv)
         if occ is None and step != "occupation":
             step = "occupation"
-        r = R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn))
+        r = _with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
+                          state.get("named_specs"))
         builder = {"occupation": _occupation_step, "choices": _choices_step,
                    "allocation": _allocation_step, "review": _review_step}[step]
         embed, view = builder(r, **state)
         if inv.is_pulp:
             pulp.apply_pulp_nav(view, step)
         return embed, view
+
+
+Pending = Tuple[Tuple[str, str, str], ...]   # (key, family, label): named on a screen, not saved yet
+
+
+def pending_name(conn, lang: str, family: str, text: str) -> str:
+    """The display name of a specialization in ``lang``, as skill_names gives it for a saved one."""
+    n = specs.display_names(conn, family, text)
+    return n["zh"] if lang == "zh" else (f"{n['en']} · {n['zh']}" if lang == "both" and n["zh"] != n["en"] else n["en"])
+
+
+def _with_pending(r: R, named_specs: Optional[Pending]) -> R:
+    """Add the names of specializations named on a screen and not saved yet (docs/PULP.md "Specializations":
+    nothing is written until the pick or the points that use one are saved)."""
+    for key, family, text in named_specs or ():
+        if key not in r.names:
+            r.names[key] = pending_name(r.svc.conn, r.lang, family, text)
+            for lang, name in specs.display_names(r.svc.conn, family, text).items():
+                r.nbl.setdefault(lang, {})[key] = name
+    return r
+
+
+def _merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str, str, str]],
+                   keep: Sequence[str]) -> Pending:
+    """The specializations named and not saved yet that are still used by ``keep`` (the draft), newest last, one per key."""
+    out = {p[0]: tuple(p) for p in (*old, *new)}
+    return tuple(p for k, p in out.items() if k in keep)
 
 
 def _base_embed(r: R, step: str) -> discord.Embed:
@@ -459,7 +489,10 @@ def choice_slots(occ) -> List[int]:
 
 def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[str]] = None,
                   category: Optional[str] = None, query: str = "", page: int = 0,
-                  pos: Optional[int] = None, naming: Optional[str] = None) -> Tuple[discord.Embed, discord.ui.View]:
+                  pos: Optional[int] = None, naming: Optional[str] = None, named_specs: Pending = (),
+                  queue: Sequence[str] = ()) -> Tuple[discord.Embed, discord.ui.View]:
+    """``named_specs``: specializations named for the draft and not saved yet; ``queue``: family skills ticked
+    together with ``naming``, named next, in order (docs/PULP.md "Specializations")."""
     occ = r.svc.occupation_of(r.inv)
     slots = choice_slots(occ)
     picks = load_picks(r.svc.conn, r.inv.id)
@@ -480,6 +513,7 @@ def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[st
     count = choice_count(slot)
     saved = tuple(picks[(slot_i, p)] for p in range(count) if (slot_i, p) in picks)
     draft = tuple(saved if draft is None else draft)
+    named_specs = _merge_pending(named_specs, (), draft)
     if named_slot(slot):                             # Other Language and the like: named, never ticked
         naming = slot.options[0]
     # options: everything this slot allows that no other slot (or a fixed skill) uses, and the
@@ -491,9 +525,12 @@ def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[st
     refunds: List[Tuple[str, int]] = []
     if draft != saved:
         try:
-            _, refunds = r.svc.preview_slot_picks(r.inv, slot_i, draft)
+            _, refunds = r.svc.preview_slot_picks(r.inv, slot_i, draft, named_specs)
         except CharacterError:
             refunds = []
+    bases = skill_bases(r.svc.conn, r.inv)
+    for key, family, _ in named_specs:                   # named, not saved yet: the family's base
+        bases.setdefault(key, bases.get(family))
     positions = pick_positions(occ)
     done = sum(1 for p in positions if p in picks)
     lines = [r.t("choices_header", occ=occupation_label(occ, r.lang), done=done, total=len(positions),
@@ -510,21 +547,23 @@ def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[st
         lines += ["", *spec_lines(r, naming, "spec_intro_choice")]
         e.description = "\n".join(x for x in lines if x is not None)[:4096]
         return e, ChoiceSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), slots, group, draft, saved,
-                                 count, back=not named_slot(slot))
+                                 count, back=not named_slot(slot), named_specs=named_specs, queue=queue, refunds=refunds)
     status = _picker_status(r, pp)
     if status:
         lines += ["", status]
     e.description = "\n".join(x for x in lines if x is not None)[:4096]
     return e, ChoicesStepView(r.ctx, r.inv.id, slots, group, pp, draft, saved, r.names,
-                              skill_bases(r.svc.conn, r.inv), count)
+                              bases, count, named_specs=named_specs, refunds=refunds)
 
 
 class ChoicesStepView(PickerMixin, StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, slots: List[int], group: int, pp: Optional[PickerPage],
                  draft: Sequence[str], saved: Sequence[str], names: Dict[str, str],
-                 bases: Dict[str, Optional[int]], count: int):
+                 bases: Dict[str, Optional[int]], count: int, named_specs: Pending = (),
+                 refunds: Sequence[Tuple[str, int]] = ()):
         StepView.__init__(self, ctx, investigator_id, "choices")
         self.slots, self.group, self.draft, self.saved, self.count = slots, group, tuple(draft), tuple(saved), count
+        self.named_specs, self.refunds = tuple(named_specs), tuple(refunds)    # refunds: as shown for this draft
         lang = ctx.lang
         if pp is not None:
             self.add_picker(pp, names, bases, label("group_ph", lang, 120, i=group + 1, n=len(slots), k=count),
@@ -549,7 +588,7 @@ class ChoicesStepView(PickerMixin, StepView):
     def _state(self, **kw):
         pp = getattr(self, "picker", None)
         state = {"group": self.group, "draft": self.draft, "category": pp.category if pp else None,
-                 "query": pp.query if pp else "", "page": pp.page if pp else 0}
+                 "query": pp.query if pp else "", "page": pp.page if pp else 0, "named_specs": self.named_specs}
         state.update(kw)
         return state
 
@@ -566,26 +605,29 @@ class ChoicesStepView(PickerMixin, StepView):
         """Ticks on this page replace this page's part of the draft; the rest of the draft stays."""
         on_page = set(self.picker.keys)
         new = [k for k in self.draft if k not in on_page] + [k for k in self.picker.keys if k in keys]
-        family = next((k for k in new if specs.is_family(k)), None)
-        if family is not None:       # a family's own skill is not a pick: name the specialization first
+        families = [k for k in new if specs.is_family(k)]
+        if families:                 # a family's own skill is not a pick: name each one ticked, in order
             kept = tuple(k for k in new if not specs.is_family(k))
-            await self.show(interaction, "choices", **self._state(draft=kept, naming=family))
+            await self.show(interaction, "choices", **self._state(draft=kept, naming=families[0],
+                                                                  queue=tuple(families[1:])))
             return
         if len(new) > self.count:
             await reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx)
             return
         if len(new) == self.count and tuple(new) != self.saved and self.refunds_for(new) == []:
-            await self.save_group(interaction, new)          # a full group that returns no points: saved now
+            await self.save_group(interaction, new, [])      # a full group that returns no points: saved now
             return
         await self.show(interaction, "choices", **self._state(draft=tuple(new)))
 
-    def refunds_for(self, keys: Sequence[str]) -> Optional[List[Tuple[str, int]]]:
+    def refunds_for(self, keys: Sequence[str], named_specs: Optional[Sequence[Tuple[str, str, str]]] = None
+                    ) -> Optional[List[Tuple[str, int]]]:
         """Occupation points saving ``keys`` would return; None when the group cannot be saved as it is
         (the draft is shown, and Save choices reports why)."""
         try:
             with creation(self.ctx) as (inv_svc, svc):
                 inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
-                return svc.preview_slot_picks(inv, self.slots[self.group], keys)[1]
+                return svc.preview_slot_picks(inv, self.slots[self.group], keys,
+                                              self.named_specs if named_specs is None else named_specs)[1]
         except CharacterError:
             return None
 
@@ -596,20 +638,31 @@ class ChoicesStepView(PickerMixin, StepView):
         await self.show(interaction, "choices", **self._state(draft=()))
 
     async def _save(self, interaction: discord.Interaction) -> None:
-        await self.save_group(interaction, self.draft)
+        await self.save_group(interaction, self.draft, self.refunds)     # what the screen showed
 
-    async def save_group(self, interaction: discord.Interaction, keys: Sequence[str]) -> None:
+    async def save_group(self, interaction: discord.Interaction, keys: Sequence[str],
+                         shown_refunds: Optional[Sequence[Tuple[str, int]]] = None,
+                         named_specs: Optional[Sequence[Tuple[str, str, str]]] = None) -> None:
+        """Save the group. ``shown_refunds``: the refund the player saw (or [] for a save made without
+        showing one); the service saves only when the saved state still gives exactly that (F5)."""
         if tuple(keys) == self.saved:
             await self.show(interaction, "choices", content=self.t("group_unchanged"), **self._state())
             return
         slot_i = self.slots[self.group]
+        named_specs = _merge_pending(self.named_specs if named_specs is None else named_specs, (), keys)
+        expect = None if shown_refunds is None else (self.saved, list(shown_refunds))
         try:
             with creation(self.ctx) as (inv_svc, svc):
-                svc.set_slot_picks(self.ctx.owner_id, self.investigator_id, slot_i, list(keys))
+                svc.set_slot_picks(self.ctx.owner_id, self.investigator_id, slot_i, list(keys), pending=named_specs,
+                                   expect=expect)
                 inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
                 occ = svc.occupation_of(inv)
                 picks = load_picks(svc.conn, inv.id)
                 names = skill_names(svc.conn, self.ctx.lang)
+        except ChoicesChanged as e:         # shown again with the numbers as they are now; nothing saved
+            await self.show(interaction, "choices", content=error_text(e, self.ctx),
+                            **self._state(draft=tuple(keys), named_specs=named_specs, naming=None, queue=()))
+            return
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -644,9 +697,11 @@ class ChoicesStepView(PickerMixin, StepView):
 def spec_options(r: R, family: str) -> List[Tuple[str, str]]:
     """(label, description) for the naming menu, at most 25."""
     mine = set(specs.held(r.svc.conn, r.inv.id))
+    suggested = {specs.key_for(family, s) for s in specs.suggestions(family)}
     out = []
     for text, key in specs.name_options(r.svc.conn, family, r.inv.id):
-        code = "spec_opt_yours" if key in mine else "spec_opt_named" if key else "spec_opt_suggested"
+        code = ("spec_opt_yours" if key in mine else "spec_opt_suggested" if key is None or key in suggested
+                else "spec_opt_named")
         out.append((text, r.lbl(code, 100)))
     return out
 
@@ -692,16 +747,19 @@ class SpecNameView(StepView):
         await interaction.response.send_modal(SpecNameModal(self))
 
     async def named(self, interaction: discord.Interaction, text: str, points: Optional[str] = None) -> None:
+        """Check the name (nothing is written: the definition is made by the service call that saves the
+        pick or the points using it) and hand on (key, family, stored label)."""
         try:
             with creation(self.ctx) as (_, svc):
-                key = specs.ensure(svc.conn, self.family, text)
+                key, label_text, _ = specs.prepare(svc.conn, self.family, text)
+                self.pending_name = pending_name(svc.conn, self.ctx.lang, self.family, label_text)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        await self.use(interaction, key, points)
+        await self.use(interaction, key, points, ((key, self.family, label_text),))
 
-    async def use(self, interaction: discord.Interaction, key: str,
-                  points: Optional[str]) -> None:  # pragma: no cover - overridden
+    async def use(self, interaction: discord.Interaction, key: str, points: Optional[str],
+                  pend: Pending) -> None:  # pragma: no cover - overridden
         raise NotImplementedError
 
 
@@ -739,9 +797,11 @@ class ChoiceSpecView(SpecNameView):
 
     def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Sequence[Tuple[str, str]],
                  slots: List[int], group: int, draft: Sequence[str], saved: Sequence[str], count: int,
-                 back: bool = False):
+                 back: bool = False, named_specs: Pending = (), queue: Sequence[str] = (),
+                 refunds: Sequence[Tuple[str, int]] = ()):
         super().__init__(ctx, investigator_id, "choices", family, options)
         self.slots, self.group, self.draft, self.saved, self.count = slots, group, tuple(draft), tuple(saved), count
+        self.named_specs, self.queue, self.refunds = tuple(named_specs), tuple(queue), tuple(refunds)
         lang = ctx.lang
         if back:                                  # opened by ticking the family in a group: back to its menu
             self.add_back(self._back)
@@ -761,7 +821,7 @@ class ChoiceSpecView(SpecNameView):
     save_group = ChoicesStepView.save_group
 
     def _state(self, **kw):
-        state = {"group": self.group, "draft": self.draft}
+        state = {"group": self.group, "draft": self.draft, "named_specs": self.named_specs}
         state.update(kw)
         return state
 
@@ -774,9 +834,9 @@ class ChoiceSpecView(SpecNameView):
         await self.show(interaction, "choices", **self._state())
 
     async def _save(self, interaction: discord.Interaction) -> None:
-        await self.save_group(interaction, self.draft)
+        await self.save_group(interaction, self.draft, self.refunds)
 
-    async def use(self, interaction: discord.Interaction, key: str, points: Optional[str]) -> None:
+    async def use(self, interaction: discord.Interaction, key: str, points: Optional[str], pend: Pending) -> None:
         new = tuple(k for k in self.draft if k != key) + (key,)
         if len(new) > self.count:
             if self.count == 1:
@@ -784,13 +844,17 @@ class ChoiceSpecView(SpecNameView):
             else:
                 await reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx)
                 return
-        if len(new) == self.count and new != self.saved and self.refunds_for(new) == []:
-            await self.save_group(interaction, new)
+        named_specs = _merge_pending(self.named_specs, pend, new)
+        name = self.pending_name
+        content = self.t("spec_named_msg", skill={"en": name, "zh": name})
+        if self.queue:               # more family skills were ticked with this one: name the next (F6)
+            await self.show(interaction, "choices", content=content,
+                            **self._state(draft=new, named_specs=named_specs, naming=self.queue[0], queue=self.queue[1:]))
             return
-        with creation(self.ctx) as (_, svc):
-            name = skill_names(svc.conn, self.ctx.lang).get(key, key)
-        await self.show(interaction, "choices", content=self.t("spec_named_msg", skill={"en": name, "zh": name}),
-                        **self._state(draft=new))
+        if len(new) == self.count and new != self.saved and self.refunds_for(new, named_specs) == []:
+            await self.save_group(interaction, new, [], named_specs)
+            return
+        await self.show(interaction, "choices", content=content, **self._state(draft=new, named_specs=named_specs))
 
 
 class InterestSpecView(SpecNameView):
@@ -806,15 +870,18 @@ class InterestSpecView(SpecNameView):
         super().__init__(ctx, investigator_id, "allocation", family, options)
         self.alloc_page, self.mode, self.left, self.points, self.names = alloc_page, mode, left, points, names
         self.origin, self.last, self.picker_state = origin, last, dict(picker_state or {})
+        self.named_specs: Pending = ()
         self.add_back(self._back)
 
     async def _back(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "allocation", page=self.alloc_page, mode=self.mode, picking=True,
                         origin=self.origin, last=self.last, **self.picker_state)
 
-    async def use(self, interaction: discord.Interaction, key: str, points: Optional[str]) -> None:
+    async def use(self, interaction: discord.Interaction, key: str, points: Optional[str], pend: Pending) -> None:
         with creation(self.ctx) as (_, svc):
             self.names = skill_names(svc.conn, self.ctx.lang)
+        self.names.setdefault(key, self.pending_name)
+        self.named_specs = tuple(pend)          # defined by the save that gives it points, not before
         if points is None:
             await interaction.response.send_modal(InterestPointsModal(self, key))   # type: ignore[arg-type]
             return
@@ -834,7 +901,8 @@ class InterestSpecView(SpecNameView):
                            proposals: Dict[str, Tuple[Optional[int], Optional[int]]],
                            parse_errors: List[Msg], skill_key: Optional[str] = None) -> None:
         await submit_batch(self, interaction, proposals, parse_errors, self.alloc_page, self.mode,
-                           screen="interest", selected=skill_key, last=skill_key or self.last)
+                           screen="interest", selected=skill_key, last=skill_key or self.last,
+                           named_specs=self.named_specs)
 
 
 class ArchetypeSpecView(SpecNameView):
@@ -842,20 +910,21 @@ class ArchetypeSpecView(SpecNameView):
     that screen's state) until points are saved on it."""
 
     def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Sequence[Tuple[str, str]],
-                 apage: int, alloc_page: int, mode: str, named: Sequence[str]):
+                 apage: int, alloc_page: int, mode: str, named: Sequence[str], named_specs: Pending = ()):
         super().__init__(ctx, investigator_id, "allocation", family, options)
         self.apage, self.alloc_page, self.mode, self.named_keys = apage, alloc_page, mode, tuple(named)
+        self.named_specs = tuple(named_specs)
         self.add_back(self._back)
 
     async def _back(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "allocation", screen="archetype", apage=self.apage, page=self.alloc_page,
-                        mode=self.mode, named=self.named_keys)
+                        mode=self.mode, named=self.named_keys, named_specs=self.named_specs)
 
-    async def use(self, interaction: discord.Interaction, key: str, points: Optional[str]) -> None:
-        with creation(self.ctx) as (_, svc):
-            name = skill_names(svc.conn, self.ctx.lang).get(key, key)
+    async def use(self, interaction: discord.Interaction, key: str, points: Optional[str], pend: Pending) -> None:
+        named = tuple(dict.fromkeys((*self.named_keys, key)))
+        name = self.pending_name
         await self.show(interaction, "allocation", screen="archetype", page=self.alloc_page, mode=self.mode,
-                        named=tuple(dict.fromkeys((*self.named_keys, key))), focus=key,
+                        named=named, named_specs=_merge_pending(self.named_specs, pend, named), focus=key,
                         content=self.t("spec_named_msg", skill={"en": name, "zh": name}))
 
 
@@ -866,6 +935,7 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
                      screen: str = "overview", selected: Optional[str] = None, last: Optional[str] = None,
                      confirm_remove: bool = False, origin: str = "overview", apage: int = 0,
                      naming: Optional[str] = None, named: Sequence[str] = (), focus: Optional[str] = None,
+                     named_specs: Pending = (),
                      ) -> Tuple[discord.Embed, discord.ui.View]:
     check = r.svc.check_for(r.inv)
     mode = point_mode(r.ctx, mode)            # the player's mode, also after going to another step and back
@@ -874,8 +944,9 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
         if naming:
             e = _base_embed(r, "allocation")
             e.description = "\n".join(spec_lines(r, naming, "spec_intro_arch"))[:4096]
-            return e, ArchetypeSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), apage, page, mode, named)
-        return archetype_points_screen(r, check, apage, page, mode, named=named, focus=focus)
+            return e, ArchetypeSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), apage, page, mode, named,
+                                        named_specs)
+        return archetype_points_screen(r, check, apage, page, mode, named=named, focus=focus, named_specs=named_specs)
     left = (check.occupation_remaining, check.interest_remaining)
     if picking and naming:                    # a family's own skill picked for interest points: name it
         e = _base_embed(r, "allocation")
@@ -984,7 +1055,10 @@ def skill_value(ctx: Ctx, investigator_id: int, key: str) -> Optional[int]:
     try:
         with creation(ctx) as (inv_svc, svc):
             inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
-            base = skill_bases(svc.conn, inv).get(key)
+            bases = skill_bases(svc.conn, inv)
+            base = bases.get(key)
+            if base is None and specs.family_of(key):        # named, not saved yet: its family's base
+                base = bases.get(specs.family_of(key))
             if base is None:
                 return None
             for row in svc.check_for(inv).rows:
@@ -1144,22 +1218,28 @@ class AllocationStepView(StepView):
 
 async def submit_batch(view: StepView, interaction: discord.Interaction,
                        proposals: Dict[str, Tuple[Optional[int], Optional[int]]], parse_errors: List[Msg],
-                       page: int, mode: str, **state) -> None:
-    """Validate and save a whole form at once; show what changed, or why nothing was saved."""
+                       page: int, mode: str, named_specs: Pending = (), **state) -> None:
+    """Validate and save a whole form at once; show what changed, or why nothing was saved.
+    ``named_specs``: specializations named for these points, defined by the same save (nothing otherwise)."""
     from cocbot.occupations.rules import BatchResult
     with creation(view.ctx) as (_, svc):
-        nbl = localized_names(svc.conn)
-        names = skill_names(svc.conn, view.ctx.lang)
         if parse_errors:
             result = BatchResult([], list(parse_errors), (None, None), (0, 0), (0, 0), {})
         else:
             try:
-                _, result = svc.allocate_batch(view.ctx.owner_id, view.investigator_id, proposals, mode)
+                _, result = svc.allocate_batch(view.ctx.owner_id, view.investigator_id, proposals, mode,
+                                               pending=named_specs)
             except BatchRejected as e:
                 result = e.result
             except CharacterError as e:
                 await reply_error(interaction, e, view.ctx)
                 return
+        nbl = localized_names(svc.conn)              # read after the save: a specialization it defined
+        names = skill_names(svc.conn, view.ctx.lang)
+        for key, family, text in named_specs:            # and one it did not, under the name it was given
+            names.setdefault(key, pending_name(svc.conn, view.ctx.lang, family, text))
+            for lang, name in specs.display_names(svc.conn, family, text).items():
+                nbl.setdefault(lang, {}).setdefault(key, name)
     await view.show(interaction, "allocation", page=page, mode=mode,
                     content=batch_result_text(result, names, view.ctx.lang, nbl), **state)
 

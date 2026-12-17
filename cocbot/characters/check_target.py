@@ -99,7 +99,9 @@ def resolve_check_target(
         inv = InvestigatorService(conn).active(user_id, guild_id)
     else:
         inv = investigator  # type: ignore[assignment]
-    lang = guess_lang(text)
+    from cocbot.specializations import split_name
+    parts = split_name(text)        # "外语 (French)" / "Language (中文)": the family part says the language
+    lang = guess_lang(parts[0] if parts else text)
 
     stat = stat_key_for(text)
     if stat:

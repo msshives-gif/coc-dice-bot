@@ -107,6 +107,13 @@ def resolve_skill(
             """,
             (primary, key),
         ).fetchone()
+        if row is None:
+            # a specialization in any spelling with the same normal form (docs/PULP.md "Specializations")
+            from cocbot.specializations import lookup
+            found = lookup(c, q)
+            if found is not None:
+                row = c.execute(_SELECT + " FROM skill_defs sd LEFT JOIN skill_def_i18n i ON "
+                                "i.skill_id = sd.skill_id AND i.lang = ? WHERE sd.key = ?", (primary, found)).fetchone()
         return _row_to_def(row) if row is not None else None
 
     if conn is not None:
@@ -132,9 +139,12 @@ def skill_display_names(conn: sqlite3.Connection, keys: Iterable[str], lang: str
     return {r["key"]: r["name"] for r in rows}
 
 
-def search_skills(conn: sqlite3.Connection, prefix: str, limit: int = 25, lang: str = "both") -> List[tuple]:
+def search_skills(conn: sqlite3.Connection, prefix: str, limit: int = 25, lang: str = "both",
+                  only: Optional[Iterable[str]] = None) -> List[tuple]:
     """(key, display) pairs for autocomplete. The search covers every language; the display follows
-    ``lang``: English, Chinese (English where there is no Chinese name), or both."""
+    ``lang``: English, Chinese (English where there is no Chinese name), or both. ``only``: the keys the
+    caller can use; the others are left out before ``limit`` is applied, so they never take its places."""
+    allowed = None if only is None else set(only)
     p = (prefix or "").strip().lower()
     rows = conn.execute(
         """
@@ -150,10 +160,14 @@ def search_skills(conn: sqlite3.Connection, prefix: str, limit: int = 25, lang: 
         ORDER BY COALESCE(en, sd.key)
         LIMIT ?
         """,
-        (p, p.replace(" ", "_"), p, p, limit),
+        (p, p.replace(" ", "_"), p, p, -1 if allowed is not None else limit),
     ).fetchall()
     out = []
     for r in rows:
+        if allowed is not None and r["key"] not in allowed:
+            continue
+        if len(out) >= limit:
+            break
         label = r["en"] or r["key"]
         if r["zh"] and lang == "zh":
             label = r["zh"]
