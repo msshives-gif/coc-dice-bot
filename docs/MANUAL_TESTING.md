@@ -368,13 +368,13 @@ tester with another active investigator gets the stated result.
    (A campaign closed while its form is open cannot be arranged from Discord, which has no command to archive or
    delete a campaign; the suite covers it.)
 
-### The cap (A, on Cal: occupation Government Official)
+### The cap (A, on Cal: occupation Government Officials, picked from the list)
 
 1. `/character creation investigator:Cal`: the skill-point step's footer reads "Made for campaign Alpha · starting
    skills capped at 80" and the help says "Max 80 per skill with points". The Choices step's footer ends with the same
    line.
 2. Put 60 occupation points on Listen (80): saved. Put 61: refused, naming Listen, 81, the cap 80 and Alpha.
-3. Put 90 on Credit Rating: saved. Put 1 interest point on Language (Own) with EDU 85: refused.
+3. Put 90 on Credit Rating: saved. Put 1 interest point on Language(Own) (picked from the list) with EDU 85: refused.
 4. K: `/keeper rules skill_cap:0` in C1. A: Listen to 70 (90) is saved. K: `/keeper rules skill_cap:80`. A: the
    next screen's footer says 80, Review shows one cap error naming Listen 90, and Finish is refused; Listen to 65 (85)
    is saved, to 71 is refused; down to 60 clears the error.
@@ -418,7 +418,8 @@ tester with another active investigator gets the stated result.
    "Ian" (`/character skill investigator:Ian`), set nine skills to 85 and Cthulhu Mythos to 85. In C3, `/campaign join
    investigator:Ian`: a request is sent, and the reply lists eight skills and "and 1 more", not Cthulhu Mythos. K opens
    the request in `/keeper panel` (**Review a join request…**): the same note; approve: the note again. The campaign
-   history's join line names as many skills as fit (all eight here) and ends with "and 1 more".
+   history's join line names as many skills as fit in its 200 characters (eight when their names are short, fewer
+   otherwise) and ends with the count of the rest.
 
 ## Pulp Cthulhu: one full session
 

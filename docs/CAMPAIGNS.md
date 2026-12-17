@@ -7,7 +7,7 @@ Status: first vertical slice. Combat, Sanity rolls, Luck spending and progressio
 * Investigators belong to a Discord user (`investigators.owner_user_id`) and hold permanent data: characteristics, skills, and "personal" current HP/MP/SAN/Luck (`hp_current`… NULL = at maximum).
 * The investigator used for `/check` comes from `active_investigators` (scopes `guild:<id>`, then `global`). `ARCHITECTURE.md` already reserved a `campaign:<id>` scope ahead of the guild.
 * `/check` resolves its target in `cocbot/characters/check_target.py`. Success levels come from `mechanics.checks.success_level(roll, target, rules)`. `CheckRules` already parameterizes the critical range (`critical_max`) and the low-skill fumble range, but at the time nothing passed a non-default instance, and the check embed computed its band with the default rules (a campaign's rules now reach `/check` in its channels: §5).
-* All ownership checks live in `InvestigatorService`; Discord views re-check the clicking user. This slice keeps that pattern: **every campaign operation goes through `CampaignService`, which checks the acting user's role on every call**, including every button callback. Two reads carry no member data and check no role: the rules applied to rolls in a campaign's channels, and what character creation reads of a campaign (its name, ruleset, cap on starting skills and number of Pulp talents; docs/PULP.md, "Making a character for a campaign").
+* All ownership checks live in `InvestigatorService`; Discord views re-check the clicking user. This slice keeps that pattern: **every campaign operation goes through `CampaignService`, which checks the acting user's role on every call**, including every button callback. Three reads carry no member data and check no role: the rules applied to rolls in a campaign's channels, `/campaign info` in one of its channels (its name, Keeper, rules and ruleset), and what character creation reads of a campaign (its name, ruleset, whether it takes other rulesets, cap on starting skills and number of Pulp talents; docs/PULP.md, "Making a character for a campaign").
 
 ## 2. Data model (migration 013, additive)
 
@@ -56,7 +56,7 @@ Campaigns are not bound to one server: they are linked to *channels*, which may 
 | Join with own investigator (if invited, or by request), leave | — | — | ✔ | request only |
 | Read another player's permanent collection | ✘ | ✘ | ✘ | ✘ |
 
-* Sharing a Discord server grants nothing beyond what character creation shows of the server's campaigns (name, ruleset, cap and number of Pulp talents, to make an investigator for one). A Keeper sees an investigator only while it participates in a campaign they administer, and only its campaign view.
+* Sharing a Discord server grants nothing beyond `/campaign info` in a campaign's channel (its Keeper and rules) and what character creation shows of the server's campaigns (name, ruleset, cap and number of Pulp talents, to make an investigator for one). A Keeper sees an investigator only while it participates in a campaign they administer, and only its campaign view.
 * "Not found" and "not authorized" give the same answer, so other campaigns can't be discovered by guessing ids.
 * Permissions are checked when an action runs, not when the panel was drawn. Removing an assistant takes effect on their next click, even on a panel that is already open.
 
@@ -71,7 +71,7 @@ Only settings the engine actually supports are offered:
 | Roll visibility | `public` (posted in the channel) or `private` (only the roller sees the result; the roll is recorded in the campaign history for the Keepers) | `/check` response mode |
 | Cap on starting skills (`skill_cap`) | 30–200, or 0 for none; 80 unless the Keeper changes it | character creation for investigators made for the campaign (docs/PULP.md, "Making a character for a campaign"); a note when a hero over it joins |
 
-Every change creates a new version with author and time. Checks in a campaign channel by a participating player use the current version, and the result shows the campaign name and rules version. Checks anywhere else use RAW rules, as before. Luck spending is a setting too (`/keeper rules luck_spending:`), and Pulp adds its own (docs/PULP.md). No toggle is shown for pushed rolls, Sanity or combat options; those don't exist yet.
+Every change creates a new version with author and time. Checks in a campaign channel by a participating player use the current version, and the result shows the campaign name and rules version. Checks anywhere else use RAW rules, as before. Luck spending is a setting too (`/keeper rules luck_spending:`), and Pulp adds its own (docs/PULP.md). No toggle is shown for pushed rolls or combat options, and standard 7e has none for Sanity (Pulp has one, docs/PULP.md); those don't exist yet.
 
 ## 6. Audit and corrections
 

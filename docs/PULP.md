@@ -672,6 +672,10 @@ Other limits:
   block, since a power may be left at 0;
 - **Show all skills** and the point forms' mode (set, or add and remove) on the Skill points screens are
   remembered per player only until the bot restarts, and apply to every draft that player opens;
+- in bilingual mode a few lines put a value already shown in both languages inside each language's
+  line, so it reads twice: the number of talents in the message after creating a Pulp hero, the
+  ruleset's name in that message, the hit point formula on the Pulp options panel, and every setting
+  of the rules summary in `/keeper rules` and `/campaign info`. The campaign and cap lines do not;
 - the skills list is a fixed-width table in English and a plain list in Chinese and bilingual mode
   (Chinese text does not line up in a table). With two-digit points an ordinary English row is at most
   36 characters and a row holding points from all three budgets is 40, which can wrap on a narrow
