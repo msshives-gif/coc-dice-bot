@@ -430,24 +430,31 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
   Keeper or assistant of the campaign presses one of the effect buttons (anyone else is told only a Keeper can; it
   is checked on each press) and may press the other to change the pick until the roll is made. The roller has
   **Roll without the talent** and **Cancel** from the start, and **Roll with it** once a Keeper has picked; nobody
-  else can press them. Each press takes its place in the request's line the moment it arrives, before anything can
-  hold it up, and is acknowledged to Discord at once. The presses on one request are then handled one at a time, in
-  the order they arrived, each starting only once the one before it has finished (its answers included) and seeing
-  what it left. A press that fails gives up its turn as it ends, so it never holds up the presses after it; one
-  whose acknowledgement fails does nothing at all.
+  else can press them. Each press takes its place in the request's line as soon as the bot receives it, before
+  anything can hold it up, and is acknowledged to Discord at once. The presses on one request are then handled one at
+  a time, in the order they arrived, each starting only once the one before it has finished (its answers included)
+  and seeing what it left. A press that fails gives up its turn as it ends, but never before the presses ahead of it
+  have finished, so it neither holds up the presses after it nor lets them jump ahead; one whose acknowledgement fails
+  does nothing at all (also when Discord in fact took the acknowledgement: the presser then sees nothing more).
   - A request is for the campaign and the investigator it was made for. If, at a Keeper's pick or at either roll
     button, the channel is no longer that campaign's (unlinked, linked to another campaign, the campaign archived),
     or, at a roll button, the roller no longer plays that investigator there (they left, or joined again with
     another hero), nothing is rolled, whoever pressed is told why, and the request closes with a line saying it no
     longer applies; a new `/check` starts afresh.
-  - A change of the message that does not reach Discord is not made: a pick, or a pick cleared because whoever
-    made it is no longer a Keeper (below), leaves the request with the pick and the buttons the table sees; a
-    Cancel, or a request found to no longer apply, leaves it open as the table sees it until its message says so.
-  - **Roll with it** rolls the pick shown on the roller's screen when they pressed. If the pick has changed since,
-    nothing is rolled and the request stays open, showing the current pick. Usually the button pressed is no longer
-    on the message by then and Discord shows its own failure message; only a press that arrives while the change is
-    being made gets the bot's answer that the pick changed. If whoever picked is no longer a Keeper or assistant of
-    the campaign, nothing is rolled, the pick is cleared and the request waits for a Keeper again.
+  - The request fails closed. A roll, a Cancel, or a request found to no longer apply closes the request first and
+    only then changes its message; if that change fails, the request is closed all the same. A pick, or a pick
+    cleared because whoever made it is no longer a Keeper (below), counts only once the change of the message showing
+    it has come back from Discord. If anything fails while the message is being redrawn, from drawing its buttons to
+    Discord's answer, and whether or not Discord in fact showed the change, the request closes and nothing is rolled;
+    whoever pressed is told privately, when that still works, that the request could not be updated and is closed,
+    and to start a new `/check`. So after any failed change of its message, the request is closed.
+  - **Roll with it** rolls the pick shown on the roller's screen when they pressed, and only when that is the pick
+    the message is known to show. If the pick has changed since, nothing is rolled and the request stays open,
+    showing the current pick. Once a change of pick has begun, the old buttons are no longer on the request: a press
+    on them made after that is dropped by Discord, which shows its own failure message; only a press that had
+    already reached the bot before the change began (waiting its turn) gets the bot's answer that the pick changed.
+    If whoever picked is no longer a Keeper or assistant of the campaign, nothing is rolled, the pick is cleared and
+    the request waits for a Keeper again.
   - Otherwise the roll goes through `/check` itself with the options asked, planned again at that moment: the
     hero's values and talents and the campaign's rules (who picks, the visibility) are as they are then, so a
     talent lost or an effect no longer possible is refused and the request stays open. It carries the effect
@@ -458,9 +465,11 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
   - A roll press that fails, from its first reading of the database to its last answer, otherwise than by one of
     these refusals (the database failing, say, or Discord not taking the result) closes the request, since the
     roll may already be recorded: no later press on it rolls or cancels, and the roller is told that something
-    failed, that the roll may have been recorded, and to look at `/rolls` and start a new `/check` if needed. A
-    refusal whose answer does not reach the presser leaves the request as it was. A request never makes a second
-    roll.
+    failed, that the roll may have been recorded, and to look at `/rolls` and start a new `/check` if needed. That
+    warning is sent once: if it fails too, the request stays closed and the roll is still in `/rolls`. A refusal
+    whose private answer does not reach the presser leaves the request as it was; when a public change came before
+    that answer and landed (the line that the request no longer applies, a pick cleared), the change stands and only
+    the explanation is lost. A request never makes a second roll.
   - Nothing is stored before the roll: the request is only the message. Once it has been rolled, cancelled or
     closed, its message is not changed again. Buttons still on its message no longer reach the bot: Discord shows
     its own failure message and nothing is rolled (a press that had already arrived is told the request is
@@ -831,6 +840,16 @@ Other limits:
   roller to look at `/rolls`, as the roll may have been recorded; when showing the result is what failed, the
   request's message can still show its buttons, and pressing them gets Discord's own failure message and rolls
   nothing;
+- such a request whose message could not be changed (a pick, a pick cleared, a Cancel, its closing line) is closed,
+  even when Discord in fact showed the change: the message can then show a pick or buttons that no longer answer
+  (Discord's own failure message); nothing was rolled, so the player makes the `/check` again;
+- a press on such a request whose acknowledgement Discord took but whose answer was lost does nothing, and the
+  presser sees nothing from the bot;
+- what the request is built to withstand (its fault model, written out in `tests/test_lane_tk.py`): presses in any
+  number and order, by anyone; any call to Discord failing, whether or not Discord applied it; any failure of the
+  planning, the roll or the database during a roll press; a press abandoned while it waits. Outside it: the bot
+  stopping or restarting while a request is open (the request is lost, above); Discord delivering presses in
+  another order than they were made; and what a player's Discord client actually displays, which no test sees;
 - a roll the roller hides with `hidden:true` names the effect of Scary, Shadow or Handy itself (in
   `declare`), even in a campaign where the Keeper picks: asking the Keeper in the channel would show the roll;
 - a talent applied after a roll cannot be undone: the old roll stays, marked as replaced, and the new one

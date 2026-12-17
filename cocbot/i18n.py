@@ -1703,6 +1703,9 @@ CATALOG: Dict[str, tuple] = {
         "此请求已结束：它自发布起持续 {minutes} 分钟。未进行掷骰；请重新使用 `/check`。"),
     "tk_failed": ("Something failed during the roll, and the roll may have been recorded: look at `/rolls`, and start a new `/check` if needed. This request is closed.",
         "掷骰时出现故障，这次检定可能已被记录：请查看 `/rolls`，如有需要请重新使用 `/check`。此请求已结束。"),
+    # lane Tk5, R3: a redraw of the request failed
+    "tk_redraw_failed": ("The request could not be updated, so it is closed: nothing was rolled. Start a new `/check` if needed.",
+        "请求无法更新，因此已结束：未进行掷骰。如有需要请重新使用 `/check`。"),
     # --- END lane Tk ----------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",

@@ -324,7 +324,9 @@ class KeeperPickView(discord.ui.View):
     anything waits); "Roll with it" carries the pick drawn on its button, and a pick changed since rolls nothing. The request ends LUCK_WINDOW_SECONDS after it was posted,
     whatever is pressed in between (Z3).
     Lane Tk3: every press is acknowledged before it waits its turn, and answers through the original response and
-    follow-ups (Y2); a roll press that fails otherwise than by a stated refusal closes the request (Y1)."""
+    follow-ups (Y2); a roll press that fails otherwise than by a stated refusal closes the request (Y1).
+    Lane Tk5: fail closed. A roll, a cancel and a "no longer applies" close the request before any edit (R1); a pick
+    is installed only once the edit showing it has returned (R2); any failure while redrawing closes it (R3)."""
 
     def __init__(self, db_path: str, *, roller: object, display_name: str, hero: str, lang: str,
                  guild_id: Optional[object], channel_id: Optional[object], request_id: object, campaign_id: int,
@@ -343,25 +345,27 @@ class KeeperPickView(discord.ui.View):
         self.closed = False
         self.posted_at = monotonic()
         self._last: Optional["asyncio.Future[None]"] = None     # lane Tk4, Q1: the line's last place
-        self._draw()
+        self._draw(None)
 
     # --- what the message shows ---
-    def _draw(self) -> None:
+    def _draw(self, pick: Optional[str]) -> None:
+        """The buttons for a message showing the pick given (lane Tk5, R2: drawn before the edit that shows them; the
+        pick is installed only once that edit has landed)."""
         self.clear_items()
         self.pick_buttons = {}
         for effect in self.effects:
             b = discord.ui.Button(label=label("tk_btn_pick", self.lang, 80, effect=_effect(effect)),
-                                  style=discord.ButtonStyle.success if effect == self.pick
+                                  style=discord.ButtonStyle.success if effect == pick
                                   else discord.ButtonStyle.secondary)
             b.callback = self._pick(effect)  # type: ignore[assignment]
             self.pick_buttons[effect] = b
             self.add_item(b)
         self.roll_with_button: Optional[discord.ui.Button] = None
-        if self.pick is not None:
+        if pick is not None:
             self.roll_with_button = discord.ui.Button(label=label("tk_btn_roll_with", self.lang, 80),
                                                       style=discord.ButtonStyle.primary, emoji="🎲")
             # Z2: the button carries the pick drawn with it, the one on the roller's screen
-            self.roll_with_button.callback = self._roll(True, self.pick)  # type: ignore[assignment]
+            self.roll_with_button.callback = self._roll(True, pick)  # type: ignore[assignment]
             self.add_item(self.roll_with_button)
         self.roll_without_button = discord.ui.Button(label=label("tk_btn_roll_without", self.lang, 80),
                                                      style=discord.ButtonStyle.secondary)
@@ -379,6 +383,9 @@ class KeeperPickView(discord.ui.View):
         return part_name(self.talent_key, c.part)
 
     def content(self) -> str:
+        return self._text(self.pick, self.picked_by)
+
+    def _text(self, pick: Optional[str], picked_by: str) -> str:
         from cocbot.ui.roll_text import difficulty_name
         diff = {c: difficulty_name(self.args.difficulty, c) for c in ("en", "zh")}
         lines = [render("tk_request", self.lang, who=self.who, talent=self._talent(), skill=self.skill,
@@ -388,10 +395,10 @@ class KeeperPickView(discord.ui.View):
                                 self.lang, n=abs(self.args.bonus_penalty)))
         if self.typed:
             lines.append(render("tk_request_typed", self.lang))
-        if self.pick is None:
+        if pick is None:
             lines.append(render("tk_request_waiting", self.lang, who=self.who))
         else:
-            lines.append(render("tk_request_picked", self.lang, keeper=self.picked_by, effect=_effect(self.pick),
+            lines.append(render("tk_request_picked", self.lang, keeper=picked_by, effect=_effect(pick),
                                 who=self.who))
         return "\n".join(lines)[:2000]
 
@@ -442,39 +449,41 @@ class KeeperPickView(discord.ui.View):
         self.stop()
 
     async def _gone(self, interaction: discord.Interaction, code: str, lang: str) -> None:
-        """Lane Tk2, Z1 and Tk3, Y3: the request no longer applies. The message says so, and only once it does is the
-        request closed (lane Tk4, Q2: an edit that did not land leaves the request as the table sees it)."""
+        """Lane Tk2, Z1 and Tk3, Y3: the request no longer applies. Lane Tk5, R1: it is closed first, then the message
+        says so; an edit that fails leaves it closed all the same."""
+        self._close()
         await interaction.edit_original_response(
             content=render("tk_gone", self.lang, who=self.who, talent=self._talent(), skill=self.skill),
             embed=None, view=None)
-        self._close()
         await interaction.followup.send(f"⚠️ {render(code, lang)}", ephemeral=True)
 
     async def _redraw(self, interaction: discord.Interaction, pick: Optional[str], picked_by: str,
-                      picked_by_id: Optional[object]) -> None:
-        """Lane Tk3, Y3 and Tk4, Q2: every redraw of the request (a pick, a withdrawn pick). An edit that did not land
-        is not the change: the request keeps the state the table sees, with the very buttons on the message."""
-        before = (self.pick, self.picked_by, self.picked_by_id, list(self.children), self.pick_buttons,
-                  self.roll_with_button, self.roll_without_button, self.cancel_button)
+                      picked_by_id: Optional[object], lang: str) -> bool:
+        """Lane Tk3, Y3: every redraw of the request (a pick, a withdrawn pick). Lane Tk5: the pick is installed only
+        once the edit showing it has returned (R2); any failure from drawing the buttons to that edit, whatever was
+        raised and whether or not Discord applied it, closes the request, rolling nothing, and the presser is told
+        when that still works (R3). Returns whether the redraw landed."""
+        try:
+            self._draw(pick)
+            await interaction.edit_original_response(content=self._text(pick, picked_by), embed=None, view=self)
+        except BaseException as e:
+            self._close()
+            if not isinstance(e, Exception):
+                raise                                                   # cancelled: nothing more can be said
+            log.exception("Keeper request: the request could not be updated")
+            await self._failed(interaction, lang, "tk_redraw_failed")
+            return False
         self.pick, self.picked_by, self.picked_by_id = pick, picked_by, picked_by_id
-        self._draw()
-        try:
-            await interaction.edit_original_response(content=self.content(), embed=None, view=self)
-        except BaseException:
-            (self.pick, self.picked_by, self.picked_by_id, children, self.pick_buttons, self.roll_with_button,
-             self.roll_without_button, self.cancel_button) = before
-            self.clear_items()
-            for item in children:
-                self.add_item(item)
-            raise
+        return True
 
-    async def _failed(self, interaction: discord.Interaction, lang: str) -> None:
-        """Lane Tk3, Y1: a roll press that failed in a way not foreseen has closed the request; the roller is told
-        that the roll may have been recorded, by the one way left once the press was acknowledged."""
+    async def _failed(self, interaction: discord.Interaction, lang: str, code: str = "tk_failed") -> None:
+        """Lane Tk3, Y1: a press that failed in a way not foreseen has closed the request; the presser is told (a roll
+        press: that the roll may have been recorded; lane Tk5, R3, a redraw: that the request is closed and nothing
+        was rolled), by the one way left once the press was acknowledged, when that still works."""
         try:
-            await interaction.followup.send(f"⚠️ {render('tk_failed', lang)}", ephemeral=True)
+            await interaction.followup.send(f"⚠️ {render(code, lang)}", ephemeral=True)
         except Exception:
-            log.exception("Keeper request: could not tell the roller that the roll press failed")
+            log.exception("Keeper request: could not tell the presser that the press failed")
 
     def _pick(self, effect: str):
         async def cb(interaction: discord.Interaction) -> None:
@@ -501,7 +510,7 @@ class KeeperPickView(discord.ui.View):
                 if here is None or here.id != self.campaign_id:         # Y3: closed as a roll press closes it
                     await self._gone(interaction, "tk_gone_campaign", lang)
                     return
-                await self._redraw(interaction, effect, interaction.user.display_name, interaction.user.id)
+                await self._redraw(interaction, effect, interaction.user.display_name, interaction.user.id, lang)
             finally:
                 self._leave(before, mine)
         return cb
@@ -549,8 +558,8 @@ class KeeperPickView(discord.ui.View):
                 return
             except PickWithdrawn:                                       # Z1: back to waiting for a Keeper
                 stated = True
-                await self._redraw(interaction, None, "", None)
-                await interaction.followup.send(f"⚠️ {render('tk_pick_withdrawn', lang)}", ephemeral=True)
+                if await self._redraw(interaction, None, "", None, lang):
+                    await interaction.followup.send(f"⚠️ {render('tk_pick_withdrawn', lang)}", ephemeral=True)
                 return
             except CheckTargetError as e:
                 stated = True
@@ -599,10 +608,10 @@ class KeeperPickView(discord.ui.View):
             if ended:
                 await self._refuse(interaction, ended[0], **ended[1])
                 return
+            self._close()                                               # lane Tk5, R1: closed before its edit
             await interaction.edit_original_response(
                 content=render("tk_cancelled", self.lang, who=self.who, talent=self._talent(), skill=self.skill),
                 embed=None, view=None)
-            self._close()                                               # Q2: closed once the message says so
         finally:
             self._leave(before, mine)
 
