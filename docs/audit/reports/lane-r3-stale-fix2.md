@@ -1,0 +1,56 @@
+LANE R3 REPORT (worktree <repo>, branch lane-r at 0afc292; nothing committed)
+
+1. BASELINE
+Read in full: reports/audit-as2-gpt.md (Minor 1-3, Note 1-3), reports/audit-ar-combined-writers.md (MINOR-1/2, NOTE-1..5); background briefs/lane-r2-stale-fix.md, reports/lane-r2-stale-fix.md, reports/lane-ri-integration.md. Relied on, after checking in code: StepView.redraw drops UNSAVED keys but not "last"; show_stale/on_error route StaleScreen from a modal's on_submit to the parent's redraw; check_current is the read-only comparison; skill_defs is "defined in storage". Baseline test_lane_r: 65 passed, 449 subtests. Scratch: <scratch>/lane-r3/ (base = git archive 0afc292, cff = cffbd65, r2 = 777d196, sigs.py, after_rev.py, plant.py, p_* plant copies).
+
+2. BASELINE GAPS TRACED (line numbers at 0afc292)
+- creation_views.py:1545-1548 _interest_screen kept "last" whatever its state; :1582-1586 drew Edit again with names.get(last, last) (the key when no name). "last" is not in UNSAVED (:100-107), so the redraw after a refusal kept it while dropping named_specs: GPT Minor 1.
+- creation_views.py PointsModal.on_submit (~1400), InterestPointsModal.on_submit (~1494), SkillEditModal.on_submit (~1689), SpecNameModal.on_submit (~867, then SpecNameView.named -> specs.prepare), pulp_creation_views.py ArchetypePointsModal.on_submit (~577): parse/validate before any comparison; parse errors never reached a writer.
+- cocbot/pulp/service.py:368-370 add_talent had expect_rev inserted before channel_id. sigs.py over all 1069 functions common to cffbd65 and HEAD (cocbot/ and apps/): add_talent is the only changed positional sequence; 777d196 -> HEAD: none.
+- views.py:475, 536, 562 (roll/finish/archive confirmations) passed in_campaign=self.in_campaign; :587 show_options(.., self.in_campaign); pulp_creation_views.py:708,724,740 render_options(.., self.in_campaign); views.py resources_button opened the form with no campaign check: GPT Note 2.
+- test_lane_r: no check that a listed entry is ever exercised; PulpService._clear_base_values on no recorded write's stack (_apply_start is now reached by the Z3 test too).
+
+3. ITEMS (all done)
+Z1 DONE. Class: a screen keeps a specialization key after its definition is gone and offers to edit it. Invariant: the interest screen, by any route (it is drawn only in _interest_screen: navigation, after a save, after a refusal), offers Edit ... again only if the key is in skill_defs now or among the carried (key, family, label); otherwise "last" is set to None (not kept by the view, so nothing passes it on). Names: _with_pending(r, carry) so the button and the form title use the display name. File: apps/discord_bot/creation_views.py (_interest_screen). Pins (ScreenTests): test_z1_gpt_minor_1_zero_points_add_skill_back_after_a_change_elsewhere, test_z1_gpt_minor_1_last_allocation_removed_elsewhere_then_the_old_edit_form, test_z1_refused_zero_and_removing_saves_offer_only_edits_that_can_save, test_z1_add_skill_then_back, test_z1_a_definition_removed_from_another_panel, test_z1_a_carried_specialization_is_drawn_again_only_while_it_can_be_made. Helper probe_edits presses every offered edit (Edit and Edit again) on every screen reached, enters 12, asserts saved (value) or STALE with dump unchanged, never "Unknown skill", key not in label or title, then restores the database (sqlite backup).
+Z2 DONE. Class: a form's submit judges its input before the revision is compared. Invariant: every form whose screen sends a revision compares first through check_current. Mechanism: compare_first moved from ChoicesStepView up to StepView (same body); first statement of PointsModal, InterestPointsModal, SkillEditModal, SpecNameModal, HomebrewModal on_submit; OwnedModal.compare_first (skips when no investigator: the create form) as the first statement of OwnedModal.on_submit (Bio, Characteristics, Skill, Resources) and ArchetypePointsModal.on_submit. Files: creation_views.py, views.py, pulp_creation_views.py. Pins: test_z2_every_form_compares_before_judging_what_was_typed (INVALID_FORMS: 13 forms, GPT's seven plus archetype naming, homebrew, Bio, Characteristics, Skill, Resources; each changed elsewhere -> STALE, view.rev current, embed, dump unchanged; and a control without the change -> refused, not stale, dump unchanged), test_z2_every_form_in_the_bot_is_pinned_or_named_as_not_judged (every discord.ui.Modal subclass in apps.discord_bot is in FORMS_PINNED or FORMS_NOT_JUDGED with a reason: the two search forms, the Keeper's three, the OwnedModal base).
+Z3 DONE. add_talent(actor, id, key, kind, source, channel_id=None, *, expect_rev=None). Only function changed (section 2). File cocbot/pulp/service.py. Pins (R3ServiceTests, recorded): test_z3_gpt_minor_3_add_talent_takes_the_channel_where_it_did (GPT's call, positional channel in a Pulp campaign: succeeds, campaign_name "Masks", talent stored; expect_rev KEYWORD_ONLY); test_z3_a_revision_parameter_never_comes_before_another_positional_one (class: AST over cocbot/ and apps/, expect_rev is last positional or keyword-only; one exception, InvestigatorService.writing, written with it from the start).
+Z4 DONE. tests/test_lane_r.py: Recorded.check_writes adds every frame of every recorded write to _SEEN and the test id to _RAN; RecorderCoverageTests (last in the module) fails when a WRITERS or HELPERS entry is in no recorded write's stack; it skips (with the count) when not every recorded test of the module ran (a -k or single-class run). Drivers: test_z4_mythos_knowledge_at_creation_over_a_hand_entered_base_value (set_creation_talents over a manual Cthulhu Mythos 0: removed, rev +1) and test_z4_mythos_knowledge_awarded_raises_the_skill (add_talent by keyword revision: rev +1, skill_changes; the old revision then refused). One-line reason beside each EXEMPT entry. Module docstring and one docs/PULP.md section 7 item state the two remaining limits.
+Z5 DONE. Class: the editor carries whether the hero is in this channel's campaign into what it draws or opens. Mechanism: EditorView._in_campaign() reads it from storage (campaign_context_for); the roll/finish/archive confirmations use it; resources_button, when the hero is in the campaign now, compares first (StaleScreen -> current Keeper-managed editor; if somehow current, redraws the editor) and opens no form; render_options takes in_campaign=None meaning "read from storage" and PulpOptionsView and show_options from the editor no longer pass a carried value. Files views.py, pulp_creation_views.py. Pins: test_z5_gpt_note_2_resources_on_the_editor_drawn_before_joining (STALE, no form, redrawn resources disabled, Luck unchanged), test_z5_the_archive_confirmation_drawn_from_the_old_editor_reads_the_campaign_from_storage, test_z5_the_pulp_options_opened_from_the_old_editor_read_the_campaign_from_storage.
+Z6 DONE. docs/PULP.md "Out-of-date screens": displacement limited to the same selection scope (GPT Note 3); comparison first in every writer a screen reaches and every form, play and Keeper actions may check input first; campaign membership read from storage when the editor or a screen opened from it is drawn. Confirmations paragraph: when Edit ... again is offered. Section 7: one item on the guard's two limits. docs/MANUAL_TESTING.md "Two panels": new 11 (Z1, both GPT sequences), 12 (Z2, the forms), 13 (Z5). No new i18n strings.
+
+4. FAIL-BEFORE / PASS-AFTER
+(a) New test_lane_r.py against 0afc292 (scratch base): "17 failed, 6 passed, 30 subtests passed". Failing: the 4 Z1 refusal sequences ("an Edit ... again that cannot save"), 8 Z2 SUBFAILs (occupation points, edit one skill, interest screen edit, interest picker, interest naming, archetype points, specialization naming whitespace, archetype naming whitespace; e.g. "Nothing was saved: Appraise: abc is not a whole number" != STALE), both Z3 ("[('cocbot.pulp.service', 'PulpService.add_talent')] != []"), all 3 Z5 (resources: ('send_modal', None) != STALE). Passing on base, as expected: Z1 add-skill-then-back and refused/zero/removing (no staleness: controls), Z2 sheet forms and homebrew (their services already compared first), Z4 drivers.
+(b) Plants in copies of the new tree (plant.py), test_lane_r:
+- Z1 rule removed: 4 failed, 2 passed.
+- Z2 PointsModal judges first: SUBFAILED(form='occupation points', changed_elsewhere=True), 1 failed.
+- Z2 a new unpinned NoteModal: test_z2_every_form_in_the_bot_is_pinned_or_named_as_not_judged failed.
+- Z3 revision before channel again: 2 failed.
+- Z4 Mythos drivers removed (whole module): RecorderCoverageTests failed "[('cocbot.pulp.service', 'PulpService._clear_base_values')] != []", 78 passed.
+- Z5 resources and archive confirmation carried again: 2 failed, 1 passed.
+- control, no plant: 13 passed, 41 subtests.
+
+5. EXISTING TESTS CHANGED
+- test_lane_r DRIVERS "PulpService.add_talent": e passed as expect_rev=e (Z3 makes it keyword-only).
+- test_naming_screens_carry_the_revision_of_the_tick and test_archetype_points_carry_the_names_given_on_them: the first name was given through a form after the change elsewhere; Z2 now refuses that form at once, so the name is given the way the naming menu gives it (view.named, the select's own path, navigation) and the rest of each test (the save from the carried state refused, dump unchanged, nothing of A's in the redraw) is unchanged.
+
+6. FULL SUITE (two halves run in parallel, 44 files alternated)
+458 passed, 6142 subtests passed in 140.19s; 513 passed, 3234 subtests passed in 173.73s. Total 971 passed (955 + 16 new), 9376 subtests, 0 failed.
+
+7. UNCOVERED
+- Z5: the resources_button branch where the hero is in the campaign and the editor is current (redraw without STALE) is not reachable through Discord (the button is disabled) and is not tested; the pulp-options path is pinned but was not in the Z5 plant.
+- The coverage check skips, not fails, on a partial run of test_lane_r; it relies on pytest/unittest running a module's classes in written order.
+- The two search forms and the Keeper's forms are listed as not judged, not pinned.
+- show_stale's already-answered branch; interleaving across processes (as before).
+
+8. CHOICES WHERE THE BRIEF WAS SILENT
+- Z1 "defined in storage" = a row in skill_defs; the rule is applied where the interest screen is built (the one place every route draws it), not in the redraw.
+- Z2: compare in the form's on_submit, not in SpecNameView.named, so choosing a listed name from the naming menu stays navigation.
+- Z3: expect_rev made keyword-only on add_talent only; writing() left as is and exempted in the class pin with its reason.
+- Z5: the old editor's HP·MP·SAN, once the hero plays here, answers out of date rather than opening a form; render_options keeps an explicit in_campaign parameter (a test passes one) with None meaning read from storage.
+- No new i18n strings were needed.
+
+9. DENIALS AND LONG JOBS
+Denials: none. No .env read; bot not started; nothing outside the worktree and the scratchpad written.
+Long jobs: none over the limit; the full suite ran as two parallel halves (140 s and 174 s).
+
+Files: <repo>/apps/discord_bot/creation_views.py, .../apps/discord_bot/views.py, .../apps/discord_bot/pulp_creation_views.py, .../cocbot/pulp/service.py, .../tests/test_lane_r.py, .../docs/PULP.md, .../docs/MANUAL_TESTING.md

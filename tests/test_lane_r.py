@@ -1905,10 +1905,15 @@ class ScreenTests(Recorded, spec_tests.ScreenTests):
                 src.close()
                 try:
                     _, (modal,), _ = self.click(button.callback)
-                    key = modal.key
-                    self.assertNotIn(key, button.label)
-                    self.assertNotIn(key, modal.title)
-                    before_points, before = self.points(a)[0].get(key, (0, 0))[1], self.dump()
+                    # The skill expected is the one the BUTTON names to the player, looked up in storage by that
+                    # name; it is not taken from the form the press returned (a press that opened another
+                    # skill's form must fail here). The plain Edit button names no skill: the form's title does.
+                    named = re.match(r"^Edit (.+) again$", button.label)
+                    shown = named.group(1) if named else modal.title.rsplit(" = ", 1)[0]
+                    self.assertTrue(modal.title.startswith(shown + " = "), (button.label, modal.title))
+                    self.assertNotIn("__", button.label)
+                    self.assertNotIn("__", modal.title)
+                    before_all, before = self.points(a)[0], self.dump()
                     set_input(modal.points_input, "12")
                     _, args_, kw = self.click(modal.on_submit)
                     text = str(kw.get("content") or "") + (args_[0] if args_ and isinstance(args_[0], str) else "")
@@ -1916,13 +1921,29 @@ class ScreenTests(Recorded, spec_tests.ScreenTests):
                     if kw.get("content") == STALE_EN:
                         self.assertEqual(self.dump(), before)
                     else:
-                        want = 12 if view.mode == MODE_SET else before_points + 12
-                        self.assertEqual(self.points(a)[0].get(key, (0, 0))[1], want, text)
+                        key = self.key_named(shown)                # after the save: a carried name is defined now
+                        self.assertIsNotNone(key, "no skill named %r in storage after the save" % shown)
+                        want = 12 if view.mode == MODE_SET else before_all.get(key, (0, 0))[1] + 12
+                        after_all = self.points(a)[0]
+                        self.assertEqual(after_all.get(key, (0, 0))[1], want, text)
+                        changed = {k for k in set(before_all) | set(after_all)
+                                   if before_all.get(k, (0, 0)) != after_all.get(k, (0, 0))}
+                        self.assertLessEqual(changed, {key}, "the save changed another skill's points")
                 finally:
                     dst = sqlite3.connect(self.db)
                     snap.backup(dst)
                     dst.close()
                     snap.close()
+
+    def key_named(self, shown):
+        """The key of the skill whose English name is `shown`, read straight from storage."""
+        conn = sqlite3.connect(self.db)
+        try:
+            row = conn.execute("SELECT d.key FROM skill_defs d JOIN skill_def_i18n n ON n.skill_id = d.skill_id "
+                               "WHERE n.lang = 'en' AND n.name = ?", (shown,)).fetchone()
+        finally:
+            conn.close()
+        return row[0] if row else None
 
     def no_edit_again(self, view):
         again = getattr(view, "previous_button", None)

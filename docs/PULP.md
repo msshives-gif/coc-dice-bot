@@ -621,7 +621,7 @@ Other limits:
   it would be compared with whichever investigator they found;
 - the tests' guard on writers (tests/test_lane_r.py) sees only writers some recorded test runs, and checks
   that a revision update came earlier in the same transaction, not that it was for the investigator
-  written;
+  written, nor that it changed a row;
 - a specialization name typed with the Turkish dotless ı and the same name with the dotted i (or I)
   are two different names: "Language (Istanbul)" does not find "ıstanbul";
 - "Language (Own)" and "Language (Foreign)" written with a space before the bracket find nothing; the
