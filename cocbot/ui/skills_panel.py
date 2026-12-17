@@ -1,0 +1,129 @@
+"""The skills panel of the creation screens: one list of skills, as on a paper sheet.
+
+Every occupation skill and every skill holding points is listed in alphabetical order with its
+present value and where the points came from; with ``full`` the untouched skills are listed too, at
+the value the sheet holds for them (their base, or a value a talent gave). Presentation only: the
+rows come from the creation check (cocbot.occupations.rules), the bases from
+cocbot.occupations.service.skill_bases and the stored values from the investigator.
+
+English is a fixed-width table, kept narrow for phones: an ordinary row is at most 36 characters.
+Other languages use a plain list, because CJK text is double-width in a code block.
+"""
+from __future__ import annotations
+
+from typing import Collection, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+from cocbot.occupations.rules import SkillRow
+
+NAME_WIDTH = 18
+# (on the current form, occupation skill, neither)
+MARKS_TABLE = ("»", "•", " ")          # inside the English code block: one column each in any font
+MARKS_LIST = ("▶", "■", "▫")           # in a list, where the three must look different at a glance
+CREDIT_KEY = "credit_rating"
+
+
+def marks(lang: str) -> Tuple[str, str, str]:
+    return MARKS_TABLE if lang == "en" else MARKS_LIST
+
+
+def has_points(row: SkillRow) -> bool:
+    return bool(row.occupation_points or row.interest_points or row.archetype_points)
+
+
+def panel_rows(check_rows: Sequence[SkillRow], bases: Mapping[str, Optional[int]], offered: Iterable[str],
+               names: Mapping[str, str], full: bool = False,
+               current: Optional[Mapping[str, int]] = None) -> Tuple[List[SkillRow], List[str]]:
+    """The rows to list, in alphabetical order of the shown name, and the keys among them whose value
+    is not known. Always: occupation skills and skills with points. With ``full``: every other skill
+    offered under the ruleset too, at the value stored for it (``current``, e.g. one a talent gave)
+    or else its base; a derived base that cannot be worked out yet is listed as unknown."""
+    rows = [r for r in check_rows if r.is_occupation_skill or has_points(r)]
+    unknown: List[str] = [r.key for r in rows if r.key in bases and bases[r.key] is None]
+    if full:
+        have = {r.key for r in rows}
+        for k in offered:
+            if k in have:
+                continue
+            value = (current or {}).get(k, bases.get(k))
+            if value is None:
+                unknown.append(k)
+            rows.append(SkillRow(k, int(value or 0), 0, 0, False))
+    return sorted(rows, key=lambda r: (names.get(r.key, r.key).casefold(), r.key)), unknown
+
+
+def _mark(row: SkillRow, form_keys: Sequence[str], lang: str) -> str:
+    form, occ, none = marks(lang)
+    if row.key in form_keys:
+        return form
+    return occ if row.is_occupation_skill else none
+
+
+def panel_lines(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = "en", pulp: bool = False,
+                form_keys: Sequence[str] = (), credit: Optional[Tuple[int, int]] = None,
+                unknown: Collection[str] = ()) -> List[str]:
+    """One line per skill. ``form_keys`` are the occupation skills the point forms open now;
+    ``credit`` is the occupation's Credit Rating range, shown with that row's name."""
+    out: List[str] = []
+    for r in rows:
+        name = names.get(r.key, r.key)
+        is_credit = bool(credit) and r.key == CREDIT_KEY
+        lost = r.key in unknown                             # no base, so no value either
+        value, base = ("?", "?") if lost else (str(r.total), str(r.base))
+        sources = ((r.occupation_points, "o", "Occ", "职"), (r.interest_points, "i", "Int", "兴"),
+                   (r.archetype_points if pulp else 0, "a", "Arc", "原"))
+        if lang == "en":
+            if is_credit:                                   # in the name column, so the row stays narrow
+                name = f"Credit ({credit[0]}-{credit[1]})"  # type: ignore[index]
+            shown = name if len(name) <= NAME_WIDTH else name[:NAME_WIDTH - 1] + "…"
+            parts = ""
+            if has_points(r):
+                parts = f"  {base}" + "".join(f"+{points}{letter}" for points, letter, _, _ in sources if points)
+            out.append(f"{_mark(r, form_keys, lang)} {shown:<{NAME_WIDTH}}{value:>4}{parts}".rstrip())
+        else:
+            parts = ""
+            if has_points(r):
+                parts = f" = {base}" + "".join(f" + {(zh if lang == 'zh' else en)}{points}"
+                                                 for points, _, en, zh in sources if points)
+            rng = f" ({credit[0]}-{credit[1]})" if is_credit else ""  # type: ignore[index]
+            out.append(f"{_mark(r, form_keys, lang)} **{name}** {value}{parts}{rng}")
+    return out
+
+
+HEADER = f"  {'SKILL':<{NAME_WIDTH}}{'NOW':>4}"
+
+
+def pack(lines: Sequence[str], lang: str, limits: Sequence[int], total: Optional[int] = None,
+         more: str = "… {n} more") -> List[str]:
+    """Lines packed, in order, into text blocks no longer than ``limits`` (one block per limit) and
+    no longer than ``total`` together. English blocks are code blocks and the first carries the column
+    header. Lines that do not fit are never dropped silently: ``more`` (with their number) ends the
+    last block, and when not even one line fits it is the whole result. Empty input gives a dash."""
+    if not lines:
+        return ["—"]
+    table = lang == "en"
+    wrap = 8 if table else 0                         # the code fence around a block
+    note_room = len(more.format(n=len(lines))) + 1
+    left_total = total if total is not None else sum(limits)
+    blocks: List[List[str]] = []
+    rows_left = list(lines)
+    for limit in limits:
+        room = min(limit, left_total) - wrap - note_room
+        block: List[str] = []
+        if table and not blocks:
+            room -= len(HEADER) + 1
+        while rows_left and len(rows_left[0]) + 1 <= room:
+            room -= len(rows_left[0]) + 1
+            block.append(rows_left.pop(0))
+        if not block:
+            break
+        if table and not blocks:
+            block.insert(0, HEADER)
+        blocks.append(block)
+        left_total -= sum(len(x) + 1 for x in block) + wrap
+        if not rows_left:
+            break
+    if not blocks:
+        return [more.format(n=len(rows_left))]
+    if rows_left:
+        blocks[-1].append(more.format(n=len(rows_left)))
+    return [("```\n" + "\n".join(b) + "\n```") if table else "\n".join(b) for b in blocks]

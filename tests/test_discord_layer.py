@@ -476,7 +476,7 @@ class DiscordLayerTests(unittest.TestCase):
         # fully spent: move 30 from Accounting to Persuade in one form
         modal = self.build(lambda: PointsModal(kw["view"], "occupation"))
         self.assertEqual(modal.inputs["accounting"][0].default, "70")       # current allocation shown
-        self.assertIn("now 70", modal.inputs["accounting"][0].label)
+        self.assertEqual(modal.inputs["accounting"][0].label, "Accounting = 75 · occupation 70")   # base 5 + 70
         self.assertIn("0 left", modal.title)
         kw = self._submit(modal, {"accounting": "40", "law": "70", "library_use": "70", "listen": "50",
                                   "persuade": "30"})

@@ -26,6 +26,12 @@ Built as a personal passion project to support real tabletop play rather than a 
   one menu (with category filter and EN/中文 search), check the selection, then **Save choices**. A
   dedicated **Interest skills** screen lists your personal-interest skills to edit, remove or add, and
   **Edit one skill…** changes a single skill without paging through forms
+* The **Skill points** and **Review** screens show one alphabetical list of the investigator's skills, as
+  on a paper sheet (this fork): every occupation skill and every skill holding points, with its present
+  value, its base and where the points came from, and the Credit Rating range on that row. **Show all
+  skills** adds the untouched skills. The point forms label each field with the skill's value and the
+  points it has from that budget, and all three budgets follow the switch between setting points and
+  adding or removing them
 * Choose from 113 occupations (searchable in English and Chinese) or a
   custom one, make the occupation's skill choices, then spend occupation points (from the
   occupation's formula) and personal interest points (INT×2) with both budgets tracked. The bot

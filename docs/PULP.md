@@ -222,6 +222,23 @@ Other limits:
   until the characteristics are rolled again. Rearrange first, then apply any typed changes such as
   standard 7e age adjustments. A core moved away and back is still marked as pending on the Archetype
   step, as before;
+- **Show all skills** and the point forms' mode (set, or add and remove) on the Skill points screens are
+  remembered per player only until the bot restarts, and apply to every draft that player opens;
+- the skills list is a fixed-width table in English and a plain list in Chinese and bilingual mode
+  (Chinese text does not line up in a table). With two-digit points an ordinary English row is at most
+  36 characters and a row holding points from all three budgets is 40, which can wrap on a narrow
+  phone; three-digit points on a Pulp hero add a character each. To keep its row narrow,
+  Credit Rating is shown in the English table as `Credit (10-40)`, with the occupation's range;
+- when a screen holds more text than one Discord message allows (bilingual mode with every skill
+  shown, or points on nearly every skill), the skills list ends with a count of the skills not shown;
+- an untouched skill is listed at the value the sheet holds for it (its base, what a talent gave, or
+  a hand-entered value). A skill holding points and a hand-entered value not yet reconciled is listed
+  at base plus points, as before; Review lists hand-entered values separately. Review lists occupation
+  skills and skills with points only, so a talent's starting value (Cthulhu Mythos 10 from Mythos
+  Knowledge) is on the full list and the sheet, not on Review. A base that cannot be worked out because
+  a characteristic is empty is shown as `?`, in the list and in the forms;
+- the Archetype points screen has no mode button of its own: the mode is switched on the Skill points
+  screen and kept;
 - two **Rearrange rolls** screens open on the same draft do not know about each other: saving the
   second one writes its whole arrangement over what the first saved. The result is always an allowed
   arrangement and the numbers as rolled can always be restored;

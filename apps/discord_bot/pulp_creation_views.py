@@ -13,7 +13,9 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.creation_views import R, StepView, _base_embed, creation
+from apps.discord_bot.creation_views import (
+    R, StepView, _base_embed, creation, points_field_label, signed_in_set,
+)
 from apps.discord_bot.views import Ctx, OwnedModal, OwnedView, _text, reply_error, service
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState
@@ -459,18 +461,20 @@ def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mo
     bases = skill_bases(r.svc.conn, inv)
     rows = {row.key: row for row in check.rows}
     e = _base_embed(r, "allocation")
-    e.description = _clip(budget_line(check, r.lang, True, arch.name) + "\n\n" + r.t("pc_ap_intro", name=arch.name),
-                          4096)
+    # the forms here follow the mode too
+    how = r.t("alloc_how_set" if mode == MODE_SET else "alloc_how_add") + " " + r.t("alloc_how_together")
+    e.description = _clip(budget_line(check, r.lang, True, arch.name) + "\n\n" + r.t("pc_ap_intro", name=arch.name)
+                          + "\n" + how, 4096)
     lines = []
-    values: Dict[str, Tuple[int, int]] = {}
+    values: Dict[str, Tuple[int, int, Optional[int]]] = {}
     for k in pages[apage]:
         base = bases.get(k)
         occ, interest = points.get(k, (0, 0))
         a = arch_points.get(k, 0)
         total = rows[k].total if k in rows else (base or 0) + occ + interest + a
         lines.append(r.t("pc_ap_row", skill=r.names.get(k, k), base="?" if base is None else base, occ=occ,
-                         int=interest, arch=a, total=total))
-        values[k] = (0 if base is None else base, a)
+                         int=interest, arch=a, total="?" if base is None else total))
+        values[k] = (0 if base is None else base, a, None if base is None else total)
     e.add_field(name=r.t("pc_ap_page_field", p=apage + 1, pages=len(pages))[:256],
                 value=_clip("\n".join(lines) or "—", FIELD_LIMIT), inline=False)
     return e, ArchetypePointsView(r.ctx, inv.id, pages[apage], apage, len(pages), r.names, values,
@@ -479,7 +483,7 @@ def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mo
 
 class ArchetypePointsView(StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, keys: List[str], apage: int, pages: int,
-                 names: Dict[str, str], values: Dict[str, Tuple[int, int]], left: Optional[int],
+                 names: Dict[str, str], values: Dict[str, Tuple[int, int, Optional[int]]], left: Optional[int],
                  alloc_page: int = 0, mode: str = MODE_SET):
         super().__init__(ctx, investigator_id, "allocation")
         lang = ctx.lang
@@ -522,7 +526,7 @@ class ArchetypePointsView(StepView):
                 result = ArchetypeBatchResult([], list(parse_errors), 0, 0, 0, {})
             else:
                 try:
-                    _, result = svc.allocate_archetype(self.ctx.owner_id, self.investigator_id, proposals, MODE_SET)
+                    _, result = svc.allocate_archetype(self.ctx.owner_id, self.investigator_id, proposals, self.mode)
                 except ArchetypeRejected as e:
                     result = e.result
                 except CharacterError as e:
@@ -537,14 +541,19 @@ class ArchetypePointsModal(OwnedModal):
 
     def __init__(self, parent: ArchetypePointsView):
         lang = parent.ctx.lang
-        super().__init__(parent.ctx, label("pc_ap_modal", lang, 45, left="—" if parent.left is None else parent.left),
+        super().__init__(parent.ctx, label("pc_ap_modal" if parent.mode == MODE_SET else "pc_ap_modal_add", lang, 45,
+                                           left="—" if parent.left is None else parent.left),
                          parent.investigator_id)
         self.parent = parent
         self.inputs: Dict[str, Tuple[discord.ui.TextInput, int]] = {}
+        set_mode = parent.mode == MODE_SET
         for key in parent.keys:
-            base, current = parent.values.get(key, (0, 0))
-            ti = _text(label("field_label", lang, 45, skill=parent.names.get(key, key), current=current, base=base),
-                       current, max_length=3, placeholder=label("pc_ap_ph", lang, 100))
+            _, current, total = parent.values.get(key, (0, 0, 0))
+            field = points_field_label(lang, parent.names.get(key, key), total, "archetype", current)
+            if set_mode:
+                ti = _text(field, current, max_length=3, placeholder=label("pc_ap_ph", lang, 100))
+            else:                                  # adding and removing, as on the other point forms
+                ti = _text(field, None, max_length=4, placeholder=label("field_ph_add", lang, 100))
             self.inputs[key] = (ti, current)
             self.add_item(ti)
 
@@ -552,8 +561,11 @@ class ArchetypePointsModal(OwnedModal):
         out: Dict[str, Optional[int]] = {}
         errors: List[Msg] = []
         for key, (ti, current) in self.inputs.items():
+            if signed_in_set(ti.value, self.parent.mode):
+                errors.append(Msg("batch_signed_in_set", {}, skill=key, text=ti.value.strip()))
+                continue
             try:
-                value = parse_points(ti.value, MODE_SET, current)
+                value = parse_points(ti.value, self.parent.mode, current)
             except ValueError as e:
                 errors.append(Msg("batch_bad_number", {}, skill=key, text=str(e)))
                 continue

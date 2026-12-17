@@ -128,7 +128,7 @@ A points form (up to 5 skills, one budget) is validated as one batch against the
 * If the batch would exceed a budget, nothing is saved and the reply states the exact excess (e.g. "exceed the budget by 15 (315 of 300; 60 occupation points were left)").
 * Per-skill rules (occupation-only spending, 99 cap, Credit Rating maximum, Cthulhu Mythos, unreconciled hand-entered values) apply to each changed skill in the batch.
 * A budget that is already over its limit (e.g. after EDU was lowered) may be reduced in steps; a batch is refused only if it *increases* spending in a budget that ends over the limit.
-* Two modes, switched with a button: **set totals** (each field is the skill's total from that budget; blank = 0) and **add points** (signed changes such as `+10` / `-5`; blank = no change).
+* Two modes, switched with a button that names the current one: **the forms set points** (each field is the number of points the skill has from that budget, not the skill's value; blank = 0; a number typed with a sign is refused, since it was almost certainly meant for the other mode) and **the forms add or remove points** (`10` or `+10` adds, `-5` removes; blank = no change). The mode is remembered per player until the bot restarts, also across steps, and applies to the occupation, interest and (Pulp) archetype forms alike. Field labels give the skill's present value and that budget's points.
 
 ### Skill picker
 

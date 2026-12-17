@@ -76,12 +76,12 @@ Use a fresh draft with characteristics entered (account A).
 ## Milestone 2 UX polish — point forms, skill picker, language
 
 ### Point forms (atomic)
-- [ ] **Occupation points** form: title shows the points left; each field shows the skill, its current points and base, pre-filled with the current allocation.
+- [ ] **Occupation points** form: title shows the points left; each field is labelled with the skill's present value and its points from that budget (`Accounting = 75 · occupation 70`), pre-filled with the current allocation.
 - [ ] Spend the occupation budget to exactly 0 left. In one form, lower one skill by 30 and raise another by 30: saved; the reply lists both changes (old → new, ±) and "Left: occupation 0".
 - [ ] In one form, make one field valid and another over the limit (e.g. 200): the reply starts "Nothing was saved", names the problem field, and the valid field is **not** saved either.
 - [ ] Over-budget form: the reply says exactly how many points it exceeds the budget by.
-- [ ] **Mode: set totals** ↔ **Mode: add points** toggle: in add mode fields are empty and accept `+10` / `-5`; removing more points than a skill has is refused with the number it has. Text such as `abc` is refused without saving.
-- [ ] **Other skill** opens the skill picker for personal interest; choosing a skill opens a one-field form showing its current interest points and the interest points left.
+- [ ] **Forms set points · switch to add/remove** ↔ **Forms add/remove points · switch to set** toggle (the button names what the forms do now, then what pressing it does): in add mode fields are empty and accept `10`, `+10` / `-5`; removing more points than a skill has is refused with the number it has. Text such as `abc` is refused without saving. A number typed with a sign while the forms set points is refused with an explanation. The mode is kept when you go to another step and come back.
+- [ ] **Other skill** opens the skill picker for personal interest; choosing a skill opens a one-field form titled with the skill's present value (`Archaeology = 51`) and showing its current interest points and the interest points left.
 
 ### Skill picker
 - [ ] For a choice with a short list (Soldier: Climb or Swim) the skills are shown directly.
@@ -209,7 +209,7 @@ Written for a **new player who has never seen the bot**. Give them only: "Type `
    - [ ] An **Edit Climb again** button appears; it opens Climb's form directly.
 6. Choose **Occult** → **Remove** → the button turns into **Confirm remove** with a warning → press it.
    - [ ] Occult disappears and its 15 points are back in the budget.
-7. Switch to **Mode: add points**, edit Climb with `+5` → 30. Type `abc` once → "Nothing was saved".
+7. Switch the forms to add/remove (**Forms set points · switch to add/remove**), edit Climb with `+5` → 30. Type `abc` once → "Nothing was saved".
 8. **Overview** returns to the points page you came from.
 
 ### Scenario 3 — one quick edit without paging (≈2 min)

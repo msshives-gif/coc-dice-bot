@@ -74,6 +74,10 @@ CATALOG: Dict[str, tuple] = {
     "batch_remove_too_many": ("{skill}: cannot remove {n} points; only {have} are allocated.",
                               "{skill}：无法减少 {n} 点，目前只分配了 {have} 点。"),
     "batch_bad_number": ("{skill}: “{text}” is not a whole number.", "{skill}：“{text}”不是整数。"),
+    "batch_signed_in_set": ("{skill}: “{text}” has a + or - sign, but the forms are set to **set points**. Type "
+                            "the number of points the skill should have, or switch the forms to add/remove.",
+                            "{skill}：“{text}”带有 + 或 - 号，但表单当前为**设定点数**。请填写该技能应有的点数，"
+                            "或把表单切换为增减。"),
     "batch_occ_not_allowed": ("{skill}: occupation points can only go to this occupation's skills and Credit Rating.",
                               "{skill}：职业点数只能分配给本职技能和信誉。"),
     "batch_over_max": ("{skill} would be {total}; the maximum at creation is {max}.",
@@ -241,22 +245,25 @@ CATALOG: Dict[str, tuple] = {
     "alloc_page_field": ("Occupation skills (page {p}/{pages})", "本职技能（第 {p}/{pages} 页）"),
     "alloc_other_field": ("Other skills (personal interest)", "其他技能（兴趣点数）"),
     "alloc_how_field": ("How", "说明"),
-    "alloc_how_set": ("**Mode: set totals.** Each form field is the total points that skill gets from that budget "
-                      "(blank = 0). The whole form is checked together, so you can move points from one skill "
-                      "to another in one go.",
-                      "**模式：设定总数。** 表单中每一栏是该技能从此预算获得的点数总数（留空 = 0）。"
-                      "整张表单一起检查，因此可以一次把点数从一个技能挪到另一个技能。"),
-    "alloc_how_add": ("**Mode: add points.** Enter +10 or -5 per field (blank = no change). "
-                      "The whole form is checked together.",
-                      "**模式：增减点数。** 每一栏输入 +10 或 -5（留空 = 不变）。整张表单一起检查。"),
-    "alloc_how_common": ("**Other skill** picks any skill for personal interest points. Max 99 per skill; "
-                         "Credit Rating must end in the occupation's range.",
-                         "**其他技能**可为任意技能分配兴趣点数。每项技能最高 99；信誉须在职业范围内。"),
+    "alloc_how_set": ("**The forms set points.** Each field holds the points that skill has from one budget, "
+                      "not the skill's value: type the number of points it should have (blank = 0).",
+                      "**表单为设定点数。** 每一栏是该技能从某一预算获得的点数，而不是技能数值：填写它应有的点数"
+                      "（留空 = 0）。"),
+    "alloc_how_add": ("**The forms add or remove points.** Type 10 or +10 to add, -5 to remove "
+                      "(blank = no change).",
+                      "**表单为增减点数。** 输入 10 或 +10 增加，-5 减少（留空 = 不变）。"),
+    "alloc_how_together": ("A form with several skills is checked as a whole, so points can move from one skill "
+                           "to another in one go.",
+                           "含多项技能的表单会整体检查，因此可以一次把点数从一个技能挪到另一个技能。"),
+    "alloc_how_common": ("**Other skill** picks any other skill (not Cthulhu Mythos) for personal interest "
+                         "points. Max 99 per skill; Credit Rating must end in the occupation's range.",
+                         "**其他技能**可为其他任意技能（克苏鲁神话除外）分配兴趣点数。每项技能最高 99；"
+                         "信誉须在职业范围内。"),
     "btn_occ_points": ("Occupation points", "职业点数"),
     "btn_int_points": ("Interest points", "兴趣点数"),
     "btn_other_skill": ("Other skill", "其他技能"),
-    "btn_mode_set": ("Mode: set totals", "模式：设定总数"),
-    "btn_mode_add": ("Mode: add points", "模式：增减点数"),
+    "btn_mode_set": ("Forms set points · switch to add/remove", "表单：设定点数 · 切换为增减"),
+    "btn_mode_add": ("Forms add/remove points · switch to set", "表单：增减点数 · 切换为设定"),
     "formula_field": ("Skill-point formula", "职业点数公式"),
     "formula_choose": ("{formula}: you choose which characteristic counts. ", "{formula}：由你选择计入哪一项属性。"),
     "formula_chosen": ("Chosen: **{stat}**.", "已选择：**{stat}**。"),
@@ -270,8 +277,8 @@ CATALOG: Dict[str, tuple] = {
     "modal_set_int": ("Set interest points · {left} left", "设定兴趣点数 · 剩余 {left}"),
     "modal_add_int": ("Add interest points · {left} left", "增减兴趣点数 · 剩余 {left}"),
     "field_label": ("{skill} · now {current} (base {base})", "{skill} · 当前 {current}（基础 {base}）"),
-    "field_ph_set": ("Total points, 0-99", "点数总数，0-99"),
-    "field_ph_add": ("+10 or -5", "+10 或 -5"),
+    "field_ph_set": ("Points from this budget (blank = 0)", "来自此预算的点数（留空 = 0）"),
+    "field_ph_add": ("10 or +10 to add, -5 to remove", "输入 10 或 +10 增加，-5 减少"),
     "result_saved": ("Saved.", "已保存。"),
     "result_nothing_changed": ("No changes.", "没有更改。"),
     "result_nothing_saved": ("Nothing was saved:", "未保存任何更改："),
@@ -279,9 +286,10 @@ CATALOG: Dict[str, tuple] = {
     "remaining_line": ("Left: occupation {occ} · personal interest {int}", "剩余：职业 {occ} · 兴趣 {int}"),
     "interest_pick_header": ("Pick a skill to give personal interest points to.", "选择要分配兴趣点数的技能。"),
     "interest_modal_title": ("Interest points · {skill}", "兴趣点数 · {skill}"),
-    "interest_modal_label_set": ("Total interest points (now {current}, {left} left)",
-                                 "兴趣点数总数（当前 {current}，剩余 {left}）"),
-    "interest_modal_label_add": ("Add or remove (now {current}, {left} left)", "增减点数（当前 {current}，剩余 {left}）"),
+    "interest_modal_label_set": ("Interest points (now {current}, {left} left)",
+                                 "兴趣点数（当前 {current}，剩余 {left}）"),
+    "interest_modal_label_add": ("Interest: add or remove (now {current}, {left} left)",
+                                 "兴趣点数增减（当前 {current}，剩余 {left}）"),
     "review_must_fix": ("**Must fix before finishing:**", "**完成前必须修正：**"),
     "review_ok": ("✅ Meets the occupation and skill-point rules checked by the bot.",
                   "✅ 符合机器人检查的职业与技能点规则。"),
@@ -807,15 +815,15 @@ CATALOG: Dict[str, tuple] = {
                             "原型：{points} 点额外技能点，只能用于{name}的技能；未分配的点数将作废"),
     "pc_budget_arch_none": ("archetype: choose an archetype first", "原型：请先选择原型"),
     "pc_btn_arch_points": ("Archetype points", "原型点数"),
-    "pc_ap_intro": ("**Archetype points** go only to the skills of **{name}** listed here. Type the number of archetype "
-                    "points for each skill on this page (blank = 0). Points left over when you finish are lost.",
-                    "**原型点数**只能分配给此处列出的 **{name}** 技能。为本页每项技能填写原型点数（留空 = 0）。"
-                    "完成时剩余的点数将作废。"),
+    "pc_ap_intro": ("**Archetype points** go only to the skills of **{name}** listed here. Points left over when "
+                    "you finish are lost.",
+                    "**原型点数**只能分配给此处列出的 **{name}** 技能。完成时剩余的点数将作废。"),
     "pc_ap_row": ("**{skill}** {base} + occupation {occ} + interest {int} + archetype **{arch}** = **{total}**",
                   "**{skill}** {base} + 职业 {occ} + 兴趣 {int} + 原型 **{arch}** = **{total}**"),
     "pc_ap_page_field": ("Archetype skills, page {p}/{pages}", "原型技能，第 {p}/{pages} 页"),
     "pc_btn_ap_edit": ("Spend on this page", "分配本页点数"),
-    "pc_ap_modal": ("Archetype points ({left} left)", "原型点数（剩余 {left}）"),
+    "pc_ap_modal": ("Set archetype points ({left} left)", "设定原型点数（剩余 {left}）"),
+    "pc_ap_modal_add": ("Add archetype points ({left} left)", "增减原型点数（剩余 {left}）"),
     "pc_ap_ph": ("Archetype points on this skill (blank = 0)", "该技能的原型点数（留空 = 0）"),
     "pc_ap_change": ("{skill}: archetype {old} → {new} (skill now {total})", "{skill}：原型 {old} → {new}（技能现为 {total}）"),
     "pc_ap_left": ("Archetype points left: {left}.", "剩余原型点数：{left}。"),
@@ -1221,6 +1229,31 @@ CATALOG: Dict[str, tuple] = {
     "pc_basic_finished_unchecked": ("Pulp checks not made on this basic sheet: archetype, talents, skill points.",
                                     "该基础角色卡未进行低俗检查：原型、天赋、技能点。"),
     # --- END lane INT ------------------------------------------------------------------------
+    # --- the skills panel of the creation screens (cocbot.ui.skills_panel) ------------------------
+    "sp_show_all": ("Show all skills", "显示全部技能"),
+    "sp_show_fewer": ("Show fewer skills", "显示较少技能"),
+    "sp_legend_marks": ("`{occ}` occupation skill · `{form}` occupation skill on the current form "
+                        "(page {p}/{pages})",
+                        "`{occ}` 本职技能 · `{form}` 当前表单中的本职技能（第 {p}/{pages} 页）"),
+    "sp_legend_points": ("A skill holding points shows, after its value, its base and the points added "
+                         "(`o` occupation, `i` interest).",
+                         "有点数的技能在数值之后列出基础值和所加点数（`o` 职业，`i` 兴趣）。"),
+    "sp_legend_points_pulp": ("A skill holding points shows, after its value, its base and the points added "
+                              "(`o` occupation, `i` interest, `a` archetype).",
+                              "有点数的技能在数值之后列出基础值和所加点数（`o` 职业，`i` 兴趣，`a` 原型）。"),
+    "sp_legend_credit": ("`Credit ({lo}-{hi})` is Credit Rating with the range this occupation allows.",
+                         "`Credit ({lo}-{hi})` 即信誉及该职业允许的范围。"),
+    "tag_occ": ("occupation", "职业"),
+    "tag_int": ("interest", "兴趣"),
+    "tag_arch": ("archetype", "原型"),
+    "alloc_how_common_pulp": ("**Other skill** picks any other skill (not Cthulhu Mythos) for personal interest "
+                              "points. Credit Rating must end in the occupation's range.",
+                              "**其他技能**可为其他任意技能（克苏鲁神话除外）分配兴趣点数。信誉须在职业范围内。"),
+    "sp_more": ("… and {n} more skills not shown", "……另有 {n} 项技能未显示"),
+    "sp_continued": ("Skills (continued)", "技能（续）"),
+    "sp_key_field": ("Key", "图例"),
+    "edit_one_desc_pulp": ("occupation {occ} · interest {interest} · archetype {arch} · total {total}",
+                           "职业 {occ} · 兴趣 {interest} · 原型 {arch} · 合计 {total}"),
     # --- rearranging rolled characteristics (cocbot.mechanics.arrangement) ----------------------
     "arr_btn": ("Rearrange rolls", "调整掷骰分配"),
     "arr_title": ("{name} — Rearrange rolls", "{name} — 调整掷骰分配"),

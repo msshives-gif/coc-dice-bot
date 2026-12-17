@@ -32,6 +32,7 @@ from cocbot.occupations.rules import MODE_ADD, MODE_SET, CTHULHU_MYTHOS, alterna
 from cocbot.occupations.service import (
     BatchRejected, CreationService, all_skill_keys, load_picks, load_points, skill_bases,
 )
+from cocbot.ui import skills_panel
 from cocbot.ui.creation_text import (
     STEP_TITLES,  # noqa: F401  (re-exported for compatibility)
     allocation_pages,
@@ -43,7 +44,6 @@ from cocbot.ui.creation_text import (
     occupation_label,
     slot_text,
     review_text,
-    rows_table,
     step_title,
 )
 from cocbot.ui.skill_picker import PickerPage, build_search_index, group_label, picker_page
@@ -600,12 +600,13 @@ class ChoicesStepView(PickerMixin, StepView):
 
 # --- step: allocation -----------------------------------------------------------------
 
-def _allocation_step(r: R, page: int = 0, mode: str = MODE_SET, picking: bool = False,
+def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: bool = False,
                      category: Optional[str] = None, query: str = "", ppage: int = 0,
                      screen: str = "overview", selected: Optional[str] = None, last: Optional[str] = None,
                      confirm_remove: bool = False, origin: str = "overview", apage: int = 0,
                      ) -> Tuple[discord.Embed, discord.ui.View]:
     check = r.svc.check_for(r.inv)
+    mode = point_mode(r.ctx, mode)            # the player's mode, also after going to another step and back
     if screen == "archetype":                 # Pulp archetype points (docs/PULP.md 1.13)
         from apps.discord_bot.pulp_creation_views import archetype_points_screen
         return archetype_points_screen(r, check, apage, page, mode)
@@ -614,19 +615,25 @@ def _allocation_step(r: R, page: int = 0, mode: str = MODE_SET, picking: bool = 
         return _interest_picker_step(r, check, mode, page, category, query, ppage, origin, last)
     if screen == "interest":
         return _interest_screen(r, check, mode, page, selected, last, confirm_remove)
-    pages, other = allocation_pages(check)
+    pages, _ = allocation_pages(check)
     page = min(max(0, page), len(pages) - 1)
     e = _base_embed(r, "allocation")
     pulp = r.inv.is_pulp
-    e.description = budget_line(check, r.lang, pulp, _archetype_name(r.inv))[:4096]
-    e.add_field(name=r.t("alloc_page_field", p=page + 1, pages=len(pages))[:256],
-                value=rows_table(pages[page], r.names, r.lang, pulp), inline=False)
-    if other:
-        e.add_field(name=r.t("alloc_other_field")[:256], value=rows_table(other[:12], r.names, r.lang, pulp),
-                    inline=False)
-    how = r.t("alloc_how_set" if mode == MODE_SET else "alloc_how_add") + "\n" + r.t("alloc_how_common")
-    e.add_field(name=r.t("alloc_how_field")[:256], value=how[:1024], inline=False)
     occ = r.svc.occupation_of(r.inv)
+    # Pulp heroes have no 99 cap at creation (docs/PULP.md 1.15), so their help text does not state one
+    how = (r.t("alloc_how_set" if mode == MODE_SET else "alloc_how_add") + " " + r.t("alloc_how_together") + "\n"
+           + r.t("alloc_how_common_pulp" if pulp else "alloc_how_common"))[:1024]
+    form_mark, occ_mark, _ = skills_panel.marks(r.lang)
+    key = r.t("sp_legend_marks", occ=occ_mark, form=form_mark, p=page + 1, pages=len(pages))
+    if r.lang == "en":                        # the letters and the short Credit name belong to the English table
+        key += "\n" + r.t("sp_legend_points_pulp" if pulp else "sp_legend_points")
+        if occ is not None:
+            key += " " + r.t("sp_legend_credit", lo=occ.credit_min, hi=occ.credit_max)
+    key = key[:1024]
+    budgets = budget_line(check, r.lang, pulp, _archetype_name(r.inv))
+    full = show_all_skills(r.ctx)
+    e.add_field(name=r.t("sp_key_field")[:256], value=key, inline=False)
+    e.add_field(name=r.t("alloc_how_field")[:256], value=how, inline=False)
     alts = alternative_stats(occ)
     stat_options = []
     if alts:
@@ -643,31 +650,132 @@ def _allocation_step(r: R, page: int = 0, mode: str = MODE_SET, picking: bool = 
             r.t("formula_choose", formula=occ.formula_text())
             + (r.t("formula_chosen", stat=chosen) if chosen else r.t("formula_suggested", stat=suggested)))[:1024],
             inline=False)
+    # One list of skills, as on a paper sheet (cocbot.ui.skills_panel): under the budgets, running on into
+    # fields placed before the others when it is long. Everything else is in the embed already, so the
+    # room left is known (PANEL_FIELDS continuation names are allowed for).
+    more = r.t("sp_continued")[:256]
+    blocks = _skills_blocks(r, check, occ, full, [row.key for row in pages[page]],
+                            limits=(4096 - len(budgets) - 2,) + (1024,) * PANEL_FIELDS,
+                            total=EMBED_ROOM - len(e) - len(budgets) - 2 - PANEL_FIELDS * len(more))
+    e.description = (budgets + "\n\n" + blocks[0])[:4096]
+    for n, extra in enumerate(blocks[1:]):
+        e.insert_field_at(n, name=more, value=extra, inline=False)
     editable = sorted((row for row in check.rows if row.is_occupation_skill or row.interest_points),
                       key=lambda row: (not row.is_occupation_skill, r.names.get(row.key, row.key)))
     return e, AllocationStepView(r.ctx, r.inv.id, [row.key for row in pages[page]], page, len(pages), r.names,
                                  {row.key: (row.base, row.occupation_points, row.interest_points)
                                   for row in check.rows},
                                  stat_options, mode, left,
-                                 [(row.key, row.is_occupation_skill) for row in editable][:25], pulp=pulp)
+                                 [(row.key, row.is_occupation_skill) for row in editable][:25], pulp=pulp,
+                                 archetype_points={row.key: row.archetype_points for row in check.rows},
+                                 show_all=full,
+                                 unknown={k for k, v in skill_bases(r.svc.conn, r.inv).items() if v is None})
+
+
+EMBED_ROOM = 5900                       # Discord allows 6000 characters in one embed
+PANEL_FIELDS = 3                        # fields the skills list may run on into
+# Two things a player chooses on the Skill points screens, kept until the bot restarts. The key is the
+# database and the player, so two bots (or two tests) in one process never share them.
+_SHOW_ALL: Dict[Tuple[str, int], bool] = {}     # the whole skill list or not
+
+
+_MODE: Dict[Tuple[str, int], str] = {}          # what the point forms do: set, or add and remove
+
+
+def _player(ctx: Ctx) -> Tuple[str, int]:
+    return (str(ctx.db_path), int(ctx.owner_id))
+
+
+def point_mode(ctx: Ctx, mode: Optional[str] = None) -> str:
+    """The mode of a player's point forms. Given a mode, remember it; given none (the screen was reached
+    from another step, which carries no mode), use the remembered one. Set is the default."""
+    if mode in (MODE_SET, MODE_ADD):
+        _MODE[_player(ctx)] = mode  # type: ignore[assignment]
+        return mode  # type: ignore[return-value]
+    return _MODE.get(_player(ctx), MODE_SET)
+
+
+_SIGNS = ("+", "-", chr(0xFF0B), chr(0xFF0D), chr(0x2212))    # also the full-width signs and the minus sign
+
+
+def signed_in_set(raw: Optional[str], mode: str) -> bool:
+    """A number typed with a sign while the forms set points: almost certainly meant for the other mode,
+    where it would be a change. Refused with an explanation (batch_signed_in_set) instead of being read
+    as the new number of points."""
+    return mode == MODE_SET and (raw or "").strip()[:1] in _SIGNS
+
+
+def skill_value(ctx: Ctx, investigator_id: int, key: str) -> Optional[int]:
+    """What a skill is at now: base plus every kind of points, or for an untouched skill the value the
+    sheet holds. None when its base cannot be worked out."""
+    try:
+        with creation(ctx) as (inv_svc, svc):
+            inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
+            base = skill_bases(svc.conn, inv).get(key)
+            if base is None:
+                return None
+            for row in svc.check_for(inv).rows:
+                if row.key == key:
+                    return row.total
+            return int(inv.skills.get(key, base))
+    except CharacterError:
+        return None
+
+
+def show_all_skills(ctx: Ctx) -> bool:
+    return _SHOW_ALL.get(_player(ctx), False)
+
+
+def set_show_all_skills(ctx: Ctx, value: bool) -> None:
+    _SHOW_ALL[_player(ctx)] = bool(value)
+
+
+def _skills_blocks(r: R, check, occ, full: bool, form_keys: Sequence[str], limits: Sequence[int],
+                   total: int) -> List[str]:
+    """The skills panel as text blocks (cocbot.ui.skills_panel.pack) for this hero's screen."""
+    rows, unknown = skills_panel.panel_rows(check.rows, skill_bases(r.svc.conn, r.inv),
+                                            all_skill_keys(r.svc.conn, r.inv.ruleset), r.names, full,
+                                            current=r.inv.skills)
+    credit = (occ.credit_min, occ.credit_max) if occ is not None else None
+    lines = skills_panel.panel_lines(rows, r.names, r.lang, r.inv.is_pulp, form_keys, credit, unknown)
+    return skills_panel.pack(lines, r.lang, limits, total, more=render("sp_more", r.lang, n="{n}"))
+
+
+def points_field_label(lang: str, name: str, total: Optional[int], budget: str, current: int,
+                       limit: int = 45) -> str:
+    """A point form's field label: the skill's present value (None: unknown, shown as ?), then the points
+    it has from the budget the form spends ("Archaeology = 51 · interest 0"). The name gives way when the
+    label is too long."""
+    tag = render({"occupation": "tag_occ", "interest": "tag_int", "archetype": "tag_arch"}[budget],
+                 "en" if lang == "both" else lang)
+    tail = f" = {'?' if total is None else total} · {tag} {current}"
+    room = max(1, limit - len(tail))
+    shown = name if len(name) <= room else name[:room - 1] + "…"
+    return (shown + tail)[:limit]
 
 
 class AllocationStepView(StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, keys: List[str], page: int, pages: int, names: dict,
                  values: dict, stat_options: Optional[list] = None, mode: str = MODE_SET,
                  left: Tuple[Optional[int], Optional[int]] = (None, None),
-                 editable: Optional[List[Tuple[str, bool]]] = None, pulp: bool = False):
+                 editable: Optional[List[Tuple[str, bool]]] = None, pulp: bool = False,
+                 archetype_points: Optional[dict] = None, show_all: bool = False, unknown=()):
         super().__init__(ctx, investigator_id, "allocation")
+        self.unknown = set(unknown)                 # skills whose base cannot be worked out: value shown as ?
         self.keys, self.page, self.names, self.values, self.mode, self.left = keys, page, names, values, mode, left
+        self.show_all = show_all
+        self.archetype_points = dict(archetype_points or {}) if pulp else {}
         self.occupation_keys = {k for k, occ in (editable or []) if occ}
         lang = ctx.lang
         if editable:
             opts = []
             for key, _ in editable:
                 base, o, i = values.get(key, (0, 0, 0))
-                opts.append(discord.SelectOption(
-                    label=names.get(key, key)[:100], value=key,
-                    description=render("edit_one_desc", lang, occ=o, interest=i, total=(base or 0) + o + i)[:100]))
+                a = (archetype_points or {}).get(key, 0) if pulp else 0
+                total = "?" if key in self.unknown else (base or 0) + o + i + a
+                text = (label("edit_one_desc_pulp", lang, 100, occ=o, interest=i, arch=a, total=total)
+                        if pulp else render("edit_one_desc", lang, occ=o, interest=i, total=total)[:100])
+                opts.append(discord.SelectOption(label=names.get(key, key)[:100], value=key, description=text))
             self.edit_select = discord.ui.Select(placeholder=label("edit_one_ph", lang, 150), row=3, options=opts)
             self.edit_select.callback = self._on_edit_one  # type: ignore[assignment]
             self.add_item(self.edit_select)
@@ -707,6 +815,14 @@ class AllocationStepView(StepView):
                                   disabled=not (0 <= page + delta < pages))
             b.callback = self._page(delta)  # type: ignore[assignment]
             self.add_item(b)
+        self.all_button = discord.ui.Button(label=label("sp_show_fewer" if show_all else "sp_show_all", lang, 80),
+                                            emoji="📋", row=1, style=discord.ButtonStyle.secondary)
+        self.all_button.callback = self._toggle_all  # type: ignore[assignment]
+        self.add_item(self.all_button)
+
+    async def _toggle_all(self, interaction: discord.Interaction) -> None:
+        set_show_all_skills(self.ctx, not self.show_all)
+        await self.show(interaction, "allocation", page=self.page, mode=self.mode)
 
     def _page(self, delta: int):
         async def cb(interaction: discord.Interaction) -> None:
@@ -789,7 +905,8 @@ class PointsModal(discord.ui.Modal):
             base, o, i = parent.values.get(key, (0, 0, 0))
             current = o if budget == "occupation" else i
             name = parent.names.get(key, key)
-            field = label("field_label", lang, 45, skill=name, current=current, base=base)
+            total = None if key in parent.unknown else (base or 0) + o + i + parent.archetype_points.get(key, 0)
+            field = points_field_label(lang, name, total, budget, current)
             if parent.mode == MODE_SET:
                 ti = _text(field, current, max_length=3, placeholder=label("field_ph_set", lang, 100))
             else:
@@ -802,6 +919,9 @@ class PointsModal(discord.ui.Modal):
         errors: List[Msg] = []
         names_en = {}
         for key, (ti, current) in self.inputs.items():
+            if signed_in_set(ti.value, self.parent.mode):
+                errors.append(Msg("batch_signed_in_set", names_en, skill=key, text=ti.value.strip()))
+                continue
             try:
                 value = parse_points(ti.value, self.parent.mode, current)
             except ValueError as e:
@@ -883,7 +1003,9 @@ class InterestPointsModal(discord.ui.Modal):
         name = parent.names.get(skill_key, skill_key)
         current = parent.points.get(skill_key, (0, 0))[1]
         left = parent.left[1]
-        super().__init__(title=label("interest_modal_title", lang, 45, skill=name), timeout=PANEL_TIMEOUT)
+        value = skill_value(parent.ctx, parent.investigator_id, skill_key)
+        tail = f" = {'?' if value is None else value}"       # the skill's value, not only its interest points
+        super().__init__(title=name[:45 - len(tail)] + tail, timeout=PANEL_TIMEOUT)
         self.parent, self.key, self.current = parent, skill_key, current
         code = "interest_modal_label_set" if parent.mode == MODE_SET else "interest_modal_label_add"
         field = label(code, lang, 45, current=current, left="—" if left is None else left)
@@ -894,6 +1016,11 @@ class InterestPointsModal(discord.ui.Modal):
         self.add_item(self.points_input)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        if signed_in_set(self.points_input.value, self.parent.mode):
+            await self.parent.submit_batch(interaction, {}, [Msg("batch_signed_in_set", skill=self.key,
+                                                                 text=self.points_input.value.strip())],
+                                           skill_key=self.key)
+            return
         try:
             value = parse_points(self.points_input.value, self.parent.mode, self.current)
         except ValueError as e:
@@ -919,14 +1046,18 @@ def _interest_screen(r: R, check, mode: str, page: int, selected: Optional[str],
         confirm_remove = False
     e = _base_embed(r, "allocation")
     e.description = budget_line(check, r.lang, r.inv.is_pulp, _archetype_name(r.inv))[:4096]
+    bases = skill_bases(r.svc.conn, r.inv)
+
+    def value(row) -> object:               # "?" when the base cannot be worked out, as on the skills list
+        return "?" if row.key in bases and bases[row.key] is None else row.total
     listing = [("👉 " if row.key == selected else "• ")
                + r.t("interest_row", skill=r.names.get(row.key, row.key), interest=row.interest_points,
-                     total=row.total) for row in rows] or [r.t("interest_none")]
+                     total=value(row)) for row in rows] or [r.t("interest_none")]
     e.add_field(name=r.t("interest_screen_field")[:256], value="\n".join(listing)[:1024], inline=False)
     if selected:
         row = by_key[selected]
         text = r.t("interest_selected", skill=r.names.get(selected, selected), interest=row.interest_points,
-                   total=row.total)
+                   total=value(row))
         if confirm_remove:
             text += "\n" + r.t("interest_remove_confirm", skill=r.names.get(selected, selected),
                                 points=row.interest_points)
@@ -1044,9 +1175,11 @@ class SkillEditModal(discord.ui.Modal):
     def __init__(self, parent: AllocationStepView, skill_key: str, is_occupation: bool):
         lang = parent.ctx.lang
         name = parent.names.get(skill_key, skill_key)
-        super().__init__(title=name[:45], timeout=PANEL_TIMEOUT)
+        base, o, i = parent.values.get(skill_key, (0, 0, 0))
+        value = " = " + ("?" if skill_key in parent.unknown
+                         else str((base or 0) + o + i + parent.archetype_points.get(skill_key, 0)))
+        super().__init__(title=name[:45 - len(value)] + value, timeout=PANEL_TIMEOUT)
         self.parent, self.key = parent, skill_key
-        _, o, i = parent.values.get(skill_key, (0, 0, 0))
         self.current = (o, i)
         set_mode = parent.mode == MODE_SET
         ph = label("field_ph_set" if set_mode else "field_ph_add", lang, 100)
@@ -1065,6 +1198,10 @@ class SkillEditModal(discord.ui.Modal):
             if ti is None:
                 values.append(None)
                 continue
+            if signed_in_set(ti.value, self.parent.mode):
+                await self.parent.submit_batch(interaction, {}, [Msg("batch_signed_in_set", skill=self.key,
+                                                                     text=ti.value.strip())])
+                return
             try:
                 values.append(parse_points(ti.value, self.parent.mode, current))
             except ValueError as e:
@@ -1089,9 +1226,6 @@ def _review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, discord.ui
     pulp = r.inv.is_pulp
     e.description = (f"**{occupation_label(occ, r.lang)}**\n{budget_line(check, r.lang, pulp, _archetype_name(r.inv))}"
                      f"\n\n{review_text(check, r.lang, r.nbl)}")[:4096]
-    rows = [row for row in check.rows if row.occupation_points or row.interest_points or row.is_occupation_skill
-            or row.archetype_points]
-    e.add_field(name=r.t("review_skills"), value=rows_table(rows[:15], r.names, r.lang, pulp), inline=False)
     if pulp:
         from apps.discord_bot.pulp_creation_views import hero_summary_field
         e.add_field(**hero_summary_field(r))
@@ -1100,6 +1234,14 @@ def _review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, discord.ui
                  for k, v in sorted(manual.items())]
         e.add_field(name=r.t("review_manual_title")[:256],
                     value=(r.t("review_manual_body") + "\n" + "\n".join(lines))[:1024], inline=False)
+    # Every occupation skill and every skill with points (cocbot.ui.skills_panel), ahead of the other
+    # fields; they are in the embed already, so the room left is known.
+    first, more = r.t("review_skills")[:256], r.t("sp_continued")[:256]
+    review_fields = PANEL_FIELDS + 2
+    blocks = _skills_blocks(r, check, occ, False, (), limits=(1024,) * review_fields,
+                            total=EMBED_ROOM - len(e) - len(first) - (review_fields - 1) * len(more))
+    for n, block in enumerate(blocks):
+        e.insert_field_at(n, name=first if n == 0 else more, value=block, inline=False)
     unspent = check.unspent if check.ok else (0, 0)
     if pulp and check.ok:
         unspent = (*check.unspent, check.archetype_unspent)      # three budgets (docs/PULP.md 1.13)
