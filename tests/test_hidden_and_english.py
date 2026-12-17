@@ -93,15 +93,22 @@ class HiddenAndEnglishTests(unittest.TestCase):
         self.assertTrue(self.check(KEEPER, "50", 40, hidden=True)["ephemeral"])     # no investigator at all
         self.assertEqual(self.visibility(), ["public", "private", "private"])
 
-    def test_hidden_roll_by_a_campaign_player_is_logged_for_the_keeper(self):
+    def test_hidden_roll_by_a_campaign_player_is_refused(self):
+        """Lane Kv: a participant's rolls in a campaign's channels are open to the Keeper; hidden is refused there,
+        nothing rolled and nothing logged."""
         camp = self.campaign()                                    # public rolls (the default)
         self.assertFalse(self.check(ALICE, "STR", 40, channel=TABLE).get("ephemeral"))
         self.assertEqual(self.roll_events(camp), 0)               # public rolls are not logged, as before
-        kw = self.check(ALICE, "STR", 40, channel=TABLE, hidden=True)
-        self.assertTrue(kw["ephemeral"])
-        self.assertIn("Masks", kw["embed"].footer.text)
-        self.assertEqual(self.roll_events(camp), 1)
-        self.assertEqual(self.visibility(), ["public", "private"])
+        d100(40)
+        interaction = it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(interaction, "STR", 0, None, True, True))
+        kind, args, kw = interaction.response.calls[0]
+        self.assertEqual((kind, kw), ("send_message", {"ephemeral": True}))
+        self.assertEqual(args[0], "⚠️ Rolls in **Masks**'s channels are open to the Keeper, so nothing was rolled. "
+                                  "Roll again without `hidden`; for a roll the table should not see, use your private "
+                                  "channel with the Keeper.")
+        self.assertEqual(self.roll_events(camp), 0)
+        self.assertEqual(self.visibility(), ["public"])
 
     def test_hidden_roll_by_the_keeper_or_an_outsider_stays_out_of_the_campaign_history(self):
         camp = self.campaign()
@@ -111,18 +118,23 @@ class HiddenAndEnglishTests(unittest.TestCase):
         self.assertEqual(self.visibility(), ["private", "private"])
 
     def test_the_keeper_log_names_the_hidden_roll(self):
+        """An old row (lane Kv): a participant's hidden roll stored before, made without a command."""
         from cocbot.campaigns.service import CampaignService
+        from tests.helpers import old_private_roll
         camp = self.campaign()
-        self.check(ALICE, "STR", 40, channel=TABLE, hidden=True)
+        d100(40)
+        with self.conn() as c:
+            old_private_roll(c, ALICE, GUILD, TABLE, "STR")
         with self.conn() as c:
             event = next(e for e in CampaignService(c).history(KEEPER, camp.id) if e.kind == "roll")
             roll_id = c.execute("SELECT roll_id FROM rolls").fetchone()[0]
         self.assertIn(f"#{roll_id} STR 60", str(event.new_value) + str(event.reason))
 
-    def luck_flow_stays_private(self, channel):
-        """Open the Luck prompt, cancel, open again and spend: every step edits the hidden message."""
+    def luck_flow_stays_private(self, channel, kw=None):
+        """Open the Luck prompt, cancel, open again and spend: every step edits the hidden message (``kw``: the
+        message of a roll made otherwise than by the command)."""
         from apps.discord_bot.roll_views import LuckButtonView
-        kw = self.check(ALICE, "STR", 62, channel=channel, hidden=True)     # STR 60: two Luck short
+        kw = kw or self.check(ALICE, "STR", 62, channel=channel, hidden=True)     # STR 60: two Luck short
         self.assertTrue(kw["ephemeral"])
         steps, view = [], kw["view"]
         for last in (False, True):
@@ -154,12 +166,17 @@ class HiddenAndEnglishTests(unittest.TestCase):
         self.assertEqual(self.personal_luck(), 48)
 
     def test_luck_spent_on_a_hidden_campaign_roll_stays_private(self):
+        """An old row (lane Kv): a participant's hidden roll stored before keeps its private Luck flow."""
         from cocbot.campaigns.service import CampaignService
+        from tests.helpers import old_private_roll, roll_message
         camp = self.campaign()
         interaction = it(KEEPER, TABLE)
         rules = self.bot.get_cog("KeeperCog").app_command.get_command("rules")
-        self.arun(rules.callback(self.bot.get_cog("KeeperCog"), interaction, None, None, None, None, True))
-        self.luck_flow_stays_private(TABLE)                       # rolls are public here; this one was hidden
+        self.arun(rules.callback(self.bot.get_cog("KeeperCog"), interaction, None, None, None, True))
+        d100(62)
+        with self.conn() as c:
+            roll = old_private_roll(c, ALICE, GUILD, TABLE, "STR").roll
+        self.luck_flow_stays_private(TABLE, roll_message(self.db, roll))   # rolls are public here; this one was hidden
         with self.conn() as c:
             self.assertEqual(CampaignService(c).participant_luck(camp.id, self.ada_id, ALICE), 48)
         self.assertEqual(self.personal_luck(), 50)

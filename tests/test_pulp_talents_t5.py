@@ -201,7 +201,7 @@ class KeeperAgreementTests(_Helpers):
             dice = (dice[0],) + (1,) * (len(dice) - 1)
         if subject == "Luck":
             self.set_luck(50)
-        i = self.roll(subject, dice, bp=bp, difficulty=difficulty if difficulty != "regular" else None, hidden=True,
+        i = self.roll(subject, dice, bp=bp, difficulty=difficulty if difficulty != "regular" else None, old_private=True,
                       channel=TABLE, declare=f"{key}:{pid}:{part.apply[0] if part.apply else ''}")
         kw = i.response.calls[0][2]
         self.assertIn("embed", kw, play.text_of(i.response.calls[0]))
@@ -272,7 +272,7 @@ class KeeperAgreementTests(_Helpers):
         self.skill("Language (French)", 70)
         for lang in LANGS:
             self.lang(ALICE, lang)
-            i = self.roll("Language (French)", (8, 7), hidden=True, channel=TABLE, declare="insane_language:speak:")
+            i = self.roll("Language (French)", (8, 7), old_private=True, channel=TABLE, declare="insane_language:speak:")
             self.view = i.response.calls[0][2]["view"]
             self.assertIn(on_fail, i.response.calls[0][2]["embed"].description)          # control: 78 is due
             self.set_luck(50)
@@ -296,7 +296,7 @@ class KeeperAgreementTests(_Helpers):
             self.lang(ALICE, lang)
             with self.subTest(row="accuracy", lang=lang):
                 on_fail = _part("insane_accuracy", "die").on_fail
-                i = self.roll("handgun", (5, 5, 9, 9, 9, 9), bp=-5, hidden=True, channel=TABLE,
+                i = self.roll("handgun", (5, 5, 9, 9, 9, 9), bp=-5, old_private=True, channel=TABLE,
                               declare="insane_accuracy:die:bonus_die")          # net -4: 95
                 first = self.last()[0]
                 self.view = i.response.calls[0][2]["view"]
@@ -316,7 +316,7 @@ class KeeperAgreementTests(_Helpers):
                     self.assertNotIn(on_fail, lines[rid], (rid, lines[rid]))
             with self.subTest(row="intimidating", lang=lang):
                 on_fail = _part("insanely_intimidating", "die").on_fail
-                i = self.roll("intimidate", (0, 4, 4), difficulty="hard", hidden=True, channel=TABLE,
+                i = self.roll("intimidate", (0, 4, 4), difficulty="hard", old_private=True, channel=TABLE,
                               declare="insanely_intimidating:die:bonus_die")    # 40 fails Hard 25
                 first = self.last()[0]
                 self.assertIn(on_fail, i.response.calls[0][2]["embed"].description)
@@ -328,7 +328,7 @@ class KeeperAgreementTests(_Helpers):
                 self.assertEqual(self.last()[0], first)
             with self.subTest(row="vision", lang=lang):
                 on_fail = _part("insane_vision", "die").on_fail
-                i = self.roll("spot_hidden", (2, 3, 3), difficulty="hard", hidden=True, channel=TABLE,
+                i = self.roll("spot_hidden", (2, 3, 3), difficulty="hard", old_private=True, channel=TABLE,
                               declare="insane_vision:die:bonus_die")            # 32 fails Hard 25
                 self.view = i.response.calls[0][2]["view"]
                 self.set_luck(50)

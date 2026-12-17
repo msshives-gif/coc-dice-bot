@@ -571,7 +571,6 @@ CATALOG: Dict[str, tuple] = {
     "rules_fumble_raw": ("RAW (96-100 below 50)", "规则书（技能<50 时 96-100）"),
     "rules_fumble_only_100": ("100 only", "仅 100"),
     "rules_vis_public": ("public", "公开"),
-    "rules_vis_private": ("private (roller + Keeper log)", "暗骰（仅掷骰者可见，记入守秘人记录）"),
     "camp_created": ("🎭 Campaign **{name}** created (#{id}). {channel}Invite players with `/keeper invite`.",
                      "🎭 已创建团 **{name}**（#{id}）。{channel}用 `/keeper invite` 邀请玩家。"),
     "camp_created_channel": ("This channel is linked to it. ", "本频道已与之关联。"),
@@ -939,8 +938,8 @@ CATALOG: Dict[str, tuple] = {
         "没有需要掷骰的英雄。"),
     "pp_recover_skipped": ("{n} hero(es) have no Luck value yet and were skipped.",
         "{n} 名英雄尚无幸运值，已跳过。"),
-    "pp_kp_recover_confirm": ("Roll Luck recovery for every active hero in **{campaign}**? Each rolls 1D100: higher than current Luck gains 2D10+10, otherwise 1D10+5 (Luck never goes above 99). The results follow the campaign's roll visibility when you confirm: one table posted in this channel, or shown only to you if rolls are private (each hero's change is kept in the campaign history).",
-        "为 **{campaign}** 中所有在团英雄进行幸运恢复？每人掷 1D100：高于当前幸运则恢复 2D10+10，否则恢复 1D10+5（幸运不超过 99）。结果按你确认时本团的检定可见性处理：以一张表发布在本频道；若检定不公开，则只显示给你（每位英雄的变化都记录在团的历史中）。"),
+    "pp_kp_recover_confirm": ("Roll Luck recovery for every active hero in **{campaign}**? Each rolls 1D100: higher than current Luck gains 2D10+10, otherwise 1D10+5 (Luck never goes above 99). The results are posted as one table in this channel (each hero's change is kept in the campaign history).",
+        "为 **{campaign}** 中所有在团英雄进行幸运恢复？每人掷 1D100：高于当前幸运则恢复 2D10+10，否则恢复 1D10+5（幸运不超过 99）。结果以一张表发布在本频道（每位英雄的变化都记录在团的历史中）。"),
     "pp_wound_head": ("🩸 **{name}** (HP {hp} of {max}) taking {damage} damage in one hit: HP {hp} − {damage} → {after}.",
         "🩸 **{name}**（HP {hp}/{max}）单次受到 {damage} 点伤害：HP {hp} − {damage} → {after}。"),
     "pp_wound_dead": ("**Dead.** One hit of at least the hero's full maximum ({max}) kills outright. Only Avoiding Certain Death (all Luck, at least 30) can change that, where it is allowed.",
@@ -1086,9 +1085,6 @@ CATALOG: Dict[str, tuple] = {
                           "用于已完成的英雄。"),
     "ev_pulp_talent_add": ("talent added: {new}", "添加天赋：{new}"),
     "ev_pulp_talent_remove": ("talent removed: {old}", "移除天赋：{old}"),
-    "pp_done_private": ("✅ Done. This campaign keeps results private, so the outcome is shown only to you here "
-                        "(it is also in the campaign history):",
-                        "✅ 已完成。本团的结果不公开，因此结果只在这里显示给你（也记录在团的历史中）："),
     "pp_post_failed": ("⚠️ The change was made, but Discord did not let the bot post the result in the channel. "
                        "Here it is:",
                        "⚠️ 更改已完成，但 Discord 不允许机器人在频道中发布结果。结果如下："),
@@ -1106,11 +1102,6 @@ CATALOG: Dict[str, tuple] = {
     "core_keep_changed": ("The core characteristic is now {now}, not {stat}, so this button is out of date and "
                           "nothing was kept. Open the Archetype step again.",
                           "核心属性现在是 {now}，而不是 {stat}，因此此按钮已过期，未保留任何数值。请重新打开“原型”步骤。"),
-    "pp_confirm_footer_campaign": ("Press **Confirm** to spend the Luck, or **Cancel** to keep it. The result follows "
-                                   "the campaign's roll visibility when you confirm: posted in this channel, or shown "
-                                   "only to you (and kept in the campaign history) if rolls are private.",
-                                   "按 **确认** 花费幸运，或按 **取消** 保留。结果按你确认时本团的检定可见性处理："
-                                   "发布在本频道；若检定不公开，则只显示给你（并记录在团的历史中）。"),
     "pp_kp_talents_more": ("(+{n} more)", "（另有 {n} 个）"),
     "ev_pulp_detail_scratch": ("1D6 {die}: +{heal} HP", "1D6 {die}：+{heal} HP"),
     "ev_pulp_detail_avoid_death": ("1D6+1 {die} + {bonus}: +{heal} HP", "1D6+1 {die} + {bonus}：+{heal} HP"),
@@ -1683,8 +1674,6 @@ CATALOG: Dict[str, tuple] = {
     "tk_closed": ("This request is closed.", "此请求已结束。"),
     "tk_cancelled": ("{who} withdrew the request to use **{talent}** on **{skill}**. Nothing was rolled.",
         "{who} 撤回了在 **{skill}** 上使用 **{talent}** 的请求。未进行掷骰。"),
-    "tk_rolled_private": ("{who} made the roll on **{skill}**; its result is private (this campaign's rule).",
-        "{who} 已在 **{skill}** 上掷骰；结果不公开（本团规则）。"),
     # lane Tk2: a request pinned to its campaign and investigator (Z1), one press at a time (Z2), its window (Z3), the
     # dice asked (Z5)
     "tk_request_bonus": ("Bonus dice asked for: {n}.", "要求的奖励骰：{n} 个。"),
@@ -1707,6 +1696,17 @@ CATALOG: Dict[str, tuple] = {
     "tk_redraw_failed": ("The request could not be updated, so it is closed: nothing was rolled. Start a new `/check` if needed.",
         "请求无法更新，因此已结束：未进行掷骰。如有需要请重新使用 `/check`。"),
     # --- END lane Tk ----------------------------------------------------------------------------
+    # --- BEGIN lane Kv: the Keeper sees every roll in a campaign's channels (docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels") ---
+    "kv_hidden_refused": ("Rolls in **{campaign}**'s channels are open to the Keeper, so nothing was rolled. Roll again "
+                          "without `hidden`; for a roll the table should not see, use your private channel with the Keeper.",
+        "**{campaign}** 的频道中的检定对守秘人公开，因此未进行掷骰。请不带 `hidden` 重新检定；若不想让其他玩家看到，"
+        "请在你与守秘人的私人频道中掷骰。"),
+    "kv_rules_private_retired": ("Private rolls are no longer a campaign setting: the Keeper sees every roll in the "
+                                 "campaign's channels. For rolls the table should not see, give each player a private "
+                                 "channel with you and link it with `/keeper channel link:True`.",
+        "“暗骰”已不再是团的设置：守秘人能看到团内各频道中的所有检定。若有不想让其他玩家看到的检定，请为每位玩家建立一个与你"
+        "共享的私人频道，并用 `/keeper channel link:True` 将其关联到本团。"),
+    # --- END lane Kv ----------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

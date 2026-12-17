@@ -486,9 +486,12 @@ class CampaignLuckTests(Base):
         self.assertEqual(self.rolls.luck_status(BOB, roll.id).reason, "luck_needs_investigator")
 
     def test_private_rolls_are_logged_once_with_roll_id(self):
+        # lane Kv: a participant's private roll as stored before (no command makes one now): the plan built by hand
+        import dataclasses
         camp = self.campaign()
-        self.camps.set_rules(KEEPER, camp.id, roll_visibility="private")
-        roll = self.check(ALICE, "STR", 62, channel=TABLE)
+        d100(62)
+        plan = dataclasses.replace(plan_check(self.conn, ALICE, GUILD, TABLE, "STR"), hidden=True)
+        roll = self.rolls.roll_check(plan, ALICE, guild_id=GUILD, channel_id=TABLE)
         self.assertEqual(roll.visibility, "private")
         events = [e for e in self.camps.history(KEEPER, camp.id) if e.kind == "roll"]
         self.assertEqual([e.ref_id for e in events], [roll.id])

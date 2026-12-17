@@ -533,10 +533,8 @@ def confirm_text(p, lang: str, talents: Sequence[str] = ()) -> str:
         raise ValueError(p.kind)
     scope = (render("pp_scope_campaign", lang, campaign=p.campaign_name) if p.campaign_name
              else render("pp_scope_personal", lang))
-    # DX5: in a campaign the outcome follows the roll visibility in force when Confirm is pressed (DX1),
-    # so the footer is true whichever way it stands; outside a campaign the result is always posted.
-    footer = "pp_confirm_footer_campaign" if p.campaign_id is not None else "pp_confirm_footer"
-    return "\n".join([body, scope, render(footer, lang)])
+    # DX5, lane Kv: the result is always posted in the channel, in a campaign too
+    return "\n".join([body, scope, render("pp_confirm_footer", lang)])
 
 
 def talent_luck_lines(key: str, lang: str, campaign: bool = False) -> List[str]:

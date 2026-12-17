@@ -172,24 +172,26 @@ class Fix2DiscordTests(_Base):
         self.assertTrue(call[2]["ephemeral"])
         self.assertEqual(len(self.events("pulp_talent_remove")), 1)
 
-    # --- CX7: private campaigns keep Pulp outcomes private ----------------------------------------------
+    # --- CX7, as changed by lane Kv: a stored private rule no longer keeps Pulp outcomes private ------------
     def private_campaign(self):
+        """A rules version saying private, stored by hand (/keeper rules no longer offers it)."""
+        from tests.helpers import store_rules
         cid = self.campaign()
-        self.keeper_cmd("rules", it(KEEPER, TABLE), roll_visibility=choice("private"))
+        with self.conn() as c:
+            store_rules(c, cid, KEEPER, roll_visibility="private")
         from cocbot.campaigns.service import CampaignService
         with self.conn() as c:
             self.assertEqual(CampaignService(c).channel_rules(cid)[1].roll_visibility, "private")
         return cid
 
     def test_cx7_private_campaign_spend_goes_to_the_player_and_history(self):
+        """Lane Kv: under a stored private rule the spend is posted in the channel, and in the history."""
         cid = self.private_campaign()
         self.set_campaign(cid, hp=10)
         feed(4)
         prompt, press = self.spend("scratch", channel=TABLE)
-        self.assertTrue(all(k.get("ephemeral") for _, k in press.followup.calls))
-        content = press.response.calls[0][2]["content"]
-        self.assertIn("keeps results private", content)
-        self.assertIn("Luck 50 − 20 = 30; 1D6 rolled 4, HP 10 + 4 = 14", content)
+        self.assertEqual(press.response.calls[0][2]["content"], "✅ Done — the result is posted in the channel.")
+        self.assertIn("Luck 50 − 20 = 30; 1D6 rolled 4, HP 10 + 4 = 14", self.public(press))
         self.assertEqual(self.campaign_values(cid)[0], 30)
         self.assertEqual(len(self.events("pulp_scratch")), 1)
 
@@ -201,22 +203,23 @@ class Fix2DiscordTests(_Base):
         self.assertIn("Ada", self.public(press))
 
     def test_cx7_planted_table_and_keeper_recovery_in_a_private_campaign(self):
+        """Lane Kv: under a stored private rule a table roll is posted (a participant's and a Keeper's), with no
+        "private roll" line, and the recovery's table is posted."""
         self.private_campaign()
         feed(6)
         call = self.pulp_cmd("table", it(ALICE, TABLE), choice("bout_real_time"))
-        self.assertTrue(call[2]["ephemeral"])
-        rolls = self.events("roll")
-        self.assertEqual(len(rolls), 1)
-        self.assertIn("Pulp Bout of Madness: Real Time 1D10 6: Flee in panic", rolls[0][1])
+        self.assertFalse(call[2]["ephemeral"])
+        self.assertIn("Flee in panic", text_of(call))
+        self.assertEqual(self.events("roll"), [])
         feed(6)
-        call = self.pulp_cmd("table", it(KEEPER, TABLE), choice("bout_real_time"))   # a Keeper: private, no row
-        self.assertTrue(call[2]["ephemeral"])
-        self.assertEqual(len(self.events("roll")), 1)
+        call = self.pulp_cmd("table", it(KEEPER, TABLE), choice("bout_real_time"))
+        self.assertFalse(call[2]["ephemeral"])
+        self.assertEqual(self.events("roll"), [])
         call = self.keeper_cmd("luck_recovery", it(KEEPER, TABLE))
         feed(90, 5, 5)
         press = self.confirm(call, uid=KEEPER, channel=TABLE)
-        self.assertEqual(press.followup.calls, [])
-        self.assertIn("Luck recovery for **Masks**", press.response.calls[0][2]["content"])
+        self.assertEqual(press.response.calls[0][2]["content"], "✅ Done — the result is posted in the channel.")
+        self.assertIn("Luck recovery for **Masks**", self.public(press))
         self.assertEqual(len(self.events("pulp_recover_luck")), 1)
         # control: outside campaigns a table roll is public as before
         feed(6)

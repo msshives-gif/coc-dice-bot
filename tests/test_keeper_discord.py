@@ -206,20 +206,25 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("`50`", kw["embed"].description)
         self.assertNotIn("Masks", kw["embed"].footer.text)
 
-    def test_private_rules_make_checks_ephemeral_and_logged(self):
+    def test_a_stored_private_rule_makes_checks_public_and_unlogged(self):
+        """Lane Kv: a rules version saying private (stored before; /keeper rules no longer offers it) is read as
+        public: the participant's check is posted in the channel and no "private roll" line is written."""
         from cocbot.campaigns.service import CampaignService
         from cocbot.campaigns.rules import CampaignRules
+        from tests.helpers import store_rules
         cid = self.setup_campaign()
-        _, args, _ = self.call(self.keeper_cog, "rules", it(KEEPER), 5, None,
-                               SimpleNamespace(value="private"))
+        _, args, _ = self.call(self.keeper_cog, "rules", it(KEEPER), 5)
         self.assertIn("v2", args[0])
+        with self.conn() as conn:
+            self.assertEqual(store_rules(conn, cid, KEEPER, roll_visibility="private"), 3)
         _, _, kw = self.check(ALICE, "spot hidden")
-        self.assertTrue(kw.get("ephemeral"))
+        self.assertNotIn("ephemeral", kw)
         self.assertIn("critical 01-05", kw["embed"].footer.text)
         with self.conn() as conn:
             svc = CampaignService(conn)
             self.assertEqual(svc.rules(KEEPER, cid)[1], CampaignRules(critical_max=5, roll_visibility="private"))
-            self.assertIn("roll", [e.kind for e in svc.history(KEEPER, cid)])
+            self.assertNotIn("roll", [e.kind for e in svc.history(KEEPER, cid)])
+            self.assertEqual([r[0] for r in conn.execute("SELECT visibility FROM rolls")], ["public"])
 
     def test_players_cannot_change_rules(self):
         self.setup_campaign()

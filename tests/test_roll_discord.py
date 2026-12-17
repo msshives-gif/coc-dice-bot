@@ -171,8 +171,10 @@ class RollDiscordTests(unittest.TestCase):
                 self.assertNotIn("view", self.check(ALICE, text, natural))
 
     def test_private_campaign_roll_and_cancel(self):
+        """An old row (lane Kv): a participant's private roll stored before keeps its private Luck flow."""
         from apps.discord_bot.roll_views import LuckButtonView
         from cocbot.campaigns.service import CampaignService
+        from tests.helpers import old_private_roll, roll_message
         with self.conn() as c:
             svc = CampaignService(c)
             camp = svc.create(KEEPER, "Masks", channel_id=TABLE, guild_id=GUILD)
@@ -180,11 +182,12 @@ class RollDiscordTests(unittest.TestCase):
             svc.join(ALICE, camp.id, self.ada_id)
         interaction = it(KEEPER, TABLE)
         cmd = self.keeper_cog.app_command.get_command("rules")
-        self.arun(cmd.callback(self.keeper_cog, interaction, None, None, SimpleNamespace(value="private"), None,
-                               True))
+        self.arun(cmd.callback(self.keeper_cog, interaction, None, None, None, True))
         self.assertIn("Luck spending on", interaction.response.calls[0][1][0])
 
-        kw = self.check(ALICE, "STR", 62, channel=TABLE)
+        d100(62)
+        with self.conn() as c:
+            kw = roll_message(self.db, old_private_roll(c, ALICE, GUILD, TABLE, "STR").roll)
         self.assertTrue(kw["ephemeral"])
         self.assertIn("Masks · rules v2", kw["embed"].footer.text)
         view = kw["view"]

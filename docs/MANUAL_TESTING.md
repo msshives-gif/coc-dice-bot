@@ -133,8 +133,16 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 ### Rules
 - [ ] K: `/keeper rules` (no options) shows the current rules; `critical_max:5` → "v2"; a roll of 01–05 in #table is a Critical; outside campaign channels 02–05 are not.
 - [ ] `fumble:Only 100` → a 97 on a skill under 50 is a Failure in #table and a Fumble elsewhere.
-- [ ] `roll_visibility:Private` → P's `/check` in #table is visible only to P, and appears as "private roll" in K's campaign history. Public again restores normal posts.
+- [ ] `/keeper rules` has no `roll_visibility` option, and its summary (and `/campaign info`, and the panel footer) says "rolls public".
 - [ ] Setting the same rule twice does not create a new version.
+
+### Rolls open to the Keeper; a private channel (K the Keeper and P a player, two accounts)
+- [ ] P: `/check STR hidden:True` in #table → only P sees a refusal saying rolls in Masks's channels are open to the Keeper and to use a private channel with the Keeper; nothing is rolled (`/rolls` unchanged) and K's history has no new entry.
+- [ ] P: `/check STR` in #table → posted in #table, K sees it. P: `/pulp heal kind:First Aid` in #table (a Pulp campaign) → posted in #table.
+- [ ] K: `/check STR hidden:True` in #table → only K sees the result, as before; P sees nothing. P: `/check STR hidden:True` in #lounge (no campaign) → only P sees it. `/roll 1d6 hidden:True` anywhere → only the roller sees it.
+- [ ] K creates a channel #p-private that only P, K and the bot can see (Discord's channel permissions), and runs `/keeper channel link:True` there.
+- [ ] P: `/check STR` in #p-private → posted there; K sees it, a third account that cannot see the channel does not. The footer names "Masks · rules vN" and the roll uses the campaign values, as in #table. `hidden:True` there is refused like in #table.
+- [ ] K runs `/keeper channel link:False` in #p-private to undo it (or keeps it for play).
 
 ### Language and persistence
 - [ ] With `/language` 简体中文, the console, confirmations and errors are Chinese; Bilingual shows both.
@@ -174,7 +182,7 @@ Needs one finished investigator with Luck ≥ 40 selected in the server (e.g. ST
 - [ ] K turns `luck_spending` off while P has a prompt open → P's confirm is refused.
 - [ ] P leaves the campaign with a prompt open → confirm refused.
 - [ ] Same investigator in two campaigns: spending in one leaves the other's Luck unchanged.
-- [ ] With `roll_visibility:Private`: P's result, prompt and updated result are only visible to P; K sees one "private roll" history entry (with the roll number) plus the Luck spend; Q and X see nothing.
+- [ ] In a channel only P and K can see, linked to the campaign (`/keeper channel link:True`): P's result, prompt and updated result are seen by P and K there; Q and X, who cannot see the channel, see nothing; K's history shows the Luck spend.
 - [ ] Two clients (P on phone and desktop) press Confirm at the same moment → Luck deducted once.
 - [ ] K (not a participant) rolls in the campaign channel with a personal investigator → no Luck option.
 
@@ -550,17 +558,18 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
    - [ ] The receipt says "current SAN in **C** 95 → 89"; `/check SAN` in C rolls against 89.
 10. K opens A's detail in the Keeper Console after a Tough Guy spend and a Resilient Sanity spend: each history line names the talent after 🤖 Auto.
 
-### Talents: one button per part, the Keeper's record, names (A and K; a campaign channel C with private rolls, and a channel not linked to one)
+### Talents: one button per part, the consequences, names (A and K; a campaign channel C, and a channel not linked to one)
 1. Away from C: add **Beady Eye**, **Night Vision**, **Master of Disguise**, **Power Lifter** and the insane talents **Insane language**, **Insane strength** and **Insane vision**; set Spot Hidden 60.
 2. `/check handgun bonus_penalty:-2`: three buttons, **Beady Eye (small target): one penalty die fewer**, **Beady Eye (into a melee): …** and **Night Vision (shooting in the dark): …**; `/check handgun declare:` lists the three by the same names; after pressing a Beady Eye one, `/rolls roll:<new>` names the part, each row starting with 🤖 / ✋.
 3. `/check language_foreign declare:` and pick **Insane language**: the roll keeps the skill's result; the Insane language text and what to do stay on the message, and a ✋ line says "judged against 75, not the skill" with the number; a number above 75 gets the ⚠️ consequence for the Keeper, one at or below 75 none.
 4. `/pulp talent_luck talent:Insane strength` and `/pulp talent_luck talent:insane_strength` both say it has no fixed Luck cost; `/pulp talent_remove talent:Power Lifter` (by its name) removes it.
 5. `/language` 简体中文, then `/check disguise declare:power_lifter` (removed in step 4, so not held): the refusal says, in Chinese, that the talent is not held. A 200-character made-up `declare:` value is repeated cut short. `/language` English again.
 6. Private `/check spot_hidden difficulty:Hard hidden:true`, then Spend Luck → Cancel, then press **Night Vision (spotting in the dark)**: the message shows the new roll with no "Cancelled" text left above it.
-7. In C (A joined, Pulp rules, private rolls): `/check STR declare:` Insane strength until one fails and leave it; then again until one fails that Luck can turn, and spend the Luck; then `/check spot_hidden difficulty:Hard declare:insane_vision` until one fails at Hard but would meet Regular, and press **Night Vision (spotting in the dark)**. K opens A's history:
-   - [ ] the STR roll left as it failed names Insane strength (🤖 declared) and ✋ the consequence for the Keeper, as A's message did;
-   - [ ] the STR roll turned by Luck names Insane strength and gives no consequence, as A's updated message;
-   - [ ] the first Spot Hidden roll says it was replaced by the new roll's number and gives no consequence; the replacement's line reads "Spot Hidden 60" like the roll it replaces, names Night Vision and "replaces roll #N" after 🤖, and gives no consequence, as A's message for it.
+7. In C (A joined, Pulp rules): `/check STR declare:` Insane strength until one fails and leave it; then again until one fails that Luck can turn, and spend the Luck; then `/check spot_hidden difficulty:Hard declare:insane_vision` until one fails at Hard but would meet Regular, and press **Night Vision (spotting in the dark)**. Every message is posted in C, where K sees it:
+   - [ ] the STR roll left as it failed names Insane strength (🤖 declared) and ✋ the consequence for the Keeper;
+   - [ ] the STR roll turned by Luck names Insane strength and gives no consequence;
+   - [ ] the Spot Hidden roll's message becomes the new roll, naming Night Vision after 🤖, with no consequence.
+   (The Keeper's history line for a private roll is now made only from rolls stored private before, so it is checked by the automated tests, not here.)
 8. In C, K with a personal Pulp hero holding Master of Disguise and Resilient: `/check disguise declare:` does not list Master of Disguise; `/check SAN` says "Change SAN on your sheet yourself." A Pulp hero in a campaign under standard rules gets an empty `declare:` list.
 
 ### Talents: the Keeper picks the effect of Scary, Shadow and Handy (A the player and K the Keeper, two accounts; a campaign channel C and a channel not linked to one)
@@ -576,10 +585,10 @@ Follow the steps in order: each leaves things as the next one expects.
 5. A presses **Roll with it**.
    - [ ] The request becomes the roll's result, judged at Regular, with a 🤖 Auto "declared before the roll" line naming Scary and the roll one difficulty level easier; the Luck button is there when Luck can be spent on that roll (not, for one, on a critical success). Pressing anything left of the request gets "This request is closed"; `/rolls` shows one roll.
 6. `/check intimidate difficulty:Hard bonus_penalty:1 declare:scary:intimidate:bonus_die` in C: a request again, saying one bonus die was asked for and that the effect named in `declare:` is not used. A presses **Cancel the request**: the message says it was withdrawn; `/rolls` still shows one roll.
-7. A request (as in step 3), K picks, then K sets `/keeper rules roll_visibility:Private`, and A presses **Roll with it**.
-   - [ ] The request becomes one line saying the roll was made and is private; A sees the result privately (with its buttons); K finds the roll in `/keeper panel` → History, naming Scary as declared. K sets `/keeper rules roll_visibility:Public` again.
+7. In C, A sends `/check intimidate difficulty:Hard hidden:true declare:scary`.
+   - [ ] Refused, seen only by A: rolls in C are open to the Keeper (use a private channel with the Keeper); no request, nothing rolled.
 8. A request; then, away from C, A removes Scary (`/pulp talent_remove talent:Scary`); K picks; A presses **Roll with it**: refused privately (the hero does not have Scary), the request stays open. A presses **Roll without the talent**: the roll is made at Hard with no Scary line. Away from C, A adds Scary again (`/pulp talent_add talent:Scary kind:Pulp talent`).
-9. `/check intimidate difficulty:Hard hidden:true declare:scary` in C: refused, listing both effects (a hidden roll names its own); with `declare:scary:intimidate:easier` it rolls privately at Regular, no request.
+9. Away from C, `/check intimidate difficulty:Hard hidden:true declare:scary`: refused, listing both effects (outside a campaign the player names it); with `declare:scary:intimidate:easier` it rolls privately at Regular, no request.
 10. A request; K runs `/keeper channel link:False` in C; A presses **Roll without the talent**.
    - [ ] Nothing is rolled; A is told privately that the channel is no longer the table of the request's campaign; the request becomes a line saying it no longer applies, with no buttons. K runs `/keeper channel link:True` in C.
 11. A request; K picks. Wait until 30 minutes after the request was posted and A presses **Roll with it**: refused privately ("This request has ended…"; or, if nobody pressed anything for those 30 minutes or the bot restarted, Discord says the interaction failed); nothing is rolled.

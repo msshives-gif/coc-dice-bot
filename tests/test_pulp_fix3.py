@@ -25,7 +25,7 @@ from cocbot.pulp import rules as R
 from cocbot.pulp.service import PulpService
 from cocbot.ui import keeper_text as K
 from cocbot.ui import pulp_text as T
-from tests.helpers import SeqRandom
+from tests.helpers import SeqRandom, store_rules
 from tests.test_pulp_fixes import ALICE, BOB, CAROL, CH, FULL, GUILD, KEEPER, Base
 
 LANGS = ("en", "zh", "both")
@@ -153,28 +153,38 @@ class ExpectationTests(Fix3Base):
         self.assertTrue(again.replayed)
         self.assertEqual((again.event_id, again.luck_after), (first.event_id, 40))
 
-    def test_visibility_is_decided_when_the_action_runs(self):
+    def visibility(self, camp, vis):
+        """Lane Kv: a private rule is stored by hand (set_rules refuses it); public through set_rules."""
+        if vis == "private":
+            store_rules(self.conn, camp.id, KEEPER, roll_visibility="private")
+        else:
+            self.camps.set_rules(KEEPER, camp.id, roll_visibility="public")
+
+    def test_no_action_is_private_whatever_the_stored_rule(self):
+        """Lane Kv: the stored rule, whichever way it stood at the prompt and at the action, makes nothing private."""
         ada, camp = self.seated()
         for kind in SPENDS:
-            for before, after in (("public", "private"), ("private", "public")):
+            for before, after in (("public", "private"), ("private", "public"), ("private", "private")):
                 with self.subTest(kind=kind, switch=f"{before}->{after}"):
                     self.conn.execute("UPDATE campaign_investigators SET hp=10, luck=60 WHERE campaign_id=?",
                                       (camp.id,))
                     self.conn.commit()
-                    self.camps.set_rules(KEEPER, camp.id, roll_visibility=before)
+                    self.visibility(camp, before)
                     p = self.preview(kind, CH)
-                    self.camps.set_rules(KEEPER, camp.id, roll_visibility=after)
-                    self.assertEqual(self.act(kind, p, CH).private, after == "private")
+                    self.visibility(camp, after)
+                    self.assertFalse(self.act(kind, p, CH).private)
         # outside a campaign never private
         self.assertFalse(self.act("ignore_fumble", self.preview("ignore_fumble")).private)
 
-    def test_keeper_recovery_visibility_at_confirm(self):
+    def test_keeper_recovery_has_no_visibility(self):
+        """Lane Kv: the recovery's result carries no private flag any more (its table is always posted)."""
         ada, camp = self.seated()
         for vis in ("private", "public"):
             with self.subTest(vis=vis):
-                self.camps.set_rules(KEEPER, camp.id, roll_visibility=vis)
+                self.visibility(camp, vis)
                 rec = self.pulp.recover_luck_campaign(KEEPER, camp.id, SeqRandom([90, 1, 1]), request_id=vis)
-                self.assertEqual(rec.private, vis == "private")
+                self.assertEqual([f.name for f in dataclasses.fields(rec)],
+                                 ["campaign_id", "results", "skipped", "replayed"])
 
 
 # --- DX2 a private outcome reaches the Keeper ----------------------------------------------------------
@@ -210,7 +220,8 @@ class HistoryDetailTests(Fix3Base):
     }
 
     def test_every_kind_in_a_private_campaign(self):
-        ada, camp = self.seated(roll_visibility="private")
+        ada, camp = self.seated()
+        store_rules(self.conn, camp.id, KEEPER, roll_visibility="private")     # lane Kv: as stored before
         events = self.run_all(camp)
         for kind, wants in self.EXPECTED_EN.items():
             got = self.lines(events, "en", kind)
@@ -305,17 +316,17 @@ class SkillBaseTests(Fix3Base):
 class ConfirmWordingTests(Fix3Base):
     POSTED = {"en": "The result is posted in this channel.", "zh": "结果会发布在本频道。"}
 
-    def test_campaign_prompts_never_promise_the_channel(self):
-        ada, camp = self.seated(roll_visibility="private")             # planted: halve_sanity, private campaign
+    def test_campaign_prompts_say_the_result_is_posted(self):
+        """Lane Kv: in a campaign the result is posted in the channel, under a stored private rule too."""
+        ada, camp = self.seated()
+        store_rules(self.conn, camp.id, KEEPER, roll_visibility="private")
         for kind in SPENDS:
             p = self.pulp.preview(ALICE, kind, GUILD, CH, **SPENDS[kind][0])
-            for lang in LANGS:
+            for lang in ("en", "zh"):
                 with self.subTest(kind=kind, lang=lang):
                     text = T.confirm_text(p, lang)
-                    self.assertIn(render("pp_confirm_footer_campaign", lang), text)
-                    for posted in self.POSTED.values():
-                        self.assertNotIn(posted, text)
-        self.assertIn("shown only to you", T.confirm_text(p, "en"))
+                    self.assertIn(self.POSTED[lang], text)
+                    self.assertNotIn({"en": "shown only to you", "zh": "只显示给你"}[lang], text)
 
     def test_control_personal_prompt_still_says_posted(self):
         self.hero()
@@ -323,11 +334,11 @@ class ConfirmWordingTests(Fix3Base):
         self.assertIn(self.POSTED["en"], T.confirm_text(p, "en"))
 
     def test_keeper_recovery_prompt(self):
-        for lang in ("en", "zh"):
-            text = render("pp_kp_recover_confirm", lang, campaign="Night")
-            self.assertNotIn({"en": "The results are posted in this channel as one table.",
-                              "zh": "结果将以一张表发布在本频道。"}[lang], text)
-        self.assertIn("shown only to you if rolls are private", render("pp_kp_recover_confirm", "en", campaign="N"))
+        # lane Kv: the table is always posted (before, the prompt could not promise it)
+        self.assertIn("The results are posted as one table in this channel", render("pp_kp_recover_confirm", "en",
+                                                                                     campaign="N"))
+        self.assertIn("结果以一张表发布在本频道", render("pp_kp_recover_confirm", "zh", campaign="N"))
+        self.assertNotIn("private", render("pp_kp_recover_confirm", "en", campaign="N"))
 
 
 # --- DX6 English-only talent data once, never cut silently (Keeper Console field) ------------------------

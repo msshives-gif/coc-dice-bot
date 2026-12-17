@@ -15,6 +15,7 @@ from tests import test_pulp_discord_play as play
 from tests.helpers import SeqRandom
 from tests.test_discord_layer import HAVE_DISCORD, fake_interaction
 from tests.test_pulp_discord_play import ALICE, FULL, GUILD, KEEPER, TABLE, choice, feed, it, text_of
+from cocbot.i18n import render
 
 CHANGED = "This changed since the prompt"
 
@@ -99,46 +100,55 @@ class Fix3PlayTests(_Play):
         self.refused(self.confirm(prompt))
         self.assertEqual(self.inv().luck, 70)
 
+    def stored_private(self, cid):
+        """Lane Kv: a private rule as stored before (/keeper rules no longer offers it)."""
+        from tests.helpers import store_rules
+        with self.conn() as c:
+            store_rules(c, cid, KEEPER, roll_visibility="private")
+
     def test_campaign_made_private_between_prompt_and_press(self):
+        """Lane Kv: a private rule stored between the prompt and the press: the outcome is posted all the same."""
         cid = self.campaign()                                           # T2 input: public at the prompt
         self.set_campaign(cid, hp=10)
         call = self.pulp_cmd("scratch", it(ALICE, TABLE))
-        self.keeper_cmd("rules", it(KEEPER, TABLE), roll_visibility=choice("private"))
+        self.stored_private(cid)
         feed(4)
         press = self.confirm(call, channel=TABLE)
-        self.assertIn("keeps results private", press.response.calls[0][2]["content"])
-        self.assertTrue(all(k.get("ephemeral") for _, k in press.followup.calls))
+        self.assertEqual(press.response.calls[0][2]["content"], render("pp_posted", "en"))
+        self.assertIn("Ada", self.public(press))
         self.assertEqual(self.campaign_values(cid)[0], 30)
 
     def test_campaign_made_public_between_prompt_and_press(self):
         cid = self.campaign()
-        self.keeper_cmd("rules", it(KEEPER, TABLE), roll_visibility=choice("private"))
+        self.stored_private(cid)
         call = self.pulp_cmd("shrug_fumble", it(ALICE, TABLE))
-        self.keeper_cmd("rules", it(KEEPER, TABLE), roll_visibility=choice("public"))
+        self.rules(cid, roll_visibility="public")                       # lane Kv: accepted by the service
         press = self.confirm(call, channel=TABLE)
         self.assertIn("Ada", self.public(press))
 
     def test_keeper_recovery_made_private_between_prompt_and_press(self):
+        """Lane Kv: the recovery's table is posted under a stored private rule too."""
         cid = self.campaign()
         self.set_campaign(cid, luck=40)
         call = self.keeper_cmd("luck_recovery", it(KEEPER, TABLE))
-        self.rules(cid, roll_visibility="private")
+        self.stored_private(cid)
         feed(90, 5, 5)
         press = self.confirm(call, uid=KEEPER, channel=TABLE)
-        self.assertIn("keeps results private", press.response.calls[0][2]["content"])
-        self.assertTrue(all(k.get("ephemeral") for _, k in press.followup.calls))
+        self.assertEqual(press.response.calls[0][2]["content"], render("pp_posted", "en"))
+        self.assertIn("Luck recovery for **Masks**", self.public(press))
         self.assertEqual(self.campaign_values(cid)[0], 60)
 
     # --- DX5 ----------------------------------------------------------------------------------------
-    def test_private_campaign_prompt_does_not_promise_the_channel(self):
-        self.campaign()
-        self.keeper_cmd("rules", it(KEEPER, TABLE), roll_visibility=choice("private"))
+    def test_stored_private_rule_prompt_promises_the_channel(self):
+        """Lane Kv: under a stored private rule the prompts say the result is posted in the channel."""
+        cid = self.campaign()
+        self.stored_private(cid)
         call = self.pulp_cmd("sanity", it(ALICE, TABLE), 4, 0)          # planted: halving a Sanity loss
         text = text_of(call)
-        self.assertNotIn("The result is posted in this channel.", text)
-        self.assertIn("shown only to you", text)
+        self.assertIn("The result is posted in this channel.", text)
+        self.assertNotIn("shown only to you", text)
         call = self.keeper_cmd("luck_recovery", it(KEEPER, TABLE))
-        self.assertNotIn("The results are posted in this channel as one table.", text_of(call))
+        self.assertIn("The results are posted as one table in this channel", text_of(call))
 
     # --- DX7 ----------------------------------------------------------------------------------------
     def test_wound_with_a_maximum_of_zero_answers_politely(self):

@@ -575,18 +575,9 @@ class KeeperPickView(discord.ui.View):
                 raise RuntimeError("the roll press stored no roll")
             embed = roll_embed(self.db_path, roll, self.display_name, self.lang)
             view = roll_view(self.db_path, roll, self.display_name, self.lang)
-            if not roll.private:
-                # the request message becomes the roll's result message, with its usual buttons
-                await interaction.edit_original_response(content=None, embed=embed, view=view)
-                return
-            # private (the campaign's rule, as it is now): the public message says only that a roll was made
-            await interaction.edit_original_response(
-                content=render("tk_rolled_private", self.lang, who=self.who, skill=self.skill), embed=None,
-                view=None)
-            kwargs = {"embed": embed, "ephemeral": True}
-            if view is not None:
-                kwargs["view"] = view
-            await interaction.followup.send(**kwargs)
+            # the request message becomes the roll's result message, with its usual buttons (lane Kv: a
+            # participant's roll is never private, so the result is always this public message)
+            await interaction.edit_original_response(content=None, embed=embed, view=view)
         except Exception:
             if stated:
                 raise                                                   # open as it stands, nothing written
@@ -619,7 +610,7 @@ def keeper_request(db_path: str, plan, ask, args: CheckArgs, *, roller: object, 
                    guild_id: Optional[object], channel_id: Optional[object], request_id: object
                    ) -> Tuple[str, KeeperPickView]:
     """Lane Tk, K5: the request message (its text and view) for a /check whose declared part's effect a Keeper
-    picks. The caller posts it publicly, whatever the roll's visibility. Lane Tk2, Z1: it is pinned to the plan's
+    picks. The caller posts it publicly. Lane Tk2, Z1: it is pinned to the plan's
     campaign and investigator."""
     inv = plan.target.investigator
     view = KeeperPickView(db_path, roller=roller, display_name=display_name, hero=inv.name, lang=lang,

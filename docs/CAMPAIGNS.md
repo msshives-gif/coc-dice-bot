@@ -68,17 +68,30 @@ Only settings the engine actually supports are offered:
 |---|---|---|
 | Critical range | 1 (RAW: 01 only) to 5 | `CheckRules.critical_max`; a roll ≤ N is a Critical (as the engine implements it, independent of the skill value) |
 | Fumble rule | `raw` (96–100 when skill < 50, else 100) or `only_100` | `CheckRules.fumble_low_skill_threshold` |
-| Roll visibility | `public` (posted in the channel) or `private` (only the roller sees the result; the roll is recorded in the campaign history for the Keepers) | `/check` response mode |
 | Cap on starting skills (`skill_cap`) | 30–200, or 0 for none; 80 unless the Keeper changes it | character creation for investigators made for the campaign (docs/PULP.md, "Making a character for a campaign"); a note when a hero over it joins |
-| Who picks a two-effect talent's effect (`talent_pick`) | `keeper` (the default) or `player` | `/check declare:` for Scary, Shadow and Handy when both effects are possible: `keeper` posts a request a Keeper answers before the roll (docs/PULP.md, "Talents in play"); `player` has the player name it. Under `keeper` the player still names it on a roll they hide with `hidden:true`, and a Keeper's or outsider's own hero rolling in the channel names it too: only a participant's roll not hidden by the roller asks the Keeper, and a campaign whose rolls are private by its own rule still asks |
+| Who picks a two-effect talent's effect (`talent_pick`) | `keeper` (the default) or `player` | `/check declare:` for Scary, Shadow and Handy when both effects are possible: `keeper` posts a request a Keeper answers before the roll (docs/PULP.md, "Talents in play"); `player` has the player name it. Under `keeper` a Keeper's or outsider's own hero rolling in the channel names it too: only a participant's roll asks the Keeper |
+
+There is no setting for private rolls any more: see "Rolls are open to the Keeper; private channels" below. A campaign whose stored rules from before still say `roll_visibility: private` reads and plays as public, and setting it to private is refused (the field stays in the stored rules, which upstream's code reads).
 
 Every change creates a new version with author and time. Checks in a campaign channel by a participating player use the current version, and the result shows the campaign name and rules version. Checks anywhere else use RAW rules, as before. Luck spending is a setting too (`/keeper rules luck_spending:`), and Pulp adds its own (docs/PULP.md). No toggle is shown for pushed rolls or combat options, and standard 7e has none for Sanity (Pulp has one, docs/PULP.md); those don't exist yet.
+
+### Rolls are open to the Keeper; private channels
+
+The Keeper sees every roll made in a campaign's channels. A participant's roll there (a `/check`, a Keeper-picks request and its roll, a Pulp Luck spend, `/pulp table`, `/pulp heal`, a talent change) is posted in the channel; `/check hidden:true` by a participant is refused there, with nothing rolled. Hiding still works where there is no Keeper to see for: a Keeper's or assistant's own hidden `/check`, one by someone who does not play in the campaign, any `/check` outside a campaign's channels, and `/roll hidden:true` everywhere.
+
+For rolls the rest of the table should not see, the Keeper gives each player a private channel:
+
+1. In Discord, the Keeper creates a channel per player and lets only that player, the Keeper, any assistant Keepers and the bot see it (Discord's channel permissions).
+2. In that channel, the Keeper runs `/keeper channel link:True` (with `campaign:` if they run more than one). A campaign takes any number of linked channels.
+3. Everything rolled there is a campaign roll like any other: the player rolls with the campaign view of their hero, under the campaign's rules, and both the player and the Keeper see it as it happens.
+
+The bot cannot tell whether a linked channel is private: who can read a channel is set by Discord's permissions, not by the bot, and every linked channel behaves the same. Rolls made before this change that were stored private stay private, and their "private roll" lines stay in the campaign history.
 
 ## 6. Audit and corrections
 
 `campaign_events` rows record: campaign, investigator (if any), acting user, kind, field, previous value, new value, reason, time.
 
-* **Kinds:** resource changes, condition add/remove, joins/leaves/approvals/removals, role changes, channel links, rule changes, private rolls and reverts.
+* **Kinds:** resource changes, condition add/remove, joins/leaves/approvals/removals, role changes, channel links, rule changes, private rolls (stored before rolls in a campaign's channels were all opened to the Keeper) and reverts.
 * **Append-only:** database triggers reject `DELETE`, and any `UPDATE` other than marking a row as reverted.
 * **Revert:** a Keeper can revert a resource or condition event. Reverting creates a *new* event that restores the previous value, and it only works if the value is still what that event set. If someone changed it since, the revert is refused with an explanation instead of silently overwriting the later change. An event can be reverted only once.
 * **Confirmation:** decreases, reaching 0, removing a player and reverts all need confirmation. Increases and adding a condition apply directly.
@@ -110,6 +123,5 @@ Every change creates a new version with author and time. Checks in a campaign ch
 ## 8. Out of scope (later milestones)
 
 * **Rules engine:** combat, damage/Major Wound states, Sanity rolls and insanity, Luck spending, pushed rolls, improvement checks.
-* **Delivery:** delivering private rolls to Keepers by DM.
 * **Sharing:** sharing homebrew occupations to a campaign.
 * **Interface:** a web dashboard.

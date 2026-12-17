@@ -113,7 +113,7 @@ class PulpActionResult:
     recovery_dice: Tuple[int, ...] = ()
     lucky_die: Optional[int] = None
     luck_gain: int = 0                        # rolled gain (before the 99 limit)
-    private: bool = False                     # DX1: outcome shown only to the actor (decided when the action ran)
+    private: bool = False                     # stored in detail_json; True only on actions made before lane Kv (CX7)
     event_id: int = 0
     replayed: bool = False
 
@@ -124,15 +124,6 @@ class CampaignRecovery:
     results: Tuple[PulpActionResult, ...]
     skipped: Tuple[int, ...]                  # active participants with no Luck value
     replayed: bool = False
-    private: bool = False                     # DX1: the campaign keeps rolls private (decided at Confirm)
-
-
-def private_outcome(campaign: Optional[object], rules: Optional[CampaignRules]) -> bool:
-    """CX7: a Pulp outcome stays private (to the player and the campaign history) when it happens in a
-    campaign whose roll visibility is private, as /check results do there. A /check made with
-    ``hidden`` does not make later Pulp spends private (docs/PULP.md section 7). DX1: the
-    actions decide it inside their own transaction, from the rules in force when they run."""
-    return campaign is not None and rules is not None and rules.roll_visibility == "private"
 
 
 @dataclass(frozen=True)
@@ -575,8 +566,7 @@ class PulpService:
         campaign_id = hero.ctx.campaign.id if hero.ctx else None
         fields = {"kind": kind, "investigator_id": inv.id, "investigator_name": inv.name, "campaign_id": campaign_id,
                   "luck_before": luck_before, "luck_after": luck_after,
-                  "luck_cost": max(0, luck_before - luck_after) if kind != "recover_luck" else 0,
-                  "private": private_outcome(hero.ctx, hero.rules), **outcome}
+                  "luck_cost": max(0, luck_before - luck_after) if kind != "recover_luck" else 0, **outcome}
         provisional = PulpActionResult(**{k: v for k, v in fields.items() if k in _DETAIL_FIELDS})
         detail = {k: getattr(provisional, k) for k in _DETAIL_FIELDS}
         if hero.ctx is None and provisional.applied is not False:
@@ -932,7 +922,7 @@ class PulpService:
             self.conn.rollback()
             raise
         self.conn.commit()
-        return CampaignRecovery(camp.id, tuple(results), tuple(skipped), private=private_outcome(camp, rules))
+        return CampaignRecovery(camp.id, tuple(results), tuple(skipped))
 
 def random_talents(n: int, rng, exclude: Sequence[str] = ()) -> List[R.RolledTalent]:
     """docs/PULP.md 1.8 (see ``rules.random_talents``): talents in ``exclude`` are never rolled."""
@@ -940,4 +930,4 @@ def random_talents(n: int, rng, exclude: Sequence[str] = ()) -> List[R.RolledTal
 
 
 __all__ = ["ActingHero", "ArchetypeResult", "CampaignRecovery", "PulpActionResult", "PulpExpectation", "PulpPreview",
-           "PulpService", "TalentChange", "TalentsResult", "private_outcome", "random_talents"]
+           "PulpService", "TalentChange", "TalentsResult", "random_talents"]

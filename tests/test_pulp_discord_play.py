@@ -171,7 +171,7 @@ class PulpDiscordTests(unittest.TestCase):
             svc.invite(KEEPER, camp.id, ALICE)
             svc.join(ALICE, camp.id, self.ada_id)
         if pulp or rules:
-            self.keeper_cmd("rules", it(KEEPER, TABLE), None, None, None, None, True,
+            self.keeper_cmd("rules", it(KEEPER, TABLE), None, None, None, True,
                             ruleset=choice("pulp" if pulp else "coc7e"), **rules)
         return camp.id
 

@@ -3,7 +3,8 @@
 Presentation only. The hero is resolved by PulpService exactly as its actions resolve it (a
 campaign participant uses the campaign's values and rule profile; anyone else their active
 personal hero, and not from a campaign channel). Luck spends confirm privately and post the
-outcome publicly; everything else is ephemeral except /pulp table. Rules: docs/PULP.md.
+outcome publicly; everything else is ephemeral except /pulp table, and, for a campaign participant,
+/pulp heal and talent changes (lane Kv: the Keeper sees them). Rules: docs/PULP.md.
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from apps.discord_bot.pulp_views import private_outcome, rng, start_spend
+from apps.discord_bot.pulp_views import rng, start_spend
 from apps.discord_bot.views import Ctx, reply_error
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError
@@ -97,16 +98,15 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             await interaction.followup.send(part, ephemeral=not public)
 
     def _table_scope(self, interaction: discord.Interaction):
-        """CX7: (private, participant context) for a table roll here: private when this channel's active
-        campaign keeps rolls private; the context is set when the caller plays in that campaign."""
+        """The participant context for a table roll here: set when the caller plays in this channel's active
+        campaign (lane Kv: a table roll is always public, so the campaign's rules are not read)."""
         channel = getattr(interaction, "channel_id", None)
         with get_conn(self.db_path) as conn:
             svc = CampaignService(conn)
             camp = svc.campaign_for_channel(channel)
             if camp is None or camp.status != "active":
-                return False, None
-            _, rules = svc.channel_rules(camp.id)
-            return private_outcome(camp, rules), svc.context(interaction.user.id, channel)
+                return None
+            return svc.context(interaction.user.id, channel)
 
     async def _refuse(self, interaction: discord.Interaction, e: CharacterError, ctx: Ctx,
                       read_only: str = "") -> None:
@@ -233,7 +233,8 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        await self._send(interaction, heal_text(res, ctx.lang))
+        # lane Kv: a participant's healing is posted in the campaign's channel, where the Keeper sees it
+        await self._send(interaction, heal_text(res, ctx.lang), public=hero.ctx is not None)
 
     # --- roll tables (3.1-3.3, 4.3, 1.8) -------------------------------------------------------------
     @app_commands.command(name="table", description="Roll on a Pulp table and post the result")
@@ -250,22 +251,17 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 from cocbot.campaigns.creation import talents_in_force
                 with get_conn(self.db_path) as conn:
                     n, held = talents_in_force(conn, inv), inv.talents
-        private, camp_ctx = self._table_scope(interaction)
+        camp_ctx = self._table_scope(interaction)
         in_campaign = keeper_applies(context=camp_ctx)     # lane T3, V7 / T4, W4: who changes a resource a part names
         parts = None
         if table.value == "random_talents":
             rolled = random_talents(n, rng(), exclude=held)
             parts = random_talents_messages(rolled, ctx.lang, wanted=n, campaign=in_campaign)
             text = "\n".join(parts)
-            summary = "Pulp random talents: " + (", ".join(talent_display(r.key) for r in rolled) or "-")
         else:
             tr = R.roll_table(table.value, rng())
             text = table_text(tr, ctx.lang, campaign=in_campaign)
-            summary = f"Pulp {data.tables()[tr.table_key].name} {tr.die} {tr.roll}: {tr.entry.name}"
-        if private and camp_ctx is not None:      # CX7: the campaign history gets it, as for a private /check
-            with get_conn(self.db_path) as conn:
-                CampaignService(conn).record_roll(camp_ctx, summary)
-        await self._send(interaction, text, public=not private, parts=parts)
+        await self._send(interaction, text, public=True, parts=parts)
 
     # --- talents (1.8, 2.19, 3.3) ------------------------------------------------------------------------
     async def _pulp_hero(self, interaction: discord.Interaction, ctx: Ctx, read_only: str = ""):
@@ -283,10 +279,10 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         return hero
 
     async def _talent_changed(self, interaction: discord.Interaction, hero, change, ctx: Ctx, names) -> None:
-        """CX6: in a campaign channel the change is announced like other table events (publicly, or
-        privately where the campaign keeps rolls private, CX7); the campaign history has the event either way."""
+        """CX6: in a campaign channel the change is announced like other table events (publicly; lane Kv: a
+        campaign's stored private rule is not read); the campaign history has the event too."""
         text = talent_change_text(change, ctx.lang, names)
-        public = hero.ctx is not None and not private_outcome(hero.ctx, hero.rules)
+        public = hero.ctx is not None
         await self._send(interaction, text, public=public)
 
     @app_commands.command(name="talents", description="List your hero's talents")

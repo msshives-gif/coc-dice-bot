@@ -208,8 +208,6 @@ async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: s
 
 FUMBLE_CHOICES = [app_commands.Choice(name="RAW: 96-100 below 50, else 100", value="raw"),
                   app_commands.Choice(name="Only 100", value="only_100")]
-VISIBILITY_CHOICES = [app_commands.Choice(name="Public", value="public"),
-                      app_commands.Choice(name="Private (roller + Keeper log)", value="private")]
 # Pulp rule profile fields (docs/PULP.md 1.20, 2.20; values from cocbot.campaigns.rules).
 RULESET_CHOICES = [app_commands.Choice(name="Standard Call of Cthulhu 7e", value="coc7e"),
                    app_commands.Choice(name="Pulp Cthulhu", value="pulp")]
@@ -322,7 +320,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
 
     @app_commands.command(name="rules", description="Show or change campaign rules (changes: primary Keeper only)")
     @app_commands.describe(critical_max="Rolls at or under this are criticals (1 = RAW, up to 5)",
-                           fumble="Fumble rule", roll_visibility="Who sees /check results in campaign channels",
+                           fumble="Fumble rule",
                            luck_spending="Optional rule: players may spend campaign Luck to lower a roll",
                            campaign=CAMPAIGN_DESC,
                            ruleset="Standard 7e or Pulp Cthulhu (roll rules and Pulp Luck spends)",
@@ -334,12 +332,11 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                            other_rulesets="Let investigators of another ruleset join (their sheet, this campaign's rolls)",
                            skill_cap="Highest starting skill value at creation (30-200; 0 = no cap; default 80)",
                            talent_pick="Pulp: who picks the effect of Scary, Shadow and Handy (default the Keeper)")
-    @app_commands.choices(fumble=FUMBLE_CHOICES, roll_visibility=VISIBILITY_CHOICES, ruleset=RULESET_CHOICES,
+    @app_commands.choices(fumble=FUMBLE_CHOICES, ruleset=RULESET_CHOICES,
                           luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES, talent_pick=TALENT_PICK_CHOICES)
     async def rules(self, interaction: discord.Interaction,
                     critical_max: Optional[app_commands.Range[int, 1, 5]] = None,
                     fumble: Optional[app_commands.Choice[str]] = None,
-                    roll_visibility: Optional[app_commands.Choice[str]] = None,
                     campaign: Optional[str] = None,
                     luck_spending: Optional[bool] = None,
                     ruleset: Optional[app_commands.Choice[str]] = None,
@@ -357,7 +354,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 "pulp_fumble_cost": fumble_cost.value if fumble_cost else None,
                 "allow_other_ruleset": other_rulesets, "skill_cap": skill_cap,     # skill_cap: lane Ha
                 "talent_pick": talent_pick.value if talent_pick else None}         # lane Tk, K2
-        changing = (critical_max is not None or fumble is not None or roll_visibility is not None
+        changing = (critical_max is not None or fumble is not None
                     or luck_spending is not None or any(v is not None for v in pulp.values()))
         try:
             camp = self._resolve(interaction, campaign, (ROLE_KEEPER,) if changing else KEEPER_ROLES)
@@ -369,7 +366,6 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                     version, current = svc.set_rules(
                         interaction.user.id, camp.id, critical_max=critical_max,
                         fumble=fumble.value if fumble else None,
-                        roll_visibility=roll_visibility.value if roll_visibility else None,
                         luck_spending=luck_spending, **pulp)
                 else:
                     version, current = svc.rules(interaction.user.id, camp.id)

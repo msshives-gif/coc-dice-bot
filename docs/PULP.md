@@ -288,18 +288,17 @@ holds exactly the rolled numbers under the ruleset and core characteristic they 
 
 ### Table outcomes
 
-Luck spends, the Keeper's Luck recovery, `/pulp table` and talent changes made in a campaign channel
-follow the campaign's roll visibility: where rolls are private, the outcome is shown only to the
-person who acted and is kept in the campaign history (a table roll by a participant is logged like a
-private `/check`). A confirmation is answered once: a second press of the same prompt shows the
-stored result and changes nothing. A confirmation also does exactly what it showed, or nothing: if the
+Luck spends, the Keeper's Luck recovery, `/pulp table`, `/pulp heal` and talent changes made in a
+campaign channel are posted in that channel, where the Keeper sees them (the Keeper sees every roll in a
+campaign's channels: docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels"). A campaign
+whose stored rules still say rolls are private (a setting that no longer exists) is treated as public.
+A confirmation is answered once: a second press of the same prompt shows the stored result and changes
+nothing. A confirmation also does exactly what it showed, or nothing: if the
 hero, the campaign, the Luck or the cost is different when Confirm is pressed (another hero selected,
 Luck changed elsewhere, the Keeper changed a cost), nothing is spent and the player is asked to run the
-command again. Whether the outcome is public or private is decided when Confirm is pressed, from the
-campaign's rules at that moment, and a prompt in a campaign says it depends on them. The history line of
-each Pulp Luck event carries the outcome the Keeper acts on, whatever the visibility: the Sanity loss
-asked and the loss to apply (with halving and Resilient points), the 1D6 or 1D6+1 and the hit points
-regained, the round stayed conscious, the talent used, and the recovery roll and gain. Long results (a
+command again. The prompt says the result is posted in the channel. The history line of each Pulp
+Luck event carries the outcome the Keeper acts on: the Sanity loss asked and the loss to apply (with
+halving and Resilient points), the 1D6 or 1D6+1 and the hit points regained, the round stayed conscious, the talent used, and the recovery roll and gain. Long results (a
 hero's talent list, a big recovery table) are sent in several messages rather than cut; the Keeper
 Console's Pulp field, which cannot be split, lists the talents that fit and says how many more there
 are. In bilingual mode, lines carrying English-only data (archetype and talent names and summaries,
@@ -404,8 +403,9 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
   (who applied it) and a new set of buttons. Only the player who rolled can press; the roll must be the hero's
   latest, within 30 minutes, with no Luck spent on it and not already replaced; a part is used once per chain
   of rolls. A replaced roll earns no improvement check and `/rolls` shows it as replaced; Luck can then be
-  spent on the new roll as on any roll. A private campaign roll's replacement is logged for the Keeper like
-  the first roll, with the same subject label.
+  spent on the new roll as on any roll. A private campaign roll stored before private rolls ended for players
+  (see section 7) keeps its replacement private too, logged for the Keeper like the first roll, with the same
+  subject label.
 - **The Keeper's-choice parts** (Scary, Shadow, Handy: one difficulty level easier or a bonus die, p. 26). The
   book leaves the choice between them to the Keeper. The owner's decision: these three are used before the roll
   only, and the Keeper picks the effect when they can. So such a part gets no button after the roll (the service
@@ -417,14 +417,11 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
     effect, nobody is asked;
   - both possible: **the Keeper picks** when the roller plays in this channel's campaign, the campaign's rule
     says the Keeper picks (`/keeper rules talent_pick:`, `keeper` or `player`; `keeper` by default, also for
-    campaigns made before the rule existed; a Pulp campaign's rules summary shows it) and the roller did not hide the roll
-    with `hidden:true`. Otherwise the player names the effect in `declare`, as before (without one, the
-    refusal lists both). A campaign whose rolls are private by its own rule still asks the Keeper: only the
-    roller's own hidden roll hands the pick to the player, since asking the Keeper in the channel would show
-    the roll.
+    campaigns made before the rule existed; a Pulp campaign's rules summary shows it). Otherwise the player names
+    the effect in `declare`, as before (without one, the refusal lists both). A participant cannot hide a roll in
+    the campaign's channels (`hidden:true` is refused there), so a request is never hidden.
 
-  When the Keeper picks, `/check` rolls nothing and posts a request in the channel, public whatever the roll's
-  visibility: who asks, the talent, the skill, the difficulty required, the bonus or penalty dice asked for (when
+  When the Keeper picks, `/check` rolls nothing and posts a request in the channel: who asks, the talent, the skill, the difficulty required, the bonus or penalty dice asked for (when
   not zero), and that a Keeper picks (an effect the player typed anyway is not used, and the request says so). The
   names in it are plain text: no message of the bot notifies anyone, so a hero named "@everyone" pings nobody. A
   Keeper or assistant of the campaign presses one of the effect buttons (anyone else is told only a Keeper can; it
@@ -456,12 +453,10 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
     If whoever picked is no longer a Keeper or assistant of the campaign, nothing is rolled, the pick is cleared and
     the request waits for a Keeper again.
   - Otherwise the roll goes through `/check` itself with the options asked, planned again at that moment: the
-    hero's values and talents and the campaign's rules (who picks, the visibility) are as they are then, so a
-    talent lost or an effect no longer possible is refused and the request stays open. It carries the effect
-    picked, is recorded as declared, and is made once (a second press makes no second roll). A public roll turns
-    the request into the roll's result message, with its usual buttons; a private one (the campaign's rule) leaves
-    one line on the request saying a roll was made and is private, and the roller gets the result privately, with
-    the Keeper's record of it as for any private roll. Cancel rolls nothing.
+    hero's values and talents and the campaign's rules (who picks) are as they are then, so a talent lost or an
+    effect no longer possible is refused and the request stays open. It carries the effect picked, is recorded as
+    declared, and is made once (a second press makes no second roll). The roll turns the request into the roll's
+    result message, with its usual buttons. Cancel rolls nothing.
   - A roll press that fails, from its first reading of the database to its last answer, otherwise than by one of
     these refusals (the database failing, say, or Discord not taking the result) closes the request, since the
     roll may already be recorded: no later press on it rolls or cancels, and the roller is told that something
@@ -490,7 +485,7 @@ die the bot could not add), is stored with the roll it acted on, with the Luck p
 the roll it replaced. The roll message, its update after a Luck spend, and `/rolls` (a Talents field with
 these rows and the link between a roll and its replacement, each row tagged 🤖 Auto or ✋ Manual like every
 other surface, and said once in bilingual mode) read them; the improvement check reads them too. The Keeper's
-history line for a private roll adds, from the same rows, each part declared on it and, for a replacement, the part
+history line for a private roll (one stored before private rolls ended for players, section 7) adds, from the same rows, each part declared on it and, for a replacement, the part
 applied and the roll it replaces, each tagged. It is worked out when the Keeper opens the history, on the roll as it
 stands then, with the same decision as the player's message: a consequence is shown for the Keeper to apply exactly
 when the player's message for that roll shows it (after a Luck spend, and judged against a part's own number such as
@@ -657,20 +652,27 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 
 - the `/pulp` command group and `/keeper luck_recovery` are listed for everyone. The lookups work for
   anyone, whatever the ruleset, and change no sheet: `/pulp reference`, `/pulp table` (it rolls on a
-  Pulp table and posts the result, or, where the campaign keeps rolls private, shows it privately and
-  logs it like a private `/check`) and the talent-name autocomplete. Every other `/pulp` command and
+  Pulp table and posts the result in the channel) and the talent-name autocomplete. Every other `/pulp` command and
   `/keeper luck_recovery` refuse politely for a standard 7e hero or campaign and change nothing;
 - `/check` has a `talents` option, which does nothing without a Pulp hero;
 - the message after `/character create` names the rules the investigator uses;
 - `/keeper rules` lists the Pulp options among its parameters (on a standard 7e campaign only the
   Luck limit per roll has an effect, as a house rule, item 2.20);
 - `/check` and `/roll` have a `hidden` option (not from any book: the fork's own). A hidden result is
-  shown only to the person rolling. A hidden `/check` is stored as a private roll wherever it is made,
-  and when a campaign participant makes one in the campaign channel it is written to the campaign
-  history for the Keepers, as rolls in a private campaign are. A Keeper's or outsider's hidden roll
-  is not written there. `/roll` is never stored, hidden or not. Hiding covers the roll and Luck spent on
-  it with the button under the result; a separate `/pulp` Luck spend made afterwards (ignoring a fumble,
-  say) is announced as usual, in the channel unless the campaign keeps rolls private;
+  shown only to the person rolling, and a hidden `/check` is stored as a private roll. A campaign
+  participant cannot hide a `/check` in the campaign's channels: the Keeper sees every roll there, so it
+  is refused and nothing is rolled; a roll the table should not see is made in the player's private
+  channel with the Keeper, linked to the campaign (docs/CAMPAIGNS.md, "Rolls are open to the Keeper;
+  private channels"). A Keeper's, an assistant's, a non-participant's and anyone's outside a campaign
+  stay hidden, written to no campaign history. `/roll` is never stored, hidden or not. Hiding covers the roll and Luck spent on it
+  with the button under the result; a separate `/pulp` Luck spend made afterwards is announced as usual;
+- private rolls for a campaign's players ended (the owner's decision: the Keeper sees every roll). A
+  campaign's stored `roll_visibility` "private" still reads and validates (it is one of the four fields
+  upstream's profile stores, and every stored roll keeps its own copy of the rules) but nothing follows it:
+  such a campaign plays as public, `/keeper rules` no longer offers the setting and the service refuses
+  setting it. What was stored before keeps working: a roll stored private stays private (its message, its
+  Luck prompt, a talent applied to it, its `/rolls` tag), and the "private roll" lines already in a
+  campaign's history are shown as before;
 - the text Discord fixes when commands are registered (command and option descriptions, the choices
   of an option) is English only. Upstream shows English and Chinese together there, so a
   Chinese-language user no longer gets Chinese in those places. Nearly everything the bot builds itself
@@ -806,8 +808,6 @@ Other limits:
   offer to re-roll the previous core is no longer shown;
 - Re-roll and Keep on the Archetype step go on to Talents even when other characteristics are still
   empty; the Characteristics step can be reached from the panel;
-- a Keeper Luck recovery in a private campaign with no heroes says the result is in the history,
-  although there is nothing to record;
 - a ruleset-switch refusal that names very many long-named investigators can exceed one message;
 - Avoiding Certain Death with stored campaign hit points above the maximum can lower them to the
   maximum;
@@ -850,8 +850,6 @@ Other limits:
   planning, the roll or the database during a roll press; a press abandoned while it waits. Outside it: the bot
   stopping or restarting while a request is open (the request is lost, above); Discord delivering presses in
   another order than they were made; and what a player's Discord client actually displays, which no test sees;
-- a roll the roller hides with `hidden:true` names the effect of Scary, Shadow or Handy itself (in
-  `declare`), even in a campaign where the Keeper picks: asking the Keeper in the channel would show the roll;
 - a talent applied after a roll cannot be undone: the old roll stays, marked as replaced, and the new one
   stands;
 - Luck spent on a roll ends applying talents to it: spend Luck after applying, not before;

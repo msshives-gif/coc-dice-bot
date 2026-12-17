@@ -46,7 +46,7 @@ def skill_cap_msg(cap: int) -> Msg:
 def _rules_core(rules: CampaignRules, lang: str) -> str:
     return render("rules_summary", lang, critical=f"{rules.critical_max:02d}",
                   fumble=render(f"rules_fumble_{rules.fumble}", lang),
-                  visibility=render(f"rules_vis_{rules.roll_visibility}", lang),
+                  visibility=render("rules_vis_public", lang),     # lane Kv: a stored private rule reads as public
                   luck=render("rules_on" if rules.luck_spending else "rules_off", lang))
 
 

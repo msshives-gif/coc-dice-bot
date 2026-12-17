@@ -306,9 +306,17 @@ class CommandTests(_Helpers):
         with self.conn() as c:
             InvestigatorService(c).set_skill(uid, iid or self.ada_id, name, value)
 
-    def roll(self, text, dice, bp=0, difficulty=None, hidden=False, declare=None, uid=ALICE, channel=play.LOUNGE):
+    def roll(self, text, dice, bp=0, difficulty=None, hidden=False, declare=None, uid=ALICE, channel=play.LOUNGE,
+             old_private=False):
+        """/check with the dice queued. ``old_private`` (lane Kv): a participant's private roll as stored before,
+        made without the command (tests.helpers.old_private_check), for the tests that read such rows."""
         play.feed(*dice)
         i = play.it(uid, channel)
+        if old_private:
+            from tests.helpers import old_private_check
+            self.arun(old_private_check(self.db, i, text, bonus_penalty=bp, difficulty=difficulty or "regular",
+                                        declare=declare))
+            return i
         self.arun(self.bot.tree.get_command("check").callback(
             i, text, bp, play.choice(difficulty) if difficulty else None, True, hidden, declare))
         return i
@@ -590,9 +598,9 @@ class CommandTests(_Helpers):
         self.give("night_vision")          # lane Tk: a one-effect part (Shadow's button is gone, K1)
         self.skill("Spot Hidden", 60)
         on_fail = next(p for p in R.talent_parts("insane_strength")).on_fail
-        self.roll("STR", (9, 9, 8), hidden=True, channel=TABLE, declare="insane_strength:die:bonus_die")   # 89 fails
-        self.roll("STR", (3, 9, 2), hidden=True, channel=TABLE, declare="insane_strength:die:bonus_die")   # 23
-        i = self.roll("spot_hidden", (5, 7), difficulty="hard", hidden=True, channel=TABLE)                  # 75
+        self.roll("STR", (9, 9, 8), old_private=True, channel=TABLE, declare="insane_strength:die:bonus_die")   # 89 fails
+        self.roll("STR", (3, 9, 2), old_private=True, channel=TABLE, declare="insane_strength:die:bonus_die")   # 23
+        i = self.roll("spot_hidden", (5, 7), difficulty="hard", old_private=True, channel=TABLE)                  # 75
         old = self.last()[0]
         self.arun(i.response.calls[0][2]["view"].apply_buttons[0].callback(play.it(ALICE, TABLE)))
         new = self.last()[0]

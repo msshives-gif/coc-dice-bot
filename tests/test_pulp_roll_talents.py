@@ -237,10 +237,16 @@ class TalentRollTests(_Helpers):
             InvestigatorService(c).set_skill(ALICE, self.ada_id, name, value)
 
     def roll(self, text, dice, bp=0, difficulty=None, talents=True, hidden=False, declare=None, uid=ALICE,
-             channel=play.LOUNGE, interaction_id=None):
-        """/check with the dice queued (units first, then the tens dice); declare is the new last option."""
+             channel=play.LOUNGE, interaction_id=None, old_private=False):
+        """/check with the dice queued (units first, then the tens dice); declare is the new last option.
+        ``old_private`` (lane Kv): a participant's private roll as stored before, made without the command."""
         play.feed(*dice)
         i = play.it(uid, channel, interaction_id=interaction_id)
+        if old_private:
+            from tests.helpers import old_private_check
+            self.arun(old_private_check(self.db, i, text, bonus_penalty=bp, difficulty=difficulty or "regular",
+                                        talents_on=talents, declare=declare))
+            return i
         self.arun(self.bot.tree.get_command("check").callback(
             i, text, bp, play.choice(difficulty) if difficulty else None, talents, hidden, declare))
         return i
@@ -580,9 +586,10 @@ class TalentRollTests(_Helpers):
         self.assertEqual(again.response.calls[0][2]["embed"].footer.text, first.response.calls[0][2]["embed"].footer.text)
 
     def test_u4_private_campaign_roll_gets_the_keeper_record(self):
+        """An old row (lane Kv): a talent applied to a participant's private roll stored before."""
         self.give("power_lifter")
         cid = self.campaign(pulp=True)
-        i = self.roll("STR", (9, 9), hidden=True, channel=play.TABLE)
+        i = self.roll("STR", (9, 9), old_private=True, channel=play.TABLE)
         old_id = self.last_roll()[0]
         self.assertTrue(self.kw(i).get("ephemeral"))
         self.press(self.kw(i)["view"], "Power Lifter", dice=(2,))

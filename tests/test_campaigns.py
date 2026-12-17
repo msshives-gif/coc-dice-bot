@@ -366,8 +366,8 @@ class HistoryAndRevertTests(Base):
 
 class RulesTests(Base):
     def test_versioned_rules(self):
-        v, rules = self.svc.set_rules(KEEPER, self.camp.id, critical_max=5, roll_visibility="private")
-        self.assertEqual((v, rules.critical_max, rules.fumble, rules.roll_visibility), (2, 5, "raw", "private"))
+        v, rules = self.svc.set_rules(KEEPER, self.camp.id, critical_max=5, roll_visibility="public")
+        self.assertEqual((v, rules.critical_max, rules.fumble, rules.roll_visibility), (2, 5, "raw", "public"))
         v, _ = self.svc.set_rules(KEEPER, self.camp.id, fumble="only_100")
         self.assertEqual(v, 3)
         self.assertEqual(self.svc.set_rules(KEEPER, self.camp.id, fumble="only_100")[0], 3)   # no-op
@@ -413,16 +413,19 @@ class CampaignCheckTests(Base):
     def test_rules_apply_to_everyone_rolling_in_the_channel(self):
         from cocbot.campaigns.checks import plan_check
         from cocbot.rolls.service import RollService
-        self.svc.set_rules(KEEPER, self.camp.id, critical_max=4, roll_visibility="private")
+        from tests.helpers import store_rules
+        self.svc.set_rules(KEEPER, self.camp.id, critical_max=4)
+        store_rules(self.conn, self.camp.id, KEEPER, roll_visibility="private")    # lane Kv: as stored before
         keeper = plan_check(self.conn, KEEPER, GUILD, CH_A, "60")
-        self.assertEqual((keeper.rules.critical_max, keeper.private, keeper.context), (4, True, None))
+        self.assertEqual((keeper.rules.critical_max, keeper.private, keeper.context), (4, False, None))
         self.assertIn("critical 01-04", keeper.note)
         player = plan_check(self.conn, ALICE, GUILD, CH_A, "spot hidden")
+        self.assertEqual((player.rules.critical_max, player.private), (4, False))
         rolls_svc = RollService(self.conn)
         mine = rolls_svc.roll_check(player, ALICE, channel_id=CH_A)
-        rolls_svc.roll_check(keeper, KEEPER, channel_id=CH_A)      # private, but Keepers are not participants
-        rolls = [e for e in self.svc.history(KEEPER, self.camp.id) if e.kind == "roll"]
-        self.assertEqual([(e.ref_id, e.actor_user_id) for e in rolls], [(mine.id, ALICE)])
+        theirs = rolls_svc.roll_check(keeper, KEEPER, channel_id=CH_A)
+        self.assertEqual((mine.visibility, theirs.visibility), ("public", "public"))   # the stored rule is not read
+        self.assertEqual([e for e in self.svc.history(KEEPER, self.camp.id) if e.kind == "roll"], [])
 
     def test_stale_confirmation_is_refused(self):
         self.svc.adjust(KEEPER, self.camp.id, self.ada.id, {"hp": 8}, confirmed=True)

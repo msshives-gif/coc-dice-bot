@@ -95,7 +95,11 @@ Built as a personal passion project to support real tabletop play rather than a 
 * Assistant Keepers (granted by the primary Keeper) can use the console; rules, channels and
   assistants stay with the primary Keeper
 * **/keeper rules**: versioned per-campaign rules — critical range 01–05, fumble rule (RAW or 100
-  only), public or private rolls. Only rules the engine supports are offered
+  only). Only rules the engine supports are offered
+* The Keeper sees every roll in a campaign's channels. For rolls the table should not see, the Keeper
+  makes each player a Discord channel only the two of them (and any assistants and the bot) can see and
+  links it with `/keeper channel link:True`; the bot cannot tell whether a channel is private, that is
+  Discord's permissions (docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels")
 * Every change records who did it, when, the old and new value and the reason
 
 ### Skill System
@@ -136,7 +140,8 @@ rolls it on request, or only shows a reminder, is listed in [docs/PULP.md](docs/
   the optional spends (low, mid or high pulp)
 
 Two changes outside Pulp. `/check` and `/roll` take `hidden:True`, which shows the result only to the person
-rolling; a campaign player's hidden check is still logged for the Keepers, like any private roll. And
+rolling; a campaign player's `/check` in the campaign's channels cannot be hidden (it is refused: the Keeper
+sees every roll there). And
 the text Discord fixes when commands are registered (command and option descriptions, the choices of
 an option) is in English only, while everything the bot builds itself (forms, their hints, and the
 skill, characteristic and occupation names in lists) follows `/language` (English by default;
@@ -335,7 +340,7 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 /campaign join investigator:Ada     join this channel's campaign
 /keeper panel                       private Keeper Console
 /keeper assistant user:@Bob enabled:True
-/keeper rules critical_max:5 roll_visibility:Private
+/keeper rules critical_max:5
 /campaign info | /campaign leave | /keeper remove | /keeper channel link:True
 ```
 

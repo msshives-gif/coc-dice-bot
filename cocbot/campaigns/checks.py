@@ -2,8 +2,7 @@
 
 In a channel linked to a campaign:
 
-* the campaign's current rule profile decides critical/fumble bands and
-  whether the roll is shown publicly or only to the roller;
+* the campaign's current rule profile decides critical/fumble bands;
 * a participating player rolls with the *campaign view* of their investigator
   (campaign HP/MP/SAN/Luck, permanent characteristics and skills);
 * anyone else (Keepers, non-members) rolls with their personal active
@@ -13,8 +12,9 @@ Outside campaign channels nothing changes: personal investigator, RAW rules,
 public result. The standalone profile carries the rolling investigator's
 ruleset (standard 7e when no investigator is involved).
 
-A roll asked for with ``hidden`` (``/check hidden:True``) is private wherever it is made: only the
-roller sees it, and a campaign participant's is logged for the Keepers like any private roll.
+A roll asked for with ``hidden`` (``/check hidden:True``) is private: only the roller sees it. Lane Kv: a
+campaign participant's is refused (the Keeper sees every roll in a campaign's channels; a player's private channel
+with the Keeper is linked to the campaign instead), and the campaign's stored ``roll_visibility`` is no longer read.
 """
 from __future__ import annotations
 
@@ -26,7 +26,8 @@ from cocbot.campaigns.rules import STANDALONE_PROFILE, CampaignRules, standalone
 from cocbot.campaigns.service import Campaign, CampaignContext, CampaignService
 from cocbot.characters.check_target import CheckTarget, resolve_check_target
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import InvestigatorService
+from cocbot.characters.service import InvalidState, InvestigatorService
+from cocbot.i18n import Msg
 from cocbot.rulesets import PULP, default_ruleset
 
 
@@ -41,7 +42,7 @@ class CheckPlan:
 
     @property
     def private(self) -> bool:
-        return self.hidden or (self.campaign is not None and self.rules.roll_visibility == "private")
+        return self.hidden          # lane Kv: the campaign's roll_visibility is no longer read
 
     @property
     def note(self) -> Optional[str]:
@@ -102,6 +103,8 @@ def check_ruleset(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
 def plan_check(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
                channel_id: Optional[object], raw: str, hidden: bool = False) -> CheckPlan:
     camp, ctx, inv, version, rules = _scope(conn, user_id, guild_id, channel_id)
+    if hidden and ctx is not None:      # lane Kv: a participant's roll is open to the Keeper; nothing is rolled
+        raise InvalidState(Msg("kv_hidden_refused", campaign=camp.name))
     if camp is None or rules is None:
         target = resolve_check_target(conn, user_id, guild_id, raw, investigator=inv)
         roller = target.investigator

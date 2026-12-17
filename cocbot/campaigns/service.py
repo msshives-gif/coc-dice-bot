@@ -764,6 +764,8 @@ class CampaignService:
         self._require(campaign_id, actor_id, (ROLE_KEEPER,))
         version, current = self._rules(campaign_id)
         explicit = {k: v for k, v in changes.items() if v is not None}
+        if explicit.get("roll_visibility") == "private":    # lane Kv: retired; a stored private rule reads as public
+            raise ValidationError(Msg("kv_rules_private_retired"))
         try:
             new = validate({**dataclasses.asdict(current), **explicit})
         except RulesError as e:

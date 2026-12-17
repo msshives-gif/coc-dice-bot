@@ -45,6 +45,9 @@ DAVE = 555555555555555555           # the Keeper of ANOTHER campaign
 ELSEWHERE = 700000000000000077      # that campaign's channel
 CJK = re.compile(r"[一-鿿]")
 NOT_USED = "The effect named in \x60declare:\x60 is not used"
+# lane Kv: a participant's /check hidden:true in the campaign's channel
+KV_REFUSED = ("⚠️ Rolls in **Masks**'s channels are open to the Keeper, so nothing was rolled. Roll again without "
+              "`hidden`; for a roll the table should not see, use your private channel with the Keeper.")
 
 # --- authored tables ------------------------------------------------------------------------------------------------
 # K1: the parts whose data gives two effects (B5), and the subject each is rolled on here
@@ -66,9 +69,10 @@ SKILLS = {"Intimidate": 50, "Stealth": 50, "Mechanical Repair": 50, "Spot Hidden
 # K3: the effects possible by (difficulty, net dice as asked): "both", the one, or None
 POSSIBLE = {("regular", 0): "bonus_die", ("regular", 5): None, ("hard", 0): "both", ("hard", 5): "easier",
             ("extreme", 0): "both", ("extreme", 5): "easier"}
-# K3: who settles a part with both effects possible, by (roller, hidden)
-BOTH_SETTLED_BY = {("participant, keeper rule", False): "keeper", ("participant, keeper rule", True): "player",
-                   ("participant, player rule", False): "player", ("participant, player rule", True): "player",
+# K3: who settles a part with both effects possible, by (roller, hidden). Lane Kv: a participant's hidden roll is refused
+# ("refused"; a plan built by hand with hidden is settled as without it: hidden plays no part)
+BOTH_SETTLED_BY = {("participant, keeper rule", False): "keeper", ("participant, keeper rule", True): "refused",
+                   ("participant, player rule", False): "player", ("participant, player rule", True): "refused",
                    ("outside a campaign", False): "player", ("outside a campaign", True): "player",
                    ("the Keeper in their own channel", False): "player",
                    ("the Keeper in their own channel", True): "player"}
@@ -313,9 +317,15 @@ class KeeperPickTests(_Helpers):
         return self.cid
 
     def rule(self, **changes):
+        """The campaign's rules changed through the service; lane Kv: roll_visibility "private" (refused there now) is
+        stored by hand, as a rules row from before."""
         from cocbot.campaigns.service import CampaignService
+        from tests.helpers import store_rules
         with self.conn() as c:
-            CampaignService(c).set_rules(KEEPER, self.cid, **changes)
+            if changes.get("roll_visibility") == "private":
+                store_rules(c, self.cid, KEEPER, **changes)
+            else:
+                CampaignService(c).set_rules(KEEPER, self.cid, **changes)
 
     def keeper_hero(self, talents=("scary",)):
         """K's own finished Pulp hero (a Keeper's personal hero rolling in their channel: no campaign context)."""
@@ -444,7 +454,9 @@ class KeeperPickTests(_Helpers):
                 ("outside a campaign", ALICE, LOUNGE, "keeper"), ("the Keeper in their own channel", KEEPER, TABLE, "keeper")]
 
     def test_i2_the_settling_table(self):
+        import dataclasses
         from cocbot.campaigns.checks import plan_check
+        from cocbot.characters.service import InvalidState
         from cocbot.pulp.roll_talents import settle
         self.table()
         self.keeper_hero(("scary", "shadow", "handy"))
@@ -454,14 +466,21 @@ class KeeperPickTests(_Helpers):
             for hidden in (False, True):
                 for (key, pid), subject in TWO_EFFECTS.items():
                     part = next(p for p in R.talent_parts(key) if p.id == pid)
+                    refused = BOTH_SETTLED_BY[(who, hidden)] == "refused"
                     with self.conn() as c:
-                        plan = plan_check(c, uid, GUILD, channel, subject, hidden=hidden)
+                        if refused:                 # lane Kv: refused; then a plan built by hand, hidden
+                            with self.assertRaises(InvalidState) as e:
+                                plan_check(c, uid, GUILD, channel, subject, hidden=True)
+                            self.assertEqual(e.exception.args[0].code, "kv_hidden_refused")
+                            plan = dataclasses.replace(plan_check(c, uid, GUILD, channel, subject), hidden=True)
+                        else:
+                            plan = plan_check(c, uid, GUILD, channel, subject, hidden=hidden)
                     for (difficulty, net), possible in POSSIBLE.items():
                         s = settle(plan, part, net, difficulty)
                         if possible is None:
                             want = ("impossible", ())
                         elif possible == "both":
-                            want = (BOTH_SETTLED_BY[(who, hidden)], ("easier", "bonus_die"))
+                            want = (BOTH_SETTLED_BY[(who, False) if refused else (who, hidden)], ("easier", "bonus_die"))
                         else:
                             want = ("one", (possible,))
                         with self.subTest(who=who, hidden=hidden, part=key, difficulty=difficulty, net=net):
@@ -478,6 +497,15 @@ class KeeperPickTests(_Helpers):
         for who, uid, channel, rule in self._plans():
             self.rule(talent_pick=rule)
             for hidden in (False, True):
+                if BOTH_SETTLED_BY[(who, hidden)] == "refused":         # lane Kv: every case refused, nothing rolled
+                    for case, difficulty, bp in (("hard", "hard", 0), ("regular", None, 0), ("regular, five dice", None, 5)):
+                        before = self.state()
+                        i = self.check(uid=uid, channel=channel, hidden=True, difficulty=difficulty, bp=bp)
+                        with self.subTest(who=who, hidden=hidden, case=case):
+                            self.assertEqual(i.response.calls, [("send_message", (KV_REFUSED,), {"ephemeral": True})])
+                            self.assertEqual(self.state(), before)
+                    walked += 1
+                    continue
                 before = self.state()
                 i = self.check(uid=uid, channel=channel, hidden=hidden)
                 text = play.text_of(i.response.calls[0])
@@ -522,7 +550,7 @@ class KeeperPickTests(_Helpers):
                 ("Scary: a bonus die", "scary:intimidate:bonus_die")]
         self.assertEqual(ask("hard"), keeper)
         self.assertEqual(ask("extreme"), keeper)
-        self.assertEqual(ask("hard", hidden=True), both)
+        self.assertEqual(ask("hard", hidden=True), keeper)        # lane Kv: hidden plays no part (refused at /check)
         self.assertEqual(ask("hard", channel=LOUNGE), both)
         self.assertEqual(ask(), [("Scary: a bonus die", "scary:intimidate:bonus_die")])
         self.assertEqual(ask("hard", bp=5), [("Scary: the roll one difficulty level easier", "scary:intimidate:easier")])
@@ -643,14 +671,22 @@ class KeeperPickTests(_Helpers):
                 self.assertEqual(self.last()[1:4], row)
 
     def test_i6_the_keepers_history_line_reads_as_for_a_declared_part(self):
+        """Lane Kv: a request rolled under a stored private rule writes no "private roll" line (its result is public);
+        an old row (a private roll with the Keeper's pick, stored before, made without a command) reads as before."""
         from cocbot.campaigns.service import CampaignService
         from cocbot.ui.keeper_text import event_line
+        from tests.helpers import old_private_roll
         self.table()
         self.rule(roll_visibility="private")
         _, _, view = self.request()
         self.press(view.pick_buttons["bonus_die"], KEEPER)
         self.press(view.roll_with_button, ALICE, dice=(5, 7, 2))
+        self.assertEqual(self.last()[4], "public")
+        self.assertEqual(self.q("SELECT COUNT(*) FROM campaign_events WHERE kind='roll'")[0][0], 0)
+        play.feed(5, 7, 2)
         with self.conn() as c:
+            old_private_roll(c, ALICE, GUILD, TABLE, "intimidate", difficulty="hard",
+                             declare="scary:intimidate:bonus_die", keeper_picked=True)
             evs = [e for e in CampaignService(c).history(KEEPER, self.cid) if e.kind == "roll"]
         self.assertEqual(len(evs), 1)
         self.assertIn("🤖 Auto · Scary: declared before the roll: a bonus die", event_line(evs[0], "en"))
@@ -683,14 +719,14 @@ class KeeperPickTests(_Helpers):
         self.assertEqual(self.shown(p)[0], "edit_original_response")
         self.assertEqual(self.last()[1:5], (0, "regular", 25, "public"))
         self.rule(talent_pick="keeper")
-        # the campaign's visibility changed to private: the roll is made private
+        # lane Kv: a private rule stored between the pick and the press: the roll is public all the same
         _, _, view = self.request()
         self.press(view.pick_buttons["easier"], KEEPER)
         self.rule(roll_visibility="private")
         p = self.press(view.roll_with_button, ALICE, dice=(5, 2))
-        self.assertEqual(self.last()[4], "private")
-        self.assertIn("its result is private", self.shown(p)[2]["content"])
-        self.assertTrue(p.followup.calls[0][1]["ephemeral"])
+        self.assertEqual(self.last()[4], "public")
+        self.assertIsNotNone(self.shown(p)[2]["embed"])
+        self.assertEqual(p.followup.calls, [])
         # and back to public: the request message becomes the result
         _, _, view = self.request()
         self.press(view.pick_buttons["easier"], KEEPER)
@@ -700,31 +736,21 @@ class KeeperPickTests(_Helpers):
         self.assertIsNotNone(self.shown(p)[2]["embed"])
         self.assertEqual(p.followup.calls, [])
 
-    # --- invariant 8: a private campaign ----------------------------------------------------------------------------
+    # --- invariant 8, as changed by lane Kv: a stored private rule; the request and its result are public -----------
     def test_i8_private_campaign_public_request_private_result(self):
         self.table()
         self.rule(roll_visibility="private")
         i, text, view = self.request(dice=())
         self.assertNotIn("ephemeral", i.response.calls[0][2])                   # the request is public
         self.press(view.pick_buttons["bonus_die"], KEEPER)
-        events = self.q("SELECT COUNT(*) FROM campaign_events WHERE kind='roll'")[0][0]
         p = self.press(view.roll_with_button, ALICE, dice=(5, 7, 2))           # 25 against Hard 25
         kind, _, k = self.shown(p)
         self.assertEqual(kind, "edit_original_response")
-        self.assertIsNone(k["embed"])
-        self.assertIsNone(k["view"])
-        line = k["content"]
-        self.assertEqual(line.count("\n"), 0)
-        for shown in ("25", "75", "uccess", "ail", "Critical", "Fumble", "🎲"):
-            self.assertNotIn(shown, line)
-        self.assertEqual(len(p.followup.calls), 1)
-        _, fk = p.followup.calls[0]
-        self.assertTrue(fk["ephemeral"])
-        self.assertIn("25", fk["embed"].description)
-        rid = self.last()[0]
-        self.assertEqual(self.q("SELECT COUNT(*) FROM campaign_events WHERE kind='roll'")[0][0], events + 1)
-        self.assertEqual(self.q("SELECT ref_id FROM campaign_events WHERE kind='roll' ORDER BY event_id DESC")[0][0],
-                         rid)
+        self.assertIsNone(k["content"])                                         # the request became the result
+        self.assertIn("25", k["embed"].description)
+        self.assertEqual(p.followup.calls, [])
+        self.assertEqual(self.last()[4], "public")
+        self.assertEqual(self.q("SELECT COUNT(*) FROM campaign_events WHERE kind='roll'")[0][0], 0)
 
     # --- invariant 9: the rule -----------------------------------------------------------------------------------------
     def test_i9_the_rule_through_keeper_rules(self):
@@ -769,13 +795,16 @@ class KeeperPickTests(_Helpers):
             CampaignService(c).unlink_channel(KEEPER, self.cid, TABLE)
 
     def _relink(self):
-        """Review B's case: the channel moves to DAVE's campaign Other (Pulp, private rolls), where Ada plays too."""
+        """Review B's case: the channel moves to DAVE's campaign Other (Pulp, private rolls: lane Kv, a rule stored by
+        hand, read as public), where Ada plays too."""
         from cocbot.campaigns.service import CampaignService
+        from tests.helpers import store_rules
         self._unlink()
         with self.conn() as c:
             svc = CampaignService(c)
             other = svc.campaign_for_channel(ELSEWHERE).id
-            svc.set_rules(DAVE, other, ruleset="pulp", roll_visibility="private")
+            svc.set_rules(DAVE, other, ruleset="pulp")
+            store_rules(c, other, DAVE, roll_visibility="private")
             svc.invite(DAVE, other, ALICE)
             svc.join(ALICE, other, self.ada_id)
             svc.link_channel(DAVE, other, TABLE, guild_id=GUILD)
@@ -1010,10 +1039,7 @@ class KeeperPickTests(_Helpers):
         posts = {"request": i.response.calls[0]}
         posts["pick line"] = self.shown(self.press(view.pick_buttons["easier"], KEEPER))
         posts["cancel line"] = self.shown(self.press(view.cancel_button, ALICE))
-        self.rule(roll_visibility="private")
-        _, _, view = self.request()
-        self.press(view.pick_buttons["easier"], KEEPER)
-        posts["private-result line"] = self.shown(self.press(view.roll_with_button, ALICE, dice=(5, 2)))
+        # lane Kv: the private-result line is gone (a request's result is always the public message)
         for what, call in posts.items():
             content, allowed = sent(call)
             with self.subTest(post=what):
@@ -1027,7 +1053,8 @@ class KeeperPickTests(_Helpers):
         self.table()
         for who, channel, rule, hidden in (("the Keeper picks", TABLE, "keeper", False),
                                            ("player rule", TABLE, "player", False),
-                                           ("hidden", TABLE, "keeper", True), ("outside", LOUNGE, "keeper", False)):
+                                           ("outside", LOUNGE, "keeper", False),
+                                           ("hidden outside", LOUNGE, "keeper", True)):   # lane Kv: refused at TABLE
             self.rule(talent_pick=rule)
             i = self.check(declare=None, channel=channel, hidden=hidden)
             desc = i.response.calls[0][2]["embed"].description
@@ -1084,20 +1111,19 @@ class KeeperPickTests(_Helpers):
 
     def test_z6_bilingual_rules_reply_fits_with_a_long_name_and_every_option(self):
         """An 80-character name, bilingual, a standard campaign switched to Pulp in one command: with every option
-        changed, and with review B's set (Pulp, private rolls, other rulesets; at the base commit 2,100 characters, cut
-        mid-command). Luck spending is left unset so the note on it turning on is in the reply, the longest case."""
+        changed, and with review B's set (Pulp, other rulesets; at the base commit with private rolls too, 2,100
+        characters, cut mid-command; lane Kv removed the visibility option). Luck spending is left unset so the note on it turning on is in the reply, the longest case."""
         from cocbot.campaigns.service import CampaignService
         from cocbot.preferences import set_language
         long_name = "N" * 80
         with self.conn() as c:
             set_language(c, KEEPER, "both")
         option_sets = {
-            "every option": dict(critical_max=5, fumble=play.choice("only_100"), roll_visibility=play.choice("private"),
+            "every option": dict(critical_max=5, fumble=play.choice("only_100"),
                                  ruleset=play.choice("pulp"), luck_cap=play.choice(25), talents=4, certain_death=False,
                                  halve_sanity=False, fumble_cost=play.choice(25), other_rulesets=True, skill_cap=200,
                                  talent_pick=play.choice("player")),
-            "review B's set": dict(roll_visibility=play.choice("private"), ruleset=play.choice("pulp"),
-                                   other_rulesets=True)}
+            "review B's set": dict(ruleset=play.choice("pulp"), other_rulesets=True)}     # lane Kv: no visibility
         for n, (label, options) in enumerate(option_sets.items()):
             with self.conn() as c:
                 cid = CampaignService(c).create(KEEPER, long_name, channel_id=TABLE + 1000 + n, guild_id=GUILD).id
@@ -1382,13 +1408,14 @@ class KeeperPickTests(_Helpers):
                  "withdrawn": ("Roll with it (current screen)", "Roll without"),
                  "after commit": ("Roll with it (current screen)", "Roll without")}
     # authored: per visibility, the waiting points of the first press of a pair (it runs first in either order):
-    # ack + edit, ack + followup (refusals), ack + edit + followup (a private roll). "changed": 7 seconds x (public
-    # 7 kinds x 2 points = 14; private 14 + 2) = 210; "none": a first pick first (2 points x 6 seconds x 2) = 24, a first
-    # pick second (public 5 x 2 = 10; private 11) = 21. 210 + 24 + 21 = 255.
+    # ack + edit, ack + followup (refusals). Lane Kv: "private" is a campaign whose stored rule says private, read as
+    # public, so both visibilities count alike (the private roll's third point, its follow-up, is gone). "changed":
+    # 7 seconds x 7 kinds x 2 points x 2 = 196; "none": a first pick first (2 points x 6 seconds x 2) = 24, a first pick
+    # second (5 x 2 points x 2) = 20. 196 + 24 + 20 = 240.
     # Lane Tk5: "unlinked": 4 pairs x 3 points (ack, edit, followup) x 2 = 24; "withdrawn": "Roll with it" first 2 pairs
-    # x 3 points x 2 = 12, "Roll without" first 2 pairs x (public 2, private 3) = 10; "after commit": 4 pairs x 2 points
-    # (ack, the warning) x 2 = 16. 255 + 24 + 22 + 16 = 317.
-    MATRIX_CELLS = 317
+    # x 3 points x 2 = 12, "Roll without" first 2 pairs x 2 points x 2 = 8; "after commit": 4 pairs x 2 points
+    # (ack, the warning) x 2 = 16. 240 + 24 + 20 + 16 = 300 (317 before lane Kv).
+    MATRIX_CELLS = 300
     # lane Tk5, C2: the waiting points of the census the matrix holds (every one labelled ack, edit or followup)
     HELD_KINDS = ("ack", "edit", "followup")
 
@@ -1561,10 +1588,6 @@ class KeeperPickTests(_Helpers):
         ("KeeperPickView._roll_body", "_reply", 2): [("impossible", "public", [("with", ALICE)], 0, False)],
         ("KeeperPickView._roll_body", "interaction.edit_original_response", 1): [
             ("picked", "public", [("with", ALICE)], 1, True), ("picked", "public", [("without", ALICE)], 1, True)],
-        ("KeeperPickView._roll_body", "interaction.edit_original_response", 2): [
-            ("picked", "private", [("with", ALICE)], 1, True), ("picked", "private", [("without", ALICE)], 1, True)],
-        ("KeeperPickView._roll_body", "interaction.followup.send", 2): [
-            ("picked", "private", [("with", ALICE)], 1, True), ("picked", "private", [("without", ALICE)], 1, True)],
         ("KeeperPickView._roll_body", "self._failed", 1): [
             ("after commit", "public", [("without", ALICE)], 1, True),
             ("after commit", "private", [("with", ALICE)], 1, True)],
@@ -1576,7 +1599,8 @@ class KeeperPickTests(_Helpers):
         ("KeeperPickView._cancel", "interaction.edit_original_response", 1): [
             ("picked", "public", [("cancel", ALICE)], 0, True)],             # lane Tk5, R1: closed before its edit
     }
-    FAILURE_CASES = 49          # authored: the scenarios listed above (lane Tk5: one more, for _redraw's warning)
+    FAILURE_CASES = 45          # authored: the scenarios listed above (lane Tk5: one more, for _redraw's warning; lane
+                                # Kv: four fewer, the private result's edit and follow-up being gone)
 
     def test_q3d_the_failure_census(self):
         """A failure planted at every waiting point of the census. A roll press: at most one roll, and once a roll may be
@@ -1722,7 +1746,6 @@ class KeeperPickTests(_Helpers):
     WITHDRAWN = ("⚠️ Whoever picked the effect is no longer a Keeper of this campaign: the pick was cleared and nothing "
                  "was rolled. Wait for a Keeper to pick again.")
     CANCELLED = "Ada · User withdrew the request to use **Scary** on **Intimidate**. Nothing was rolled."
-    ROLLED_PRIVATE = "Ada · User made the roll on **Intimidate**; its result is private (this campaign's rule)."
     RESULT = "a result (an embed)"
 
     @staticmethod
@@ -1872,13 +1895,11 @@ class KeeperPickTests(_Helpers):
     _EDIT = {"gone": ("KeeperPickView._gone", "interaction.edit_original_response", 1),
              "redraw": ("KeeperPickView._redraw", "interaction.edit_original_response", 1),
              "result": ("KeeperPickView._roll_body", "interaction.edit_original_response", 1),
-             "private": ("KeeperPickView._roll_body", "interaction.edit_original_response", 2),
              "cancel": ("KeeperPickView._cancel", "interaction.edit_original_response", 1)}
     _FOLLOW = {"refusal": ("_reply", "interaction.followup.send", 1),
                "gone": ("KeeperPickView._gone", "interaction.followup.send", 1),
                "failed": ("KeeperPickView._failed", "interaction.followup.send", 1),
-               "withdrawn": ("KeeperPickView._roll_body", "interaction.followup.send", 1),
-               "private": ("KeeperPickView._roll_body", "interaction.followup.send", 2)}
+               "withdrawn": ("KeeperPickView._roll_body", "interaction.followup.send", 1)}
     _KP, _AW, _AWO, _AC = ("pick bonus_die", KEEPER), ("with", ALICE), ("without", ALICE), ("cancel", ALICE)
 
     def _fault_cases(self):
@@ -1893,14 +1914,12 @@ class KeeperPickTests(_Helpers):
             ("withdrawn", "public", self._AW, E["redraw"], 0, True, "bonus_die", (R,), (R,)),
             ("picked", "public", self._AW, E["result"], 1, True, "easier", (F,), (F,)),
             ("picked", "public", self._AWO, E["result"], 1, True, "easier", (F,), (F,)),
-            ("picked", "private", self._AW, E["private"], 1, True, "easier", (F,), (F,)),
             ("picked", "public", self._AC, E["cancel"], 0, True, "easier", (), ()),
             ("picked", "public", ("without", BOB), FO["refusal"], 0, False, "easier", (), (NR,)),
             ("unlinked", "public", self._KP, FO["gone"], 0, True, "easier", (), (WHY,)),
             ("after commit", "public", self._AWO, FO["failed"], 1, True, "easier", (), (F,)),
             ("redraw refused", "public", self._KP, FO["failed"], 0, True, "easier", (), (R,)),
-            ("withdrawn", "public", self._AW, FO["withdrawn"], 0, False, None, (), (W,)),
-            ("picked", "private", self._AW, FO["private"], 1, True, "easier", (F,), (self.RESULT, F))]
+            ("withdrawn", "public", self._AW, FO["withdrawn"], 0, False, None, (), (W,))]
         cases = []
         for screen, vis, press, where, rolls, closed, pick, refused, applied in both:
             cases.append((screen, vis, press, "refused", where, rolls, closed, pick, refused))
@@ -1914,12 +1933,22 @@ class KeeperPickTests(_Helpers):
             ("picked", "public", self._AW, "cancelled", "ack", 0, False, "easier", ()),
             ("picked", "public", self._AW, "cancelled", "line", 0, False, "easier", ()),
             ("picked", "public", self._AW, "cancelled", "edit", 1, True, "easier", ()),
-            ("picked", "private", self._AW, "cancelled", "followup", 1, True, "easier", ()),
+            ("withdrawn", "private", self._AW, "cancelled", "followup", 0, False, None, ()),   # lane Kv: was a private result
             ("picked", "public", self._KP, "cancelled", "edit", 0, True, "easier", ()),
             ("picked", "public", self._AC, "cancelled", "edit", 0, True, "easier", ()),
             ("unlinked", "public", self._AWO, "cancelled", "edit", 0, True, "easier", ())]
+        # lane Kv, V8: a CharacterError (NotFound) from the roll service. After the commit (the read of the stored
+        # roll): the roll is stored, so the request closes and the roller gets the /rolls warning, for both roll
+        # buttons. Before it (the plan; the declared part's resolution): a stated refusal, nothing written, still open.
+        NF = "⚠️ No such roll of yours."
+        cases += [
+            ("picked", "public", self._AW, "raise", "not found after commit", 1, True, "easier", (F,)),
+            ("picked", "public", self._AWO, "raise", "not found after commit", 1, True, "easier", (F,)),
+            ("picked", "public", self._AWO, "raise", "not found in the plan", 0, False, "easier", (NF,)),
+            ("picked", "public", self._AW, "raise", "not found in resolve", 0, False, "easier", (NF,))]
         return cases
-    FAULT_CASES = 44            # authored: 16 waiting points x 2 ways (32), 5 exceptions (F3), 7 cancellations (F4)
+    FAULT_CASES = 44            # authored: 14 waiting points x 2 ways (28), 5 exceptions (F3), 7 cancellations (F4);
+                                # lane Kv: the private result's two waiting points gone; V8: 2 pins and 2 controls
 
     def _raising(self, where, target):
         """F3: the exception planted for `where`, raised only in the press's own task (`target`)."""
@@ -1933,6 +1962,26 @@ class KeeperPickTests(_Helpers):
             raise sqlite3.OperationalError("database is locked")
         if where == "plan":
             return mock.patch("cocbot.campaigns.checks.plan_check", fails)
+        if where.startswith("not found"):                               # lane Kv, V8
+            from cocbot.characters.service import NotFound
+            from cocbot.i18n import Msg
+            from cocbot.pulp.roll_talents import RollTalentService
+            from cocbot.rolls.service import RollService
+
+            def not_found(*a, **k):
+                raise NotFound(Msg("roll_not_found"))
+            if where == "not found in the plan":
+                return mock.patch("cocbot.campaigns.checks.plan_check", not_found)
+            if where == "not found in resolve":
+                return mock.patch.object(RollTalentService, "resolve_declare", not_found)
+            real_get, raised = RollService._get, []
+
+            def get(svc, roll_id):                  # the read of the stored roll, once the transaction is committed
+                if not raised and not svc.conn.in_transaction and asyncio.current_task() is target[0]:
+                    raised.append(roll_id)
+                    raise NotFound(Msg("roll_not_found"))
+                return real_get(svc, roll_id)
+            return mock.patch.object(RollService, "_get", get)
         if where == "after commit":
             return _after_commit()
         if where == "embed":
@@ -2030,8 +2079,8 @@ class KeeperPickTests(_Helpers):
 
     # C5: the tests the confirmations showed missing
     def test_x5_a_private_roll_without_the_talent_never_shows_its_result_publicly(self):
-        """Review B, MAJOR 4: in a private campaign "Roll without the talent", picked or not, leaves only the line
-        that a roll was made on the public message; the result goes to the roller alone."""
+        """Review B, MAJOR 4, as changed by lane Kv: under a stored private rule "Roll without the talent", picked or
+        not, makes the request message the public result, as in a public campaign; nothing goes to the roller alone."""
         self._snapshots()
         walked = 0
         for setup in ("none", "picked"):
@@ -2040,10 +2089,13 @@ class KeeperPickTests(_Helpers):
             play.feed(*self.DICE)
             self.arun(_limited(buttons["without"].callback(p)))
             with self.subTest(setup=setup):
-                self.assertEqual(p.seen, [(self.ROLLED_PRIVATE, None, None)])
-                self.assertEqual(board[-1][1], (self.ROLLED_PRIVATE, None, None))
-                self.assertEqual(self._said(p), (self.RESULT,))
+                self.assertEqual(len(p.seen), 1)
+                self.assertEqual(board[-1][1], p.seen[0])
+                self.assertIsNone(p.seen[0][0])                                   # no line: the result itself
+                self.assertIsNotNone(p.seen[0][1])
+                self.assertEqual(self._said(p), ())
                 self.assertEqual(self.q("SELECT COUNT(*) FROM roll_talents")[0][0], 0)
+                self.assertEqual(self.last()[4], "public")
             walked += 1
         self.assertEqual(walked, 2)
 
@@ -2207,8 +2259,6 @@ CENSUS = [
     ("KeeperPickView._roll_body", "_reply", 1, "inner"),
     ("KeeperPickView._roll_body", "_reply", 2, "inner"),
     ("KeeperPickView._roll_body", "interaction.edit_original_response", 1, "edit"),
-    ("KeeperPickView._roll_body", "interaction.edit_original_response", 2, "edit"),
-    ("KeeperPickView._roll_body", "interaction.followup.send", 2, "followup"),
     ("KeeperPickView._roll_body", "self._failed", 1, "inner"),
     ("KeeperPickView._cancel", "interaction.response.defer", 1, "ack"),
     ("KeeperPickView._cancel", "self._turn", 1, "line"),
@@ -2252,7 +2302,7 @@ def _census():
 class WaitingPointCensusTests(unittest.TestCase):
     def test_q3c_every_waiting_point_is_listed(self):
         self.assertEqual(sorted(_census()), sorted(c[:3] for c in CENSUS))
-        self.assertEqual(len(CENSUS), 35)
+        self.assertEqual(len(CENSUS), 33)          # lane Kv: 35 before, the private result's edit and follow-up gone
         self.assertLessEqual({c[3] for c in CENSUS}, {"ack", "edit", "followup", "line", "inner", "unreached"})
 
 
@@ -2279,7 +2329,8 @@ class StringTests(unittest.TestCase):
     CODES = [c for c in CATALOG if c.startswith("tk_")]
 
     def test_i10_every_string_in_both_languages(self):
-        self.assertEqual(len(self.CODES), 30)          # lane Tk's 20, lane Tk2's 8, lane Tk3's 1, lane Tk5's 1
+        # lane Tk's 20 (lane Kv removed tk_rolled_private: 19), lane Tk2's 8, lane Tk3's 1, lane Tk5's 1
+        self.assertEqual(len(self.CODES), 29)
         for code in self.CODES:
             en, zh = CATALOG[code]
             with self.subTest(code=code):

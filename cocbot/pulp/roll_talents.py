@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from cocbot.campaigns.checks import CheckPlan
-from cocbot.characters.service import InvalidState
+from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.i18n import Msg
 from cocbot.mechanics import dice as D
 from cocbot.pulp import data
@@ -216,14 +216,14 @@ def settle(plan: CheckPlan, part: data.Part, net: int, difficulty: str) -> Settl
     """Lane Tk, K3: the one decision, for a /check about to be made with a part of two effects (rules.keeper_choice)
     declared, of how its effect is settled. ``net`` and ``difficulty``: the roll as asked, before any talent acts on
     it. No effect possible: refused. One possible: that one, nobody is asked. Two: the Keeper, when the roller plays
-    in this channel's campaign (the plan has a campaign context), that campaign's rule says so (talent_pick "keeper")
-    and the roller did not hide the roll (``hidden:true``); otherwise the player names it."""
+    in this channel's campaign (the plan has a campaign context) and that campaign's rule says so (talent_pick
+    "keeper"); otherwise the player names it. Lane Kv: a participant cannot hide a roll, so hidden plays no part."""
     effects = tuple(e for e in part.apply if R.effect_possible(e, net, difficulty))
     if not effects:
         return Settling(SETTLE_IMPOSSIBLE, ())
     if len(effects) == 1:
         return Settling(SETTLE_ONE, effects)
-    keeper = plan.context is not None and plan.rules.talent_pick == "keeper" and not plan.hidden
+    keeper = plan.context is not None and plan.rules.talent_pick == "keeper"
     return Settling(SETTLE_KEEPER if keeper else SETTLE_PLAYER, effects)
 
 
@@ -234,6 +234,20 @@ class KeeperAsk:
     part_id: str
     effects: Tuple[str, ...]
     typed: str = ""               # an effect the player named anyway (not used)
+
+
+class RollStored(Exception):
+    """Lane Kv, V8: something failed after a roll's transaction was committed, so the roll is stored. Never a
+    CharacterError: a caller reads a CharacterError as a refusal with nothing written (a Keeper's request stays open
+    on one), which is false once the commit is made. Not shown to users."""
+
+
+def _after_commit(roll_id: int, read):
+    """The read after a commit: a CharacterError raised there leaves as RollStored (lane Kv, V8)."""
+    try:
+        return read()
+    except CharacterError as e:
+        raise RollStored(f"roll #{roll_id} is stored; reading it back failed") from e
 
 
 class KeeperPicks(Exception):
@@ -482,7 +496,7 @@ class RollTalentService:
             self.conn.rollback()
             raise
         self.conn.commit()
-        return CheckOutcome(self.rolls._get(roll.id))
+        return _after_commit(roll.id, lambda: CheckOutcome(self.rolls._get(roll.id)))       # lane Kv, V8
 
     def _pay(self, user_id, guild_id, channel_id, inv, key: str, request_id, expect_rev: Optional[int] = None) -> int:
         """The declared part's Luck, through the writer /pulp talent_luck uses (pulp_events; personal or campaign
@@ -567,7 +581,7 @@ class RollTalentService:
                 self.conn.rollback()
             raise
         self.conn.commit()
-        return ApplyOutcome(self.rolls._get(new_id), old.id)
+        return _after_commit(new_id, lambda: ApplyOutcome(self.rolls._get(new_id), old.id))  # lane Kv, V8
 
     # --- U2 / U5: what the message shows --------------------------------------------------------------------
     def display(self, roll, *, luck_eligible: bool = False, room: int = MAX_COMPONENTS) -> TalentDisplay:
@@ -591,7 +605,7 @@ class RollTalentService:
         return TalentDisplay(rows_, dice_, manual, buttons, overflow, True)
 
 
-__all__ = ["ApplyOutcome", "CheckOutcome", "Choice", "KeeperAsk", "KeeperPicks", "Settling", "settle",
+__all__ = ["ApplyOutcome", "CheckOutcome", "Choice", "KeeperAsk", "KeeperPicks", "RollStored", "Settling", "settle",
            "settle_choices", "MAX_COMPONENTS", "RollTalent", "RollTalentService",
            "ECHO_MAX", "after_roll_choices", "consequence", "echo", "keeper_record",
            "TalentDisplay", "chain", "chain_rows", "declare_choices", "parse_choice", "replaced_by", "replaces",

@@ -77,3 +77,68 @@ class SeqRandom:
         v = self._values.pop(0)
         assert a <= v <= b, f"queued {v} outside [{a}, {b}]"
         return v
+
+
+# --- lane Kv: what was stored before a participant's roll could no longer be private -------------------------------
+# /check hidden:true by a participant and a campaign's private roll_visibility no longer make anything private, so the
+# rows they stored (a private roll and its Keeper's history line, a rules version saying private) are made here
+# without a command, for the tests that read such rows.
+
+def store_rules(conn: sqlite3.Connection, campaign_id: int, actor: object, **fields) -> int:
+    """A new rules version of the campaign written by hand, the latest one changed by ``fields`` (e.g.
+    roll_visibility="private", which set_rules refuses since lane Kv). Returns its version number."""
+    import json
+    from cocbot.campaigns.rules import validate
+    version, text = conn.execute("SELECT version, rules_json FROM campaign_rules WHERE campaign_id=? "
+                                 "ORDER BY version DESC LIMIT 1", (int(campaign_id),)).fetchone()
+    rules = validate({**json.loads(text), **fields})
+    conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) VALUES (?, ?, ?, ?)",
+                 (int(campaign_id), version + 1, rules.to_json(), str(actor)))
+    conn.commit()
+    return version + 1
+
+
+def old_private_roll(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id: object, raw: str, *,
+                     lang: str = "en", bonus_penalty: int = 0, difficulty: str = "regular", talents_on: bool = True,
+                     declare: Optional[str] = None, request_id: Optional[object] = None, keeper_picked: bool = False):
+    """A participant's private roll as /check hidden:true made it before lane Kv: the plan built by hand (the
+    command's plan, then hidden) and rolled at the service level, as run_check did (``keeper_picked``: the effect
+    declared was a Keeper's pick). Returns the CheckOutcome."""
+    import dataclasses
+    from apps.discord_bot.main import specialization_title
+    from cocbot.campaigns.checks import plan_check
+    from cocbot.pulp.roll_talents import RollTalentService
+    plan = dataclasses.replace(plan_check(conn, user_id, guild_id, channel_id, raw), hidden=True)
+    plan = specialization_title(conn, plan, lang)
+    return RollTalentService(conn).check(plan, user_id, guild_id=guild_id, channel_id=channel_id,
+                                         bonus_penalty=bonus_penalty, difficulty=difficulty, talents_on=talents_on,
+                                         declare=declare, request_id=request_id, keeper_picked=keeper_picked)
+
+
+def roll_message(db_path: str, roll, display_name: str = "User", lang: str = "en") -> dict:
+    """What /check sends for a stored roll: its embed, its buttons (when it has any) and ephemeral for a private one."""
+    from apps.discord_bot.roll_views import roll_embed, roll_view
+    kwargs = {"embed": roll_embed(db_path, roll, display_name, lang)}
+    view = roll_view(db_path, roll, display_name, lang)
+    if view is not None:
+        kwargs["view"] = view
+    if roll.private:
+        kwargs["ephemeral"] = True
+    return kwargs
+
+
+async def old_private_check(db_path: str, interaction, raw: str, *, bonus_penalty: int = 0,
+                            difficulty: str = "regular", talents_on: bool = True, declare: Optional[str] = None) -> None:
+    """What /check hidden:true did for a participant before lane Kv, without the command: the roll made by
+    old_private_roll (in the roller's language, with the interaction's id as its request id) and its message sent
+    through ``interaction.response.send_message`` as /check sent it."""
+    from cocbot.db.connection import get_conn
+    from cocbot.preferences import get_language
+    with get_conn(db_path) as conn:
+        lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+        out = old_private_roll(conn, interaction.user.id, interaction.guild_id, interaction.channel_id, raw,
+                               lang=lang, bonus_penalty=bonus_penalty, difficulty=difficulty, talents_on=talents_on,
+                               declare=declare, request_id=interaction.id)
+    if out.roll is None:
+        raise AssertionError("an old private roll is made at once (a hidden roll never asked a Keeper)")
+    await interaction.response.send_message(**roll_message(db_path, out.roll, interaction.user.display_name, lang))
