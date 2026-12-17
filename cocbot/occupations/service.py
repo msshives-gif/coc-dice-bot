@@ -21,7 +21,6 @@ from cocbot.characters.service import (
     UnspentPoints,
     ValidationError,
     parse_int,
-    touch,
 )
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
@@ -270,7 +269,10 @@ class CreationService:
 
     # --- helpers ---------------------------------------------------------------
     def _draft(self, actor_id: object, investigator_id: int) -> Investigator:
-        inv = self.investigators.get(actor_id, investigator_id, include_archived=False)
+        return self._require_draft(self.investigators.get(actor_id, investigator_id, include_archived=False))
+
+    @staticmethod
+    def _require_draft(inv: Investigator) -> Investigator:
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("not_draft"))
         return inv
@@ -301,12 +303,12 @@ class CreationService:
 
     def set_occupation(self, actor_id: object, investigator_id: int, occupation_ref: object,
                        force: bool = False, expect_rev: Optional[int] = None) -> Investigator:
-        inv = self._draft(actor_id, investigator_id)
-        occ = catalogue.find(self.conn, actor_id, str(occupation_ref), ruleset=inv.ruleset)
-        if occ is None:
-            raise NotFound(Msg("no_occupation_match", ref=repr(str(occupation_ref))))
-        touch(self.conn, inv.id, expect_rev)
-        return self._occupation(actor_id, inv, occ, force)
+        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+            self._require_draft(inv)
+            occ = catalogue.find(self.conn, actor_id, str(occupation_ref), ruleset=inv.ruleset)
+            if occ is None:
+                raise NotFound(Msg("no_occupation_match", ref=repr(str(occupation_ref))))
+            return self._occupation(actor_id, inv, occ, force)
 
     def _occupation(self, actor_id: object, inv: Investigator, occ: Occupation, force: bool) -> Investigator:
         """The write of set_occupation, in the caller's transaction (touched already)."""
@@ -330,55 +332,45 @@ class CreationService:
 
     def create_homebrew(self, actor_id: object, investigator_id: int, name: str, credit_range: str,
                         formula: str, force: bool = False, expect_rev: Optional[int] = None) -> Investigator:
-        """A homebrew occupation (the owner's catalogue row, committed on its own: it is not the
-        investigator's), then the occupation is set to it, in one transaction after the revision is compared (a
-        stale form makes nothing). Like any change of occupation it is refused (``confirm_occupation_change``)
-        while picks or occupation points would be cleared and ``force`` is not given: then the occupation alone
-        is made (it is the owner's, and the confirmation names it; its id is the refusal's ``occupation_id``)
-        and nothing of the investigator changes."""
-        inv = self._draft(actor_id, investigator_id)
-        parts = str(credit_range or "").replace("–", "-").split("-")
-        try:
-            lo, hi = (int(p) for p in parts) if len(parts) == 2 else (None, None)
-        except ValueError:
-            lo = hi = None
-        if lo is None:
-            raise ValidationError(Msg("credit_range_format"))
-        try:
-            formula_choice = catalogue.parse_formula_choice(formula)
-        except CatalogueError as e:
-            raise ValidationError(e.args[0] if e.args else str(e)) from None
-        touch(self.conn, inv.id, expect_rev)
-        try:
+        """A homebrew occupation (the owner's catalogue row), then the occupation is set to it, in one
+        transaction after the revision is compared (a stale form makes nothing). Like any change of occupation
+        it is refused (``confirm_occupation_change``) while picks or occupation points would be cleared and
+        ``force`` is not given: then nothing at all is written, and the refusal's ``homebrew`` carries what the
+        form held, as (name as it would be stored, credit range, formula), so that the confirmation names it
+        and its Confirm makes it with ``force`` (one transaction again)."""
+        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+            self._require_draft(inv)
+            parts = str(credit_range or "").replace("–", "-").split("-")
+            try:
+                lo, hi = (int(p) for p in parts) if len(parts) == 2 else (None, None)
+            except ValueError:
+                lo = hi = None
+            if lo is None:
+                raise ValidationError(Msg("credit_range_format"))
+            try:
+                formula_choice = catalogue.parse_formula_choice(formula)
+                occ = catalogue.create_homebrew(self.conn, actor_id, name, lo, hi, formula_choice, commit=False)
+            except CatalogueError as e:
+                raise ValidationError(e.args[0] if e.args else str(e)) from None
             if not force and inv.occupation_id and self.has_occupation_progress(inv):
-                self.conn.rollback()              # ask first (R6): the investigator is not written
                 refusal = InvalidState(Msg("confirm_occupation_change"))
-                refusal.occupation_id = catalogue.create_homebrew(        # type: ignore[attr-defined]
-                    self.conn, actor_id, name, lo, hi, formula_choice).id
-                raise refusal
-            occ = catalogue.create_homebrew(self.conn, actor_id, name, lo, hi, formula_choice, commit=False)
+                refusal.homebrew = (occ.name_en, f"{lo}-{hi}", str(formula))   # type: ignore[attr-defined]
+                raise refusal                     # ask first (R6): rolled back, the occupation row too
             return self._occupation(actor_id, inv, occ, True)
-        except CatalogueError as e:
-            self.conn.rollback()
-            raise ValidationError(e.args[0] if e.args else str(e)) from None
-        except Exception:
-            self.conn.rollback()
-            raise
 
     # --- choices ---------------------------------------------------------------
     def set_pick(self, actor_id: object, investigator_id: int, slot_index: int, pick_index: int,
                  skill: str, expect_rev: Optional[int] = None) -> Investigator:
-        inv = self._draft(actor_id, investigator_id)
-        occ = self._require_occupation(inv)
-        sd = resolve_skill(skill, conn=self.conn)
-        if sd is None:
-            raise ValidationError(Msg("unknown_skill", text=repr(str(skill))))
-        picks = load_picks(self.conn, inv.id)
-        err = validate_pick(occ, picks, slot_index, pick_index, sd.key, all_skill_keys(self.conn, inv.ruleset))
-        if err:
-            raise ValidationError(err)
-        old = picks.get((slot_index, pick_index))
-        touch(self.conn, inv.id, expect_rev)
+        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+            occ = self._require_occupation(self._require_draft(inv))
+            sd = resolve_skill(skill, conn=self.conn)
+            if sd is None:
+                raise ValidationError(Msg("unknown_skill", text=repr(str(skill))))
+            picks = load_picks(self.conn, inv.id)
+            err = validate_pick(occ, picks, slot_index, pick_index, sd.key, all_skill_keys(self.conn, inv.ruleset))
+            if err:
+                raise ValidationError(err)
+            old = picks.get((slot_index, pick_index))
         try:
             self.conn.execute(
                 """
@@ -450,10 +442,8 @@ class CreationService:
         those, nothing is saved (ChoicesChanged) and the screen is shown again. ``expect_rev``: the revision
         the screen was drawn from, compared before anything else (StaleScreen).
         """
-        inv = self._draft(actor_id, investigator_id)
-        occ = self._require_occupation(inv)
-        touch(self.conn, inv.id, expect_rev)
-        try:
+        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+            occ = self._require_occupation(self._require_draft(inv))
             specs.ensure_all(self.conn, pending)
             resolved, refunds = self.preview_slot_picks(inv, slot_index, keys)
             picks = load_picks(self.conn, inv.id)
@@ -462,9 +452,6 @@ class CreationService:
                               if (slot_index, p) in picks)
                 if saved != tuple(expect[0]) or sorted(refunds) != sorted(tuple(r) for r in expect[1]):
                     raise ChoicesChanged(Msg("group_stale"))
-        except Exception:
-            self.conn.rollback()                  # the revision and any definition: nothing else was written yet
-            raise
         removed = [k for pos, k in picks.items() if pos[0] == slot_index and k not in resolved]
         try:
             self.conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=? AND slot_index=?",
@@ -502,7 +489,9 @@ class CreationService:
     def allocate(self, actor_id: object, investigator_id: int, skill: str,
                  occupation_points: object = None, interest_points: object = None,
                  expect_rev: Optional[int] = None) -> Investigator:
-        """Set the points on one skill. None leaves that budget unchanged; blank means 0."""
+        """Set the points on one skill. None leaves that budget unchanged; blank means 0. It checks before
+        allocate_batch writes, so it compares the revision first, read-only (check_current)."""
+        self.investigators.check_current(actor_id, investigator_id, expect_rev)
         inv = self._draft(actor_id, investigator_id)
         self._require_occupation(inv)
         sd = resolve_skill(skill, conn=self.conn)
@@ -560,9 +549,8 @@ class CreationService:
         longer are those, nothing is saved (ChoicesChanged) and the confirmation is shown again.
         ``expect_rev``: the revision the screen was drawn from, compared before anything else (StaleScreen).
         """
-        inv = self._draft(actor_id, investigator_id)
-        touch(self.conn, inv.id, expect_rev)
-        try:
+        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+            self._require_draft(inv)
             if expect is not None:
                 now = load_points(self.conn, inv.id)
                 for key, shown in expect.items():
@@ -577,10 +565,7 @@ class CreationService:
                 resolved[sd.key] = value
             result = self.preview_batch(inv, resolved, mode)
             if not result.ok:
-                raise BatchRejected(result)
-        except Exception:
-            self.conn.rollback()                  # the revision and any definition: nothing else was written yet
-            raise
+                raise BatchRejected(result)       # the revision and any definition rolled back (writing)
         if not result.changes:
             self.conn.rollback()                  # nothing to save (a specialization named for nothing is not kept)
             return inv, result
@@ -757,9 +742,9 @@ class CreationService:
         """Apply archetype-point edits atomically (all or none); raises BatchRejected-like
         ``ArchetypeRejected`` when any edit or the final budget breaks the rules. ``pending``: as in
         allocate_batch."""
-        inv = self._pulp_draft(actor_id, investigator_id)
-        touch(self.conn, inv.id, expect_rev)
-        try:
+        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+            if not self._require_draft(inv).is_pulp:
+                raise InvalidState(Msg("pulp_only"))
             specs.ensure_all(self.conn, pending)
             resolved: Dict[str, Optional[int]] = {}
             for skill, value in proposals.items():
@@ -769,10 +754,7 @@ class CreationService:
                 resolved[sd.key] = value
             result = self.preview_archetype_batch(inv, resolved, mode)
             if not result.ok:
-                raise ArchetypeRejected(result)
-        except Exception:
-            self.conn.rollback()                  # the revision and any definition: nothing else was written yet
-            raise
+                raise ArchetypeRejected(result)   # the revision and any definition rolled back (writing)
         if not result.changes:
             self.conn.rollback()                  # nothing to save (a specialization named for nothing is not kept)
             return inv, result
@@ -800,22 +782,17 @@ class CreationService:
     def set_formula_stat(self, actor_id: object, investigator_id: int, stat: Optional[str],
                          expect_rev: Optional[int] = None) -> Investigator:
         """Choose which characteristic an "X or Y" formula term uses (None = use the suggestion)."""
-        inv = self._draft(actor_id, investigator_id)
-        occ = self._require_occupation(inv)
-        alts = alternative_stats(occ)
-        if stat is not None:
-            stat = str(stat).upper()
-            if stat not in alts:
-                raise ValidationError(Msg("formula_choice_invalid", occupation={"en": occ.name_en,
-                                                                                 "zh": occ.name_zh or occ.name_en},
-                                          stats=", ".join(alts) or "—"))
-        touch(self.conn, inv.id, expect_rev)
-        try:
+        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+            occ = self._require_occupation(self._require_draft(inv))
+            alts = alternative_stats(occ)
+            if stat is not None:
+                stat = str(stat).upper()
+                if stat not in alts:
+                    raise ValidationError(Msg("formula_choice_invalid",
+                                              occupation={"en": occ.name_en, "zh": occ.name_zh or occ.name_en},
+                                              stats=", ".join(alts) or "—"))
             repo.update(self.conn, inv.id, {"skill_point_stat": stat})
             self.conn.commit()
-        except Exception:
-            self.conn.rollback()
-            raise
         return self.investigators.get(actor_id, inv.id)
 
     # --- reconciling hand-entered values ------------------------------------------------
@@ -832,77 +809,75 @@ class CreationService:
         skill, then personal interest points, and only succeeds if the result
         satisfies the allocation rules. Nothing is removed without this explicit action.
         """
-        inv = self._draft(actor_id, investigator_id)
-        occ = self._require_occupation(inv)
-        sd = resolve_skill(skill, conn=self.conn)
-        if sd is None:
-            raise ValidationError(Msg("unknown_skill", text=repr(str(skill))))
-        manual = load_manual_values(self.conn, inv.id)
-        names = skill_display_names(self.conn, [sd.key])
-        if sd.key not in manual:
-            raise NotFound(Msg("no_manual_value", names, skill=sd.key))
-        value = manual[sd.key]
-        if action == "discard":
-            touch(self.conn, inv.id, expect_rev)
+        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+            occ = self._require_occupation(self._require_draft(inv))
+            sd = resolve_skill(skill, conn=self.conn)
+            if sd is None:
+                raise ValidationError(Msg("unknown_skill", text=repr(str(skill))))
+            manual = load_manual_values(self.conn, inv.id)
+            names = skill_display_names(self.conn, [sd.key])
+            if sd.key not in manual:
+                raise NotFound(Msg("no_manual_value", names, skill=sd.key))
+            value = manual[sd.key]
+            if action == "discard":
+                try:
+                    self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
+                                      "AND source='manual' AND specialization=''", (inv.id, sd.key))
+                    return self._commit_and_reload(actor_id, inv)
+                except Exception:
+                    self.conn.rollback()
+                    raise
+            if action != "convert":
+                raise ValidationError(Msg("reconcile_action"))
+            if not skill_offered(self.conn, inv.ruleset, sd.key):
+                raise ValidationError(Msg("skill_not_in_ruleset", names, skill=sd.key))
+
+            base = skill_bases(self.conn, inv).get(sd.key)
+            if base is None:
+                raise InvalidState(Msg("base_unknown", names, skill=sd.key))
+            if sd.key == CTHULHU_MYTHOS:
+                raise ValidationError(Msg("mythos_cannot_convert"))
+            # archetype points already on the skill are part of the value (FX4)
+            arch_on = load_archetype_points(self.conn, inv.id).get(sd.key, 0) if inv.is_pulp else 0
+            needed = value - int(base) - arch_on
+            if needed < 0:
+                if arch_on:
+                    raise ValidationError(Msg("below_base_arch", names, skill=sd.key, value=value, base=base, arch=arch_on))
+                raise ValidationError(Msg("below_base", names, skill=sd.key, value=value, base=base))
+            points = load_points(self.conn, inv.id)
+            cur_o, cur_i = points.get(sd.key, (0, 0))
+            spent_o = sum(o for k, (o, _) in points.items() if k != sd.key)
+            spent_i = sum(i for k, (_, i) in points.items() if k != sd.key)
+            ob = occupation_budget(occ, inv.characteristics, inv.skill_point_stat).total
+            ib = interest_budget(inv.characteristics).total
+            picks = load_picks(self.conn, inv.id)
+            use_o = 0
+            if sd.key in occupation_skills(occ, picks) and ob is not None:
+                use_o = max(0, min(needed, ob - spent_o))
+            use_i = needed - use_o
+            if inv.is_pulp:   # archetype points count; no 99 cap (docs/PULP.md 1.13, 1.15)
+                err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i),
+                                       skill_max=SKILL_MAX, archetype_points=arch_on)
+            else:
+                err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i))
+            if err:
+                raise ValidationError(Msg("convert_failed", names, skill=sd.key, value=value, reason=err))
             try:
                 self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
                                   "AND source='manual' AND specialization=''", (inv.id, sd.key))
+                self.conn.execute(
+                    """
+                    INSERT INTO investigator_skill_points (investigator_id, skill_key, occupation_points, interest_points)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(investigator_id, skill_key)
+                    DO UPDATE SET occupation_points=excluded.occupation_points, interest_points=excluded.interest_points
+                    """,
+                    (inv.id, sd.key, use_o, use_i),
+                )
                 return self._commit_and_reload(actor_id, inv)
             except Exception:
                 self.conn.rollback()
                 raise
-        if action != "convert":
-            raise ValidationError(Msg("reconcile_action"))
-        if not skill_offered(self.conn, inv.ruleset, sd.key):
-            raise ValidationError(Msg("skill_not_in_ruleset", names, skill=sd.key))
-
-        base = skill_bases(self.conn, inv).get(sd.key)
-        if base is None:
-            raise InvalidState(Msg("base_unknown", names, skill=sd.key))
-        if sd.key == CTHULHU_MYTHOS:
-            raise ValidationError(Msg("mythos_cannot_convert"))
-        # archetype points already on the skill are part of the value (FX4)
-        arch_on = load_archetype_points(self.conn, inv.id).get(sd.key, 0) if inv.is_pulp else 0
-        needed = value - int(base) - arch_on
-        if needed < 0:
-            if arch_on:
-                raise ValidationError(Msg("below_base_arch", names, skill=sd.key, value=value, base=base, arch=arch_on))
-            raise ValidationError(Msg("below_base", names, skill=sd.key, value=value, base=base))
-        points = load_points(self.conn, inv.id)
-        cur_o, cur_i = points.get(sd.key, (0, 0))
-        spent_o = sum(o for k, (o, _) in points.items() if k != sd.key)
-        spent_i = sum(i for k, (_, i) in points.items() if k != sd.key)
-        ob = occupation_budget(occ, inv.characteristics, inv.skill_point_stat).total
-        ib = interest_budget(inv.characteristics).total
-        picks = load_picks(self.conn, inv.id)
-        use_o = 0
-        if sd.key in occupation_skills(occ, picks) and ob is not None:
-            use_o = max(0, min(needed, ob - spent_o))
-        use_i = needed - use_o
-        if inv.is_pulp:   # archetype points count; no 99 cap (docs/PULP.md 1.13, 1.15)
-            err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i),
-                                   skill_max=SKILL_MAX, archetype_points=arch_on)
-        else:
-            err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i))
-        if err:
-            raise ValidationError(Msg("convert_failed", names, skill=sd.key, value=value, reason=err))
-        touch(self.conn, inv.id, expect_rev)
-        try:
-            self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
-                              "AND source='manual' AND specialization=''", (inv.id, sd.key))
-            self.conn.execute(
-                """
-                INSERT INTO investigator_skill_points (investigator_id, skill_key, occupation_points, interest_points)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(investigator_id, skill_key)
-                DO UPDATE SET occupation_points=excluded.occupation_points, interest_points=excluded.interest_points
-                """,
-                (inv.id, sd.key, use_o, use_i),
-            )
-            return self._commit_and_reload(actor_id, inv)
-        except Exception:
-            self.conn.rollback()
-            raise
 
 
 __all__ = ["ArchetypeRejected", "BatchRejected", "CharacterError", "CreationService", "MODE_ADD", "MODE_SET", "STEPS",

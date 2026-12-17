@@ -13,7 +13,11 @@ corrected where it was wrong (see the comments).
 import ast
 import os
 import re
+import sqlite3
+import sys
+import types
 import unittest
+from unittest import mock
 
 from cocbot.characters.service import InvestigatorService, NotFound, StaleScreen, touch
 from cocbot.occupations.service import CreationService
@@ -70,12 +74,21 @@ WRITERS = [
     ("cocbot.pulp.service", "PulpService.heal"),                                  # D5
     ("cocbot.pulp.service", "PulpService.recover_luck"),                          # D4
     ("cocbot.rolls.service", "RollService.spend_luck"),                           # D1
+    # X7: starting or stopping to play changes the sheet (campaign values, its buttons): D10, D11 and the
+    # Keeper's halves of them (approving a request, removing a player)
+    ("cocbot.campaigns.service", "CampaignService.join"),                         # D10
+    ("cocbot.campaigns.service", "CampaignService.approve"),
+    ("cocbot.campaigns.service", "CampaignService.leave"),                        # D11
+    ("cocbot.campaigns.service", "CampaignService.remove_player"),
 ]
 # Write inside a writer's transaction (or are the deciding function itself); never a transaction of their own
 # that a screen reaches without a writer above. The census lists A1, A2, A23-A25, A30, A36, A42, A43 as these.
 HELPERS = [
     ("cocbot.characters.service", "touch"),                                       # the one function that decides
+    ("cocbot.characters.service", "InvestigatorService.writing"),                 # every writer's first statement (X2)
     ("cocbot.characters.service", "InvestigatorService._write"),                  # A1 (A2 folded into it)
+    ("cocbot.characters.service", "InvestigatorService._reroll_core"),
+    ("cocbot.characters.service", "InvestigatorService._set_resources"),
     ("cocbot.characters.service", "InvestigatorService._arrange"),
     ("cocbot.characters.service", "InvestigatorService._keep_core"),
     ("cocbot.characters.service", "InvestigatorService._finalize"),
@@ -91,6 +104,7 @@ HELPERS = [
     ("cocbot.pulp.service", "PulpService._apply"),                                # D3: touches for a personal sheet
     ("cocbot.pulp.service", "PulpService._run"),                                  # D3-D5
     ("cocbot.rolls.service", "RollService._spend"),                               # D1: touches for a personal sheet
+    ("cocbot.campaigns.service", "CampaignService._leave"),                       # D11 and the Keeper's removal
     ("cocbot.db.repo_investigators", "add_talent"),                               # A23
     ("cocbot.db.repo_investigators", "remove_talent"),
     ("cocbot.db.repo_investigators", "insert"),
@@ -106,6 +120,7 @@ EXEMPT = [
     ("cocbot.characters.service", "InvestigatorService.create"),                  # A3: a new row starts at 0
     ("cocbot.pulp.service", "PulpService.recover_luck_campaign"),                 # D6: campaign Luck only
     ("cocbot.db.legacy_import", "import_legacy_characters"),                      # A44: migration time
+    ("cocbot.campaigns.service", "CampaignService.invite"),     # writes nothing of its own; approves a waiting request
 ]
 
 # The tables that belong to one investigator (census A); campaign_* rows are the campaign's.
@@ -184,6 +199,20 @@ class Fixtures:
         self.conn.execute("INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value, source) "
                           "VALUES (?, 'appraise', '', 40, 'manual')", (i,))
         self.conn.commit()
+        return i
+
+    def member(self, joined=True, invited=True):
+        """A finished hero and a campaign: joined (invited, then joined), or with a request waiting."""
+        from cocbot.campaigns.service import CampaignService
+        i = self.draft()
+        self.inv.finalize(ALICE, i)
+        self.camps = CampaignService(self.conn)
+        self.cid = self.camps.create("100", "Night", channel_id=5001, guild_id=GUILD).id
+        self.camps.set_rules("100", self.cid, ruleset="coc7e")
+        if invited:
+            self.camps.invite("100", self.cid, ALICE)
+        if joined or not invited:
+            self.camps.join(ALICE, self.cid, i)
         return i
 
     def failed_roll(self):
@@ -286,6 +315,13 @@ DRIVERS = {
     "PulpService.recover_luck": (lambda t: t.finished_pulp(), lambda t, i, e: t.pulp.recover_luck(
         ALICE, __import__("random").Random(1), expect_rev=e)),
     "RollService.spend_luck": (lambda t: t.failed_roll(), None),
+    "CampaignService.join": (lambda t: t.member(joined=False),
+                             lambda t, i, e: t.camps.join(ALICE, t.cid, i, expect_rev=e)),
+    "CampaignService.approve": (lambda t: t.member(joined=False, invited=False),
+                                lambda t, i, e: t.camps.approve("100", t.cid, ALICE, expect_rev=e)),
+    "CampaignService.leave": (lambda t: t.member(), lambda t, i, e: t.camps.leave(ALICE, t.cid, expect_rev=e)),
+    "CampaignService.remove_player": (lambda t: t.member(),
+                                      lambda t, i, e: t.camps.remove_player("100", t.cid, ALICE, expect_rev=e)),
 }
 
 
@@ -294,7 +330,104 @@ def _spend(t, fixture, e):
     return t.rolls.spend_luck(ALICE, roll_id, "regular", expect_rev=e)
 
 
-class WriterTests(Fixtures, unittest.TestCase):
+# --- the guard (X6): writes seen by SQLite itself while the writer and screen tests run ---------------------
+#
+# Every connection the code opens while a test of WriterTests or ScreenTests runs gets an authorizer (and no
+# statement cache, so every statement is prepared, and so seen, each time it runs). Each write to a table of
+# OWNED is recorded with the functions of cocbot/ and apps/ on the stack at that moment, innermost first. At the
+# end of the test (Recorded) the guard asserts: the function making the write is in the authored lists; a
+# function of HELPERS is reached only through a listed writer; and every write came after the revision update
+# (touch) in its transaction, except in EXEMPT functions and inside a trigger. A test that calls a helper
+# straight (only HELPERS on the stack) exercises that helper, not a path of the bot, and is not judged.
+
+_CODE = tuple(os.path.join(ROOT, d) + os.sep for d in ("cocbot", "apps"))
+_SCHEMA = ("cocbot.db.bootstrap", "cocbot.db.migrate")       # a database being made, not an investigator written
+_WRITE_ACTIONS = {sqlite3.SQLITE_INSERT: "INSERT", sqlite3.SQLITE_DELETE: "DELETE", sqlite3.SQLITE_UPDATE: "UPDATE"}
+
+
+def _module(path):
+    return os.path.relpath(path, ROOT)[:-3].replace(os.sep, ".")
+
+
+class WriteRecorder:
+    def __init__(self):
+        self.writes = []          # (statement, table, chain, after_touch, is_touch, trigger)
+
+    @staticmethod
+    def chain():
+        out, f = [], sys._getframe(2)
+        while f is not None:
+            path = os.path.abspath(f.f_code.co_filename)
+            if path.startswith(_CODE):
+                out.append((_module(path), f.f_code.co_qualname))
+            f = f.f_back
+        return out
+
+    def authorizer(self):
+        state = {"touched": False}
+
+        def seen(action, arg1, arg2, _db, trigger):
+            if action == sqlite3.SQLITE_TRANSACTION and arg1 in ("COMMIT", "ROLLBACK", "END"):
+                state["touched"] = False
+            elif action in _WRITE_ACTIONS and (arg1 or "").lower() in OWNED:
+                table = arg1.lower()
+                is_touch = action == sqlite3.SQLITE_UPDATE and table == "investigators" and arg2 == "rev"
+                chain = self.chain()
+                if chain and not any(m in _SCHEMA for m, _ in chain):
+                    self.writes.append((_WRITE_ACTIONS[action], table, chain, state["touched"], is_touch, trigger))
+                if is_touch:
+                    state["touched"] = True
+            return sqlite3.SQLITE_OK
+        return seen
+
+    def install(self, test):
+        from cocbot.db import connection
+        real, recorder = sqlite3.connect, self
+
+        def connect(*args, **kwargs):
+            kwargs["cached_statements"] = 0
+            conn = real(*args, **kwargs)
+            conn.set_authorizer(recorder.authorizer())
+            return conn
+        patch = mock.patch.object(connection, "sqlite3", types.SimpleNamespace(connect=connect, Row=sqlite3.Row))
+        patch.start()
+        test.addCleanup(patch.stop)
+
+    def problems(self):
+        """Every write that breaks one of the guard's rules, as text."""
+        listed, writers, helpers, exempt = (set(WRITERS) | set(HELPERS) | set(EXEMPT), set(WRITERS) | set(EXEMPT),
+                                            set(HELPERS), set(EXEMPT))
+        out = set()
+        for statement, table, chain, after_touch, is_touch, trigger in self.writes:
+            inner = chain[0]
+            if all(f in helpers for f in chain):
+                continue                                          # a test calling a helper straight
+            if inner not in listed:
+                out.add(f"{statement} {table} by {inner[0]}:{inner[1]}, which is in none of the lists")
+            elif inner in helpers and not any(f in writers for f in chain):
+                out.add(f"{statement} {table} by the helper {inner[1]} reached without a listed writer: "
+                        + " <- ".join(q for _, q in chain))
+            if not (after_touch or is_touch or trigger or any(f in exempt for f in chain)):
+                out.add(f"{statement} {table} by {inner[1]} before the revision update in its transaction: "
+                        + " <- ".join(q for _, q in chain))
+        return sorted(out)
+
+
+class Recorded:
+    """WriterTests and ScreenTests run under the recorder; each test ends by checking what it saw."""
+
+    def setUp(self):
+        self.recorder = WriteRecorder()
+        self.recorder.install(self)
+        self.addCleanup(self.check_writes)
+        super().setUp()
+
+    def check_writes(self):
+        problems = self.recorder.problems()
+        self.assertEqual(problems, [], "writes the guard refuses (X6)")
+
+
+class WriterTests(Recorded, Fixtures, unittest.TestCase):
     def setup_and_call(self, qual):
         setup, call = DRIVERS[qual]
         self.fresh()
@@ -413,12 +546,15 @@ def scan_service_layer(root=ROOT):
     def callee_names(node):
         for n in ast.walk(node):
             if isinstance(n, ast.Call):
+                if any(k.arg == "write" and isinstance(k.value, ast.Constant) and k.value.value is False
+                       for k in n.keywords):
+                    continue                                      # touch's read-only form (check_current)
                 f = n.func
                 if isinstance(f, ast.Attribute):
                     if isinstance(f.value, ast.Name) and f.value.id == "repo":
                         yield "repo." + f.attr
-                    elif f.attr != "update":                      # dict.update is everywhere; repo.update is above
-                        yield f.attr
+                    elif f.attr not in ("update", "join"):        # dict.update and str.join are everywhere: repo.update
+                        yield f.attr                              # is above; CampaignService.join is called from apps/
                 elif isinstance(f, ast.Name):
                     yield f.id
 
@@ -434,6 +570,52 @@ def scan_service_layer(root=ROOT):
         if not more:
             return writes
         writes |= more
+
+
+class RuntimeGuardTests(Fixtures, unittest.TestCase):
+    """The recorder itself: code compiled as if it were in cocbot/ (its file name decides) is judged like the
+    service layer's own."""
+
+    def planted(self, source, path, name):
+        namespace = {}
+        exec(compile(source, os.path.join(ROOT, *path), "exec"), namespace)
+        obj = namespace
+        for part in name.split("."):
+            obj = obj[part] if isinstance(obj, dict) else getattr(obj, part)
+        return obj
+
+    def run_recorded(self, fn):
+        recorder = WriteRecorder()
+        recorder.install(self)
+        self.fresh()
+        i = self.draft()
+        fn(self.conn, i)
+        self.assertTrue(recorder.writes)                   # it saw the writes of this test
+        return recorder.problems()
+
+    def test_a_write_by_an_unlisted_function_is_refused(self):
+        planted = self.planted("def planted(conn, i):\n    conn.execute(\"UPDATE investigators SET notes = 'x' "
+                               "WHERE investigator_id = ?\", (i,))\n", ("cocbot", "planted.py"), "planted")
+        problems = self.run_recorded(lambda conn, i: (planted(conn, i), conn.commit()))
+        self.assertTrue(any("cocbot.planted:planted, which is in none of the lists" in p for p in problems), problems)
+
+    def test_a_listed_writer_writing_before_the_revision_is_refused(self):
+        source = ("class InvestigatorService:\n    def update_bio(self, conn, i):\n"
+                  "        conn.execute(\"UPDATE investigators SET notes = 'x' WHERE investigator_id = ?\", (i,))\n")
+        cls = self.planted(source, ("cocbot", "characters", "service.py"), "InvestigatorService")
+        problems = self.run_recorded(lambda conn, i: (cls().update_bio(conn, i), conn.commit()))
+        self.assertTrue(any("before the revision update" in p for p in problems), problems)
+
+    def test_a_helper_reached_from_an_unlisted_function_is_refused(self):
+        source = ("from cocbot.db import repo_investigators as r2\n"
+                  "def planted(conn, i):\n    r2.update(conn, i, {'notes': 'x'})\n")
+        planted = self.planted(source, ("apps", "discord_bot", "planted.py"), "planted")
+        problems = self.run_recorded(lambda conn, i: (planted(conn, i), conn.commit()))
+        self.assertTrue(any("reached without a listed writer" in p for p in problems), problems)
+
+    def test_the_writers_as_they_are_pass(self):
+        problems = self.run_recorded(lambda conn, i: InvestigatorService(conn).update_bio(ALICE, i, notes="x"))
+        self.assertEqual(problems, [])
 
 
 class GuardTests(unittest.TestCase):
@@ -503,6 +685,8 @@ SCREENS = {
     "OccupationStepView._confirm": ("progress", lambda t, a: t.step(
         a, "occupation", pending=_occ_id(t.c(), "accountant"))[1]._confirm),
     "HomebrewModal.on_submit": ("plain", lambda t, a: t.homebrew(a)),
+    "OccupationStepView._confirm (homebrew, X5)": ("progress", lambda t, a: t.step(
+        a, "occupation", pending=("homebrew", "Glassblower", "10-40", "EDU*4"))[1]._confirm),
     "ChoicesStepView.picker_selected_many (a full group saved at once)": ("antiquarian", lambda t, a: (
         lambda v: (v.picker_selected_many, [t.plain_key(v)]))(t.step(a, "choices", group=0)[1])),
     "ChoicesStepView._save": ("antiquarian", lambda t, a: (
@@ -541,6 +725,67 @@ SCREENS = {
     "RulesetView._confirm": ("plain", lambda t, a: t.ruleset(a)._confirm),
 }
 
+# --- lane R2, X2: an out-of-date screen is told so before anything else -----------------------------------------
+# (entry point of SCREENS, or a form opened here; fixture; the change made in panel B; what panel A got before the
+# revision was compared first). The first six are audit-r-b-gpt.md's table (Minor 1); with the other fifteen they
+# are its twenty-one-case matrix, authored again here: each change makes A's action one the present state refuses.
+
+
+def _resources_hp(t, a):
+    return t.form(lambda inv: t.V.ResourcesModal(t.ctx(), inv), hp_input="12", luck_input="50")
+
+
+def _pulp(conn):
+    from cocbot.pulp.service import PulpService
+    return PulpService(conn)
+
+
+STATE_REFUSALS = [
+    ("TalentsStepView table select (save_table)", None, "pulp", "allowance lowered to 0",
+     lambda t, a: t.svc().set_talents_allowed(OWNER, a, 0), "At most 0 talents"),
+    ("PulpOptionsView._toggle_low", None, "pulp", "switched to standard",
+     lambda t, a: t.svc().switch_ruleset(OWNER, a, "coc7e"), "Only Pulp heroes"),
+    ("AllocationStepView._on_stat (choose_stat)", None, "artist", "occupation changed to Accountant",
+     lambda t, a: CreationService(t.c()).set_occupation(OWNER, a, "accountant", force=True), "lets you choose from"),
+    ("ReviewStepView._on_reconcile (apply_reconcile)", None, "manual", "the hand-entered Appraise discarded",
+     lambda t, a: CreationService(t.c()).reconcile(OWNER, a, "appraise", "discard"), "no hand-entered value"),
+    ("ResourcesModal.on_submit (HP 12)", _resources_hp, "plain", "CON and SIZ lowered (HP 6)",
+     lambda t, a: t.svc().set_characteristics(OWNER, a, {"CON": 30, "SIZ": 30}), "between 0 and 6"),
+    ("EditorView.archive_button", None, "plain", "archived elsewhere",
+     lambda t, a: t.svc().archive(OWNER, a), "archived"),
+    ("PulpOptionsView._on_talents (set_talents)", None, "pulp", "finished elsewhere",
+     lambda t, a: t.svc().finalize(OWNER, a), "draft"),
+    ("RulesetView._confirm", None, "plain", "finished elsewhere",
+     lambda t, a: t.svc().finalize(OWNER, a), "draft"),
+    ("EditorView.roll_button", None, "plain", "finished elsewhere",
+     lambda t, a: t.svc().finalize(OWNER, a), "draft"),
+    ("EditorView.finish_button", None, "plain", "archived elsewhere",
+     lambda t, a: t.svc().archive(OWNER, a), "archived"),
+    ("ArrangeView._save", None, "rolled", "a characteristic typed (rearranging ends)",
+     lambda t, a: t.svc().set_characteristics(OWNER, a, {"STR": 50}), "rolled"),
+    ("ArchetypeStepView._keep", None, "pulp", "archetype cleared",
+     lambda t, a: _pulp(t.c()).clear_archetype(OWNER, a), "archetype"),
+    ("ArchetypeStepView._reroll", None, "pulp", "archetype cleared",
+     lambda t, a: _pulp(t.c()).clear_archetype(OWNER, a), "archetype"),
+    ("ArchetypeStepView take (core button)", None, "pulp_bare", "switched to standard",
+     lambda t, a: t.svc().switch_ruleset(OWNER, a, "coc7e"), "Pulp"),
+    ("TalentsStepView._random", None, "pulp", "switched to standard",
+     lambda t, a: t.svc().switch_ruleset(OWNER, a, "coc7e"), "Pulp"),
+    ("ChoicesStepView._save", None, "antiquarian", "occupation changed to Accountant",
+     lambda t, a: CreationService(t.c()).set_occupation(OWNER, a, "accountant", force=True), "pick"),
+    ("PointsModal.on_submit", None, "antiquarian", "archived elsewhere",
+     lambda t, a: t.svc().archive(OWNER, a), "archived"),
+    ("SkillEditModal.on_submit", None, "antiquarian", "archived elsewhere",
+     lambda t, a: t.svc().archive(OWNER, a), "archived"),
+    ("InterestScreenView._remove (confirmation)", None, "interest", "its interest points removed elsewhere",
+     lambda t, a: CreationService(t.c()).allocate_batch(OWNER, a, {"listen": (None, 0)}), "changed"),
+    ("OccupationStepView._on_pick (choose)", None, "plain", "archived elsewhere",
+     lambda t, a: t.svc().archive(OWNER, a), "archived"),
+    ("ConfirmDeleteView.confirm", None, "archived", "restored elsewhere",
+     lambda t, a: t.svc().restore(OWNER, a), "Archive"),
+]
+
+
 # Slash commands typed fresh carry no revision and always proceed (census B37-B43, B49, B50); play (B45-B48,
 # B52) and the Keeper's campaign screens (B53-B64) write the campaign's values or carry their own checks.
 COMMANDS = ["/character select", "/character unselect", "/character skill", "/character archive",
@@ -549,7 +794,7 @@ COMMANDS = ["/character select", "/character unselect", "/character skill", "/ch
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
-class ScreenTests(spec_tests.ScreenTests):
+class ScreenTests(Recorded, spec_tests.ScreenTests):
     """Runs only the tests defined here, not the base class's own."""
 
     def setUp(self):
@@ -612,6 +857,10 @@ class ScreenTests(spec_tests.ScreenTests):
         set_input(modal.credit_input, "10-40")
         set_input(modal.formula_input, "EDU*4")
         return modal.on_submit
+
+    def homebrews(self, name):
+        return self.c().execute("SELECT COUNT(*) FROM occupations WHERE source = 'homebrew' AND name_en = ?",
+                                (name,)).fetchone()[0]
 
     def plain_key(self, view):
         return next(k for k in view.picker.keys if not k.startswith(("language", "lore", "pilot", "survival")))
@@ -755,6 +1004,7 @@ class ScreenTests(spec_tests.ScreenTests):
                     self.assertEqual(kind_, "edit_message")
                     self.assertEqual(kw["content"], STALE_EN)
                     self.assertIsNotNone(kw["view"])                       # the current screen, drawn again
+                    self.assertIsNotNone(kw["embed"])                      # whole: not only the buttons (X3)
                     self.assertEqual(kw["view"].rev, now)                  # carrying the new revision
                 finally:
                     self.retire(a)
@@ -780,7 +1030,9 @@ class ScreenTests(spec_tests.ScreenTests):
     def test_every_writing_call_in_a_screen_sends_the_revision(self):
         """Every call from apps/discord_bot to a writer of WRITERS passes expect_rev, except the commands typed
         fresh and play (COMMANDS, the Pulp prompts and the Luck buttons), which pass none."""
-        writers = {q.split(".")[-1] for _, q in WRITERS}
+        # CampaignService.join shares its name with str.join, which is everywhere: its one caller is the
+        # /campaign join command (CampaignCog.join), a command typed fresh, which passes none
+        writers = {q.split(".")[-1] for _, q in WRITERS} - {"join"}
         fresh = {("characters_cog.py", n) for n in ("select", "unselect", "skill", "archive", "restore",
                                                      "occupation", "allocate", "create")}
         fresh |= {("pulp_cog.py", n) for n in ("heal", "recover", "talent_add", "talent_remove")}
@@ -788,6 +1040,10 @@ class ScreenTests(spec_tests.ScreenTests):
             "select", "unselect", "skill", "archive", "restore", "occupation", "allocate", "create")}
         fresh |= {("pulp_cog.py", f"PulpCog.{n}") for n in ("heal", "recover", "talent_add", "talent_remove")}
         fresh |= {("pulp_views.py", "start_spend"), ("roll_views.py", "LuckConfirmView._spend")}      # play
+        # X7: a player's /campaign leave, and the Keeper's removal and approval (the Keeper's screens are not drawn
+        # from the investigator: they carry no revision of it)
+        fresh |= {("campaign_cog.py", "CampaignCog.leave"), ("campaign_cog.py", "KeeperCog.remove"),
+                  ("keeper_views.py", "RequestView._approve")}
         fresh |= {("views.py", "BioModal.apply", "select")}  # the create path's first selection (no revision yet)
         missing, extra = [], []
         apps = os.path.join(ROOT, "apps", "discord_bot")
@@ -887,8 +1143,9 @@ class ScreenTests(spec_tests.ScreenTests):
         _, _, kw = self.click(confirm_a._remove)
         self.assertEqual(kw["content"], STALE_EN)
         self.assertEqual(self.points(a)[0]["survival__raft"], (0, 33))
-        self.assertEqual(kw["view"].remove_button.label, "Confirm remove")   # the confirmation, as it is now
-        self.assertIn("Remove all 33 interest points", "\n".join(f.value for f in kw["embed"].fields))
+        # the screen as it is now (X1: rebuilt from storage, so the stale confirmation is not carried over)
+        self.assertEqual(kw["view"].remove_button.label, "Remove")
+        self.assertIn("33 interest points", "\n".join(f.value for f in kw["embed"].fields))
 
     def test_stale_save_choices_saves_nothing(self):
         a = self.hero(occupation="antiquarian")
@@ -900,6 +1157,364 @@ class ScreenTests(spec_tests.ScreenTests):
         _, _, kw = self.click(panel_a._save)
         self.assertEqual(kw["content"], STALE_EN)
         self.assertEqual(self.picks(a)[(1, 0)], k2)
+
+    # --- lane R2, X2 ---------------------------------------------------------------------------------------
+    def test_state_refusals_come_after_the_out_of_date_answer(self):
+        """STATE_REFUSALS: every one is answered as out of date, with the screen drawn again, and nothing written."""
+        self.assertEqual(len(STATE_REFUSALS), 21)
+        for name, opener, kind, change, make_change, _old in STATE_REFUSALS:
+            with self.subTest(entry=name, change=change):
+                a = self.fixture(kind)
+                try:
+                    self.current = a
+                    got = opener(self, a) if opener else SCREENS[name][1](self, a)
+                    callback, args = (got[0], got[1:]) if isinstance(got, tuple) else (got, ())
+                    make_change(self, a)
+                    before, now = self.dump(), self.rev(a)
+                    kind_, args_, kw = self.use(callback, args)
+                    self.assertEqual((kind_, kw.get("content")), ("edit_message", STALE_EN), (args_, kw))
+                    self.assertEqual(self.dump(), before)
+                    self.assertEqual(kw["view"].rev, now)
+                    self.assertIsNotNone(kw["embed"])                              # the whole screen (X3)
+                finally:
+                    self.retire(a)
+
+    def test_a_refusal_after_the_comparison_rolls_the_revision_back(self):
+        """With a current revision a writer refuses on the present state as before, and its revision update
+        is rolled back with everything else."""
+        a = self.fixture("pulp")
+        conn = self.c()
+        svc = InvestigatorService(conn)
+        svc.switch_ruleset(OWNER, a, "coc7e")
+        now, before = self.rev(a), self.dump()
+        with self.assertRaises(Exception):
+            svc.set_low_pulp_hp(OWNER, a, True, expect_rev=now)
+        self.assertFalse(conn.in_transaction)
+        self.assertEqual((self.rev(a), self.dump()), (now, before))
+
+    # --- lane R2, X1: a screen sends the revision its unsaved values came from -------------------------------
+    # Each: draw in panel A, change in panel B, navigate in A, save from A. Nothing saved, the out-of-date
+    # message, and a redrawn screen with B's values and nothing left over from A.
+
+    def stale_save(self, callback, *args):
+        before = self.dump()
+        kind, _, kw = self.click(callback, *args)
+        self.assertEqual(kw["content"], STALE_EN)
+        self.assertEqual(self.dump(), before)                              # nothing saved, anywhere
+        return kw
+
+    def accountant_with_history(self):
+        a = self.hero(occupation="accountant")
+        _, view = self.step(a, "choices", group=0)
+        _, _, kw = self.click(view.picker_navigate, "knowledge", "", 0)
+        _, _, kw = self.click(kw["view"].picker_selected_many, ["history"])
+        _, _, kw = self.click(kw["view"]._save)                           # one of two saved; Save disabled again
+        self.assertEqual(self.picks(a), {(6, 0): "history"})
+        self.assertTrue(kw["view"].save_button.disabled)
+        return a, kw["view"]
+
+    def b_saves_medicine(self, a):
+        _, panel_b = self.step(a, "choices", group=0, draft=("medicine",))
+        self.click(panel_b._save)
+        self.assertEqual(self.picks(a), {(6, 0): "medicine"})
+
+    def test_reproduction_a_navigation_after_a_change_elsewhere_keeps_the_old_revision(self):
+        """audit-r-b-gpt.md Major 1, reproduction A, with the retry after the refusal."""
+        a, panel_a = self.accountant_with_history()
+        self.b_saves_medicine(a)
+        _, _, kw = self.click(panel_a.picker_navigate, "physical", "", 0)   # A: the Physical category
+        self.assertEqual(kw["view"].draft, ("history",))                    # the old selection, with its revision
+        self.assertNotEqual(kw["view"].rev, self.rev(a))
+        kw = self.stale_save(kw["view"].picker_selected_many, ["climb"])    # A: tick Climb
+        redrawn = kw["view"]
+        self.assertEqual((redrawn.saved, redrawn.draft), (("medicine",), ("medicine",)))   # B's, nothing of A's
+        self.assertEqual(redrawn.rev, self.rev(a))
+        self.click(redrawn.picker_selected_many, ["climb"])                 # the retry
+        self.assertEqual(self.picks(a), {(6, 0): "medicine", (6, 1): "climb"})
+
+    def test_reproduction_a_navigation_before_the_change_then_the_retry(self):
+        """The related failure: A navigates first, B changes, A's tick is refused; the redrawn screen holds no
+        History, so the retry keeps Medicine."""
+        a, panel_a = self.accountant_with_history()
+        _, _, kw = self.click(panel_a.picker_navigate, "physical", "", 0)
+        nav = kw["view"]
+        self.b_saves_medicine(a)
+        kw = self.stale_save(nav.picker_selected_many, ["climb"])
+        self.assertEqual(kw["view"].draft, ("medicine",))
+        self.click(kw["view"].picker_selected_many, ["climb"])
+        self.assertEqual(self.picks(a), {(6, 0): "medicine", (6, 1): "climb"})
+
+    def pick_two(self, view, a, b):
+        view.pick._values = [a, b]
+        return self.click(view.pick.callback)[2]
+
+    def test_reproduction_b_rearrange_keeps_the_revision_of_its_arrangement(self):
+        """audit-r-b-gpt.md Major 1, reproduction B: STR 65, APP 40, CON 70, DEX 75 rolled."""
+        from apps.discord_bot.arrange_views import render_arrange
+        from cocbot.characters.models import CHAR_COLUMNS
+        from cocbot.db import repo_investigators as repo
+        from cocbot.mechanics import arrangement
+        a = self.fixture("rolled")
+        values = dict(self.get(a).characteristics, STR=65, APP=40, CON=70, DEX=75)
+        with self.conn() as conn:                                            # the rolls of the reproduction
+            repo.update(conn, a, {**{CHAR_COLUMNS[k]: v for k, v in values.items()},
+                                  "char_rolls": arrangement.dump("coc7e", None, values)})
+            conn.commit()
+        panel_a = self.build(lambda: render_arrange(self.ctx(), a))[1]
+        panel_b = self.build(lambda: render_arrange(self.ctx(), a))[1]
+        self.click(self.pick_two(panel_b, "STR", "APP")["view"]._save)       # B swaps STR and APP and saves
+        kw = self.pick_two(panel_a, "CON", "DEX")                           # A swaps CON and DEX
+        kw = self.stale_save(kw["view"]._save)
+        chars = self.get(a).characteristics
+        self.assertEqual([chars[k] for k in ("STR", "APP", "CON", "DEX")], [40, 65, 70, 75])
+        redrawn = kw["view"]
+        self.assertEqual([redrawn.pending[k] for k in ("STR", "APP", "CON", "DEX")], [40, 65, 70, 75])
+        self.click(self.pick_two(redrawn, "CON", "DEX")["view"]._save)      # the retry
+        chars = self.get(a).characteristics
+        self.assertEqual([chars[k] for k in ("STR", "APP", "CON", "DEX")], [40, 65, 75, 70])
+
+    def test_naming_screens_carry_the_revision_of_the_tick(self):
+        """Doctor: Language and Lore ticked together after another panel saved the group; naming both is the
+        save, and it is refused."""
+        from apps.discord_bot.creation_views import ChoicesStepView
+        from cocbot import specializations as specs
+        a = self.hero(occupation="doctor")
+        _, view = self.step(a, "choices", group=1, category="knowledge")   # panel A
+        other = next(k for k in view.picker.keys if not specs.is_family(k))
+        _, panel_b = self.step(a, "choices", group=1, draft=(other,))
+        self.click(panel_b._save)                                          # panel B saves the group
+        _, _, kw = self.click(view.picker_selected_many, ["language_foreign", "lore"])
+        _, (modal,), _ = self.click(kw["view"].type_button.callback)
+        set_input(modal.name_input, "Arabic")
+        _, _, kw = self.click(modal.on_submit)                             # the next name: Lore
+        _, (modal,), _ = self.click(kw["view"].type_button.callback)
+        set_input(modal.name_input, "Dream")
+        submit = modal.on_submit
+        before = self.dump()
+        it = fake_interaction(OWNER)
+        self.arun(as_discord(submit, it))
+        kw = it.response.calls[0][2]
+        self.assertEqual(kw["content"], STALE_EN)
+        self.assertEqual(self.dump(), before)
+        self.assertIsInstance(kw["view"], ChoicesStepView)
+        self.assertEqual(kw["view"].draft, (other,))
+        self.assertNotIn("Arabic", kw["embed"].description)
+
+    def test_interest_removal_confirmed_after_a_change_elsewhere(self):
+        a = self.hero()
+        self.interest_named(a, "survival", "Raft", "10")
+        _, panel_a = self.step(a, "allocation", screen="interest", selected="survival__raft")
+        _, panel_b = self.step(a, "allocation", screen="interest", selected="survival__raft")
+        self.modal_submit(panel_b._edit, "33")                             # B: 33
+        _, _, kw = self.click(panel_a._remove)                             # A asks to remove (shows 33 now)
+        kw = self.stale_save(kw["view"]._remove)                           # and confirms
+        self.assertEqual(self.points(a)[0]["survival__raft"], (0, 33))
+        self.assertFalse(kw["view"].confirm_remove)
+        self.assertIn("33 interest points", "\n".join(f.value for f in kw["embed"].fields))
+
+    def test_interest_naming_carries_the_revision_of_the_picker(self):
+        from apps.discord_bot.creation_views import InterestPickerView
+        a = self.hero()
+        _, picker = self.step(a, "allocation", picking=True, query="survival")    # panel A
+        with self.conn() as conn:                                                  # panel B
+            CreationService(conn).allocate_batch(OWNER, a, {"listen": (None, 10)})
+        _, _, kw = self.click(picker.picker_selected, "survival")                  # naming: navigation
+        _, (modal,), _ = self.click(kw["view"].type_button.callback)
+        set_input(modal.name_input, "Raft")
+        set_input(modal.points_input, "10")
+        before = self.dump()
+        it = fake_interaction(OWNER)
+        self.arun(as_discord(modal.on_submit, it))
+        kw = it.response.calls[0][2]
+        self.assertEqual(kw["content"], STALE_EN)
+        self.assertEqual(self.dump(), before)
+        self.assertIsInstance(kw["view"], InterestPickerView)                     # no naming carried over
+        self.assertEqual(self.points(a)[0], {"listen": (0, 10)})
+
+    def test_archetype_points_carry_the_names_given_on_them(self):
+        from apps.discord_bot.pulp_creation_views import ArchetypePointsModal, ArchetypePointsView
+        a = self.fixture("pulp_occupation")
+        _, panel_a = self.step(a, "allocation", screen="archetype")
+        self.assertTrue(panel_a.add_buttons)
+        self.svc().update_bio(OWNER, a, notes="panel B")                           # panel B
+        _, _, kw = self.click(panel_a.add_buttons[0].callback)                    # naming: navigation
+        _, (modal,), _ = self.click(kw["view"].type_button.callback)
+        set_input(modal.name_input, "Zeppelin")
+        _, _, kw = self.click(modal.on_submit)                                    # listed on the page
+        view = kw["view"]
+        key = view.named[0]
+        self.assertIn(key, view.keys)
+        form = self.build(lambda: ArchetypePointsModal(view))
+        set_input(form.inputs[key][0], "5")
+        before = self.dump()
+        it = fake_interaction(OWNER)
+        self.arun(as_discord(form.on_submit, it))
+        kw = it.response.calls[0][2]
+        self.assertEqual(kw["content"], STALE_EN)
+        self.assertEqual(self.dump(), before)
+        self.assertIsInstance(kw["view"], ArchetypePointsView)
+        self.assertEqual(kw["view"].named, ())                                    # the name was A's, unsaved
+
+    def test_archetype_preview_carries_the_revision_it_was_chosen_on(self):
+        from cocbot.pulp import data as pulp_data
+        from cocbot.pulp.service import PulpService
+        a = self.fixture("pulp")                                                  # adventurer, core DEX
+        _, panel_a = self.step(a, "archetype")
+        other = next(x for x in pulp_data.archetypes().values() if x.key != "adventurer")
+        with self.conn() as conn:                                                 # panel B
+            PulpService(conn).set_archetype(OWNER, a, other.key, other.core[0])
+        panel_a.arch_select._values = ["adventurer"]
+        _, _, kw = self.click(panel_a.arch_select.callback)                       # A previews Adventurer
+        self.assertIsNotNone(kw["view"].preview)
+        kw = self.stale_save(kw["view"].take, "adventurer", "DEX")                # and takes it
+        self.assertEqual(self.get(a).archetype_key, other.key)
+        self.assertIsNone(kw["view"].preview)
+
+    def test_review_confirmation_carries_the_revision_of_the_review(self):
+        a = self.fixture("finishable")
+        _, review = self.step(a, "review")                                        # panel A
+        with self.conn() as conn:                                                 # panel B spends 10 more
+            CreationService(conn).allocate_batch(OWNER, a, {"accounting": (10, None)})
+        _, _, kw = self.click(review._finish)                                     # A: Finish asks first
+        self.assertTrue(kw["view"].confirm)
+        kw = self.stale_save(kw["view"]._finish)                                  # A confirms
+        self.assertEqual(self.get(a).status, "draft")
+        self.assertFalse(kw["view"].confirm)
+
+    def test_an_occupation_change_awaiting_confirmation_is_not_carried_by_navigation(self):
+        """The occupation step's confirmation is dropped by every navigation of that screen (its pages and
+        Cancel redraw from storage), so it is never sent after a change elsewhere; a direct stale press is
+        refused (SCREENS)."""
+        a = self.fixture("progress")
+        _, panel_a = self.step(a, "occupation", pending=_occ_id(self.c(), "accountant"))
+        self.svc().update_bio(OWNER, a, notes="panel B")
+        for nav in (panel_a._page(0), panel_a._page(1)):
+            _, _, kw = self.click(nav)
+            self.assertIsNone(kw["view"].pending)
+            self.assertEqual(kw["view"].rev, self.rev(a))
+
+    def test_talents_carry_nothing_unsaved_so_navigation_reads_them_again(self):
+        """The talents step holds no unsaved values: after a change elsewhere, navigating to it draws the
+        talents as they are (and the revision with them), and a save there keeps the other panel's talent."""
+        from cocbot.pulp.service import PulpService
+        a = self.fixture("pulp")
+        _, panel_a = self.step(a, "archetype")
+        _, panel_b = self.step(a, "talents")
+        table, keys = self.first_talent(panel_b)
+        self.click(panel_b.save_table, table, keys)                               # panel B saves a talent
+        _, _, kw = self.click(panel_a._goto("talents"))                           # A navigates
+        view = kw["view"]
+        self.assertEqual(view.chosen, keys)
+        self.assertEqual(view.rev, self.rev(a))
+        other_table = [t for t in view.table_selects if t != table][0]
+        extra = view.table_selects[other_table].options[0].value
+        self.click(view.save_table, other_table, [extra])
+        with self.conn() as conn:
+            from apps.discord_bot.pulp_creation_views import creation_talents
+            self.assertEqual(set(creation_talents(conn, a)), {*keys, extra})
+
+    # --- lane R2, X3: the redrawn screen is the whole screen ---------------------------------------------------
+    def test_the_redrawn_deletion_confirmation_names_whom_it_deletes(self):
+        """audit-r-b-gpt.md Minor 2: archive Ada, open the deletion, elsewhere restore, rename her Grace and archive
+        her again; the stale press is refused and the confirmation drawn again names Grace, with the warning."""
+        a = self.fixture("archived")
+        it = fake_interaction(OWNER)
+        self.arun(self.cog.delete.callback(self.cog, it, str(a)))
+        confirm = it.response.calls[0][2]["view"]
+        svc = self.svc()
+        svc.restore(OWNER, a)
+        svc.update_bio(OWNER, a, name="Grace")
+        svc.archive(OWNER, a)
+        kw = self.stale_save(confirm.confirm.callback)
+        self.assertIn("Grace", kw["embed"].title)
+        self.assertIn("Permanently delete **Grace** and all their skills? This cannot be undone.",
+                      kw["embed"].description)
+        self.click(kw["view"].confirm.callback)                               # the next press deletes Grace
+        self.assertIsNone(self.rev(a))
+
+    # --- lane R2, X4: /character skill clears; its number refusals name the skill in the viewer's language --------
+    def test_the_skill_command_value_is_optional_and_leaving_it_out_clears(self):
+        """audit-r-b-gpt.md Minor 3: the command as Discord sees it, then a call without the value."""
+        param = next(p for p in self.cog.skill.parameters if p.name == "value")
+        self.assertFalse(param.required)
+        self.assertEqual((param.min_value, param.max_value), (0, 200))
+        a = self.hero(occupation=None)
+        self.svc().finalize(OWNER, a)
+        it = fake_interaction(OWNER)
+        self.arun(self.cog.skill.callback(self.cog, it, "Language (French)", 40, str(a)))
+        it = fake_interaction(OWNER)
+        self.arun(self.cog.skill.callback(self.cog, it, "language (FRENCH)", investigator=str(a)))   # value left out
+        text = it.response.calls[0][1][0]
+        self.assertIn("Language (French)", text)
+        self.assertIn("cleared", text)
+        self.assertNotIn("None", text)
+        self.assertNotIn("language_foreign__french", self.get(a).skills)
+
+    def test_skill_number_refusals_name_the_skill_in_the_viewers_language(self):
+        """audit-r-b-gpt.md Minor 4: Language (French) stored; the form typed in the other language with 201 or
+        abc; and every number refusal of the skill writer (whole number, range, Cthulhu Mythos above 99)."""
+        from cocbot.preferences import set_language
+        a = self.hero(occupation=None)
+        self.svc().finalize(OWNER, a)
+        self.svc().set_skill(OWNER, a, "Language (French)", 30)
+        self.current = a
+        cases = (("en", "外语 (French)", "201", "Language (French) must be between 0 and 200 (got 201).", "外语"),
+                 ("zh", "Language (French)", "abc", "外语 (French) 必须为整数（输入为 'abc'）。", "Language"),
+                 ("en", "外语 (French)", "abc", "Language (French) must be a whole number (got 'abc').", "外语"),
+                 ("zh", "Language (French)", "300", "外语 (French) 必须在 0 到 200 之间（输入为 300）。", "Language"),
+                 ("zh", "Cthulhu Mythos", "120", "克苏鲁神话 不能超过 99", "Cthulhu"))
+        for lang, typed, value, expected, other in cases:
+            with self.subTest(lang=lang, typed=typed, value=value):
+                with self.conn() as conn:
+                    set_language(conn, OWNER, lang)
+                submit = self.form(lambda inv: self.V.SkillModal(self.ctx(lang), inv), skill_input=typed,
+                                   value_input=value)
+                kind, args_, kw = self.use(submit, ())
+                self.assertIn(expected, args_[0])
+                self.assertNotIn(other, args_[0])
+
+    # --- lane R2, X5: a cancelled homebrew occupation leaves nothing ---------------------------------------------
+    def test_a_cancelled_homebrew_occupation_leaves_nothing(self):
+        """audit-r-a-opus.md MINOR-2: asked three times and cancelled each time; then confirmed once."""
+        a = self.fixture("progress")
+        for _ in range(3):
+            kw = self.use(self.homebrew(a), ())[2]
+            self.assertEqual(kw["view"].pending, ("homebrew", "Glassblower", "10-40", "EDU*4"))
+            self.click(kw["view"]._page(0))                                   # Cancel
+        self.assertEqual(self.homebrews("Glassblower"), 0)
+        self.assertEqual(self.picks(a)[(1, 0)], "acting")
+        kw = self.use(self.homebrew(a), ())[2]
+        self.click(kw["view"]._confirm)
+        self.assertEqual(self.homebrews("Glassblower"), 1)
+        self.assertEqual(self.get(a).occupation, "Glassblower")
+
+    # --- lane R2, X7: the active investigator displaced, and campaign membership --------------------------------
+    def test_making_another_investigator_active_moves_the_displaced_ones_revision(self):
+        """audit-r-a-opus.md NOTE-3."""
+        a, b = self.hero(occupation=None), None
+        with self.conn() as conn:
+            b = InvestigatorService(conn).create(OWNER, "Bea", "coc7e").id
+        before_a, before_b = self.rev(a), self.rev(b)
+        self.svc().select(OWNER, b, spec_tests.GUILD)                          # a was active here
+        self.assertEqual((self.rev(a), self.rev(b)), (before_a + 1, before_b + 1))
+
+    def test_a_sheet_drawn_before_joining_a_campaign_is_out_of_date_after(self):
+        """audit-r-a-opus.md NOTE-6: the sheet's buttons depend on campaign membership."""
+        from cocbot.campaigns.service import CampaignService
+        a = self.hero(occupation=None)
+        self.svc().finalize(OWNER, a)
+        channel = 5001
+        ctx = self.V.Ctx(self.db, OWNER, spec_tests.GUILD, "en", channel)
+        _, editor = self.build(lambda: self.V.render_panel(ctx, a))
+        self.assertFalse(editor.resources_button.disabled)
+        with self.conn() as conn:
+            camps = CampaignService(conn)
+            cid = camps.create("100", "Night", channel_id=channel, guild_id=spec_tests.GUILD).id
+            camps.set_rules("100", cid, ruleset="coc7e")
+            camps.invite("100", cid, OWNER)
+            camps.join(OWNER, cid, a)
+        kw = self.stale_save(editor.select_button.callback)
+        self.assertTrue(kw["view"].resources_button.disabled)                  # the campaign sheet, as it is now
 
     # --- R5 -----------------------------------------------------------------------------------------
     def test_edit_again_after_add_skill_and_back_keeps_the_name(self):
@@ -999,8 +1614,10 @@ class ScreenTests(spec_tests.ScreenTests):
         self.assertIn("Glassblower", "\n".join(f.value for f in kw["embed"].fields))
         self.assertEqual(self.get(a).occupation_id, before)
         self.assertEqual(self.picks(a)[(1, 0)], "acting")
+        self.assertEqual(self.homebrews("Glassblower"), 0)                 # X5: nothing made before Confirm
         self.click(view._confirm)
-        self.assertEqual(self.get(a).occupation_id, view.pending)
+        self.assertEqual(self.get(a).occupation, "Glassblower")
+        self.assertEqual(self.homebrews("Glassblower"), 1)
         self.assertEqual(self.picks(a), {})
 
     def test_homebrew_form_without_progress_sets_at_once(self):

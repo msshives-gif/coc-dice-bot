@@ -92,7 +92,8 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   family's own skill rolls its base, or, where the investigator still holds a value on it from before,
   that value (as lowered). `/character skill` takes a new specialization written in
   full ("Language (German)", "外语(German)"), so one learnt in play can be recorded, and its
-  autocomplete offers the investigator's own.
+  autocomplete offers the investigator's own. Left without a value it clears the skill back to its base
+  (the receipt names it as it was stored).
 - **Occupations.** A fixed occupation skill that is a family (most often Language (Other)) is a
   choice the hero makes on the Choices step: the specialization named is the occupation skill, and
   the occupation cannot be finished until it is named. A family in a "choose" or "any" slot leads
@@ -122,7 +123,8 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   applies only those numbers: **Save choices** with points to be returned, the interest screen's
   **Confirm remove**, and Review's **Confirm: finish and lose N points**. Any change to the
   investigator made elsewhere in between (another panel or a command, whatever it changed) stops it:
-  nothing is saved and the confirmation is shown again as it is now ("Out-of-date screens" below). A
+  nothing is saved and the screen is drawn again as it is now, without the confirmation, so the next
+  press asks again with the current numbers ("Out-of-date screens" below). A
   screen that has just removed a specialization (points taken to 0, a refused form) still knows its
   name, also after a visit to **Add skill** and **Back**, so its **Edit … again** button saves it
   again. A form opened on a specialization that is then removed from another panel is out of date.
@@ -131,14 +133,21 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
 
 The fork's own rule, not the book's. An investigator carries a revision number that every change to
 it moves on, whatever made the change: a creation step, the sheet editor, a command, a Luck spend or
-a Pulp action at the table. Each screen remembers the number of the investigator it was drawn from (a
-form: the one it was filled from when it opened) and sends it with its save. When the number has
-moved on, the screen was out of date: nothing is saved, the player is told so, and the same screen is
-drawn again as it is now, or the sheet when that screen no longer applies (a draft finished or
-switched ruleset elsewhere). This covers every button and form that saves, on the creation steps, the
-sheet editor and its panels, including the confirmations, and forms whose fields are filled in: an
-old form never writes back values that were changed elsewhere. A command typed fresh (`/character
-skill`, `/character occupation` and the others) and play (`/check` and its Luck button, the `/pulp`
+a Pulp action at the table, joining or leaving a campaign, and another investigator being made active
+in its place. Each screen sends with its save the number its values were read at: the one it was
+drawn from (a form: the one it was filled from when it opened). A screen that holds values not saved
+yet (ticked choices, a name given on a naming screen, an arrangement being tried, a choice or a
+confirmation waiting for its button) keeps the number those values came from while the player moves
+around it, even when the move draws it again; only a screen read again from storage takes the new
+number. Comparing the number is the first thing a save does, before any other check, so an out-of-date
+screen is told so and never gets another refusal first. When the number has moved on, nothing is
+saved, the player is told the screen was out of date, and the whole screen is drawn again as it is now,
+read again from storage, with nothing kept from the old one (no ticks, names, arrangement or
+confirmation), or the sheet when that screen no longer applies (a draft finished or switched ruleset
+elsewhere). This covers every button and form that saves, on the creation steps, the sheet editor and
+its panels, including the confirmations, and forms whose fields are filled in: an old form never
+writes back values that were changed elsewhere. A command typed fresh (`/character skill`,
+`/character occupation` and the others) and play (`/check` and its Luck button, the `/pulp`
 actions) go ahead whatever changed; they keep their own checks. The Keeper's campaign values are the
 campaign's, not the investigator's, and do not move its number.
 
@@ -487,10 +496,15 @@ Other limits:
   screen and kept;
 - any change to an investigator makes every screen open on it out of date ("Out-of-date screens" in
   section 1), even one that changed something the screen does not show (a biography edit, a Luck spend
-  at the table); the screen is drawn again as it is now and the press is made again;
-- the homebrew occupation form, when picks or occupation points would be cleared, makes the occupation
-  before it asks, so that the confirmation can name it; cancelling leaves it in the player's list of
-  occupations;
+  at the table); the screen is drawn again as it is now and the press is made again. A save that
+  changes nothing (a form submitted unchanged, making the active investigator active again) moves the
+  number too, so it can make other open screens out of date;
+- the revision is a bare number per investigator, not tied to whom the screen was drawn for. A screen
+  sends it only with the investigator it was drawn for (each screen and form keeps that investigator's
+  id with the number). The writers that find their investigator when they run (the `/pulp` actions and
+  the Luck spend, which act on the active hero or the roll's, `/character unselect`, and leaving a
+  campaign) are reached only from commands and play, which send no number; were a screen to send one,
+  it would be compared with whichever investigator they found;
 - a specialization name typed with the Turkish dotless ı and the same name with the dotted i (or I)
   are two different names: "Language (Istanbul)" does not find "ıstanbul";
 - "Language (Own)" and "Language (Foreign)" written with a space before the bracket find nothing; the

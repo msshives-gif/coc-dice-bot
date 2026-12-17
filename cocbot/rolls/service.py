@@ -25,7 +25,7 @@ from typing import Callable, List, Optional, Tuple
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import InvalidState, NotFound, ValidationError, touch
+from cocbot.characters.service import InvalidState, NotFound, ValidationError, check_current, touch
 from cocbot.i18n import Msg
 from cocbot.mechanics.checks import SuccessLevel, success_level
 from cocbot.mechanics.dice import roll_d100_bonus_penalty_candidates
@@ -296,6 +296,8 @@ class RollService:
                     raise InvalidState(Msg("roll_changed"))
                 option = LuckOption(roll.difficulty, roll.luck_spent, roll.effective, roll.effective_level)
                 return SpendResult(roll, option, int(prior[1]), int(prior[2]), replayed=True)
+        if roll.luck_scope != "campaign":     # the personal sheet: an out-of-date screen is told so first
+            check_current(self.conn, roll.investigator_id, expect_rev)
         if expected_version is not None and roll.state_version != int(expected_version):
             raise InvalidState(Msg("roll_changed"))
         status = self._status(roll)

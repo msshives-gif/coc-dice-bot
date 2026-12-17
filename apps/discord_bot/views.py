@@ -15,7 +15,8 @@ from typing import Iterator, Optional, Tuple
 import discord
 
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import CharacterError, InvestigatorService, StaleScreen, guild_scope, GLOBAL_SCOPE
+from cocbot.characters.service import (CharacterError, InvestigatorService, StaleScreen, check_current, guild_scope,
+                                       GLOBAL_SCOPE)
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_skill_defs import skill_display_names
 from cocbot.mechanics import generation
@@ -457,6 +458,7 @@ class EditorView(OwnedView):
 
     @discord.ui.button(label="Roll", style=discord.ButtonStyle.secondary, emoji="🎲", row=0)
     async def roll_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        self._compare_first()               # it reads the sheet to decide whether to roll now (X2)
         inv = self._fresh()
         has_values = any(v is not None for v in inv.characteristics.values()) or inv.luck is not None
         no_core = inv.is_pulp and not inv.core_characteristic      # docs/PULP.md 1.3: the archetype picks it
@@ -515,6 +517,8 @@ class EditorView(OwnedView):
             from apps.discord_bot.creation_views import open_creation
             await open_creation(interaction, self.ctx, self.inv.id, "review")
             return
+        if self.confirm == "finish":
+            self._compare_first()           # the second press finishes; it reads the sheet first (X2)
         fresh = self._fresh()
         if self.confirm != "finish":
             # Both rulesets confirm first (fix round F11): a basic sheet skips the creation checks; say
@@ -577,6 +581,12 @@ class EditorView(OwnedView):
     def _fresh(self) -> Investigator:
         with service(self.ctx) as svc:
             return svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
+
+    def _compare_first(self) -> None:
+        """StaleScreen when this editor is out of date (check_current): before a callback that checks the sheet
+        on its way to a write, so that is what the player hears first."""
+        with service(self.ctx) as svc:
+            check_current(svc.conn, self.inv.id, self.rev)
 
     def redraw(self) -> Tuple[discord.Embed, "EditorView"]:
         return render_panel(self.ctx, self.inv.id)
@@ -647,15 +657,33 @@ class CollectionView(OwnedView):
         await interaction.response.edit_message(content=None, embed=embed, view=view)
 
 
+def delete_warning(name: str, lang: str = "en") -> str:
+    """What the permanent deletion's confirmation says: whom it deletes, and that it cannot be undone."""
+    from cocbot.i18n import render
+    return render("delete_confirm", lang, name=name)
+
+
+def render_delete(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "ConfirmDeleteView"]:
+    """The permanent deletion's confirmation as it is now: the investigator's current name and the warning,
+    with its buttons (the redraw after an out-of-date press). Refused when it is no longer archived."""
+    from cocbot.characters.service import InvalidState
+    with service(ctx) as svc:
+        inv = svc.get(ctx.owner_id, investigator_id)
+    if not inv.is_archived:
+        raise InvalidState("Only archived investigators can be deleted. Archive it first.")
+    embed = discord.Embed(title=inv.name[:256], description=delete_warning(inv.name, ctx.lang)[:4096],
+                          color=discord.Color.dark_red())
+    return embed, ConfirmDeleteView(ctx, inv)
+
+
 class ConfirmDeleteView(OwnedView):
     def __init__(self, ctx: Ctx, inv: Investigator):
         super().__init__(ctx, timeout=120)
         self.inv = inv
         self.rev = inv.rev
 
-    def redraw(self) -> Tuple[Optional[discord.Embed], "ConfirmDeleteView"]:
-        with service(self.ctx) as svc:
-            return None, ConfirmDeleteView(self.ctx, svc.get(self.ctx.owner_id, self.inv.id))
+    def redraw(self) -> Tuple[discord.Embed, "ConfirmDeleteView"]:
+        return render_delete(self.ctx, self.inv.id)
 
     @discord.ui.button(label="Delete permanently", style=discord.ButtonStyle.danger)
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:

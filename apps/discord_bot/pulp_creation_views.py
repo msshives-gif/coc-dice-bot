@@ -18,7 +18,7 @@ from apps.discord_bot.creation_views import (
 )
 from apps.discord_bot.views import Ctx, OwnedModal, OwnedView, _text, reply_error, service
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.characters.service import CharacterError, InvalidState, check_current
 from cocbot.db import repo_investigators as repo
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render, skill_names
@@ -188,7 +188,6 @@ class ArchetypeStepView(StepView):
                  core_value: Optional[int], previous_core: Optional[str] = None):
         super().__init__(ctx, investigator_id, "archetype")
         lang = ctx.lang
-        self.stale_drop = ("preview", "reroll", "previous_core")   # notes of one choice or write, not this screen
         self.preview = preview
         self.previous_core = previous_core
         self.core = core                  # DX3: the core the Keep button names
@@ -262,7 +261,7 @@ class ArchetypeStepView(StepView):
         # FX1: the service says whether the core value present is a core roll, and what a re-roll would roll.
         reroll = tuple(result.core_reroll) if (result.core_unrolled or result.core_reroll) else ()
         await self.show(interaction, "archetype", content=_clip(content, CONTENT_LIMIT), reroll=reroll,
-                        previous_core=result.previous_core)
+                        previous_core=result.previous_core, rev=None)    # notes of the write just made
 
     async def _reroll(self, interaction: discord.Interaction) -> None:
         """Re-roll just the core characteristic on the core dice, and the old core on its standard dice
@@ -270,6 +269,7 @@ class ArchetypeStepView(StepView):
         lang = self.ctx.lang
         try:
             with service(self.ctx) as svc:
+                check_current(svc.conn, self.investigator_id, self.rev)    # out of date first (X2)
                 before = svc.get(self.ctx.owner_id, self.investigator_id, include_archived=False)
                 after = svc.reroll_core(self.ctx.owner_id, self.investigator_id, rng=make_rng(),
                                         previous_core=self.previous_core, expect_rev=self.rev)
@@ -563,9 +563,11 @@ class ArchetypePointsView(StepView):
             names = {**self.names, **names}
             # only the names given points are defined by this save; the others stay named on the screen
             named_specs = tuple(p for p in carry if p[0] in proposals)
+            read = {}                    # after the service call the next screen is read again (its revision too)
             if parse_errors:
                 result = ArchetypeBatchResult([], list(parse_errors), 0, 0, 0, {})
             else:
+                read = {"rev": None}
                 try:
                     _, result = svc.allocate_archetype(self.ctx.owner_id, self.investigator_id, proposals, self.mode,
                                                        pending=named_specs, expect_rev=self.rev)
@@ -576,7 +578,7 @@ class ArchetypePointsView(StepView):
                     return
         await self.show(interaction, "allocation", screen="archetype", apage=self.apage, page=self.alloc_page,
                         mode=self.mode, named=self.named, named_specs=carry,
-                        content=archetype_result_text(result, names, lang, nbl))
+                        content=archetype_result_text(result, names, lang, nbl), **read)
 
 
 class ArchetypePointsModal(OwnedModal):
@@ -699,6 +701,7 @@ class PulpOptionsView(OwnedView):
     async def set_talents(self, interaction: discord.Interaction, value: str) -> None:
         try:
             with service(self.ctx) as svc:
+                check_current(svc.conn, self.inv.id, self.rev)             # out of date first (X2)
                 before = svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
                 after = svc.set_talents_allowed(self.ctx.owner_id, self.inv.id, value, expect_rev=self.rev)
             embed, view = render_options(self.ctx, self.inv.id, self.in_campaign)
@@ -712,6 +715,7 @@ class PulpOptionsView(OwnedView):
     async def _toggle_low(self, interaction: discord.Interaction) -> None:
         try:
             with service(self.ctx) as svc:
+                check_current(svc.conn, self.inv.id, self.rev)             # out of date first (X2)
                 before = svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
                 if not before.is_pulp:
                     raise InvalidState(Msg("pulp_only"))

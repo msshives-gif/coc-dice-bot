@@ -13,7 +13,7 @@ import discord
 
 from apps.discord_bot.views import Ctx, OwnedView, refresh_panel, reply_error, service
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.characters.service import CharacterError, InvalidState, check_current
 from cocbot.i18n import Msg, label, render
 from cocbot.mechanics import arrangement, generation
 from cocbot.mechanics.derived import CHARACTERISTICS
@@ -73,10 +73,11 @@ def arrange_embed(inv: Investigator, rolls: Mapping[str, int], pending: Mapping[
 
 
 class ArrangeView(OwnedView):
-    def __init__(self, ctx: Ctx, inv: Investigator, rolls: Mapping[str, int], pending: Mapping[str, int]):
+    def __init__(self, ctx: Ctx, inv: Investigator, rolls: Mapping[str, int], pending: Mapping[str, int],
+                 rev: Optional[int] = None):
         super().__init__(ctx)
         self.inv = inv
-        self.rev = inv.rev
+        self.rev = inv.rev if rev is None else rev     # the revision the arrangement being tried came from
         self.rolls: Dict[str, int] = dict(rolls)
         self.pending: Dict[str, int] = dict(pending)
         lang = ctx.lang
@@ -113,10 +114,10 @@ class ArrangeView(OwnedView):
         a, b = self.pick.values[0], self.pick.values[1]
         pending = dict(self.pending)
         pending[a], pending[b] = pending[b], pending[a]
-        await show_arrange(interaction, self.ctx, self.inv.id, pending)
+        await show_arrange(interaction, self.ctx, self.inv.id, pending, self.rev)
 
     async def _reset(self, interaction: discord.Interaction) -> None:
-        await show_arrange(interaction, self.ctx, self.inv.id, self.rolls)
+        await show_arrange(interaction, self.ctx, self.inv.id, self.rolls, self.rev)
 
     async def _back(self, interaction: discord.Interaction) -> None:
         await refresh_panel(interaction, self.ctx, self.inv.id)
@@ -124,6 +125,7 @@ class ArrangeView(OwnedView):
     async def _save(self, interaction: discord.Interaction) -> None:
         try:
             with service(self.ctx) as svc:
+                check_current(svc.conn, self.inv.id, self.rev)      # out of date first (X2)
                 before = svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
                 after = svc.arrange_characteristics(self.ctx.owner_id, self.inv.id, self.pending, expect_rev=self.rev)
         except CharacterError as e:
@@ -135,13 +137,15 @@ class ArrangeView(OwnedView):
         await refresh_panel(interaction, self.ctx, after.id, content=content)
 
     def redraw(self) -> Tuple[discord.Embed, "ArrangeView"]:
-        return render_arrange(self.ctx, self.inv.id)      # the sheet's values as they are now
+        return render_arrange(self.ctx, self.inv.id)      # the sheet's values as they are now: nothing pending
 
 
-def render_arrange(ctx: Ctx, investigator_id: int,
-                   pending: Optional[Mapping[str, int]] = None) -> Tuple[discord.Embed, "ArrangeView"]:
-    """The screen. ``pending`` is the arrangement being tried; it is dropped for the sheet's own values when
-    it no longer holds the rolled numbers (the sheet changed meanwhile). Raises the refusals."""
+def render_arrange(ctx: Ctx, investigator_id: int, pending: Optional[Mapping[str, int]] = None,
+                   rev: Optional[int] = None) -> Tuple[discord.Embed, "ArrangeView"]:
+    """The screen. ``pending`` is the arrangement being tried, and ``rev`` the revision it came from (the screen
+    it was tried on): the screen sends that revision, so a save after a change elsewhere is refused. It is
+    dropped for the sheet's own values (and the revision just read) when it no longer holds the rolled numbers
+    (the sheet changed meanwhile). Raises the refusals."""
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id, include_archived=False)
     if inv.status != STATUS_DRAFT:
@@ -150,17 +154,17 @@ def render_arrange(ctx: Ctx, investigator_id: int,
     if rolls is None:
         raise InvalidState(Msg("arr_no_rolls"))
     current = {k: int(inv.characteristics[k]) for k in CHARACTERISTICS}  # type: ignore[arg-type]
-    trying = current
+    trying, origin = current, None
     if pending is not None and set(pending) == set(CHARACTERISTICS) and arrangement.same_values(rolls, pending):
-        trying = {k: int(pending[k]) for k in CHARACTERISTICS}
-    return arrange_embed(inv, rolls, trying, ctx.lang), ArrangeView(ctx, inv, rolls, trying)
+        trying, origin = {k: int(pending[k]) for k in CHARACTERISTICS}, rev
+    return arrange_embed(inv, rolls, trying, ctx.lang), ArrangeView(ctx, inv, rolls, trying, origin)
 
 
 async def show_arrange(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
-                       pending: Optional[Mapping[str, int]] = None) -> None:
+                       pending: Optional[Mapping[str, int]] = None, rev: Optional[int] = None) -> None:
     """Open or redraw the screen (render_arrange)."""
     try:
-        embed, view = render_arrange(ctx, investigator_id, pending)
+        embed, view = render_arrange(ctx, investigator_id, pending, rev)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return

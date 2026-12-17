@@ -275,9 +275,11 @@ class LaneGScreenTests(spec_tests.ScreenTests):
         self.assertEqual(self.points(a)[0]["survival__raft"], (0, 33))
         _, _, kw = self.click(confirm_a._remove)
         self.assertIn("Nothing was saved", kw["content"])
-        self.assertIn("Remove all 33 interest points", embed_text(kw["embed"]))   # shown again, as it is now
+        self.assertIn("33 interest points", embed_text(kw["embed"]))       # the screen as it is now
         self.assertEqual(self.points(a)[0]["survival__raft"], (0, 33))
-        self.assertEqual(kw["view"].remove_button.label, "Confirm remove")
+        self.assertEqual(kw["view"].remove_button.label, "Remove")         # lane R2 X1: no stale confirmation kept
+        _, _, kw = self.click(kw["view"]._remove)
+        self.assertIn("Remove all 33 interest points", embed_text(kw["embed"]))
         _, _, kw = self.click(kw["view"]._remove)                          # confirmed with the numbers shown
         self.assertNotIn("survival__raft", self.points(a)[0])
         self.assertIn("Survival (Raft): Personal interest 33 → 0", kw["content"])
@@ -308,8 +310,11 @@ class LaneGScreenTests(spec_tests.ScreenTests):
         _, _, kw = self.click(confirm._finish)
         self.assertIn("Nothing was saved", kw["content"])
         self.assertNotEqual(kw["view"].finish_btn.label, shown)
+        self.assertFalse(kw["view"].confirm)                                # lane R2 X1: no stale confirmation kept
         with self.conn() as conn:
             self.assertEqual(InvestigatorService(conn).get(ALICE, a).status, "draft")
+        _, _, kw = self.click(kw["view"]._finish)                           # asks again, with the number as it is now
+        self.assertNotEqual(kw["view"].finish_btn.label, shown)
         _, _, kw = self.click(kw["view"]._finish)                           # confirmed with the number shown
         with self.conn() as conn:
             self.assertEqual(InvestigatorService(conn).get(ALICE, a).status, "ready")

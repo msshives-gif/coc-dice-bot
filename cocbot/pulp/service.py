@@ -22,7 +22,8 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from cocbot.campaigns.rules import CampaignRules, standalone_profile
 from cocbot.campaigns.service import CampaignContext, CampaignService, Forbidden
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import InvalidState, InvestigatorService, NotFound, ValidationError, touch
+from cocbot.characters.service import (InvalidState, InvestigatorService, NotFound, ValidationError, check_current,
+                                       touch)
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
 from cocbot.db.repo_skill_defs import skill_display_names
@@ -244,6 +245,7 @@ class PulpService:
         exactly one. Archetype points on skills the new archetype does not list are removed and
         reported in ``dropped``. The core characteristic is used when characteristics are rolled.
         """
+        self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._pulp(actor_id, investigator_id, draft=True)
         arch = data.archetype(str(archetype_key or "").strip().lower())
         if arch is None:
@@ -282,6 +284,7 @@ class PulpService:
     def clear_archetype(self, actor_id: object, investigator_id: int,
                         expect_rev: Optional[int] = None) -> ArchetypeResult:
         """Remove the archetype and core characteristic; all archetype points go with them."""
+        self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._pulp(actor_id, investigator_id, draft=True)
         try:
             touch(self.conn, inv.id, expect_rev)
@@ -306,6 +309,7 @@ class PulpService:
         hero already has from another source. Fewer than ``allowed`` and a missing required
         talent are returned as ``problems`` (they block finishing, not saving).
         """
+        self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._pulp(actor_id, investigator_id, draft=True)
         allowed = inv.creation_talents if allowed is None else int(allowed)
         keys = [str(k).strip().lower() for k in talent_keys]
@@ -365,6 +369,7 @@ class PulpService:
         Pulp heroes only: a draft is refused (CX6; the Talents step owns creation talents). A
         starting_skill effect (Mythos Knowledge) raises that skill to its value if it is lower. Each
         active campaign the hero plays in gets an audited event (CX6)."""
+        self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._after_creation(actor_id, investigator_id)
         key = str(talent_key or "").strip().lower()
         if kind not in TALENT_KINDS or source not in _SOURCES[kind] or (
@@ -394,6 +399,7 @@ class PulpService:
         """Remove a talent from a finished, non-archived Pulp hero (a draft is refused, CX6). The hero's
         skills are not changed (progression is manual). Each active campaign the hero plays in gets an
         audited event (CX6)."""
+        self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._after_creation(actor_id, investigator_id)
         key = str(talent_key or "").strip().lower()
         row = next((r for r in repo.load_talents(self.conn, inv.id) if r[0] == key), None)
@@ -505,6 +511,8 @@ class PulpService:
                 self.conn.rollback()
                 return prior
             hero = self._resolve(actor_id, guild_id, channel_id)
+            if hero.ctx is None:              # the personal sheet: an out-of-date screen is told so first
+                check_current(self.conn, hero.inv.id, expect_rev)
             if hero.rules.ruleset != PULP:
                 raise InvalidState(Msg("pulp_rules_off"))
             if hero.inv.luck is None:

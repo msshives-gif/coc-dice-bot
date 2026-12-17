@@ -17,6 +17,7 @@ from apps.discord_bot.views import (
     BioModal,
     ConfirmDeleteView,
     Ctx,
+    delete_warning,
     render_collection,
     render_panel,
     reply_error,
@@ -188,9 +189,10 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         await interaction.response.send_message(msg, ephemeral=True)
 
     @app_commands.command(name="skill", description="Set a trained skill value on an investigator")
-    @app_commands.describe(skill="Skill name", value="Skill value (0-200)",
+    @app_commands.describe(skill="Skill name", value="Skill value (0-200); leave it out to clear the skill (back to base)",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
-    async def skill(self, interaction: discord.Interaction, skill: str, value: app_commands.Range[int, 0, 200],
+    async def skill(self, interaction: discord.Interaction, skill: str,
+                    value: Optional[app_commands.Range[int, 0, 200]] = None,
                     investigator: Optional[str] = None) -> None:
         try:
             inv = self._resolve(interaction, investigator)
@@ -208,7 +210,11 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx(interaction))
             return
-        await interaction.response.send_message(f"📚 **{inv.name}**: {shown} = **{value}**", ephemeral=True)
+        if value is None:                     # cleared: the receipt names it as it was stored (R5d)
+            text = render("skill_cleared", lang, name=inv.name, skill=shown)
+        else:
+            text = f"📚 **{inv.name}**: {shown} = **{value}**"
+        await interaction.response.send_message(text, ephemeral=True)
 
     @app_commands.command(name="archive", description="Archive an investigator (reversible)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC)
@@ -246,9 +252,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx(interaction))
             return
-        await interaction.response.send_message(
-            f"Permanently delete **{inv.name}** and all their skills? This cannot be undone.",
-            view=ConfirmDeleteView(ctx, inv), ephemeral=True)
+        await interaction.response.send_message(delete_warning(inv.name, ctx.lang), view=ConfirmDeleteView(ctx, inv),
+                                                ephemeral=True)
 
     # --- occupation-based creation (Milestone 2) ------------------------------
     async def occupation_autocomplete(self, interaction: discord.Interaction, current: str):

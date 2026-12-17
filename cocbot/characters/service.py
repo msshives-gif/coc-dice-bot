@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import random
 import sqlite3
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Dict, List, Mapping, Optional, Tuple
+from typing import Dict, Iterator, List, Mapping, Optional, Tuple
 
 from cocbot.characters.models import (
     CHAR_COLUMNS,
@@ -75,27 +76,46 @@ class StaleScreen(Exception):
         self.investigator_id, self.expected, self.current = investigator_id, expected, current
 
 
-def touch(conn: sqlite3.Connection, investigator_id: int, expect: Optional[int] = None) -> None:
+def touch(conn: sqlite3.Connection, investigator_id: int, expect: Optional[int] = None, *,
+          write: bool = True) -> None:
     """The one place that decides whether a write to one investigator's own rows may go ahead.
 
     Adds one to ``investigators.rev`` in a single UPDATE (with ``AND rev = expect`` when ``expect`` is
-    given). Every writer calls it once per transaction, as its first write, so the comparison and the
-    write that follows are one transaction. When ``expect`` is given and the stored revision is another
-    one, the transaction is rolled back and StaleScreen is raised; ``expect`` None (a command typed
-    fresh, or play) always goes ahead. An investigator that does not exist is NotFound."""
+    given). Every writer calls it once per transaction, as its first statement after reading whose
+    investigator it is (InvestigatorService.writing), so the comparison comes before any check of the
+    investigator's present state and the comparison and the write that follows are one transaction. When
+    ``expect`` is given and the stored revision is another one, the transaction is rolled back and
+    StaleScreen is raised; ``expect`` None (a command typed fresh, or play) always goes ahead. An
+    investigator that does not exist is NotFound.
+
+    ``write=False`` is the same decision read-only (``check_current``): nothing is written and nothing
+    is rolled back; a screen's callback that checks the investigator's state itself before it calls a
+    writer compares first through it, so the player hears that the screen is out of date before any
+    other refusal."""
     iid = int(investigator_id)
-    if expect is None:
-        cur = conn.execute("UPDATE investigators SET rev = rev + 1 WHERE investigator_id = ?", (iid,))
-    else:
-        cur = conn.execute("UPDATE investigators SET rev = rev + 1 WHERE investigator_id = ? AND rev = ?",
-                           (iid, int(expect)))
-    if cur.rowcount == 1:
-        return
+    if write:
+        if expect is None:
+            cur = conn.execute("UPDATE investigators SET rev = rev + 1 WHERE investigator_id = ?", (iid,))
+        else:
+            cur = conn.execute("UPDATE investigators SET rev = rev + 1 WHERE investigator_id = ? AND rev = ?",
+                               (iid, int(expect)))
+        if cur.rowcount == 1:
+            return
     row = conn.execute("SELECT rev FROM investigators WHERE investigator_id = ?", (iid,)).fetchone()
-    conn.rollback()
+    if not write and row is not None and (expect is None or int(row[0]) == int(expect)):
+        return
+    if write:
+        conn.rollback()
     if row is None or expect is None:
         raise NotFound("Investigator not found in your collection.")
     raise StaleScreen(iid, int(expect), int(row[0]))
+
+
+def check_current(conn: sqlite3.Connection, investigator_id: int, expect: Optional[int]) -> None:
+    """The read-only entry point of ``touch`` (the same decision, nothing written): StaleScreen when a
+    revision is given and the stored one is another. No revision: nothing to compare."""
+    if expect is not None:
+        touch(conn, investigator_id, expect, write=False)
 
 
 class UnspentPoints(InvalidState):
@@ -199,6 +219,27 @@ def parse_int(value: Optional[object], field: str, lo: int, hi: int) -> Optional
     return n
 
 
+def _skill_value(value: Optional[object], skill: object, names) -> Optional[int]:
+    """A skill's value from a command or form (blank: None), as ``parse_int``; its refusals name the skill in the
+    viewer's language (``skill``: its key, or its names by language for a specialization; ``names`` as for Msg)."""
+    from cocbot.i18n import Msg
+    if value is None:
+        return None
+    if isinstance(value, int):
+        n = value
+    else:
+        s = str(value).strip()
+        if s == "":
+            return None
+        try:
+            n = int(s)
+        except ValueError:
+            raise ValidationError(Msg("skill_value_whole", names, skill=skill, text=s)) from None
+    if not SKILL_MIN <= n <= SKILL_MAX:
+        raise ValidationError(Msg("skill_value_range", names, skill=skill, lo=SKILL_MIN, hi=SKILL_MAX, n=n))
+    return n
+
+
 class InvestigatorService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
@@ -262,6 +303,30 @@ class InvestigatorService:
     def active_scopes(self, actor_id: object, investigator_id: int) -> List[str]:
         return repo.active_scopes_for(self.conn, str(actor_id), investigator_id)
 
+    # --- the start of every writer ------------------------------------------------
+    def check_current(self, actor_id: object, investigator_id: int, expect_rev: Optional[int]) -> None:
+        """Whose investigator it is, then the revision compared read-only (``check_current``): for a writer
+        that checks before the transaction that touches opens (and the comparison is made again there)."""
+        self.get(actor_id, investigator_id)
+        check_current(self.conn, investigator_id, expect_rev)
+
+    @contextmanager
+    def writing(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None,
+                include_archived: bool = False) -> Iterator[Investigator]:
+        """The first statement of every writer (docs/PULP.md "Out-of-date screens"): whose investigator it is
+        (ownership only), then the revision (``touch``), before any check of its present state, so an
+        out-of-date screen is told so before anything else. Whatever is refused inside rolls the revision
+        back with everything else; the body commits what it writes."""
+        inv = self.get(actor_id, investigator_id)
+        touch(self.conn, inv.id, expect_rev)
+        try:
+            if inv.is_archived and not include_archived:
+                raise NotFound("That investigator is archived.")
+            yield inv
+        except BaseException:
+            self.conn.rollback()
+            raise
+
     # --- create / edit ---------------------------------------------------------
     def create(self, actor_id: object, name: object, ruleset: Optional[object] = None, **bio: object) -> Investigator:
         owner = str(actor_id)
@@ -301,42 +366,42 @@ class InvestigatorService:
 
     def update_bio(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None,
                    **fields: object) -> Investigator:
-        inv = self.get(actor_id, investigator_id, include_archived=False)
-        changes: Dict[str, object] = {}
-        if "name" in fields:
-            new_name = _clean_name(fields.pop("name"))
-            if new_name.lower() != inv.name.lower() and repo.name_taken(
-                self.conn, inv.owner_user_id, new_name, exclude_id=inv.id
-            ):
-                raise Conflict(f"You already have an investigator named {new_name!r}.")
-            changes["name"] = new_name
-        changes.update(self._clean_bio(fields, inv.ruleset))
-        return self._write(inv, changes, expect_rev)
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+            changes: Dict[str, object] = {}
+            if "name" in fields:
+                new_name = _clean_name(fields.pop("name"))
+                if new_name.lower() != inv.name.lower() and repo.name_taken(
+                    self.conn, inv.owner_user_id, new_name, exclude_id=inv.id
+                ):
+                    raise Conflict(f"You already have an investigator named {new_name!r}.")
+                changes["name"] = new_name
+            changes.update(self._clean_bio(fields, inv.ruleset))
+            return self._write(inv, changes)
 
     def set_characteristics(
         self, actor_id: object, investigator_id: int, values: Mapping[str, object],
         expect_rev: Optional[int] = None,
     ) -> Investigator:
         """Partial update. Keys: STR..EDU, LUCK. Blank values clear the field."""
-        inv = self.get(actor_id, investigator_id, include_archived=False)
-        changes: Dict[str, object] = {}
-        for key, raw in values.items():
-            k = key.upper()
-            if k == "LUCK":
-                changes["luck"] = parse_int(raw, "Luck", generation.LUCK_MIN, generation.LUCK_MAX)
-            elif k in CHAR_COLUMNS:
-                changes[CHAR_COLUMNS[k]] = parse_int(
-                    raw, k, generation.CHARACTERISTIC_MIN, generation.CHARACTERISTIC_MAX
-                )
-            else:
-                raise ValidationError(f"Unknown characteristic {key!r}.")
-        if inv.status == STATUS_READY and any(v is None for v in changes.values()):
-            raise ValidationError("A finished investigator cannot have blank characteristics.")
-        core = inv.core_characteristic if inv.is_pulp else None
-        if core and CHAR_COLUMNS[core] in changes and changes[CHAR_COLUMNS[core]] != inv.characteristics.get(core):
-            changes["core_pending"] = 0       # CX12: the core value written by entry (docs/PULP.md 1.3)
-        changes.update(_clamp_resources_for(inv, changes))
-        return self._write(inv, changes, expect_rev, sync=True)
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+            changes: Dict[str, object] = {}
+            for key, raw in values.items():
+                k = key.upper()
+                if k == "LUCK":
+                    changes["luck"] = parse_int(raw, "Luck", generation.LUCK_MIN, generation.LUCK_MAX)
+                elif k in CHAR_COLUMNS:
+                    changes[CHAR_COLUMNS[k]] = parse_int(
+                        raw, k, generation.CHARACTERISTIC_MIN, generation.CHARACTERISTIC_MAX
+                    )
+                else:
+                    raise ValidationError(f"Unknown characteristic {key!r}.")
+            if inv.status == STATUS_READY and any(v is None for v in changes.values()):
+                raise ValidationError("A finished investigator cannot have blank characteristics.")
+            core = inv.core_characteristic if inv.is_pulp else None
+            if core and CHAR_COLUMNS[core] in changes and changes[CHAR_COLUMNS[core]] != inv.characteristics.get(core):
+                changes["core_pending"] = 0       # CX12: the core value written by entry (docs/PULP.md 1.3)
+            changes.update(_clamp_resources_for(inv, changes))
+            return self._write(inv, changes, sync=True)
 
     def roll_characteristics(
         self, actor_id: object, investigator_id: int, rng: Optional[random.Random] = None,
@@ -348,19 +413,19 @@ class InvestigatorService:
         Only allowed while the investigator is a draft: re-rolling a finished
         investigator would be a Keeper decision, not a player one.
         """
-        inv = self.get(actor_id, investigator_id, include_archived=False)
-        if inv.status != STATUS_DRAFT:
-            raise InvalidState("Characteristics can only be rolled while the investigator is a draft.")
-        core = inv.core_characteristic if inv.is_pulp else None
-        rolled = generation.roll_all(rng, ruleset=inv.ruleset, core=core).values
-        changes: Dict[str, object] = {CHAR_COLUMNS[k]: rolled[k] for k in CHARACTERISTICS}
-        changes["luck"] = rolled["LUCK"]
-        changes["creation_step"] = "occupation"
-        changes["core_pending"] = 0           # CX12: the core is rolled on the core dice
-        from cocbot.mechanics import arrangement
-        changes["char_rolls"] = arrangement.dump(inv.ruleset, core, {k: rolled[k] for k in CHARACTERISTICS})
-        changes.update(_clamp_resources_for(inv, changes))
-        return self._write(inv, changes, expect_rev, sync=True)
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+            if inv.status != STATUS_DRAFT:
+                raise InvalidState("Characteristics can only be rolled while the investigator is a draft.")
+            core = inv.core_characteristic if inv.is_pulp else None
+            rolled = generation.roll_all(rng, ruleset=inv.ruleset, core=core).values
+            changes: Dict[str, object] = {CHAR_COLUMNS[k]: rolled[k] for k in CHARACTERISTICS}
+            changes["luck"] = rolled["LUCK"]
+            changes["creation_step"] = "occupation"
+            changes["core_pending"] = 0           # CX12: the core is rolled on the core dice
+            from cocbot.mechanics import arrangement
+            changes["char_rolls"] = arrangement.dump(inv.ruleset, core, {k: rolled[k] for k in CHARACTERISTICS})
+            changes.update(_clamp_resources_for(inv, changes))
+            return self._write(inv, changes, sync=True)
 
     def reroll_core(self, actor_id: object, investigator_id: int, rng: Optional[random.Random] = None,
                     previous_core: Optional[str] = None, expect_rev: Optional[int] = None) -> Investigator:
@@ -368,8 +433,12 @@ class InvestigatorService:
         (docs/PULP.md 1.3). When the core has moved (``previous_core``, as reported by
         ``PulpService.set_archetype``), the old core is re-rolled on its standard dice too.
         Dice order: the new core's 1D6, then the old core's dice. Nothing else changes."""
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+            return self._reroll_core(inv, rng, previous_core)
+
+    def _reroll_core(self, inv: Investigator, rng: Optional[random.Random],
+                     previous_core: Optional[str]) -> Investigator:
         from cocbot.i18n import Msg
-        inv = self.get(actor_id, investigator_id, include_archived=False)
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("not_draft"))
         if not inv.is_pulp:
@@ -392,7 +461,7 @@ class InvestigatorService:
         changes["core_pending"] = 0           # CX12
         changes["char_rolls"] = None          # a partial re-roll ends rearranging (cocbot.mechanics.arrangement)
         changes.update(_clamp_resources_for(inv, changes))
-        return self._write(inv, changes, expect_rev, sync=True)
+        return self._write(inv, changes, sync=True)
 
     def arrange_characteristics(self, actor_id: object, investigator_id: int,
                                 values: Mapping[str, object], expect_rev: Optional[int] = None) -> Investigator:
@@ -402,13 +471,8 @@ class InvestigatorService:
         when characteristics rolled on weaker dice would hold better numbers than were rolled for
         them (cocbot.mechanics.arrangement; docs/PULP.md, "Rearranging rolled characteristics").
         Luck is not part of it. Nothing is written on a refusal."""
-        inv = self.get(actor_id, investigator_id, include_archived=False)
-        touch(self.conn, inv.id, expect_rev)        # the revision first, then the rolls the screen showed (R4)
-        try:
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:   # then the rolls the screen showed (R4)
             return self._arrange(inv, values)
-        except Exception:
-            self.conn.rollback()
-            raise
 
     def _arrange(self, inv: Investigator, values: Mapping[str, object]) -> Investigator:
         from cocbot.i18n import Msg
@@ -431,7 +495,7 @@ class InvestigatorService:
             raise ValidationError(Msg("arr_refused"))
         changes: Dict[str, object] = {CHAR_COLUMNS[k]: wanted[k] for k in CHARACTERISTICS}
         changes.update(_clamp_resources_for(inv, changes))
-        return self._write(inv, changes, sync=True, touched=True)
+        return self._write(inv, changes, sync=True)
 
     def keep_core(self, actor_id: object, investigator_id: int, core: str,
                   expect_rev: Optional[int] = None) -> Investigator:
@@ -439,13 +503,8 @@ class InvestigatorService:
         choice on the Archetype step), which clears ``core_pending``. Pulp drafts with a core value.
         DX3: ``core`` is the characteristic the choice named (the Keep button's label); refused
         (``core_keep_changed``) when the hero's core is now another one, so an old panel settles nothing."""
-        inv = self.get(actor_id, investigator_id, include_archived=False)
-        touch(self.conn, inv.id, expect_rev)        # the revision first, then the core the button named (R4)
-        try:
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:   # then the core the button named (R4)
             return self._keep_core(inv, core)
-        except Exception:
-            self.conn.rollback()
-            raise
 
     def _keep_core(self, inv: Investigator, core: str) -> Investigator:
         from cocbot.i18n import Msg
@@ -461,7 +520,7 @@ class InvestigatorService:
             raise InvalidState(Msg("core_keep_changed", stat=named or "-", now=core))
         if inv.characteristics.get(core) is None:
             raise InvalidState(Msg("core_keep_empty", stat=core))
-        return self._write(inv, {"core_pending": 0}, touched=True)
+        return self._write(inv, {"core_pending": 0})
 
     def set_ruleset(self, actor_id: object, investigator_id: int, ruleset: object,
                     expect_rev: Optional[int] = None) -> Investigator:
@@ -544,9 +603,9 @@ class InvestigatorService:
         A switch to Pulp is refused while the age is outside 15-90 (docs/PULP.md 1.4).
         ``preview_switch_ruleset`` gives the same codes without writing (the same plan)."""
         from cocbot.occupations.service import sync_allocated_skills
-        inv, plan = self._switch_plan(actor_id, investigator_id, ruleset)
         conn = self.conn
-        touch(conn, inv.id, expect_rev)
+        with self.writing(actor_id, investigator_id, expect_rev):
+            inv, plan = self._switch_plan(actor_id, investigator_id, ruleset)
         if plan is None:
             conn.rollback()                           # already that ruleset: nothing to write
             return RulesetSwitch(inv, ())
@@ -581,35 +640,35 @@ class InvestigatorService:
         """Number of pulp talents this hero takes at creation, 0-4 (default 2; docs/PULP.md 1.8,
         1.20). Pulp drafts only. Used by ``PulpService.set_creation_talents`` and ``finalize``."""
         from cocbot.i18n import Msg
-        inv = self.get(actor_id, investigator_id, include_archived=False)
-        if not inv.is_pulp:
-            raise InvalidState(Msg("pulp_only"))
-        if inv.status != STATUS_DRAFT:
-            raise InvalidState(Msg("not_draft"))
-        lo, hi = TALENTS_ALLOWED_RANGE
-        try:
-            if isinstance(allowed, bool):
-                raise ValueError(allowed)
-            n = int(str(allowed).strip())
-        except ValueError:
-            n = None
-        if n is None or not lo <= n <= hi:
-            raise ValidationError(Msg("talents_allowed_range", lo=lo, hi=hi))
-        return self._write(inv, {"creation_talents": n}, expect_rev)
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+            if not inv.is_pulp:
+                raise InvalidState(Msg("pulp_only"))
+            if inv.status != STATUS_DRAFT:
+                raise InvalidState(Msg("not_draft"))
+            lo, hi = TALENTS_ALLOWED_RANGE
+            try:
+                if isinstance(allowed, bool):
+                    raise ValueError(allowed)
+                n = int(str(allowed).strip())
+            except ValueError:
+                n = None
+            if n is None or not lo <= n <= hi:
+                raise ValidationError(Msg("talents_allowed_range", lo=lo, hi=hi))
+            return self._write(inv, {"creation_talents": n})
 
     def set_low_pulp_hp(self, actor_id: object, investigator_id: int, enabled: bool,
                         expect_rev: Optional[int] = None) -> Investigator:
         """Per-hero optional rule: hit points (CON+SIZ)/10 instead of /5 (docs/PULP.md 1.19). Pulp
         drafts only: on a finished hero it is the Keeper's call, not a player switch."""
         from cocbot.i18n import Msg
-        inv = self.get(actor_id, investigator_id, include_archived=False)
-        if not inv.is_pulp:
-            raise InvalidState(Msg("low_pulp_pulp_only"))
-        if inv.status != STATUS_DRAFT:
-            raise InvalidState(Msg("not_draft"))
-        changes: Dict[str, object] = {"low_pulp_hp": 1 if enabled else 0}
-        changes.update(_clamp_resources_for(inv, changes))
-        return self._write(inv, changes, expect_rev)
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+            if not inv.is_pulp:
+                raise InvalidState(Msg("low_pulp_pulp_only"))
+            if inv.status != STATUS_DRAFT:
+                raise InvalidState(Msg("not_draft"))
+            changes: Dict[str, object] = {"low_pulp_hp": 1 if enabled else 0}
+            changes.update(_clamp_resources_for(inv, changes))
+            return self._write(inv, changes)
 
     def set_skill(self, actor_id: object, investigator_id: int, skill: str, value: object,
                   expect_rev: Optional[int] = None) -> Investigator:
@@ -620,28 +679,25 @@ class InvestigatorService:
         Lore) is never raised above its base (or above a value it already holds from before specializations,
         which may be lowered or cleared): the player names the specialization (docs/PULP.md)."""
         from cocbot import specializations as specs
-        inv = self.get(actor_id, investigator_id, include_archived=False)
-        touch(self.conn, inv.id, expect_rev)          # before the definition a new specialization writes
-        try:
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:   # before a new specialization's definition
             return self._set_skill(inv, actor_id, skill, value, specs)
-        except Exception:
-            self.conn.rollback()
-            raise
 
     def _set_skill(self, inv: Investigator, actor_id: object, skill: str, value: object, specs) -> Investigator:
+        # A refusal names the skill in the viewer's language, not in the language it was typed in (sd.display_name):
+        # the English names here, the others when the message is shown; a specialization by spec_name. The
+        # value's own refusals too (_skill_value).
         sd = resolve_skill(skill, conn=self.conn)
         if sd is None:
             parsed = specs.parse_name(self.conn, skill)
-            n = parse_int(value, str(skill), SKILL_MIN, SKILL_MAX)
-            if parsed is None or n is None:
+            if parsed is None:
                 raise ValidationError(f"Unknown skill {skill!r}.")
+            if _skill_value(value, specs.display_names(self.conn, *parsed), {}) is None:
+                raise ValidationError(f"Unknown skill {skill!r}.")      # nothing to define it for
             sd = resolve_skill(specs.ensure(self.conn, *parsed), conn=self.conn)
-        n = parse_int(value, sd.display_name, SKILL_MIN, SKILL_MAX)
-        # A refusal names the skill in the viewer's language, not in the language it was typed in (sd.display_name):
-        # the English names here, the others when the message is shown; a specialization by spec_name.
         names = skill_display_names(self.conn, [sd.key])
         spec = specs.carried(self.conn, [sd.key])
         shown = specs.display_names(self.conn, spec[0][1], spec[0][2]) if spec else sd.key
+        n = _skill_value(value, shown, names)
         if n is not None:
             from cocbot.occupations.service import skill_bases, skill_offered
             if not skill_offered(self.conn, inv.ruleset, sd.key):     # Pulp-only skills (docs/PULP.md 1.16)
@@ -659,7 +715,8 @@ class InvestigatorService:
             from cocbot.i18n import Msg
             raise InvalidState(Msg("set_skill_during_creation", names, skill=shown))
         if sd.key == "cthulhu_mythos" and n is not None and n > 99:
-            raise ValidationError("Cthulhu Mythos cannot exceed 99 (Maximum SAN would be negative).")
+            from cocbot.i18n import Msg
+            raise ValidationError(Msg("skill_mythos_max", names, skill=sd.key))
         if n is None:
             repo.remove_skill(self.conn, inv.id, sd.key)
         else:
@@ -678,7 +735,10 @@ class InvestigatorService:
     def set_resources(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None,
                       **values: object) -> Investigator:
         """Current HP / MP / SAN / Luck. Blank resets HP/MP/SAN to the derived value."""
-        inv = self.get(actor_id, investigator_id, include_archived=False)
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+            return self._set_resources(inv, values)
+
+    def _set_resources(self, inv: Investigator, values: Mapping[str, object]) -> Investigator:
         d = inv.derived()
         limits = {
             "hp": ("HP", "hp_current", d.hp_max),
@@ -699,7 +759,7 @@ class InvestigatorService:
             if maximum is None:
                 raise InvalidState(f"Enter characteristics before tracking {label}.")
             changes[column] = parse_int(raw, label, 0, maximum)
-        return self._write(inv, changes, expect_rev)
+        return self._write(inv, changes)
 
     def finalize(self, actor_id: object, investigator_id: int, confirm_unspent: bool = False,
                  talents_allowed: Optional[int] = None,
@@ -712,13 +772,8 @@ class InvestigatorService:
         (occupation, interest, and archetype for a Pulp hero); when they are no longer those, nothing is
         saved (ChoicesChanged) and the confirmation is shown again. ``expect_rev``: the revision the screen
         was drawn from, compared first (StaleScreen)."""
-        inv = self.get(actor_id, investigator_id, include_archived=False)
-        touch(self.conn, inv.id, expect_rev)
-        try:
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:
             return self._finalize(inv, confirm_unspent, talents_allowed, expect_unspent)
-        except Exception:
-            self.conn.rollback()
-            raise
 
     def _finalize(self, inv: Investigator, confirm_unspent: bool, talents_allowed: Optional[int],
                   expect_unspent: Optional[Tuple[int, ...]]) -> Investigator:
@@ -749,8 +804,8 @@ class InvestigatorService:
             from cocbot.i18n import encode_msgs
             notes = [w for w in check.warnings if getattr(w, "code", None) not in UNSPENT_NOTE_CODES]
             return self._write(inv, {"status": STATUS_READY, "creation_step": None, "creation_validated": 1,
-                                     "creation_notes": encode_msgs(notes)}, touched=True)
-        return self._write(inv, {"status": STATUS_READY, "creation_step": None}, touched=True)
+                                     "creation_notes": encode_msgs(notes)})
+        return self._write(inv, {"status": STATUS_READY, "creation_step": None})
 
     # --- lifecycle ---------------------------------------------------------------
     def _ensure_not_in_campaign(self, inv: Investigator) -> None:
@@ -764,59 +819,54 @@ class InvestigatorService:
             raise InvalidState(Msg("in_campaign", name=inv.name, campaigns=", ".join(r[0] for r in rows)))
 
     def archive(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
-        inv = self.get(actor_id, investigator_id)
-        if inv.is_archived:
-            return inv
-        self._ensure_not_in_campaign(inv)
-        # trigger trg_investigators_archive_clears_active removes active slots
-        return self._write(
-            inv,
-            {"status": STATUS_ARCHIVED, "status_before_archive": inv.status, "archived_at": _now(self.conn)},
-            expect_rev,
-        )
+        with self.writing(actor_id, investigator_id, expect_rev, include_archived=True) as inv:
+            if inv.is_archived:
+                self.conn.rollback()              # archived already: nothing to write
+                return inv
+            self._ensure_not_in_campaign(inv)
+            # trigger trg_investigators_archive_clears_active removes active slots
+            return self._write(
+                inv,
+                {"status": STATUS_ARCHIVED, "status_before_archive": inv.status, "archived_at": _now(self.conn)},
+            )
 
     def restore(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
-        inv = self.get(actor_id, investigator_id)
-        if not inv.is_archived:
-            return inv
-        if repo.count_live(self.conn, inv.owner_user_id) >= MAX_LIVE_INVESTIGATORS:
-            raise Conflict(f"You already have {MAX_LIVE_INVESTIGATORS} live investigators.")
-        if repo.name_taken(self.conn, inv.owner_user_id, inv.name, exclude_id=inv.id):
-            raise Conflict(f"Rename your other {inv.name!r} before restoring this one.")
-        # Restore exactly the status it had; never infer "ready" from completeness.
-        status = inv.status_before_archive if inv.status_before_archive in (STATUS_DRAFT, STATUS_READY) \
-            else STATUS_DRAFT
-        return self._write(inv, {"status": status, "status_before_archive": None, "archived_at": None}, expect_rev)
+        with self.writing(actor_id, investigator_id, expect_rev, include_archived=True) as inv:
+            if not inv.is_archived:
+                self.conn.rollback()              # not archived: nothing to write
+                return inv
+            if repo.count_live(self.conn, inv.owner_user_id) >= MAX_LIVE_INVESTIGATORS:
+                raise Conflict(f"You already have {MAX_LIVE_INVESTIGATORS} live investigators.")
+            if repo.name_taken(self.conn, inv.owner_user_id, inv.name, exclude_id=inv.id):
+                raise Conflict(f"Rename your other {inv.name!r} before restoring this one.")
+            # Restore exactly the status it had; never infer "ready" from completeness.
+            status = inv.status_before_archive if inv.status_before_archive in (STATUS_DRAFT, STATUS_READY) \
+                else STATUS_DRAFT
+            return self._write(inv, {"status": status, "status_before_archive": None, "archived_at": None})
 
     def delete(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> None:
         """Permanent deletion. Only archived investigators can be deleted."""
-        inv = self.get(actor_id, investigator_id)
-        if not inv.is_archived:
-            raise InvalidState("Archive the investigator first; only archived investigators can be deleted.")
-        self._ensure_not_in_campaign(inv)
         from cocbot.specializations import drop_unused
-        touch(self.conn, inv.id, expect_rev)
-        try:
+        with self.writing(actor_id, investigator_id, expect_rev, include_archived=True) as inv:
+            if not inv.is_archived:
+                raise InvalidState("Archive the investigator first; only archived investigators can be deleted.")
+            self._ensure_not_in_campaign(inv)
             repo.delete(self.conn, inv.id)
             drop_unused(self.conn)            # specializations only this investigator used
             self.conn.commit()
-        except Exception:
-            self.conn.rollback()
-            raise
 
     # --- active selection --------------------------------------------------------
     def select(self, actor_id: object, investigator_id: int, guild_id: Optional[object] = None,
                everywhere: bool = False, expect_rev: Optional[int] = None) -> Investigator:
-        """Make an investigator active in this server (default) or everywhere."""
-        inv = self.get(actor_id, investigator_id, include_archived=False)
+        """Make an investigator active in this server (default) or everywhere. The investigator it displaces
+        in that scope changes too (its sheet says whether it is active), so its revision moves as well."""
         scope = GLOBAL_SCOPE if everywhere or not guild_id else guild_scope(guild_id)
-        touch(self.conn, inv.id, expect_rev)
-        try:
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+            displaced = repo.active_ids(self.conn, inv.owner_user_id, [scope]).get(scope)
+            if displaced is not None and displaced != inv.id:
+                touch(self.conn, displaced)
             repo.set_active(self.conn, inv.owner_user_id, scope, inv.id)
             self.conn.commit()
-        except Exception:
-            self.conn.rollback()
-            raise
         return self.get(actor_id, inv.id)
 
     def clear_selection(self, actor_id: object, guild_id: Optional[object] = None,
@@ -830,8 +880,9 @@ class InvestigatorService:
         scope = GLOBAL_SCOPE if everywhere or not guild_id else guild_scope(guild_id)
         ids = repo.active_ids(self.conn, str(actor_id), [scope])
         existed = scope in ids
-        if existed:
-            touch(self.conn, ids[scope], expect_rev)
+        if not existed:
+            return False                      # nothing selected there: nothing to write
+        touch(self.conn, ids[scope], expect_rev)
         try:
             repo.clear_active(self.conn, str(actor_id), scope)
             self.conn.commit()
@@ -841,14 +892,11 @@ class InvestigatorService:
         return existed
 
     # --- internals -----------------------------------------------------------------
-    def _write(self, inv: Investigator, changes: Mapping[str, object], expect_rev: Optional[int] = None,
-               sync: bool = False, touched: bool = False) -> Investigator:
-        """One transaction: the revision (``touch``, unless the caller has touched it already in this
-        transaction), the investigator's columns and, with ``sync``, the allocation-based skill values
-        (Dodge, Language (Own)) of a draft with an occupation, which follow the characteristics."""
+    def _write(self, inv: Investigator, changes: Mapping[str, object], sync: bool = False) -> Investigator:
+        """The rest of a writer's transaction (``writing`` has compared and raised the revision): the
+        investigator's columns and, with ``sync``, the allocation-based skill values (Dodge, Language (Own))
+        of a draft with an occupation, which follow the characteristics; then the commit."""
         try:
-            if not touched:
-                touch(self.conn, inv.id, expect_rev)
             repo.update(self.conn, inv.id, changes)
             if sync and inv.occupation_id and inv.status == STATUS_DRAFT:
                 from cocbot.occupations.service import sync_allocated_skills

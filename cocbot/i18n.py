@@ -1442,6 +1442,16 @@ CATALOG: Dict[str, tuple] = {
                      "check it and try again.",
                      "⚠️ 此界面已过期：绘制后，调查员已在其他面板或指令中被修改。未保存任何内容。"
                      "以下为当前的界面；请核对后重试。"),
+    # lane R2: skill refusals in the viewer's language, a cleared skill, the deletion confirmation
+    "skill_value_whole": ("{skill} must be a whole number (got '{text}').", "{skill} 必须为整数（输入为 '{text}'）。"),
+    "skill_value_range": ("{skill} must be between {lo} and {hi} (got {n}).",
+                          "{skill} 必须在 {lo} 到 {hi} 之间（输入为 {n}）。"),
+    "skill_mythos_max": ("{skill} cannot exceed 99 (Maximum SAN would be negative).",
+                         "{skill} 不能超过 99（否则理智上限将为负数）。"),
+    "skill_cleared": ("📚 **{name}**: {skill} cleared (back to its base value).",
+                      "📚 **{name}**：{skill} 已清除（恢复为基础值）。"),
+    "delete_confirm": ("Permanently delete **{name}** and all their skills? This cannot be undone.",
+                       "永久删除 **{name}** 及其全部技能？此操作无法撤销。"),
     # --- END lane R -----------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",

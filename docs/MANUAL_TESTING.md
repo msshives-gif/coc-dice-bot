@@ -257,7 +257,7 @@ basis: docs/PULP.md, "Specializations".
 14. Ticking two families at once: a Doctor's "any two" group → category Knowledge → tick **Language(Foreign)** and **Lore** together.
     - [ ] The Language naming screen comes first, then the Lore one; **Save choices** is greyed out on both naming screens; after both, the group holds both specializations. Do it again and press **Back** on the Lore screen (after naming the language): nothing is saved, the group shows nothing selected from that tick (not the language just named), and **Save choices** is greyed out.
 15. Two panels: give the named Language 10 occupation points. Open the Choices step in two panels. In the first, type another language (the screen shows 10 points to be returned) and leave it. In the second, change the language, save, and give the new one 33 occupation points. Back in the first, press **Save choices**.
-    - [ ] "This screen was out of date … Nothing was saved", and the screen now shows 33 points to be returned from the new language; pressing **Save choices** again saves it.
+    - [ ] "This screen was out of date … Nothing was saved", and the screen now shows the second panel's language, saved, and nothing typed in the first. Type the language again: it shows 33 points to be returned, and **Save choices** saves it.
 16. The family's own skill takes no value: on a basic sheet (no occupation) use the sheet's **Skill** form with `Pilot` and `75`, and `/character skill skill:Survival value:65` on a finished investigator.
     - [ ] Both are refused with "name the specialization first"; `/character skill skill:Survival (Desert) value:65` works, and the autocomplete then offers "Survival (Desert)".
 17. Changing archetype keeps what it still allows: a Pulp Adventurer with 30 archetype points on Pilot (Aircraft) presses **Take** again on Adventurer, then changes core.
@@ -267,7 +267,7 @@ basis: docs/PULP.md, "Specializations".
 19. Keeper: a finished investigator with Keeper notes from creation joins a campaign; the Keeper opens it from the Keeper console.
     - [ ] The detail screen shows "Keeper notes (from creation)" in the Keeper's language.
 20. Two panels on a confirmation: give Survival (Raft) 10 interest points; open **🎯 Interest skills** in two panels with Raft selected. In the first press **Remove** (it shows 10) and leave it; in the second **Edit** Raft to 33. Back in the first press **Confirm remove**.
-    - [ ] "This screen was out of date … Nothing was saved"; the confirmation now says 33; pressing **Confirm remove** again removes the 33. The same on **Review**: with unspent points press **Finish** (it shows the number), spend 10 more in another panel, then press the confirmation: nothing is finished and the button shows the new number.
+    - [ ] "This screen was out of date … Nothing was saved"; the screen shows Raft with 33 and no confirmation; **Remove** asks again with 33 and **Confirm remove** removes the 33. The same on **Review**: with unspent points press **Finish** (it shows the number), spend 10 more in another panel, then press the confirmation: nothing is finished, the confirmation is gone and **Finish** asks again with the new number.
 21. Edit again: **Other skill** → **Survival** → **Type another…** → `Raft` with points `abc` (and again with `0`), then the **Edit Survival (Raft) again** button with `12`; then **Remove** Raft and use **Edit … again** once more.
     - [ ] Each time Raft is saved with the points given; never "Unknown skill". Again with `0`, then **Add skill** → **Back** before **Edit Survival (Raft) again**: the button and the form still say "Survival (Raft)" and `12` is saved.
 22. The reader's language: on a finished investigator `/character skill skill:外语(Arabic) value:45` with English set, then `/check Language (Arabic)` and the sheet with 简体中文 set.
@@ -294,7 +294,7 @@ is now, and a second press there saves.
    - [ ] Out of date; the Luck spent stays spent (the form did not write 50 back).
 3. A removal: Survival (Raft) with 10 interest points, **🎯 Interest skills** in both panels with Raft
    selected. A: **Remove** (shows 10). B: **Edit** Raft to 33. A: **Confirm remove**.
-   - [ ] Out of date; Raft keeps 33 and A's confirmation now says 33.
+   - [ ] Out of date; Raft keeps 33; A's screen shows 33 with no confirmation, and **Remove** asks again with 33.
 4. **Save choices**: the Choices step in both panels on the same group; tick a different skill in each
    (one that waits for **Save choices**). Save in B, then in A.
    - [ ] Out of date; the group keeps B's choice.
@@ -306,9 +306,19 @@ is now, and a second press there saves.
    - [ ] Out of date; nothing saved, no "Unknown skill".
 7. Homebrew: on a draft with occupation picks, **Occupation** → **Custom occupation** → fill the form.
    - [ ] The ordinary confirmation appears, naming the custom occupation; nothing is cleared until
-     **Confirm change**.
+     **Confirm change**. **Cancel** (and asking again and cancelling again) leaves no custom occupation in
+     the occupation list; **Confirm change** makes it once and sets it.
 8. Commands are not screens: with a panel open, `/character skill` and `/character select` still work;
    only the panel is out of date afterwards.
+9. Navigate, then save: an Accountant draft. A: the Choices step, tick History in the two-skill group and
+   press **Save choices** (one of two saved). B: the same group, replace History with Medicine and save.
+   A: choose the Physical category (the screen still shows History ticked), then tick Climb.
+   - [ ] Out of date; the group keeps Medicine; A's screen now shows Medicine and no History. Tick Climb
+     again: Medicine and Climb are saved.
+10. Rearrange: a draft just rolled. Open **Rearrange** in A and in B. B: swap STR and APP, **Save**. A: swap
+    CON and DEX, **Save**.
+    - [ ] Out of date; the sheet keeps B's swap and not A's; A's screen shows B's arrangement. Swap CON and
+      DEX again and save: both swaps are kept.
 
 ## Pulp Cthulhu: one full session
 

@@ -28,6 +28,8 @@ from cocbot.characters.service import (
     InvestigatorService,
     NotFound,
     ValidationError,
+    check_current,
+    touch,
 )
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
@@ -335,12 +337,15 @@ class CampaignService:
             self._log(campaign_id, actor_id, "invite", new=str(user_id))
         return "invited"
 
-    def join(self, actor_id: object, campaign_id: int, investigator_id: int) -> str:
+    def join(self, actor_id: object, campaign_id: int, investigator_id: int, expect_rev: Optional[int] = None) -> str:
         """A player joins with one of their own investigators.
 
         Invited players become active immediately; anyone else creates a
-        request that a Keeper must approve. Returns 'active' or 'requested'.
+        request that a Keeper must approve. Returns 'active' or 'requested'. Starting to play changes what the
+        investigator's sheet offers (campaign values), so its revision moves then (docs/PULP.md "Out-of-date
+        screens"); ``expect_rev`` is compared first.
         """
+        self.investigators.check_current(actor_id, investigator_id, expect_rev)
         camp = self._campaign(campaign_id)
         if camp is None or camp.status != "active":
             raise NotFound(Msg("campaign_not_found"))
@@ -356,6 +361,7 @@ class CampaignService:
         self._ruleset_gate(campaign_id, inv)
         if m and m.status in ("invited", "active"):
             with self._tx():
+                touch(self.conn, inv.id, expect_rev)
                 self._set_member(campaign_id, actor_id, ROLE_PLAYER, "active")
                 self._activate(campaign_id, actor_id, inv, actor_id)
             return "active"
@@ -389,18 +395,22 @@ class CampaignService:
             out.append((m, inv))
         return out
 
-    def approve(self, actor_id: object, campaign_id: int, user_id: object) -> str:
+    def approve(self, actor_id: object, campaign_id: int, user_id: object, expect_rev: Optional[int] = None) -> str:
+        """A Keeper accepts a request to join: the investigator starts playing, and its revision moves (join)."""
         self._require(campaign_id, actor_id, KEEPER_ROLES)
         m = self._member(campaign_id, user_id)
         if m is None or m.status != "requested":
             raise NotFound(Msg("no_request"))
         inv = repo.get(self.conn, m.pending_investigator_id) if m.pending_investigator_id else None
+        if inv is not None:
+            check_current(self.conn, inv.id, expect_rev)
         if inv is None or inv.owner_user_id != str(user_id) or inv.is_archived or inv.status != STATUS_READY:
             raise InvalidState(Msg("request_investigator_unavailable"))
         if self._active_participant_of_user(campaign_id, user_id) is not None:
             raise InvalidState(Msg("already_participating"))
         self._ruleset_gate(campaign_id, inv)    # the campaign's ruleset may have changed since the request
         with self._tx():
+            touch(self.conn, inv.id, expect_rev)
             self._set_member(campaign_id, user_id, ROLE_PLAYER, "active", invited_by=actor_id)
             self._activate(campaign_id, user_id, inv, actor_id)
         return "active"
@@ -438,7 +448,7 @@ class CampaignService:
             self._log(campaign_id, actor_id, "deny", new=str(user_id))
 
     def remove_player(self, actor_id: object, campaign_id: int, user_id: object,
-                      reason: Optional[str] = None) -> None:
+                      reason: Optional[str] = None, expect_rev: Optional[int] = None) -> None:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
         m = self._member(campaign_id, user_id)
         if m is None or m.status == "removed":
@@ -446,18 +456,22 @@ class CampaignService:
         if m.role in KEEPER_ROLES:
             raise InvalidState(Msg("remove_keeper_via_assistant"))
         with self._tx():
-            self._leave(campaign_id, user_id, actor_id, "remove", self._clean_reason(reason))
+            self._leave(campaign_id, user_id, actor_id, "remove", self._clean_reason(reason), expect_rev)
 
-    def leave(self, actor_id: object, campaign_id: int) -> None:
+    def leave(self, actor_id: object, campaign_id: int, expect_rev: Optional[int] = None) -> None:
         camp, m = self.get(actor_id, campaign_id)
         if m.role == ROLE_KEEPER:
             raise InvalidState(Msg("primary_cannot_leave"))
         with self._tx():
-            self._leave(campaign_id, actor_id, actor_id, "leave", None)
+            self._leave(campaign_id, actor_id, actor_id, "leave", None, expect_rev)
 
-    def _leave(self, campaign_id: int, user_id: object, actor_id: object, kind: str, reason: Optional[str]) -> None:
+    def _leave(self, campaign_id: int, user_id: object, actor_id: object, kind: str, reason: Optional[str],
+               expect_rev: Optional[int] = None) -> None:
+        """The participation ends; the investigator who stops playing changes (its sheet's campaign values), so
+        its revision moves first (join)."""
         p = self._active_participant_of_user(campaign_id, user_id)
         if p is not None:
+            touch(self.conn, p.investigator_id, expect_rev)
             self.conn.execute("UPDATE campaign_investigators SET status='left', "
                               "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                               "WHERE campaign_id=? AND investigator_id=?", (int(campaign_id), p.investigator_id))

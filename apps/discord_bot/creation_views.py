@@ -25,7 +25,7 @@ from apps.discord_bot.views import (
     reply_error,
 )
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, UnspentPoints
+from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, UnspentPoints, check_current
 from cocbot.db.connection import get_conn
 from cocbot.i18n import CATALOG, Msg, label, localized_names, occupation_name, render, skill_names
 from cocbot.occupations import catalogue
@@ -93,9 +93,30 @@ class R:
         return label(code, self.lang, limit, self.nbl, **kw)
 
 
+# State keys that hold values the player has not saved (a draft of ticked choices, names given on a naming
+# screen, a selection or confirmation awaiting its second press), by the builders' parameter names. A screen drawn
+# with any of them keeps the revision those values came from ("rev" in its state; StepView.show adds it), so a
+# save from it after a change elsewhere is refused; a redraw after that refusal drops them all (StepView.redraw).
+UNSAVED = frozenset({
+    "pending",                                          # occupation: a change awaiting confirmation
+    "draft", "naming", "named_specs", "queue", "before",  # choices (and naming on the allocation screens)
+    "named", "confirm_remove",                          # allocation: names carried, a removal awaiting confirmation
+    "confirm",                                          # review: finishing with unspent points
+    "preview", "reroll", "previous_core",               # archetype: a choice awaiting its button, a write's notes
+})
+
+
+def carries_unsaved(state: dict) -> bool:
+    """Whether a screen's state holds a value of UNSAVED: a draft (even an empty one: the group cleared), or any
+    other of them that is set."""
+    return any((v is not None) if k == "draft" else bool(v) for k, v in state.items() if k in UNSAVED)
+
+
 def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **state) -> Tuple[discord.Embed,
                                                                                               discord.ui.View]:
-    """Embed + view for a creation step (default: where the player left off)."""
+    """Embed + view for a creation step (default: where the player left off). ``rev`` in the state: the revision
+    the screen's unsaved values came from (see UNSAVED); the screen sends it, not the stored one."""
+    origin = state.pop("rev", None)
     with creation(ctx) as (inv_svc, svc):
         inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
         if inv.status != STATUS_DRAFT:
@@ -111,7 +132,7 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
             if step in pulp.PULP_STEPS:
                 embed, view = pulp.PULP_STEPS[step](r, **state)
                 pulp.apply_pulp_nav(view, step)
-                return embed, _drawn(view, inv, step, state)
+                return embed, _drawn(view, inv, step, state, origin)
         elif step in ("archetype", "talents"):
             raise InvalidState(Msg("pulp_only"))
         if step is None:
@@ -120,7 +141,7 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
             raise InvalidState(Msg("enter_chars_first"))
         occ = svc.occupation_of(inv)
         if occ is None and step != "occupation":
-            step, state = "occupation", {}             # another step's state means nothing here
+            step, state, origin = "occupation", {}, None    # another step's state means nothing here
         r = _with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
                           state.get("named_specs"))
         builder = {"occupation": _occupation_step, "choices": _choices_step,
@@ -128,13 +149,15 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
         embed, view = builder(r, **state)
         if inv.is_pulp:
             pulp.apply_pulp_nav(view, step)
-        return embed, _drawn(view, inv, step, state)
+        return embed, _drawn(view, inv, step, state, origin)
 
 
-def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict) -> discord.ui.View:
-    """Every creation screen is drawn here: it carries the revision of the investigator it was drawn from
-    (sent with each write it makes) and how to draw its current version again (StepView.redraw)."""
-    view.rev = inv.rev                  # type: ignore[attr-defined]
+def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
+           origin: Optional[int] = None) -> discord.ui.View:
+    """Every creation screen is drawn here: it carries the revision it sends with each write it makes (the
+    revision its unsaved values came from when it carries some, ``origin``; otherwise the one just read) and
+    how to draw its current version again (StepView.redraw)."""
+    view.rev = inv.rev if origin is None else origin     # type: ignore[attr-defined]
     view.drawn = (step, dict(state))    # type: ignore[attr-defined]
     return view
 
@@ -199,6 +222,10 @@ class StepView(OwnedView):
 
     async def show(self, interaction: discord.Interaction, step: Optional[str] = None, content: Optional[str] = None,
                    **state) -> None:
+        """Draw a step in place. A state that carries unsaved values (UNSAVED) keeps this screen's revision with
+        them, unless the caller gives ``rev`` (None after a write: the values were read again)."""
+        if "rev" not in state and carries_unsaved(state):
+            state["rev"] = getattr(self, "rev", None)
         try:
             embed, view = render_step(self.ctx, self.investigator_id, step, **state)
         except CharacterError as e:
@@ -210,15 +237,14 @@ class StepView(OwnedView):
         from apps.discord_bot.views import refresh_panel
         await refresh_panel(interaction, self.ctx, self.investigator_id)
 
-    stale_drop: Tuple[str, ...] = ()    # state that was a one-time note of the write just made
-
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
-        """The current version of this screen: the same step and screen state, read again; where that step
-        cannot be drawn now, the step the player has reached."""
+        """The current version of this screen after it was refused as out of date: the same step and place on
+        it, every value read again from storage (nothing UNSAVED survives, so the new revision goes with
+        values of that revision); where that step cannot be drawn now, the step the player has reached."""
         step, state = getattr(self, "drawn", (None, {}))
         try:
             return render_step(self.ctx, self.investigator_id, step,
-                               **{k: v for k, v in state.items() if k not in self.stale_drop})
+                               **{k: v for k, v in state.items() if k not in UNSAVED})
         except CharacterError:
             return render_step(self.ctx, self.investigator_id)
 
@@ -349,7 +375,9 @@ def _picker_status(r: R, pp: PickerPage) -> str:
 # --- step: occupation ----------------------------------------------------------------
 
 def _occupation_step(r: R, page: int = 0, query: str = "",
-                     pending: Optional[int] = None) -> Tuple[discord.Embed, discord.ui.View]:
+                     pending: Optional[object] = None) -> Tuple[discord.Embed, discord.ui.View]:
+    """``pending``: the change awaiting confirmation: an occupation's id, or a homebrew one not made yet as
+    ("homebrew", name, credit range, formula), what its form held (CreationService.create_homebrew)."""
     e = _base_embed(r, "occupation")
     occ = r.svc.occupation_of(r.inv)
     total = catalogue.count_visible(r.svc.conn, r.ctx.owner_id, query, ruleset=r.inv.ruleset)
@@ -366,15 +394,18 @@ def _occupation_step(r: R, page: int = 0, query: str = "",
     if query:
         e.description += "\n" + r.t("occ_search_result", query=query, n=total)
     if pending:
-        target = catalogue.get(r.svc.conn, pending)
-        e.add_field(name=r.t("occ_confirm_title"), value=r.t(
-            "occ_confirm_body", name=occupation_name(target, r.lang) if target else "?")[:1024], inline=False)
+        if isinstance(pending, tuple):
+            name = pending[1]
+        else:
+            target = catalogue.get(r.svc.conn, pending)
+            name = occupation_name(target, r.lang) if target else "?"
+        e.add_field(name=r.t("occ_confirm_title"), value=r.t("occ_confirm_body", name=name)[:1024], inline=False)
     return e, OccupationStepView(r.ctx, r.inv.id, found, page, pages, query, pending)
 
 
 class OccupationStepView(StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, found: List[catalogue.Occupation], page: int, pages: int,
-                 query: str, pending: Optional[int]):
+                 query: str, pending: Optional[object]):
         super().__init__(ctx, investigator_id, "occupation")
         self.page, self.pages, self.query, self.pending = page, pages, query, pending
         lang = ctx.lang
@@ -421,6 +452,9 @@ class OccupationStepView(StepView):
         await self.choose(interaction, int(self.sel.values[0]), force=False)
 
     async def _confirm(self, interaction: discord.Interaction) -> None:
+        if isinstance(self.pending, tuple):              # a homebrew occupation: made and set now, at once (R6)
+            await make_homebrew(self, interaction, *self.pending[1:], force=True)
+            return
         await self.choose(interaction, int(self.pending), force=True)  # type: ignore[arg-type]
 
     async def choose(self, interaction: discord.Interaction, occupation_id: int, force: bool) -> None:
@@ -465,6 +499,29 @@ class OccupationSearchModal(discord.ui.Modal):
         await self.parent.on_error(interaction, error, None)
 
 
+async def make_homebrew(parent: OccupationStepView, interaction: discord.Interaction, name: str, credit: str,
+                        formula: str, force: bool = False) -> None:
+    """The homebrew form's save, and its confirmation's: nothing is written until the player confirms when
+    picks or occupation points would go (X5); the confirmation carries what the form held and names it."""
+    try:
+        with creation(parent.ctx) as (_, svc):
+            inv = svc.create_homebrew(parent.ctx.owner_id, parent.investigator_id, name, credit, formula,
+                                      force=force, expect_rev=parent.rev)
+    except InvalidState as e:
+        held = getattr(e, "homebrew", None)
+        if getattr(e.args[0] if e.args else None, "code", None) == "confirm_occupation_change" and held:
+            # picks or occupation points would go: the ordinary confirmation, naming the new occupation (R6)
+            await parent.show(interaction, "occupation", page=parent.page, query=parent.query,
+                              pending=("homebrew", *held))
+            return
+        await reply_error(interaction, e, parent.ctx)
+        return
+    except CharacterError as e:
+        await reply_error(interaction, e, parent.ctx)
+        return
+    await parent.show(interaction, "choices", content=render("hb_created", parent.ctx.lang, name=inv.occupation))
+
+
 class HomebrewModal(discord.ui.Modal):
     def __init__(self, parent: OccupationStepView):
         lang = parent.ctx.lang
@@ -479,23 +536,8 @@ class HomebrewModal(discord.ui.Modal):
             self.add_item(item)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        parent = self.parent
-        try:
-            with creation(parent.ctx) as (_, svc):
-                inv = svc.create_homebrew(parent.ctx.owner_id, parent.investigator_id, self.name_input.value,
-                                          self.credit_input.value, self.formula_input.value, expect_rev=parent.rev)
-        except InvalidState as e:
-            if getattr(e.args[0] if e.args else None, "code", None) == "confirm_occupation_change":
-                # picks or occupation points would go: the ordinary confirmation, naming the new occupation (R6)
-                await parent.show(interaction, "occupation", page=parent.page, query=parent.query,
-                                  pending=getattr(e, "occupation_id", None))
-                return
-            await reply_error(interaction, e, parent.ctx)
-            return
-        except CharacterError as e:
-            await reply_error(interaction, e, parent.ctx)
-            return
-        await parent.show(interaction, "choices", content=render("hb_created", parent.ctx.lang, name=inv.occupation))
+        await make_homebrew(self.parent, interaction, self.name_input.value, self.credit_input.value,
+                            self.formula_input.value)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
         await self.parent.on_error(interaction, error, None)
@@ -645,10 +687,18 @@ class ChoicesStepView(PickerMixin, StepView):
         if len(new) > self.count:
             await reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx)
             return
-        if len(new) == self.count and tuple(new) != self.saved and self.refunds_for(new) == []:
-            await self.save_group(interaction, new, [])      # a full group that returns no points: saved now
-            return
+        if len(new) == self.count and tuple(new) != self.saved:     # a full group: a save, unless it returns points
+            self.compare_first()
+            if self.refunds_for(new) == []:
+                await self.save_group(interaction, new, [])
+                return
         await self.show(interaction, "choices", **self._state(draft=tuple(new)))
+
+    def compare_first(self) -> None:
+        """Before this screen checks the investigator's state on the way to a save: StaleScreen when it is out
+        of date (check_current), so that is what the player hears first (X2)."""
+        with creation(self.ctx) as (_, svc):
+            check_current(svc.conn, self.investigator_id, self.rev)
 
     def refunds_for(self, keys: Sequence[str], named_specs: Optional[Sequence[Tuple[str, str, str]]] = None
                     ) -> Optional[List[Tuple[str, int]]]:
@@ -851,6 +901,7 @@ class ChoiceSpecView(SpecNameView):
         self.add_item(self.save_button)
 
     # the Choices step's own rules for saving a group (the view supplies slots, group, saved, _state)
+    compare_first = ChoicesStepView.compare_first
     refunds_for = ChoicesStepView.refunds_for
     save_group = ChoicesStepView.save_group
 
@@ -888,9 +939,11 @@ class ChoiceSpecView(SpecNameView):
             await self.show(interaction, "choices", content=content,
                             **self._state(draft=new, named_specs=named_specs, naming=self.queue[0], queue=self.queue[1:]))
             return
-        if len(new) == self.count and new != self.saved and self.refunds_for(new, named_specs) == []:
-            await self.save_group(interaction, new, [], named_specs)
-            return
+        if len(new) == self.count and new != self.saved:            # a full group: a save, unless it returns points
+            self.compare_first()
+            if self.refunds_for(new, named_specs) == []:
+                await self.save_group(interaction, new, [], named_specs)
+                return
         await self.show(interaction, "choices", content=content, **self._state(draft=new, named_specs=named_specs))
 
 
@@ -1285,6 +1338,7 @@ async def submit_batch(view: StepView, interaction: discord.Interaction,
         carry = _carry(svc.conn, [*proposals, *[p[0] for p in named_specs],
                                   *[k for k in (state.get("selected"), state.get("last")) if k]], named_specs)
         names, nbl = _receipt_names(svc.conn, view.ctx.lang, carry)
+        read = {}                        # after the service call the next screen is read again (its revision too)
         if parse_errors:
             result = BatchResult([], list(parse_errors), (None, None), (0, 0), (0, 0), {})
         else:
@@ -1297,8 +1351,9 @@ async def submit_batch(view: StepView, interaction: discord.Interaction,
             except CharacterError as e:
                 await reply_error(interaction, e, view.ctx)
                 return
+            read = {"rev": None}
     await view.show(interaction, "allocation", page=page, mode=mode, named_specs=carry,
-                    content=batch_result_text(result, names, view.ctx.lang, nbl), **state)
+                    content=batch_result_text(result, names, view.ctx.lang, nbl), **state, **read)
 
 
 class PointsModal(discord.ui.Modal):
@@ -1585,9 +1640,11 @@ class InterestScreenView(StepView):
             carry = _carry(svc.conn, [*proposals, *[k for k in (skill_key, self.selected, self.last) if k]],
                            self.named_specs)
             names, nbl = _receipt_names(svc.conn, self.ctx.lang, carry)     # before the save (G5)
+            read = {}                    # after the service call the next screen is read again (its revision too)
             if parse_errors:
                 result = BatchResult([], list(parse_errors), (None, None), (0, 0), (0, 0), {})
             else:
+                read = {"rev": None}
                 try:
                     _, result = svc.allocate_batch(self.ctx.owner_id, self.investigator_id, proposals, mode,
                                                    pending=tuple(p for p in carry if p[0] in proposals),
@@ -1603,7 +1660,7 @@ class InterestScreenView(StepView):
                     return
         await self.show(interaction, "allocation", content=batch_result_text(result, names, self.ctx.lang, nbl),
                         **self._here(selected=skill_key if keep_selection else None, last=skill_key or self.last,
-                                     confirm_remove=False, named_specs=carry))
+                                     confirm_remove=False, named_specs=carry), **read)
 
 
 class SkillEditModal(discord.ui.Modal):

@@ -474,9 +474,13 @@ class LaneFScreenTests(spec_tests.ScreenTests):
         _, _, kw = self.click(confirm_a.save_button.callback)
         self.assertIn("Nothing was saved", kw["content"])
         self.assertIn("Language (Italian)", kw["embed"].description)
-        self.assertIn("33", kw["embed"].description)
+        self.assertNotIn("Latin", kw["embed"].description)    # lane R2 X1: rebuilt from storage, no stale draft
         self.assertEqual(self.picks(a)[(ANTIQUARIAN_LANGUAGE_SLOT, 0)], "language_foreign__italian")
         self.assertEqual(self.points(a)[0]["language_foreign__italian"], (33, 0))
+        _, (modal,), _ = self.click(kw["view"].type_button.callback)       # named again on the current screen
+        set_input(modal.name_input, "Latin")
+        _, _, kw = self.click(modal.on_submit)
+        self.assertIn("33", kw["embed"].description)                        # the refund as it is now
         self.click(kw["view"].save_button.callback)                         # confirmed with the numbers shown
         self.assertEqual(self.picks(a)[(ANTIQUARIAN_LANGUAGE_SLOT, 0)], "language_foreign__latin")
 
