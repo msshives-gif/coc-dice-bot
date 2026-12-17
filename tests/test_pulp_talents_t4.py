@@ -277,11 +277,12 @@ class SourceTests(unittest.TestCase):
         self.assertFalse(pattern.search("INSERT INTO roll_talents (a) VALUES (1)"))
 
     def test_w8_every_edit_of_the_roll_message_sets_its_content(self):
-        """Every edit in the roll UI (edit_message, message.edit) sets content, embed and view."""
+        """Every edit in the roll UI (edit_message, message.edit, and lane Tk3's edit_original_response) sets content,
+        embed and view."""
         with open(os.path.join(REPO, "apps", "discord_bot", "roll_views.py"), encoding="utf-8") as fh:
             tree = ast.parse(fh.read())
         edits = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                 and n.func.attr in ("edit_message", "edit")]
+                 and n.func.attr in ("edit_message", "edit", "edit_original_response")]
         self.assertGreaterEqual(len(edits), 6)
         for call in edits:
             with self.subTest(line=call.lineno):

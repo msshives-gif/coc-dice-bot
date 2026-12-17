@@ -322,7 +322,9 @@ class KeeperPickView(discord.ui.View):
     is for another closes it, rolling nothing; "Roll with it" also needs the picker still a Keeper or assistant there).
     Presses are handled one at a time, in arrival order (Z2: the view's own lock); "Roll with it" carries the pick drawn
     on its button, and a pick changed since rolls nothing. The request ends LUCK_WINDOW_SECONDS after it was posted,
-    whatever is pressed in between (Z3)."""
+    whatever is pressed in between (Z3).
+    Lane Tk3: every press is acknowledged before it waits its turn, and answers through the original response and
+    follow-ups (Y2); a roll press that fails otherwise than by a stated refusal closes the request (Y1)."""
 
     def __init__(self, db_path: str, *, roller: object, display_name: str, hero: str, lang: str,
                  guild_id: Optional[object], channel_id: Optional[object], request_id: object, campaign_id: int,
@@ -394,6 +396,10 @@ class KeeperPickView(discord.ui.View):
         return "\n".join(lines)[:2000]
 
     # --- presses ---
+    def sent(self) -> None:
+        """Lane Tk3, Y3: the request's message has been sent; its window is counted from now."""
+        self.posted_at = monotonic()
+
     async def _refuse(self, interaction: discord.Interaction, code: str, **params) -> None:
         lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
         await _reply(interaction, f"⚠️ {render(code, lang, **params)}")
@@ -409,24 +415,63 @@ class KeeperPickView(discord.ui.View):
             return True
         return False
 
+    def _close(self) -> None:
+        self.closed = True
+        self.stop()
+
+    async def _failed(self, interaction: discord.Interaction, lang: str) -> None:
+        """Lane Tk3, Y1: a roll press that failed in a way not foreseen has closed the request; the roller is told
+        that the roll may have been recorded, by the one way left once the press was acknowledged."""
+        try:
+            await interaction.followup.send(f"⚠️ {render('tk_failed', lang)}", ephemeral=True)
+        except Exception:
+            log.exception("Keeper request: could not tell the roller that the roll press failed")
+
     def _pick(self, effect: str):
         async def cb(interaction: discord.Interaction) -> None:
+            # Lane Tk3, Y2: acknowledged at once (an update of the message, deferred), so the press cannot pass
+            # Discord's deadline for a first response while it waits its turn; what it shows is then an edit of the
+            # message through the original response, or a follow-up only the presser sees.
+            await interaction.response.defer()
             async with self._lock:                                      # Z2: one press at a time
                 if await self._ended(interaction):
                     return
+                lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
                 try:
                     with get_conn(self.db_path) as conn:
-                        CampaignService(conn).require_keeper(interaction.user.id, self.campaign_id)   # on each press
+                        svc = CampaignService(conn)
+                        svc.require_keeper(interaction.user.id, self.campaign_id)   # on each press
+                        here = svc.campaign_for_channel(self.channel_id)
                 except CharacterError:
                     await self._refuse(interaction, "tk_not_keeper")
                     return
+                if here is None or here.id != self.campaign_id:         # Y3: closed as a roll press closes it
+                    self._close()
+                    await interaction.edit_original_response(
+                        content=render("tk_gone", self.lang, who=self.who, talent=self._talent(), skill=self.skill),
+                        embed=None, view=None)
+                    await interaction.followup.send(f"⚠️ {render('tk_gone_campaign', lang)}", ephemeral=True)
+                    return
+                before = (self.pick, self.picked_by, self.picked_by_id, list(self.children), self.pick_buttons,
+                          self.roll_with_button, self.roll_without_button, self.cancel_button)
                 self.pick, self.picked_by, self.picked_by_id = effect, interaction.user.display_name, interaction.user.id
                 self._draw()
-                await interaction.response.edit_message(content=self.content(), embed=None, view=self)
+                try:
+                    await interaction.edit_original_response(content=self.content(), embed=None, view=self)
+                except Exception:
+                    # Y3: an edit that did not land is not the pick; the request keeps the one the table sees, with
+                    # the very buttons on the message
+                    (self.pick, self.picked_by, self.picked_by_id, children, self.pick_buttons, self.roll_with_button,
+                     self.roll_without_button, self.cancel_button) = before
+                    self.clear_items()
+                    for item in children:
+                        self.add_item(item)
+                    raise
         return cb
 
     def _roll(self, with_talent: bool, shown: Optional[str] = None):
         async def cb(interaction: discord.Interaction) -> None:
+            await interaction.response.defer()                          # Y2: acknowledged before it waits
             async with self._lock:                                      # Z2: one press at a time
                 if str(interaction.user.id) != self.roller:
                     await self._refuse(interaction, "tk_not_roller")
@@ -444,9 +489,8 @@ class KeeperPickView(discord.ui.View):
                                        pin=(self.campaign_id, self.investigator_id),
                                        picker=self.picked_by_id if with_talent else None)
                 except RequestGone as e:                                # Z1: closed, nothing rolled
-                    self.closed = True
-                    self.stop()
-                    await interaction.response.edit_message(
+                    self._close()
+                    await interaction.edit_original_response(
                         content=render("tk_gone", self.lang, who=self.who, talent=self._talent(), skill=self.skill),
                         embed=None, view=None)
                     await interaction.followup.send(f"⚠️ {render(e.code, lang)}", ephemeral=True)
@@ -454,7 +498,7 @@ class KeeperPickView(discord.ui.View):
                 except PickWithdrawn:                                   # Z1: back to waiting for a Keeper
                     self.pick, self.picked_by, self.picked_by_id = None, "", None
                     self._draw()
-                    await interaction.response.edit_message(content=self.content(), embed=None, view=self)
+                    await interaction.edit_original_response(content=self.content(), embed=None, view=self)
                     await interaction.followup.send(f"⚠️ {render('tk_pick_withdrawn', lang)}", ephemeral=True)
                     return
                 except CheckTargetError as e:
@@ -463,41 +507,51 @@ class KeeperPickView(discord.ui.View):
                 except CharacterError as e:
                     await _reply(interaction, _err(e, lang))            # the request stays open
                     return
+                except Exception:
+                    # Lane Tk3, Y1: not a stated refusal; a roll may already be stored, so the request closes: no later
+                    # press on it rolls or cancels
+                    log.exception("Keeper request: the roll press failed")
+                    self._close()
+                    await self._failed(interaction, lang)
+                    return
+                self._close()                                           # rolled: nothing else lands on it
                 if out.roll is None:                                     # cannot happen: the pick is in the value
-                    await self._refuse(interaction, "tk_closed")
+                    await self._failed(interaction, lang)
                     return
-                self.closed = True
-                self.stop()
-                roll = out.roll
-                embed = roll_embed(self.db_path, roll, self.display_name, self.lang)
-                view = roll_view(self.db_path, roll, self.display_name, self.lang)
-                if not roll.private:
-                    # the request message becomes the roll's result message, with its usual buttons
-                    await interaction.response.edit_message(content=None, embed=embed, view=view)
-                    return
-                # private (the campaign's rule, as it is now): the public message says only that a roll was made
-                await interaction.response.edit_message(
-                    content=render("tk_rolled_private", self.lang, who=self.who, skill=self.skill), embed=None,
-                    view=None)
-                kwargs = {"embed": embed, "ephemeral": True}
-                if view is not None:
-                    kwargs["view"] = view
-                await interaction.followup.send(**kwargs)
+                try:
+                    roll = out.roll
+                    embed = roll_embed(self.db_path, roll, self.display_name, self.lang)
+                    view = roll_view(self.db_path, roll, self.display_name, self.lang)
+                    if not roll.private:
+                        # the request message becomes the roll's result message, with its usual buttons
+                        await interaction.edit_original_response(content=None, embed=embed, view=view)
+                        return
+                    # private (the campaign's rule, as it is now): the public message says only that a roll was made
+                    await interaction.edit_original_response(
+                        content=render("tk_rolled_private", self.lang, who=self.who, skill=self.skill), embed=None,
+                        view=None)
+                    kwargs = {"embed": embed, "ephemeral": True}
+                    if view is not None:
+                        kwargs["view"] = view
+                    await interaction.followup.send(**kwargs)
+                except Exception:
+                    # Y2: the roll was written and showing it failed: never a second roll, the roller is told
+                    log.exception("Keeper request: the roll was made and could not be shown")
+                    await self._failed(interaction, lang)
         return cb
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer()                              # Y2: acknowledged before it waits
         async with self._lock:                                          # Z2: one press at a time
             if str(interaction.user.id) != self.roller:
                 await self._refuse(interaction, "tk_not_roller")
                 return
             if await self._ended(interaction):
                 return
-            self.closed = True
-            self.stop()
-            await interaction.response.edit_message(
+            self._close()
+            await interaction.edit_original_response(
                 content=render("tk_cancelled", self.lang, who=self.who, talent=self._talent(), skill=self.skill),
                 embed=None, view=None)
-
 
 def keeper_request(db_path: str, plan, ask, args: CheckArgs, *, roller: object, display_name: str, lang: str,
                    guild_id: Optional[object], channel_id: Optional[object], request_id: object

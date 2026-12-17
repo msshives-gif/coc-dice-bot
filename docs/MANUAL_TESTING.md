@@ -529,7 +529,7 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
 5. `/check intimidate difficulty:Hard` and `/check intimidate` (Regular): no Scary button under either result, and Scary's line says it works only when named before the roll in `/check declare:`. `/check STR` until one fails, then spend Luck on it first: the updated result has no Power Lifter button left (Luck spent ends applying talents).
    - [ ] `/check intimidate declare:scary` (Regular): rolled with a bonus die, a 🤖 Auto "declared before the roll" line, nobody asked. `/check intimidate difficulty:Hard declare:scary`: refused, listing `scary:intimidate:easier` and `scary:intimidate:bonus_die` (no campaign: the player names it); with `declare:scary:intimidate:easier` it rolls at Regular.
 6. `/check INT` adds Sharp Witted's die (🤖 Auto); `/check idea` shows no Sharp Witted line and adds no die.
-7. Wait 30 minutes after a roll (or restart the bot) and press a talent button: Discord says the interaction failed; nothing changes.
+7. Wait 30 minutes after a roll (or restart the bot) and press a talent button: Discord says the interaction failed (or, if a button under the roll was pressed meanwhile, the bot refuses: within 30 minutes of the roll only); nothing changes.
 
 ### Talents: costs, who applies, more surfaces (A and K; a campaign channel C and a channel not linked to one)
 1. Away from C: add **Tough Guy**, **Hardened**, **Resilient**, **Resourceful**, **Psychic Power** and the insane talents **Insane recall**, **Insane language**, **Insane sense of direction** and **Insane strength**.

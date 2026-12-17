@@ -1701,6 +1701,8 @@ CATALOG: Dict[str, tuple] = {
         "在你掷骰之前守秘人的选择已更改：未进行掷骰。请求中显示的是当前的选择。"),
     "tk_expired": ("This request has ended: it lasts {minutes} minutes from when it was posted. Nothing was rolled; a new `/check` starts afresh.",
         "此请求已结束：它自发布起持续 {minutes} 分钟。未进行掷骰；请重新使用 `/check`。"),
+    "tk_failed": ("Something failed during the roll, and the roll may have been recorded: look at `/rolls`, and start a new `/check` if needed. This request is closed.",
+        "掷骰时出现故障，这次检定可能已被记录：请查看 `/rolls`，如有需要请重新使用 `/check`。此请求已结束。"),
     # --- END lane Tk ----------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",

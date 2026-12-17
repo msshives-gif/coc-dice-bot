@@ -182,6 +182,7 @@ def register_commands(bot: CocBot) -> None:
                                            guild_id=interaction.guild_id, channel_id=channel_id,
                                            request_id=getattr(interaction, "id", None))
             await interaction.response.send_message(text, view=request)
+            request.sent()                      # lane Tk3, Y3: its window counts from the posting
             return
         roll = out.roll
         embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang)

@@ -7,6 +7,9 @@ computed by the code under test: the census of parts with two effects, the one-e
 of K3, and the dice of each roll (units first, then the tens dice). Mocked interactions, a real temporary database.
 Lane Tk2 (the z-tests): a request pinned to its campaign and investigator, one press at a time, its window counted from
 the posting, names that ping nobody, the messages' wording and the bilingual rules summary, authored from that brief.
+Lane Tk3 (the y-tests): a roll press that fails closes its request, every press acknowledged before it waits its turn,
+the window counted from the sending, a pick that did not land, a pick in a channel that left the campaign, and the two
+tests review B showed missing, authored from that brief.
 """
 import asyncio
 import json
@@ -54,19 +57,39 @@ BOTH_SETTLED_BY = {("participant, keeper rule", False): "keeper", ("participant,
                    ("the Keeper in their own channel", True): "player"}
 
 
-class _Landing(FakeResponse):
-    """Lane Tk2, Z2: a response whose message edit lands only once ``gate`` is set (None: at once), noting the order
-    in which edits land in ``landed`` as (user, keyword arguments)."""
+def _it(uid, channel, landed=None, gate=None, response=None):
+    """Lane Tk3, Y2: play.it's interaction with what a press that was acknowledged answers through: Discord's edit of
+    the original response (the request's message), recorded in ``edits``; it needs the press acknowledged first, and
+    the fake response still allows one first response. Lane Tk2, Z2: the edit lands only once ``gate`` is set (None:
+    at once), noting the order in which edits land in ``landed`` as (user, keyword arguments)."""
+    p = play.it(uid, channel)
+    if response is not None:
+        p.response = response
+    p.edits = []
 
-    def __init__(self, landed, who, gate=None):
-        super().__init__()
-        self.landed, self.who, self.gate = landed, who, gate
+    async def edit_original_response(*a, **k):
+        assert p.response.is_done(), "the original response edited before the press was acknowledged"
+        if gate is not None:
+            await gate.wait()
+        p.edits.append(("edit_original_response", a, k))
+        if landed is not None:
+            landed.append((uid, k))
+    p.edit_original_response = edit_original_response
+    return p
 
-    async def edit_message(self, *a, **k):
-        if self.gate is not None:
-            await self.gate.wait()
-        await super().edit_message(*a, **k)
-        self.landed.append((self.who, k))
+
+class _Deadline(FakeResponse):
+    """Lane Tk3, Y2: a response past Discord's deadline for a first response once ``expired`` is set: any first
+    response then fails as Discord answers it (404, Unknown interaction)."""
+    expired = False
+
+    async def _record(self, kind, *a, **k):
+        if self.expired:
+            import discord
+            from types import SimpleNamespace
+            raise discord.NotFound(SimpleNamespace(status=404, reason="Not Found"),
+                                   {"code": 10062, "message": "Unknown interaction"})
+        await super()._record(kind, *a, **k)
 
 
 class _Helpers(unittest.TestCase):
@@ -159,7 +182,7 @@ class KeeperPickTests(_Helpers):
     def press(self, button, uid, dice=(), channel=TABLE):
         if dice:
             play.feed(*dice)
-        p = play.it(uid, channel)
+        p = _it(uid, channel)
         self.arun(button.callback(p))
         return p
 
@@ -179,10 +202,17 @@ class KeeperPickTests(_Helpers):
                       "ORDER BY roll_id DESC")[0]
 
     def ephemeral(self, press):
-        kind, args, k = press.response.calls[0]
-        self.assertEqual(kind, "send_message")
+        """The answer only the presser sees: a follow-up, the press having been acknowledged (lane Tk3, Y2)."""
+        self.assertEqual(press.response.calls, [("defer", (), {})])
+        args, k = press.followup.calls[0]
         self.assertTrue(k.get("ephemeral"))
         return args[0]
+
+    def shown(self, press):
+        """The one edit of the request's message a press made, through the original response (lane Tk3, Y2)."""
+        self.assertEqual(press.response.calls, [("defer", (), {})])
+        self.assertEqual(len(press.edits), 1, press.edits)
+        return press.edits[0]
 
     # --- invariant 1: no button after the roll, in a campaign and outside; the service refuses ---------------------
     def test_i1_no_two_effect_part_ever_gets_a_button_and_one_effect_parts_keep_theirs(self):
@@ -370,9 +400,9 @@ class KeeperPickTests(_Helpers):
                     self.assertIn("Only the player who asked can roll or cancel this", self.ephemeral(p))
         for uid, effect in ((KEEPER, "easier"), (CAROL, "bonus_die"), (KEEPER, "easier")):
             p = self.press(view.pick_buttons[effect], uid)
-            kind, _, k = p.response.calls[0]
+            kind, _, k = self.shown(p)
             with self.subTest(keeper=uid, effect=effect):
-                self.assertEqual(kind, "edit_message")
+                self.assertEqual(kind, "edit_original_response")
                 self.assertEqual(view.pick, effect)
                 self.assertIs(k["view"], view)
                 self.assertIn(render(f"pp_apply_{effect}", "en"), k["content"])
@@ -387,7 +417,7 @@ class KeeperPickTests(_Helpers):
         i, _, view = self.request()
         self.press(view.pick_buttons["bonus_die"], KEEPER)
         first = self.press(view.roll_with_button, ALICE, dice=(5, 2, 7))
-        self.assertEqual(first.response.calls[0][0], "edit_message")
+        self.assertEqual(self.shown(first)[0], "edit_original_response")
         self.assertEqual(self.q("SELECT COUNT(*) FROM rolls")[0][0], 1)
         for button, uid in ((view.roll_with_button, ALICE), (view.roll_without_button, ALICE),
                             (view.cancel_button, ALICE), (view.pick_buttons["easier"], KEEPER)):
@@ -406,9 +436,9 @@ class KeeperPickTests(_Helpers):
         # a cancelled request: every button refuses
         _, _, view = self.request()
         p = self.press(view.cancel_button, ALICE)
-        self.assertEqual(p.response.calls[0][0], "edit_message")
-        self.assertIn("withdrew the request", p.response.calls[0][2]["content"])
-        self.assertIsNone(p.response.calls[0][2]["view"])
+        self.assertEqual(self.shown(p)[0], "edit_original_response")
+        self.assertIn("withdrew the request", self.shown(p)[2]["content"])
+        self.assertIsNone(self.shown(p)[2]["view"])
         for button, uid in ((view.roll_without_button, ALICE), (view.pick_buttons["easier"], KEEPER),
                             (view.cancel_button, ALICE)):
             self.assertIn("This request is closed", self.ephemeral(self.press(button, uid)))
@@ -431,10 +461,10 @@ class KeeperPickTests(_Helpers):
                 self.assertEqual(self.q("SELECT talent_key, part_id, how, effect, luck_cost, actor_user_id, request_id "
                                         "FROM roll_talents WHERE roll_id=?", rid),
                                  [("scary", "intimidate", "declared", effect, 0, str(ALICE), str(i.id))])
-                desc = p.response.calls[0][2]["embed"].description
+                desc = self.shown(p)[2]["embed"].description
                 self.assertIn(f"**Scary**: declared before the roll: {render(f'pp_apply_{effect}', 'en')}, applied "
                               f"by the bot.", desc)
-                self.assertIsNone(p.response.calls[0][2]["content"])
+                self.assertIsNone(self.shown(p)[2]["content"])
         self.rule(talent_pick="player")
         for effect, dice, row in expected:
             self.check(declare=f"scary:intimidate:{effect}", dice=dice)
@@ -470,7 +500,7 @@ class KeeperPickTests(_Helpers):
         self.assertEqual(self.state(), before)
         self.assertFalse(view.closed)
         p = self.press(view.roll_without_button, ALICE, dice=(5, 2))      # still open: rolls without the talent
-        self.assertEqual(p.response.calls[0][0], "edit_message")
+        self.assertEqual(self.shown(p)[0], "edit_original_response")
         self.assertEqual(self.last()[1:4], (0, "hard", 25))
         self.assertEqual(self.q("SELECT COUNT(*) FROM roll_talents WHERE roll_id=?", self.last()[0])[0][0], 0)
         self.give("scary")
@@ -479,7 +509,7 @@ class KeeperPickTests(_Helpers):
         self.press(view.pick_buttons["easier"], KEEPER)
         self.rule(talent_pick="player")
         p = self.press(view.roll_with_button, ALICE, dice=(5, 2))
-        self.assertEqual(p.response.calls[0][0], "edit_message")
+        self.assertEqual(self.shown(p)[0], "edit_original_response")
         self.assertEqual(self.last()[1:5], (0, "regular", 25, "public"))
         self.rule(talent_pick="keeper")
         # the campaign's visibility changed to private: the roll is made private
@@ -488,7 +518,7 @@ class KeeperPickTests(_Helpers):
         self.rule(roll_visibility="private")
         p = self.press(view.roll_with_button, ALICE, dice=(5, 2))
         self.assertEqual(self.last()[4], "private")
-        self.assertIn("its result is private", p.response.calls[0][2]["content"])
+        self.assertIn("its result is private", self.shown(p)[2]["content"])
         self.assertTrue(p.followup.calls[0][1]["ephemeral"])
         # and back to public: the request message becomes the result
         _, _, view = self.request()
@@ -496,7 +526,7 @@ class KeeperPickTests(_Helpers):
         self.rule(roll_visibility="public")
         p = self.press(view.roll_with_button, ALICE, dice=(5, 2))
         self.assertEqual(self.last()[4], "public")
-        self.assertIsNotNone(p.response.calls[0][2]["embed"])
+        self.assertIsNotNone(self.shown(p)[2]["embed"])
         self.assertEqual(p.followup.calls, [])
 
     # --- invariant 8: a private campaign ----------------------------------------------------------------------------
@@ -508,8 +538,8 @@ class KeeperPickTests(_Helpers):
         self.press(view.pick_buttons["bonus_die"], KEEPER)
         events = self.q("SELECT COUNT(*) FROM campaign_events WHERE kind='roll'")[0][0]
         p = self.press(view.roll_with_button, ALICE, dice=(5, 7, 2))           # 25 against Hard 25
-        kind, _, k = p.response.calls[0]
-        self.assertEqual(kind, "edit_message")
+        kind, _, k = self.shown(p)
+        self.assertEqual(kind, "edit_original_response")
         self.assertIsNone(k["embed"])
         self.assertIsNone(k["view"])
         line = k["content"]
@@ -626,8 +656,8 @@ class KeeperPickTests(_Helpers):
                 button = view.roll_with_button if with_talent else view.roll_without_button
                 p = self.press(button, ALICE, dice=(5, 7, 2))
                 with self.subTest(case=name, with_talent=with_talent):
-                    kind, _, k = p.response.calls[0]
-                    self.assertEqual(kind, "edit_message")
+                    kind, _, k = self.shown(p)
+                    self.assertEqual(kind, "edit_original_response")
                     self.assertEqual((k["content"], k["embed"], k["view"]), (self.GONE, None, None))
                     self.assertEqual(p.followup.calls, [((why,), {"ephemeral": True})])
                     self.assertEqual((self.everything(), self.state()), before)        # no row in any table
@@ -648,8 +678,8 @@ class KeeperPickTests(_Helpers):
             CampaignService(c).set_assistant(KEEPER, self.cid, CAROL, False)    # and is demoted
         before = (self.everything(), self.state())
         p = self.press(view.roll_with_button, ALICE, dice=(5, 2))
-        kind, _, k = p.response.calls[0]
-        self.assertEqual(kind, "edit_message")
+        kind, _, k = self.shown(p)
+        self.assertEqual(kind, "edit_original_response")
         self.assertEqual((k["content"], k["embed"]), (self.WAITING, None))
         self.assertIs(k["view"], view)
         self.assertEqual(p.followup.calls, [(("⚠️ Whoever picked the effect is no longer a Keeper of this campaign: the "
@@ -661,7 +691,7 @@ class KeeperPickTests(_Helpers):
                          "⚠️ Only a Keeper of this campaign can pick the effect.")
         self.press(view.pick_buttons["easier"], KEEPER)                         # a Keeper picks again: it rolls
         p = self.press(view.roll_with_button, ALICE, dice=(5, 2))
-        self.assertEqual(p.response.calls[0][0], "edit_message")
+        self.assertEqual(self.shown(p)[0], "edit_original_response")
         self.assertEqual(self.last()[1:4], (0, "regular", 25))
 
     def test_z1_controls_the_hero_values_and_the_rules_at_the_press(self):
@@ -671,20 +701,20 @@ class KeeperPickTests(_Helpers):
         self.press(view.pick_buttons["easier"], KEEPER)
         self.skill("Intimidate", 90)
         p = self.press(view.roll_with_button, ALICE, dice=(5, 2))
-        self.assertEqual(p.response.calls[0][0], "edit_message")
+        self.assertEqual(self.shown(p)[0], "edit_original_response")
         self.assertEqual(self.q("SELECT target, difficulty, natural FROM rolls ORDER BY roll_id DESC")[0],
                          (90, "regular", 25))
 
     # --- lane Tk2, Z2: one press at a time; the roll is the pick on the roller's screen ------------------------------
-    def _overlap(self, first, second, dice=()):
+    def _overlap(self, first, second, dice=(), past_deadline=False):
         """Press ``first`` with its message edit held until ``second`` has been pressed too, as Discord can deliver
         two presses while the first one's answer is on its way. Returns (the message edits in the order they landed,
-        the first press, the second)."""
+        the first press, the second). Lane Tk3, Y2: ``past_deadline``: the second press's deadline for a first
+        response passes while the first one's answer is held."""
         landed = []
         gate = asyncio.Event()
         (b1, u1), (b2, u2) = first, second
-        p1, p2 = play.it(u1, TABLE), play.it(u2, TABLE)
-        p1.response, p2.response = _Landing(landed, u1, gate), _Landing(landed, u2)
+        p1, p2 = _it(u1, TABLE, landed, gate), _it(u2, TABLE, landed, response=_Deadline())
         if dice:
             play.feed(*dice)
 
@@ -695,6 +725,7 @@ class KeeperPickTests(_Helpers):
             t2 = asyncio.ensure_future(b2.callback(p2))
             for _ in range(5):
                 await asyncio.sleep(0)
+            p2.response.expired = past_deadline
             gate.set()
             await asyncio.gather(t1, t2)
         self.arun(run())
@@ -714,7 +745,7 @@ class KeeperPickTests(_Helpers):
         self.assertIn("Picked by User: **a bonus die**.", landed[-1][1]["content"])
         self.assertFalse(view.closed)
         p = self.press(view.roll_with_button, ALICE, dice=(5, 7, 2))           # the screen now shows a bonus die
-        self.assertEqual(p.response.calls[0][0], "edit_message")
+        self.assertEqual(self.shown(p)[0], "edit_original_response")
         self.assertEqual(self.q("SELECT effect FROM roll_talents"), [("bonus_die",)])
         self.assertEqual(self.last()[1:4], (1, "hard", 25))
         # "Roll without the talent" and "Cancel" pressed while a pick change is on its way: the last edit is theirs
@@ -767,7 +798,7 @@ class KeeperPickTests(_Helpers):
             clock[0] = 1000.0 + 28 * 60                                         # minute 28: a bystander, a pick
             self.assertEqual(self.ephemeral(self.press(view.cancel_button, BOB)),
                              "⚠️ Only the player who asked can roll or cancel this.")
-            self.assertEqual(self.press(view.pick_buttons["easier"], KEEPER).response.calls[0][0], "edit_message")
+            self.assertEqual(self.shown(self.press(view.pick_buttons["easier"], KEEPER))[0], "edit_original_response")
             for minute in (30, 31):
                 clock[0] = 1000.0 + minute * 60
                 for button, uid in ((view.roll_with_button, ALICE), (view.roll_without_button, ALICE),
@@ -782,7 +813,7 @@ class KeeperPickTests(_Helpers):
             _, _, view = self.request()
             clock[0] += 29 * 60 + 59
             p = self.press(view.roll_without_button, ALICE, dice=(5, 2))
-            self.assertEqual(p.response.calls[0][0], "edit_message")
+            self.assertEqual(self.shown(p)[0], "edit_original_response")
             self.assertEqual(self.q("SELECT COUNT(*) FROM rolls")[0][0], 1)
 
     # --- lane Tk2, Z4: names cannot ping -------------------------------------------------------------------------------
@@ -806,12 +837,12 @@ class KeeperPickTests(_Helpers):
             return content, params.payload["data"].get("allowed_mentions")
         i, _, view = self.request()
         posts = {"request": i.response.calls[0]}
-        posts["pick line"] = self.press(view.pick_buttons["easier"], KEEPER).response.calls[0]
-        posts["cancel line"] = self.press(view.cancel_button, ALICE).response.calls[0]
+        posts["pick line"] = self.shown(self.press(view.pick_buttons["easier"], KEEPER))
+        posts["cancel line"] = self.shown(self.press(view.cancel_button, ALICE))
         self.rule(roll_visibility="private")
         _, _, view = self.request()
         self.press(view.pick_buttons["easier"], KEEPER)
-        posts["private-result line"] = self.press(view.roll_with_button, ALICE, dice=(5, 2)).response.calls[0]
+        posts["private-result line"] = self.shown(self.press(view.roll_with_button, ALICE, dice=(5, 2)))
         for what, call in posts.items():
             content, allowed = sent(call)
             with self.subTest(post=what):
@@ -949,6 +980,207 @@ class KeeperPickTests(_Helpers):
         self.assertEqual(self.everything(), before)
         self.assertFalse(view.closed)
 
+    # --- lane Tk3, Y1: one request, one roll, whatever fails -----------------------------------------------------------
+    FAILED = ("⚠️ Something failed during the roll, and the roll may have been recorded: look at `/rolls`, and start a "
+              "new `/check` if needed. This request is closed.")
+
+    def test_y1_a_roll_press_that_fails_closes_the_request(self):
+        """A failure planted after the roll's commit (the roll stored, then an error, as review B's held database gave
+        at the first read after the commit): one roll, the roller told, the retry refused as closed. A failure planted
+        in the plan, before anything is written: closed, nothing stored."""
+        import sqlite3
+        from unittest import mock
+        from cocbot.pulp.roll_talents import RollTalentService
+        real = RollTalentService.check
+
+        def after_commit(svc, *a, **k):
+            real(svc, *a, **k)
+            raise sqlite3.OperationalError("database is locked")
+
+        def in_the_plan(*a, **k):
+            raise sqlite3.OperationalError("database is locked")
+        walked = 0
+        for where, planted, rolls in (("after the commit", (RollTalentService, "check", after_commit), [(56,)]),
+                                      ("in the plan", ("cocbot.campaigns.checks.plan_check", in_the_plan), [])):
+            for first in ("with", "without"):
+                for retry in ("with", "without", "cancel"):
+                    if walked:
+                        self.tearDown()
+                        self.setUp()
+                    self.table()
+                    _, _, view = self.request()
+                    self.press(view.pick_buttons["easier"], KEEPER)
+                    buttons = {"with": view.roll_with_button, "without": view.roll_without_button,
+                               "cancel": view.cancel_button}
+                    before = self.everything()
+                    patch = mock.patch.object(*planted) if len(planted) == 3 else mock.patch(*planted)
+                    with patch, self.assertLogs("apps.discord_bot.roll_views", "ERROR"):
+                        p = self.press(buttons[first], ALICE, dice=(6, 5))      # 56
+                    with self.subTest(where=where, first=first, retry=retry):
+                        self.assertEqual(self.ephemeral(p), self.FAILED)
+                        self.assertEqual(p.edits, [])
+                        self.assertEqual((view.closed, view.is_finished()), (True, True))
+                        r = self.press(buttons[retry], ALICE, dice=(5, 2))
+                        self.assertEqual(self.ephemeral(r), "⚠️ This request is closed.")
+                        self.assertEqual(r.edits, [])
+                        self.assertEqual(self.q("SELECT natural FROM rolls"), rolls)
+                        if not rolls:
+                            self.assertEqual(self.everything(), before)
+                    walked += 1
+        self.assertEqual(walked, 12)
+
+    # --- lane Tk3, Y2: a press is acknowledged at once -----------------------------------------------------------------
+    def test_y2_a_press_waiting_its_turn_was_acknowledged_before_it_waited(self):
+        """The first press's answer held past the second press's deadline for a first response (the fake refuses any
+        first response after it)."""
+        self.table()
+        # a roll press behind a pick change: rolled once, its result shown
+        _, _, view = self.request()
+        self.press(view.pick_buttons["easier"], KEEPER)
+        landed, k, a = self._overlap((view.pick_buttons["bonus_die"], KEEPER), (view.roll_without_button, ALICE),
+                                     dice=(5, 2), past_deadline=True)
+        self.assertEqual(a.response.calls, [("defer", (), {})])
+        self.assertEqual(self.q("SELECT bonus_penalty, difficulty, natural FROM rolls"), [(0, "hard", 25)])
+        self.assertEqual([who for who, _ in landed], [KEEPER, ALICE])
+        self.assertIsNone(landed[-1][1]["content"])
+        self.assertIn("`25`", landed[-1][1]["embed"].description)
+        self.assertEqual(a.followup.calls, [])
+        # refused presses behind a held answer: told so, nothing rolled
+        for first, second, told in (
+                (("pick_buttons", "bonus_die", KEEPER), ("roll_with_button", None, ALICE),
+                 "⚠️ The Keeper's pick changed before your roll: nothing was rolled. The request shows the current pick."),
+                (("roll_with_button", None, ALICE), ("pick_buttons", "bonus_die", KEEPER), "⚠️ This request is closed.")):
+            _, _, view = self.request()
+            self.press(view.pick_buttons["easier"], KEEPER)
+            rolls = self.q("SELECT COUNT(*) FROM rolls")[0][0]
+            b1, b2 = ((getattr(view, n)[e] if e else getattr(view, n)) for n, e, _ in (first, second))
+            landed, p1, p2 = self._overlap((b1, first[2]), (b2, second[2]), dice=(5, 2), past_deadline=True)
+            with self.subTest(second=second[0]):
+                self.assertEqual(self.ephemeral(p2), told)
+                self.assertEqual(p2.edits, [])
+                self.assertEqual([who for who, _ in landed], [first[2]])
+                self.assertEqual(self.q("SELECT COUNT(*) FROM rolls")[0][0], rolls + (first[2] == ALICE))
+
+    # --- lane Tk3, Y3: small rules ---------------------------------------------------------------------------------------
+    def test_y3_the_window_counts_from_when_the_message_was_sent(self):
+        from unittest import mock
+        from tests.test_discord_layer import FakeResponse as Plain
+        clock = [1000.0]
+
+        class Slow(Plain):
+            async def send_message(self, *a, **k):
+                clock[0] += 2.0                             # the request takes two seconds to post
+                await super().send_message(*a, **k)
+        self.table()
+        with mock.patch("apps.discord_bot.roll_views.monotonic", lambda: clock[0]), \
+                mock.patch.object(play, "FakeResponse", Slow):
+            _, _, view = self.request()
+            clock[0] = 1002.0 + 29 * 60 + 59                    # 29:59 after it was sent, 30:01 after it was built
+            p = self.press(view.roll_without_button, ALICE, dice=(5, 2))
+        self.assertEqual(self.shown(p)[0], "edit_original_response")
+        self.assertEqual(self.q("SELECT COUNT(*) FROM rolls")[0][0], 1)
+
+    def test_y3_a_pick_whose_edit_did_not_land_is_not_the_pick(self):
+        import discord
+        self.table()
+        _, _, view = self.request()
+        self.press(view.pick_buttons["easier"], KEEPER)
+        on_the_message = list(view.children)
+        shown = view.roll_with_button
+        p = _it(KEEPER, TABLE)
+
+        async def fails(*a, **k):
+            from types import SimpleNamespace
+            raise discord.NotFound(SimpleNamespace(status=404, reason="Not Found"), {"code": 10015})
+        p.edit_original_response = fails
+        with self.assertRaises(discord.NotFound):
+            self.arun(view.pick_buttons["bonus_die"].callback(p))
+        self.assertEqual((view.pick, view.closed), ("easier", False))
+        self.assertEqual(len(view.children), len(on_the_message))
+        for now, was in zip(view.children, on_the_message):
+            self.assertIs(now, was)
+        self.assertIs(view.roll_with_button, shown)
+        p = self.press(shown, ALICE, dice=(5, 2))                      # the table's screen: easier
+        self.assertEqual(self.shown(p)[0], "edit_original_response")
+        self.assertEqual(self.q("SELECT effect FROM roll_talents"), [("easier",)])
+        self.assertEqual(self.last()[1:4], (0, "regular", 25))
+
+    def test_y3_a_pick_where_the_channel_left_the_campaign_closes_the_request(self):
+        walked = 0
+        for name, change in (("channel unlinked", self._unlink), ("relinked to another campaign", self._relink),
+                             ("campaign archived", self._archive)):
+            if walked:
+                self.tearDown()
+                self.setUp()
+            self.table()
+            _, _, view = self.request()
+            self.press(view.pick_buttons["easier"], KEEPER)
+            change()
+            before = (self.everything(), self.state())
+            p = self.press(view.pick_buttons["bonus_die"], KEEPER)
+            with self.subTest(case=name):
+                kind, _, k = self.shown(p)
+                self.assertEqual((k["content"], k["embed"], k["view"]), (self.GONE, None, None))
+                self.assertEqual(p.followup.calls, [((self.WHY_CAMPAIGN,), {"ephemeral": True})])
+                self.assertEqual((view.closed, view.is_finished()), (True, True))
+                self.assertEqual((self.everything(), self.state()), before)
+                for b, uid in ((view.roll_with_button, ALICE), (view.roll_without_button, ALICE)):
+                    self.assertEqual(self.ephemeral(self.press(b, uid, dice=(5, 2))), "⚠️ This request is closed.")
+                self.assertEqual(self.everything(), before[0])
+            walked += 1
+        self.assertEqual(walked, 3)
+
+    # --- lane Tk3, Y4: tests the review showed missing ---------------------------------------------------------------
+    def test_y4_roll_without_the_talent_whoever_picked_and_whatever_became_of_them(self):
+        from cocbot.campaigns.service import CampaignService
+
+        def demote():
+            with self.conn() as c:
+                CampaignService(c).set_assistant(KEEPER, self.cid, CAROL, False)
+        walked = 0
+        for case, picker, after in (("no pick", None, None), ("the Keeper picked", KEEPER, None),
+                                    ("the assistant picked", CAROL, None),
+                                    ("the assistant picked and was demoted", CAROL, demote)):
+            if walked:
+                self.tearDown()
+                self.setUp()
+            self.table()
+            _, _, view = self.request()
+            if picker:
+                self.press(view.pick_buttons["bonus_die"], picker)
+            if after:
+                after()
+            p = self.press(view.roll_without_button, ALICE, dice=(5, 2))
+            with self.subTest(case=case):
+                kind, _, k = self.shown(p)
+                self.assertIn("`25`", k["embed"].description)
+                self.assertEqual(p.followup.calls, [])
+                self.assertEqual(self.q("SELECT bonus_penalty, difficulty, natural FROM rolls"), [(0, "hard", 25)])
+                self.assertEqual(self.q("SELECT COUNT(*) FROM roll_talents"), [(0,)])
+                self.assertTrue(view.closed)
+            walked += 1
+        self.assertEqual(walked, 4)
+
+    def test_y4_the_window_refuses_at_exactly_thirty_minutes_and_accepts_just_before(self):
+        from unittest import mock
+        ended = ("⚠️ This request has ended: it lasts 30 minutes from when it was posted. Nothing was rolled; a new "
+                 "`/check` starts afresh.")
+        clock = [1000.0]
+        self.table()
+        with mock.patch("apps.discord_bot.roll_views.monotonic", lambda: clock[0]):
+            _, _, view = self.request()                             # posted at 1000.0
+            clock[0] = 1000.0 + 1799.75                             # a quarter second before the end
+            p = self.press(view.roll_without_button, ALICE, dice=(5, 2))
+            self.assertEqual(self.shown(p)[0], "edit_original_response")
+            self.assertEqual(self.q("SELECT COUNT(*) FROM rolls")[0][0], 1)
+            clock[0] = 5000.0
+            _, _, view = self.request()                             # posted at 5000.0
+            clock[0] = 5000.0 + 1800.0                              # exactly 30 minutes
+            before = self.everything()
+            p = self.press(view.roll_without_button, ALICE, dice=(5, 2))
+            self.assertEqual(self.ephemeral(p), ended)
+            self.assertEqual(self.everything(), before)
+
 
 class RuleTests(unittest.TestCase):
     def test_i9_an_older_row_reads_keeper_player_stores_and_bad_values_are_refused(self):
@@ -973,7 +1205,7 @@ class StringTests(unittest.TestCase):
     CODES = [c for c in CATALOG if c.startswith("tk_")]
 
     def test_i10_every_string_in_both_languages(self):
-        self.assertEqual(len(self.CODES), 28)          # lane Tk's 20, lane Tk2's 8
+        self.assertEqual(len(self.CODES), 29)          # lane Tk's 20, lane Tk2's 8, lane Tk3's 1
         for code in self.CODES:
             en, zh = CATALOG[code]
             with self.subTest(code=code):
