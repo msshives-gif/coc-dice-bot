@@ -24,7 +24,14 @@ GROUP_TOKENS: Dict[str, str] = {
     "@science": "science",
     "@psychic": "psychic",
 }
-EFFECT_KEYS = ("healing_per_day", "luck_recovery_bonus", "starting_skill", "unlocks", "sanity_luck")
+EFFECT_KEYS = ("healing_per_day", "luck_recovery_bonus", "starting_skill", "unlocks")
+# Talent parts (docs/PULP.md "Talents in play"): one object per separately taggable effect.
+PART_MODES = ("auto", "manual", "creation")       # the bot applies it / the table applies it / acts at creation
+PART_MOMENTS = ("talent_luck", "wound", "sanity_loss", "heal", "luck_recovery", "talent_add")   # plus check:<SUBJECT>
+CHECK_PREFIX = "check:"
+CHECK_EXTRA_SUBJECTS = ("SAN", "LUCK")           # besides skill keys and the eight characteristics
+PART_APPLY = ("bonus_die", "easier", "drop_penalty")
+PART_FIELDS = ("id", "mode", "text", "on", "apply", "declare", "luck", "on_fail", "no_improvement", "how")
 SLOT_KINDS = ("fixed", "choose", "any")
 
 
@@ -55,6 +62,50 @@ class Archetype:
 
 
 @dataclass(frozen=True)
+class Part:
+    """One separately taggable effect of a talent (data/pulp talents.json, tables.json insane_talents).
+
+    ``mode``: auto (the bot applies it), manual (the table applies it) or creation (acts when the hero is
+    made). ``on``: the moments it matters (PART_MOMENTS, or "check:<SUBJECT>"). For a manual part on a
+    check, ``apply`` (bonus_die / easier / drop_penalty; two entries: the Keeper chooses), ``declare`` (said
+    before the roll: it has a cost or a risk), ``luck`` (its Luck cost), ``on_fail`` (the consequence of a
+    failed roll) and ``no_improvement`` (a success through it earns no improvement check, p. 62).
+    ``how``: what the player does by hand when there is no ``apply``."""
+    id: str
+    mode: str
+    text: str
+    on: Tuple[str, ...] = ()
+    apply: Tuple[str, ...] = ()
+    declare: bool = False
+    luck: Optional[int] = None
+    on_fail: Optional[str] = None
+    no_improvement: bool = False
+    how: Optional[str] = None
+
+    @property
+    def subjects(self) -> Tuple[str, ...]:
+        """The check subjects of its "check:" moments, in order."""
+        return tuple(m[len(CHECK_PREFIX):] for m in self.on if m.startswith(CHECK_PREFIX))
+
+
+def _parts(raw: Optional[Iterable[dict]]) -> Tuple[Part, ...]:
+    """Parts as loaded (lenient: ``validate`` reports what is wrong)."""
+    out = []
+    for p in raw or ():
+        out.append(Part(
+            id=str(p.get("id", "")), mode=str(p.get("mode", "")), text=str(p.get("text", "")),
+            on=tuple(p.get("on", ())), apply=tuple(p.get("apply", ())), declare=bool(p.get("declare", False)),
+            luck=p.get("luck"), on_fail=p.get("on_fail"), no_improvement=bool(p.get("no_improvement", False)),
+            how=p.get("how"),
+        ))
+    return tuple(out)
+
+
+def _subjects(parts: Iterable[Part], mode: str) -> Tuple[str, ...]:
+    return tuple(dict.fromkeys(s for p in parts if p.mode == mode for s in p.subjects))
+
+
+@dataclass(frozen=True)
 class Talent:
     key: str
     name: str
@@ -62,11 +113,20 @@ class Talent:
     roll: int
     page: int
     summary: str
-    bonus_die: Tuple[str, ...]
-    reminder: Tuple[str, ...]
     luck_cost: Union[None, int, str]
     effects: Dict[str, Any] = field(compare=False, hash=False)
     issues: Tuple[str, ...] = ()
+    parts: Tuple[Part, ...] = ()
+
+    # Derived from the parts (the one source): the check subjects of its automatic parts (the bonus die
+    # the bot adds) and of its manual parts (shown, never applied).
+    @property
+    def bonus_die(self) -> Tuple[str, ...]:
+        return _subjects(self.parts, "auto")
+
+    @property
+    def reminder(self) -> Tuple[str, ...]:
+        return _subjects(self.parts, "manual")
 
 
 @dataclass(frozen=True)
@@ -75,6 +135,7 @@ class TableEntry:
     high: int
     name: str
     summary: str
+    parts: Tuple[Part, ...] = ()          # insane talents only
 
 
 @dataclass(frozen=True)
@@ -115,8 +176,8 @@ def _talents() -> Tuple[Talent, ...]:
     return tuple(
         Talent(
             key=t["key"], name=t["name"], table=t["table"], roll=int(t["roll"]), page=int(t["page"]),
-            summary=t["summary"], bonus_die=tuple(t["bonus_die"]), reminder=tuple(t["reminder"]),
-            luck_cost=t["luck_cost"], effects=dict(t.get("effects", {})), issues=tuple(t.get("issues", [])),
+            summary=t["summary"], luck_cost=t["luck_cost"], effects=dict(t.get("effects", {})),
+            issues=tuple(t.get("issues", [])), parts=_parts(t.get("parts")),
         )
         for t in _raw("talents.json")["talents"]
     )
@@ -126,7 +187,8 @@ def _talents() -> Tuple[Talent, ...]:
 def _tables() -> Tuple[RollTable, ...]:
     out = []
     for key, t in _raw("tables.json")["tables"].items():
-        entries = tuple(TableEntry(int(e["roll"][0]), int(e["roll"][1]), e["name"], e["summary"]) for e in t["entries"])
+        entries = tuple(TableEntry(int(e["roll"][0]), int(e["roll"][1]), e["name"], e["summary"],
+                                   _parts(e.get("parts"))) for e in t["entries"])
         out.append(RollTable(key=key, name=t["name"], page=int(t["page"]), die=t["die"], entries=entries))
     return tuple(out)
 
@@ -233,14 +295,46 @@ def validate(conn: sqlite3.Connection) -> List[str]:
             if t not in talent_keys:
                 problems.append(f"{where}: unknown talent '{t}'")
 
+    def check_parts(where: str, parts: Any) -> None:
+        """T1: the closed lists for parts (modes, moments, apply, check subjects) and their shape."""
+        if not parts:
+            problems.append(f"{where}: no parts")
+            return
+        for k in _dupes([str(p.get("id", "")) for p in parts]):
+            problems.append(f"{where}: duplicate part '{k}'")
+        for p in parts:
+            pw = f"{where} part {p.get('id', '?')}"
+            for k in p:
+                if k not in PART_FIELDS:
+                    problems.append(f"{pw}: unknown field '{k}'")
+            if not p.get("id"):
+                problems.append(f"{pw}: no id")
+            if p.get("mode") not in PART_MODES:
+                problems.append(f"{pw}: unknown mode '{p.get('mode')}'")
+            if not str(p.get("text", "")).strip():
+                problems.append(f"{pw}: no text")
+            for m in p.get("on", []):
+                if m.startswith(CHECK_PREFIX):
+                    subj = m[len(CHECK_PREFIX):]
+                    if subj not in known and subj not in CHARACTERISTICS and subj not in CHECK_EXTRA_SUBJECTS:
+                        problems.append(f"{pw}: unknown subject '{subj}'")
+                elif m not in PART_MOMENTS:
+                    problems.append(f"{pw}: unknown moment '{m}'")
+            for a in p.get("apply", []):
+                if a not in PART_APPLY:
+                    problems.append(f"{pw}: unknown apply '{a}'")
+            if p.get("mode") == "manual" and not p.get("apply") and not p.get("how"):
+                problems.append(f"{pw}: manual part with neither apply nor how")
+            if p.get("declare") and not p.get("apply"):
+                problems.append(f"{pw}: declare without apply")
+
     for k in _dupes([t["key"] for t in tal]):
         problems.append(f"talents: duplicate key '{k}'")
     by_table: Dict[str, List[int]] = {}
     for t in tal:
         where = f"talent {t['key']}"
         by_table.setdefault(t["table"], []).append(int(t["roll"]))
-        for s in list(t["bonus_die"]) + list(t["reminder"]):
-            check_skill(where, s, allow_stats=True)
+        check_parts(where, t.get("parts"))
         eff = t.get("effects", {})
         for ek in eff:
             if ek not in EFFECT_KEYS:
@@ -259,6 +353,9 @@ def validate(conn: sqlite3.Connection) -> List[str]:
             problems.append(f"table {key}: bad die '{t['die']}'")
         elif not _tiles(((int(e["roll"][0]), int(e["roll"][1])) for e in t["entries"]), n):
             problems.append(f"table {key}: rolls do not tile 1-{n}")
+        if key == "insane_talents":
+            for e in t["entries"]:
+                check_parts(f"insane talent {e['name']}", e.get("parts"))
 
     occ = json.loads(occupations_path().read_text(encoding="utf-8"))["occupations"]
     for k in _dupes([o["key"] for o in occ]):
@@ -277,7 +374,8 @@ def validate(conn: sqlite3.Connection) -> List[str]:
 
 
 __all__ = [
-    "Archetype", "CHARACTERISTICS", "GROUP_TOKENS", "RollTable", "TableEntry", "Talent",
+    "Archetype", "CHARACTERISTICS", "CHECK_EXTRA_SUBJECTS", "CHECK_PREFIX", "GROUP_TOKENS", "PART_APPLY",
+    "PART_MODES", "PART_MOMENTS", "Part", "RollTable", "TableEntry", "Talent",
     "archetype", "archetypes", "data_dir", "expand_skills", "occupations_path", "talent", "talents",
     "tables", "validate",
 ]

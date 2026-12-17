@@ -172,7 +172,7 @@ class BookValues(unittest.TestCase):
         self.assertEqual(t["tough_guy"].luck_cost, 10)      # p. 24
         self.assertEqual(t["rapid_attack"].luck_cost, 10)   # p. 25
         self.assertEqual(t["resilient"].luck_cost, "1:1")   # p. 25
-        self.assertIs(t["resilient"].effects.get("sanity_luck"), True)
+        self.assertNotIn("sanity_luck", t["resilient"].effects)    # lane T1: no code read it; parts say it
         self.assertIsNone(t["keen_vision"].luck_cost)
 
     def test_talent_rolls_and_effects(self):

@@ -38,11 +38,17 @@
    "roll": 1,
    "page": 24,
    "summary": "Bonus die on Spot Hidden rolls.",
-   "bonus_die": [
-    "spot_hidden"
-   ],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "die",
+     "mode": "auto",
+     "text": "Bonus die on Spot Hidden rolls.",
+     "on": [
+      "check:spot_hidden"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -53,9 +59,17 @@
    "roll": 2,
    "page": 24,
    "summary": "Natural healing rises to 3 hit points a day.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "heal",
+     "mode": "auto",
+     "text": "A day of natural healing gives 3 hit points instead of 2 (4 with a successful Medicine roll that day, our reading).",
+     "on": [
+      "heal"
+     ]
+    }
+   ],
    "effects": {
     "healing_per_day": 3
    },
@@ -68,18 +82,37 @@
    "roll": 3,
    "page": 24,
    "summary": "In darkness: Spot Hidden is one difficulty level easier, and no penalty die for shooting in the dark.",
-   "bonus_die": [],
-   "reminder": [
-    "spot_hidden",
-    "bow",
-    "flamethrower",
-    "handgun",
-    "heavy_weapon",
-    "machine_gun",
-    "rifle_shotgun",
-    "submachine_gun"
-   ],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "spot",
+     "mode": "manual",
+     "text": "In darkness, Spot Hidden rolls are one difficulty level easier.",
+     "on": [
+      "check:spot_hidden"
+     ],
+     "apply": [
+      "easier"
+     ]
+    },
+    {
+     "id": "shoot",
+     "mode": "manual",
+     "text": "In darkness, no penalty die for shooting in the dark.",
+     "on": [
+      "check:bow",
+      "check:flamethrower",
+      "check:handgun",
+      "check:heavy_weapon",
+      "check:machine_gun",
+      "check:rifle_shotgun",
+      "check:submachine_gun"
+     ],
+     "apply": [
+      "drop_penalty"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -90,11 +123,17 @@
    "roll": 4,
    "page": 24,
    "summary": "Bonus die on CON rolls, including the CON roll that sets MOV in a chase.",
-   "bonus_die": [
-    "CON"
-   ],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "die",
+     "mode": "auto",
+     "text": "Bonus die on CON rolls, including the CON roll that sets speed in a chase.",
+     "on": [
+      "check:CON"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -105,11 +144,20 @@
    "roll": 5,
    "page": 24,
    "summary": "Bonus die on STR rolls made to lift objects or people.",
-   "bonus_die": [],
-   "reminder": [
-    "STR"
-   ],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "lift",
+     "mode": "manual",
+     "text": "Bonus die on STR rolls made to lift things or people.",
+     "on": [
+      "check:STR"
+     ],
+     "apply": [
+      "bonus_die"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -120,9 +168,26 @@
    "roll": 6,
    "page": 24,
    "summary": "Spend 5 Luck to ignore the effects (skill penalties) of heavy drinking.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": 5,
+   "parts": [
+    {
+     "id": "luck",
+     "mode": "auto",
+     "text": "The bot takes the 5 Luck and records the spend.",
+     "on": [
+      "talent_luck"
+     ]
+    },
+    {
+     "id": "drink",
+     "mode": "manual",
+     "text": "Heavy drinking puts no penalty on the hero's skill rolls.",
+     "on": [
+      "talent_luck"
+     ],
+     "how": "While the drink would hamper the hero, roll without its penalty die."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -133,9 +198,27 @@
    "roll": 7,
    "page": 24,
    "summary": "Spend 10 Luck to halve the damage and effects of a poison or disease.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": 10,
+   "parts": [
+    {
+     "id": "luck",
+     "mode": "auto",
+     "text": "The bot takes the 10 Luck and records the spend.",
+     "on": [
+      "talent_luck"
+     ]
+    },
+    {
+     "id": "halve",
+     "mode": "manual",
+     "text": "The damage and other effects of one poison or disease are halved.",
+     "on": [
+      "talent_luck",
+      "wound"
+     ],
+     "how": "Halve the poison or disease damage before entering it in /pulp wound; the Keeper halves its other effects."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -146,9 +229,27 @@
    "roll": 8,
    "page": 24,
    "summary": "Pay 10 Luck to ignore as much as 5 points of the damage the hero suffers within a single round of a fight.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": 10,
+   "parts": [
+    {
+     "id": "luck",
+     "mode": "auto",
+     "text": "The bot takes the 10 Luck and records the spend.",
+     "on": [
+      "talent_luck"
+     ]
+    },
+    {
+     "id": "soak",
+     "mode": "manual",
+     "text": "Up to 5 points of the damage taken in one round of a fight are ignored.",
+     "on": [
+      "talent_luck",
+      "wound"
+     ],
+     "how": "Take up to 5 off that round's damage before entering it in /pulp wound."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -159,11 +260,17 @@
    "roll": 9,
    "page": 24,
    "summary": "Bonus die on Listen rolls.",
-   "bonus_die": [
-    "listen"
-   ],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "die",
+     "mode": "auto",
+     "text": "Bonus die on Listen rolls.",
+     "on": [
+      "check:listen"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -174,11 +281,17 @@
    "roll": 10,
    "page": 24,
    "summary": "Bonus die on Charm rolls.",
-   "bonus_die": [
-    "charm"
-   ],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "die",
+     "mode": "auto",
+     "text": "Bonus die on Charm rolls.",
+     "on": [
+      "check:charm"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -189,9 +302,18 @@
    "roll": 1,
    "page": 25,
    "summary": "No Sanity loss from attacking other humans or from seeing horrific injuries or the dead.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "san",
+     "mode": "manual",
+     "text": "No Sanity loss from attacking other people or from seeing horrific injuries or the dead.",
+     "on": [
+      "check:SAN"
+     ],
+     "how": "When the loss would come from one of these, the hero loses nothing."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -202,12 +324,27 @@
    "roll": 2,
    "page": 25,
    "summary": "Spend Luck to cancel Sanity loss, one Luck per Sanity point.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": "1:1",
-   "effects": {
-    "sanity_luck": true
-   },
+   "parts": [
+    {
+     "id": "cancel",
+     "mode": "auto",
+     "text": "Luck cancels Sanity loss one point for one point; the bot takes the Luck and works out the smaller loss.",
+     "on": [
+      "sanity_loss"
+     ]
+    },
+    {
+     "id": "use",
+     "mode": "manual",
+     "text": "Used on the loss after the Sanity roll, not on the roll itself.",
+     "on": [
+      "check:SAN"
+     ],
+     "how": "After the roll, take the loss to /pulp sanity with resilient: points, then subtract what is left on the sheet (the Keeper does in a campaign)."
+    }
+   ],
+   "effects": {},
    "issues": []
   },
   {
@@ -217,11 +354,17 @@
    "roll": 3,
    "page": 25,
    "summary": "Bonus die on POW rolls.",
-   "bonus_die": [
-    "POW"
-   ],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "die",
+     "mode": "auto",
+     "text": "Bonus die on POW rolls.",
+     "on": [
+      "check:POW"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -232,9 +375,16 @@
    "roll": 4,
    "page": 25,
    "summary": "Initial and Full Readings of Mythos tomes and other books take half the time.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "read",
+     "mode": "manual",
+     "text": "Initial and Full Readings of Mythos tomes, and reading other books, take half the time.",
+     "on": [],
+     "how": "Halve the reading time the Keeper sets."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -245,12 +395,28 @@
    "roll": 5,
    "page": 25,
    "summary": "Can tell which language is spoken or written; bonus die on Language rolls.",
-   "bonus_die": [
-    "language_foreign",
-    "language_own"
-   ],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "tell",
+     "mode": "manual",
+     "text": "Can tell which language is being spoken or written.",
+     "on": [
+      "check:language_foreign",
+      "check:language_own"
+     ],
+     "how": "Ask the Keeper which language it is; no roll is needed."
+    },
+    {
+     "id": "die",
+     "mode": "auto",
+     "text": "Bonus die on Language rolls (own and other languages).",
+     "on": [
+      "check:language_foreign",
+      "check:language_own"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -261,11 +427,27 @@
    "roll": 6,
    "page": 25,
    "summary": "Learns spells in half the time; bonus die on spell casting rolls.",
-   "bonus_die": [],
-   "reminder": [
-    "POW"
-   ],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "learn",
+     "mode": "manual",
+     "text": "Learns spells in half the usual time.",
+     "on": [],
+     "how": "Halve the learning time the Keeper sets."
+    },
+    {
+     "id": "cast",
+     "mode": "manual",
+     "text": "Bonus die on rolls to cast a spell.",
+     "on": [
+      "check:POW"
+     ],
+     "apply": [
+      "bonus_die"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -276,11 +458,24 @@
    "roll": 7,
    "page": 25,
    "summary": "Remembers many details; bonus die on Know rolls.",
-   "bonus_die": [
-    "EDU"
-   ],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "recall",
+     "mode": "manual",
+     "text": "Remembers many details of what the hero has seen or read.",
+     "on": [],
+     "how": "Ask the Keeper for the details the hero would remember."
+    },
+    {
+     "id": "die",
+     "mode": "auto",
+     "text": "Bonus die on Know rolls (the bot counts every EDU roll as a Know roll).",
+     "on": [
+      "check:EDU"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -291,9 +486,15 @@
    "roll": 8,
    "page": 25,
    "summary": "Knows a Lore specialization (e.g. Dream Lore); occupation or interest points should be spent on it.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "skill",
+     "mode": "creation",
+     "text": "Knows one Lore specialization (for example Dream Lore); occupation or interest points go into it.",
+     "on": []
+    }
+   ],
    "effects": {
     "unlocks": [
      "lore"
@@ -308,9 +509,28 @@
    "roll": 9,
    "page": 25,
    "summary": "Gains one psychic skill (Clairvoyance, Divination, Medium, Psychometry or Telekinesis); spend skill points on it.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "skill",
+     "mode": "creation",
+     "text": "Gains one psychic skill (Clairvoyance, Divination, Medium, Psychometry or Telekinesis); skill points go into it.",
+     "on": []
+    },
+    {
+     "id": "mp",
+     "mode": "manual",
+     "text": "Each use of the power costs magic points.",
+     "on": [
+      "check:clairvoyance",
+      "check:divination",
+      "check:medium",
+      "check:psychometry",
+      "check:telekinesis"
+     ],
+     "how": "Take the magic points off the sheet yourself (see /pulp reference psychic)."
+    }
+   ],
    "effects": {
     "unlocks": [
      "@psychic"
@@ -325,11 +545,27 @@
    "roll": 10,
    "page": 25,
    "summary": "Collates facts quickly; bonus die on INT rolls, except Idea rolls.",
-   "bonus_die": [],
-   "reminder": [
-    "INT"
-   ],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "collate",
+     "mode": "manual",
+     "text": "Puts facts together quickly.",
+     "on": [],
+     "how": "Ask the Keeper what the clues the hero holds add up to."
+    },
+    {
+     "id": "die",
+     "mode": "manual",
+     "text": "Bonus die on INT rolls, but not on Idea rolls.",
+     "on": [
+      "check:INT"
+     ],
+     "apply": [
+      "bonus_die"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -340,9 +576,16 @@
    "roll": 1,
    "page": 25,
    "summary": "Is never surprised in combat.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "surprise",
+     "mode": "manual",
+     "text": "Cannot be caught by surprise in a fight.",
+     "on": [],
+     "how": "When foes try to surprise the hero, the Keeper treats the hero as ready."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -353,9 +596,26 @@
    "roll": 2,
    "page": 25,
    "summary": "Spend 10 Luck to add one more damage die (of the weapon's type) to a melee hit.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": 10,
+   "parts": [
+    {
+     "id": "luck",
+     "mode": "auto",
+     "text": "The bot takes the 10 Luck and records the spend.",
+     "on": [
+      "talent_luck"
+     ]
+    },
+    {
+     "id": "damage",
+     "mode": "manual",
+     "text": "One more damage die, of the weapon's own type (1D3 unarmed, 1D6 for a sword...), on a melee hit.",
+     "on": [
+      "talent_luck"
+     ],
+     "how": "Roll that extra die with the damage (/roll) and add it."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -366,17 +626,32 @@
    "roll": 3,
    "page": 25,
    "summary": "For one chosen Firearms specialization, no penalty die for loading and firing in the same round.",
-   "bonus_die": [],
-   "reminder": [
-    "bow",
-    "flamethrower",
-    "handgun",
-    "heavy_weapon",
-    "machine_gun",
-    "rifle_shotgun",
-    "submachine_gun"
-   ],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "pick",
+     "mode": "creation",
+     "text": "Pick one Firearms specialization for this talent.",
+     "on": []
+    },
+    {
+     "id": "load",
+     "mode": "manual",
+     "text": "With that firearm, no penalty die for loading and firing in the same round.",
+     "on": [
+      "check:bow",
+      "check:flamethrower",
+      "check:handgun",
+      "check:heavy_weapon",
+      "check:machine_gun",
+      "check:rifle_shotgun",
+      "check:submachine_gun"
+     ],
+     "apply": [
+      "drop_penalty"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -387,11 +662,18 @@
    "roll": 4,
    "page": 25,
    "summary": "Does not lose the next action after diving for cover against firearms.",
-   "bonus_die": [],
-   "reminder": [
-    "dodge"
-   ],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "cover",
+     "mode": "manual",
+     "text": "Keeps the next action after diving for cover against firearms.",
+     "on": [
+      "check:dodge"
+     ],
+     "how": "After diving for cover, still take the next action."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -402,17 +684,43 @@
    "roll": 5,
    "page": 25,
    "summary": "No penalty die for aiming at a small target (Build -2) or for firing into a melee.",
-   "bonus_die": [],
-   "reminder": [
-    "bow",
-    "flamethrower",
-    "handgun",
-    "heavy_weapon",
-    "machine_gun",
-    "rifle_shotgun",
-    "submachine_gun"
-   ],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "small",
+     "mode": "manual",
+     "text": "No penalty die when aiming at a small target (Build -2).",
+     "on": [
+      "check:bow",
+      "check:flamethrower",
+      "check:handgun",
+      "check:heavy_weapon",
+      "check:machine_gun",
+      "check:rifle_shotgun",
+      "check:submachine_gun"
+     ],
+     "apply": [
+      "drop_penalty"
+     ]
+    },
+    {
+     "id": "melee",
+     "mode": "manual",
+     "text": "No penalty die when firing into a melee.",
+     "on": [
+      "check:bow",
+      "check:flamethrower",
+      "check:handgun",
+      "check:heavy_weapon",
+      "check:machine_gun",
+      "check:rifle_shotgun",
+      "check:submachine_gun"
+     ],
+     "apply": [
+      "drop_penalty"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -423,18 +731,25 @@
    "roll": 6,
    "page": 25,
    "summary": "Counts as one Build higher when starting a combat maneuver.",
-   "bonus_die": [],
-   "reminder": [
-    "axe",
-    "brawl",
-    "chainsaw",
-    "flail",
-    "garrote",
-    "spear",
-    "sword",
-    "whip"
-   ],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "build",
+     "mode": "manual",
+     "text": "Counts as one Build higher when starting a combat maneuver.",
+     "on": [
+      "check:axe",
+      "check:brawl",
+      "check:chainsaw",
+      "check:flail",
+      "check:garrote",
+      "check:spear",
+      "check:sword",
+      "check:whip"
+     ],
+     "how": "Compare Builds with the hero's one higher when working out the maneuver."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -445,9 +760,26 @@
    "roll": 7,
    "page": 25,
    "summary": "Spend 10 Luck for one extra melee attack in a combat round.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": 10,
+   "parts": [
+    {
+     "id": "luck",
+     "mode": "auto",
+     "text": "The bot takes the 10 Luck and records the spend.",
+     "on": [
+      "talent_luck"
+     ]
+    },
+    {
+     "id": "attack",
+     "mode": "manual",
+     "text": "One more melee attack in this round.",
+     "on": [
+      "talent_luck"
+     ],
+     "how": "Make the extra attack roll with /check in the same round."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -458,9 +790,26 @@
    "roll": 8,
    "page": 25,
    "summary": "Pay 10 Luck so that, for a whole fight, foes gain no outnumbering benefit against the hero in hand-to-hand fighting.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": 10,
+   "parts": [
+    {
+     "id": "luck",
+     "mode": "auto",
+     "text": "The bot takes the 10 Luck and records the spend.",
+     "on": [
+      "talent_luck"
+     ]
+    },
+    {
+     "id": "outnumber",
+     "mode": "manual",
+     "text": "For one fight, foes get no outnumbering bonus against the hero in hand-to-hand fighting.",
+     "on": [
+      "talent_luck"
+     ],
+     "how": "Through that fight, attackers take no bonus die for outnumbering the hero."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -471,9 +820,16 @@
    "roll": 9,
    "page": 25,
    "summary": "Gets the +50 DEX for a readied firearm in the DEX order without having it readied.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "draw",
+     "mode": "manual",
+     "text": "Gets the +50 DEX of a readied firearm in the DEX order without having it readied.",
+     "on": [],
+     "how": "Add 50 to DEX when the Keeper sets the combat order."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -484,11 +840,20 @@
    "roll": 10,
    "page": 25,
    "summary": "No penalty die for firing multiple handgun shots.",
-   "bonus_die": [],
-   "reminder": [
-    "handgun"
-   ],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "shots",
+     "mode": "manual",
+     "text": "No penalty die for firing several handgun shots in one round.",
+     "on": [
+      "check:handgun"
+     ],
+     "apply": [
+      "drop_penalty"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -499,11 +864,21 @@
    "roll": 1,
    "page": 26,
    "summary": "Intimidate rolls are one difficulty level easier or get a bonus die (Keeper's choice).",
-   "bonus_die": [],
-   "reminder": [
-    "intimidate"
-   ],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "intimidate",
+     "mode": "manual",
+     "text": "Intimidate rolls are one difficulty level easier or get a bonus die (the Keeper picks).",
+     "on": [
+      "check:intimidate"
+     ],
+     "apply": [
+      "easier",
+      "bonus_die"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -514,9 +889,22 @@
    "roll": 2,
    "page": 26,
    "summary": "Starts play with one weird science gadget.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "start",
+     "mode": "creation",
+     "text": "Starts play with one weird science gadget.",
+     "on": []
+    },
+    {
+     "id": "build",
+     "mode": "manual",
+     "text": "Can also build weird science gadgets, where the Keeper allows them (p. 86).",
+     "on": [],
+     "how": "Agree any gadget building with the Keeper."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -527,9 +915,17 @@
    "roll": 3,
    "page": 26,
    "summary": "Regains an extra 1D10 Luck whenever Luck Recovery rolls are made.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "recovery",
+     "mode": "auto",
+     "text": "Luck Recovery rolls regain 1D10 more Luck.",
+     "on": [
+      "luck_recovery"
+     ]
+    }
+   ],
    "effects": {
     "luck_recovery_bonus": "1D10"
    },
@@ -542,9 +938,31 @@
    "roll": 4,
    "page": 26,
    "summary": "Starts play with Cthulhu Mythos 10.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "start",
+     "mode": "creation",
+     "text": "Starts play with Cthulhu Mythos 10.",
+     "on": []
+    },
+    {
+     "id": "award",
+     "mode": "auto",
+     "text": "Awarded later: Cthulhu Mythos rises to 10 if it is lower.",
+     "on": [
+      "talent_add"
+     ]
+    },
+    {
+     "id": "san_max",
+     "mode": "auto",
+     "text": "Awarded later: current SAN drops to the new maximum (99 minus Cthulhu Mythos) if it is above it.",
+     "on": [
+      "talent_add"
+     ]
+    }
+   ],
    "effects": {
     "starting_skill": {
      "skill": "cthulhu_mythos",
@@ -560,9 +978,16 @@
    "roll": 5,
    "page": 26,
    "summary": "Can build and repair weird science devices.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "devices",
+     "mode": "manual",
+     "text": "Can build and repair weird science devices (p. 86).",
+     "on": [],
+     "how": "Agree with the Keeper what a device does and what building or repairing it takes."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -573,11 +998,30 @@
    "roll": 6,
    "page": 26,
    "summary": "Stealth one level easier or a bonus die (Keeper's choice); while unseen, two surprise attacks before being located.",
-   "bonus_die": [],
-   "reminder": [
-    "stealth"
-   ],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "stealth",
+     "mode": "manual",
+     "text": "Stealth rolls are one difficulty level easier or get a bonus die (the Keeper picks).",
+     "on": [
+      "check:stealth"
+     ],
+     "apply": [
+      "easier",
+      "bonus_die"
+     ]
+    },
+    {
+     "id": "surprise",
+     "mode": "manual",
+     "text": "While unseen, can make two surprise attacks before being located.",
+     "on": [
+      "check:stealth"
+     ],
+     "how": "Tell the Keeper when the hero strikes from hiding; the first two attacks are surprise attacks."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -588,13 +1032,23 @@
    "roll": 7,
    "page": 26,
    "summary": "Electrical Repair, Mechanical Repair and Operate Heavy Machinery one level easier or a bonus die (Keeper's choice).",
-   "bonus_die": [],
-   "reminder": [
-    "electrical_repair",
-    "mechanical_repair",
-    "operate_heavy_machinery"
-   ],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "repair",
+     "mode": "manual",
+     "text": "Electrical Repair, Mechanical Repair and Operate Heavy Machinery rolls are one difficulty level easier or get a bonus die (the Keeper picks).",
+     "on": [
+      "check:electrical_repair",
+      "check:mechanical_repair",
+      "check:operate_heavy_machinery"
+     ],
+     "apply": [
+      "easier",
+      "bonus_die"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -605,11 +1059,23 @@
    "roll": 8,
    "page": 26,
    "summary": "Starts with a loyal animal companion; bonus die on Animal Handling rolls.",
-   "bonus_die": [
-    "animal_handling"
-   ],
-   "reminder": [],
    "luck_cost": null,
+   "parts": [
+    {
+     "id": "start",
+     "mode": "creation",
+     "text": "Starts play with a loyal animal companion (a dog, a cat, a parrot...).",
+     "on": []
+    },
+    {
+     "id": "die",
+     "mode": "auto",
+     "text": "Bonus die on Animal Handling rolls.",
+     "on": [
+      "check:animal_handling"
+     ]
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -620,12 +1086,47 @@
    "roll": 9,
    "page": 26,
    "summary": "Spend 10 Luck for a bonus die on Disguise or Acting; can throw voice. Spotting the disguise is a Hard roll.",
-   "bonus_die": [],
-   "reminder": [
-    "disguise",
-    "acting"
-   ],
    "luck_cost": 10,
+   "parts": [
+    {
+     "id": "luck",
+     "mode": "auto",
+     "text": "The bot takes the 10 Luck and records the spend.",
+     "on": [
+      "talent_luck"
+     ]
+    },
+    {
+     "id": "die",
+     "mode": "manual",
+     "text": "Bonus die on one Disguise or Acting roll, bought with the 10 Luck.",
+     "on": [
+      "check:disguise",
+      "check:acting",
+      "talent_luck"
+     ],
+     "apply": [
+      "bonus_die"
+     ],
+     "declare": true,
+     "luck": 10,
+     "no_improvement": true
+    },
+    {
+     "id": "voice",
+     "mode": "manual",
+     "text": "Can throw their voice a long way, so it seems to come from somewhere else.",
+     "on": [],
+     "how": "Say where the voice seems to come from; the Keeper decides who is fooled."
+    },
+    {
+     "id": "spot",
+     "mode": "manual",
+     "text": "Anyone trying to see through the disguise makes a Hard Spot Hidden or Psychology roll.",
+     "on": [],
+     "how": "Remind the Keeper that the roll to see through it is Hard."
+    }
+   ],
    "effects": {},
    "issues": []
   },
@@ -636,9 +1137,26 @@
    "roll": 10,
    "page": 26,
    "summary": "Spend 10 Luck (no Luck roll) to find a useful item, such as a flashlight or rope, where they are.",
-   "bonus_die": [],
-   "reminder": [],
    "luck_cost": 10,
+   "parts": [
+    {
+     "id": "luck",
+     "mode": "auto",
+     "text": "The bot takes the 10 Luck and records the spend.",
+     "on": [
+      "talent_luck"
+     ]
+    },
+    {
+     "id": "find",
+     "mode": "manual",
+     "text": "Finds a useful piece of kit (a flashlight, rope, a weapon...) where the hero is, with no Luck roll.",
+     "on": [
+      "talent_luck"
+     ],
+     "how": "Tell the Keeper what the hero turns up; the Keeper agrees it."
+    }
+   ],
    "effects": {},
    "issues": []
   }

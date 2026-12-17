@@ -161,6 +161,122 @@ are. In bilingual mode, lines carrying English-only data (archetype and talent n
 table entries) are shown once, in English. If Discord refuses the public post, the player is told the
 change was made and shown the result privately.
 
+### Talents in play
+
+Every talent, pulp or insane, is a list of parts in the data (`data/pulp/talents.json`, and the insane
+talents in `data/pulp/tables.json`): one part per effect that can be applied on its own. Each part is
+**automatic** (the bot applies it), **manual** (the table applies it) or **creation** (it acts when the
+hero is made). Every line that shows a talent's effect in play starts with one of two tags: 🤖 Auto (the
+bot did this) or ✋ Manual (yours to apply); a talent with both kinds of part shows one line per part. The
+tags appear on `/check` (the automatic die; one manual line per manual part on that subject, pulp and
+insane; kept when Luck is spent on the roll), `/pulp talent_luck` (the bot takes the Luck; what the talent
+then gives stays with the player), `/pulp wound`, `/pulp sanity`, `/pulp heal`, `/pulp recover`, the
+Keeper's Luck recovery table and the receipt of `/pulp talent_add`. `/pulp talents` lists each talent part
+by part with its tag (creation parts marked "Creation") and the command where it is used; the sheet marks
+each talent with the tags its parts carry.
+
+- A talent die the bot could not add says so under the manual tag: when the player set `talents:false`
+  (the lines still show), or when the roll already has the most bonus dice allowed.
+- An insane talent's roll benefit is never an automatic die: it is shown at its roll with its failure
+  consequence, and after a failed roll the consequence is the emphasised line, worded as applying if the
+  player invoked the talent and the failure stands (Luck can still turn the roll into a success).
+- Our reading: the bot rolls a Know roll as EDU (`/check know` is EDU), so Photographic Memory's die is
+  added to every EDU roll (p. 25).
+- Sharp Witted's die is left to the table: the bot rolls an Idea roll as INT and cannot tell the two
+  apart, so the manual line shows on both (p. 25).
+- Quick Healer with a successful daily Medicine roll heals 4 (item 2.15, our reading).
+- Mythos Knowledge awarded after creation raises Cthulhu Mythos to 10 and lowers current SAN to the new
+  maximum when it is above it; the receipt shows both numbers.
+
+| Talent | Part (our words) | Tag | Where | Status |
+|---|---|---|---|---|
+| Keen Vision (p. 24) | Bonus die on Spot Hidden rolls. | automatic | `/check` (spot hidden) | The bot applies it |
+| Quick Healer (p. 24) | A day of natural healing gives 3 hit points instead of 2 (4 with a successful Medicine roll that day, our reading). | automatic | `/pulp heal` | The bot applies it |
+| Night Vision (p. 24) | In darkness, Spot Hidden rolls are one difficulty level easier. | manual | `/check` (spot hidden) | Shown, not applied |
+| Night Vision (p. 24) | In darkness, no penalty die for shooting in the dark. | manual | `/check` (every firearm) | Shown, not applied |
+| Endurance (p. 24) | Bonus die on CON rolls, including the CON roll that sets speed in a chase. | automatic | `/check` (CON) | The bot applies it |
+| Power Lifter (p. 24) | Bonus die on STR rolls made to lift things or people. | manual | `/check` (STR) | Shown, not applied |
+| Iron Liver (p. 24) | The bot takes the 5 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
+| Iron Liver (p. 24) | Heavy drinking puts no penalty on the hero's skill rolls. | manual | `/pulp talent_luck` | Shown, not applied |
+| Stout Constitution (p. 24) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
+| Stout Constitution (p. 24) | The damage and other effects of one poison or disease are halved. | manual | `/pulp talent_luck`, `/pulp wound` | Shown, not applied |
+| Tough Guy (p. 24) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
+| Tough Guy (p. 24) | Up to 5 points of the damage taken in one round of a fight are ignored. | manual | `/pulp talent_luck`, `/pulp wound` | Shown, not applied |
+| Keen Hearing (p. 24) | Bonus die on Listen rolls. | automatic | `/check` (listen) | The bot applies it |
+| Smooth Talker (p. 24) | Bonus die on Charm rolls. | automatic | `/check` (charm) | The bot applies it |
+| Hardened (p. 25) | No Sanity loss from attacking other people or from seeing horrific injuries or the dead. | manual | `/check` (SAN) | Shown, not applied |
+| Resilient (p. 25) | Luck cancels Sanity loss one point for one point; the bot takes the Luck and works out the smaller loss. | automatic | `/pulp sanity` | The bot applies it |
+| Resilient (p. 25) | Used on the loss after the Sanity roll, not on the roll itself. | manual | `/check` (SAN) | Shown, not applied |
+| Strong Willed (p. 25) | Bonus die on POW rolls. | automatic | `/check` (POW) | The bot applies it |
+| Quick Study (p. 25) | Initial and Full Readings of Mythos tomes, and reading other books, take half the time. | manual | - | Shown, not applied |
+| Linguist (p. 25) | Can tell which language is being spoken or written. | manual | `/check` (language foreign, language own) | Shown, not applied |
+| Linguist (p. 25) | Bonus die on Language rolls (own and other languages). | automatic | `/check` (language foreign, language own) | The bot applies it |
+| Arcane Insight (p. 25) | Learns spells in half the usual time. | manual | - | Shown, not applied |
+| Arcane Insight (p. 25) | Bonus die on rolls to cast a spell. | manual | `/check` (POW) | Shown, not applied |
+| Photographic Memory (p. 25) | Remembers many details of what the hero has seen or read. | manual | - | Shown, not applied |
+| Photographic Memory (p. 25) | Bonus die on Know rolls (the bot counts every EDU roll as a Know roll). | automatic | `/check` (EDU) | The bot applies it |
+| Lore (p. 25) | Knows one Lore specialization (for example Dream Lore); occupation or interest points go into it. | creation | - | Applied when the hero is made |
+| Psychic Power (p. 25) | Gains one psychic skill (Clairvoyance, Divination, Medium, Psychometry or Telekinesis); skill points go into it. | creation | - | Applied when the hero is made |
+| Psychic Power (p. 25) | Each use of the power costs magic points. | manual | `/check` (each psychic skill) | Shown, not applied |
+| Sharp Witted (p. 25) | Puts facts together quickly. | manual | - | Shown, not applied |
+| Sharp Witted (p. 25) | Bonus die on INT rolls, but not on Idea rolls. | manual | `/check` (INT) | Shown, not applied |
+| Alert (p. 25) | Cannot be caught by surprise in a fight. | manual | - | Shown, not applied |
+| Heavy Hitter (p. 25) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
+| Heavy Hitter (p. 25) | One more damage die, of the weapon's own type (1D3 unarmed, 1D6 for a sword...), on a melee hit. | manual | `/pulp talent_luck` | Shown, not applied |
+| Fast Load (p. 25) | Pick one Firearms specialization for this talent. | creation | - | Applied when the hero is made |
+| Fast Load (p. 25) | With that firearm, no penalty die for loading and firing in the same round. | manual | `/check` (every firearm) | Shown, not applied |
+| Nimble (p. 25) | Keeps the next action after diving for cover against firearms. | manual | `/check` (dodge) | Shown, not applied |
+| Beady Eye (p. 25) | No penalty die when aiming at a small target (Build -2). | manual | `/check` (every firearm) | Shown, not applied |
+| Beady Eye (p. 25) | No penalty die when firing into a melee. | manual | `/check` (every firearm) | Shown, not applied |
+| Outmaneuver (p. 25) | Counts as one Build higher when starting a combat maneuver. | manual | `/check` (every melee skill) | Shown, not applied |
+| Rapid Attack (p. 25) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
+| Rapid Attack (p. 25) | One more melee attack in this round. | manual | `/pulp talent_luck` | Shown, not applied |
+| Fleet Footed (p. 25) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
+| Fleet Footed (p. 25) | For one fight, foes get no outnumbering bonus against the hero in hand-to-hand fighting. | manual | `/pulp talent_luck` | Shown, not applied |
+| Quick Draw (p. 25) | Gets the +50 DEX of a readied firearm in the DEX order without having it readied. | manual | - | Shown, not applied |
+| Rapid Fire (p. 25) | No penalty die for firing several handgun shots in one round. | manual | `/check` (handgun) | Shown, not applied |
+| Scary (p. 26) | Intimidate rolls are one difficulty level easier or get a bonus die (the Keeper picks). | manual | `/check` (intimidate) | Shown, not applied |
+| Gadget (p. 26) | Starts play with one weird science gadget. | creation | - | Applied when the hero is made |
+| Gadget (p. 26) | Can also build weird science gadgets, where the Keeper allows them (p. 86). | manual | - | Shown, not applied |
+| Lucky (p. 26) | Luck Recovery rolls regain 1D10 more Luck. | automatic | `/pulp recover`, `/keeper luck_recovery` | The bot applies it |
+| Mythos Knowledge (p. 26) | Starts play with Cthulhu Mythos 10. | creation | - | Applied when the hero is made |
+| Mythos Knowledge (p. 26) | Awarded later: Cthulhu Mythos rises to 10 if it is lower. | automatic | `/pulp talent_add` | The bot applies it |
+| Mythos Knowledge (p. 26) | Awarded later: current SAN drops to the new maximum (99 minus Cthulhu Mythos) if it is above it. | automatic | `/pulp talent_add` | The bot applies it |
+| Weird Science (p. 26) | Can build and repair weird science devices (p. 86). | manual | - | Shown, not applied |
+| Shadow (p. 26) | Stealth rolls are one difficulty level easier or get a bonus die (the Keeper picks). | manual | `/check` (stealth) | Shown, not applied |
+| Shadow (p. 26) | While unseen, can make two surprise attacks before being located. | manual | `/check` (stealth) | Shown, not applied |
+| Handy (p. 26) | Electrical Repair, Mechanical Repair and Operate Heavy Machinery rolls are one difficulty level easier or get a bonus die (the Keeper picks). | manual | `/check` (electrical repair, mechanical repair, operate heavy machinery) | Shown, not applied |
+| Animal Companion (p. 26) | Starts play with a loyal animal companion (a dog, a cat, a parrot...). | creation | - | Applied when the hero is made |
+| Animal Companion (p. 26) | Bonus die on Animal Handling rolls. | automatic | `/check` (animal handling) | The bot applies it |
+| Master of Disguise (p. 26) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
+| Master of Disguise (p. 26) | Bonus die on one Disguise or Acting roll, bought with the 10 Luck. | manual | `/check`, `/pulp talent_luck` (disguise, acting) | Shown, not applied; said before the roll; costs 10 Luck; no improvement check |
+| Master of Disguise (p. 26) | Can throw their voice a long way, so it seems to come from somewhere else. | manual | - | Shown, not applied |
+| Master of Disguise (p. 26) | Anyone trying to see through the disguise makes a Hard Spot Hidden or Psychology roll. | manual | - | Shown, not applied |
+| Resourceful (p. 26) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
+| Resourceful (p. 26) | Finds a useful piece of kit (a flashlight, rope, a weapon...) where the hero is, with no Luck roll. | manual | `/pulp talent_luck` | Shown, not applied |
+| Insane strength (insane, p. 77) | Bonus die on one STR roll. | manual | `/check` (STR) | Shown, not applied; said before the roll; failure consequence shown, emphasised after a failed roll |
+| Insane dexterity (insane, p. 77) | Bonus die on one DEX roll. | manual | `/check` (DEX) | Shown, not applied; said before the roll; failure consequence shown, emphasised after a failed roll |
+| Insane power (insane, p. 77) | Bonus die on one POW roll. | manual | `/check` (POW) | Shown, not applied; said before the roll; failure consequence shown, emphasised after a failed roll |
+| Insane constitution (insane, p. 77) | When damage is taken, may roll CON to bear it: a success halves the damage. | manual | `/pulp wound`, `/check` (CON) | Shown, not applied; failure consequence shown, emphasised after a failed roll |
+| Insane appearance (insane, p. 77) | For one scene or meeting, bonus die on APP rolls and on rolls looks can sway (Charm, Fast Talk...). | manual | `/check` (APP, charm, fast talk) | Shown, not applied; said before the roll; failure consequence shown, emphasised after a failed roll |
+| Insane recall (insane, p. 77) | Bonus die on an EDU, Know or skill roll to remember something the hero could once have heard or seen. | manual | `/check` (EDU) | Shown, not applied; said before the roll; failure consequence shown, emphasised after a failed roll |
+| Insane speed (insane, p. 77) | Bonus die on the CON roll that sets speed at the start of a chase: a success adds 1 to speed, an Extreme success 2. | manual | `/check` (CON) | Shown, not applied; said before the roll; failure consequence shown, emphasised after a failed roll |
+| Insane driver (insane, p. 77) | Bonus die on every Drive roll for one chase. | manual | `/check` (drive auto) | Shown, not applied; said before the roll; failure consequence shown, emphasised after a failed roll |
+| Insane language (insane, p. 77) | For a short while, every modern language, or one archaic or Mythos language, at 75%: long enough for one conversation, one speech, or an initial reading of a tome. | manual | `/check` (language foreign) | Shown, not applied; failure consequence shown, emphasised after a failed roll |
+| Insane accuracy (insane, p. 77) | Bonus die on every Firearms roll until a shot misses or the gun is empty. | manual | `/check` (every firearm) | Shown, not applied; said before the roll; failure consequence shown, emphasised after a failed roll |
+| Insanely intimidating (insane, p. 78) | Bonus die on Intimidate rolls. | manual | `/check` (intimidate) | Shown, not applied; said before the roll; failure consequence shown, emphasised after a failed roll |
+| Insanely hard to hit (insane, p. 78) | Bonus die on every Dodge roll this fight until one fails. | manual | `/check` (dodge) | Shown, not applied; said before the roll; failure consequence shown, emphasised after a failed roll |
+| Insane sense of direction (insane, p. 78) | The Keeper tells the hero which way leads to a place or thing the player names. | manual | `/check` (LUCK) | Shown, not applied; failure consequence shown, emphasised after a failed roll |
+| Insane understanding (insane, p. 78) | Once only: one specific question about the plot, answered honestly by the Keeper. | manual | - | Shown, not applied |
+| Insane vision (insane, p. 78) | Bonus die on one Spot Hidden roll; for it, even total darkness counts as twilight. | manual | `/check` (spot hidden) | Shown, not applied; said before the roll; failure consequence shown, emphasised after a failed roll |
+| Insane hearing (insane, p. 78) | Bonus die on one Listen roll; the faintest sound can be picked out through any noise. | manual | `/check` (listen) | Shown, not applied; said before the roll; failure consequence shown, emphasised after a failed roll |
+| Insane stealth (insane, p. 78) | Bonus die on one Stealth roll; the hero may even try to hide in plain sight. | manual | `/check` (stealth) | Shown, not applied; said before the roll; failure consequence shown, emphasised after a failed roll |
+| Insane brutality (insane, p. 78) | Melee damage is rolled twice and the higher result kept. | manual | `/check` (every melee skill) | Shown, not applied |
+| Insane brutality (insane, p. 78) | Once striking, the hero cannot stop until a killing blow, unless knocked out or talked down with a Hard Fast Talk, Charm or Intimidate roll; only one person may try that each round. | manual | `/check` (every melee skill) | Shown, not applied |
+| Insane skill augmentation (insane, p. 78) | One skill (the player picks, the Keeper agrees) is widened by the Cthulhu Mythos, so its goals can be supernatural. | manual | - | Shown, not applied |
+| Insane skill augmentation (insane, p. 78) | One roll is compared with a fifth of the skill and with Cthulhu Mythos: meeting one gives a partial or flawed result, meeting both the full goal. | manual | - | Shown, not applied |
+| Insane skill augmentation (insane, p. 78) | A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN. | manual | - | Shown, not applied |
+
 ## 2. Game system (chapter 4)
 
 | # | Rule | Page | Status |
@@ -342,4 +458,9 @@ Other limits:
   or a change that would return occupation points, wait for **Save choices** as before;
 - the Review notes kept with a finished hero are those of the moment it was finished; nothing updates
   them afterwards. A standard 7e investigator always carries the age-adjustment note, since the bot
-  does not apply age adjustments.
+  does not apply age adjustments;
+- a table result that suspends a hero's talents for a while (the Amnesia results of the bout tables,
+  pp. 75-76) is not enforced: the bot keeps adding talent dice and accepting talent Luck spends. The Keeper
+  asks the player to roll with `talents:false` and to skip the talent's other uses while it lasts;
+- the Keeper-approved option of a psychic attack in place of a hero's talents (p. 86) is not offered: it
+  cannot be chosen on the Talents step, and the bot does not run psychic combat.

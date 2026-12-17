@@ -129,7 +129,7 @@ class Fix2DiscordTests(_Base):
         from cocbot.db import repo_investigators as repo
         from cocbot.pulp import data
         from cocbot.pulp import rules as R
-        from cocbot.ui.pulp_text import talent_summary
+        from cocbot.ui.pulp_text import talent_display
         keys = list(data.talents()) + list(R.insane_talents())
         with self.conn() as c:                                          # planted: all 59 talents
             for k in keys:
@@ -145,8 +145,10 @@ class Fix2DiscordTests(_Base):
             self.assertLessEqual(len(p), 2000)
         self.assertTrue(all(k.get("ephemeral") for _, k in interaction.followup.calls))
         whole = "\n".join(parts)
-        for k in keys:
-            self.assertEqual(whole.count(talent_summary(k)), 1, k)
+        for k in keys:      # lane T1: listed part by part, each talent's heading once (nothing doubled)
+            self.assertEqual(whole.count(f"**{talent_display(k)}** ("), 1, k)
+            for p in R.talent_parts(k):
+                self.assertIn(p.text, whole, (k, p.id))
 
     # --- CX6: talent changes are visible -------------------------------------------------------------
     def test_cx6_draft_refused_and_campaign_change_announced_and_logged(self):

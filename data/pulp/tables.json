@@ -186,7 +186,22 @@
       1
      ],
      "name": "Insane strength",
-     "summary": "Bonus die on a STR roll; on a failure the Keeper chooses: the hero takes 1D3 plus damage bonus in damage, or the object breaks."
+     "summary": "Bonus die on a STR roll; on a failure the Keeper chooses: the hero takes 1D3 plus damage bonus in damage, or the object breaks.",
+     "parts": [
+      {
+       "id": "die",
+       "mode": "manual",
+       "text": "Bonus die on one STR roll.",
+       "on": [
+        "check:STR"
+       ],
+       "apply": [
+        "bonus_die"
+       ],
+       "declare": true,
+       "on_fail": "Something goes wrong; the Keeper picks: the hero takes 1D3 plus damage bonus in damage, or the thing being worked on breaks."
+      }
+     ]
     },
     {
      "roll": [
@@ -194,7 +209,22 @@
       2
      ],
      "name": "Insane dexterity",
-     "summary": "Bonus die on a DEX roll; on a failure the Keeper chooses: the hero takes 1D4 damage, or breaks what they were working on."
+     "summary": "Bonus die on a DEX roll; on a failure the Keeper chooses: the hero takes 1D4 damage, or breaks what they were working on.",
+     "parts": [
+      {
+       "id": "die",
+       "mode": "manual",
+       "text": "Bonus die on one DEX roll.",
+       "on": [
+        "check:DEX"
+       ],
+       "apply": [
+        "bonus_die"
+       ],
+       "declare": true,
+       "on_fail": "Something goes wrong; the Keeper picks: the hero takes 1D4 damage, or breaks the thing being worked on."
+      }
+     ]
     },
     {
      "roll": [
@@ -202,7 +232,22 @@
       3
      ],
      "name": "Insane power",
-     "summary": "Bonus die on a POW roll; on a failure the Keeper chooses: the hero passes out, or the effect is dangerously stronger than intended."
+     "summary": "Bonus die on a POW roll; on a failure the Keeper chooses: the hero passes out, or the effect is dangerously stronger than intended.",
+     "parts": [
+      {
+       "id": "die",
+       "mode": "manual",
+       "text": "Bonus die on one POW roll.",
+       "on": [
+        "check:POW"
+       ],
+       "apply": [
+        "bonus_die"
+       ],
+       "declare": true,
+       "on_fail": "Something goes wrong; the Keeper picks: the hero passes out, or the effect is dangerously stronger than meant."
+      }
+     ]
     },
     {
      "roll": [
@@ -210,7 +255,20 @@
       4
      ],
      "name": "Insane constitution",
-     "summary": "When taking damage, may make a CON roll to halve it; on a failure takes full damage and is incapacitated for 1D3 rounds."
+     "summary": "When taking damage, may make a CON roll to halve it; on a failure takes full damage and is incapacitated for 1D3 rounds.",
+     "parts": [
+      {
+       "id": "halve",
+       "mode": "manual",
+       "text": "When damage is taken, may roll CON to bear it: a success halves the damage.",
+       "on": [
+        "wound",
+        "check:CON"
+       ],
+       "how": "Roll /check CON; on a success enter half the damage in /pulp wound.",
+       "on_fail": "The hero takes the full damage and is incapacitated for 1D3 rounds."
+      }
+     ]
     },
     {
      "roll": [
@@ -218,7 +276,24 @@
       5
      ],
      "name": "Insane appearance",
-     "summary": "For a scene, a bonus die on APP rolls or rolls appearance affects (e.g. Charm, Fast Talk); a failure brings social disgrace."
+     "summary": "For a scene, a bonus die on APP rolls or rolls appearance affects (e.g. Charm, Fast Talk); a failure brings social disgrace.",
+     "parts": [
+      {
+       "id": "die",
+       "mode": "manual",
+       "text": "For one scene or meeting, bonus die on APP rolls and on rolls looks can sway (Charm, Fast Talk...).",
+       "on": [
+        "check:APP",
+        "check:charm",
+        "check:fast_talk"
+       ],
+       "apply": [
+        "bonus_die"
+       ],
+       "declare": true,
+       "on_fail": "A failed roll made with that die brings social disgrace or some other social cost."
+      }
+     ]
     },
     {
      "roll": [
@@ -226,7 +301,22 @@
       6
      ],
      "name": "Insane recall",
-     "summary": "Bonus die on an EDU, Know or skill roll to remember something; a failure costs 1 SAN and a bout of madness."
+     "summary": "Bonus die on an EDU, Know or skill roll to remember something; a failure costs 1 SAN and a bout of madness.",
+     "parts": [
+      {
+       "id": "die",
+       "mode": "manual",
+       "text": "Bonus die on an EDU, Know or skill roll to remember something the hero could once have heard or seen.",
+       "on": [
+        "check:EDU"
+       ],
+       "apply": [
+        "bonus_die"
+       ],
+       "declare": true,
+       "on_fail": "Lose 1 SAN and suffer a bout of madness; a hero who was not insane becomes temporarily insane."
+      }
+     ]
     },
     {
      "roll": [
@@ -234,7 +324,22 @@
       7
      ],
      "name": "Insane speed",
-     "summary": "Bonus die on the CON roll for chase speed: success +1 speed, Extreme +2; a failure loses at least 1D3 rounds of movement."
+     "summary": "Bonus die on the CON roll for chase speed: success +1 speed, Extreme +2; a failure loses at least 1D3 rounds of movement.",
+     "parts": [
+      {
+       "id": "die",
+       "mode": "manual",
+       "text": "Bonus die on the CON roll that sets speed at the start of a chase: a success adds 1 to speed, an Extreme success 2.",
+       "on": [
+        "check:CON"
+       ],
+       "apply": [
+        "bonus_die"
+       ],
+       "declare": true,
+       "on_fail": "The hero blunders and loses at least 1D3 rounds of movement."
+      }
+     ]
     },
     {
      "roll": [
@@ -242,7 +347,22 @@
       8
      ],
      "name": "Insane driver",
-     "summary": "Throughout one chase the hero gets a bonus die on every Drive roll; if any of those rolls fails, the vehicle goes out of control (the Keeper says how)."
+     "summary": "Throughout one chase the hero gets a bonus die on every Drive roll; if any of those rolls fails, the vehicle goes out of control (the Keeper says how).",
+     "parts": [
+      {
+       "id": "die",
+       "mode": "manual",
+       "text": "Bonus die on every Drive roll for one chase.",
+       "on": [
+        "check:drive_auto"
+       ],
+       "apply": [
+        "bonus_die"
+       ],
+       "declare": true,
+       "on_fail": "Any failed Drive roll in that chase: the vehicle goes out of control (the Keeper says how)."
+      }
+     ]
     },
     {
      "roll": [
@@ -250,7 +370,19 @@
       9
      ],
      "name": "Insane language",
-     "summary": "Briefly speaks all modern languages, or one archaic or Mythos language, at 75%; a failed roll swaps the native tongue for it for 1D6 days."
+     "summary": "Briefly speaks all modern languages, or one archaic or Mythos language, at 75%; a failed roll swaps the native tongue for it for 1D6 days.",
+     "parts": [
+      {
+       "id": "speak",
+       "mode": "manual",
+       "text": "For a short while, every modern language, or one archaic or Mythos language, at 75%: long enough for one conversation, one speech, or an initial reading of a tome.",
+       "on": [
+        "check:language_foreign"
+       ],
+       "how": "Roll against 75 (/check 75) instead of the language skill.",
+       "on_fail": "The hero forgets their own language for 1D6 days and speaks the new one in its place."
+      }
+     ]
     },
     {
      "roll": [
@@ -258,7 +390,28 @@
       10
      ],
      "name": "Insane accuracy",
-     "summary": "Bonus die on all Firearms rolls until a shot misses or the gun is empty; the missed shot hits something unwanted as an Extreme success."
+     "summary": "Bonus die on all Firearms rolls until a shot misses or the gun is empty; the missed shot hits something unwanted as an Extreme success.",
+     "parts": [
+      {
+       "id": "die",
+       "mode": "manual",
+       "text": "Bonus die on every Firearms roll until a shot misses or the gun is empty.",
+       "on": [
+        "check:bow",
+        "check:flamethrower",
+        "check:handgun",
+        "check:heavy_weapon",
+        "check:machine_gun",
+        "check:rifle_shotgun",
+        "check:submachine_gun"
+       ],
+       "apply": [
+        "bonus_die"
+       ],
+       "declare": true,
+       "on_fail": "The missed shot hits something the hero did not want to hit (an ally, something precious), with damage as for an Extreme success."
+      }
+     ]
     },
     {
      "roll": [
@@ -266,7 +419,22 @@
       11
      ],
      "name": "Insanely intimidating",
-     "summary": "Bonus die on Intimidate rolls; on a failure the Keeper chooses: a violent rage, or the hero is belittled and shamed."
+     "summary": "Bonus die on Intimidate rolls; on a failure the Keeper chooses: a violent rage, or the hero is belittled and shamed.",
+     "parts": [
+      {
+       "id": "die",
+       "mode": "manual",
+       "text": "Bonus die on Intimidate rolls.",
+       "on": [
+        "check:intimidate"
+       ],
+       "apply": [
+        "bonus_die"
+       ],
+       "declare": true,
+       "on_fail": "The hero loses control for a while; the Keeper picks: a violent rage, or being belittled and shamed."
+      }
+     ]
     },
     {
      "roll": [
@@ -274,7 +442,22 @@
       12
      ],
      "name": "Insanely hard to hit",
-     "summary": "Bonus die on all Dodge rolls this combat until one fails; that attack then deals damage as an Extreme success."
+     "summary": "Bonus die on all Dodge rolls this combat until one fails; that attack then deals damage as an Extreme success.",
+     "parts": [
+      {
+       "id": "die",
+       "mode": "manual",
+       "text": "Bonus die on every Dodge roll this fight until one fails.",
+       "on": [
+        "check:dodge"
+       ],
+       "apply": [
+        "bonus_die"
+       ],
+       "declare": true,
+       "on_fail": "The hero moves into the blow: that attack deals damage as for an Extreme success."
+      }
+     ]
     },
     {
      "roll": [
@@ -282,7 +465,19 @@
       13
      ],
      "name": "Insane sense of direction",
-     "summary": "The Keeper gives the way to a chosen destination; a failed Luck roll leads straight into a trap or danger."
+     "summary": "The Keeper gives the way to a chosen destination; a failed Luck roll leads straight into a trap or danger.",
+     "parts": [
+      {
+       "id": "way",
+       "mode": "manual",
+       "text": "The Keeper tells the hero which way leads to a place or thing the player names.",
+       "on": [
+        "check:LUCK"
+       ],
+       "how": "Name the goal; the Keeper gives the way; then roll Luck (/check Luck).",
+       "on_fail": "The hero walks straight into a trap or some danger."
+      }
+     ]
     },
     {
      "roll": [
@@ -290,7 +485,16 @@
       14
      ],
      "name": "Insane understanding",
-     "summary": "Once only: the player asks the Keeper one specific plot question and gets an honest answer; the talent is then lost."
+     "summary": "Once only: the player asks the Keeper one specific plot question and gets an honest answer; the talent is then lost.",
+     "parts": [
+      {
+       "id": "ask",
+       "mode": "manual",
+       "text": "Once only: one specific question about the plot, answered honestly by the Keeper.",
+       "on": [],
+       "how": "Ask the question, then remove the talent with /pulp talent_remove: it is used up."
+      }
+     ]
     },
     {
      "roll": [
@@ -298,7 +502,22 @@
       15
      ],
      "name": "Insane vision",
-     "summary": "Bonus die on a Spot Hidden roll, seeing even total darkness as twilight; a failure brings 1D10 rounds of blindness or an hour of delusions."
+     "summary": "Bonus die on a Spot Hidden roll, seeing even total darkness as twilight; a failure brings 1D10 rounds of blindness or an hour of delusions.",
+     "parts": [
+      {
+       "id": "die",
+       "mode": "manual",
+       "text": "Bonus die on one Spot Hidden roll; for it, even total darkness counts as twilight.",
+       "on": [
+        "check:spot_hidden"
+       ],
+       "apply": [
+        "bonus_die"
+       ],
+       "declare": true,
+       "on_fail": "The Keeper picks: 1D10 rounds of near blindness, or delusions for the next hour."
+      }
+     ]
     },
     {
      "roll": [
@@ -306,7 +525,22 @@
       16
      ],
      "name": "Insane hearing",
-     "summary": "Bonus die on a Listen roll, hearing the faintest sound; a failure brings 1D10 minutes of deafness or an hour of auditory delusions."
+     "summary": "Bonus die on a Listen roll, hearing the faintest sound; a failure brings 1D10 minutes of deafness or an hour of auditory delusions.",
+     "parts": [
+      {
+       "id": "die",
+       "mode": "manual",
+       "text": "Bonus die on one Listen roll; the faintest sound can be picked out through any noise.",
+       "on": [
+        "check:listen"
+       ],
+       "apply": [
+        "bonus_die"
+       ],
+       "declare": true,
+       "on_fail": "The Keeper picks: deaf for 1D10 minutes, or hearing things for the next hour."
+      }
+     ]
     },
     {
      "roll": [
@@ -314,7 +548,22 @@
       17
      ],
      "name": "Insane stealth",
-     "summary": "Bonus die on a Stealth roll, even hiding in plain sight; a failure breaks something or causes a commotion."
+     "summary": "Bonus die on a Stealth roll, even hiding in plain sight; a failure breaks something or causes a commotion.",
+     "parts": [
+      {
+       "id": "die",
+       "mode": "manual",
+       "text": "Bonus die on one Stealth roll; the hero may even try to hide in plain sight.",
+       "on": [
+        "check:stealth"
+       ],
+       "apply": [
+        "bonus_die"
+       ],
+       "declare": true,
+       "on_fail": "The hero breaks something or causes a commotion."
+      }
+     ]
     },
     {
      "roll": [
@@ -322,7 +571,41 @@
       18
      ],
      "name": "Insane brutality",
-     "summary": "Roll melee damage twice and keep the higher, but cannot stop until a killing blow unless knocked out or talked down with a Hard social roll."
+     "summary": "Roll melee damage twice and keep the higher, but cannot stop until a killing blow unless knocked out or talked down with a Hard social roll.",
+     "parts": [
+      {
+       "id": "damage",
+       "mode": "manual",
+       "text": "Melee damage is rolled twice and the higher result kept.",
+       "on": [
+        "check:axe",
+        "check:brawl",
+        "check:chainsaw",
+        "check:flail",
+        "check:garrote",
+        "check:spear",
+        "check:sword",
+        "check:whip"
+       ],
+       "how": "Roll the damage twice with /roll and keep the higher."
+      },
+      {
+       "id": "frenzy",
+       "mode": "manual",
+       "text": "Once striking, the hero cannot stop until a killing blow, unless knocked out or talked down with a Hard Fast Talk, Charm or Intimidate roll; only one person may try that each round.",
+       "on": [
+        "check:axe",
+        "check:brawl",
+        "check:chainsaw",
+        "check:flail",
+        "check:garrote",
+        "check:spear",
+        "check:sword",
+        "check:whip"
+       ],
+       "how": "Keep attacking; the Keeper rules when someone talks the hero down."
+      }
+     ]
     },
     {
      "roll": [
@@ -330,7 +613,30 @@
       20
      ],
      "name": "Insane skill augmentation",
-     "summary": "One skill (player's choice, Keeper agreeing) becomes augmented by the Cthulhu Mythos, widening what it can achieve."
+     "summary": "One skill (player's choice, Keeper agreeing) becomes augmented by the Cthulhu Mythos, widening what it can achieve.",
+     "parts": [
+      {
+       "id": "augment",
+       "mode": "manual",
+       "text": "One skill (the player picks, the Keeper agrees) is widened by the Cthulhu Mythos, so its goals can be supernatural.",
+       "on": [],
+       "how": "Agree the goal with the Keeper before rolling."
+      },
+      {
+       "id": "roll",
+       "mode": "manual",
+       "text": "One roll is compared with a fifth of the skill and with Cthulhu Mythos: meeting one gives a partial or flawed result, meeting both the full goal.",
+       "on": [],
+       "how": "Roll /check with the skill and compare the number with both yourself."
+      },
+      {
+       "id": "cost",
+       "mode": "manual",
+       "text": "A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN.",
+       "on": [],
+       "how": "Subtract the SAN yourself: the bot does not change SAN."
+      }
+     ]
     }
    ]
   },

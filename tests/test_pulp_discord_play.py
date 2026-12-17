@@ -195,15 +195,17 @@ class PulpDiscordTests(unittest.TestCase):
         self.give("night_vision")
         kw = self.check(ALICE, "spot_hidden", 3, 7, 2)            # ones 3; tens 7 and 2: 73, 23 -> 23
         desc = kw["embed"].description
-        self.assertIn("Keen Vision: +1 bonus die", desc)
-        self.assertIn("Night Vision may apply here", desc)
+        self.assertIn("🤖 Auto · **Keen Vision**: +1 bonus die, added by the bot.", desc)     # lane T1 tags
+        self.assertIn("✋ Manual · **Night Vision**: In darkness, Spot Hidden", desc)
         self.assertIn("## 🎲 `23`", desc)
         with self.conn() as c:
             row = c.execute("SELECT bonus_penalty, natural FROM rolls ORDER BY roll_id DESC").fetchone()
         self.assertEqual(tuple(row), (1, 23))                         # the dice actually rolled
-        # control: talents off rolls one die and says nothing
+        # control: talents off rolls one die; lane T4: the lines still show, the die says why it was not added
         kw = self.check(ALICE, "spot_hidden", 3, 7, talents=False)
-        self.assertNotIn("Keen Vision", kw["embed"].description)
+        self.assertIn("✋ Manual · **Keen Vision**: Bonus die on Spot Hidden rolls. Not added: talent dice are off",
+                      kw["embed"].description)
+        self.assertNotIn("🤖", kw["embed"].description)
         with self.conn() as c:
             row = c.execute("SELECT bonus_penalty, natural FROM rolls ORDER BY roll_id DESC").fetchone()
         self.assertEqual(tuple(row), (0, 73))
@@ -222,7 +224,7 @@ class PulpDiscordTests(unittest.TestCase):
         with self.conn() as c:
             self.assertEqual(c.execute("SELECT bonus_penalty FROM rolls ORDER BY roll_id DESC").fetchone()[0], MAX)
         kw = self.check(ALICE, "spot_hidden", 3, 7, bp=-1)            # -1 + 1 = 0: one tens die
-        self.assertIn("Keen Vision: +1 bonus die", kw["embed"].description)
+        self.assertIn("**Keen Vision**: +1 bonus die", kw["embed"].description)
         with self.conn() as c:
             self.assertEqual(c.execute("SELECT bonus_penalty FROM rolls ORDER BY roll_id DESC").fetchone()[0], 0)
 
@@ -374,7 +376,7 @@ class PulpDiscordTests(unittest.TestCase):
         auto = self.arun(self.pulp._talent_luck_choices(it(ALICE), ""))
         self.assertEqual([c.value for c in auto], ["tough_guy"])        # only talents with a Luck cost
         prompt, press = self.spend("talent_luck", "tough_guy")
-        self.assertIn("Luck 50 − 10 = 40", prompt)
+        self.assertIn("the bot takes the Luck: 50 − 10 = 40", prompt)     # lane T1 (T2b)
         self.assertIn("Tough Guy", self.public(press))
         self.assertEqual(self.inv().luck, 40)
         call = self.pulp_cmd("talent_luck", it(ALICE), "keen_vision")

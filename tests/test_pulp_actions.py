@@ -83,7 +83,8 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(R.check_modifiers(["power_lifter"], "characteristic", "STR"), (0, (), ("power_lifter",)))
         self.assertEqual(R.check_modifiers(["keen_vision"], "skill", "listen"), (0, (), ()))
         self.assertEqual(R.check_modifiers(["keen_vision"], "numeric", None), (0, (), ()))
-        self.assertEqual(R.check_modifiers(["insane_strength"], "characteristic", "STR"), (0, (), ()))
+        # lane T3: an insane talent's roll benefit is shown at its roll (manual, never an automatic die)
+        self.assertEqual(R.check_modifiers(["insane_strength"], "characteristic", "STR"), (0, (), ("insane_strength",)))
 
 
 # --- service (items 6, 7) ---------------------------------------------------------------------------
