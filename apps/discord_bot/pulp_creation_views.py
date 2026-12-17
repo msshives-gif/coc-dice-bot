@@ -61,9 +61,13 @@ def creation_talents(conn, investigator_id: int) -> List[str]:
             if kind == "pulp" and source == "creation"]
 
 
-def talents_number(inv: Investigator) -> int:
-    """Talents this hero takes at creation: its own setting, 0-4 (docs/PULP.md 1.8, 1.20; fix round FX9)."""
-    return int(inv.creation_talents)
+def talents_number(inv: Investigator, conn=None) -> int:
+    """Talents this hero takes at creation: its own setting, 0-4 (docs/PULP.md 1.8, 1.20; fix round FX9), or (lane
+    Ha, given the connection) its campaign's number when that decides it (cocbot.campaigns.creation.talents_in_force)."""
+    if conn is None:
+        return int(inv.creation_talents)
+    from cocbot.campaigns.creation import talents_in_force
+    return talents_in_force(conn, inv)
 
 
 def pulp_next_step(svc, inv: Investigator) -> str:
@@ -74,7 +78,7 @@ def pulp_next_step(svc, inv: Investigator) -> str:
     if inv.missing_characteristics:
         return "characteristics"
     arch = pulp_data.archetype(inv.archetype_key)
-    errors, _ = pulp_rules.talent_problems(creation_talents(svc.conn, inv.id), arch, talents_number(inv))
+    errors, _ = pulp_rules.talent_problems(creation_talents(svc.conn, inv.id), arch, talents_number(inv, svc.conn))
     if errors:
         return "talents"
     return svc.next_step(inv)
@@ -337,7 +341,7 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     e = _base_embed(r, "talents")
     inv = r.inv
     arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
-    n = talents_number(inv)
+    n = talents_number(inv, r.svc.conn)
     chosen = creation_talents(r.svc.conn, inv.id)
     errors, warnings = pulp_rules.talent_problems(chosen, arch, n)
     lines = [r.t("pc_tal_intro", n=n), "", r.t("pc_tal_count", have=len(chosen), n=n)]
@@ -358,7 +362,10 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     if errors or warnings:
         lines += ["", r.t("pc_tal_problems")]
         lines += [f"❌ {r.t(m.code, **m.params)}" for m in errors] + [f"• {r.t(m.code, **m.params)}" for m in warnings]
-    lines += ["", r.t("pc_tal_setting", n=n)]
+    from cocbot.campaigns.creation import creation_rules
+    decided = creation_rules(r.svc.conn, inv)          # lane Ha: the campaign's number, when it decides it
+    lines += ["", r.t("ha_tal_setting_campaign", n=n, campaign=decided.campaign.name) if decided.talents is not None
+              else r.t("pc_tal_setting", n=n)]
     if not errors:
         lines += ["", "**" + r.t("pc_btn_next_occupation") + "** ▶"]
     e.description = _clip("\n".join(lines), 4096)
@@ -647,17 +654,22 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
                    ) -> Tuple[discord.Embed, "PulpOptionsView"]:
     """in_campaign None (every screen's own call): whether the hero plays in this channel's campaign is read
     from storage now, never carried from the screen that opened or drew this one (Z5)."""
+    from cocbot.campaigns.creation import creation_rules
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id, include_archived=False)
         if in_campaign is None:
             from apps.discord_bot.views import campaign_context_for
             in_campaign = campaign_context_for(svc, inv, ctx.channel_id) is not None
+        decided = creation_rules(svc.conn, inv)       # lane Ha: a campaign that decides the number of talents
     if not inv.is_pulp:
         raise InvalidState(Msg("pulp_only"))
     lang = ctx.lang
     e = discord.Embed(title=f"{inv.name} — {render('pc_btn_options', lang)}"[:256], color=discord.Color.dark_gold())
     body = render("pc_options_body", lang, hp=hp_rule_text(inv, lang))
-    if inv.status == STATUS_DRAFT:
+    if inv.status == STATUS_DRAFT and decided.talents is not None:
+        body += "\n\n" + render("ha_options_talents_campaign", lang, n=decided.talents, campaign=decided.campaign.name)
+        body += "\n\n" + render("pc_options_switch_note", lang)
+    elif inv.status == STATUS_DRAFT:
         body += "\n\n" + render("pc_options_talents", lang, n=inv.creation_talents)
         body += "\n\n" + render("pc_options_switch_note", lang)
     else:          # fix round FX8, FX9: both settings are for drafts only
@@ -665,11 +677,12 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
     if in_campaign:
         body += "\n\n" + render("pc_options_campaign", lang)
     e.description = _clip(body, 4096)
-    return e, PulpOptionsView(ctx, inv, in_campaign)
+    return e, PulpOptionsView(ctx, inv, in_campaign, campaign_talents=decided.talents)
 
 
 class PulpOptionsView(OwnedView):
-    def __init__(self, ctx: Ctx, inv: Investigator, in_campaign: bool = False):
+    def __init__(self, ctx: Ctx, inv: Investigator, in_campaign: bool = False,
+                 campaign_talents: Optional[int] = None):
         super().__init__(ctx)
         lang = ctx.lang
         self.inv, self.in_campaign = inv, in_campaign
@@ -683,10 +696,14 @@ class PulpOptionsView(OwnedView):
         self.switch_button = None
         self.talents_select = None
         if draft:          # talents at creation, 0-4 (docs/PULP.md 1.8, 1.20; fix round FX9)
+            # lane Ha: while a campaign decides the number, it is shown and the select is disabled
+            shown = inv.creation_talents if campaign_talents is None else campaign_talents
+            ph = (label("pc_talents_allowed_ph", lang, 150, n=shown) if campaign_talents is None
+                  else label("ha_talents_ph_campaign", lang, 150, n=shown))
             sel = discord.ui.Select(
-                placeholder=label("pc_talents_allowed_ph", lang, 150, n=inv.creation_talents), row=1,
+                placeholder=ph, row=1, disabled=campaign_talents is not None,
                 options=[discord.SelectOption(label=label("pc_talents_allowed_opt", lang, 100, n=n), value=str(n),
-                                              default=n == inv.creation_talents) for n in range(0, 5)])
+                                              default=n == shown) for n in range(0, 5)])
             sel.callback = self._on_talents  # type: ignore[assignment]
             self.talents_select = sel
             self.add_item(sel)
@@ -700,6 +717,17 @@ class PulpOptionsView(OwnedView):
                                  style=discord.ButtonStyle.secondary)
         back.callback = self._back  # type: ignore[assignment]
         self.add_item(back)
+        self.campaign_button = None
+        if draft:          # lane Ha: the campaign this hero is made for
+            cb = discord.ui.Button(label=label("ha_btn_campaign", lang, 80), emoji="🎯", row=2,
+                                   style=discord.ButtonStyle.secondary)
+            cb.callback = self._campaign  # type: ignore[assignment]
+            self.campaign_button = cb
+            self.add_item(cb)
+
+    async def _campaign(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.campaign_choice_views import show_campaign_choice
+        await show_campaign_choice(interaction, self.ctx, self.inv.id, "options")
 
     async def _on_talents(self, interaction: discord.Interaction) -> None:
         await self.set_talents(interaction, self.talents_select.values[0])

@@ -314,7 +314,10 @@ class PulpService:
         """
         self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._pulp(actor_id, investigator_id, draft=True)
-        allowed = inv.creation_talents if allowed is None else int(allowed)
+        if allowed is None:          # lane Ha: the campaign's number when it decides it, else the hero's own setting
+            from cocbot.campaigns.creation import talents_in_force
+            allowed = talents_in_force(self.conn, inv)
+        allowed = int(allowed)
         keys = [str(k).strip().lower() for k in talent_keys]
         known = data.talents()
         for k in keys:

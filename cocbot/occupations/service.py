@@ -11,6 +11,7 @@ import sqlite3
 from types import SimpleNamespace
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from cocbot.campaigns.creation import creation_rules, talents_in_force
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import (
     SKILL_MAX,
@@ -37,6 +38,7 @@ from cocbot.occupations.rules import (
     MODE_ADD,
     MODE_SET,
     ArchetypeBatchResult,
+    SkillCap,
     BatchResult,
     CreationCheck,
     evaluate_archetype_batch,
@@ -276,6 +278,12 @@ class CreationService:
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("not_draft"))
         return inv
+
+    def creation_cap(self, inv: Investigator) -> Optional[SkillCap]:
+        """lane Ha: the cap on starting skills in force for this draft, read now from the campaign it is made for
+        (cocbot.campaigns.creation.creation_rules); None: no campaign, or the campaign has no cap."""
+        cr = creation_rules(self.conn, inv)
+        return SkillCap(cr.cap, cr.campaign.name) if cr.cap is not None and cr.campaign is not None else None
 
     def occupation_of(self, inv: Investigator) -> Optional[Occupation]:
         return catalogue.get(self.conn, inv.occupation_id) if inv.occupation_id else None
@@ -525,12 +533,14 @@ class CreationService:
         for key in proposals:
             if not skill_offered(self.conn, inv.ruleset, key):
                 raise ValidationError(Msg("skill_not_in_ruleset", names, skill=key))
+        cap = self.creation_cap(inv)
         if inv.is_pulp:   # archetype points count towards totals; no 99 cap (docs/PULP.md 1.13, 1.15)
             return evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
                                   skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names,
-                                  skill_max=SKILL_MAX, archetype_points=load_archetype_points(self.conn, inv.id))
+                                  skill_max=SKILL_MAX, archetype_points=load_archetype_points(self.conn, inv.id),
+                                  cap=cap)
         return evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
-                              skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names)
+                              skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names, cap=cap)
 
     def allocate_batch(self, actor_id: object, investigator_id: int,
                        proposals: Dict[str, Tuple[Optional[int], Optional[int]]],
@@ -607,7 +617,7 @@ class CreationService:
         """Validate the whole creation. Pulp heroes (docs/PULP.md 1.2, 1.3, 1.8, 1.13-1.17) also get
         the archetype budget, the core characteristic (CX12: pending is an error, a value the core dice cannot give a warning), the archetype, talent and
         psychic problems, and no 99 cap; ``talents_allowed`` is the number of talents in force
-        (None: the hero's own setting, ``Investigator.creation_talents``)."""
+        (None: cocbot.campaigns.creation.talents_in_force, the campaign's number or else the hero's own setting, ``Investigator.creation_talents``)."""
         occ = self._require_occupation(inv)
         manual = load_manual_values(self.conn, inv.id)
         points = load_points(self.conn, inv.id)
@@ -615,22 +625,36 @@ class CreationService:
             names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
                                         + list(manual))
             c = check_creation(occ, inv.characteristics, load_picks(self.conn, inv.id), points,
-                               skill_bases(self.conn, inv), manual, names, inv.skill_point_stat)
+                               skill_bases(self.conn, inv), manual, names, inv.skill_point_stat,
+                               cap=self.creation_cap(inv))
             # Lore is an uncommon skill in standard 7e (Keeper Rulebook p. 56): a note for the Keeper
             c.warnings += [Msg("warn_lore_uncommon", names, skill=k) for k, (o, i) in points.items()
                            if (o or i) and (k == "lore" or specs.family_of(k) == "lore")]
             c.warnings += self._family_warnings(inv, points, {}, manual, names)
+            c.warnings += self._campaign_warnings(inv)
             return c
         arch_points = load_archetype_points(self.conn, inv.id)
         names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
                                     + list(manual) + list(arch_points))
         c = check_creation(occ, inv.characteristics, load_picks(self.conn, inv.id), points,
                            skill_bases(self.conn, inv), manual, names, inv.skill_point_stat,
-                           skill_max=SKILL_MAX, archetype_points=arch_points)
+                           skill_max=SKILL_MAX, archetype_points=arch_points, cap=self.creation_cap(inv))
         c.warnings = [w for w in c.warnings if getattr(w, "code", None) != "warn_age"]   # docs/PULP.md 1.4
         self._pulp_checks(inv, c, points, arch_points, talents_allowed, names, occ.key)
         c.warnings += self._family_warnings(inv, points, arch_points, manual, names)
+        c.warnings += self._campaign_warnings(inv)
         return c
+
+    def _campaign_warnings(self, inv: Investigator) -> List[Msg]:
+        """lane Ha: a draft made for a campaign whose ruleset it does not play (and the campaign allows no other)
+        gets a note pointing to the ruleset switch and the Campaign control; a warning, not an error."""
+        camp = creation_rules(self.conn, inv).campaign
+        if camp is None or camp.accepts(inv.ruleset):
+            return []
+        from cocbot.i18n import render
+        rules = {lang: render("pc_rules_pulp" if camp.ruleset == "pulp" else "pc_rules_coc7e", lang)
+                 for lang in ("en", "zh")}
+        return [Msg("ha_warn_ruleset", campaign=camp.name, rules=rules)]
 
     def _family_warnings(self, inv: Investigator, points: Dict[str, Tuple[int, int]], arch_points: Dict[str, int],
                          manual: Dict[str, int], names: Dict[str, str]) -> List[Msg]:
@@ -673,7 +697,7 @@ class CreationService:
             c.warnings.append(Msg("warn_arch_unspent", n=c.archetype_unspent))
         rows = repo.load_talents(self.conn, inv.id)
         creation = [k for k, kind, source, _ in rows if kind == "pulp" and source == "creation"]
-        allowed_n = talents_allowed if talents_allowed is not None else inv.creation_talents
+        allowed_n = talents_allowed if talents_allowed is not None else talents_in_force(self.conn, inv)   # lane Ha
         errors, warnings = pulp_rules.talent_problems(creation, arch, allowed_n)
         c.errors.extend(errors)
         c.warnings.extend(warnings)
@@ -734,7 +758,7 @@ class CreationService:
         return evaluate_archetype_batch(archetype_skill_keys(self.conn, inv, list(proposals)),
                                         load_archetype_points(self.conn, inv.id),
                                         load_points(self.conn, inv.id), proposals, skill_bases(self.conn, inv),
-                                        arch.bonus_points, mode, SKILL_MAX, names)
+                                        arch.bonus_points, mode, SKILL_MAX, names, cap=self.creation_cap(inv))
 
     def allocate_archetype(self, actor_id: object, investigator_id: int, proposals: Dict[str, Optional[int]],
                            mode: str = MODE_SET, pending: Sequence[Tuple[str, str, str]] = (),
@@ -855,11 +879,14 @@ class CreationService:
             if sd.key in occupation_skills(occ, picks) and ob is not None:
                 use_o = max(0, min(needed, ob - spent_o))
             use_i = needed - use_o
+            cap = self.creation_cap(inv)
             if inv.is_pulp:   # archetype points count; no 99 cap (docs/PULP.md 1.13, 1.15)
                 err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i),
-                                       skill_max=SKILL_MAX, archetype_points=arch_on)
+                                       skill_max=SKILL_MAX, archetype_points=arch_on, cap=cap,
+                                       old_points=cur_o + cur_i)
             else:
-                err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i))
+                err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i),
+                                       cap=cap, old_points=cur_o + cur_i)
             if err:
                 raise ValidationError(Msg("convert_failed", names, skill=sd.key, value=value, reason=err))
             try:

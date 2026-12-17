@@ -19,9 +19,10 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, RulesError, from_json, validate
+from cocbot.campaigns.creation import CreationCampaign, campaign_for_creation, choosable_campaigns, latest_rules
+from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, RulesError, validate
 from cocbot.rulesets import PULP, default_ruleset
-from cocbot.characters.models import STATUS_READY, Investigator
+from cocbot.characters.models import STATUS_DRAFT, STATUS_READY, Investigator
 from cocbot.characters.service import (
     CharacterError,
     InvalidState,
@@ -384,7 +385,11 @@ class CampaignService:
             self.conn.execute("UPDATE campaign_investigators SET status='active', "
                               "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                               "WHERE campaign_id=? AND investigator_id=?", (int(campaign_id), inv.id))
-        self._log(campaign_id, actor_id, "join", investigator_id=inv.id, new=str(user_id))
+        # lane Ha: skills over the campaign's cap on starting skills, kept with the join in the campaign history
+        # (a direct join by an invited player tells the Keeper nothing else); its English text, like a reason
+        note = self._cap_note(campaign_id, inv)
+        self._log(campaign_id, actor_id, "join", investigator_id=inv.id, new=str(user_id),
+                  reason=None if note is None else str(note)[:REASON_MAX_LEN])
 
     def pending(self, actor_id: object, campaign_id: int) -> List[Tuple[Member, Optional[Investigator]]]:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
@@ -438,7 +443,33 @@ class CampaignService:
                        if kind == "pulp" and source == "creation")
             if have != rules.pulp_talents:
                 out.append(Msg("join_talents_differ", name=inv.name, have=have, n=rules.pulp_talents))
+        note = self._cap_note(campaign_id, inv)
+        if note is not None:
+            out.append(note)
         return tuple(out)
+
+    def _cap_note(self, campaign_id: int, inv: Investigator) -> Optional[Msg]:
+        """lane Ha: the joining hero's skills whose value is over the campaign's cap on starting skills and above the
+        skill's base (Credit Rating excepted: it follows its occupation's range); None when there are none or the
+        campaign has no cap. A note, never a block (docs/PULP.md "Making a character for a campaign")."""
+        _, rules = self._rules(campaign_id)
+        if not rules.skill_cap:
+            return None
+        from cocbot.i18n import skill_names
+        from cocbot.occupations.rules import CREDIT_RATING
+        from cocbot.occupations.service import skill_bases
+        from cocbot.specializations import names_for
+        bases = skill_bases(self.conn, inv)
+        over = [(k, int(v)) for k, v in sorted(inv.skills.items())
+                if k != CREDIT_RATING and int(v) > rules.skill_cap and int(v) > int(bases.get(k) or 0)]
+        if not over:
+            return None
+        listed = {}
+        for lang in ("en", "zh"):
+            names = skill_names(self.conn, lang)
+            names.update(names_for(self.conn, [k for k, _ in over], lang))
+            listed[lang] = ", ".join(f"{names.get(k, k)} {v}" for k, v in over)
+        return Msg("ha_join_over_cap", name=inv.name, cap=rules.skill_cap, skills=listed)
 
     def deny(self, actor_id: object, campaign_id: int, user_id: object) -> None:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
@@ -706,11 +737,7 @@ class CampaignService:
         return self._rules(campaign_id)
 
     def _rules(self, campaign_id: int) -> Tuple[int, CampaignRules]:
-        r = self.conn.execute("SELECT version, rules_json FROM campaign_rules WHERE campaign_id=? "
-                              "ORDER BY version DESC LIMIT 1", (int(campaign_id),)).fetchone()
-        if r is None:  # pragma: no cover - created with every campaign
-            return 0, RAW_PROFILE
-        return int(r[0]), from_json(r[1])
+        return latest_rules(self.conn, campaign_id)
 
     def channel_rules(self, campaign_id: int) -> Tuple[int, CampaignRules]:
         """Rules applied to every roll made in the campaign's channels (no member data exposed)."""
@@ -757,6 +784,34 @@ class CampaignService:
             return None
         version, rules = self._rules(camp.id)
         return CampaignContext(camp, campaign_view(inv, p), p, rules, version)
+
+    # --- lane Ha: making a character for a campaign (docs/PULP.md "Making a character for a campaign") -------------
+    def creation_campaigns(self, user_id: object, guild_id: Optional[object]) -> List[CreationCampaign]:
+        """The campaigns ``user_id`` may make a character for, here (cocbot.campaigns.creation.choosable_campaigns)."""
+        return choosable_campaigns(self.conn, user_id, guild_id)
+
+    def creation_view(self, campaign_id: Optional[int]) -> Optional[CreationCampaign]:
+        """What creation reads of one campaign (name, ruleset and whether it allows others, cap, talents), for a
+        player who need not be a member; None when it is gone or archived. Nothing else of it is exposed."""
+        return campaign_for_creation(self.conn, campaign_id)
+
+    def set_creation_campaign(self, actor_id: object, investigator_id: int, campaign_id: Optional[int],
+                              guild_id: Optional[object] = None, expect_rev: Optional[int] = None) -> Investigator:
+        """The campaign a draft is made for (None: no campaign). Drafts only, the owner only; a campaign the player
+        may not choose here (not in creation_campaigns for this server and player) is refused. It changes no
+        ruleset: the screen says so when the campaign plays another one. Compares the revision first."""
+        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+            if inv.status != STATUS_DRAFT:
+                raise InvalidState(Msg("not_draft"))
+            cid = None if campaign_id is None else int(campaign_id)
+            if cid is not None and cid not in {c.id for c in choosable_campaigns(self.conn, actor_id, guild_id)}:
+                raise NotFound(Msg("ha_campaign_not_choosable"))
+            if cid == inv.creation_campaign_id:
+                self.conn.rollback()                  # the campaign it has already: nothing to write
+                return inv
+            repo.update(self.conn, inv.id, {"creation_campaign_id": cid})
+            self.conn.commit()
+        return self.investigators.get(actor_id, inv.id)
 
     def participations(self, investigator_id: int) -> List[Campaign]:
         rows = self.conn.execute("SELECT campaign_id FROM campaign_investigators WHERE investigator_id=? "

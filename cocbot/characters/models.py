@@ -51,6 +51,7 @@ class Investigator:
     creation_notes: Optional[str] = None          # Review notes kept at Finish (JSON; cocbot.i18n.encode_msgs)
     talents: Tuple[str, ...] = ()                 # pulp and insane talent keys, in insertion order
     rev: int = 0                                  # revision: +1 with every write (characters.service.touch)
+    creation_campaign_id: Optional[int] = None    # lane Ha: the campaign it is made for (cocbot.campaigns.creation)
 
     # --- derived ---------------------------------------------------------
     @property

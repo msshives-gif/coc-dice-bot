@@ -47,7 +47,8 @@ class StorageTests(unittest.TestCase):
                 before = schema()
                 self.assertTrue(before)
                 # 106 (the investigator revision, lane R) follows; it adds a column to investigators only
-                self.assertEqual(migrate(conn), ["105_roll_talents.sql", "106_investigator_rev.sql"])
+                self.assertEqual(migrate(conn), ["105_roll_talents.sql", "106_investigator_rev.sql",
+                                                "107_creation_campaign.sql"])
                 self.assertEqual(schema(), before)                     # upstream's two tables untouched
                 cols = [r[1] for r in conn.execute("PRAGMA table_info(roll_talents)")]
                 self.assertEqual(cols, self.COLUMNS)

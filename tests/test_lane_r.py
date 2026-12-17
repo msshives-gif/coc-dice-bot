@@ -88,6 +88,8 @@ WRITERS = [
     ("cocbot.campaigns.service", "CampaignService.approve"),
     ("cocbot.campaigns.service", "CampaignService.leave"),                        # D11
     ("cocbot.campaigns.service", "CampaignService.remove_player"),
+    # lane Ha: the campaign a draft is made for (its Campaign screen)
+    ("cocbot.campaigns.service", "CampaignService.set_creation_campaign"),
 ]
 # Write inside a writer's transaction (or are the deciding function itself); never a transaction of their own
 # that a screen reaches without a writer above. The census lists A1, A2, A23-A25, A30, A36, A42, A43 as these.
@@ -229,6 +231,14 @@ class Fixtures:
             self.camps.join(ALICE, self.cid, i)
         return i
 
+    def creation_draft(self):
+        """lane Ha: a draft and a campaign linked in this server that it may be made for."""
+        from cocbot.campaigns.service import CampaignService
+        i = self.draft()
+        self.camps = CampaignService(self.conn)
+        self.cid = self.camps.create("100", "Night", channel_id=5001, guild_id=GUILD).id
+        return i
+
     def failed_roll(self):
         from cocbot.campaigns.checks import plan_check
         from cocbot.mechanics import dice
@@ -339,6 +349,8 @@ DRIVERS = {
     "CampaignService.leave": (lambda t: t.member(), lambda t, i, e: t.camps.leave(ALICE, t.cid, expect_rev=e)),
     "CampaignService.remove_player": (lambda t: t.member(),
                                       lambda t, i, e: t.camps.remove_player("100", t.cid, ALICE, expect_rev=e)),
+    "CampaignService.set_creation_campaign": (lambda t: t.creation_draft(), lambda t, i, e: t.camps.set_creation_campaign(
+        ALICE, i, t.cid, guild_id=GUILD, expect_rev=e)),
 }
 
 
@@ -863,6 +875,9 @@ SCREENS = {
     "PulpOptionsView._on_talents (set_talents)": ("pulp", lambda t, a: (t.options(a).set_talents, "3")),
     "PulpOptionsView._toggle_low": ("pulp", lambda t, a: t.options(a)._toggle_low),
     "RulesetView._confirm": ("plain", lambda t, a: t.ruleset(a)._confirm),
+    # lane Ha: the Campaign screen of a draft (apps/discord_bot/campaign_choice_views.py), saving on selection
+    "CampaignChoiceView choose (campaign select)": ("campaigns", lambda t, a: (
+        lambda v: (v.choose, v.campaign_select.options[1].value))(t.campaign_choice(a))),
 }
 
 # --- lane R2, X2: an out-of-date screen is told so before anything else -----------------------------------------
@@ -1133,11 +1148,19 @@ class ScreenTests(Recorded, spec_tests.ScreenTests):
         from apps.discord_bot.pulp_creation_views import render_ruleset
         return self.build(lambda: render_ruleset(self.ctx(), a))[1]
 
+    def campaign_choice(self, a):
+        from apps.discord_bot.campaign_choice_views import render_campaign_choice
+        return self.build(lambda: render_campaign_choice(self.ctx(), a))[1]
+
     def fixture(self, kind):
         from cocbot.pulp.service import PulpService
         conn = self.c()
         inv, occ, pulp = InvestigatorService(conn), CreationService(conn), PulpService(conn)
         if kind == "plain":
+            return self.hero(occupation=None)
+        if kind == "campaigns":          # lane Ha: a draft, and a campaign of this server it may be made for
+            from cocbot.campaigns.service import CampaignService
+            CampaignService(conn).create("900", "Night", channel_id=7001, guild_id=spec_tests.GUILD)
             return self.hero(occupation=None)
         if kind == "archived":
             a = self.hero(occupation=None)

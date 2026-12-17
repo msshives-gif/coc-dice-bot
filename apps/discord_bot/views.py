@@ -74,11 +74,29 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     notes = creation_notes_field(svc.conn, shown, lang)      # stored when creation was finished from Review
     if notes is not None:
         embed.add_field(name=notes[0], value=notes[1], inline=False)
+    made_for = made_for_field(svc.conn, inv, lang)          # lane Ha: in any channel, draft or finished
+    if made_for is not None:
+        embed.add_field(name=made_for[0], value=made_for[1], inline=False)
     if cctx is not None:
         conditions = CampaignService(svc.conn).conditions(cctx.campaign.id, inv.id)
         title, text = campaign_sheet_note(cctx.campaign.name, [c.label for c in conditions], lang)
         embed.add_field(name=title, value=text, inline=False)
     return embed
+
+
+def made_for_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, str]]:
+    """lane Ha: the campaign the investigator was made for (a draft: with the cap in force); None: no campaign."""
+    from cocbot.campaigns.creation import creation_rules
+    from cocbot.i18n import label, render
+    from cocbot.ui.keeper_text import skill_cap_text
+    cr = creation_rules(conn, inv)
+    if cr.campaign is None:
+        return None
+    if inv.status == STATUS_DRAFT:
+        value = render("ha_sheet_value_draft", lang, campaign=cr.campaign.name, cap=skill_cap_text(cr.cap or 0, lang))
+    else:
+        value = render("ha_sheet_value", lang, campaign=cr.campaign.name)
+    return label("ha_sheet_title", lang, 256), value[:1024]
 
 
 def creation_notes_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, str]]:
@@ -227,10 +245,12 @@ class BioModal(OwnedModal):
     """Create a new investigator (investigator_id=None) or edit biography."""
 
     def __init__(self, ctx: Ctx, inv: Optional[Investigator] = None, from_panel: bool = True,
-                 ruleset: Optional[str] = None):
+                 ruleset: Optional[str] = None, campaign_id: Optional[int] = None, campaign_choices: int = 0):
         super().__init__(ctx, "New investigator" if inv is None else f"Biography — {inv.name}"[:45],
                          None if inv is None else inv.id, from_panel, None if inv is None else inv.rev)
         self.ruleset = ruleset      # new investigators only; None = default_ruleset()
+        # lane Ha, new investigators only: the campaign /character create decided, and how many it could choose from
+        self.campaign_id, self.campaign_choices = campaign_id, campaign_choices
         self.name_input = _text("Name", inv.name if inv else None, required=True, max_length=64)
         self.occupation_input = _text("Occupation", inv.occupation if inv else None, placeholder="e.g. Antiquarian")
         self.age_input = _text("Age", inv.age if inv else None, max_length=3, placeholder="15-89 is typical")
@@ -243,7 +263,8 @@ class BioModal(OwnedModal):
         bio = dict(occupation=self.occupation_input.value, age=self.age_input.value,
                    residence=self.residence_input.value, birthplace=self.birthplace_input.value)
         if self.investigator_id is None:
-            inv = svc.create(self.ctx.owner_id, self.name_input.value, self.ruleset, **bio)
+            inv = svc.create(self.ctx.owner_id, self.name_input.value, self.ruleset,
+                             creation_campaign_id=self.campaign_id, **bio)
             # First investigator in this context becomes active automatically.
             if svc.active(self.ctx.owner_id, self.ctx.guild_id) is None:
                 svc.select(self.ctx.owner_id, inv.id, self.ctx.guild_id)
@@ -255,6 +276,10 @@ class BioModal(OwnedModal):
         from cocbot.i18n import render
         from apps.discord_bot.pulp_creation_views import rules_name
         rules = render("pc_created_rules", self.ctx.lang, rules=rules_name(inv.ruleset, self.ctx.lang))
+        from apps.discord_bot.campaign_choice_views import created_campaign_line
+        line = created_campaign_line(self.ctx, inv, self.campaign_choices)      # lane Ha
+        if line:
+            rules += "\n" + line
         if inv.is_pulp:
             return render("pc_created_pulp", self.ctx.lang, name=inv.name) + "\n" + rules
         return (f"✅ Created **{inv.name}** as a draft. Next: enter or roll characteristics, then "
@@ -363,7 +388,9 @@ class EditorView(OwnedView):
     LAYOUT = (
         ("archetype_button", "roll_button", "arrange_button", "talents_button", "creation_button"),
         ("bio_button", "chars1_button", "chars2_button", "skill_button", "resources_button"),
-        ("select_button", "rules_button", "pulp_options_button", "archive_button", "finish_button"),
+        # lane Ha: Campaign (drafts only) fits row 2: a draft shows Rules or Pulp options, never both, and Finish
+        # stays last
+        ("select_button", "rules_button", "pulp_options_button", "campaign_button", "archive_button", "finish_button"),
     )
 
     def __init__(self, ctx: Ctx, inv: Investigator, confirm: Optional[str] = None, in_campaign: bool = False):
@@ -402,10 +429,12 @@ class EditorView(OwnedView):
         self.finish_button.label = _label("btn_finish_unchecked", ctx.lang, self.LABEL_MAX)
         if not draft or arrangement.live_rolls(inv) is None:
             self.remove_item(self.arrange_button)     # nothing the bot rolled is on the sheet to rearrange
+        self.campaign_button.label = _label("ha_btn_campaign", ctx.lang, self.LABEL_MAX)
         if not draft:
             self.remove_item(self.roll_button)
             self.remove_item(self.finish_button)
             self.remove_item(self.creation_button)
+            self.remove_item(self.campaign_button)
         elif inv.occupation_id:
             # Occupation-based creation: finishing happens on the Review step (with its
             # reconcile and unspent-points confirmations); skills come from points only.
@@ -590,6 +619,12 @@ class EditorView(OwnedView):
     async def pulp_options_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         from apps.discord_bot.pulp_creation_views import show_options
         await show_options(interaction, self.ctx, self.inv.id)     # in a campaign or not: read there (Z5)
+
+    # row 3 while every button is first added (six would not fit row 2); _lay_out moves it to row 2 (LAYOUT)
+    @discord.ui.button(label="Campaign", style=discord.ButtonStyle.secondary, emoji="🎯", row=3)
+    async def campaign_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        from apps.discord_bot.campaign_choice_views import show_campaign_choice     # lane Ha
+        await show_campaign_choice(interaction, self.ctx, self.inv.id, "editor")
 
     def _fresh(self) -> Investigator:
         with service(self.ctx) as svc:

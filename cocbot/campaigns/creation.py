@@ -1,0 +1,163 @@
+"""What character creation reads of a campaign (lane Ha; docs/PULP.md "Making a character for a campaign").
+
+A draft may be made for a campaign (``investigators.creation_campaign_id``, chosen at /character create and on
+the draft's Campaign screen). Creation then follows three of that campaign's rules, read here when they are
+used, never copied onto the investigator, so a Keeper's change shows on the next screen: its ruleset (and whether
+it allows others), its cap on starting skill values (``CampaignRules.skill_cap``) and, for a Pulp campaign, its
+number of talents (``pulp_talents``). Nothing else of the campaign is exposed, and the player need not be a
+member (the rules are read without the membership check of ``CampaignService.rules``).
+
+Reads only; it imports no service, so the creation rules (cocbot.occupations.service) can use it.
+"""
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass
+from typing import List, Optional, Tuple
+
+from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, from_json
+from cocbot.rulesets import PULP
+
+
+@dataclass(frozen=True)
+class CreationCampaign:
+    """The parts of a campaign that character creation follows."""
+    id: int
+    name: str
+    ruleset: str
+    allow_other_ruleset: bool
+    skill_cap: int              # 0 = no cap
+    pulp_talents: int
+
+    def accepts(self, ruleset: str) -> bool:
+        """Whether a hero of ``ruleset`` may play in it (the same rule as joining: CampaignService._ruleset_gate)."""
+        return ruleset == self.ruleset or self.allow_other_ruleset
+
+
+@dataclass(frozen=True)
+class CreationRules:
+    """For one investigator: the campaign it is made for (None: none, or the campaign is gone or archived), the
+    cap on starting skills in force (None: no cap) and the number of talents the campaign decides (None: the
+    hero's own setting decides)."""
+    campaign: Optional[CreationCampaign]
+    cap: Optional[int]
+    talents: Optional[int]
+
+
+NO_CAMPAIGN = CreationRules(None, None, None)
+
+
+def latest_rules(conn: sqlite3.Connection, campaign_id: int) -> Tuple[int, CampaignRules]:
+    """The rules in force: the latest version (version 0 and the RAW profile when there is no row)."""
+    r = conn.execute("SELECT version, rules_json FROM campaign_rules WHERE campaign_id=? "
+                     "ORDER BY version DESC LIMIT 1", (int(campaign_id),)).fetchone()
+    if r is None:  # pragma: no cover - created with every campaign
+        return 0, RAW_PROFILE
+    return int(r[0]), from_json(r[1])
+
+
+def campaign_for_creation(conn: sqlite3.Connection, campaign_id: Optional[int]) -> Optional[CreationCampaign]:
+    """The active campaign ``campaign_id`` as creation sees it; None when there is none, or it is archived."""
+    if campaign_id is None:
+        return None
+    row = conn.execute("SELECT campaign_id, name FROM campaigns WHERE campaign_id=? AND status='active'",
+                       (int(campaign_id),)).fetchone()
+    if row is None:
+        return None
+    _, rules = latest_rules(conn, int(row[0]))
+    return CreationCampaign(int(row[0]), row[1], rules.ruleset, rules.allow_other_ruleset, rules.skill_cap,
+                            rules.pulp_talents)
+
+
+def choosable_campaigns(conn: sqlite3.Connection, user_id: object,
+                        guild_id: Optional[object]) -> List[CreationCampaign]:
+    """The campaigns ``user_id`` may make a character for: the active campaigns with a channel linked in server
+    ``guild_id`` (none in a direct message), and the active campaigns where the user is an invited or active
+    member (any server, or a direct message). Ordered by name, each once."""
+    rows = conn.execute(
+        "SELECT c.campaign_id FROM campaigns c WHERE c.status='active' AND ("
+        " (? IS NOT NULL AND EXISTS (SELECT 1 FROM campaign_channels ch WHERE ch.campaign_id=c.campaign_id"
+        "  AND ch.guild_id=?))"
+        " OR EXISTS (SELECT 1 FROM campaign_members m WHERE m.campaign_id=c.campaign_id AND m.user_id=?"
+        "  AND m.status IN ('invited', 'active')))"
+        " ORDER BY lower(c.name), c.campaign_id",
+        (None if guild_id is None else str(guild_id), None if guild_id is None else str(guild_id),
+         str(user_id))).fetchall()
+    return [c for c in (campaign_for_creation(conn, int(r[0])) for r in rows) if c is not None]
+
+
+def creation_rules(conn: sqlite3.Connection, inv) -> CreationRules:
+    """The one answer, for investigator ``inv``, to "which campaign, which cap, which number of talents": no
+    campaign, or a campaign gone or archived -> no campaign, no cap; a cap of 0 -> no cap; the talents number
+    only for a Pulp hero made for a Pulp campaign. Read now, from the campaign's rules in force."""
+    camp = campaign_for_creation(conn, getattr(inv, "creation_campaign_id", None))
+    if camp is None:
+        return NO_CAMPAIGN
+    talents = camp.pulp_talents if inv.ruleset == PULP and camp.ruleset == PULP else None
+    return CreationRules(camp, camp.skill_cap or None, talents)
+
+
+NO_CAMPAIGN_OPTION = "none"      # the "No campaign" entry of /character create's campaign option
+
+
+@dataclass(frozen=True)
+class CreationPlan:
+    """What /character create decided before its form opens: the campaign (None: none), the ruleset (None: the
+    default ruleset) and how many campaigns the player could have chosen here."""
+    campaign: Optional[CreationCampaign]
+    ruleset: Optional[str]
+    choices: int
+
+
+def _rules_names(ruleset: str) -> dict:
+    from cocbot.i18n import render
+    return {lang: render("pc_rules_pulp" if ruleset == PULP else "pc_rules_coc7e", lang) for lang in ("en", "zh")}
+
+
+def channel_campaign(conn: sqlite3.Connection, channel_id: Optional[object]) -> Optional[CreationCampaign]:
+    """The active campaign linked to the channel (None in a channel no campaign uses, or a direct message)."""
+    if channel_id is None:
+        return None
+    r = conn.execute("SELECT ch.campaign_id FROM campaign_channels ch JOIN campaigns c ON c.campaign_id=ch.campaign_id "
+                     "WHERE ch.channel_id=? AND c.status='active'", (str(channel_id),)).fetchone()
+    return campaign_for_creation(conn, int(r[0])) if r else None
+
+
+def plan_creation(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object], channel_id: Optional[object],
+                  option: Optional[str], ruleset: Optional[str]) -> CreationPlan:
+    """/character create's campaign and ruleset, in this order: (1) the campaign option ("none": no campaign; a
+    campaign the player may not choose here is refused); (2) the campaign of the channel the command was used in;
+    (3) the only campaign of choosable_campaigns, when there is exactly one; (4) none. The ruleset: the ruleset
+    option, else the campaign's, else None (the default). A ruleset option the campaign does not accept (another
+    ruleset, and the campaign allows no other) is refused, so no form opens."""
+    from cocbot.characters.service import NotFound, ValidationError
+    from cocbot.i18n import Msg
+    from cocbot.rulesets import normalize
+    listed = choosable_campaigns(conn, user_id, guild_id)
+    text = str(option or "").strip()
+    if text:
+        if text.lower() == NO_CAMPAIGN_OPTION:
+            camp = None
+        else:
+            ref = text.lstrip("#")
+            camp = next((c for c in listed if ref.isdigit() and c.id == int(ref)), None)
+            if camp is None:
+                raise NotFound(Msg("ha_campaign_not_choosable"))
+    else:
+        camp = channel_campaign(conn, channel_id) or (listed[0] if len(listed) == 1 else None)
+    if ruleset and camp is not None and not camp.accepts(normalize(ruleset)):
+        raise ValidationError(Msg("ha_create_mismatch", campaign=camp.name, rules=_rules_names(camp.ruleset),
+                                  chosen=_rules_names(normalize(ruleset))))
+    return CreationPlan(camp, ruleset or (camp.ruleset if camp is not None else None), len(listed))
+
+
+def talents_in_force(conn: sqlite3.Connection, inv) -> int:
+    """The number of Pulp talents ``inv`` takes at creation: its campaign's ``pulp_talents`` when the
+    campaign decides it (creation_rules), else the hero's own setting (docs/PULP.md 1.8, 1.20)."""
+    decided = creation_rules(conn, inv).talents
+    return int(inv.creation_talents) if decided is None else int(decided)
+
+
+__all__ = ["CreationCampaign", "CreationPlan", "CreationRules", "NO_CAMPAIGN", "NO_CAMPAIGN_OPTION",
+           "campaign_for_creation", "channel_campaign", "choosable_campaigns", "creation_rules", "latest_rules",
+           "plan_creation", "talents_in_force"]

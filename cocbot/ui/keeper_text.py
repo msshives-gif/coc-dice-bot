@@ -27,7 +27,13 @@ def rules_summary(rules: CampaignRules, lang: str) -> str:
     pulp = rules_pulp_summary(rules, lang)       # '' for a standard 7e profile
     if not pulp and rules.luck_cap:              # the per-roll cap as a house rule in a 7e campaign (docs/PULP.md 2.20)
         pulp = render("pp_rules_cap_house", lang, cap=rules.luck_cap)
-    return (f"{_rules_core(rules, lang)} · {pulp}" if pulp else _rules_core(rules, lang))
+    core = f"{_rules_core(rules, lang)} · {pulp}" if pulp else _rules_core(rules, lang)
+    return f"{core} · {skill_cap_text(rules.skill_cap, lang)}"      # lane Ha: either ruleset
+
+
+def skill_cap_text(cap: int, lang: str) -> str:
+    """lane Ha: a campaign's cap on starting skills in words (0: no cap)."""
+    return render("ha_rules_cap_on", lang, cap=cap) if cap else render("ha_rules_cap_off", lang)
 
 
 def _rules_core(rules: CampaignRules, lang: str) -> str:

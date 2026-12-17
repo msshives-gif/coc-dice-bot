@@ -189,8 +189,13 @@ def _merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str,
 
 
 def _base_embed(r: R, step: str) -> discord.Embed:
+    from apps.discord_bot.campaign_choice_views import header_line
     e = discord.Embed(title=f"{r.inv.name} — {step_title(step, r.lang)}"[:256], color=discord.Color.dark_teal())
-    e.set_footer(text=r.t("footer_saves")[:2048])
+    footer = r.t("footer_saves")
+    made_for = header_line(r.svc.conn, r.inv, r.lang)       # lane Ha: the campaign and its cap, read now
+    if made_for:
+        footer += "\n" + made_for
+    e.set_footer(text=footer[:2048])
     return e
 
 
@@ -1058,8 +1063,12 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
     pulp = r.inv.is_pulp
     occ = r.svc.occupation_of(r.inv)
     # Pulp heroes have no 99 cap at creation (docs/PULP.md 1.15), so their help text does not state one
+    cap = r.svc.creation_cap(r.inv)          # lane Ha: the campaign's cap in force says itself (7e: within 99)
+    common = (r.t("ha_alloc_how_common_cap", cap=cap.value, campaign=cap.campaign)
+              if cap is not None and (pulp or cap.value < 99)
+              else r.t("alloc_how_common_pulp" if pulp else "alloc_how_common"))
     how = (r.t("alloc_how_set" if mode == MODE_SET else "alloc_how_add") + " " + r.t("alloc_how_together") + "\n"
-           + r.t("alloc_how_common_pulp" if pulp else "alloc_how_common"))[:1024]
+           + common)[:1024]
     form_mark, occ_mark, _ = skills_panel.marks(r.lang)
     key = r.t("sp_legend_marks", occ=occ_mark, form=form_mark, p=page + 1, pages=len(pages))
     if r.lang == "en":                        # the letters and the short Credit name belong to the English table

@@ -21,8 +21,10 @@ VISIBILITY_MODES = ("public", "private")
 LUCK_CAPS = (0, 10, 25)                 # 0 = no limit on Luck spent per roll
 PULP_TALENTS_RANGE = (0, 4)
 PULP_FUMBLE_COSTS = (0, 10, 25)         # 0 = not allowed
+# lane Ha: the optional cap on starting skill values (Keeper Rulebook p. 48; the default 80 is the owner's choice)
+SKILL_CAP_RANGE = (30, 200)             # or 0 = no cap
 _FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending", "ruleset", "luck_cap", "pulp_talents",
-           "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost", "allow_other_ruleset")
+           "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost", "allow_other_ruleset", "skill_cap")
 # The four fields upstream's profile has (28dc1fe). The fork's fields are left out of the stored JSON
 # while they hold their defaults, so a standard 7e profile stays readable by upstream code.
 _UPSTREAM_FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending")
@@ -46,6 +48,7 @@ class CampaignRules:
     pulp_fumble_cost: int = 10     # Pulp: Luck to ignore a fumble/malfunction (0 = not allowed)
     allow_other_ruleset: bool = False   # investigators of the other ruleset may join (sheet numbers follow
                                         # the hero; roll and Luck rules follow the campaign)
+    skill_cap: int = 80            # lane Ha: highest starting skill value at creation (0 = no cap; docs/PULP.md)
 
     def to_check_rules(self) -> CheckRules:
         return CheckRules(
@@ -103,6 +106,9 @@ def validate(values: Mapping[str, Any]) -> CampaignRules:
             raise RulesError(Msg("rules_flag", name=name))
     if not _is_int(rules.pulp_fumble_cost) or rules.pulp_fumble_cost not in PULP_FUMBLE_COSTS:
         raise RulesError(Msg("rules_fumble_cost", modes=", ".join(map(str, PULP_FUMBLE_COSTS))))
+    lo, hi = SKILL_CAP_RANGE
+    if not _is_int(rules.skill_cap) or not (rules.skill_cap == 0 or lo <= rules.skill_cap <= hi):
+        raise RulesError(Msg("ha_rules_skill_cap", lo=lo, hi=hi))
     return rules
 
 

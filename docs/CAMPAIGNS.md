@@ -69,6 +69,7 @@ Only settings the engine actually supports are offered:
 | Critical range | 1 (RAW: 01 only) to 5 | `CheckRules.critical_max`; a roll ≤ N is a Critical (as the engine implements it, independent of the skill value) |
 | Fumble rule | `raw` (96–100 when skill < 50, else 100) or `only_100` | `CheckRules.fumble_low_skill_threshold` |
 | Roll visibility | `public` (posted in the channel) or `private` (only the roller sees the result; the roll is recorded in the campaign history for the Keepers) | `/check` response mode |
+| Cap on starting skills (`skill_cap`) | 30–200, or 0 for none; 80 unless the Keeper changes it | character creation for investigators made for the campaign (docs/PULP.md, "Making a character for a campaign"); a note when a hero over it joins |
 
 Every change creates a new version with author and time. Checks in a campaign channel by a participating player use the current version, and the result shows the campaign name and rules version. Checks anywhere else use RAW rules, as before. No toggle is shown for pushed rolls, Luck spending, Sanity or combat options; those don't exist yet.
 
@@ -83,7 +84,8 @@ Every change creates a new version with author and time. Checks in a campaign ch
 
 ## 7. Discord interface
 
-* `/campaign create`, `/campaign info`, `/campaign join`, `/campaign leave`. Joining in a channel linked to the campaign uses that campaign.
+* `/campaign create`, `/campaign info`, `/campaign join`, `/campaign leave`. Joining in a channel linked to the campaign uses that campaign. A hero with skills over the campaign's cap on starting skills (and above their base; Credit Rating excepted) joins with a note listing them, which never blocks and is kept with the join in the history.
+* `/character create campaign:` makes a draft for a campaign (docs/PULP.md, "Making a character for a campaign"); `/keeper rules skill_cap:` sets that campaign's cap on starting skills, and the rules summary shows it.
 * `/keeper panel`, `/keeper invite`, `/keeper remove`, `/keeper assistant`, `/keeper channel`, `/keeper rules`.
   Join requests are approved or denied from the panel (**Review a join request…**); `/keeper invite` on a user with a pending request also approves it, so no separate `/keeper approve` command is needed.
 * The panel is ephemeral and shows:

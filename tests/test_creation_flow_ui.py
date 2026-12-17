@@ -188,16 +188,17 @@ class CreationFlowUITests(unittest.TestCase):
         pulp_rolled = self.pulp("P2", archetype="adventurer", core="DEX", rolled=True)
         hand = ["Bio", "STR-APP", "INT-Luck", "Skill", "HP·MP·SAN"]
         expected = {
+            # lane Ha: a draft's Campaign button sits in row 2, before Archive (Finish stays last)
             seven_fresh: {0: ["Roll", "Occupation & skills"], 1: hand,
-                          2: ["Make active", "Rules", "Archive", "Finish unchecked"]},
+                          2: ["Make active", "Rules", "Campaign", "Archive", "Finish unchecked"]},
             seven_rolled: {0: ["Roll", "Rearrange", "Occupation & skills"], 1: hand,
-                           2: ["Make active", "Rules", "Archive", "Finish unchecked"]},
+                           2: ["Make active", "Rules", "Campaign", "Archive", "Finish unchecked"]},
             seven_occ: {0: ["Roll", "Occupation & skills"], 1: hand,
-                        2: ["Make active", "Rules", "Archive", "Review & finish"]},
+                        2: ["Make active", "Rules", "Campaign", "Archive", "Review & finish"]},
             pulp_fresh: {0: ["Archetype", "Roll", "Talents", "Occupation & skills"], 1: hand,
-                         2: ["Make active", "Pulp options", "Archive", "Finish unchecked"]},
+                         2: ["Make active", "Pulp options", "Campaign", "Archive", "Finish unchecked"]},
             pulp_rolled: {0: ["Archetype", "Roll", "Rearrange", "Talents", "Occupation & skills"], 1: hand,
-                          2: ["Make active", "Pulp options", "Archive", "Finish unchecked"]},
+                          2: ["Make active", "Pulp options", "Campaign", "Archive", "Finish unchecked"]},
         }
         for inv_id, rows in expected.items():
             _, view = self.panel(inv_id)

@@ -596,10 +596,13 @@ class PulpDiscordTests(unittest.TestCase):
         from cocbot.campaigns.rules import CampaignRules
         from cocbot.i18n import render
         from cocbot.ui.keeper_text import rules_summary
+        # lane Ha: the cap on starting skills (on at 80 by default) ends the summary, for either ruleset
+        cap = {"en": " · starting skills capped at 80", "zh": " · 起始技能上限 80"}
         for lang in ("en", "zh"):
             self.assertEqual(rules_summary(CampaignRules(), lang),
                              render("rules_summary", lang, critical="01", fumble=render("rules_fumble_raw", lang),
-                                    visibility=render("rules_vis_public", lang), luck=render("rules_off", lang)))
+                                    visibility=render("rules_vis_public", lang), luck=render("rules_off", lang))
+                             + cap[lang])
 
     def test_keeper_console_detail_shows_archetype_and_talents(self):
         from apps.discord_bot.keeper_views import render_detail

@@ -340,6 +340,48 @@ is now, and a second press there saves.
     - [ ] Out of date; no form opens; the editor is drawn again with **Keeper-managed** in place of the button,
       and the personal Luck is unchanged. **Archive** on an old editor likewise shows **Keeper-managed**.
 
+## Making a character for a campaign
+
+Needs a Keeper K and a player A, one server with two campaign channels C1 and C2 and a channel L linked to no
+campaign. K: `/campaign create name:Alpha` in C1 and `/campaign create name:Beta` in C2 (Beta: `/keeper rules
+ruleset:Pulp Cthulhu`).
+
+### Which campaign (A)
+
+1. In L, `/character create campaign:` shows "No campaign", Alpha and Beta. Pick Beta, fill the form: the reply says
+   "Made for campaign **Beta**: starting skills capped at 80" and the hero is Pulp (no `ruleset` given).
+2. In C1, `/character create` with no options: made for Alpha.
+3. In L, `/character create` with no options: made for no campaign, and the reply says there are 2 campaigns to
+   choose from and points to **Campaign**.
+4. In C1, `/character create ruleset:Pulp Cthulhu`: refused with a message, no form opens, no new investigator in
+   `/character list`. K turns on `/keeper rules other_rulesets:True` in C1; the same command now opens the form.
+5. In a direct message to the bot, after K invited A to Alpha only: `/character create` makes it for Alpha.
+
+### The cap (A, a 7e draft made for Alpha, occupation Government Official)
+
+1. The skill-point step's footer reads "Made for campaign Alpha · starting skills capped at 80" and the help says
+   "Max 80 per skill with points".
+2. Put 60 occupation points on Listen (80): saved. Put 61: refused, naming Listen, 81, the cap 80 and Alpha.
+3. Put 90 on Credit Rating: saved. Put 1 interest point on Language (Own) with EDU 85: refused.
+4. K: `/keeper rules skill_cap:0` in C1. A: Listen to 70 (90) is saved. K: `/keeper rules skill_cap:80`. A: the
+   next screen's footer says 80, Review lists Listen 90 as an error and Finish is refused; Listen to 65 (85) is
+   saved, to 71 is refused; down to 60 clears the error.
+5. `/character view` in L names Alpha under "Made for".
+
+### The Campaign screen (A)
+
+1. On a draft's sheet editor, **Campaign** shows the list with the current campaign selected. Pick Beta (Pulp) for
+   a 7e draft: saved, and the screen says Beta plays Pulp Cthulhu and names **Rules**; the ruleset is unchanged.
+2. Open a second editor of the same draft, change the biography there, then pick a campaign on the first screen:
+   "This screen was out of date", nothing saved.
+3. **Back** returns to the sheet editor (or to Pulp options when opened from there).
+
+### Talents (A, a Pulp draft made for Beta; K: `/keeper rules talents:3` in C2)
+
+1. Pulp options says "Talents at creation: 3, set by campaign Beta" and its talents list cannot be changed.
+2. The Talents step lets three talents be chosen; with two, Review reports too few.
+3. Finish with three, then `/campaign join` Beta after K's invite: no note about talents.
+
 ## Pulp Cthulhu: one full session
 
 Accounts: player A, a Keeper K, and player B with a finished standard 7e investigator. Rules basis:

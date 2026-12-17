@@ -25,6 +25,27 @@ CTHULHU_MYTHOS = "cthulhu_mythos"
 
 
 @dataclass(frozen=True)
+class SkillCap:
+    """lane Ha: a campaign's cap on starting skill values in force for a draft (cocbot.campaigns.creation)."""
+    value: int
+    campaign: str
+
+
+def over_cap(cap: Optional[SkillCap], key: str, total: int, points: int) -> bool:
+    """lane Ha, the one rule of the cap on starting skills (docs/PULP.md "Making a character for a campaign"): a
+    skill is over it when it has points (occupation, interest or archetype) and its base plus all its points is
+    above the cap. A skill with no points never is, whatever its base (Language (Own) is EDU); Credit Rating follows
+    its occupation's range instead, and Cthulhu Mythos keeps its own rule. Beside the per-ruleset maximum, not
+    instead of it."""
+    return (cap is not None and key not in (CREDIT_RATING, CTHULHU_MYTHOS) and int(points) > 0
+            and int(total) > cap.value)
+
+
+def cap_msg(code: str, cap: SkillCap, key: str, total: int, names: Optional[Mapping[str, str]] = None) -> Msg:
+    return Msg(code, dict(names or {}), skill=key, total=total, cap=cap.value, campaign=cap.campaign)
+
+
+@dataclass(frozen=True)
 class BudgetTerm:
     stat: str
     mult: int
@@ -244,6 +265,7 @@ def check_creation(
     chosen_stat: Optional[str] = None,
     skill_max: int = SKILL_CREATION_MAX,
     archetype_points: Optional[Mapping[str, int]] = None,
+    cap: Optional[SkillCap] = None,
 ) -> CreationCheck:
     """Validate a whole occupation-based creation.
 
@@ -283,6 +305,8 @@ def check_creation(
             c.errors.append(Msg("mythos_no_raise"))
         if r.total > skill_max:
             c.errors.append(Msg(_over_code("over_max", skill_max), names, skill=r.key, total=r.total, max=skill_max))
+        elif over_cap(cap, r.key, r.total, r.occupation_points + r.interest_points + r.archetype_points):
+            c.errors.append(cap_msg("ha_over_cap_review", cap, r.key, r.total, names))     # type: ignore[arg-type]
     cr = next(r for r in rows if r.key == CREDIT_RATING)
     if not occ.credit_min <= cr.total <= occ.credit_max:
         c.errors.append(Msg("credit_range", value=cr.total, min=occ.credit_min, max=occ.credit_max))
@@ -315,10 +339,13 @@ def allocation_error(
     spent_elsewhere: Tuple[int, int],
     skill_max: int = SKILL_CREATION_MAX,
     archetype_points: int = 0,
+    cap: Optional[SkillCap] = None,
+    old_points: int = 0,
 ) -> Optional[str]:
     """Validate one skill's allocation at the moment it is entered (used when converting).
 
-    ``archetype_points`` already on the skill (Pulp) count towards its total."""
+    ``archetype_points`` already on the skill (Pulp) count towards its total. ``cap`` (lane Ha): refused over it
+    unless the edit lowers the skill's points (``old_points``: occupation + interest before)."""
     if new_occ < 0 or new_int < 0:
         return Msg("points_negative")
     if skill_key == CTHULHU_MYTHOS and (new_occ or new_int):
@@ -330,6 +357,8 @@ def allocation_error(
     total = base + new_occ + new_int + int(archetype_points)
     if total > skill_max:
         return Msg(_over_code("over_max_creation", skill_max), total=total, max=skill_max)
+    if over_cap(cap, skill_key, total, new_occ + new_int + int(archetype_points)) and new_occ + new_int >= old_points:
+        return cap_msg("ha_over_cap", cap, skill_key, total)     # type: ignore[arg-type]
     ob, ib = budgets
     if ob is None or ib is None:
         return Msg("budgets_unknown")
@@ -396,6 +425,7 @@ def evaluate_batch(
     names: Optional[Mapping[str, str]] = None,
     skill_max: int = SKILL_CREATION_MAX,
     archetype_points: Optional[Mapping[str, int]] = None,
+    cap: Optional[SkillCap] = None,
 ) -> BatchResult:
     """Validate a whole set of allocation edits against the *final* state.
 
@@ -406,7 +436,9 @@ def evaluate_batch(
     fully spent. A budget may stay over its limit (e.g. after EDU was lowered)
     as long as the batch does not increase its spending. Nothing is written
     here; the caller applies ``final_points`` only if ``ok``. Pulp: ``archetype_points`` (unchanged
-    by this batch) count towards each skill's total, and ``skill_max`` replaces the 99 cap.
+    by this batch) count towards each skill's total, and ``skill_max`` replaces the 99 cap. ``cap`` (lane Ha):
+    a campaign's cap on starting skills; an edit leaving a skill over it is refused unless it lowers that skill's
+    points (a Keeper may have lowered the cap: the player can always spend down).
     """
     names = dict(names or {})
     arch = archetype_points or {}
@@ -449,6 +481,8 @@ def evaluate_batch(
         total = int(base) + new_o + new_i + int(arch.get(key, 0))
         if total > skill_max:
             errors.append(Msg(_over_code("batch_over_max", skill_max), names, skill=key, total=total, max=skill_max))
+        elif over_cap(cap, key, total, new_o + new_i + int(arch.get(key, 0))) and new_o + new_i >= old_o + old_i:
+            errors.append(cap_msg("ha_over_cap", cap, key, total, names))     # type: ignore[arg-type]
         elif key == CREDIT_RATING and total > occ.credit_max:
             errors.append(Msg("batch_credit_max", total=total, max=occ.credit_max))
         final[key] = (new_o, new_i)
@@ -517,6 +551,7 @@ def evaluate_archetype_batch(
     mode: str = MODE_SET,
     skill_max: int = SKILL_CREATION_MAX,
     names: Optional[Mapping[str, str]] = None,
+    cap: Optional[SkillCap] = None,
 ) -> ArchetypeBatchResult:
     """Validate archetype-point edits against the final state (same semantics as
     ``evaluate_batch``): only the archetype's skills (``allowed``, group tokens already expanded),
@@ -557,6 +592,8 @@ def evaluate_archetype_batch(
         total = int(base) + int(o) + int(i) + new
         if total > skill_max:
             errors.append(Msg(_over_code("batch_over_max", skill_max), names, skill=key, total=total, max=skill_max))
+        elif over_cap(cap, key, total, int(o) + int(i) + new) and new >= old:     # lane Ha: as in evaluate_batch
+            errors.append(cap_msg("ha_over_cap", cap, key, total, names))     # type: ignore[arg-type]
         final[key] = new
         changes.append(ArchetypeChange(key, int(base), int(o) + int(i), old, new))
     before = sum(int(v) for v in current.values())

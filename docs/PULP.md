@@ -171,6 +171,48 @@ follow the campaign's rules; `/campaign info` says so. `/keeper rules` shows the
 line only for a Pulp campaign or when the rule is on, so a plain standard 7e campaign reads as it
 always did. Not from the book: this is the bot's rule.
 
+### Making a character for a campaign
+
+A Keeper usually has players build their investigators somewhere other than the campaign's own channel, so a
+draft can be **made for a campaign**, and creation then follows that campaign's rules.
+
+**Which campaign.** `/character create` has a `campaign` option (after `ruleset`), whose list offers "No campaign"
+and the campaigns the player may make a character for here: the active campaigns with a channel linked in this
+server, and the active campaigns the player is invited to or plays in (so it works in a direct message too). With no
+option, the draft is made for this channel's campaign; else, when that list holds exactly one campaign, for it; else
+for none. The ruleset is the `ruleset` option, else the campaign's, else the default; a `ruleset` the campaign does
+not take (another ruleset, and `other_rulesets` is off) is refused before the form opens and nothing is created. The
+message after creation names the campaign and its cap (or says there is none, and that there are several to choose
+from when there are). On a draft, the **Campaign** button (sheet editor, and Pulp options) opens a small screen to
+choose another campaign or none; it changes no ruleset, and says so when the campaign plays the other one (the
+**Rules** / **Switch** controls do that, clearing what they clear). A finished investigator keeps the campaign it was
+made for; the sheet names it in any channel.
+
+**What creation follows.** The campaign's rules are read each time they are used, never copied onto the
+investigator: a change by the Keeper shows on the player's next screen. A campaign that is archived, or gone, counts
+as no campaign.
+
+- *The cap on starting skills.* An optional rule from the Keeper Rulebook (p. 48): the Keeper may limit how high a
+  skill can start. `/keeper rules skill_cap:` sets it, from 30 to 200, or 0 for no cap. It is on by default at 80,
+  for every campaign including those made before it existed; 80 is the owner's choice, not the book's example. A skill
+  is over the cap when it has points (occupation, interest or archetype) and its base plus all its points is above the
+  cap. Two exemptions, readings of ours: a skill with no points is never over it, whatever its base (Language (Own)
+  starts at EDU); and Credit Rating follows its occupation's range instead. Cthulhu Mythos keeps its own rule, and a
+  specialization is a skill like any other. A point entry that would leave a skill over the cap is refused, naming the
+  skill, the value, the cap and the campaign, unless it lowers that skill's points (a Keeper who lowers the cap leaves
+  players able to spend down); at Review each skill over the cap is an error that blocks Finish. The cap sits beside
+  the per-ruleset maximum (99 for 7e, 200 for Pulp), which is unchanged; no campaign, or a cap of 0, means no cap.
+  Values typed by hand and finished investigators are not capped: the cap is a creation rule. When a finished hero
+  joins a campaign, skills above both the campaign's cap and their base (Credit Rating excepted) are listed in a note
+  that never blocks, also recorded with the join in the campaign history.
+- *The ruleset.* A draft whose ruleset the campaign does not take gets a Review warning (not an error) pointing to
+  the ruleset switch and to the Campaign control.
+- *The number of Pulp talents.* For a Pulp hero made for a Pulp campaign, the number of talents is the campaign's
+  `talents` setting (item 1.20) instead of the hero's own; the Pulp options panel shows it as set by the campaign. At
+  Finish the number in force becomes the hero's own setting.
+
+Every creation step's footer names the campaign and its cap; the skill-point help says the cap in place of "Max 99".
+
 ### Skills under each ruleset
 
 The Pulp-only skills (the five psychic skills) exist only where Pulp is in force; Lore is offered
@@ -554,6 +596,13 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 
 Other limits:
 
+- making a character for a campaign ("Making a character for a campaign"): the campaign lists (the `campaign`
+  option's list and the Campaign screen) show at most 24 campaigns besides "No campaign"; a campaign with no channel
+  linked anywhere is offered only to its invited and active members. A change of characteristics can raise a skill's
+  base above the cap after points were spent on it, which shows as an error at Review and is put right by lowering its
+  points. A 7e campaign's cap above 99 leaves 99 in force. The cap and the talents number follow only the campaign the
+  draft was made for: joining another campaign checks nothing more than the join notes. The join note kept in the
+  campaign history is stored in English, whatever the reader's language;
 - **Rearrange** judges only the bot's own rolls. The characteristic forms still take any numbers,
   as upstream (they are how dice rolled at the table are entered), a draft can be rolled again as often
   as the player likes, and the sheet does not say whether its numbers were rolled or typed. The limit

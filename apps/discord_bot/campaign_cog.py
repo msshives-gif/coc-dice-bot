@@ -327,7 +327,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                            certain_death="Pulp option: allow Avoiding Certain Death",
                            halve_sanity="Pulp option: allow halving a Sanity loss with Luck",
                            fumble_cost="Pulp option: Luck to ignore a fumble or malfunction",
-                           other_rulesets="Let investigators of another ruleset join (their sheet, this campaign's rolls)")
+                           other_rulesets="Let investigators of another ruleset join (their sheet, this campaign's rolls)",
+                           skill_cap="Highest starting skill value at creation (30-200; 0 = no cap; default 80)")
     @app_commands.choices(fumble=FUMBLE_CHOICES, roll_visibility=VISIBILITY_CHOICES, ruleset=RULESET_CHOICES,
                           luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES)
     async def rules(self, interaction: discord.Interaction,
@@ -342,12 +343,13 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                     certain_death: Optional[bool] = None,
                     halve_sanity: Optional[bool] = None,
                     fumble_cost: Optional[app_commands.Choice[int]] = None,
-                    other_rulesets: Optional[bool] = None) -> None:
+                    other_rulesets: Optional[bool] = None,
+                    skill_cap: Optional[app_commands.Range[int, 0, 200]] = None) -> None:
         ctx = self.ctx(interaction)
         pulp = {"ruleset": ruleset.value if ruleset else None, "luck_cap": luck_cap.value if luck_cap else None,
                 "pulp_talents": talents, "pulp_avoid_death": certain_death, "pulp_halve_san": halve_sanity,
                 "pulp_fumble_cost": fumble_cost.value if fumble_cost else None,
-                "allow_other_ruleset": other_rulesets}
+                "allow_other_ruleset": other_rulesets, "skill_cap": skill_cap}     # skill_cap: lane Ha
         changing = (critical_max is not None or fumble is not None or roll_visibility is not None
                     or luck_spending is not None or any(v is not None for v in pulp.values()))
         try:

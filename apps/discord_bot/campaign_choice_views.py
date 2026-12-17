@@ -1,0 +1,152 @@
+"""lane Ha: the campaign a draft is made for (docs/PULP.md "Making a character for a campaign").
+
+One small screen, opened from the sheet editor's Campaign button (drafts) and from the Pulp options panel: a select
+of the campaigns the player may make an investigator for here, plus "No campaign", saving on selection
+(CampaignService.set_creation_campaign, with the revision the screen was drawn from), and a way back to where it
+was opened. Also the lines other screens show about it: the step header line and the message after /character
+create. Presentation only: what a campaign means for creation is decided in cocbot.campaigns.creation.
+"""
+from __future__ import annotations
+
+from typing import List, Optional, Sequence, Tuple
+
+import discord
+
+from apps.discord_bot.views import Ctx, OwnedView, reply_error, service
+from cocbot.campaigns.creation import CreationCampaign, choosable_campaigns, creation_rules
+from cocbot.campaigns.service import CampaignService
+from cocbot.characters.models import STATUS_DRAFT, Investigator
+from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.db.connection import get_conn
+from cocbot.i18n import Msg, label, render
+from cocbot.rulesets import PULP
+from cocbot.ui.keeper_text import skill_cap_text
+
+NO_CAMPAIGN = "none"
+OPTIONS_MAX = 25               # Discord select-menu limit: "No campaign" and 24 campaigns
+
+
+def _rules_name(ruleset: str, lang: str) -> str:
+    return render("pc_rules_pulp" if ruleset == PULP else "pc_rules_coc7e", lang)
+
+
+def header_line(conn, inv: Investigator, lang: str) -> Optional[str]:
+    """The line every creation step carries: the campaign the draft is made for and the cap in force; None when
+    it is made for no campaign."""
+    cr = creation_rules(conn, inv)
+    if cr.campaign is None:
+        return None
+    return render("ha_header", lang, campaign=cr.campaign.name, cap=skill_cap_text(cr.cap or 0, lang))
+
+
+def created_campaign_line(ctx: Ctx, inv: Investigator, choices: int) -> Optional[str]:
+    """After /character create: the campaign it is made for and the cap in force, and how to change it; when no
+    campaign was chosen, that, and (with more than one to choose from) that there are several. Nothing when the
+    player has no campaign to choose here and none was chosen."""
+    with get_conn(ctx.db_path) as conn:
+        cr = creation_rules(conn, inv)
+    if cr.campaign is not None:
+        return render("ha_created_for", ctx.lang, campaign=cr.campaign.name, cap=skill_cap_text(cr.cap or 0, ctx.lang))
+    if choices > 1:
+        return render("ha_created_several", ctx.lang, n=choices)
+    if choices == 1:
+        return render("ha_created_none", ctx.lang)
+    return None
+
+
+def render_campaign_choice(ctx: Ctx, investigator_id: int, origin: str = "editor"
+                           ) -> Tuple[discord.Embed, "CampaignChoiceView"]:
+    """The Campaign screen of a draft; ``origin`` ("editor" or "options"): where its Back button returns."""
+    with service(ctx) as svc:
+        inv = svc.get(ctx.owner_id, investigator_id, include_archived=False)
+        if inv.status != STATUS_DRAFT:
+            raise InvalidState(Msg("not_draft"))
+        listed = choosable_campaigns(svc.conn, ctx.owner_id, ctx.guild_id)
+        cr = creation_rules(svc.conn, inv)
+    lang = ctx.lang
+    lines = [render("ha_campaign_intro", lang), ""]
+    camp = cr.campaign
+    if camp is None:
+        lines.append(render("ha_campaign_current_none", lang))
+    else:
+        lines.append(render("ha_campaign_current", lang, campaign=camp.name, cap=skill_cap_text(cr.cap or 0, lang)))
+        if camp.ruleset != inv.ruleset:
+            lines.append(render("ha_campaign_ruleset_differs", lang, campaign=camp.name,
+                                rules=_rules_name(camp.ruleset, lang), hero=_rules_name(inv.ruleset, lang)))
+        if camp.id not in {c.id for c in listed}:
+            lines.append(render("ha_campaign_unlisted", lang, campaign=camp.name))
+    if not listed:
+        lines.append(render("ha_campaign_none_here", lang))
+    e = discord.Embed(title=render("ha_campaign_title", lang, name=inv.name)[:256], description="\n".join(lines)[:4096],
+                      color=discord.Color.dark_gold())
+    return e, CampaignChoiceView(ctx, inv, listed, camp.id if camp is not None else None, origin)
+
+
+class CampaignChoiceView(OwnedView):
+    def __init__(self, ctx: Ctx, inv: Investigator, listed: Sequence[CreationCampaign], current: Optional[int],
+                 origin: str = "editor"):
+        super().__init__(ctx)
+        lang = ctx.lang
+        self.inv, self.origin = inv, origin
+        self.rev = inv.rev
+        options = [discord.SelectOption(label=label("ha_no_campaign", lang, 100), value=NO_CAMPAIGN,
+                                        default=current is None)]
+        for c in list(listed)[:OPTIONS_MAX - 1]:
+            options.append(discord.SelectOption(
+                label=c.name[:100], value=str(c.id), default=c.id == current,
+                description=label("ha_campaign_option_desc", lang, 100, rules=_rules_name(c.ruleset, lang),
+                                  cap=skill_cap_text(c.skill_cap, lang))))
+        sel = discord.ui.Select(placeholder=label("ha_campaign_ph", lang, 150), options=options, row=0)
+        sel.callback = self._on_pick  # type: ignore[assignment]
+        self.campaign_select = sel
+        self.add_item(sel)
+        back = discord.ui.Button(label=label("btn_back", lang, 80), emoji="↩️", row=1,
+                                 style=discord.ButtonStyle.secondary)
+        back.callback = self._back  # type: ignore[assignment]
+        self.back_button = back
+        self.add_item(back)
+
+    async def _on_pick(self, interaction: discord.Interaction) -> None:
+        await self.choose(interaction, self.campaign_select.values[0])
+
+    async def choose(self, interaction: discord.Interaction, value: str) -> None:
+        """Save the campaign picked (NO_CAMPAIGN: none) with this screen's revision, then draw the screen again."""
+        lang = self.ctx.lang
+        cid = None if value == NO_CAMPAIGN else int(value)
+        try:
+            with get_conn(self.ctx.db_path) as conn:
+                inv = CampaignService(conn).set_creation_campaign(self.ctx.owner_id, self.inv.id, cid,
+                                                                  guild_id=self.ctx.guild_id, expect_rev=self.rev)
+                cr = creation_rules(conn, inv)
+            embed, view = render_campaign_choice(self.ctx, self.inv.id, self.origin)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        content = (render("ha_campaign_saved", lang, campaign=cr.campaign.name, cap=skill_cap_text(cr.cap or 0, lang))
+                   if cr.campaign is not None else render("ha_campaign_saved_none", lang))
+        await interaction.response.edit_message(content=content, embed=embed, view=view)
+
+    async def _back(self, interaction: discord.Interaction) -> None:
+        if self.origin == "options":
+            from apps.discord_bot.pulp_creation_views import show_options
+            await show_options(interaction, self.ctx, self.inv.id)
+            return
+        from apps.discord_bot.views import refresh_panel
+        await refresh_panel(interaction, self.ctx, self.inv.id)
+
+    def redraw(self) -> Tuple[discord.Embed, "CampaignChoiceView"]:
+        return render_campaign_choice(self.ctx, self.inv.id, self.origin)
+
+
+async def show_campaign_choice(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
+                               origin: str = "editor") -> None:
+    try:
+        embed, view = render_campaign_choice(ctx, investigator_id, origin)
+    except CharacterError as e:
+        await reply_error(interaction, e, ctx)
+        return
+    await interaction.response.edit_message(content=None, embed=embed, view=view)
+
+
+__all__: List[str] = ["CampaignChoiceView", "NO_CAMPAIGN", "created_campaign_line", "header_line",
+                      "render_campaign_choice", "show_campaign_choice"]

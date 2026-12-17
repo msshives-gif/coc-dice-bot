@@ -111,13 +111,39 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     # --- commands ------------------------------------------------------------
     @app_commands.command(name="create", description="Create a new investigator (opens a form)")
-    @app_commands.describe(ruleset="Rules this investigator uses (default: the server's default)")
+    @app_commands.describe(ruleset="Rules this investigator uses (default: its campaign's, else the server's default)",
+                           campaign="Campaign it is made for (default: this channel's, or your only one here)")
     @app_commands.choices(ruleset=[app_commands.Choice(name="Pulp Cthulhu", value="pulp"),
                                    app_commands.Choice(name="Call of Cthulhu 7e", value="coc7e")])
     async def create(self, interaction: discord.Interaction,
-                     ruleset: Optional[app_commands.Choice[str]] = None) -> None:
+                     ruleset: Optional[app_commands.Choice[str]] = None, campaign: Optional[str] = None) -> None:
+        """lane Ha: the campaign and the ruleset are decided before the form, which has to be the first answer
+        (cocbot.campaigns.creation.plan_creation); a ruleset the campaign does not take opens no form."""
+        from cocbot.campaigns.creation import plan_creation
+        ctx = self.ctx(interaction)
         chosen = ruleset.value if ruleset is not None else None
-        await interaction.response.send_modal(BioModal(self.ctx(interaction), None, from_panel=False, ruleset=chosen))
+        try:
+            with get_conn(self.db_path) as conn:
+                plan = plan_creation(conn, interaction.user.id, interaction.guild_id, ctx.channel_id, campaign, chosen)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        await interaction.response.send_modal(BioModal(
+            ctx, None, from_panel=False, ruleset=plan.ruleset,
+            campaign_id=plan.campaign.id if plan.campaign is not None else None, campaign_choices=plan.choices))
+
+    async def campaign_autocomplete(self, interaction: discord.Interaction, current: str):
+        """lane Ha: "No campaign", then the campaigns the player may make an investigator for here."""
+        from cocbot.campaigns.creation import NO_CAMPAIGN_OPTION, choosable_campaigns
+        from cocbot.i18n import label
+        ctx = self.ctx(interaction)
+        with get_conn(self.db_path) as conn:
+            found = choosable_campaigns(conn, interaction.user.id, interaction.guild_id)
+        cur = current.lower().strip().lstrip("#")
+        out = [app_commands.Choice(name=label("ha_no_campaign", ctx.lang, 100), value=NO_CAMPAIGN_OPTION)]
+        out += [app_commands.Choice(name=f"{c.name} (#{c.id})"[:100], value=str(c.id))
+                for c in found if not cur or cur in c.name.lower() or cur == str(c.id)]
+        return out[:25]
 
     @app_commands.command(name="list", description="List your investigators and which one is active here")
     @app_commands.describe(show_archived="Include archived investigators")
@@ -341,6 +367,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             + "\n" + budget_line(check, ctx.lang, inv.is_pulp, _archetype_name(inv)), ephemeral=True)
 
     # autocomplete wiring
+    create.autocomplete("campaign")(campaign_autocomplete)
     creation.autocomplete("investigator")(live_autocomplete)
     occupation.autocomplete("investigator")(live_autocomplete)
     occupation.autocomplete("occupation")(occupation_autocomplete)

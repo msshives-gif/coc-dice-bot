@@ -66,7 +66,7 @@ class MathematicsBaseTests(unittest.TestCase):
             conn.commit()
             self.assertEqual(migrate(conn, MIGRATIONS_DIR), ["102_mathematics_base.sql", "103_creation_notes.sql",
                                                              "104_specializations.sql", "105_roll_talents.sql",
-                                                             "106_investigator_rev.sql"])
+                                                             "106_investigator_rev.sql", "107_creation_campaign.sql"])
             rows = conn.execute("SELECT investigator_id, skill_key, value FROM investigator_skills "
                                 "ORDER BY investigator_id, skill_key").fetchall()
             self.assertEqual([tuple(r) for r in rows],

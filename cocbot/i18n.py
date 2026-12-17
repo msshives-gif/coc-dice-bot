@@ -1543,6 +1543,84 @@ CATALOG: Dict[str, tuple] = {
     "pp_part_failed_versus": ("{tag} · **{talent}**: ⚠️ **Judged against {versus}, not the skill: {number} does not meet {difficulty}. If you invoked {talent} and that stands: {text}**",
         "{tag} · **{talent}**：⚠️ **以 {versus} 而非技能判定：{number} 未达到{difficulty}。若你使用了 {talent} 且此结果成立：{text}**"),
     # --- END lane T5 ----------------------------------------------------------------------------
+    # --- BEGIN lane Ha: a campaign chosen at creation; the cap on starting skills (docs/PULP.md "Making a character for a campaign") ---
+    "ha_rules_skill_cap": ("The cap on starting skills is 0 (no cap) or a whole number from {lo} to {hi}.",
+        "起始技能上限为 0（无上限）或 {lo} 到 {hi} 之间的整数。"),
+    "ha_rules_cap_on": ("starting skills capped at {cap}", "起始技能上限 {cap}"),
+    "ha_rules_cap_off": ("no cap on starting skills", "起始技能无上限"),
+    "ha_over_cap": ("{skill} would be {total}: over {cap}, the cap on starting skills of campaign **{campaign}**. "
+                    "Nothing was saved. (Lowering its points is always allowed.)",
+        "{skill} 将为 {total}：超过 **{campaign}** 团的起始技能上限 {cap}。未保存任何内容。（降低其点数总是可以的。）"),
+    "ha_over_cap_review": ("{skill} is {total}: over {cap}, the cap on starting skills of campaign **{campaign}**. "
+                           "Lower its points.",
+        "{skill} 为 {total}：超过 **{campaign}** 团的起始技能上限 {cap}。请降低其点数。"),
+    "ha_warn_ruleset": ("Campaign **{campaign}** plays {rules} and takes no investigator of another ruleset: switch "
+                        "this one's ruleset (**Rules** on the sheet, or **Switch** in Pulp options) or choose another "
+                        "campaign (**Campaign**) before joining.",
+        "**{campaign}** 团使用{rules}，不接受其他规则的调查员：加入前请切换本调查员的规则（角色卡上的“规则”，"
+        "或低俗选项中的“切换”），或选择其他团（“团”）。"),
+    "ha_join_over_cap": ("**{name}** has skills over this campaign's cap on starting skills ({cap}): {skills}. "
+                         "A note, not a block: check with your Keeper.",
+        "**{name}** 有技能超过本团的起始技能上限（{cap}）：{skills}。仅为提示，不阻止加入：请与守秘人确认。"),
+    "ha_campaign_not_choosable": ("That campaign cannot be chosen here. Pick one from the list: a campaign with a "
+                                  "channel in this server, or one you are invited to or play in.",
+        "此处不能选择该团。请从列表中选择：在本服务器有频道的团，或你受邀或参加的团。"),
+    "ha_no_campaign": ("No campaign", "不为任何团"),
+    "ha_header": ("Made for campaign {campaign} · {cap}", "为 {campaign} 团创建 · {cap}"),
+    "ha_alloc_how_common_cap": ("**Other skill** picks any other skill (not Cthulhu Mythos) for personal interest "
+                                "points. Max {cap} per skill with points (campaign **{campaign}**); Credit Rating "
+                                "must end in the occupation's range.",
+        "**其他技能**可为其他任意技能（克苏鲁神话除外）分配兴趣点数。有点数的技能最高 {cap}（**{campaign}** 团）；"
+        "信誉须在职业范围内。"),
+    "ha_created_for": ("Made for campaign **{campaign}**: {cap}. To change it, use **Campaign** on the sheet "
+                       "editor (or in Pulp options).",
+        "为 **{campaign}** 团创建：{cap}。如需更改，请使用角色卡编辑器（或低俗选项）中的“团”。"),
+    "ha_created_none": ("Made for no campaign: no cap on starting skills. To make it for one, use **Campaign** on "
+                        "the sheet editor (or in Pulp options).",
+        "不为任何团创建：起始技能无上限。如需为某个团创建，请使用角色卡编辑器（或低俗选项）中的“团”。"),
+    "ha_created_several": ("No campaign was chosen, and there are {n} campaigns you could make it for here: choose "
+                           "one with **Campaign** on the sheet editor (or in Pulp options).",
+        "未选择团，而此处有 {n} 个团可选：请用角色卡编辑器（或低俗选项）中的“团”选择一个。"),
+    "ha_create_mismatch": ("Campaign **{campaign}** plays {rules} and takes no investigator of another ruleset, so "
+                           "nothing was created with {chosen}. Leave out `ruleset` to use the campaign's, or choose "
+                           "another campaign (or No campaign).",
+        "**{campaign}** 团使用{rules}，不接受其他规则的调查员，因此未以{chosen}创建任何调查员。"
+        "不填 `ruleset` 即使用该团的规则，或选择其他团（或“不为任何团”）。"),
+    "ha_btn_campaign": ("Campaign", "团"),
+    "ha_campaign_title": ("{name} — Campaign", "{name} — 团"),
+    "ha_campaign_intro": ("The campaign this investigator is made for. Creation follows its cap on starting skills "
+                          "(and, for Pulp, its number of talents) as its Keeper sets them now. Choosing a campaign "
+                          "changes no ruleset.",
+        "此调查员所属的团。创建时按该团守秘人当前设定的起始技能上限（低俗规则下还有天赋数量）进行。"
+        "选择团不会改变规则。"),
+    "ha_campaign_current": ("**Now:** {campaign} · {cap}", "**当前：**{campaign} · {cap}"),
+    "ha_campaign_current_none": ("**Now:** no campaign · no cap on starting skills",
+        "**当前：**不为任何团 · 起始技能无上限"),
+    "ha_campaign_unlisted": ("**{campaign}** is not among the campaigns you may choose here; choosing another "
+                             "replaces it.",
+        "**{campaign}** 不在此处可选的团中；选择其他团将替换它。"),
+    "ha_campaign_none_here": ("There is no campaign you can choose here.", "此处没有可选择的团。"),
+    "ha_campaign_ph": ("Make this investigator for…", "此调查员为哪个团创建…"),
+    "ha_campaign_option_desc": ("{rules} · {cap}", "{rules} · {cap}"),
+    "ha_campaign_saved": ("Saved: made for campaign **{campaign}** ({cap}).", "已保存：为 **{campaign}** 团创建（{cap}）。"),
+    "ha_campaign_saved_none": ("Saved: made for no campaign (no cap on starting skills).",
+        "已保存：不为任何团创建（起始技能无上限）。"),
+    "ha_campaign_ruleset_differs": ("Campaign **{campaign}** plays {rules}; this investigator uses {hero}. Choosing "
+                                    "the campaign changed no ruleset: switch it with **Rules** on the sheet editor "
+                                    "(Pulp: **Switch** in Pulp options), which clears a lot, or choose another "
+                                    "campaign.",
+        "**{campaign}** 团使用{rules}；此调查员使用{hero}。选择团不会改变规则：可在角色卡编辑器中用“规则”切换"
+        "（低俗：低俗选项中的“切换”），这会清除许多内容；或选择其他团。"),
+    "ha_options_talents_campaign": ("**Talents at creation:** {n}, set by campaign **{campaign}** (its Keeper "
+                                    "decides it while this hero is made for that campaign).",
+        "**创建时天赋数量：** {n}，由 **{campaign}** 团设定（此英雄为该团创建期间由其守秘人决定）。"),
+    "ha_talents_ph_campaign": ("Talents at creation: {n} (set by the campaign)", "创建时天赋数量：{n}（由团设定）"),
+    "ha_tal_setting_campaign": ("This hero takes **{n}** talents at creation, as campaign **{campaign}** sets it.",
+        "该英雄创建时选择 **{n}** 项天赋，由 **{campaign}** 团设定。"),
+    "ha_sheet_title": ("Made for", "创建所属"),
+    "ha_sheet_value": ("Campaign **{campaign}**", "**{campaign}** 团"),
+    "ha_sheet_value_draft": ("Campaign **{campaign}** · {cap}", "**{campaign}** 团 · {cap}"),
+    # --- END lane Ha ----------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

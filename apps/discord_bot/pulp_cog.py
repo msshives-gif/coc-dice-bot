@@ -245,8 +245,11 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             # The acting Pulp hero's own number of creation talents, skipping talents it holds; 2 without one
             # (fix round FX9; lane C2 assumption A9). Fewer come back when fewer remain (CX14).
             inv = self._hero_or_none(interaction)
-            n, held = ((inv.creation_talents, inv.talents) if inv is not None and inv.is_pulp
-                       else (R.DEFAULT_TALENTS, ()))
+            n, held = R.DEFAULT_TALENTS, ()
+            if inv is not None and inv.is_pulp:      # lane Ha: the number in force (its campaign's, else its own)
+                from cocbot.campaigns.creation import talents_in_force
+                with get_conn(self.db_path) as conn:
+                    n, held = talents_in_force(conn, inv), inv.talents
         private, camp_ctx = self._table_scope(interaction)
         in_campaign = keeper_applies(context=camp_ctx)     # lane T3, V7 / T4, W4: who changes a resource a part names
         parts = None
