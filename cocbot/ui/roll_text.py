@@ -62,6 +62,10 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None) ->
     tags = []
     if roll.private:
         tags.append(render("rolls_private", lang))
+    if roll.replaces:                       # lane T2: a talent applied after a roll writes a new roll
+        tags.append(render("rolls_replaces_tag", lang, id=roll.replaces))
+    if roll.replaced_by:
+        tags.append(render("rolls_replaced_tag", lang, id=roll.replaced_by))
     if roll.campaign_id and campaign_names and roll.campaign_id in campaign_names:
         tags.append(campaign_names[roll.campaign_id])
     tail = f" · {' · '.join(tags)}" if tags else ""
@@ -90,15 +94,26 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
     fields = [(render("rolls_dice", lang), dice_text), (render("rolls_context", lang), " · ".join(context)),
               (render("rolls_changes", lang), "\n".join(changes))]
     if roll.subject_kind == "skill":
+        # lane T5, Y4: the reason is rendered per language inside the line, so bilingual mode says it once
+        params: dict = {}
+        line_lang = lang
         if roll.improvement_eligible:
-            imp = render("rolls_improvement_yes", lang)
+            code = "rolls_improvement_yes"
+        elif roll.replaced_by:                                   # lane T2: the talent rows decide these two
+            code, params = "rt_improvement_replaced", {"id": roll.replaced_by}
+        elif roll.no_improvement_talent:                         # names a talent: tagged; English-only data once
+            from cocbot.ui.pulp_text import data_lang, tag, talent_display
+            code = "rt_improvement_talent"
+            params = {"tag": tag("auto"), "talent": talent_display(roll.no_improvement_talent)}
+            line_lang = data_lang(lang)
         elif roll.luck_spent and roll.rules.ruleset == PULP:     # docs/PULP.md 2.8: any Luck spent
-            imp = render("pp_improvement_no_luck", lang)
+            code = "pp_improvement_no_luck"
         elif roll.met and roll.luck_spent:
-            imp = render("rolls_improvement_no_luck", lang)
+            code = "rolls_improvement_no_luck"
         else:
-            imp = render("rolls_improvement_no", lang)
-        fields.append(("📈", render("rolls_improvement", lang, status=imp)))
+            code = "rolls_improvement_no"
+        imp = {c: render(code, c, **params) for c in ("en", "zh")}
+        fields.append(("📈", render("rolls_improvement", line_lang, status=imp)))
     if status is not None:
         state = render("rolls_luck_available", lang) if status.eligible else render(status.reason, lang)
         fields.append(("🍀", render("rolls_luck_status", lang, status=state)))

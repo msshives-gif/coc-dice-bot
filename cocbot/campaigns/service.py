@@ -108,6 +108,8 @@ class Event:
     created_at: str
     # DX2: for a pulp_* event, the detail_json of the pulp_events row it refers to (ref_id), else None
     pulp_detail: Optional[str] = None
+    # lane T4, W10: for a private roll's record, the talent parts declared or applied on that roll (roll_talents)
+    roll_detail: Optional[str] = None
 
     @property
     def revertible(self) -> bool:
@@ -632,7 +634,13 @@ class CampaignService:
             # DX2: a Pulp event's line shows its outcome, read from the pulp_events row it refers to
             "LEFT JOIN pulp_events pe ON pe.event_id = ce.ref_id AND substr(ce.kind, 1, 5) = 'pulp_' "
             "WHERE ce.campaign_id=? AND ce.event_id=?", (int(campaign_id), int(event_id))).fetchone()
-        return Event(*r) if r else None
+        if not r:
+            return None
+        ev = Event(*r)
+        if ev.kind == "roll" and ev.ref_id is not None:     # lane T4, W10: what talents did to the roll
+            from cocbot.pulp.roll_talents import keeper_record
+            ev = dataclasses.replace(ev, roll_detail=keeper_record(self.conn, ev.ref_id))
+        return ev
 
     def history(self, actor_id: object, campaign_id: int, investigator_id: Optional[int] = None,
                 limit: int = 15) -> List[Event]:

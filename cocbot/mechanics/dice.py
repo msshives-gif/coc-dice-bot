@@ -82,7 +82,15 @@ def roll_d100_bonus_penalty_candidates(bp: int = 0) -> D100BPCandidates:
     bp = _validate_bp(bp)
     ones = roll_d10()
     tens_candidates = [roll_d10() for _ in range(abs(bp) + 1)]
+    return bp_candidates_from(ones, tens_candidates, bp)
 
+
+def bp_candidates_from(ones: int, tens_candidates: List[int], bp: int) -> D100BPCandidates:
+    """The candidates and the chosen result for dice already rolled: one units die and |bp|+1 tens dice
+    (a fresh roll uses this, and so does a talent applied after the roll, which adds or drops a tens die)."""
+    bp = _validate_bp(bp)
+    if len(tens_candidates) != abs(bp) + 1:
+        raise ValueError("one tens die per bonus or penalty die, plus one")
     candidates: List[int] = []
     for tens in tens_candidates:
         v = tens * 10 + ones
@@ -101,7 +109,7 @@ def roll_d100_bonus_penalty_candidates(bp: int = 0) -> D100BPCandidates:
         chosen=chosen,
         candidates=candidates,
         ones=ones,
-        tens_candidates=tens_candidates,
+        tens_candidates=list(tens_candidates),
     )
 
 

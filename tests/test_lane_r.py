@@ -74,6 +74,8 @@ WRITERS = [
     ("cocbot.pulp.service", "PulpService.heal"),                                  # D5
     ("cocbot.pulp.service", "PulpService.recover_luck"),                          # D4
     ("cocbot.rolls.service", "RollService.spend_luck"),                           # D1
+    # talent stage 2: a part declared with /check that costs Luck pays it from the sheet (personal Luck only)
+    ("cocbot.pulp.roll_talents", "RollTalentService.check"),
     # X7: starting or stopping to play changes the sheet (campaign values, its buttons): D10, D11 and the
     # Keeper's halves of them (approving a request, removing a player)
     ("cocbot.campaigns.service", "CampaignService.join"),                         # D10
@@ -104,6 +106,7 @@ HELPERS = [
     ("cocbot.pulp.service", "PulpService._apply"),                                # D3: touches for a personal sheet
     ("cocbot.pulp.service", "PulpService._run"),                                  # D3-D5
     ("cocbot.rolls.service", "RollService._spend"),                               # D1: touches for a personal sheet
+    ("cocbot.pulp.roll_talents", "RollTalentService._pay"),     # the declared part's Luck, through PulpService._apply
     ("cocbot.campaigns.service", "CampaignService._leave"),                       # D11 and the Keeper's removal
     ("cocbot.db.repo_investigators", "add_talent"),                               # A23
     ("cocbot.db.repo_investigators", "remove_talent"),
@@ -315,6 +318,8 @@ DRIVERS = {
     "PulpService.recover_luck": (lambda t: t.finished_pulp(), lambda t, i, e: t.pulp.recover_luck(
         ALICE, __import__("random").Random(1), expect_rev=e)),
     "RollService.spend_luck": (lambda t: t.failed_roll(), None),
+    "RollTalentService.check": (lambda t: t.finished_pulp(talents=["master_of_disguise"]),
+                                lambda t, i, e: _declare(t, "disguise", "master_of_disguise:die:bonus_die", e)),
     "CampaignService.join": (lambda t: t.member(joined=False),
                              lambda t, i, e: t.camps.join(ALICE, t.cid, i, expect_rev=e)),
     "CampaignService.approve": (lambda t: t.member(joined=False, invited=False),
@@ -328,6 +333,18 @@ DRIVERS = {
 def _spend(t, fixture, e):
     _, roll_id = fixture
     return t.rolls.spend_luck(ALICE, roll_id, "regular", expect_rev=e)
+
+
+def _declare(t, subject, part, e=None, channel=LOUNGE):
+    """/check with a talent part declared, as the command makes it (play passes no revision; the driver does)."""
+    from cocbot.campaigns.checks import plan_check
+    from cocbot.mechanics import dice
+    from cocbot.pulp.roll_talents import RollTalentService
+    dice.set_rng(__import__("random").Random(1))         # any dice (a fixture before may have queued its own)
+    t.addCleanup(lambda: dice.set_rng(__import__("random").Random()))
+    plan = plan_check(t.conn, ALICE, GUILD, channel, subject)
+    return RollTalentService(t.conn).check(plan, ALICE, guild_id=GUILD, channel_id=channel, declare=part,
+                                           expect_rev=e)
 
 
 # --- the guard (X6): writes seen by SQLite itself while the writer and screen tests run ---------------------
@@ -504,6 +521,43 @@ class TouchTests(Fixtures, unittest.TestCase):
         before = rev(self.conn, i)
         self.pulp.recover_luck_campaign("100", camp.id, __import__("random").Random(1))
         self.pulp.ignore_fumble(ALICE, guild_id=GUILD, channel_id=5001)     # the campaign's Luck, not the sheet's
+        self.assertEqual(rev(self.conn, i), before)
+
+
+class DeclaredTalentRevisionTests(Recorded, Fixtures, unittest.TestCase):
+    """Talent stage 2: a part declared with /check that pays Luck from the personal sheet moves the revision by one;
+    one that pays campaign Luck, or pays nothing, or an automatic die, moves none (roll and roll_talents rows are
+    not the investigator's)."""
+
+    def test_personal_luck_moves_the_revision_once(self):
+        i = self.finished_pulp(talents=["master_of_disguise"])
+        before, luck = rev(self.conn, i), self.inv.get(ALICE, i).luck
+        _declare(self, "disguise", "master_of_disguise:die:bonus_die")
+        self.assertEqual((rev(self.conn, i), self.inv.get(ALICE, i).luck), (before + 1, luck - 10))
+
+    def test_campaign_luck_moves_no_revision(self):
+        from cocbot.campaigns.service import CampaignService
+        i = self.finished_pulp(talents=["master_of_disguise"])
+        camps = CampaignService(self.conn)
+        camp = camps.create("100", "Pulp night", channel_id=5001, guild_id=GUILD)
+        camps.set_rules("100", camp.id, ruleset="pulp")
+        camps.invite("100", camp.id, ALICE)
+        camps.join(ALICE, camp.id, i)
+        before, luck = rev(self.conn, i), self.inv.get(ALICE, i).luck
+        _declare(self, "disguise", "master_of_disguise:die:bonus_die", channel=5001)
+        paid = self.conn.execute("SELECT campaign_id, luck_before - luck_after FROM pulp_events "
+                                 "WHERE kind = 'talent_spend'").fetchall()
+        self.assertEqual([tuple(r) for r in paid], [(camp.id, 10)])           # control: it did pay, from the campaign
+        self.assertEqual((rev(self.conn, i), self.inv.get(ALICE, i).luck), (before, luck))
+
+    def test_a_part_that_pays_nothing_and_an_automatic_die_move_no_revision(self):
+        i = self.finished_pulp(talents=["keen_vision"])
+        self.pulp.add_talent(ALICE, i, "insane_strength", "insane", "insanity")
+        before = rev(self.conn, i)
+        _declare(self, "STR", "insane_strength:die:bonus_die")
+        _declare(self, "spot_hidden", None)
+        rows = self.conn.execute("SELECT talent_key, how FROM roll_talents ORDER BY row_id").fetchall()
+        self.assertEqual([tuple(r) for r in rows], [("insane_strength", "declared"), ("keen_vision", "auto")])
         self.assertEqual(rev(self.conn, i), before)
 
 
@@ -1032,7 +1086,9 @@ class ScreenTests(Recorded, spec_tests.ScreenTests):
         fresh and play (COMMANDS, the Pulp prompts and the Luck buttons), which pass none."""
         # CampaignService.join shares its name with str.join, which is everywhere: its one caller is the
         # /campaign join command (CampaignCog.join), a command typed fresh, which passes none
-        writers = {q.split(".")[-1] for _, q in WRITERS} - {"join"}
+        # RollTalentService.check shares its name with CreationService.check (a read) and others: its one caller
+        # is /check in main.py, play, which passes none
+        writers = {q.split(".")[-1] for _, q in WRITERS} - {"join", "check"}
         fresh = {("characters_cog.py", n) for n in ("select", "unselect", "skill", "archive", "restore",
                                                      "occupation", "allocate", "create")}
         fresh |= {("pulp_cog.py", n) for n in ("heal", "recover", "talent_add", "talent_remove")}
@@ -1132,6 +1188,38 @@ class ScreenTests(Recorded, spec_tests.ScreenTests):
         kind, _, kw = self.use(submit, ())                                  # the form still says 50
         self.assertEqual(kw["content"], STALE_EN)
         self.assertEqual(self.get(a).luck, 45)
+
+    def test_stale_characteristics_form_after_a_declared_talent_pays_luck_writes_nothing_back(self):
+        """Talent stage 2: /check with a part declared that costs Luck takes it from the sheet, so a form drawn before
+        is out of date: nothing saved, the out-of-date message, and the screen drawn again shows the new Luck."""
+        from cocbot.campaigns.checks import plan_check
+        from cocbot.mechanics import dice
+        from cocbot.pulp.roll_talents import RollTalentService
+        conn = self.c()
+        a = InvestigatorService(conn).create(OWNER, "Ada", "pulp").id
+        InvestigatorService(conn).set_characteristics(OWNER, a, FULL)
+        PulpService(conn).set_creation_talents(OWNER, a, ["master_of_disguise"], allowed=1)
+        InvestigatorService(conn).finalize(OWNER, a)
+        InvestigatorService(conn).select(OWNER, a, spec_tests.GUILD)
+        self.current = a
+        self.assertEqual(self.get(a).luck, 50)
+        submit = self.form(lambda inv: self.V.CharacteristicsModal(self.ctx(), inv, ("INT", "POW", "EDU", "LUCK")))
+        dice.set_rng(__import__("random").Random(1))
+        self.addCleanup(lambda: dice.set_rng(__import__("random").Random()))
+        plan = plan_check(conn, OWNER, spec_tests.GUILD, 5999, "Disguise")
+        RollTalentService(conn).check(plan, OWNER, guild_id=spec_tests.GUILD, channel_id=5999,
+                                      declare="master_of_disguise:die:bonus_die")    # as /check sends it: no revision
+        self.assertEqual(self.get(a).luck, 40)                              # 10 Luck paid from the sheet
+        before = self.dump()
+        kind, _, kw = self.use(submit, ())                                  # the form still says 50
+        self.assertEqual(kw["content"], STALE_EN)
+        self.assertEqual(self.dump(), before)                               # nothing saved
+        self.assertEqual(self.get(a).luck, 40)
+        self.assertEqual(kw["view"].rev, self.rev(a))                       # the screen drawn again, current
+        shown = "\n".join([kw["embed"].description or ""] + [f"{f.name}: {f.value}" for f in kw["embed"].fields])
+        self.assertIn("**Luck** 40", shown)                                 # showing the new Luck
+        redrawn = self.form(lambda inv: self.V.CharacteristicsModal(self.ctx(), inv, ("LUCK",)))
+        self.assertEqual(redrawn.__self__.inputs["LUCK"].default, "40")     # a form opened from it says 40
 
     def test_stale_interest_removal_removes_nothing(self):
         a = self.hero()
@@ -1634,3 +1722,45 @@ for _name in [n for n in vars(spec_tests.ScreenTests) if n.startswith("test_")]:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --- the talent tests that pay Luck, run again under the recorder (talent stage 2) ---------------------------------
+# A part declared with /check pays Luck (RollTalentService.check), /pulp talent_luck pays it (talent_spend) and the
+# Luck button on a roll with talents spends it (spend_luck): each of these tests, as its own file wrote it, runs here
+# with every write it makes judged by the guard. Only the named tests run; the rest of each class runs in its file.
+
+def _recorded(base, names):
+    skip = {n: None for n in dir(base) if n.startswith("test") and n not in names}
+    missing = [n for n in names if not callable(getattr(base, n, None))]
+    assert not missing, missing                       # a renamed test must be renamed here too
+    return type("Recorded" + base.__name__, (Recorded, base), dict(skip, __module__=__name__))
+
+
+try:
+    from tests import test_pulp_roll_talents as _rt, test_pulp_talent_parts as _tp
+    from tests import test_pulp_talents_t3 as _t3, test_pulp_talents_t4 as _t4, test_pulp_talents_t5 as _t5
+except ImportError:                                    # pragma: no cover
+    _rt = None
+
+if _rt is not None and HAVE_DISCORD:
+    RecordedTalentRollTests = _recorded(_rt.TalentRollTests, (
+        "test_u3_master_of_disguise_pays_luck_adds_the_die_and_withholds_improvement",
+        "test_u3_each_refusal_has_its_own_message_and_writes_nothing",
+        "test_u4_each_condition_refuses_with_its_own_message_and_writes_nothing",
+        "test_u5_luck_and_apply_buttons_share_the_view_and_lines_match_the_buttons",
+        "test_u5_after_luck_the_message_has_no_apply_wording"))
+    RecordedT3CommandTests = _recorded(_t3.CommandTests, (
+        "test_v8_talent_luck_with_a_held_insane_talent",
+        "test_v10_luck_turning_a_failure_into_a_success_drops_the_failure_emphasis"))
+    RecordedT4CommandTests = _recorded(_t4.CommandTests, (
+        "test_w6_declare_refusals_follow_the_language_and_stay_short",
+        "test_w7_a_held_talent_is_found_by_key_or_name",
+        "test_w8_apply_after_a_cancelled_luck_prompt_clears_the_text"))
+    RecordedT5KeeperTests = _recorded(_t5.KeeperAgreementTests, (
+        "test_y1_gpt_m1_language_after_luck",
+        "test_y1_gpt_table_rows"))
+    RecordedT5MessageTests = _recorded(_t5.MessageTests, (
+        "test_y4_improvement_line_says_each_thing_once_and_tags_the_talent",))
+    RecordedTalentCommandTests = _recorded(_tp.TalentCommandTests, (
+        "test_t2a_luck_re_render_keeps_the_tagged_lines",
+        "test_t2b_talent_luck_says_what_the_bot_did_and_what_stays_yours"))

@@ -402,8 +402,9 @@ class MigrationTests(unittest.TestCase):
                 old_cols = {t: ", ".join(r[1] for r in conn.execute(f"PRAGMA table_info({t})")) for t in tables}
                 others = {t: [tuple(r) for r in conn.execute(f"SELECT {old_cols[t]} FROM {t} ORDER BY rowid")]
                           for t in tables}
-                # 106 (the investigator revision) adds a column after 104; the columns 104 found are unchanged
-                self.assertEqual(migrate(conn), ["104_specializations.sql", "106_investigator_rev.sql"])
+                # 105 (roll talents) and 106 (the investigator revision) follow 104; the columns 104 found are unchanged
+                self.assertEqual(migrate(conn), ["104_specializations.sql", "105_roll_talents.sql",
+                                                  "106_investigator_rev.sql"])
                 after = [tuple(r) for r in conn.execute(f"SELECT {', '.join(cols)} FROM skill_defs ORDER BY key")]
                 ruleset = cols.index("ruleset")
                 lore_before = next(r for r in before if r[cols.index("key")] == "lore")

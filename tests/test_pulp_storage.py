@@ -63,7 +63,7 @@ class UpgradeFrom015Tests(unittest.TestCase):
         points_before = dict(self.conn.execute("SELECT * FROM investigator_skill_points").fetchone())
         self.assertEqual(migrate(self.conn), ["100_pulp.sql", "101_characteristic_rolls.sql", "102_mathematics_base.sql",
                                               "103_creation_notes.sql", "104_specializations.sql",
-                                              "106_investigator_rev.sql"])
+                                              "105_roll_talents.sql", "106_investigator_rev.sql"])
         self.assertEqual(self.snapshot(), before)
         inv_after = dict(self.conn.execute("SELECT * FROM investigators").fetchone())
         self.assertEqual({k: inv_after[k] for k in inv_before}, inv_before)

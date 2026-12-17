@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from cocbot.campaigns.rules import CampaignRules, standalone_profile
-from cocbot.campaigns.service import CampaignContext, CampaignService, Forbidden
+from cocbot.campaigns.service import CampaignContext, CampaignService, Forbidden, campaign_view
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import (InvalidState, InvestigatorService, NotFound, ValidationError, check_current,
                                        touch)
@@ -73,9 +73,12 @@ class TalentChange:
     added: bool
     skill_changes: Tuple[Tuple[str, int, int], ...]   # (skill, before, after) from a starting_skill effect
     campaigns: Tuple[int, ...] = ()           # CX6: campaigns whose history got an event for the change
-    san_before: Optional[int] = None          # T2e: the sheet's current SAN before and after the change
-    san_after: Optional[int] = None           # (adding Mythos Knowledge may lower it to the new maximum)
-    san_max: Optional[int] = None
+    san_before: Optional[int] = None          # T2e: the sheet's current SAN before and after the change, as the
+    san_after: Optional[int] = None           # sheet shows it (Investigator.san: capped, POW when never edited;
+    san_max: Optional[int] = None             # adding Mythos Knowledge may lower it to the new maximum; lane T3, V1)
+    campaign_name: Optional[str] = None       # V1: the command ran for the hero in this campaign's channel:
+    campaign_san_before: Optional[int] = None  # the campaign's current SAN before and after, as its sheet shows it
+    campaign_san_after: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -363,19 +366,26 @@ class PulpService:
         return tuple(out)
 
     def add_talent(self, actor_id: object, investigator_id: int, talent_key: str, kind: str,
-                   source: str, expect_rev: Optional[int] = None) -> TalentChange:
+                   source: str, expect_rev: Optional[int] = None,
+                   channel_id: Optional[object] = None) -> TalentChange:
         """docs/PULP.md 2.19, 3.3: a talent awarded later (kind 'pulp', source 'award') or an insane
         talent (kind 'insane', source 'insanity'; keys from ``rules.insane_talents``). Finished, non-archived
         Pulp heroes only: a draft is refused (CX6; the Talents step owns creation talents). A
         starting_skill effect (Mythos Knowledge) raises that skill to its value if it is lower. Each
-        active campaign the hero plays in gets an audited event (CX6)."""
+        active campaign the hero plays in gets an audited event (CX6). Lane T3, V1: the change reports current SAN
+        as the sheet shows it (``Investigator.san``), and, when ``channel_id`` is a campaign channel where this
+        hero plays, as that campaign's sheet shows it (its stored value is not changed; every read caps it)."""
         self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._after_creation(actor_id, investigator_id)
         key = str(talent_key or "").strip().lower()
+        ctx = self.campaigns.context(actor_id, channel_id) if channel_id is not None else None
+        if ctx is not None and ctx.participant.investigator_id != inv.id:
+            ctx = None
         if kind not in TALENT_KINDS or source not in _SOURCES[kind] or (
                 source == "creation" and inv.status != STATUS_DRAFT):
             raise ValidationError(Msg("talent_source_invalid", kind=str(kind), source=str(source)))
         catalogue = data.talents() if kind == "pulp" else R.insane_talents()
+        key = R.talent_key_for(key, catalogue) or key                # lane T4, W7: by key or by name
         if key not in catalogue:
             raise ValidationError(Msg("talent_unknown", key=key))
         if key in inv.talents:
@@ -391,8 +401,11 @@ class PulpService:
         except Exception:                     # the revision too: nothing is kept (touch)
             self.conn.rollback()
             raise
-        return TalentChange(fresh, key, kind, source, True, changes, campaigns, san_before=inv.san_current,
-                            san_after=fresh.san_current, san_max=fresh.derived().san_max)
+        return TalentChange(fresh, key, kind, source, True, changes, campaigns, san_before=inv.san, san_after=fresh.san,
+                            san_max=fresh.derived().san_max,
+                            campaign_name=ctx.campaign.name if ctx is not None else None,
+                            campaign_san_before=ctx.investigator.san if ctx is not None else None,
+                            campaign_san_after=(campaign_view(fresh, ctx.participant).san if ctx is not None else None))
 
     def remove_talent(self, actor_id: object, investigator_id: int, talent_key: str,
                       expect_rev: Optional[int] = None) -> TalentChange:
@@ -402,7 +415,9 @@ class PulpService:
         self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._after_creation(actor_id, investigator_id)
         key = str(talent_key or "").strip().lower()
-        row = next((r for r in repo.load_talents(self.conn, inv.id) if r[0] == key), None)
+        held_rows = repo.load_talents(self.conn, inv.id)
+        key = R.talent_key_for(key, [r[0] for r in held_rows]) or key   # lane T4, W7: by key or by name
+        row = next((r for r in held_rows if r[0] == key), None)
         if row is None:
             raise NotFound(Msg("talent_not_held", key=key))
         before = dict(inv.skills)
@@ -660,9 +675,13 @@ class PulpService:
                 "round_costs": tuple(R.stay_conscious_cost(i) for i in range(1, max(n, 3) + 1))}
 
     def _talent_spend_terms(self, hero: _Hero, luck: int, key: str) -> Dict[str, object]:
+        key = R.talent_key_for(key, hero.inv.talents) or key      # lane T4, W7: by key or by name, before deciding
         t = data.talent(key)
-        if key not in hero.inv.talents or t is None:
+        if key not in hero.inv.talents:
             raise InvalidState(Msg("talent_not_held", key=t.name if t else key))
+        if t is None:                    # lane T3, V8: held, but not a pulp talent (an insane talent has no Luck cost)
+            entry = R.insane_talents().get(key)
+            raise InvalidState(Msg("pulp_talent_no_cost", key=entry.name if entry is not None else key))
         if isinstance(t.luck_cost, bool) or not isinstance(t.luck_cost, int):
             commands = R.auto_commands(key)     # T2b: where the bot does use it (Resilient: /pulp sanity)
             if commands:

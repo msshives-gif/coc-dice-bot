@@ -81,11 +81,12 @@
    "table": "physical",
    "roll": 3,
    "page": 24,
-   "summary": "In darkness: Spot Hidden is one difficulty level easier, and no penalty die for shooting in the dark.",
+   "summary": "In darkness: Spot Hidden one difficulty level easier, and the dark adds no penalty die to shots.",
    "luck_cost": null,
    "parts": [
     {
      "id": "spot",
+     "label": "spotting in the dark",
      "mode": "manual",
      "text": "In darkness, Spot Hidden rolls are one difficulty level easier.",
      "on": [
@@ -97,8 +98,9 @@
     },
     {
      "id": "shoot",
+     "label": "shooting in the dark",
      "mode": "manual",
-     "text": "In darkness, no penalty die for shooting in the dark.",
+     "text": "In darkness, shooting adds no penalty die for the dark.",
      "on": [
       "check:bow",
       "check:flamethrower",
@@ -309,7 +311,8 @@
      "mode": "manual",
      "text": "No Sanity loss from attacking other people or from seeing horrific injuries or the dead.",
      "on": [
-      "check:SAN"
+      "check:SAN",
+      "sanity_loss"
      ],
      "how": "When the loss would come from one of these, the hero loses nothing."
     }
@@ -341,7 +344,8 @@
      "on": [
       "check:SAN"
      ],
-     "how": "After the roll, take the loss to /pulp sanity with resilient: points, then subtract what is left on the sheet (the Keeper does in a campaign)."
+     "how": "After the roll, take the loss to /pulp sanity with resilient: points, then subtract what is left from the sheet.",
+     "resource": "san"
     }
    ],
    "effects": {},
@@ -528,7 +532,8 @@
       "check:psychometry",
       "check:telekinesis"
      ],
-     "how": "Take the magic points off the sheet yourself (see /pulp reference psychic)."
+     "how": "Take the magic points the power costs off the sheet (see /pulp reference psychic).",
+     "resource": "mp"
     }
    ],
    "effects": {
@@ -556,13 +561,13 @@
     },
     {
      "id": "die",
-     "mode": "manual",
+     "mode": "auto",
      "text": "Bonus die on INT rolls, but not on Idea rolls.",
      "on": [
       "check:INT"
      ],
-     "apply": [
-      "bonus_die"
+     "except": [
+      "idea"
      ]
     }
    ],
@@ -625,7 +630,7 @@
    "table": "combat",
    "roll": 3,
    "page": 25,
-   "summary": "For one chosen Firearms specialization, no penalty die for loading and firing in the same round.",
+   "summary": "Choose one Firearms specialization: with it the hero can reload and shoot in a single round without taking a penalty die.",
    "luck_cost": null,
    "parts": [
     {
@@ -637,7 +642,7 @@
     {
      "id": "load",
      "mode": "manual",
-     "text": "With that firearm, no penalty die for loading and firing in the same round.",
+     "text": "With that firearm, loading and shooting in one round adds no penalty die.",
      "on": [
       "check:bow",
       "check:flamethrower",
@@ -683,13 +688,14 @@
    "table": "combat",
    "roll": 5,
    "page": 25,
-   "summary": "No penalty die for aiming at a small target (Build -2) or for firing into a melee.",
+   "summary": "An aimed shot at a small target (Build -2), or a shot into a melee, takes no penalty die for it.",
    "luck_cost": null,
    "parts": [
     {
      "id": "small",
+     "label": "small target",
      "mode": "manual",
-     "text": "No penalty die when aiming at a small target (Build -2).",
+     "text": "Aiming at a small (Build -2) target adds no penalty die.",
      "on": [
       "check:bow",
       "check:flamethrower",
@@ -705,6 +711,7 @@
     },
     {
      "id": "melee",
+     "label": "into a melee",
      "mode": "manual",
      "text": "No penalty die when firing into a melee.",
      "on": [
@@ -1031,13 +1038,13 @@
    "table": "miscellaneous",
    "roll": 7,
    "page": 26,
-   "summary": "Electrical Repair, Mechanical Repair and Operate Heavy Machinery one level easier or a bonus die (Keeper's choice).",
+   "summary": "Operate Heavy Machinery, Mechanical Repair or Electrical Repair rolls: one difficulty level easier or a bonus die, as the Keeper decides.",
    "luck_cost": null,
    "parts": [
     {
      "id": "repair",
      "mode": "manual",
-     "text": "Electrical Repair, Mechanical Repair and Operate Heavy Machinery rolls are one difficulty level easier or get a bonus die (the Keeper picks).",
+     "text": "Operate Heavy Machinery, Electrical Repair and Mechanical Repair rolls are one difficulty level easier or get a bonus die (the Keeper picks).",
      "on": [
       "check:electrical_repair",
       "check:mechanical_repair",
@@ -1152,7 +1159,8 @@
      "mode": "manual",
      "text": "Finds a useful piece of kit (a flashlight, rope, a weapon...) where the hero is, with no Luck roll.",
      "on": [
-      "talent_luck"
+      "talent_luck",
+      "check:LUCK"
      ],
      "how": "Tell the Keeper what the hero turns up; the Keeper agrees it."
     }

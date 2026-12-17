@@ -198,10 +198,10 @@ class HistoryDetailTests(Fix3Base):
         return [K.event_line(ev, lang) for ev in sorted(events.values(), key=lambda e: e.id) if ev.kind == kind]
 
     EXPECTED_EN = {
-        "pulp_halve_sanity": ["Luck 99 → 89 · Sanity loss 4 → 0 (halved, Resilient 2)",
+        "pulp_halve_sanity": ["Luck 99 → 89 · Sanity loss 4 → 0 (halved, 🤖 Auto · Resilient 2)",   # lane T3, V6: tagged
                               "Luck 89 → 79 · Sanity loss 5 → 2 (halved)"],
         "pulp_stay_conscious": ["Luck 79 → 75 · round 3"],
-        "pulp_talent_spend": ["Luck 75 → 65 · Tough Guy"],
+        "pulp_talent_spend": ["Luck 75 → 65 · 🤖 Auto · Tough Guy: the bot took the Luck"],             # lane T3, V6
         "pulp_ignore_fumble": ["ignored a fumble: Luck 65 → 55"],
         "pulp_scratch": ["Luck 55 → 35 · 1D6 4: +4 HP"],
         "pulp_avoid_death": ["Luck 35 → 0 · 1D6+1 3 + 1: +4 HP"],

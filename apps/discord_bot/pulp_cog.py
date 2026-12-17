@@ -26,16 +26,17 @@ from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import (
     REFERENCE_TOPICS,
     heal_text,
+    keeper_applies,
     luck_cost_talents,
     needs_pulp_text,
-    random_talents_text,
+    random_talents_messages,
     recovery_text,
     reference_text,
     split_message,
     table_text,
     talent_change_text,
     talent_display,
-    talents_text,
+    talents_messages,
     wound_text,
 )
 
@@ -87,10 +88,10 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                                              getattr(interaction, "channel_id", None))
 
     @staticmethod
-    async def _send(interaction: discord.Interaction, text: str, public: bool = False) -> None:
+    async def _send(interaction: discord.Interaction, text: str, public: bool = False, parts=None) -> None:
         """The whole text, in as many messages as it needs (CX4): the first answers the command, the
-        rest follow, with the same visibility."""
-        parts = split_message(text)
+        rest follow, with the same visibility. ``parts``: the messages already split (lane T3, V9)."""
+        parts = parts or split_message(text)
         await interaction.response.send_message(parts[0], ephemeral=not public)
         for part in parts[1:]:
             await interaction.followup.send(part, ephemeral=not public)
@@ -246,18 +247,22 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             inv = self._hero_or_none(interaction)
             n, held = ((inv.creation_talents, inv.talents) if inv is not None and inv.is_pulp
                        else (R.DEFAULT_TALENTS, ()))
+        private, camp_ctx = self._table_scope(interaction)
+        in_campaign = keeper_applies(context=camp_ctx)     # lane T3, V7 / T4, W4: who changes a resource a part names
+        parts = None
+        if table.value == "random_talents":
             rolled = random_talents(n, rng(), exclude=held)
-            text = random_talents_text(rolled, ctx.lang, wanted=n)
+            parts = random_talents_messages(rolled, ctx.lang, wanted=n, campaign=in_campaign)
+            text = "\n".join(parts)
             summary = "Pulp random talents: " + (", ".join(talent_display(r.key) for r in rolled) or "-")
         else:
             tr = R.roll_table(table.value, rng())
-            text = table_text(tr, ctx.lang)
+            text = table_text(tr, ctx.lang, campaign=in_campaign)
             summary = f"Pulp {data.tables()[tr.table_key].name} {tr.die} {tr.roll}: {tr.entry.name}"
-        private, camp_ctx = self._table_scope(interaction)
         if private and camp_ctx is not None:      # CX7: the campaign history gets it, as for a private /check
             with get_conn(self.db_path) as conn:
                 CampaignService(conn).record_roll(camp_ctx, summary)
-        await self._send(interaction, text, public=not private)
+        await self._send(interaction, text, public=not private, parts=parts)
 
     # --- talents (1.8, 2.19, 3.3) ------------------------------------------------------------------------
     async def _pulp_hero(self, interaction: discord.Interaction, ctx: Ctx, read_only: str = ""):
@@ -285,8 +290,9 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     async def talents(self, interaction: discord.Interaction) -> None:
         ctx = self.ctx(interaction)
         hero = await self._pulp_hero(interaction, ctx, read_only="/pulp talents")
-        if hero is not None:
-            await self._send(interaction, talents_text(hero.inv, ctx.lang))
+        if hero is not None:    # lane T3, V9: split only between talents
+            await self._send(interaction, "", parts=talents_messages(hero.inv, ctx.lang,
+                                                                     campaign=keeper_applies(context=hero.ctx)))
 
     @app_commands.command(name="talent_add", description="Add an awarded pulp talent or an insane talent")
     @app_commands.describe(talent="The talent", kind="Pulp talent (an award) or insane talent")
@@ -300,7 +306,8 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         try:
             with get_conn(self.db_path) as conn:
                 change = PulpService(conn).add_talent(interaction.user.id, hero.inv.id, talent, kind.value,
-                                                      _SOURCE[kind.value])
+                                                      _SOURCE[kind.value],
+                                                      channel_id=getattr(interaction, "channel_id", None))
                 names = localized_names(conn)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)

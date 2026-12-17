@@ -54,13 +54,24 @@ def campaign_name(conn, roll: Roll) -> Optional[str]:
     return camp.name if camp else None
 
 
+def _talents(conn, roll: Roll):
+    """(Luck eligible now, the roll's TalentDisplay): the talent rows of its chain and the parts that get a
+    button. roll_embed and roll_view both ask here, so the lines and the buttons agree (lane T2)."""
+    from cocbot.pulp.roll_talents import RollTalentService
+    svc = RollService(conn)
+    eligible = svc.luck_status(roll.user_id, roll.id).eligible
+    return eligible, RollTalentService(conn).display(roll, luck_eligible=eligible)
+
+
 def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
                extra_lines: Sequence[str] = ()) -> discord.Embed:
-    """The check result, built only from the stored roll (so it looks the same before and after Luck).
-
-    ``extra_lines`` (Pulp talent dice and reminders from /check) are shown under the result."""
+    """The check result, built only from the stored roll and its talent rows (so it looks the same before and
+    after Luck). ``extra_lines`` are shown after the talent lines."""
+    from cocbot.ui.pulp_text import roll_talent_lines
     with get_conn(db_path) as conn:
         name = campaign_name(conn, roll)
+        _, display = _talents(conn, roll)
+    talent_lines = roll_talent_lines(display, roll, lang)
     actor = f"{roll.investigator_name} · {display_name}" if roll.investigator_name else display_name
     candidates = roll.dice.get("candidates") if roll.bonus_penalty else None
     inp = CheckEmbedInput(
@@ -75,24 +86,70 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         rules=roll.rules.to_check_rules(),
         context_note=rules_note(name, roll.rules_version, roll.rules) if name else None,
         level_override=roll.effective_level,
-        extra_lines=result_lines(roll, lang) + list(extra_lines),
+        extra_lines=result_lines(roll, lang) + talent_lines + list(extra_lines),
         roll_id=roll.id,
     )
     return build_check_embed_old(inp)
 
 
-class LuckButtonView(discord.ui.View):
-    """Attached to a check result whose roll can take Luck."""
+def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optional["LuckButtonView"]:
+    """The view for a roll message: the Luck button when Luck can be spent, and one button per talent part that
+    can be applied to the roll now (lane T2, U5); None when there is neither."""
+    with get_conn(db_path) as conn:
+        eligible, display = _talents(conn, roll)
+    if not eligible and not display.buttons:
+        return None
+    return LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons)
 
-    def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = ()):
+
+class LuckButtonView(discord.ui.View):
+    """Attached to a check result whose roll can take Luck, or have a talent applied to it (lane T2)."""
+
+    def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
+                 luck: bool = True, applies: Sequence = ()):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
         self.private = roll.private
-        self.luck_button = discord.ui.Button(label=label("luck_button", lang, 80), emoji="🍀",
-                                             style=discord.ButtonStyle.secondary)
-        self.luck_button.callback = self._open  # type: ignore[assignment]
-        self.add_item(self.luck_button)
+        self.luck_button: Optional[discord.ui.Button] = None
+        if luck:
+            self.luck_button = discord.ui.Button(label=label("luck_button", lang, 80), emoji="🍀",
+                                                 style=discord.ButtonStyle.secondary)
+            self.luck_button.callback = self._open  # type: ignore[assignment]
+            self.add_item(self.luck_button)
+        self.apply_buttons = []
+        if applies:
+            from cocbot.ui.pulp_text import apply_button_label
+            for choice in applies:
+                b = discord.ui.Button(label=apply_button_label(choice, lang), emoji="✋",
+                                      style=discord.ButtonStyle.primary)
+                b.callback = self._apply(choice)  # type: ignore[assignment]
+                self.apply_buttons.append(b)
+                self.add_item(b)
+
+    def _apply(self, choice):
+        """A talent part applied after the roll (lane T2, U4): the service writes a new roll; the message shows
+        it, with a rebuilt view. Only the roller may press (the service answers "not found" to anyone else)."""
+        async def cb(interaction: discord.Interaction) -> None:
+            from cocbot.pulp.roll_talents import RollTalentService
+            lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+            try:
+                with get_conn(self.db_path) as conn:
+                    out = RollTalentService(conn).apply(interaction.user.id, self.roll_id, choice.talent_key,
+                                                        choice.part_id, choice.effect, request_id=interaction.id)
+            except NotFound:
+                await _reply(interaction, f"⚠️ {render('rt_apply_not_yours', lang)}")
+                return
+            except CharacterError as e:
+                await _reply(interaction, _err(e, lang))
+                return
+            new = out.roll
+            embed = roll_embed(self.db_path, new, self.display_name, self.lang, self.extra_lines)
+            view = roll_view(self.db_path, new, self.display_name, self.lang)
+            # lane T4, W8: every edit of the roll message sets its content too (no text left from an earlier step)
+            await interaction.response.edit_message(content=None, embed=embed, view=view)
+            self.stop()
+        return cb
 
     async def _open(self, interaction: discord.Interaction) -> None:
         lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
@@ -169,7 +226,7 @@ class LuckConfirmView(discord.ui.View):
                 return
             await interaction.response.edit_message(content=done, embed=None, view=None)
             try:
-                await self.public_message.edit(embed=embed, view=None)
+                await self.public_message.edit(content=None, embed=embed, view=None)
             except discord.HTTPException:   # pragma: no cover - message deleted or not editable
                 log.warning("Could not update public roll message for roll %s", r.id)
         return cb
@@ -181,8 +238,7 @@ class LuckConfirmView(discord.ui.View):
                 roll = RollService(conn).get(interaction.user.id, self.roll.id)
             embed = roll_embed(self.db_path, roll, self.display_name, self.lang, self.extra_lines)
             await interaction.response.edit_message(
-                content=cancelled, embed=embed,
-                view=LuckButtonView(self.db_path, roll, self.display_name, self.lang, self.extra_lines))
+                content=cancelled, embed=embed, view=roll_view(self.db_path, roll, self.display_name, self.lang))
             return
         await interaction.response.edit_message(content=cancelled, embed=None, view=None)
 
@@ -209,9 +265,15 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str) -> discord
     e = discord.Embed(title=render("rolls_detail_title", lang, id=roll.id, subject=roll.subject_label)[:256],
                       description=recent_line(roll, lang, {roll.campaign_id: name} if name else None),
                       color=discord.Color.blurple())
+    from cocbot.pulp.roll_talents import chain_rows
+    from cocbot.ui.pulp_text import roll_talent_field
+    with get_conn(db_path) as conn:
+        talents = roll_talent_field(chain_rows(conn, roll.id), roll, lang)     # lane T2, U6
     for n, v in detail_fields(roll, events, status, lang, name):
         e.add_field(name=n, value=v or "—", inline=False)
+    if talents:
+        e.add_field(name=render("rt_field", lang)[:256], value=talents[:1024], inline=False)
     return e
 
 
-__all__ = ["LuckButtonView", "LuckConfirmView", "detail_embed", "recent_embed", "roll_embed"]
+__all__ = ["LuckButtonView", "LuckConfirmView", "detail_embed", "recent_embed", "roll_embed", "roll_view"]

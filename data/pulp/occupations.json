@@ -83,14 +83,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Art/Craft (Acting)",
-    "Disguise",
-    "Drive Auto",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "any two other skills as personal or era specialties (e.g. Ride or Fighting)"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -186,15 +178,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Art/Craft (Acting)",
-    "Disguise",
-    "Fighting",
-    "History",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "any one other skill as a personal or era specialty"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -302,16 +285,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "One interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Fighting (Brawl)",
-    "Firearms",
-    "Law",
-    "Library Use",
-    "Psychology",
-    "Stealth",
-    "Track"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -410,16 +383,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Climb",
-    "Jump",
-    "Fighting (Brawl)",
-    "Ride",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Swim",
-    "Throw",
-    "any one other skill as a personal or era specialty"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -508,16 +471,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Art (Literature)",
-    "History",
-    "Library Use",
-    "Natural World or Occult",
-    "Other Language",
-    "Own Language",
-    "Psychology",
-    "any one other skill as a personal or era specialty"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -623,16 +576,6 @@
      "note": "Science offered as any science specialization (the book gives examples only)"
     }
    ],
-   "skills_as_printed": [
-    "Appraise",
-    "Archaeology",
-    "History",
-    "Other Language (any)",
-    "Library Use",
-    "Spot Hidden",
-    "Mechanical Repair",
-    "Navigate or Science (e.g. chemistry, physics, geology, etc.)"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -731,15 +674,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Art/Craft (any)",
-    "History or Natural World",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Other Language",
-    "Psychology",
-    "Spot Hidden",
-    "any two other skills as personal or era specialties"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -834,16 +768,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Accounting",
-    "Electrical Repair",
-    "Listen",
-    "Mechanical Repair",
-    "Navigate",
-    "Pilot (Aircraft)",
-    "Spot Hidden",
-    "any one other skill as a personal or era specialty"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -956,16 +880,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Drive Auto",
-    "Electrical or Mechanical Repair",
-    "Fighting",
-    "Firearms",
-    "Intimidate",
-    "Locksmith",
-    "Operate Heavy Machinery",
-    "any one other skill as personal or era specialty"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -1054,15 +968,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Accounting",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Fighting (Brawl)",
-    "Listen",
-    "Psychology",
-    "Spot Hidden",
-    "any one other skill as a personal or era specialty"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -1171,16 +1076,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Fighting (Brawl)",
-    "Firearms",
-    "First Aid",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Law",
-    "Psychology",
-    "Spot Hidden",
-    "one of the following as a personal specialty: Drive Automobile or Ride"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -1286,16 +1181,6 @@
      ],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Firearms",
-    "Listen or Spot Hidden",
-    "Natural World",
-    "Navigate",
-    "Other Language or Survival (any)",
-    "Science (Biology or Botany)",
-    "Stealth",
-    "Track"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -1412,16 +1297,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Drive Auto",
-    "Mechanical or Electrical Repair",
-    "Fighting or Firearms",
-    "one interpersonal skill (Fast Talk, Charm, Intimidate, or Persuade)",
-    "Law",
-    "Psychology",
-    "Track",
-    "Stealth"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -1507,15 +1382,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Dodge",
-    "Fighting (Brawl)",
-    "Intimidate",
-    "Jump",
-    "Psychology",
-    "Spot Hidden",
-    "any two other skills as personal or era specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -1612,16 +1478,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Accounting or Appraise",
-    "Art/Craft (any, e.g. Cook, Tailor, Barber)",
-    "First Aid",
-    "Listen",
-    "Other Language",
-    "Psychology",
-    "Spot Hidden",
-    "any two other skills as personal or era specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -1723,16 +1579,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Appraise",
-    "Climb",
-    "Electrical or Mechanical Repair",
-    "Listen",
-    "Locksmith",
-    "Sleight of Hand",
-    "Stealth",
-    "Spot Hidden"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -1821,15 +1667,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Drive Auto",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Listen",
-    "Mechanical Repair",
-    "Navigate",
-    "Spot Hidden",
-    "any one other skill as a personal or era specialty"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -1922,15 +1759,6 @@
      ],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Appraise",
-    "Art/Craft (Acting)",
-    "Law or Other Language",
-    "Listen",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "Sleight of Hand"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -2054,16 +1882,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Art/Craft (any) or Disguise",
-    "Appraise",
-    "one interpersonal skill (Charm, Fast Talk or Intimidate)",
-    "Fighting or Firearms",
-    "Locksmith or Mechanical Repair",
-    "Stealth",
-    "Psychology",
-    "Spot Hidden"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": [
@@ -2146,14 +1964,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Accounting",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Occult",
-    "Psychology",
-    "Spot Hidden",
-    "any two other skills as specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -2249,14 +2059,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Art/Craft (Any)",
-    "Firearms",
-    "Other Language",
-    "Ride",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "any three other skills as personal or era specialties"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -2338,14 +2140,6 @@
      "source_zh": "",
      "note": "restriction to academic or personal specialties is not enforced; agree with your Keeper"
     }
-   ],
-   "skills_as_printed": [
-    "First Aid",
-    "Medicine",
-    "Other Language (Latin)",
-    "Psychology",
-    "Science (Biology and Pharmacy)",
-    "any two other skills as academic or personal specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -2439,15 +2233,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Climb",
-    "Jump",
-    "Listen",
-    "Navigate",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Stealth",
-    "any two other skills as personal or era specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -2545,16 +2330,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Charm",
-    "History",
-    "Intimidate",
-    "Fast Talk",
-    "Listen",
-    "Own Language",
-    "Persuade",
-    "Psychology"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -2651,15 +2426,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Art/Craft (Technical Drawing)",
-    "Electrical Repair",
-    "Library Use",
-    "Mechanical Repair",
-    "Operate Heavy Machine",
-    "Science (Chemistry and Physics)",
-    "any one other skill as personal or era specialty"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": [
@@ -2708,7 +2474,7 @@
       "photography"
      ],
      "source_zh": "",
-     "note": "Art/Craft (e.g. Acting, Singer, Comedian): performance specializations other than Acting are not in the skill catalogue; any Art/Craft offered"
+     "note": "Art/Craft (a performing one, such as Acting, singing or comedy): performance specializations other than Acting are not in the skill catalogue; any Art/Craft offered"
     },
     {
      "kind": "fixed",
@@ -2751,14 +2517,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Art/Craft (e.g. Acting, Singer, Comedian, etc.)",
-    "Disguise",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Listen",
-    "Psychology",
-    "any two other skills as personal or era specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -2849,16 +2607,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Anthropology",
-    "History",
-    "Library Use",
-    "Listen",
-    "Occult",
-    "Other Language",
-    "Psychology",
-    "any one other skill as a personal specialty"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -2965,16 +2713,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Climb or Swim",
-    "Firearms",
-    "History",
-    "Jump",
-    "Natural World",
-    "Navigate",
-    "Other Language",
-    "Survival"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -3069,16 +2807,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Drive Auto",
-    "Fighting (Brawl)",
-    "Firearms",
-    "Law",
-    "Persuade",
-    "Stealth",
-    "Spot Hidden",
-    "any one other skill as a personal or era specialty"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -3170,15 +2898,6 @@
      ],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Accounting",
-    "Art/Craft (Acting)",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Listen",
-    "Psychology",
-    "Sleight of Hand",
-    "Spot Hidden"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -3284,15 +3003,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Fighting",
-    "Firearms",
-    "Law",
-    "Listen",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "Spot Hidden"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -3387,14 +3097,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Drive Auto",
-    "Fighting",
-    "Firearms",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "any two other skills as personal or era specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -3494,16 +3196,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Accounting",
-    "Drive Auto",
-    "Listen",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Mechanical Repair",
-    "Navigate",
-    "Psychology",
-    "any one other skill as personal or era specialty"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -3600,15 +3292,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Art/Craft (any)",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Fighting (Brawl) or Firearms (Handgun)",
-    "Drive Auto",
-    "Listen",
-    "Stealth",
-    "any one other skill as personal or era specialty"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -3709,15 +3392,6 @@
      ],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Art/Craft (any)",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Firearms (Rifle/Shotgun)",
-    "History",
-    "Other Language (any)",
-    "Navigate",
-    "Ride"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -3822,15 +3496,6 @@
      ],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Drive Auto",
-    "Fighting",
-    "Firearms",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "Stealth",
-    "Spot Hidden"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -3942,16 +3607,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Disguise",
-    "Electrical Repair",
-    "Fighting",
-    "Firearms",
-    "Locksmith",
-    "Mechanical Repair",
-    "Stealth",
-    "Psychology"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -4055,16 +3710,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Art/Craft (any)",
-    "Climb",
-    "Jump",
-    "Listen",
-    "Locksmith or Sleight of Hand",
-    "Navigate",
-    "Stealth",
-    "any one other skill as a personal or era specialty"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -4161,15 +3806,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Art/Craft (any)",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Dodge",
-    "Psychology",
-    "Sleight of hand",
-    "Stealth",
-    "any one other skill as a personal or era specialty"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -4264,15 +3900,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Art/Craft (any)",
-    "Climb",
-    "Sleight of Hand",
-    "Mechanical Repair",
-    "Natural World",
-    "Navigate",
-    "any two other skills as personal or era specialties"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -4357,15 +3984,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Art/Craft (Art or Photography)",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "History",
-    "Library Use",
-    "Own Language",
-    "Psychology",
-    "any two other skills as personal or era specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -4471,16 +4089,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Drive Auto",
-    "Electrical Repair",
-    "Fighting",
-    "First Aid",
-    "Mechanical Repair",
-    "Operate Heavy Machinery",
-    "Throw",
-    "any one other skill as a personal or era specialty"
-   ],
    "keeper_note_zh": null,
    "verified": false,
    "issues": [
@@ -4546,13 +4154,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Accounting",
-    "Library use",
-    "Other Language",
-    "Own Language",
-    "any four other skills as personal specialties or specialist reading topics"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -4641,15 +4242,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Art/Craft (Carpentry, Welding, Plumbing, etc.)",
-    "Climb",
-    "Drive Auto",
-    "Electrical Repair",
-    "Mechanical Repair",
-    "Operate Heavy Machinery",
-    "any two other skills as personal, era or trade specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -4749,15 +4341,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Accounting",
-    "Firearms",
-    "Navigate",
-    "First Aid",
-    "two interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "any one other skills as personal or era specialties"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -4854,15 +4437,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Art/Craft (any)",
-    "First Aid",
-    "Mechanical Repair",
-    "Medicine",
-    "Natural World",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "any two other skills as personal or era specialties"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -4944,13 +4518,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Art/Craft (Instrument)",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Listen",
-    "Psychology",
-    "any four other skills as a personal or era specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -5047,15 +4614,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "First Aid",
-    "Listen",
-    "Medicine",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "Science (Biology and Chemistry)",
-    "Spot Hidden"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -5148,16 +4706,6 @@
      "note": "with the Keeper's agreement this may be Cthulhu Mythos (advised starting maximum 20%); the bot does not offer Cthulhu Mythos here"
     }
    ],
-   "skills_as_printed": [
-    "Anthropology",
-    "History",
-    "Library Use",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Occult",
-    "Other Language",
-    "Science (Astronomy)",
-    "any one* other skills as a personal or era specialties"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -5246,16 +4794,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Anthropology",
-    "Art/Craft (Photography)",
-    "History",
-    "Library Use",
-    "Occult",
-    "Other Language",
-    "Psychology",
-    "any one other skill as a personal or era specialty"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -5338,15 +4876,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Art/Craft (Photography)",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "Science (Chemistry)",
-    "Stealth",
-    "Spot Hidden",
-    "any two other skills as personal or era specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -5453,16 +4982,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Art/Craft (Acting) or Disguise",
-    "Firearms",
-    "Law",
-    "Listen",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "Spot Hidden",
-    "any one other skill"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -5553,16 +5072,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Accounting",
-    "History",
-    "Library Use",
-    "Listen",
-    "Other Language",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "any one other skill"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -5662,16 +5171,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Art/Craft (Photography)",
-    "Disguise",
-    "Law",
-    "Library Use",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "Spot Hidden",
-    "any one other skill as personal or era specialty (e.g. Computer Use, Locksmith, Fighting, Firearms)"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -5735,13 +5234,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Library Use",
-    "Other Language",
-    "Own Language",
-    "Psychology",
-    "any four other skills as academic, era or personal specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -5846,16 +5338,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Firearms",
-    "First Aid",
-    "Listen",
-    "Natural World",
-    "Navigate",
-    "Spot Hidden",
-    "Survival (any)",
-    "Track"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -5948,16 +5430,6 @@
      ],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Art/Craft (Acting)",
-    "History",
-    "Listen",
-    "Own Language",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "Stealth",
-    "Spot Hidden"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -6072,16 +5544,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Electrical or Mechanical Repair",
-    "Fighting",
-    "Firearms",
-    "First Aid",
-    "Navigate",
-    "Pilot (Boat)",
-    "Survival (Sea)",
-    "Swim"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": [
@@ -6174,14 +5636,6 @@
      ],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Any three science specialisms",
-    "Computer Use or Library Use",
-    "Other Language",
-    "Own Language",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Spot Hidden"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -6281,15 +5735,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Accounting",
-    "Art/Craft (Typing or Short Hand)",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Own Language",
-    "Library Use or Computer Use",
-    "Psychology",
-    "any one other skill as a personal or era specialty"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -6398,15 +5843,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Climb or Swim",
-    "Dodge",
-    "Fighting",
-    "Firearms",
-    "Stealth",
-    "Survival",
-    "two of the following: First Aid, Mechanical Repair or Other Language"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -6513,16 +5949,6 @@
      ],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Art/Craft (Acting) or Disguise",
-    "Firearms",
-    "Listen",
-    "Other Language",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "Sleight of Hand",
-    "Stealth"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -6637,16 +6063,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Climb",
-    "one interpersonal skill (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Fighting",
-    "Firearms",
-    "Jump",
-    "Sleight of Hand",
-    "Stealth",
-    "Throw"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -6710,13 +6126,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "Language (Own or Other)",
-    "Library Use",
-    "Listen",
-    "three fields of study",
-    "any two other skills as a personal or era specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,
@@ -6823,16 +6232,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Climb",
-    "Fighting or Throw",
-    "Listen",
-    "Natural World",
-    "Occult",
-    "Spot Hidden",
-    "Swim",
-    "Survival (any)"
-   ],
    "keeper_note_zh": null,
    "verified": false,
    "issues": [
@@ -6920,15 +6319,6 @@
      "source_zh": ""
     }
    ],
-   "skills_as_printed": [
-    "Accounting",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Fighting (Brawl)",
-    "Law",
-    "Listen",
-    "Operate Heavy Machinery",
-    "Psychology"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": []
@@ -7013,15 +6403,6 @@
      "note": "with the Keeper's agreement these may include psychic skills"
     }
    ],
-   "skills_as_printed": [
-    "First Aid",
-    "History",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Natural World",
-    "Occult",
-    "Other Language",
-    "any two* other skills as a personal or era specialties"
-   ],
    "keeper_note_zh": null,
    "verified": true,
    "issues": [
@@ -7098,13 +6479,6 @@
      "options": [],
      "source_zh": ""
     }
-   ],
-   "skills_as_printed": [
-    "History",
-    "two interpersonal skills (Charm, Fast Talk, Intimidate, or Persuade)",
-    "Psychology",
-    "Stealth",
-    "any three other skills as personal or era specialties"
    ],
    "keeper_note_zh": null,
    "verified": true,

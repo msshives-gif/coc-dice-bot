@@ -143,10 +143,11 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
                 return
             plan = svc.preview(interaction.user.id, kind, guild, channel, loss=loss, use_resilient=resilient,
                                round_number=round_number, talent_key=talent_key, halve=halve)
+            held = tuple(hero.inv.talents)      # lane T3, V3: manual parts at the Sanity loss (Hardened)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
-    prompt = confirm_text(plan, ctx.lang)
+    prompt = confirm_text(plan, ctx.lang, held)
     expect = plan.expected()          # DX1: what the prompt shows is what Confirm may execute
 
     def run(svc: PulpService, it: discord.Interaction, request_id: str):
@@ -165,7 +166,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         return svc.talent_spend(uid, talent_key, **where)
 
     after = (lambda res: NextRoundView(ctx, res, key)) if kind == "stay_conscious" else None
-    await confirm_then_post(interaction, ctx, prompt, run, lambda res: outcome_text(res, ctx.lang, camp), after,
+    await confirm_then_post(interaction, ctx, prompt, run, lambda res: outcome_text(res, ctx.lang, camp, held), after,
                             request_key=key)
 
 

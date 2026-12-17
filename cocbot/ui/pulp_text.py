@@ -13,7 +13,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.characters.models import Investigator
-from cocbot.i18n import Msg, NamesByLang, localize, render
+from cocbot.i18n import Msg, NamesByLang, label, localize, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
@@ -157,45 +157,111 @@ def _apply_text(part, lang: str) -> str:
     return render("pp_part_gives_one", lang, a=names[0]) if names else ""
 
 
-def manual_detail(part, lang: str, luck_note: bool = True) -> str:
-    """A manual part's text and what the player does: its ``how``, or that the bot has not applied it and
-    what it gives (stage 2 adds the way to apply it), then the stage 2 fields as wording only."""
+def part_luck(key: Optional[str], part) -> Optional[int]:
+    """The Luck a manual part costs (lane T3, V2): its own ``luck`` (Master of Disguise's die), or, for a manual part
+    of a talent with a fixed Luck cost used at the talent_luck moment, that cost (paid with ``/pulp talent_luck``)."""
+    if part.luck:
+        return int(part.luck)
+    t = data.talent(key) if key else None
+    if t is not None and part.mode == "manual" and "talent_luck" in part.on:
+        return _fixed_cost(t)
+    return None
+
+
+def keeper_applies(*, roll=None, context=None) -> bool:
+    """Lane T4, W4: the one decision for who changes a resource a manual line names. The Keeper, when the hero is a
+    participant of the campaign here: for a stored roll, its Luck scope is the campaign; for a Pulp action, it
+    resolved a campaign context (or reports that campaign's name, which only a participant's action does). The
+    player otherwise, including a Keeper's or an outsider's personal hero rolling in a campaign channel."""
+    if roll is not None:
+        return getattr(roll, "luck_scope", None) == "campaign"
+    return bool(context)
+
+
+def part_name(key: str, part) -> str:
+    """Lane T4, W3: a talent part as a player chooses it: the talent's name, and the part's short label when the
+    talent has two parts to choose between ("Beady Eye (small target)")."""
+    name = talent_display(key)
+    label_ = getattr(part, "label", None) if part is not None else None
+    return f"{name} ({label_})" if label_ else name
+
+
+def who_line(part, lang: str, campaign: bool) -> str:
+    """Lane T3, V7: who changes the resource a manual part's ``how`` changes: the Keeper for a hero in a campaign,
+    the player outside one (as the Sanity and healing lines decide). '' for a part that changes none."""
+    if not part.resource:
+        return ""
+    return render("pp_part_who_keeper" if campaign else "pp_part_who_self", lang,
+                  res={c: render(f"res_{part.resource}", c) for c in ("en", "zh")})
+
+
+def manual_detail(part, lang: str, luck_note: bool = True, on_check: bool = False, button: Optional[str] = None, *,
+                  key: Optional[str] = None, campaign: bool = False, offered: Optional[str] = None,
+                  can_pay: bool = True) -> str:
+    """A manual part's text and what the player does: its ``how`` (and who changes the resource it changes, V7), or
+    that the bot has not applied it and what it gives. On a /check message (lane T2, U5): a part with a button says
+    to press it if it applies (``button="button"``); one whose button did not fit says to declare it next time
+    (``button="overflow"``); a declare part names the ``/check declare:`` option and that the bot takes its Luck then.
+    A part with a Luck cost says so (V2), except on the payment's own receipt (``luck_note=False``).
+    Lane T4, W1: on a /check message a part with two effects (the Keeper's choice) names only what is on offer: the
+    one effect its button gives (``offered``), or, with no button, that its choice is declared before the roll.
+    W5: ``can_pay=False`` (no Luck scope for the hero here) leaves out the "declare it" hint of a part that costs Luck,
+    which /check would refuse."""
+    if on_check and len(part.apply) >= 2 and not part.how:     # W1: its text, then one sentence: only what is on offer
+        if button == "button" and offered:
+            return " ".join((part.text, render("pp_part_press_one", lang,
+                                               effect={c: render(f"pp_apply_{offered}", c) for c in ("en", "zh")})))
+        return " ".join((part.text, render("pp_part_choice_declare", lang)))
     bits = [part.text]
     if part.how:
-        bits.append(part.how)
+        bits += [part.how, who_line(part, lang, campaign)]
+    elif on_check and button == "button":
+        bits += [render("pp_part_press", lang), _apply_text(part, lang)]
     else:
         bits.append(render("pp_part_not_applied", lang))
         if part.apply:
             bits.append(_apply_text(part, lang))
-    if part.declare:
-        bits.append(render("pp_part_declare", lang))
-    if part.luck and luck_note:
-        bits.append(render("pp_part_luck", lang, luck=part.luck))
+        if on_check and button == "overflow":
+            bits.append(render("pp_part_no_room", lang))
+    unpayable = on_check and bool(part.luck) and not can_pay
+    if part.declare and not unpayable:
+        bits.append(render("pp_part_declare_check" if on_check else "pp_part_declare", lang))
+    luck = part_luck(key, part)
+    if luck and luck_note and not unpayable:
+        bits.append(render("pp_part_luck_declared" if on_check and part.declare else "pp_part_luck", lang, luck=luck))
     if part.no_improvement:
         bits.append(render("pp_part_no_improvement", lang))
     return " ".join(b for b in bits if b)
 
 
-def manual_part_lines(key: str, part, lang: str, failed: bool = False, luck_note: bool = True) -> List[str]:
+def manual_part_lines(key: str, part, lang: str, failed: bool = False, luck_note: bool = True, on_check: bool = False,
+                      button: Optional[str] = None, campaign: bool = False, offered: Optional[str] = None,
+                      can_pay: bool = True, judged: Optional[Tuple[int, str]] = None) -> List[str]:
     """A manual part's line, then its failure consequence (T3): after a failed roll it is the emphasised
     line, worded as applying if the talent was invoked and the failure stands (a Luck spend may still
-    turn the roll into a success, and the line stays true)."""
+    turn the roll into a success, and the line stays true). Lane T5, Y2: ``judged`` (the roll's number and required
+    difficulty) words the emphasis of a part with its own number (``versus``) as judged against that number."""
     dl = data_lang(lang)
     name = talent_display(key)
-    lines = [render("pp_part_line", dl, tag=tag("manual"), talent=name, text=manual_detail(part, dl, luck_note))]
-    if part.on_fail:
+    lines = [render("pp_part_line", dl, tag=tag("manual"), talent=name,
+                    text=manual_detail(part, dl, luck_note, on_check, button, key=key, campaign=campaign,
+                                       offered=offered, can_pay=can_pay))]
+    if part.on_fail and failed and part.versus and judged is not None:
+        lines.append(render("pp_part_failed_versus", dl, tag=tag("manual"), talent=name, versus=part.versus,
+                            number=f"{judged[0]:02d}", difficulty=_difficulty(judged[1]), text=part.on_fail))
+    elif part.on_fail:
         lines.append(render("pp_part_failed" if failed else "pp_part_on_fail", dl, tag=tag("manual"), talent=name,
                             text=part.on_fail))
     return lines
 
 
-def moment_lines(talent_keys: Iterable[str], moment: str, lang: str) -> List[str]:
+def moment_lines(talent_keys: Iterable[str], moment: str, lang: str, campaign: bool = False) -> List[str]:
     """Manual lines for every held part with ``moment`` (wound: Tough Guy, Stout Constitution, Insane
-    constitution). Automatic parts at a moment are shown by that surface with its numbers."""
+    constitution; sanity_loss: Hardened). Automatic parts at a moment are shown by that surface with its numbers."""
     out: List[str] = []
     for h in held_parts(talent_keys, moment):
         if h.part.mode == "manual":
-            out.extend(manual_part_lines(h.talent, h.part, lang))
+            out.extend(manual_part_lines(h.talent, h.part, lang, campaign=campaign))
     return out
 
 
@@ -207,30 +273,186 @@ def check_talents(rules: CampaignRules, target) -> Tuple[int, Tuple[str, ...], T
     inv = getattr(target, "investigator", None)
     if inv is None or rules.ruleset != PULP:
         return 0, (), ()
-    return R.check_modifiers(inv.talents, target.kind, target.key)
+    return R.check_modifiers(inv.talents, target.kind, target.key, getattr(target, "alias", ""))
+
+
+def _auto_die_lines(dl: str, added: Sequence[str], not_added: Sequence[Tuple[str, object]],
+                    capped_at: Optional[int]) -> List[str]:
+    """The automatic talent die: one line naming the talents that added it; or, not added, one line at the
+    bonus-dice limit (T5) or one line per part when the player turned talent dice off (T4)."""
+    lines: List[str] = []
+    if added:
+        lines.append(render("pp_check_die_auto", dl, tag=tag("auto"),
+                            talents=", ".join(talent_display(k) for k in dict.fromkeys(added))))
+    if not_added:
+        if capped_at is not None:
+            names = ", ".join(talent_display(k) for k in dict.fromkeys(k for k, _ in not_added))
+            lines.append(render("pp_check_die_capped", dl, tag=tag("manual"), talents=names, max=capped_at))
+        else:
+            for k, part in not_added:
+                lines.append(render("pp_check_die_off", dl, tag=tag("manual"), talent=talent_display(k),
+                                    text=getattr(part, "text", "")))
+    return lines
 
 
 def talent_check_lines(talent_keys: Sequence[str], subject_kind: str, subject_key: Optional[str], lang: str, *,
-                       dice_on: bool = True, capped_at: Optional[int] = None, failed: bool = False) -> List[str]:
-    """The talent lines of one /check, every one tagged: the automatic die (added; not added because the
-    player turned talent dice off, T4; not added at the bonus-dice limit, T5), then one manual line per
-    manual part on this subject, pulp and insane (T3), each with its failure consequence."""
-    auto, manual = R.check_parts(talent_keys, subject_kind, subject_key)
+                       dice_on: bool = True, capped_at: Optional[int] = None, failed: bool = False,
+                       alias: str = "", campaign: bool = False) -> List[str]:
+    """The talent lines of one /check before anything is recorded, every one tagged: the automatic die (added;
+    not added because the player turned talent dice off, T4; not added at the bonus-dice limit, T5), then one
+    manual line per manual part on this subject, pulp and insane (T3), each with its failure consequence. The
+    roll message itself is built from the recorded rows by ``roll_talent_lines`` with the same pieces."""
+    auto, manual = R.check_parts(talent_keys, subject_kind, subject_key, alias)
     dl = data_lang(lang)
-    lines: List[str] = []
-    if auto:
-        names = ", ".join(talent_display(k) for k in dict.fromkeys(h.talent for h in auto))
-        if not dice_on:
-            for h in auto:
-                lines.append(render("pp_check_die_off", dl, tag=tag("manual"), talent=talent_display(h.talent),
-                                    text=h.part.text))
-        elif capped_at is not None:
-            lines.append(render("pp_check_die_capped", dl, tag=tag("manual"), talents=names, max=capped_at))
-        else:
-            lines.append(render("pp_check_die_auto", dl, tag=tag("auto"), talents=names))
+    pairs = [(h.talent, h.part) for h in auto]
+    if not dice_on:
+        lines = _auto_die_lines(dl, (), pairs, None)
+    elif capped_at is not None:
+        lines = _auto_die_lines(dl, (), pairs, capped_at)
+    else:
+        lines = _auto_die_lines(dl, [k for k, _ in pairs], (), None)
     for h in manual:
-        lines.extend(manual_part_lines(h.talent, h.part, lang, failed=failed))
+        lines.extend(manual_part_lines(h.talent, h.part, lang, failed=failed, on_check=True, campaign=campaign))
     return lines
+
+
+def roll_talent_lines(display, roll, lang: str) -> List[str]:
+    """The talent lines of a roll message, from the recorded rows (lane T2, U2): the automatic die, each declared
+    part (applied by the bot; its failure consequence, for the Keeper, when the roll did not meet its required
+    difficulty), each part applied after the roll (who applied it, the roll it replaces), then the held manual
+    parts on the subject not used on the roll, worked out now: press its button / declare it next time / its how.
+    ``display`` is a cocbot.pulp.roll_talents.TalentDisplay. Every line that depends on the outcome reads the roll as
+    it stands now (lane T3, V10: after Luck turns a failure into a success, no failure is emphasised)."""
+    from cocbot.pulp.roll_talents import consequence
+    dl = data_lang(lang)
+    campaign = keeper_applies(roll=roll)                     # lane T4, W4
+    can_pay = getattr(roll, "luck_scope", "personal") != "none"   # W5: the hero has Luck here
+    rows = list(display.rows)
+    auto = [t for t in rows if t.how == "auto"]
+    not_added = [t for t in auto if not t.effect]
+    capped = (R.MAX_DICE if not_added and display.roll_dice.get(not_added[0].roll_id, 0) >= R.MAX_DICE else None)
+    lines = _auto_die_lines(dl, [t.talent_key for t in auto if t.effect], [(t.talent_key, t.part) for t in not_added],
+                            capped)
+    for t in rows:
+        name = part_name(t.talent_key, t.part)              # lane T5, Y3: a labelled part is named with its label
+        effect = render(f"pp_apply_{t.effect}", dl) if t.effect else ""
+        if t.how == "declared":
+            part = t.part
+            if not t.effect:      # lane T3, V4: a declared part that changes nothing on the dice (recorded only)
+                lines.append(render("pp_rt_declared_none", dl, tag=tag("manual"), talent=name))
+                if part is not None:          # lane T4, W2: what the table still needs: the part's text and how
+                    lines.append(render("pp_part_line", dl, tag=tag("manual"), talent=name, text=" ".join(
+                        b for b in (part.text, part.how, who_line(part, dl, campaign)) if b)))
+            else:
+                lines.append(render("pp_rt_declared_luck" if t.luck_cost else "pp_rt_declared", dl, tag=tag("auto"),
+                                    talent=name, effect=effect, luck=t.luck_cost))
+            if part is not None and part.on_fail:
+                due, versus, number = consequence(part, roll)
+                if versus:                    # W2: judged by hand against the part's own number, said so
+                    lines.append(render("pp_rt_failed_versus" if due else "pp_rt_met_versus", dl, tag=tag("manual"),
+                                        talent=name, versus=versus, number=f"{number:02d}",
+                                        difficulty=_difficulty(roll.difficulty), text=part.on_fail))
+                elif due:
+                    lines.append(render("pp_rt_failed_keeper", dl, tag=tag("manual"), talent=name, text=part.on_fail))
+        elif t.how == "applied":
+            lines.append(render("pp_rt_applied", dl, tag=tag("auto"), talent=name, effect=effect,
+                                actor=t.actor_user_id, old=t.replaces_roll_id))
+    buttons = {(c.talent_key, c.part_id): c.effect for c in display.buttons}
+    for h in display.manual:
+        state = ("button" if (h.talent, h.part.id) in buttons
+                 else "overflow" if (h.talent, h.part.id) in display.overflow else None)
+        due, _, number = consequence(h.part, roll)     # lane T5, Y2: the same decision for a part not declared
+        lines.extend(manual_part_lines(h.talent, h.part, lang, failed=due, on_check=True, button=state,
+                                       campaign=campaign, offered=buttons.get((h.talent, h.part.id)), can_pay=can_pay,
+                                       judged=(number, roll.difficulty)))
+    return lines
+
+
+def _difficulty(difficulty: str) -> Dict[str, str]:
+    return {c: render(f"diff_{difficulty}", c) for c in ("en", "zh")}
+
+
+def apply_button_label(choice, lang: str) -> str:
+    """A button's label (at most 80 characters): the talent and the effect it applies."""
+    return label("rt_button", lang, 80, talent=part_name(choice.talent_key, choice.part),
+                 effect={c: render(f"pp_apply_{choice.effect}", c) for c in ("en", "zh")})
+
+
+def declare_choice_label(choice, lang: str) -> str:
+    """A ``/check declare:`` autocomplete entry (at most 100 characters): talent, effect, and its Luck cost or that
+    it is said before the roll."""
+    part = choice.part
+    extra = ""
+    if part is not None and part.luck:
+        extra = render("rt_choice_luck", lang, luck=part.luck)
+    elif part is not None and part.declare:
+        extra = render("rt_choice_declare", lang)
+    effect = f"pp_apply_{choice.effect}" if choice.effect else "rt_effect_declared_none"   # lane T3, V4
+    return label("rt_choice", lang, 100, talent=part_name(choice.talent_key, part),
+                 effect={c: render(effect, c) for c in ("en", "zh")}, extra=extra)
+
+
+def row_mode(t) -> str:
+    """Lane T4, W9: the tag of a recorded talent row, as the roll message tags it: the bot acted (an automatic die
+    added, a declared or applied effect) or the table does (an automatic die not added, a declared part the bot only
+    records)."""
+    return "auto" if t.effect else "manual"
+
+
+def _both(code: str, **params) -> Dict[str, str]:
+    return {c: render(code, c, **params) for c in ("en", "zh")}
+
+
+def roll_talent_field(rows, roll, lang: str) -> Optional[str]:
+    """/rolls detail (lane T2, U6): each talent row of the roll's chain (its tag, how, talent and part, effect, Luck
+    paid), then the link to the roll it replaces or the roll that replaced it. None when there is nothing to say.
+    Lane T4, W9: every row is tagged like every other surface, and a row carries English-only data (the talent's
+    name), so bilingual mode shows it once, in English, as the roll message does (``data_lang``)."""
+    dl = data_lang(lang)
+    lines = []
+    for t in rows:
+        effect = (_both(f"pp_apply_{t.effect}") if t.effect
+                  else _both("rt_effect_declared_none" if t.how == "declared" else "rt_effect_none"))
+        luck = _both("rt_row_luck", luck=t.luck_cost) if t.luck_cost else ""
+        lines.append(render("rt_row", dl, tag=tag(row_mode(t)), roll=t.roll_id, how=_both(f"rt_how_{t.how}"),
+                            talent=part_name(t.talent_key, t.part), effect=effect, luck=luck))
+    if getattr(roll, "replaces", None):
+        lines.append(render("rt_replaces", lang, id=roll.replaces))
+    if getattr(roll, "replaced_by", None):
+        lines.append(render("rt_replaced_by", lang, id=roll.replaced_by))
+    return "\n".join(lines) if lines else None
+
+
+def roll_event_detail(detail: Optional[str], lang: str) -> str:
+    """Lane T4, W10; lane T5, Y1: what the Keeper's record of a private roll adds (from roll_talents.keeper_record,
+    judged when the history is drawn): a roll that was replaced says by which roll and gives no instruction; each part
+    declared before it; the consequence the Keeper applies exactly when the player's message for the roll as it now
+    stands gives it (a part declared on a roll this one replaces shows only that consequence); for a replacement, the
+    part applied after the roll and the roll it replaces. Each piece is tagged."""
+    if not detail:
+        return ""
+    try:
+        d = json.loads(detail)
+    except ValueError:
+        return ""
+    dl = data_lang(lang)
+    out: List[str] = []
+    if d.get("replaced_by"):
+        out.append(render("ev_rt_replaced_by", dl, tag=tag("auto"), new=d["replaced_by"]))
+    for r in d.get("rows", ()):
+        part = next((p for p in R.talent_parts(r.get("talent", "")) if p.id == r.get("part")), None)
+        name = part_name(r.get("talent", ""), part)
+        effect = _both(f"pp_apply_{r['effect']}") if r.get("effect") else _both("rt_effect_declared_none")
+        if r.get("how") == "applied":
+            out.append(render("ev_rt_applied", dl, tag=tag("auto"), talent=name, effect=effect, old=r.get("replaces")))
+            continue
+        if r.get("roll", d.get("roll")) == d.get("roll"):
+            out.append(render("ev_rt_declared", dl, tag=tag("auto" if r.get("effect") else "manual"), talent=name,
+                              effect=effect))
+        if r.get("due") and part is not None and part.on_fail:
+            against = _both("ev_rt_against", versus=r["versus"]) if r.get("versus") else ""
+            out.append(render("ev_rt_keeper", dl, tag=tag("manual"), talent=name, against=against, text=part.on_fail))
+    return " · ".join(out)
 
 
 def check_talent_lines(rules: CampaignRules, target, lang: str, *, dice_on: bool = True,
@@ -240,7 +462,7 @@ def check_talent_lines(rules: CampaignRules, target, lang: str, *, dice_on: bool
     if inv is None or rules.ruleset != PULP:
         return []
     return talent_check_lines(inv.talents, target.kind, target.key, lang, dice_on=dice_on, capped_at=capped_at,
-                              failed=failed)
+                              failed=failed, alias=getattr(target, "alias", ""))
 
 
 # --- Luck on a roll (2.8, 2.20) --------------------------------------------------------------------
@@ -265,10 +487,12 @@ def needs_pulp_text(inv: Investigator, campaign_name: Optional[str], lang: str) 
 
 # --- confirmations (2.2-2.6, talents 1.8) ----------------------------------------------------------
 
-def confirm_text(p, lang: str) -> str:
+def confirm_text(p, lang: str, talents: Sequence[str] = ()) -> str:
     """The confirmation for one Luck action, with its arithmetic, from ``PulpService.preview`` (a
     PulpPreview: the plan the action would execute, computed by the action's own terms). The
-    service raised any refusal before this point and decides again on Confirm."""
+    service raised any refusal before this point and decides again on Confirm. ``talents``: the hero's held talents,
+    whose manual parts at the sanity_loss moment follow a Sanity confirmation (lane T3, V3: Hardened)."""
+    campaign = keeper_applies(context=p.campaign_name)       # lane T4, W4: set only for a participant's action
     name, luck, cost, after = p.investigator_name, p.luck, p.cost, p.luck_after
     if p.kind == "scratch":
         body = render("pp_confirm_scratch", lang, name=name, cost=cost, luck=luck, after=after, hp=p.hp,
@@ -282,7 +506,7 @@ def confirm_text(p, lang: str) -> str:
             parts = [render("pp_confirm_halve", lang, name=name, loss=p.sanity_loss, cost=p.halve_cost,
                             half=p.sanity_half)]
         elif not p.halve_allowed:
-            parts = [render("pp_confirm_halve_off", lang, name=name, loss=p.sanity_loss)]
+            parts = [render("pp_confirm_halve_off", lang, tag=tag("auto"), name=name, loss=p.sanity_loss)]
         else:           # the player chose the Resilient talent alone
             parts = [render("pp_confirm_resilient_only", lang, tag=tag("auto"), name=name, loss=p.sanity_loss)]
         if p.resilient_points:
@@ -291,6 +515,7 @@ def confirm_text(p, lang: str) -> str:
         who = render("pp_san_keeper" if p.campaign_name else "pp_san_self", lang, tag=tag("manual"))
         parts.append(render("pp_confirm_sanity_total", lang, luck=luck, cost=cost, after=after, loss=p.sanity_loss,
                             final=p.sanity_loss_after, who=who))
+        parts += moment_lines(talents, "sanity_loss", lang, campaign)
         body = "\n".join(parts)
     elif p.kind == "stay_conscious":
         body = render("pp_confirm_conscious", lang, name=name, round=p.round_number, cost=cost,
@@ -299,7 +524,7 @@ def confirm_text(p, lang: str) -> str:
         key = p.talent_key or ""
         lines = [render("pp_confirm_talent", data_lang(lang), tag=tag("auto"), talent=talent_display(key), name=name,
                         luck=luck, cost=cost, after=after)]
-        rest = talent_luck_lines(key, lang)
+        rest = talent_luck_lines(key, lang, campaign)
         if rest:
             lines += [render("pp_confirm_talent_yours", lang)] + rest
         body = "\n".join(lines)
@@ -313,17 +538,18 @@ def confirm_text(p, lang: str) -> str:
     return "\n".join([body, scope, render(footer, lang)])
 
 
-def talent_luck_lines(key: str, lang: str) -> List[str]:
+def talent_luck_lines(key: str, lang: str, campaign: bool = False) -> List[str]:
     """T2b: what stays with the player after a talent's Luck is paid: one manual line per manual part
     at the talent_luck moment (no "costs Luck" note: this is the payment)."""
     return [line for p in R.talent_parts(key) if p.mode == "manual" and "talent_luck" in p.on
-            for line in manual_part_lines(key, p, lang, luck_note=False)]
+            for line in manual_part_lines(key, p, lang, luck_note=False, campaign=campaign)]
 
 
 # --- outcomes (numbers from the service result) ----------------------------------------------------
 
-def outcome_text(res, lang: str, campaign_name: Optional[str] = None) -> str:
-    """Public text for a PulpActionResult of the six Luck actions."""
+def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: Sequence[str] = ()) -> str:
+    """Public text for a PulpActionResult of the six Luck actions; a Sanity receipt ends with the held talents'
+    manual parts at the sanity_loss moment (lane T3, V3: Hardened)."""
     k = res.kind
     common = dict(name=res.investigator_name, before=res.luck_before, cost=res.luck_cost, after=res.luck_after)
     if k == "scratch":
@@ -344,13 +570,14 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None) -> str:
         if res.resilient_points:
             lines.append(render("pp_done_sanity_resilient", lang, tag=tag("auto"), points=res.resilient_points))
         lines.append(render("pp_san_keeper" if campaign_name else "pp_san_self", lang, tag=tag("manual")))
+        lines += moment_lines(talents, "sanity_loss", lang, keeper_applies(context=campaign_name))
         text = "\n".join(lines)
     elif k == "stay_conscious":
         text = render("pp_done_conscious", lang, round=res.round_number, **common)
     elif k == "talent_spend":
         key = res.talent_key or ""
         text = "\n".join([render("pp_done_talent", data_lang(lang), tag=tag("auto"), talent=talent_display(key),
-                                 **common)] + talent_luck_lines(key, lang))
+                                 **common)] + talent_luck_lines(key, lang, keeper_applies(context=campaign_name)))
     else:  # pragma: no cover - programming error
         raise ValueError(k)
     if campaign_name:
@@ -417,7 +644,7 @@ def wound_text(name: str, w, campaign_name: Optional[str], lang: str, talents: S
              render(f"pp_wound_{w.outcome}", lang, max=w.max_hp),
              render("pp_wound_rule", lang),
              render("pp_wound_note_campaign" if campaign_name else "pp_wound_note_personal", lang)]
-    return "\n".join(lines + moment_lines(talents, "wound", lang))
+    return "\n".join(lines + moment_lines(talents, "wound", lang, keeper_applies(context=campaign_name)))
 
 
 def heal_text(res, lang: str) -> str:
@@ -447,40 +674,95 @@ def heal_text(res, lang: str) -> str:
 
 # --- roll tables (3.1-3.3, 4.3) and random talents (1.8) ----------------------------------------------
 
-def table_text(tr, lang: str) -> str:
+def table_text(tr, lang: str, campaign: bool = False) -> str:
+    """One table roll. An insane talent shows its parts, each with its tag (lane T3, V6), not its summary."""
     table = data.tables()[tr.table_key]
-    text = render("pp_table_line", data_lang(lang), table=table.name, die=tr.die, roll=tr.roll, entry=tr.entry.name,
-                  summary=tr.entry.summary)
+    dl = data_lang(lang)
     if tr.table_key == "insane_talents":
-        text += "\n" + render("pp_table_insane_hint", lang)
-    return text
+        lines = [render("pp_table_head", dl, table=table.name, die=tr.die, roll=tr.roll, entry=tr.entry.name)]
+        lines += part_list_lines(R.insane_talent_key(tr.entry.name), lang, campaign)
+        return "\n".join(lines + [render("pp_table_insane_hint", lang)])
+    return render("pp_table_line", dl, table=table.name, die=tr.die, roll=tr.roll, entry=tr.entry.name,
+                  summary=tr.entry.summary)
 
 
-def random_talents_text(rolled, lang: str, wanted: Optional[int] = None) -> str:
-    """The rolled talents; when fewer than ``wanted`` came back (the hero holds the rest, CX14), says so."""
+def random_talents_groups(rolled, lang: str, wanted: Optional[int] = None,
+                          campaign: bool = False) -> Tuple[List[str], List[List[str]], List[str]]:
+    """The rolled talents as (title lines, one group per talent: its heading then its parts with their tags (lane T3,
+    V6), closing lines); when fewer than ``wanted`` came back (the hero holds the rest, CX14), the closing line says so."""
     order = {int(t["d4"]): t["name"] for t in data._raw("talents.json")["tables"]}
-    lines = [render("pp_table_random_title", lang)]
-    for r in rolled:
-        lines.append("• " + render("pp_table_random_line", data_lang(lang), t=r.table_roll,
-                                   table=order.get(r.table_roll, "?"), e=r.entry_roll, talent=talent_display(r.key),
-                                   summary=talent_summary(r.key)))
-    if wanted is not None and len(rolled) < wanted:
-        lines.append(render("pp_table_random_fewer", lang, n=len(rolled), wanted=wanted))
-    return "\n".join(lines)
+    groups = [["• " + render("pp_table_random_line", data_lang(lang), t=r.table_roll, table=order.get(r.table_roll, "?"),
+                             e=r.entry_roll, talent=talent_display(r.key))] + part_list_lines(r.key, lang, campaign)
+              for r in rolled]
+    tail = ([render("pp_table_random_fewer", lang, n=len(rolled), wanted=wanted)]
+            if wanted is not None and len(rolled) < wanted else [])
+    return [render("pp_table_random_title", lang)], groups, tail
+
+
+def random_talents_text(rolled, lang: str, wanted: Optional[int] = None, campaign: bool = False) -> str:
+    head, groups, tail = random_talents_groups(rolled, lang, wanted, campaign)
+    return "\n".join(head + [line for g in groups for line in g] + tail)
+
+
+def random_talents_messages(rolled, lang: str, wanted: Optional[int] = None, campaign: bool = False,
+                            limit: int = MESSAGE_LIMIT) -> List[str]:
+    """``random_talents_text`` in messages that split only between talents (V9's rule, ``split_groups``)."""
+    return split_groups(*random_talents_groups(rolled, lang, wanted, campaign), limit=limit)
+
+
+def split_groups(head: Sequence[str], groups: Sequence[Sequence[str]], tail: Sequence[str] = (),
+                 limit: int = MESSAGE_LIMIT) -> List[str]:
+    """Lane T3, V9: lines in messages of at most ``limit`` characters that break only between groups (one group per
+    talent: its heading line, then its part lines), so no message starts with a part line whose heading is in the
+    previous one. A group too long for one message is split at its line ends, its heading repeated at the start of
+    each further message. Nothing is dropped (a single line longer than the limit is cut as ``split_message`` cuts)."""
+    messages: List[str] = []
+    current: List[str] = list(head)
+
+    def size(lines: Sequence[str]) -> int:
+        return len("\n".join(lines))
+
+    def flush() -> None:
+        nonlocal current
+        if current:
+            messages.extend(split_message("\n".join(current), limit))
+        current = []
+
+    for group in groups:
+        group = list(group)
+        if current and size(current + group) > limit:
+            flush()
+        if size(current + group) <= limit:
+            current += group
+            continue
+        heading = group[0]          # too long for one message: split it, the heading starts each message
+        for line in group:
+            if current and size(current + [line]) > limit:
+                flush()
+                if line is not heading:
+                    current = [heading]
+            current.append(line)
+    for line in tail:
+        if current and size(current + [line]) > limit:
+            flush()
+        current.append(line)
+    flush()
+    return messages
 
 
 # --- talents on the sheet (1.8, 2.19, 3.3) -------------------------------------------------------------
 
-def _list_part_text(part, lang: str) -> str:
-    """A part as /pulp talents lists it: its text, what the player does (or what it gives), the stage 2
-    fields as wording, and its failure consequence."""
+def _list_part_text(part, lang: str, key: Optional[str] = None, campaign: bool = False) -> str:
+    """A part as /pulp talents lists it: its text, what the player does (or what it gives) and who changes the
+    resource it changes (V7), the stage 2 fields as wording, its Luck cost (V2) and its failure consequence."""
     if part.mode != "manual":
         return part.text
-    bits = [part.text, part.how or _apply_text(part, lang)]
+    bits = [part.text, part.how or _apply_text(part, lang), who_line(part, lang, campaign)]
     if part.declare:
         bits.append(render("pp_part_declare", lang))
-    if part.luck:
-        bits.append(render("pp_part_luck", lang, luck=part.luck))
+    luck = part_luck(key, part)
+    if luck:
+        bits.append(render("pp_part_luck", lang, luck=luck))
     if part.no_improvement:
         bits.append(render("pp_part_no_improvement", lang))
     if part.on_fail:
@@ -488,24 +770,42 @@ def _list_part_text(part, lang: str) -> str:
     return " ".join(b for b in bits if b)
 
 
-def talents_text(inv: Investigator, lang: str) -> str:
-    """T2f: each talent part by part, each part with its tag (creation parts with a plain marker) and the
-    command where it is used."""
-    lines = [render("pp_talents_title", lang, name=inv.name)]
-    if not inv.talents:
-        lines.append(render("pp_talents_none", lang))
+def part_list_lines(key: str, lang: str, campaign: bool = False) -> List[str]:
+    """A talent's parts as listed (/pulp talents, the talent tables): one line per part, its tag (creation parts with a
+    plain marker) first, then its text and the commands where it is used."""
     line_lang = data_lang(lang)
-    for k in inv.talents:
-        kind = talent_kind(k)
-        lines.append("• " + render("pp_talent_head", line_lang, talent=talent_display(k),
-                                   kind=render(f"pp_talent_kind_{kind}", line_lang)))
-        for p in R.talent_parts(k):
-            cmds = R.part_commands(p)
-            cmd = (render("pp_talent_part_cmd", line_lang, cmd=", ".join(f"`{c}`" for c in cmds))
-                   if cmds else "")
-            lines.append(render("pp_talent_part", line_lang, tag=tag(p.mode), text=_list_part_text(p, line_lang),
-                                cmd=cmd))
-    return "\n".join(lines)
+    lines = []
+    for p in R.talent_parts(key):
+        cmds = R.part_commands(p)
+        cmd = (render("pp_talent_part_cmd", line_lang, cmd=", ".join(f"`{c}`" for c in cmds))
+               if cmds else "")
+        lines.append(render("pp_talent_part", line_lang, tag=tag(p.mode),
+                            text=_list_part_text(p, line_lang, key, campaign), cmd=cmd))
+    return lines
+
+
+def _talent_groups(inv: Investigator, lang: str, campaign: bool) -> Tuple[List[str], List[List[str]]]:
+    head = [render("pp_talents_title", lang, name=inv.name)]
+    if not inv.talents:
+        head.append(render("pp_talents_none", lang))
+    line_lang = data_lang(lang)
+    groups = [["• " + render("pp_talent_head", line_lang, talent=talent_display(k),
+                             kind=render(f"pp_talent_kind_{talent_kind(k)}", line_lang))] + part_list_lines(k, lang, campaign)
+              for k in inv.talents]
+    return head, groups
+
+
+def talents_text(inv: Investigator, lang: str, campaign: bool = False) -> str:
+    """T2f: each talent part by part, each part with its tag (creation parts with a plain marker) and the
+    command where it is used. ``campaign``: the hero is in a campaign here (who changes a resource, V7)."""
+    head, groups = _talent_groups(inv, lang, campaign)
+    return "\n".join(head + [line for g in groups for line in g])
+
+
+def talents_messages(inv: Investigator, lang: str, campaign: bool = False, limit: int = MESSAGE_LIMIT) -> List[str]:
+    """``talents_text`` as the messages /pulp talents sends: split only between talents (lane T3, V9)."""
+    head, groups = _talent_groups(inv, lang, campaign)
+    return split_groups(head, groups, limit=limit)
 
 
 def talent_change_text(change, lang: str, names: Optional[NamesByLang] = None) -> str:
@@ -538,6 +838,15 @@ def talent_change_text(change, lang: str, names: Optional[NamesByLang] = None) -
     elif change.san_after is not None and change.san_max is not None:
         lines.append(render("pp_talent_add_san_same", lang, tag=tag("auto"), talent=talent, san=change.san_after,
                             max=change.san_max))
+    # lane T3, V1: run for the hero in a campaign, the SAN it rolls against there (the campaign's own current value)
+    camp, before, after = (getattr(change, "campaign_name", None), getattr(change, "campaign_san_before", None),
+                           getattr(change, "campaign_san_after", None))
+    if camp and before is not None and after is not None and after != before:
+        lines.append(render("pp_talent_add_san_campaign", lang, tag=tag("auto"), talent=talent, campaign=camp,
+                            before=before, after=after))
+    elif camp and after is not None and change.san_max is not None:
+        lines.append(render("pp_talent_add_san_campaign_same", lang, tag=tag("auto"), talent=talent, campaign=camp,
+                            san=after, max=change.san_max))
     return "\n".join(lines)
 
 
@@ -603,12 +912,14 @@ def pulp_event_detail(kind: str, detail: Optional[str], lang: str) -> str:
     if k == "halve_sanity":
         text = render("ev_pulp_detail_halve_sanity", lang, loss=d.get("sanity_loss"), final=d.get("sanity_loss_after"))
         extras = ([render("ev_pulp_detail_halved", lang)] if d.get("halved") else []) + (
-            [render("ev_pulp_detail_resilient", lang, points=d["resilient_points"])] if d.get("resilient_points") else [])
+            [render("ev_pulp_detail_resilient", lang, tag=tag("auto"), points=d["resilient_points"])]
+            if d.get("resilient_points") else [])
         return text + (f" ({', '.join(extras)})" if extras else "")
     if k == "stay_conscious":
         return render("ev_pulp_detail_stay_conscious", lang, round=d.get("round_number"))
-    if k == "talent_spend":
-        return talent_display(d.get("talent_key") or "")
+    if k == "talent_spend":           # lane T3, V6: the talent's effect here is the Luck the bot took
+        return render("ev_pulp_detail_talent", data_lang(lang), tag=tag("auto"),
+                      talent=talent_display(d.get("talent_key") or ""))
     if k == "recover_luck":
         return render("ev_pulp_detail_recover_luck", lang, roll=d.get("recovery_roll"), gain=d.get("luck_gain", 0))
     return ""
@@ -623,8 +934,10 @@ def reference_text(topic: str, lang: str) -> str:
 
 __all__ = [
     "EMBED_LIMIT", "MESSAGE_LIMIT", "REFERENCE_TOPICS", "TABLES", "TALENT_KINDS", "check_talent_lines", "data_lang",
+    "apply_button_label", "declare_choice_label", "roll_talent_field", "roll_talent_lines",
     "held_parts", "manual_detail", "manual_part_lines", "moment_lines", "tag", "tag_mark", "talent_check_lines",
-    "talent_luck_lines",
+    "talent_luck_lines", "part_list_lines", "part_luck", "random_talents_groups", "random_talents_messages",
+    "split_groups", "talents_messages", "who_line", "keeper_applies", "part_name", "roll_event_detail", "row_mode",
     "split_message", "check_talents", "confirm_text",
     "FIELD_LIMIT", "heal_text", "keeper_pulp_field", "luck_cost_talents", "luck_prompt_lines", "needs_pulp_text",
     "outcome_text", "pulp_event_detail",

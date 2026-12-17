@@ -345,7 +345,7 @@ class PersistenceAndUpgradeTests(unittest.TestCase):
                                        "015_rolls_target_range.py", "100_pulp.sql",
                                        "101_characteristic_rolls.sql", "102_mathematics_base.sql",
                                        "103_creation_notes.sql", "104_specializations.sql",
-                                       "106_investigator_rev.sql"])
+                                       "105_roll_talents.sql", "106_investigator_rev.sql"])
             inv = InvestigatorService(conn).get("1001", iid)
             self.assertEqual((inv.name, inv.status, inv.occupation_id, inv.skills), ("Old Ada", "ready", None,
                                                                                       {"listen": 55}))
