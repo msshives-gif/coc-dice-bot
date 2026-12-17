@@ -233,6 +233,13 @@ class StepView(OwnedView):
             return
         await interaction.response.edit_message(content=content, embed=embed, view=view)
 
+    def compare_first(self) -> None:
+        """Before this screen checks the investigator's state on the way to a save, and before a form opened
+        from it judges what was typed: StaleScreen when it is out of date (check_current), so that is what the
+        player hears first (X2, Z2)."""
+        with creation(self.ctx) as (_, svc):
+            check_current(svc.conn, self.investigator_id, getattr(self, "rev", None))
+
     async def _to_sheet(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.views import refresh_panel
         await refresh_panel(interaction, self.ctx, self.investigator_id)
@@ -536,6 +543,7 @@ class HomebrewModal(discord.ui.Modal):
             self.add_item(item)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        self.parent.compare_first()                       # Z2: out of date before what was typed is judged
         await make_homebrew(self.parent, interaction, self.name_input.value, self.credit_input.value,
                             self.formula_input.value)
 
@@ -693,12 +701,6 @@ class ChoicesStepView(PickerMixin, StepView):
                 await self.save_group(interaction, new, [])
                 return
         await self.show(interaction, "choices", **self._state(draft=tuple(new)))
-
-    def compare_first(self) -> None:
-        """Before this screen checks the investigator's state on the way to a save: StaleScreen when it is out
-        of date (check_current), so that is what the player hears first (X2)."""
-        with creation(self.ctx) as (_, svc):
-            check_current(svc.conn, self.investigator_id, self.rev)
 
     def refunds_for(self, keys: Sequence[str], named_specs: Optional[Sequence[Tuple[str, str, str]]] = None
                     ) -> Optional[List[Tuple[str, int]]]:
@@ -865,6 +867,7 @@ class SpecNameModal(discord.ui.Modal):
             self.add_item(self.points_input)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        self.parent.compare_first()                       # Z2: out of date before what was typed is judged
         await self.parent.named(interaction, self.name_input.value,
                                 None if self.points_input is None else (self.points_input.value or ""))
 
@@ -1398,6 +1401,7 @@ class PointsModal(discord.ui.Modal):
         return proposals, errors
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        self.parent.compare_first()                       # Z2: out of date before what was typed is judged
         proposals, errors = self.proposals()
         await self.parent.submit_batch(interaction, proposals, errors)
 
@@ -1492,6 +1496,7 @@ class InterestPointsModal(discord.ui.Modal):
         self.add_item(self.points_input)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        self.parent.compare_first()                       # Z2: out of date before what was typed is judged
         if signed_in_set(self.points_input.value, self.parent.mode):
             await self.parent.submit_batch(interaction, {}, [Msg("batch_signed_in_set", skill=self.key,
                                                                  text=self.points_input.value.strip())],
@@ -1543,6 +1548,12 @@ def _interest_screen(r: R, check, mode: str, page: int, selected: Optional[str],
     points = load_points(r.svc.conn, r.inv.id)
     keys = [row.key for row in rows][:25]
     carry = _carry(r.svc.conn, [*keys, *[k for k in (selected, last) if k]], named_specs)   # G3: Edit again
+    # Z1: Edit ... again is offered only when pressing it can save: the skill is defined in storage now, or the
+    # screen carries its family and label to make it with the save; otherwise the key is not kept either
+    if last and last not in {p[0] for p in carry} and r.svc.conn.execute(
+            "SELECT 1 FROM skill_defs WHERE key = ?", (last,)).fetchone() is None:
+        last = None
+    _with_pending(r, carry)                  # every key it may offer has its display name, never the key itself
     return e, InterestScreenView(r.ctx, r.inv.id, keys, selected, last, confirm_remove,
                                  page, mode, r.names, points, (check.occupation_remaining, check.interest_remaining),
                                  named_specs=carry)
@@ -1687,6 +1698,7 @@ class SkillEditModal(discord.ui.Modal):
         self.add_item(self.int_input)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        self.parent.compare_first()                       # Z2: out of date before what was typed is judged
         values: List[Optional[int]] = []
         for ti, current in ((self.occ_input, self.current[0]), (self.int_input, self.current[1])):
             if ti is None:

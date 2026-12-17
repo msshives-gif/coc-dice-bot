@@ -193,7 +193,15 @@ class OwnedModal(discord.ui.Modal):
     async def apply(self, svc: InvestigatorService) -> Investigator:  # pragma: no cover - overridden
         raise NotImplementedError
 
+    def compare_first(self) -> None:
+        """StaleScreen when the screen this form was opened from is out of date (check_current): before what was
+        typed is judged, so that is what the player hears first (Z2). A form with no revision compares nothing."""
+        if self.investigator_id is not None:
+            with service(self.ctx) as svc:
+                check_current(svc.conn, self.investigator_id, self.rev)
+
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        self.compare_first()
         try:
             with service(self.ctx) as svc:
                 inv = await self.apply(svc)
@@ -464,7 +472,7 @@ class EditorView(OwnedView):
         no_core = inv.is_pulp and not inv.core_characteristic      # docs/PULP.md 1.3: the archetype picks it
         if (has_values or no_core) and self.confirm != "roll":
             embed, _ = render_panel(self.ctx, inv.id)
-            view = EditorView(self.ctx, inv, confirm="roll", in_campaign=self.in_campaign)
+            view = EditorView(self.ctx, inv, confirm="roll", in_campaign=self._in_campaign())
             content = "This replaces every characteristic and Luck. Click again to confirm."
             if no_core:
                 from cocbot.i18n import label, render
@@ -496,6 +504,11 @@ class EditorView(OwnedView):
 
     @discord.ui.button(label="HP·MP·SAN", style=discord.ButtonStyle.secondary, emoji="❤️", row=1)
     async def resources_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if self._in_campaign():
+            # Keeper-managed now (Z5): this editor was drawn before the hero joined here, so it is out of date
+            self._compare_first()
+            await refresh_panel(interaction, self.ctx, self.inv.id)
+            return
         await interaction.response.send_modal(ResourcesModal(self.ctx, self._fresh()))
 
     @discord.ui.button(label="Make active", style=discord.ButtonStyle.success, emoji="⭐", row=2)
@@ -525,7 +538,7 @@ class EditorView(OwnedView):
             # which (Pulp: fix round FX15), and how to get them.
             from cocbot.i18n import render
             embed, _ = render_panel(self.ctx, fresh.id)
-            view = EditorView(self.ctx, fresh, confirm="finish", in_campaign=self.in_campaign)
+            view = EditorView(self.ctx, fresh, confirm="finish", in_campaign=self._in_campaign())
             code = "pc_basic_finish_warning" if fresh.is_pulp else "basic_finish_warning"
             await interaction.response.edit_message(content=render(code, self.ctx.lang), embed=embed, view=view)
             return
@@ -551,7 +564,7 @@ class EditorView(OwnedView):
                 content="Archiving hides this investigator and clears it as active. "
                         "You can restore it later with `/character restore`. Click again to confirm.",
                 embed=embed, view=EditorView(self.ctx, self._fresh(), confirm="archive",
-                                              in_campaign=self.in_campaign))
+                                              in_campaign=self._in_campaign()))
             return
         with service(self.ctx) as svc:
             inv = svc.archive(self.ctx.owner_id, self.inv.id, expect_rev=self.rev)
@@ -576,11 +589,17 @@ class EditorView(OwnedView):
     @discord.ui.button(label="Pulp options", style=discord.ButtonStyle.secondary, emoji="⚙️", row=2)
     async def pulp_options_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         from apps.discord_bot.pulp_creation_views import show_options
-        await show_options(interaction, self.ctx, self.inv.id, self.in_campaign)
+        await show_options(interaction, self.ctx, self.inv.id)     # in a campaign or not: read there (Z5)
 
     def _fresh(self) -> Investigator:
         with service(self.ctx) as svc:
             return svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
+
+    def _in_campaign(self) -> bool:
+        """Whether the hero plays in this channel's campaign now, read from storage: a screen this editor draws
+        again or opens shows what the current sheet allows, not what this one did when it was drawn (Z5)."""
+        with service(self.ctx) as svc:
+            return campaign_context_for(svc, svc.get(self.ctx.owner_id, self.inv.id), self.ctx.channel_id) is not None
 
     def _compare_first(self) -> None:
         """StaleScreen when this editor is out of date (check_current): before a callback that checks the sheet

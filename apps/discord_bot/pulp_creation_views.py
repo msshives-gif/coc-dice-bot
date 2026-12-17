@@ -619,6 +619,7 @@ class ArchetypePointsModal(OwnedModal):
         return out, errors
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        self.compare_first()                              # Z2: out of date before what was typed is judged
         proposals, errors = self.proposals()
         await self.parent.submit(interaction, proposals, errors)
 
@@ -642,10 +643,15 @@ PULP_STEPS = {"archetype": archetype_step, "talents": talents_step}
 
 # --- editor panels: Pulp options and the ruleset switch -----------------------------------------
 
-def render_options(ctx: Ctx, investigator_id: int, in_campaign: bool = False
+def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] = None
                    ) -> Tuple[discord.Embed, "PulpOptionsView"]:
+    """in_campaign None (every screen's own call): whether the hero plays in this channel's campaign is read
+    from storage now, never carried from the screen that opened or drew this one (Z5)."""
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id, include_archived=False)
+        if in_campaign is None:
+            from apps.discord_bot.views import campaign_context_for
+            in_campaign = campaign_context_for(svc, inv, ctx.channel_id) is not None
     if not inv.is_pulp:
         raise InvalidState(Msg("pulp_only"))
     lang = ctx.lang
@@ -704,7 +710,7 @@ class PulpOptionsView(OwnedView):
                 check_current(svc.conn, self.inv.id, self.rev)             # out of date first (X2)
                 before = svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
                 after = svc.set_talents_allowed(self.ctx.owner_id, self.inv.id, value, expect_rev=self.rev)
-            embed, view = render_options(self.ctx, self.inv.id, self.in_campaign)
+            embed, view = render_options(self.ctx, self.inv.id)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -720,7 +726,7 @@ class PulpOptionsView(OwnedView):
                 if not before.is_pulp:
                     raise InvalidState(Msg("pulp_only"))
                 after = svc.set_low_pulp_hp(self.ctx.owner_id, self.inv.id, not before.low_pulp_hp, expect_rev=self.rev)
-            embed, view = render_options(self.ctx, self.inv.id, self.in_campaign)
+            embed, view = render_options(self.ctx, self.inv.id)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -736,11 +742,11 @@ class PulpOptionsView(OwnedView):
         await refresh_panel(interaction, self.ctx, self.inv.id)
 
     def redraw(self) -> Tuple[discord.Embed, "PulpOptionsView"]:
-        return render_options(self.ctx, self.inv.id, self.in_campaign)
+        return render_options(self.ctx, self.inv.id)
 
 
 async def show_options(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
-                       in_campaign: bool = False) -> None:
+                       in_campaign: Optional[bool] = None) -> None:
     try:
         embed, view = render_options(ctx, investigator_id, in_campaign)
     except CharacterError as e:

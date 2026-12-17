@@ -321,6 +321,24 @@ is now, and a second press there saves.
     CON and DEX, **Save**.
     - [ ] Out of date; the sheet keeps B's swap and not A's; A's screen shows B's arrangement. Swap CON and
       DEX again and save: both swaps are kept.
+11. Edit again after a change elsewhere: an Antiquarian draft. A: **Other skill** → **Survival** → **Type
+    another…** → `Raft` with points `0`, and leave the interest screen. B: edit the biography. A: **Add
+    skill** → **Back** → **Edit Survival (Raft) again** → `12`.
+    - [ ] Out of date; nothing saved; A's screen has no **Edit Survival (Raft) again** button (Raft has no
+      points, so it is not defined now). Any **Edit** button the screen does show saves, never "Unknown skill".
+    - [ ] The same with Raft at 10: A opens **Edit** on Raft and leaves the form; B sets Raft to 0; A submits
+      `12`: out of date, and no **Edit … again** button for Raft.
+12. A form with bad input after a change elsewhere: an Antiquarian draft. A: **Skill points** → the
+    occupation points form, and leave it. B: give Appraise 15 occupation points. A: type `abc` for Appraise
+    and submit.
+    - [ ] Out of date (not "is not a whole number"); nothing saved; A's screen is drawn again as it is now.
+      The same for the one-skill **Edit** form, the interest forms (screen, picker, naming with points `abc`),
+      the archetype points form, a specialization name of only spaces, and the sheet's **Bio** (age `abc`),
+      **STR-APP**, **Skill** and **HP·MP·SAN** forms.
+13. The campaign controls of an old editor: a finished investigator; open the editor in the campaign's channel
+    (A), then join that campaign. A: press **HP·MP·SAN**.
+    - [ ] Out of date; no form opens; the editor is drawn again with **Keeper-managed** in place of the button,
+      and the personal Luck is unchanged. **Archive** on an old editor likewise shows **Keeper-managed**.
 
 ## Pulp Cthulhu: one full session
 

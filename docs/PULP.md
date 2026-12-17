@@ -127,26 +127,34 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   press asks again with the current numbers ("Out-of-date screens" below). A
   screen that has just removed a specialization (points taken to 0, a refused form) still knows its
   name, also after a visit to **Add skill** and **Back**, so its **Edit … again** button saves it
-  again. A form opened on a specialization that is then removed from another panel is out of date.
+  again. An **Edit … again** button is offered only when pressing it can save: the skill is defined
+  now, or the screen still carries the name to define it with the save; a screen drawn again after an
+  out-of-date refusal carries no names, so it offers the button only for a skill still defined. A form
+  opened on a specialization that is then removed from another panel is out of date.
 
 ### Out-of-date screens
 
 The fork's own rule, not the book's. An investigator carries a revision number that every change to
 it moves on, whatever made the change: a creation step, the sheet editor, a command, a Luck spend or
 a Pulp action at the table, joining or leaving a campaign, and another investigator being made active
-in its place. A talent part declared with `/check declare:` that pays Luck from the sheet is such a change:
+in its place in the same selection scope (this server's own choice, or the default everywhere: a server's
+own choice made over a default leaves the default's investigator as it was, and its screens current). A talent part declared with `/check declare:` that pays Luck from the sheet is such a change:
 sheet and creation screens open before it are out of date (one paid from a campaign's Luck, or costing
 nothing, changes nothing of the investigator's). Each screen sends with its save the number its values were read at: the one it was
 drawn from (a form: the one it was filled from when it opened). A screen that holds values not saved
 yet (ticked choices, a name given on a naming screen, an arrangement being tried, a choice or a
 confirmation waiting for its button) keeps the number those values came from while the player moves
 around it, even when the move draws it again; only a screen read again from storage takes the new
-number. Comparing the number is the first thing a save does, before any other check, so an out-of-date
-screen is told so and never gets another refusal first. When the number has moved on, nothing is
+number. Comparing the number comes first in every writer a screen reaches, before it checks the
+investigator's present state, and in every form, before what was typed is judged, so an out-of-date
+screen is told so and never gets another refusal first. Play and the Keeper's actions send no number
+and may check their own input first. When the number has moved on, nothing is
 saved, the player is told the screen was out of date, and the whole screen is drawn again as it is now,
 read again from storage, with nothing kept from the old one (no ticks, names, arrangement or
 confirmation), or the sheet when that screen no longer applies (a draft finished or switched ruleset
-elsewhere). This covers every button and form that saves, on the creation steps, the sheet editor and
+elsewhere). Whether the investigator plays in a campaign in this channel (its HP, MP, SAN and Luck then
+Keeper-managed) is read from storage whenever the sheet editor, or a screen opened from it, is drawn,
+never carried from an older editor. This covers every button and form that saves, on the creation steps, the sheet editor and
 its panels, including the confirmations, and forms whose fields are filled in: an old form never
 writes back values that were changed elsewhere. A command typed fresh (`/character skill`,
 `/character occupation` and the others) and play (`/check` and its Luck button, the `/pulp`
@@ -611,6 +619,9 @@ Other limits:
   roll's, `/character unselect`, and leaving a
   campaign) are reached only from commands and play, which send no number; were a screen to send one,
   it would be compared with whichever investigator they found;
+- the tests' guard on writers (tests/test_lane_r.py) sees only writers some recorded test runs, and checks
+  that a revision update came earlier in the same transaction, not that it was for the investigator
+  written;
 - a specialization name typed with the Turkish dotless ı and the same name with the dotted i (or I)
   are two different names: "Language (Istanbul)" does not find "ıstanbul";
 - "Language (Own)" and "Language (Foreign)" written with a space before the bracket find nothing; the

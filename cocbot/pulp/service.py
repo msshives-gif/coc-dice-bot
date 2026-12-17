@@ -366,8 +366,8 @@ class PulpService:
         return tuple(out)
 
     def add_talent(self, actor_id: object, investigator_id: int, talent_key: str, kind: str,
-                   source: str, expect_rev: Optional[int] = None,
-                   channel_id: Optional[object] = None) -> TalentChange:
+                   source: str, channel_id: Optional[object] = None, *,
+                   expect_rev: Optional[int] = None) -> TalentChange:
         """docs/PULP.md 2.19, 3.3: a talent awarded later (kind 'pulp', source 'award') or an insane
         talent (kind 'insane', source 'insanity'; keys from ``rules.insane_talents``). Finished, non-archived
         Pulp heroes only: a draft is refused (CX6; the Talents step owns creation talents). A

@@ -9,6 +9,12 @@ the play-time writers of section D that change the investigator's own rows), HEL
 write inside a writer's transaction and are never called on their own from outside a writer) and EXEMPT
 (writers that do not touch: a new row, a campaign's own values, the migration-time import). The census was
 corrected where it was wrong (see the comments).
+
+The runtime guard (X6, Z4) records every write to an investigator's own tables while the recorded tests run, and
+RecorderCoverageTests, last in this module, fails when an entry of WRITERS or HELPERS was on the stack of no
+recorded write (an entry nothing exercises). Two limits remain, by decision (docs/PULP.md section 7): a writer
+that no recorded test runs is not seen at all; and the recorder checks that a revision update came earlier in
+the same transaction, not that it was for the investigator being written (nor that it changed a row).
 """
 import ast
 import os
@@ -119,11 +125,16 @@ HELPERS = [
     ("cocbot.db.repo_investigators", "clear_active"),
 ]
 # Write investigator-owned rows without touching, on purpose.
+# Z4: each with the reason it may write before a revision update (EXEMPT is inherited down the stack: see above)
 EXEMPT = [
-    ("cocbot.characters.service", "InvestigatorService.create"),                  # A3: a new row starts at 0
-    ("cocbot.pulp.service", "PulpService.recover_luck_campaign"),                 # D6: campaign Luck only
-    ("cocbot.db.legacy_import", "import_legacy_characters"),                      # A44: migration time
-    ("cocbot.campaigns.service", "CampaignService.invite"),     # writes nothing of its own; approves a waiting request
+    # A3: it makes the row, whose revision starts at 0; no screen can hold a revision of it yet
+    ("cocbot.characters.service", "InvestigatorService.create"),
+    # D6: the Keeper's recovery for a whole campaign: campaign Luck through _apply, which touches only a personal sheet
+    ("cocbot.pulp.service", "PulpService.recover_luck_campaign"),
+    # A44: migration time: it makes rows before any screen or revision exists
+    ("cocbot.db.legacy_import", "import_legacy_characters"),
+    # writes campaign rows of its own; for a waiting request it calls approve, a listed writer that touches first
+    ("cocbot.campaigns.service", "CampaignService.invite"),
 ]
 
 # The tables that belong to one investigator (census A); campaign_* rows are the campaign's.
@@ -301,7 +312,8 @@ DRIVERS = {
     "PulpService.set_creation_talents": (lambda t: t.pulp_draft(), lambda t, i, e: t.pulp.set_creation_talents(
         ALICE, i, ["keen_vision"], expect_rev=e)),
     "PulpService.add_talent": (lambda t: t.finished_pulp(),
-                               lambda t, i, e: t.pulp.add_talent(ALICE, i, "keen_vision", "pulp", "award", e)),
+                               lambda t, i, e: t.pulp.add_talent(ALICE, i, "keen_vision", "pulp", "award",
+                                                                   expect_rev=e)),
     "PulpService.remove_talent": (lambda t: t.finished_pulp(talents=["keen_vision"]),
                                   lambda t, i, e: t.pulp.remove_talent(ALICE, i, "keen_vision", e)),
     "PulpService.scratch": (lambda t: t.finished_pulp(hp=10), lambda t, i, e: t.pulp.scratch(
@@ -430,6 +442,10 @@ class WriteRecorder:
         return sorted(out)
 
 
+_SEEN = set()          # (module, function) seen on the stack of a recorded write, over the recorded tests run (Z4)
+_RAN = set()           # the ids of the recorded tests run
+
+
 class Recorded:
     """WriterTests and ScreenTests run under the recorder; each test ends by checking what it saw."""
 
@@ -440,6 +456,9 @@ class Recorded:
         super().setUp()
 
     def check_writes(self):
+        for write in self.recorder.writes:                    # Z4: every function on a recorded write's stack
+            _SEEN.update(write[2])
+        _RAN.add(self.id())
         problems = self.recorder.problems()
         self.assertEqual(problems, [], "writes the guard refuses (X6)")
 
@@ -562,6 +581,73 @@ class DeclaredTalentRevisionTests(Recorded, Fixtures, unittest.TestCase):
 
 
 # --- the guard: a new function that writes an investigator's rows must be listed ---------------------------
+
+# --- lane R3 --------------------------------------------------------------------------------------------------------
+
+class R3ServiceTests(Recorded, Fixtures, unittest.TestCase):
+    """Z3: a service function's positional parameters keep their order and meaning; a revision goes by keyword.
+    Z4: drivers for the listed helpers no other recorded test reaches (the Mythos Knowledge paths)."""
+
+    def pulp_campaign_member(self):
+        from cocbot.campaigns.service import CampaignService
+        i = self.finished_pulp()
+        self.camps = CampaignService(self.conn)
+        self.cid = self.camps.create("100", "Masks", channel_id=5001, guild_id=GUILD).id
+        self.camps.set_rules("100", self.cid, ruleset="pulp")
+        self.camps.invite("100", self.cid, ALICE)
+        self.camps.join(ALICE, self.cid, i)
+        return i
+
+    def test_z3_gpt_minor_3_add_talent_takes_the_channel_where_it_did(self):
+        """audit-ri-b-gpt.md Minor 3: the sixth argument is the channel, as before the merge."""
+        import inspect
+        i = self.pulp_campaign_member()
+        change = self.pulp.add_talent(ALICE, i, "Mythos Knowledge", "pulp", "award", 5001)
+        self.assertEqual(change.campaign_name, "Masks")
+        self.assertIn("mythos_knowledge", self.inv.get(ALICE, i).talents)
+        params = inspect.signature(PulpService.add_talent).parameters
+        self.assertEqual(params["expect_rev"].kind, inspect.Parameter.KEYWORD_ONLY)
+
+    def test_z3_a_revision_parameter_never_comes_before_another_positional_one(self):
+        """The class: a revision added in front of a parameter that was there shifts every positional caller.
+        So expect_rev is a function's last positional parameter, or keyword-only. InvestigatorService.writing
+        is the one exception: written with its revision from the start, so no caller had another order."""
+        found = []
+        for d in ("cocbot", "apps"):
+            for dirpath, _, files in os.walk(os.path.join(ROOT, d)):
+                for f in files:
+                    if not f.endswith(".py"):
+                        continue
+                    path = os.path.join(dirpath, f)
+                    for qual, fn in _functions(path, _module(path)):
+                        names = [x.arg for x in fn.args.posonlyargs + fn.args.args]
+                        if "expect_rev" in names[:-1] and qual != "InvestigatorService.writing":
+                            found.append((_module(path), qual))
+        self.assertEqual(found, [])
+
+    def test_z4_mythos_knowledge_at_creation_over_a_hand_entered_base_value(self):
+        """PulpService._clear_base_values: a hand-entered Cthulhu Mythos equal to its base goes, so the starting
+        value can be written; one revision."""
+        i = self.pulp_draft()
+        self.conn.execute("INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value, "
+                          "source) VALUES (?, 'cthulhu_mythos', '', 0, 'manual')", (i,))
+        self.conn.commit()
+        before = rev(self.conn, i)
+        self.pulp.set_creation_talents(ALICE, i, ["mythos_knowledge"], allowed=1, expect_rev=before)
+        self.assertEqual(rev(self.conn, i), before + 1)
+        self.assertIsNone(self.conn.execute("SELECT 1 FROM investigator_skills WHERE investigator_id = ? AND "
+                                            "skill_key = 'cthulhu_mythos' AND source = 'manual'", (i,)).fetchone())
+
+    def test_z4_mythos_knowledge_awarded_raises_the_skill(self):
+        """PulpService._apply_start: awarded to a finished hero, Cthulhu Mythos rises to its starting value."""
+        i = self.finished_pulp()
+        before = rev(self.conn, i)
+        change = self.pulp.add_talent(ALICE, i, "mythos_knowledge", "pulp", "award", expect_rev=before)
+        self.assertEqual(rev(self.conn, i), before + 1)
+        self.assertTrue(change.skill_changes)
+        with self.assertRaises(StaleScreen):
+            self.pulp.remove_talent(ALICE, i, "mythos_knowledge", before)
+
 
 _WRITE_SQL = re.compile(r"\b(INSERT(\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(%s)\b" % "|".join(OWNED), re.I)
 
@@ -838,6 +924,89 @@ STATE_REFUSALS = [
     ("ConfirmDeleteView.confirm", None, "archived", "restored elsewhere",
      lambda t, a: t.svc().restore(OWNER, a), "Archive"),
 ]
+
+
+# --- lane R3, Z2: every form whose screen sends a revision compares it before judging what was typed ----------------
+# (case, form class, fixture, opener: draws the screen and fills its form with input the form refuses). The first
+# seven are audit-ri-b-gpt.md's Minor 2 paths.
+
+def _modal(t, make, value, pick=None):
+    modal = t.build(make)
+    inputs = getattr(modal, "inputs", None)
+    if inputs:
+        ti = inputs[pick] if pick else next(iter(inputs.values()))
+        set_input(ti[0] if isinstance(ti, tuple) else ti, value)
+    return modal
+
+
+def _arch_naming(t, a, text):
+    view = t.step(a, "allocation", screen="archetype")[1]
+    _, _, kw = t.click(view.add_buttons[0].callback)
+    return t.spec_form(kw["view"], text)
+
+
+def _cw():
+    from apps.discord_bot import creation_views
+    return creation_views
+
+
+def _edit_one(t, a):
+    view = t.step(a, "allocation")[1]
+    key = view.edit_select.options[0].value
+    modal = t.build(lambda: _cw().SkillEditModal(view, key, key in view.occupation_keys))
+    set_input(modal.int_input, "abc")
+    return modal.on_submit
+
+
+def _interest_points(t, view, key):
+    modal = t.build(lambda: _cw().InterestPointsModal(view, key))
+    set_input(modal.points_input, "abc")
+    return modal.on_submit
+
+
+def _homebrew_bad(t, a):
+    submit = t.homebrew(a)
+    set_input(submit.__self__.credit_input, "abc")
+    return submit
+
+
+INVALID_FORMS = [
+    ("occupation points", "PointsModal", "antiquarian", lambda t, a: (lambda v: _modal(
+        t, lambda: _cw().PointsModal(v, "occupation"), "abc").on_submit)(t.step(a, "allocation")[1])),
+    ("edit one skill", "SkillEditModal", "antiquarian", _edit_one),
+    ("interest screen edit", "InterestPointsModal", "interest", lambda t, a: _interest_points(
+        t, t.step(a, "allocation", screen="interest", selected="listen")[1], "listen")),
+    ("interest picker", "InterestPointsModal", "antiquarian", lambda t, a: _interest_points(
+        t, t.step(a, "allocation", picking=True)[1], "listen")),
+    ("interest naming", "SpecNameModal", "antiquarian", lambda t, a: t.spec_form(
+        t.step(a, "allocation", picking=True, naming="survival")[1], "Raft", "abc")),
+    ("archetype points", "ArchetypePointsModal", "pulp_occupation", lambda t, a: (lambda v: _modal(
+        t, lambda: __import__("apps.discord_bot.pulp_creation_views", fromlist=["x"]).ArchetypePointsModal(v),
+        "abc").on_submit)(t.step(a, "allocation", screen="archetype")[1])),
+    ("specialization naming, whitespace", "SpecNameModal", "antiquarian", lambda t, a: t.spec_form(
+        t.step(a, "choices", group=1)[1], "   ")),
+    ("archetype specialization naming, whitespace", "SpecNameModal", "pulp_occupation",
+     lambda t, a: _arch_naming(t, a, "   ")),
+    ("homebrew occupation", "HomebrewModal", "plain", _homebrew_bad),
+    ("biography", "BioModal", "plain", lambda t, a: t.form(lambda inv: t.V.BioModal(t.ctx(), inv), age_input="abc")),
+    ("characteristics", "CharacteristicsModal", "plain", lambda t, a: t.form(lambda inv: t.V.CharacteristicsModal(
+        t.ctx(), inv, ("STR", "CON", "SIZ", "DEX", "APP")), inputs={"STR": "abc"})),
+    ("skill", "SkillModal", "plain", lambda t, a: t.form(lambda inv: t.V.SkillModal(t.ctx(), inv),
+                                                         skill_input="Spot Hidden", value_input="abc")),
+    ("resources", "ResourcesModal", "plain", lambda t, a: t.form(lambda inv: t.V.ResourcesModal(t.ctx(), inv),
+                                                                 luck_input="abc")),
+]
+FORMS_PINNED = ("PointsModal", "SkillEditModal", "InterestPointsModal", "SpecNameModal", "ArchetypePointsModal",
+                "HomebrewModal", "BioModal", "CharacteristicsModal", "SkillModal", "ResourcesModal")
+# Forms that write nothing of an investigator's from a screen with a revision, each with its reason
+FORMS_NOT_JUDGED = {
+    "OwnedModal": "the base of the sheet's forms; compare_first is its own on_submit's first statement",
+    "SkillSearchModal": "a search: navigation, nothing saved",
+    "OccupationSearchModal": "a search: navigation, nothing saved",
+    "KeeperModal": "the Keeper's forms' base: the Keeper's screens carry no revision of the investigator",
+    "AdjustModal": "the Keeper's: campaign values, no revision sent",
+    "ConditionModal": "the Keeper's: campaign values, no revision sent",
+}
 
 
 # Slash commands typed fresh carry no revision and always proceed (census B37-B43, B49, B50); play (B45-B48,
@@ -1372,9 +1541,9 @@ class ScreenTests(Recorded, spec_tests.ScreenTests):
         _, panel_b = self.step(a, "choices", group=1, draft=(other,))
         self.click(panel_b._save)                                          # panel B saves the group
         _, _, kw = self.click(view.picker_selected_many, ["language_foreign", "lore"])
-        _, (modal,), _ = self.click(kw["view"].type_button.callback)
-        set_input(modal.name_input, "Arabic")
-        _, _, kw = self.click(modal.on_submit)                             # the next name: Lore
+        # the first name from the naming menu (navigation: Z2 has a form refuse at once, so a form cannot name it)
+        first = "Arabic"
+        _, _, kw = self.click(kw["view"].named, first)                     # as the menu names it; next: Lore
         _, (modal,), _ = self.click(kw["view"].type_button.callback)
         set_input(modal.name_input, "Dream")
         submit = modal.on_submit
@@ -1386,7 +1555,7 @@ class ScreenTests(Recorded, spec_tests.ScreenTests):
         self.assertEqual(self.dump(), before)
         self.assertIsInstance(kw["view"], ChoicesStepView)
         self.assertEqual(kw["view"].draft, (other,))
-        self.assertNotIn("Arabic", kw["embed"].description)
+        self.assertNotIn(first, kw["embed"].description)
 
     def test_interest_removal_confirmed_after_a_change_elsewhere(self):
         a = self.hero()
@@ -1426,9 +1595,8 @@ class ScreenTests(Recorded, spec_tests.ScreenTests):
         self.assertTrue(panel_a.add_buttons)
         self.svc().update_bio(OWNER, a, notes="panel B")                           # panel B
         _, _, kw = self.click(panel_a.add_buttons[0].callback)                    # naming: navigation
-        _, (modal,), _ = self.click(kw["view"].type_button.callback)
-        set_input(modal.name_input, "Zeppelin")
-        _, _, kw = self.click(modal.on_submit)                                    # listed on the page
+        # named from the naming menu (navigation: Z2 has a form refuse at once, so a form cannot name it)
+        _, _, kw = self.click(kw["view"].named, "Zeppelin")                       # as the menu names it
         view = kw["view"]
         key = view.named[0]
         self.assertIn(key, view.keys)
@@ -1714,6 +1882,230 @@ class ScreenTests(Recorded, spec_tests.ScreenTests):
         self.assertIn("Glassblower", kw["content"])
         self.assertEqual(self.get(a).occupation, "Glassblower")
 
+    # --- lane R3 -------------------------------------------------------------------------------------------------
+    # Z1: an "Edit ... again" button (or any edit on the interest screen) is offered only when pressing it can save.
+
+    def offered_edits(self, view):
+        """The edits the interest screen offers: Edit (a skill selected) and Edit ... again."""
+        out = [] if view.edit_button.disabled else [view.edit_button]
+        again = getattr(view, "previous_button", None)
+        return out + ([again] if again is not None and again in view.children else [])
+
+    def probe_edits(self, view, a):
+        """Press every edit the screen offers, enter 12, and put the database back as it was: each either saves
+        or is answered as out of date, never as an unknown skill; the button and the form name the skill by its
+        display name, never its key."""
+        from apps.discord_bot.creation_views import InterestScreenView
+        from cocbot.occupations.rules import MODE_SET
+        self.assertIsInstance(view, InterestScreenView)
+        for button in self.offered_edits(view):
+            with self.subTest(button=button.label):
+                snap, src = sqlite3.connect(":memory:"), sqlite3.connect(self.db)
+                src.backup(snap)
+                src.close()
+                try:
+                    _, (modal,), _ = self.click(button.callback)
+                    key = modal.key
+                    self.assertNotIn(key, button.label)
+                    self.assertNotIn(key, modal.title)
+                    before_points, before = self.points(a)[0].get(key, (0, 0))[1], self.dump()
+                    set_input(modal.points_input, "12")
+                    _, args_, kw = self.click(modal.on_submit)
+                    text = str(kw.get("content") or "") + (args_[0] if args_ and isinstance(args_[0], str) else "")
+                    self.assertNotIn("Unknown skill", text)
+                    if kw.get("content") == STALE_EN:
+                        self.assertEqual(self.dump(), before)
+                    else:
+                        want = 12 if view.mode == MODE_SET else before_points + 12
+                        self.assertEqual(self.points(a)[0].get(key, (0, 0))[1], want, text)
+                finally:
+                    dst = sqlite3.connect(self.db)
+                    snap.backup(dst)
+                    dst.close()
+                    snap.close()
+
+    def no_edit_again(self, view):
+        again = getattr(view, "previous_button", None)
+        self.assertFalse(again is not None and again in view.children, "an Edit ... again that cannot save")
+
+    def test_z1_gpt_minor_1_zero_points_add_skill_back_after_a_change_elsewhere(self):
+        """audit-ri-b-gpt.md Minor 1, first reproduction, with the retry."""
+        a = self.hero()
+        kw = self.interest_named(a, "survival", "Raft", "0")                 # Survival (Raft), zero points
+        self.probe_edits(kw["view"], a)
+        self.svc().update_bio(OWNER, a, notes="panel B")                      # B edits the biography
+        _, _, kw = self.click(kw["view"]._add)
+        _, _, kw = self.click(kw["view"]._back)
+        screen = kw["view"]
+        self.probe_edits(screen, a)
+        _, (modal,), _ = self.click(screen.previous_button.callback)          # Edit Survival (Raft) again: 12
+        set_input(modal.points_input, "12")
+        kw = self.stale_save(modal.on_submit)
+        self.no_edit_again(kw["view"])                                        # the key was not kept
+        self.assertIsNone(kw["view"].last)
+        self.probe_edits(kw["view"], a)
+        self.assertEqual(self.points(a)[0], {})
+
+    def test_z1_gpt_minor_1_last_allocation_removed_elsewhere_then_the_old_edit_form(self):
+        """audit-ri-b-gpt.md Minor 1, second reproduction: Raft holds 10, B removes it, A submits its old form."""
+        a = self.hero()
+        kw = self.interest_named(a, "survival", "Raft", "10")
+        screen = kw["view"]
+        _, (modal,), _ = self.click(screen.edit_button.callback)
+        with self.conn() as conn:                                             # B removes its last allocation
+            CreationService(conn).allocate_batch(OWNER, a, {"survival__raft": (None, 0)})
+        set_input(modal.points_input, "12")
+        kw = self.stale_save(modal.on_submit)
+        self.no_edit_again(kw["view"])
+        self.probe_edits(kw["view"], a)
+        self.probe_edits(screen, a)                                           # the old screen: out of date
+
+    def test_z1_refused_zero_and_removing_saves_offer_only_edits_that_can_save(self):
+        from apps.discord_bot.creation_views import InterestPointsModal
+        a = self.hero()
+        with self.conn() as conn:
+            CreationService(conn).allocate_batch(OWNER, a, {"listen": (None, 5)})
+        kw = self.interest_named(a, "survival", "Raft", "0")
+        self.probe_edits(kw["view"], a)
+        screen = kw["view"]
+        modal = self.build(lambda: InterestPointsModal(screen, "survival__raft"))
+        set_input(modal.points_input, "999")                                  # refused: over the budget
+        kw = self.click(modal.on_submit)[2]
+        self.assertNotEqual(kw["content"], STALE_EN)
+        self.probe_edits(kw["view"], a)
+        kw = self.interest_named(a, "lore", "Dream", "10")
+        self.probe_edits(kw["view"], a)
+        _, (modal,), _ = self.click(kw["view"].edit_button.callback)          # a zero save: its last use goes
+        set_input(modal.points_input, "0")
+        kw = self.click(modal.on_submit)[2]
+        self.probe_edits(kw["view"], a)
+        kw["view"].skill_select._values = ["listen"]
+        kw = self.click(kw["view"].skill_select.callback)[2]
+        self.probe_edits(kw["view"], a)
+        kw = self.click(kw["view"]._remove)[2]                                # a removing save, confirmed
+        kw = self.click(kw["view"]._remove)[2]
+        self.probe_edits(kw["view"], a)
+
+    def test_z1_add_skill_then_back(self):
+        a = self.hero()
+        kw = self.interest_named(a, "survival", "Raft", "0")
+        _, _, kw = self.click(kw["view"]._add)
+        _, _, kw = self.click(kw["view"]._back)
+        self.assertIn("Survival (Raft)", kw["view"].previous_button.label)
+        self.probe_edits(kw["view"], a)
+
+    def test_z1_a_definition_removed_from_another_panel(self):
+        a = self.hero()
+        with self.conn() as conn:
+            CreationService(conn).allocate_batch(OWNER, a, {"listen": (None, 5)})
+        kw = self.interest_named(a, "lore", "Dream", "10")
+        kw["view"].skill_select._values = ["listen"]
+        screen = self.click(kw["view"].skill_select.callback)[2]["view"]     # Edit Lore (Dream) again offered
+        self.assertIn("Lore (Dream)", screen.previous_button.label)
+        with self.conn() as conn:                                             # its last allocation goes elsewhere
+            CreationService(conn).allocate_batch(OWNER, a, {"lore__dream": (None, 0)})
+            self.assertIsNone(conn.execute("SELECT 1 FROM skill_defs WHERE key = 'lore__dream'").fetchone())
+        self.probe_edits(screen, a)
+        _, (modal,), _ = self.click(screen.previous_button.callback)
+        set_input(modal.points_input, "12")
+        kw = self.stale_save(modal.on_submit)
+        self.no_edit_again(kw["view"])
+        self.probe_edits(kw["view"], a)
+
+    def test_z1_a_carried_specialization_is_drawn_again_only_while_it_can_be_made(self):
+        """The rule at the one place the screen is drawn: a last edit neither defined nor carried is dropped."""
+        a = self.hero()
+        _, view = self.step(a, "allocation", screen="interest", last="survival__raft")
+        self.no_edit_again(view)
+        self.assertIsNone(view.last)
+        _, view = self.step(a, "allocation", screen="interest", last="survival__raft",
+                            named_specs=(("survival__raft", "survival", "Raft"),))
+        self.assertIn("Survival (Raft)", view.previous_button.label)
+        self.probe_edits(view, a)
+
+    # Z2: a form sent from an out-of-date screen is told so before its own input is judged.
+    def test_z2_every_form_compares_before_judging_what_was_typed(self):
+        self.assertEqual(sorted({c for _, c, _, _ in INVALID_FORMS}), sorted(FORMS_PINNED))
+        for name, _cls, kind, opener in INVALID_FORMS:
+            for changed in (True, False):
+                with self.subTest(form=name, changed_elsewhere=changed):
+                    a = self.fixture(kind)
+                    try:
+                        self.current = a
+                        submit = opener(self, a)
+                        if changed:
+                            self.elsewhere(a)
+                        before, now = self.dump(), self.rev(a)
+                        kind_, args_, kw = self.use(submit, ())
+                        self.assertEqual(self.dump(), before)                  # nothing saved
+                        if changed:
+                            self.assertEqual((kind_, kw.get("content")), ("edit_message", STALE_EN), (args_, kw))
+                            self.assertEqual(kw["view"].rev, now)              # the screen drawn again, current
+                            self.assertIsNotNone(kw["embed"])
+                        else:                                                  # control: the input is refused
+                            text = str(kw.get("content") or "") + (args_[0] if args_ and isinstance(args_[0], str)
+                                                                   else "")
+                            self.assertNotIn("out of date", text)
+                            self.assertTrue(text, (kind_, args_, kw))
+                    finally:
+                        self.retire(a)
+
+    def test_z2_every_form_in_the_bot_is_pinned_or_named_as_not_judged(self):
+        import discord
+        import importlib
+        for m in ("views", "creation_views", "pulp_creation_views", "keeper_views", "pulp_views", "roll_views",
+                  "characters_cog", "campaign_cog", "pulp_cog", "arrange_views"):
+            try:
+                importlib.import_module("apps.discord_bot." + m)
+            except ImportError:                                                # pragma: no cover
+                pass
+
+        def subclasses(c):
+            for s in c.__subclasses__():
+                yield s
+                yield from subclasses(s)
+        found = {c.__name__ for c in subclasses(discord.ui.Modal) if c.__module__.startswith("apps.discord_bot")}
+        self.assertEqual(found, set(FORMS_PINNED) | set(FORMS_NOT_JUDGED))
+
+    # Z5: a screen drawn again from an out-of-date sheet editor shows what the current sheet allows.
+    def z5_joined_after_the_editor(self, ruleset="coc7e"):
+        from cocbot.campaigns.service import CampaignService
+        a = self.fixture("pulp") if ruleset == "pulp" else self.hero(occupation=None)
+        self.svc().finalize(OWNER, a)
+        channel = 5001
+        ctx = self.V.Ctx(self.db, OWNER, spec_tests.GUILD, "en", channel)
+        _, editor = self.build(lambda: self.V.render_panel(ctx, a))
+        self.assertFalse(editor.resources_button.disabled)
+        with self.conn() as conn:
+            camps = CampaignService(conn)
+            cid = camps.create("100", "Night", channel_id=channel, guild_id=spec_tests.GUILD).id
+            camps.set_rules("100", cid, ruleset=ruleset)
+            camps.invite("100", cid, OWNER)
+            camps.join(OWNER, cid, a)
+        return a, editor
+
+    def test_z5_gpt_note_2_resources_on_the_editor_drawn_before_joining(self):
+        """audit-ri-b-gpt.md Note 2: open the editor, join the campaign, press HP·MP·SAN on the old editor."""
+        a, editor = self.z5_joined_after_the_editor()
+        luck = self.get(a).luck
+        kind, args_, kw = self.click(editor.resources_button.callback)
+        self.assertEqual((kind, kw.get("content")), ("edit_message", STALE_EN))   # no form: the sheet as it is now
+        self.assertTrue(kw["view"].resources_button.disabled)
+        self.assertEqual(self.get(a).luck, luck)
+
+    def test_z5_the_archive_confirmation_drawn_from_the_old_editor_reads_the_campaign_from_storage(self):
+        a, editor = self.z5_joined_after_the_editor()
+        kw = self.click(editor.archive_button.callback)[2]                    # the archive confirmation
+        self.assertTrue(kw["view"].resources_button.disabled)
+        self.assertTrue(kw["view"].in_campaign)
+
+    def test_z5_the_pulp_options_opened_from_the_old_editor_read_the_campaign_from_storage(self):
+        from cocbot.i18n import render
+        _, editor = self.z5_joined_after_the_editor("pulp")
+        kw = self.click(editor.pulp_options_button.callback)[2]               # the Pulp options panel
+        self.assertTrue(kw["view"].in_campaign)
+        self.assertIn(render("pc_options_campaign", "en"), kw["embed"].description)
+
 
 # The base class's own tests run in their own module, not again here
 for _name in [n for n in vars(spec_tests.ScreenTests) if n.startswith("test_")]:
@@ -1764,3 +2156,30 @@ if _rt is not None and HAVE_DISCORD:
     RecordedTalentCommandTests = _recorded(_tp.TalentCommandTests, (
         "test_t2a_luck_re_render_keeps_the_tagged_lines",
         "test_t2b_talent_luck_says_what_the_bot_did_and_what_stays_yours"))
+
+
+# --- lane R3, Z4: every listed writer and helper is seen by the recorder ----------------------------------------------
+# Last in the module, so that it runs after every recorded test above (pytest and unittest both run a module's
+# classes in the order they are written). It judges only a run that ran them all: a run of part of the module
+# (-k, one class) is skipped, not passed.
+
+class RecorderCoverageTests(unittest.TestCase):
+    def test_every_writer_and_helper_was_seen_on_a_recorded_write(self):
+        module = sys.modules[__name__]
+        wanted = set()
+        for case in _flatten(unittest.TestLoader().loadTestsFromModule(module)):
+            if isinstance(case, Recorded):
+                wanted.add(case.id())
+        missing_runs = wanted - _RAN
+        if missing_runs:
+            self.skipTest(f"{len(missing_runs)} recorded tests of this module did not run here")
+        unseen = [entry for entry in WRITERS + HELPERS if entry not in _SEEN]
+        self.assertEqual(unseen, [], "listed, but on the stack of no recorded write: nothing exercises it")
+
+
+def _flatten(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from _flatten(item)
+        else:
+            yield item
