@@ -1436,6 +1436,13 @@ CATALOG: Dict[str, tuple] = {
     "pp_talent_part_cmd": (" · uses {cmd}", " · 使用 {cmd}"),
     "pc_sheet_tal_line": ("**{name}**{marks}: {summary}", "**{name}**{marks}：{summary}"),
     # --- END lane T1 ----------------------------------------------------------------------------
+    # --- lane R: out-of-date screens (docs/PULP.md "Out-of-date screens") -------------------------
+    "screen_stale": ("⚠️ This screen was out of date: the investigator was changed from another panel or "
+                     "command after it was drawn. Nothing was saved. This is the screen as it is now; "
+                     "check it and try again.",
+                     "⚠️ 此界面已过期：绘制后，调查员已在其他面板或指令中被修改。未保存任何内容。"
+                     "以下为当前的界面；请核对后重试。"),
+    # --- END lane R -----------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

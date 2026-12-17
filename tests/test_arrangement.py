@@ -20,7 +20,7 @@ import tempfile
 import unittest
 
 from tests.helpers import SeqRandom, fresh_db
-from tests.test_discord_layer import HAVE_DISCORD, fake_interaction
+from tests.test_discord_layer import HAVE_DISCORD, as_discord, fake_interaction
 from tests.test_pulp_discord_creation import check_embed_limits, check_view_limits, screen_texts
 
 ALICE, BOB = 111111111111111111, 222222222222222222
@@ -461,7 +461,8 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(migrate(conn, MIGRATIONS_DIR)[0], "101_characteristic_rolls.sql")
             after = dict(conn.execute("SELECT * FROM investigators").fetchone())
             self.assertEqual({k: after[k] for k in before}, before)
-            self.assertEqual({k: after[k] for k in set(after) - set(before)}, {"char_rolls": None, "creation_notes": None})   # 103 too
+            self.assertEqual({k: after[k] for k in set(after) - set(before)}, {"char_rolls": None, "creation_notes": None,
+                                                                              "rev": 0})   # 103 and 106 too
             self.assertEqual(migrate(conn, MIGRATIONS_DIR), [])
             conn.close()
 
@@ -522,7 +523,7 @@ class DiscordTests(unittest.TestCase):
 
     def click(self, callback, user=ALICE):
         it = fake_interaction(user)
-        self.arun(callback(it))
+        self.arun(as_discord(callback, it))
         return it.response.calls[0]
 
     def open(self, lang="en", inv_id=None):
@@ -638,13 +639,19 @@ class DiscordTests(unittest.TestCase):
         with self.service() as conn:
             InvestigatorService(conn).set_characteristics(ALICE, self.inv_id, {"STR": 90})
         it = fake_interaction(ALICE)
-        self.arun(view.save_button.callback(it))
-        self.assertEqual(it.response.calls[0][0], "send_message")
-        self.assertIn("nothing to rearrange", it.response.calls[0][1][0])
+        self.arun(as_discord(view.save_button.callback, it))
+        # lane R: the revision is compared first; the screen is out of date, nothing is saved, and the
+        # current screen is drawn (the sheet: the rolls are no longer on it, so there is nothing to rearrange)
+        kind, _, kw = it.response.calls[0]
+        self.assertEqual(kind, "edit_message")
+        self.assertIn("out of date", kw["content"])
+        self.assertIn("Nothing was saved", kw["content"])
+        self.assertEqual(type(kw["view"]).__name__, "EditorView")
         self.assertEqual(self.chars(), dict(ROLLS, STR=90))
         it = fake_interaction(ALICE)
         self.arun(view.reset_button.callback(it))
         self.assertEqual(it.response.calls[0][0], "send_message")
+        self.assertIn("nothing to rearrange", it.response.calls[0][1][0])
 
     def test_pulp_screen_names_the_core_and_explains_a_core_refusal(self):
         from cocbot.characters.service import InvestigatorService

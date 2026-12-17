@@ -194,13 +194,17 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                     investigator: Optional[str] = None) -> None:
         try:
             inv = self._resolve(interaction, investigator)
+            lang = self.ctx(interaction).lang
             with service(self.ctx(interaction)) as svc:
-                inv = svc.set_skill(interaction.user.id, inv.id, skill, value)
+                from cocbot.specializations import names_for
+                # read before the save, which may remove a specialization's definition (its last value)
                 sd = resolve_skill(skill, conn=svc.conn)
-                shown = sd.display_name if sd else skill
-                if sd is not None:      # a specialization: the family in the viewer's language (G5)
-                    from cocbot.specializations import names_for
-                    shown = names_for(svc.conn, [sd.key], self.ctx(interaction).lang).get(sd.key, shown)
+                before = names_for(svc.conn, [sd.key], lang).get(sd.key) if sd is not None else None
+                inv = svc.set_skill(interaction.user.id, inv.id, skill, value)
+                sd = sd or resolve_skill(skill, conn=svc.conn)     # one defined by this save
+                shown = before or (sd.display_name if sd else skill)
+                if sd is not None and before is None:   # a specialization: the family in the viewer's language (G5)
+                    shown = names_for(svc.conn, [sd.key], lang).get(sd.key, shown)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx(interaction))
             return

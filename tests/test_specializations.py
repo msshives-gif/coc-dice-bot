@@ -20,7 +20,7 @@ from unittest import mock
 from tests.helpers import fresh_db
 
 try:
-    from tests.test_discord_layer import HAVE_DISCORD, fake_interaction, set_input
+    from tests.test_discord_layer import HAVE_DISCORD, as_discord, fake_interaction, set_input
     from tests.test_pulp_discord_creation import CJK, check_embed_limits, check_view_limits, screen_texts
 except ImportError:                                    # pragma: no cover
     HAVE_DISCORD = False
@@ -397,10 +397,13 @@ class MigrationTests(unittest.TestCase):
                 conn.commit()
                 cols = [r[1] for r in conn.execute("PRAGMA table_info(skill_defs)")]
                 before = [tuple(r) for r in conn.execute(f"SELECT {', '.join(cols)} FROM skill_defs ORDER BY key")]
-                others = {t: [tuple(r) for r in conn.execute(f"SELECT * FROM {t} ORDER BY rowid")]
-                          for t in ("investigators", "investigator_skills", "investigator_skill_points",
-                                    "skill_def_i18n", "skill_def_aliases")}
-                self.assertEqual(migrate(conn), ["104_specializations.sql"])
+                tables = ("investigators", "investigator_skills", "investigator_skill_points",
+                          "skill_def_i18n", "skill_def_aliases")
+                old_cols = {t: ", ".join(r[1] for r in conn.execute(f"PRAGMA table_info({t})")) for t in tables}
+                others = {t: [tuple(r) for r in conn.execute(f"SELECT {old_cols[t]} FROM {t} ORDER BY rowid")]
+                          for t in tables}
+                # 106 (the investigator revision) adds a column after 104; the columns 104 found are unchanged
+                self.assertEqual(migrate(conn), ["104_specializations.sql", "106_investigator_rev.sql"])
                 after = [tuple(r) for r in conn.execute(f"SELECT {', '.join(cols)} FROM skill_defs ORDER BY key")]
                 ruleset = cols.index("ruleset")
                 lore_before = next(r for r in before if r[cols.index("key")] == "lore")
@@ -410,7 +413,8 @@ class MigrationTests(unittest.TestCase):
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM skill_defs WHERE parent_key IS NOT NULL "
                                               "OR spec_label IS NOT NULL").fetchone()[0], 0)
                 for t, rows in others.items():
-                    self.assertEqual([tuple(r) for r in conn.execute(f"SELECT * FROM {t} ORDER BY rowid")], rows, t)
+                    self.assertEqual([tuple(r) for r in conn.execute(f"SELECT {old_cols[t]} FROM {t} ORDER BY rowid")],
+                                     rows, t)
                 self.assertEqual(migrate(conn), [])                      # run again: nothing to do
             finally:
                 conn.close()
@@ -490,7 +494,7 @@ class ScreenTests(unittest.TestCase):
 
     def click(self, callback, *args, user=ALICE):
         it = fake_interaction(user)
-        self.arun(callback(it, *args))
+        self.arun(as_discord(callback, it, *args))
         return it.response.calls[0]
 
     def hero(self, ruleset="coc7e", occupation="antiquarian", archetype=None, owner=ALICE, core="DEX"):

@@ -25,7 +25,7 @@ from typing import Callable, List, Optional, Tuple
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import InvalidState, NotFound, ValidationError
+from cocbot.characters.service import InvalidState, NotFound, ValidationError, touch
 from cocbot.i18n import Msg
 from cocbot.mechanics.checks import SuccessLevel, success_level
 from cocbot.mechanics.dice import roll_d100_bonus_penalty_candidates
@@ -273,20 +273,20 @@ class RollService:
         return self._status(self.get(user_id, roll_id))
 
     def spend_luck(self, user_id: object, roll_id: int, difficulty: str, *, request_id: Optional[object] = None,
-                   expected_version: Optional[int] = None) -> SpendResult:
+                   expected_version: Optional[int] = None, expect_rev: Optional[int] = None) -> SpendResult:
         """Spend the Luck needed to reach ``difficulty`` on the caller's own roll. All or nothing."""
         if self.conn.in_transaction:
             self.conn.commit()
         self.conn.execute("BEGIN IMMEDIATE")
         try:
-            result = self._spend(user_id, roll_id, difficulty, request_id, expected_version)
+            result = self._spend(user_id, roll_id, difficulty, request_id, expected_version, expect_rev)
         except Exception:
             self.conn.rollback()
             raise
         self.conn.commit()
         return result
 
-    def _spend(self, user_id, roll_id, difficulty, request_id, expected_version) -> SpendResult:
+    def _spend(self, user_id, roll_id, difficulty, request_id, expected_version, expect_rev=None) -> SpendResult:
         roll = self.get(user_id, roll_id)
         if request_id is not None:
             prior = self.conn.execute("SELECT roll_id, luck_before, luck_after FROM roll_events WHERE request_id=?",
@@ -305,6 +305,8 @@ class RollService:
         if option is None:
             raise InvalidState(Msg("luck_not_enough"))
         before = int(status.current_luck)  # type: ignore[arg-type]
+        if roll.luck_scope != "campaign":
+            touch(self.conn, roll.investigator_id, expect_rev)    # the personal sheet's Luck changes
         cur = self.conn.execute(
             "UPDATE rolls SET luck_spent=?, effective=?, effective_level=?, state_version=state_version+1, "
             "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE roll_id=? AND state_version=? AND luck_spent=0",

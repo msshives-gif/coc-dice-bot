@@ -7,7 +7,7 @@ until Save. Text follows the player's display language (Ctx.lang).
 """
 from __future__ import annotations
 
-from typing import Dict, List, Mapping, Optional
+from typing import Dict, List, Mapping, Optional, Tuple
 
 import discord
 
@@ -76,6 +76,7 @@ class ArrangeView(OwnedView):
     def __init__(self, ctx: Ctx, inv: Investigator, rolls: Mapping[str, int], pending: Mapping[str, int]):
         super().__init__(ctx)
         self.inv = inv
+        self.rev = inv.rev
         self.rolls: Dict[str, int] = dict(rolls)
         self.pending: Dict[str, int] = dict(pending)
         lang = ctx.lang
@@ -124,7 +125,7 @@ class ArrangeView(OwnedView):
         try:
             with service(self.ctx) as svc:
                 before = svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
-                after = svc.arrange_characteristics(self.ctx.owner_id, self.inv.id, self.pending)
+                after = svc.arrange_characteristics(self.ctx.owner_id, self.inv.id, self.pending, expect_rev=self.rev)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -133,29 +134,37 @@ class ArrangeView(OwnedView):
         content = render("arr_done", self.ctx.lang, list=", ".join(changed)) if changed else None
         await refresh_panel(interaction, self.ctx, after.id, content=content)
 
+    def redraw(self) -> Tuple[discord.Embed, "ArrangeView"]:
+        return render_arrange(self.ctx, self.inv.id)      # the sheet's values as they are now
 
-async def show_arrange(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
-                       pending: Optional[Mapping[str, int]] = None) -> None:
-    """Open or redraw the screen. ``pending`` is the arrangement being tried; it is dropped for the
-    sheet's own values when it no longer holds the rolled numbers (the sheet changed meanwhile)."""
-    try:
-        with service(ctx) as svc:
-            inv = svc.get(ctx.owner_id, investigator_id, include_archived=False)
-        if inv.status != STATUS_DRAFT:
-            raise InvalidState(Msg("arr_draft_only"))
-        rolls = arrangement.live_rolls(inv)
-        if rolls is None:
-            raise InvalidState(Msg("arr_no_rolls"))
-    except CharacterError as e:
-        await reply_error(interaction, e, ctx)
-        return
+
+def render_arrange(ctx: Ctx, investigator_id: int,
+                   pending: Optional[Mapping[str, int]] = None) -> Tuple[discord.Embed, "ArrangeView"]:
+    """The screen. ``pending`` is the arrangement being tried; it is dropped for the sheet's own values when
+    it no longer holds the rolled numbers (the sheet changed meanwhile). Raises the refusals."""
+    with service(ctx) as svc:
+        inv = svc.get(ctx.owner_id, investigator_id, include_archived=False)
+    if inv.status != STATUS_DRAFT:
+        raise InvalidState(Msg("arr_draft_only"))
+    rolls = arrangement.live_rolls(inv)
+    if rolls is None:
+        raise InvalidState(Msg("arr_no_rolls"))
     current = {k: int(inv.characteristics[k]) for k in CHARACTERISTICS}  # type: ignore[arg-type]
     trying = current
     if pending is not None and set(pending) == set(CHARACTERISTICS) and arrangement.same_values(rolls, pending):
         trying = {k: int(pending[k]) for k in CHARACTERISTICS}
-    view = ArrangeView(ctx, inv, rolls, trying)
-    await interaction.response.edit_message(content=None, embed=arrange_embed(inv, rolls, trying, ctx.lang),
-                                            view=view)
+    return arrange_embed(inv, rolls, trying, ctx.lang), ArrangeView(ctx, inv, rolls, trying)
 
 
-__all__ = ["ArrangeView", "arrange_embed", "can_arrange", "show_arrange", "state_text"]
+async def show_arrange(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
+                       pending: Optional[Mapping[str, int]] = None) -> None:
+    """Open or redraw the screen (render_arrange)."""
+    try:
+        embed, view = render_arrange(ctx, investigator_id, pending)
+    except CharacterError as e:
+        await reply_error(interaction, e, ctx)
+        return
+    await interaction.response.edit_message(content=None, embed=embed, view=view)
+
+
+__all__ = ["ArrangeView", "arrange_embed", "can_arrange", "render_arrange", "show_arrange", "state_text"]

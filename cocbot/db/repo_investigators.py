@@ -56,6 +56,7 @@ def _row_to_investigator(row: sqlite3.Row, skills: Mapping[str, int],
         char_rolls=row["char_rolls"] if "char_rolls" in row.keys() else None,
         creation_notes=row["creation_notes"] if "creation_notes" in row.keys() else None,
         talents=tuple(talents),
+        rev=int(row["rev"]) if "rev" in row.keys() else 0,
     )
 
 

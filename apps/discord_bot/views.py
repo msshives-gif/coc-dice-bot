@@ -15,7 +15,7 @@ from typing import Iterator, Optional, Tuple
 import discord
 
 from cocbot.characters.models import STATUS_DRAFT, Investigator
-from cocbot.characters.service import CharacterError, InvestigatorService, guild_scope, GLOBAL_SCOPE
+from cocbot.characters.service import CharacterError, InvestigatorService, StaleScreen, guild_scope, GLOBAL_SCOPE
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_skill_defs import skill_display_names
 from cocbot.mechanics import generation
@@ -125,6 +125,29 @@ async def reply_error(interaction: discord.Interaction, err: Exception, ctx: Opt
         await interaction.response.send_message(msg, ephemeral=True)
 
 
+async def show_stale(interaction: discord.Interaction, ctx: Ctx, investigator_id: int, redraw=None) -> None:
+    """The one handler for a screen that was out of date (StaleScreen; docs/PULP.md "Out-of-date screens"):
+    nothing was saved, the player is told so, and the current version of the same screen is drawn in its
+    place (``redraw``, returning an embed and a view that carry the new revision). When that screen can no
+    longer be drawn (a draft finished or switched elsewhere) the sheet editor is drawn instead."""
+    from cocbot.i18n import render
+    shown = None
+    for attempt in (redraw, lambda: render_panel(ctx, investigator_id)):
+        if attempt is None:
+            continue
+        try:
+            shown = attempt()
+            break
+        except CharacterError:
+            continue
+    embed, view = shown if shown is not None else (None, None)
+    content = render("screen_stale", ctx.lang)
+    if interaction.response.is_done():
+        await interaction.edit_original_response(content=content, embed=embed, view=view)
+    else:
+        await interaction.response.edit_message(content=content, embed=embed, view=view)
+
+
 async def refresh_panel(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
                         content: Optional[str] = None) -> None:
     embed, view = render_panel(ctx, investigator_id)
@@ -146,16 +169,24 @@ def _text(label: str, default: Optional[object] = None, *, required: bool = Fals
 
 
 class OwnedModal(discord.ui.Modal):
-    def __init__(self, ctx: Ctx, title: str, investigator_id: Optional[int] = None, from_panel: bool = True):
+    def __init__(self, ctx: Ctx, title: str, investigator_id: Optional[int] = None, from_panel: bool = True,
+                 rev: Optional[int] = None):
         super().__init__(title=title, timeout=PANEL_TIMEOUT)
         self.ctx = ctx
         self.investigator_id = investigator_id
         self.from_panel = from_panel
+        self.rev = rev            # the revision of the values the form was filled with when it opened
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         return interaction.user.id == self.ctx.owner_id
 
+    def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
+        return render_panel(self.ctx, self.investigator_id)    # type: ignore[arg-type]
+
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
+        if isinstance(error, StaleScreen):
+            await show_stale(interaction, self.ctx, error.investigator_id, self.redraw)
+            return
         await reply_error(interaction, error, self.ctx)
 
     async def apply(self, svc: InvestigatorService) -> Investigator:  # pragma: no cover - overridden
@@ -189,7 +220,7 @@ class BioModal(OwnedModal):
     def __init__(self, ctx: Ctx, inv: Optional[Investigator] = None, from_panel: bool = True,
                  ruleset: Optional[str] = None):
         super().__init__(ctx, "New investigator" if inv is None else f"Biography — {inv.name}"[:45],
-                         None if inv is None else inv.id, from_panel)
+                         None if inv is None else inv.id, from_panel, None if inv is None else inv.rev)
         self.ruleset = ruleset      # new investigators only; None = default_ruleset()
         self.name_input = _text("Name", inv.name if inv else None, required=True, max_length=64)
         self.occupation_input = _text("Occupation", inv.occupation if inv else None, placeholder="e.g. Antiquarian")
@@ -208,7 +239,8 @@ class BioModal(OwnedModal):
             if svc.active(self.ctx.owner_id, self.ctx.guild_id) is None:
                 svc.select(self.ctx.owner_id, inv.id, self.ctx.guild_id)
             return inv
-        return svc.update_bio(self.ctx.owner_id, self.investigator_id, name=self.name_input.value, **bio)
+        return svc.update_bio(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev,
+                              name=self.name_input.value, **bio)
 
     def created_message(self, inv: Investigator) -> Optional[str]:
         from cocbot.i18n import render
@@ -231,7 +263,7 @@ class BioModal(OwnedModal):
 
 class CharacteristicsModal(OwnedModal):
     def __init__(self, ctx: Ctx, inv: Investigator, keys: Tuple[str, ...]):
-        super().__init__(ctx, f"Characteristics — {inv.name}"[:45], inv.id)
+        super().__init__(ctx, f"Characteristics — {inv.name}"[:45], inv.id, rev=inv.rev)
         self.inputs = {}
         formulas = generation.formulas(inv.ruleset, inv.core_characteristic if inv.is_pulp else None)
         for key in keys:
@@ -248,13 +280,14 @@ class CharacteristicsModal(OwnedModal):
 
     async def apply(self, svc: InvestigatorService) -> Investigator:
         return svc.set_characteristics(
-            self.ctx.owner_id, self.investigator_id, {k: ti.value for k, ti in self.inputs.items()}
+            self.ctx.owner_id, self.investigator_id, {k: ti.value for k, ti in self.inputs.items()},
+            expect_rev=self.rev,
         )
 
 
 class SkillModal(OwnedModal):
     def __init__(self, ctx: Ctx, inv: Investigator):
-        super().__init__(ctx, f"Skill — {inv.name}"[:45], inv.id)
+        super().__init__(ctx, f"Skill — {inv.name}"[:45], inv.id, rev=inv.rev)
         from cocbot.i18n import label
         self.skill_input = _text(label("picker_search_label", ctx.lang, 45), required=True, max_length=60,
                                  placeholder=label("picker_search_example", ctx.lang, 100))
@@ -263,12 +296,13 @@ class SkillModal(OwnedModal):
         self.add_item(self.value_input)
 
     async def apply(self, svc: InvestigatorService) -> Investigator:
-        return svc.set_skill(self.ctx.owner_id, self.investigator_id, self.skill_input.value, self.value_input.value)
+        return svc.set_skill(self.ctx.owner_id, self.investigator_id, self.skill_input.value, self.value_input.value,
+                             expect_rev=self.rev)
 
 
 class ResourcesModal(OwnedModal):
     def __init__(self, ctx: Ctx, inv: Investigator):
-        super().__init__(ctx, f"Current values — {inv.name}"[:45], inv.id)
+        super().__init__(ctx, f"Current values — {inv.name}"[:45], inv.id, rev=inv.rev)
         d = inv.derived()
         hp_label = f"HP (max {d.hp_max}; blank = full)" if d.hp_max is not None else "HP (set CON and SIZ first)"
         mp_label = f"MP (max {d.mp_max}; blank = full)" if d.mp_max is not None else "MP (set POW first)"
@@ -280,7 +314,7 @@ class ResourcesModal(OwnedModal):
             self.add_item(item)
 
     async def apply(self, svc: InvestigatorService) -> Investigator:
-        return svc.set_resources(self.ctx.owner_id, self.investigator_id, hp=self.hp_input.value,
+        return svc.set_resources(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev, hp=self.hp_input.value,
                                  mp=self.mp_input.value, san=self.san_input.value, luck=self.luck_input.value)
 
 
@@ -290,6 +324,7 @@ class OwnedView(discord.ui.View):
     def __init__(self, ctx: Ctx, timeout: float = PANEL_TIMEOUT):
         super().__init__(timeout=timeout)
         self.ctx = ctx
+        self.rev: Optional[int] = None       # the investigator's revision this screen was drawn from
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.ctx.owner_id:
@@ -297,7 +332,15 @@ class OwnedView(discord.ui.View):
             return False
         return True
 
+    def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
+        """The current version of this screen (after StaleScreen). Screens override it; by default the
+        sheet editor of the investigator is drawn (show_stale)."""
+        raise CharacterError("no screen of its own to redraw")
+
     async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:  # type: ignore[override]
+        if isinstance(error, StaleScreen):
+            await show_stale(interaction, self.ctx, error.investigator_id, self.redraw)
+            return
         await reply_error(interaction, error, self.ctx)
 
 
@@ -317,6 +360,7 @@ class EditorView(OwnedView):
     def __init__(self, ctx: Ctx, inv: Investigator, confirm: Optional[str] = None, in_campaign: bool = False):
         super().__init__(ctx)
         self.inv = inv
+        self.rev = inv.rev
         self.in_campaign = in_campaign
         if in_campaign:
             # Campaign HP/MP/SAN/Luck belong to the Keeper; personal values are edited outside the campaign.
@@ -429,7 +473,7 @@ class EditorView(OwnedView):
             await interaction.response.edit_message(content=content, embed=embed, view=view)
             return
         with service(self.ctx) as svc:
-            inv = svc.roll_characteristics(self.ctx.owner_id, inv.id)
+            inv = svc.roll_characteristics(self.ctx.owner_id, inv.id, expect_rev=self.rev)
         if inv.is_pulp:
             from apps.discord_bot.pulp_creation_views import rolled_text
             await refresh_panel(interaction, self.ctx, inv.id, content=rolled_text(inv, self.ctx.lang))
@@ -455,7 +499,7 @@ class EditorView(OwnedView):
     @discord.ui.button(label="Make active", style=discord.ButtonStyle.success, emoji="⭐", row=2)
     async def select_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         with service(self.ctx) as svc:
-            inv = svc.select(self.ctx.owner_id, self.inv.id, self.ctx.guild_id)
+            inv = svc.select(self.ctx.owner_id, self.inv.id, self.ctx.guild_id, expect_rev=self.rev)
         where = ("in this server (overrides your default here)" if self.ctx.guild_id
                  else "as your default everywhere (servers with their own choice keep it)")
         await refresh_panel(interaction, self.ctx, inv.id, content=f"⭐ **{inv.name}** is now active {where}.")
@@ -482,7 +526,7 @@ class EditorView(OwnedView):
             await interaction.response.edit_message(content=render(code, self.ctx.lang), embed=embed, view=view)
             return
         with service(self.ctx) as svc:
-            inv = svc.finalize(self.ctx.owner_id, self.inv.id)
+            inv = svc.finalize(self.ctx.owner_id, self.inv.id, expect_rev=self.rev)
         if inv.creation_validated:
             from apps.discord_bot.creation_views import CREATION_FINISHED_MESSAGE, creation_finished_text
             message = (creation_finished_text(inv.name, self.ctx.lang, True) if inv.is_pulp
@@ -506,7 +550,7 @@ class EditorView(OwnedView):
                                               in_campaign=self.in_campaign))
             return
         with service(self.ctx) as svc:
-            inv = svc.archive(self.ctx.owner_id, self.inv.id)
+            inv = svc.archive(self.ctx.owner_id, self.inv.id, expect_rev=self.rev)
         await refresh_panel(interaction, self.ctx, inv.id, content=f"🗄️ **{inv.name}** archived.")
 
     # Ruleset and Pulp hero controls (labels set in _ruleset_buttons).
@@ -533,6 +577,9 @@ class EditorView(OwnedView):
     def _fresh(self) -> Investigator:
         with service(self.ctx) as svc:
             return svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
+
+    def redraw(self) -> Tuple[discord.Embed, "EditorView"]:
+        return render_panel(self.ctx, self.inv.id)
 
 
 def render_collection(ctx: Ctx, show_archived: bool = False, page: int = 0) -> Tuple[discord.Embed, "CollectionView"]:
@@ -604,11 +651,16 @@ class ConfirmDeleteView(OwnedView):
     def __init__(self, ctx: Ctx, inv: Investigator):
         super().__init__(ctx, timeout=120)
         self.inv = inv
+        self.rev = inv.rev
+
+    def redraw(self) -> Tuple[Optional[discord.Embed], "ConfirmDeleteView"]:
+        with service(self.ctx) as svc:
+            return None, ConfirmDeleteView(self.ctx, svc.get(self.ctx.owner_id, self.inv.id))
 
     @discord.ui.button(label="Delete permanently", style=discord.ButtonStyle.danger)
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         with service(self.ctx) as svc:
-            svc.delete(self.ctx.owner_id, self.inv.id)
+            svc.delete(self.ctx.owner_id, self.inv.id, expect_rev=self.rev)
         await interaction.response.edit_message(content=f"🗑️ **{self.inv.name}** was deleted.", view=None)
         self.stop()
 

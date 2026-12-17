@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from tests.helpers import SeqRandom
-from tests.test_discord_layer import HAVE_DISCORD, FakeFollowup, FakeResponse, set_input
+from tests.test_discord_layer import HAVE_DISCORD, FakeFollowup, FakeResponse, as_discord, set_input
 
 KEEPER, ALICE, BOB, CAROL = 300000000000000001, 111111111111111111, 222222222222222222, 333333333333333333
 GUILD, TABLE, LOUNGE = 900000000000000001, 700000000000000001, 700000000000000099
@@ -141,7 +141,7 @@ class IntegrationTests(unittest.TestCase):
 
     def click(self, callback, *args, user=ALICE):
         interaction = it(user)
-        self.arun(callback(interaction, *args))
+        self.arun(as_discord(callback, interaction, *args))
         return interaction.response.calls[0]
 
     def step(self, iid, step=None, user=ALICE, lang="en", **state):

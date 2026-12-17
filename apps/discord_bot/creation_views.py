@@ -111,7 +111,7 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
             if step in pulp.PULP_STEPS:
                 embed, view = pulp.PULP_STEPS[step](r, **state)
                 pulp.apply_pulp_nav(view, step)
-                return embed, view
+                return embed, _drawn(view, inv, step, state)
         elif step in ("archetype", "talents"):
             raise InvalidState(Msg("pulp_only"))
         if step is None:
@@ -120,7 +120,7 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
             raise InvalidState(Msg("enter_chars_first"))
         occ = svc.occupation_of(inv)
         if occ is None and step != "occupation":
-            step = "occupation"
+            step, state = "occupation", {}             # another step's state means nothing here
         r = _with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
                           state.get("named_specs"))
         builder = {"occupation": _occupation_step, "choices": _choices_step,
@@ -128,7 +128,15 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
         embed, view = builder(r, **state)
         if inv.is_pulp:
             pulp.apply_pulp_nav(view, step)
-        return embed, view
+        return embed, _drawn(view, inv, step, state)
+
+
+def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict) -> discord.ui.View:
+    """Every creation screen is drawn here: it carries the revision of the investigator it was drawn from
+    (sent with each write it makes) and how to draw its current version again (StepView.redraw)."""
+    view.rev = inv.rev                  # type: ignore[attr-defined]
+    view.drawn = (step, dict(state))    # type: ignore[attr-defined]
+    return view
 
 
 Pending = Tuple[Tuple[str, str, str], ...]   # (key, family, label): named on a screen, not saved yet
@@ -201,6 +209,18 @@ class StepView(OwnedView):
     async def _to_sheet(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.views import refresh_panel
         await refresh_panel(interaction, self.ctx, self.investigator_id)
+
+    stale_drop: Tuple[str, ...] = ()    # state that was a one-time note of the write just made
+
+    def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
+        """The current version of this screen: the same step and screen state, read again; where that step
+        cannot be drawn now, the step the player has reached."""
+        step, state = getattr(self, "drawn", (None, {}))
+        try:
+            return render_step(self.ctx, self.investigator_id, step,
+                               **{k: v for k, v in state.items() if k not in self.stale_drop})
+        except CharacterError:
+            return render_step(self.ctx, self.investigator_id)
 
 
 # --- shared skill picker ---------------------------------------------------------------------
@@ -312,7 +332,7 @@ class SkillSearchModal(discord.ui.Modal):
         await self.parent.picker_navigate(interaction, category=None, query=self.query_input.value.strip(), page=0)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
-        await reply_error(interaction, error, self.parent.ctx)
+        await self.parent.on_error(interaction, error, None)
 
 
 def _picker_status(r: R, pp: PickerPage) -> str:
@@ -406,7 +426,8 @@ class OccupationStepView(StepView):
     async def choose(self, interaction: discord.Interaction, occupation_id: int, force: bool) -> None:
         try:
             with creation(self.ctx) as (_, svc):
-                inv = svc.set_occupation(self.ctx.owner_id, self.investigator_id, occupation_id, force=force)
+                inv = svc.set_occupation(self.ctx.owner_id, self.investigator_id, occupation_id, force=force,
+                                         expect_rev=self.rev)
                 next_step = svc.next_step(inv)
                 occ = svc.occupation_of(inv)
         except InvalidState as e:
@@ -441,7 +462,7 @@ class OccupationSearchModal(discord.ui.Modal):
         await self.parent.show(interaction, "occupation", page=0, query=self.query_input.value.strip())
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
-        await reply_error(interaction, error, self.parent.ctx)
+        await self.parent.on_error(interaction, error, None)
 
 
 class HomebrewModal(discord.ui.Modal):
@@ -458,18 +479,26 @@ class HomebrewModal(discord.ui.Modal):
             self.add_item(item)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        parent = self.parent
         try:
-            with creation(self.parent.ctx) as (_, svc):
-                inv = svc.create_homebrew(self.parent.ctx.owner_id, self.parent.investigator_id,
-                                          self.name_input.value, self.credit_input.value, self.formula_input.value)
-        except CharacterError as e:
-            await reply_error(interaction, e, self.parent.ctx)
+            with creation(parent.ctx) as (_, svc):
+                inv = svc.create_homebrew(parent.ctx.owner_id, parent.investigator_id, self.name_input.value,
+                                          self.credit_input.value, self.formula_input.value, expect_rev=parent.rev)
+        except InvalidState as e:
+            if getattr(e.args[0] if e.args else None, "code", None) == "confirm_occupation_change":
+                # picks or occupation points would go: the ordinary confirmation, naming the new occupation (R6)
+                await parent.show(interaction, "occupation", page=parent.page, query=parent.query,
+                                  pending=getattr(e, "occupation_id", None))
+                return
+            await reply_error(interaction, e, parent.ctx)
             return
-        await self.parent.show(interaction, "choices",
-                               content=render("hb_created", self.parent.ctx.lang, name=inv.occupation))
+        except CharacterError as e:
+            await reply_error(interaction, e, parent.ctx)
+            return
+        await parent.show(interaction, "choices", content=render("hb_created", parent.ctx.lang, name=inv.occupation))
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
-        await reply_error(interaction, error, self.parent.ctx)
+        await self.parent.on_error(interaction, error, None)
 
 
 # --- step: choices ----------------------------------------------------------------------
@@ -489,9 +518,11 @@ def choice_slots(occ) -> List[int]:
 def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[str]] = None,
                   category: Optional[str] = None, query: str = "", page: int = 0,
                   pos: Optional[int] = None, naming: Optional[str] = None, named_specs: Pending = (),
-                  queue: Sequence[str] = ()) -> Tuple[discord.Embed, discord.ui.View]:
+                  queue: Sequence[str] = (), before: Optional[Sequence[str]] = None
+                  ) -> Tuple[discord.Embed, discord.ui.View]:
     """``named_specs``: specializations named for the draft and not saved yet; ``queue``: family skills ticked
-    together with ``naming``, named next, in order (docs/PULP.md "Specializations")."""
+    together with ``naming``, named next, in order (docs/PULP.md "Specializations"); ``before``: the draft as it
+    was before that tick, which Back on a naming screen returns to (the whole tick is abandoned)."""
     occ = r.svc.occupation_of(r.inv)
     slots = choice_slots(occ)
     picks = load_picks(r.svc.conn, r.inv.id)
@@ -546,7 +577,8 @@ def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[st
         lines += ["", *spec_lines(r, naming, "spec_intro_choice")]
         e.description = "\n".join(x for x in lines if x is not None)[:4096]
         return e, ChoiceSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), slots, group, draft, saved,
-                                 count, back=not named_slot(slot), named_specs=named_specs, queue=queue, refunds=refunds)
+                                 count, back=not named_slot(slot), named_specs=named_specs, queue=queue, refunds=refunds,
+                                 before=before)
     status = _picker_status(r, pp)
     if status:
         lines += ["", status]
@@ -608,7 +640,7 @@ class ChoicesStepView(PickerMixin, StepView):
         if families:                 # a family's own skill is not a pick: name each one ticked, in order
             kept = tuple(k for k in new if not specs.is_family(k))
             await self.show(interaction, "choices", **self._state(draft=kept, naming=families[0],
-                                                                  queue=tuple(families[1:])))
+                                                                  queue=tuple(families[1:]), before=self.draft))
             return
         if len(new) > self.count:
             await reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx)
@@ -653,7 +685,7 @@ class ChoicesStepView(PickerMixin, StepView):
         try:
             with creation(self.ctx) as (inv_svc, svc):
                 svc.set_slot_picks(self.ctx.owner_id, self.investigator_id, slot_i, list(keys), pending=named_specs,
-                                   expect=expect)
+                                   expect=expect, expect_rev=self.rev)
                 inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
                 occ = svc.occupation_of(inv)
                 picks = load_picks(svc.conn, inv.id)
@@ -787,7 +819,7 @@ class SpecNameModal(discord.ui.Modal):
                                 None if self.points_input is None else (self.points_input.value or ""))
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
-        await reply_error(interaction, error, self.parent.ctx)
+        await self.parent.on_error(interaction, error, None)
 
 
 class ChoiceSpecView(SpecNameView):
@@ -797,10 +829,11 @@ class ChoiceSpecView(SpecNameView):
     def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Sequence[Tuple[str, str]],
                  slots: List[int], group: int, draft: Sequence[str], saved: Sequence[str], count: int,
                  back: bool = False, named_specs: Pending = (), queue: Sequence[str] = (),
-                 refunds: Sequence[Tuple[str, int]] = ()):
+                 refunds: Sequence[Tuple[str, int]] = (), before: Optional[Sequence[str]] = None):
         super().__init__(ctx, investigator_id, "choices", family, options)
         self.slots, self.group, self.draft, self.saved, self.count = slots, group, tuple(draft), tuple(saved), count
         self.named_specs, self.queue, self.refunds = tuple(named_specs), tuple(queue), tuple(refunds)
+        self.before = None if before is None else tuple(before)     # the draft before the tick (Back)
         lang = ctx.lang
         if back:                                  # opened by ticking the family in a group: back to its menu
             self.add_back(self._back)
@@ -822,7 +855,7 @@ class ChoiceSpecView(SpecNameView):
     save_group = ChoicesStepView.save_group
 
     def _state(self, **kw):
-        state = {"group": self.group, "draft": self.draft, "named_specs": self.named_specs}
+        state = {"group": self.group, "draft": self.draft, "named_specs": self.named_specs, "before": self.before}
         state.update(kw)
         return state
 
@@ -832,7 +865,10 @@ class ChoiceSpecView(SpecNameView):
         return cb
 
     async def _back(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "choices", **self._state())
+        """Back abandons the whole tick that opened the naming: every family ticked with it, the names given
+        to the ones before it, and the other skills ticked with it; the draft is as it was before the tick."""
+        draft = self.draft if self.before is None else self.before
+        await self.show(interaction, "choices", **self._state(draft=draft, before=None))
 
     async def _save(self, interaction: discord.Interaction) -> None:
         await self.save_group(interaction, self.draft, self.refunds)
@@ -955,9 +991,9 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
                          + "\n".join(spec_lines(r, naming, "spec_intro_interest")))[:4096]
         return e, InterestSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), page, mode, left,
                                    load_points(r.svc.conn, r.inv.id), r.names, origin, last,
-                                   {"category": category, "query": query, "ppage": ppage})
+                                   {"category": category, "query": query, "ppage": ppage, "named_specs": named_specs})
     if picking:
-        return _interest_picker_step(r, check, mode, page, category, query, ppage, origin, last)
+        return _interest_picker_step(r, check, mode, page, category, query, ppage, origin, last, named_specs)
     if screen == "interest":
         return _interest_screen(r, check, mode, page, selected, last, confirm_remove, named_specs)
     pages, _ = allocation_pages(check)
@@ -1186,7 +1222,7 @@ class AllocationStepView(StepView):
     async def choose_stat(self, interaction: discord.Interaction, stat: str) -> None:
         try:
             with creation(self.ctx) as (_, svc):
-                svc.set_formula_stat(self.ctx.owner_id, self.investigator_id, stat)
+                svc.set_formula_stat(self.ctx.owner_id, self.investigator_id, stat, expect_rev=self.rev)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -1254,7 +1290,8 @@ async def submit_batch(view: StepView, interaction: discord.Interaction,
         else:
             try:
                 _, result = svc.allocate_batch(view.ctx.owner_id, view.investigator_id, proposals, mode,
-                                               pending=tuple(p for p in carry if p[0] in proposals))
+                                               pending=tuple(p for p in carry if p[0] in proposals),
+                                               expect_rev=view.rev)
             except BatchRejected as e:
                 result = e.result
             except CharacterError as e:
@@ -1310,14 +1347,14 @@ class PointsModal(discord.ui.Modal):
         await self.parent.submit_batch(interaction, proposals, errors)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
-        await reply_error(interaction, error, self.parent.ctx)
+        await self.parent.on_error(interaction, error, None)
 
 
 # --- allocation: personal interest skill picker -------------------------------------------------
 
 def _interest_picker_step(r: R, check, mode: str, page: int, category: Optional[str], query: str,
-                          ppage: int, origin: str = "overview",
-                          last: Optional[str] = None) -> Tuple[discord.Embed, discord.ui.View]:
+                          ppage: int, origin: str = "overview", last: Optional[str] = None,
+                          named_specs: Pending = ()) -> Tuple[discord.Embed, discord.ui.View]:
     offered = set(all_skill_keys(r.svc.conn, r.inv.ruleset))      # Pulp-only skills for Pulp heroes only
     offered.update(specs.held(r.svc.conn, r.inv.id))               # and the hero's own specializations
     keys = [k for k in r.names if k != CTHULHU_MYTHOS and k in offered]
@@ -1330,17 +1367,19 @@ def _interest_picker_step(r: R, check, mode: str, page: int, category: Optional[
                      + (f"\n\n{status}" if status else ""))[:4096]
     extra = {k: f"+{points[k][1]}" for k in pp.keys if points.get(k, (0, 0))[1]}
     return e, InterestPickerView(r.ctx, r.inv.id, pp, r.names, skill_bases(r.svc.conn, r.inv), extra, page, mode,
-                                 (check.occupation_remaining, check.interest_remaining), points, origin, last)
+                                 (check.occupation_remaining, check.interest_remaining), points, origin, last,
+                                 named_specs)
 
 
 class InterestPickerView(PickerMixin, StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, pp: PickerPage, names: Dict[str, str],
                  bases: Dict[str, Optional[int]], extra: Dict[str, str], alloc_page: int, mode: str,
                  left: Tuple[Optional[int], Optional[int]], points: Dict[str, Tuple[int, int]],
-                 origin: str = "overview", last: Optional[str] = None):
+                 origin: str = "overview", last: Optional[str] = None, named_specs: Pending = ()):
         StepView.__init__(self, ctx, investigator_id, "allocation")
         self.alloc_page, self.mode, self.left, self.points, self.names = alloc_page, mode, left, points, names
         self.origin, self.last = origin, last
+        self.named_specs: Pending = tuple(named_specs)   # carried from the screen it came from (Edit ... again)
         self.bases = bases
         self.add_picker(pp, names, bases, label("picker_skill_ph_any", ctx.lang, 120), extra_desc=extra)
         back = discord.ui.Button(label=label("btn_back", ctx.lang, 80), emoji="↩️", row=2,
@@ -1351,21 +1390,22 @@ class InterestPickerView(PickerMixin, StepView):
     async def _back(self, interaction: discord.Interaction) -> None:
         if self.origin == "interest":
             await self.show(interaction, "allocation", page=self.alloc_page, mode=self.mode, screen="interest",
-                            last=self.last)
+                            last=self.last, named_specs=self.named_specs)
             return
         await self.show(interaction, "allocation", page=self.alloc_page, mode=self.mode)
 
     async def picker_navigate(self, interaction: discord.Interaction, category: Optional[str], query: str,
                               page: int) -> None:
         await self.show(interaction, "allocation", page=self.alloc_page, mode=self.mode, picking=True,
-                        category=category, query=query, ppage=page, origin=self.origin, last=self.last)
+                        category=category, query=query, ppage=page, origin=self.origin, last=self.last,
+                        named_specs=self.named_specs)
 
     async def picker_selected(self, interaction: discord.Interaction, skill_key: str) -> None:
         if specs.is_family(skill_key):              # name the specialization first (docs/PULP.md)
             pp = self.picker
             await self.show(interaction, "allocation", page=self.alloc_page, mode=self.mode, picking=True,
                             naming=skill_key, category=pp.category, query=pp.query, ppage=pp.page,
-                            origin=self.origin, last=self.last)
+                            origin=self.origin, last=self.last, named_specs=self.named_specs)
             return
         await interaction.response.send_modal(InterestPointsModal(self, skill_key))
 
@@ -1374,7 +1414,8 @@ class InterestPickerView(PickerMixin, StepView):
                            parse_errors: List[Msg], skill_key: Optional[str] = None) -> None:
         # after an edit, stay in personal-interest management with that skill selected
         await submit_batch(self, interaction, proposals, parse_errors, self.alloc_page, self.mode,
-                           screen="interest", selected=skill_key, last=skill_key or self.last)
+                           screen="interest", selected=skill_key, last=skill_key or self.last,
+                           named_specs=self.named_specs)
 
 
 class InterestPointsModal(discord.ui.Modal):
@@ -1411,7 +1452,7 @@ class InterestPointsModal(discord.ui.Modal):
         await self.parent.submit_batch(interaction, proposals, [], skill_key=self.key)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
-        await reply_error(interaction, error, self.parent.ctx)
+        await self.parent.on_error(interaction, error, None)
 
 
 # --- allocation: personal interest management --------------------------------------------------
@@ -1523,7 +1564,7 @@ class InterestScreenView(StepView):
 
     async def _add(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "allocation", page=self.alloc_page, mode=self.mode, picking=True,
-                        origin="interest", last=self.last or self.selected)
+                        origin="interest", last=self.last or self.selected, named_specs=self.named_specs)
 
     async def _toggle_mode(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "allocation", **self._here(mode=MODE_ADD if self.mode == MODE_SET else MODE_SET))
@@ -1550,7 +1591,7 @@ class InterestScreenView(StepView):
                 try:
                     _, result = svc.allocate_batch(self.ctx.owner_id, self.investigator_id, proposals, mode,
                                                    pending=tuple(p for p in carry if p[0] in proposals),
-                                                   expect=expect)
+                                                   expect=expect, expect_rev=self.rev)
                 except ChoicesChanged as e:
                     await self.show(interaction, "allocation", content=error_text(e, self.ctx),
                                     **self._here(confirm_remove=True, named_specs=carry))
@@ -1608,7 +1649,7 @@ class SkillEditModal(discord.ui.Modal):
         await self.parent.submit_batch(interaction, proposals, [])
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
-        await reply_error(interaction, error, self.parent.ctx)
+        await self.parent.on_error(interaction, error, None)
 
 
 # --- step: review -------------------------------------------------------------------------
@@ -1695,7 +1736,7 @@ class ReviewStepView(StepView):
         try:
             with creation(self.ctx) as (_, svc):
                 name = skill_names(svc.conn, self.ctx.lang).get(key, key)   # before: a discard may remove it (G5)
-                svc.reconcile(self.ctx.owner_id, self.investigator_id, key, action)
+                svc.reconcile(self.ctx.owner_id, self.investigator_id, key, action, expect_rev=self.rev)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -1709,7 +1750,8 @@ class ReviewStepView(StepView):
         try:
             with creation(self.ctx) as (inv_svc, _):
                 inv = inv_svc.finalize(self.ctx.owner_id, self.investigator_id, confirm_unspent=self.confirm,
-                                       expect_unspent=tuple(self.unspent) if self.confirm else None)
+                                       expect_unspent=tuple(self.unspent) if self.confirm else None,
+                                       expect_rev=self.rev)
         except UnspentPoints:
             await self.show(interaction, "review", confirm=True, content=self.t("unspent_confirm"))
             return

@@ -329,8 +329,9 @@ def parse_formula_choice(text: str) -> Tuple[dict, ...]:
 
 
 def create_homebrew(conn: sqlite3.Connection, owner_user_id: object, name: str,
-                    credit_min: int, credit_max: int, formula: Sequence[dict]) -> Occupation:
-    """A Keeper-agreed custom occupation: any 8 skills, chosen in the next step."""
+                    credit_min: int, credit_max: int, formula: Sequence[dict], commit: bool = True) -> Occupation:
+    """A Keeper-agreed custom occupation: any 8 skills, chosen in the next step. ``commit`` False: the
+    caller's transaction (CreationService.create_homebrew, which writes the investigator in it too)."""
     name = " ".join((name or "").split())
     if not name or len(name) > 64:
         raise CatalogueError(Msg("hb_name"))
@@ -353,7 +354,8 @@ def create_homebrew(conn: sqlite3.Connection, owner_user_id: object, name: str,
         (key, str(owner_user_id), name, credit_min, credit_max, json.dumps(list(formula)),
          json.dumps(slots), json.dumps(["homebrew: confirm with your Keeper"])),
     )
-    conn.commit()
+    if commit:
+        conn.commit()
     return get(conn, cur.lastrowid)  # type: ignore[return-value]
 
 

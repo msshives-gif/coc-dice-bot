@@ -236,15 +236,15 @@ basis: docs/PULP.md, "Specializations".
    - [ ] "✅ Saved: Language (french)" (the spelling as typed); the group is ticked and the panel moves to the next open group. Changing it later to German on a skill that holds occupation points warns that they will be returned and waits for **Save choices**.
 3. In the "any one skill" group search `pilot` and tick **Pilot**.
    - [ ] The naming screen opens with Aircraft, Boat, Dirigible, Balloon ("Suggested in the rules"); choosing **Aircraft** saves "Pilot (Aircraft)" as the pick.
-4. Skill points: give Language (French) occupation points; then **Other skill** → search `language` → tick **Language(Foreign)** → **Type another…** → name `Arabic` with `20` interest points in the same form.
-   - [ ] Language (French) and Language (Arabic) are two rows with their own values; occupation points on Arabic are refused (it is not an occupation skill).
+4. Skill points: give Language (french) occupation points; then **Other skill** → search `language` → tick **Language(Foreign)** → **Type another…** → name `Arabic` with `20` interest points in the same form.
+   - [ ] Language (french) (lower case, as typed in step 2) and Language (Arabic) are two rows with their own values; occupation points on Arabic are refused (it is not an occupation skill).
 5. Try to give points to the bare family: **Other skill** → **Survival** is a naming screen, never a points form; `/character allocate skill:survival` is refused with "name the specialization first (the rules suggest Desert, Sea, Arctic …)".
 6. B: Antiquarian → the Language group.
-   - [ ] The menu lists French and Arabic ("Named already"); choosing one works.
+   - [ ] The menu lists french and Arabic ("Named already"); choosing one works.
 7. A: give a Lore specialization interest points (**Other skill** → Lore → Dream) → **Review**.
    - [ ] The amber line lists "Lore (Dream): Lore is an uncommon skill in standard Call of Cthulhu; it needs the Keeper's agreement."
 8. A: finish; select the investigator; `/check` and type `fren`.
-   - [ ] The autocomplete shows "Language (French) <value> (name)"; `/check Language (French)` rolls that value; `/check Language(Foreign)` still rolls the base 1.
+   - [ ] The autocomplete shows "Language (french) <value> (name)", in the spelling saved in step 2; `/check Language (French)` rolls that value and its title says "Language (french)"; `/check Language(Foreign)` still rolls the base 1.
 9. A Pulp hero with the Adventurer archetype: **Archetype points**.
    - [ ] Language, Pilot and Survival are not point rows; **Add Language(Foreign)…**, **Add Pilot…**, **Add Survival…** name one, which is then listed until points are saved on it. With **Linguist**, `/check Language (French)` gets its bonus die; Lore (Dream) points without the Lore talent are a Review warning.
 10. `/language 简体中文` and bilingual: the naming screen, its form and the archetype buttons are in that language and nothing is cut off; in English no Chinese appears except a name a player typed in Chinese.
@@ -255,9 +255,9 @@ basis: docs/PULP.md, "Specializations".
 13. Refused names: `Own`, `Ówn` and `Own.` (Language(Own) is Own Language), `Ｆｏｒｅｉｇｎ` (full-width), `!!!`, a name pasted with a zero-width space, a name made only of the Hangul filler "ㅤ" (U+3164), 25 letters.
     - [ ] Each is refused with its reason; nothing is saved.
 14. Ticking two families at once: a Doctor's "any two" group → category Knowledge → tick **Language(Foreign)** and **Lore** together.
-    - [ ] The Language naming screen comes first, then the Lore one; **Save choices** is greyed out on both naming screens; after both, the group holds both specializations. **Back** on the Lore screen saves neither.
+    - [ ] The Language naming screen comes first, then the Lore one; **Save choices** is greyed out on both naming screens; after both, the group holds both specializations. Do it again and press **Back** on the Lore screen (after naming the language): nothing is saved, the group shows nothing selected from that tick (not the language just named), and **Save choices** is greyed out.
 15. Two panels: give the named Language 10 occupation points. Open the Choices step in two panels. In the first, type another language (the screen shows 10 points to be returned) and leave it. In the second, change the language, save, and give the new one 33 occupation points. Back in the first, press **Save choices**.
-    - [ ] "Nothing was saved", and the screen now shows 33 points to be returned from the new language; pressing **Save choices** again saves it.
+    - [ ] "This screen was out of date … Nothing was saved", and the screen now shows 33 points to be returned from the new language; pressing **Save choices** again saves it.
 16. The family's own skill takes no value: on a basic sheet (no occupation) use the sheet's **Skill** form with `Pilot` and `75`, and `/character skill skill:Survival value:65` on a finished investigator.
     - [ ] Both are refused with "name the specialization first"; `/character skill skill:Survival (Desert) value:65` works, and the autocomplete then offers "Survival (Desert)".
 17. Changing archetype keeps what it still allows: a Pulp Adventurer with 30 archetype points on Pilot (Aircraft) presses **Take** again on Adventurer, then changes core.
@@ -267,9 +267,9 @@ basis: docs/PULP.md, "Specializations".
 19. Keeper: a finished investigator with Keeper notes from creation joins a campaign; the Keeper opens it from the Keeper console.
     - [ ] The detail screen shows "Keeper notes (from creation)" in the Keeper's language.
 20. Two panels on a confirmation: give Survival (Raft) 10 interest points; open **🎯 Interest skills** in two panels with Raft selected. In the first press **Remove** (it shows 10) and leave it; in the second **Edit** Raft to 33. Back in the first press **Confirm remove**.
-    - [ ] "Nothing was saved"; the confirmation now says 33; pressing **Confirm remove** again removes the 33. The same on **Review**: with unspent points press **Finish** (it shows the number), spend 10 more in another panel, then press the confirmation: nothing is finished and the button shows the new number.
+    - [ ] "This screen was out of date … Nothing was saved"; the confirmation now says 33; pressing **Confirm remove** again removes the 33. The same on **Review**: with unspent points press **Finish** (it shows the number), spend 10 more in another panel, then press the confirmation: nothing is finished and the button shows the new number.
 21. Edit again: **Other skill** → **Survival** → **Type another…** → `Raft` with points `abc` (and again with `0`), then the **Edit Survival (Raft) again** button with `12`; then **Remove** Raft and use **Edit … again** once more.
-    - [ ] Each time Raft is saved with the points given; never "Unknown skill".
+    - [ ] Each time Raft is saved with the points given; never "Unknown skill". Again with `0`, then **Add skill** → **Back** before **Edit Survival (Raft) again**: the button and the form still say "Survival (Raft)" and `12` is saved.
 22. The reader's language: on a finished investigator `/character skill skill:外语(Arabic) value:45` with English set, then `/check Language (Arabic)` and the sheet with 简体中文 set.
     - [ ] The reply says "Language (Arabic)" in English; in Chinese the sheet and the check title say "外语 (Arabic)", whatever language was typed. After an archetype change that removes Pilot (Aircraft), the "points removed" line names "Pilot (Aircraft) 30", not a key.
 23. Accepted limits (docs/PULP.md section 7), seen as described there:
@@ -277,6 +277,38 @@ basis: docs/PULP.md, "Specializations".
     - [ ] A language named `example.com` is accepted (Discord may show it as a link).
     - [ ] In the English skills table, a language with a Chinese name takes more width, so that row's numbers may not line up.
     - [ ] The 200-per-family limit is not tried by hand (it needs two saves at the same moment); the docs say it is counted without a shared lock.
+
+## Two panels: out-of-date screens
+
+Rules basis: docs/PULP.md, "Out-of-date screens". One account; open the same investigator in two panels
+(`/character edit` twice, or the sheet and `/character creation`). In every step the expected message is
+"⚠️ This screen was out of date … Nothing was saved …", the same screen (or the sheet) is drawn again as it
+is now, and a second press there saves.
+
+1. Finish after a ruleset switch: a standard 7e draft with an occupation and unspent points. Panel A:
+   **Review** → **Finish** (it asks to confirm and lose the points). Panel B: **Rules** → switch to Pulp,
+   then enter the characteristics again. Panel A: press the confirmation.
+   - [ ] Out of date; the investigator is still a draft and `/character creation` opens it.
+2. A filled-in form after a Luck spend: on a finished investigator open **INT-Luck** (Luck shows 50) and
+   leave it open. Make a `/check` that fails and spend Luck on it with the button. Submit the form unchanged.
+   - [ ] Out of date; the Luck spent stays spent (the form did not write 50 back).
+3. A removal: Survival (Raft) with 10 interest points, **🎯 Interest skills** in both panels with Raft
+   selected. A: **Remove** (shows 10). B: **Edit** Raft to 33. A: **Confirm remove**.
+   - [ ] Out of date; Raft keeps 33 and A's confirmation now says 33.
+4. **Save choices**: the Choices step in both panels on the same group; tick a different skill in each
+   (one that waits for **Save choices**). Save in B, then in A.
+   - [ ] Out of date; the group keeps B's choice.
+5. Any other change counts: with the **Pulp options** panel open in A, edit the biography in B, then toggle
+   the low hit points option in A.
+   - [ ] Out of date; nothing changed; A's panel is drawn again and its button works.
+6. A form whose specialization was removed: Lore (Dream) with 10 interest points; A: **Skill points** → edit
+   Lore (Dream) and leave the form open; B: set Lore (Dream) to 0. Submit A's form.
+   - [ ] Out of date; nothing saved, no "Unknown skill".
+7. Homebrew: on a draft with occupation picks, **Occupation** → **Custom occupation** → fill the form.
+   - [ ] The ordinary confirmation appears, naming the custom occupation; nothing is cleared until
+     **Confirm change**.
+8. Commands are not screens: with a panel open, `/character skill` and `/character select` still work;
+   only the panel is out of date afterwards.
 
 ## Pulp Cthulhu: one full session
 

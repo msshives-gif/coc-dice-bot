@@ -15,7 +15,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from tests.test_discord_layer import HAVE_DISCORD, fake_interaction, set_input
+from tests.test_discord_layer import HAVE_DISCORD, as_discord, fake_interaction, set_input
 from tests.test_pulp_discord_creation import CJK, check_embed_limits, check_view_limits, screen_texts
 
 ALICE, BOB, KEEPER = 111111111111111111, 222222222222222222, 333333333333333333
@@ -79,7 +79,7 @@ class CreationFlowUITests(unittest.TestCase):
 
     def click(self, callback, *args):
         it = fake_interaction(ALICE)
-        self.arun(callback(it, *args))
+        self.arun(as_discord(callback, it, *args))
         return it.response.calls[0]
 
     def create(self, name, ruleset=None):

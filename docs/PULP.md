@@ -78,7 +78,9 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   first, then the specializations in use (the hero's own first), at most 25, and **Type another…**
   for a new name. Ticking several family skills at once on the Choices step asks for each name in
   turn; the group is saved when the last one is named (**Save choices** is off on the naming screens
-  until then, and **Back** drops the whole selection). Suggestions, names only: Pilot: Aircraft, Boat, Dirigible, Balloon
+  until then). **Back** on any of those naming screens drops everything that tick did: the group shows
+  what it held before the tick, nothing of the tick stays selected (the names already given in it
+  included), and no **Save choices** is offered for part of it. Suggestions, names only: Pilot: Aircraft, Boat, Dirigible, Balloon
   (Keeper Rulebook pp. 71-72); Survival: Desert, Sea, Arctic (p. 77); Lore: Dream, Necronomicon,
   UFO, Vampire, Werewolf, Yaddithian (pp. 68-69); Language: none, since the book names the
   language (pp. 66-67).
@@ -87,7 +89,8 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   and a value above the base set with `/character skill` or the sheet's **Skill** form (drafts and
   finished investigators alike), are refused with a message to name the specialization. Points or a
   value already on one (from before) may be lowered, and Review notes them. `/check` on the
-  family's own skill still rolls its base. `/character skill` takes a new specialization written in
+  family's own skill rolls its base, or, where the investigator still holds a value on it from before,
+  that value (as lowered). `/character skill` takes a new specialization written in
   full ("Language (German)", "外语(German)"), so one learnt in play can be recorded, and its
   autocomplete offers the investigator's own.
 - **Occupations.** A fixed occupation skill that is a family (most often Language (Other)) is a
@@ -117,10 +120,27 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   ("Lang (Mandarin)", "Surv (Arctic)").
 - **Confirmations.** A creation screen that shows a number of points and asks for a second press
   applies only those numbers: **Save choices** with points to be returned, the interest screen's
-  **Confirm remove**, and Review's **Confirm: finish and lose N points**. If the numbers changed in
-  between (another panel), nothing is saved and the confirmation is shown again with the numbers as
-  they are now. A screen that has just removed a specialization (points taken to 0, a refused form)
-  still knows its name, so its **Edit … again** button saves it again.
+  **Confirm remove**, and Review's **Confirm: finish and lose N points**. Any change to the
+  investigator made elsewhere in between (another panel or a command, whatever it changed) stops it:
+  nothing is saved and the confirmation is shown again as it is now ("Out-of-date screens" below). A
+  screen that has just removed a specialization (points taken to 0, a refused form) still knows its
+  name, also after a visit to **Add skill** and **Back**, so its **Edit … again** button saves it
+  again. A form opened on a specialization that is then removed from another panel is out of date.
+
+### Out-of-date screens
+
+The fork's own rule, not the book's. An investigator carries a revision number that every change to
+it moves on, whatever made the change: a creation step, the sheet editor, a command, a Luck spend or
+a Pulp action at the table. Each screen remembers the number of the investigator it was drawn from (a
+form: the one it was filled from when it opened) and sends it with its save. When the number has
+moved on, the screen was out of date: nothing is saved, the player is told so, and the same screen is
+drawn again as it is now, or the sheet when that screen no longer applies (a draft finished or
+switched ruleset elsewhere). This covers every button and form that saves, on the creation steps, the
+sheet editor and its panels, including the confirmations, and forms whose fields are filled in: an
+old form never writes back values that were changed elsewhere. A command typed fresh (`/character
+skill`, `/character occupation` and the others) and play (`/check` and its Luck button, the `/pulp`
+actions) go ahead whatever changed; they keep their own checks. The Keeper's campaign values are the
+campaign's, not the investigator's, and do not move its number.
 
 ### Mixing rulesets in one campaign
 
@@ -465,9 +485,21 @@ Other limits:
   a characteristic is empty is shown as `?`, in the list and in the forms;
 - the Archetype points screen has no mode button of its own: the mode is switched on the Skill points
   screen and kept;
-- two **Rearrange** screens open on the same draft do not know about each other: saving the
-  second one writes its whole arrangement over what the first saved. The result is always an allowed
-  arrangement and the numbers as rolled can always be restored;
+- any change to an investigator makes every screen open on it out of date ("Out-of-date screens" in
+  section 1), even one that changed something the screen does not show (a biography edit, a Luck spend
+  at the table); the screen is drawn again as it is now and the press is made again;
+- the homebrew occupation form, when picks or occupation points would be cleared, makes the occupation
+  before it asks, so that the confirmation can name it; cancelling leaves it in the player's list of
+  occupations;
+- a specialization name typed with the Turkish dotless ı and the same name with the dotted i (or I)
+  are two different names: "Language (Istanbul)" does not find "ıstanbul";
+- "Language (Own)" and "Language (Foreign)" written with a space before the bracket find nothing; the
+  catalogue's own spellings, without the space, are the ones that work;
+- a Chinese label meaning "native language" (such as 母语) is accepted as a Language specialization:
+  it makes a foreign-language skill of that name, separate from Own Language, which `/check 母语` still
+  reaches;
+- a value lowered on a family's own skill (one held from before specializations) is what `/check`
+  rolls against for that skill;
 - random talent rolls draw only talents the hero does not hold; when fewer remain than asked for,
   fewer are returned and the message says so;
 - `/pulp wound` treats stored hit points above the maximum as the maximum;

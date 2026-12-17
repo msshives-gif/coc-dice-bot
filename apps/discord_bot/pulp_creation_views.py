@@ -188,6 +188,7 @@ class ArchetypeStepView(StepView):
                  core_value: Optional[int], previous_core: Optional[str] = None):
         super().__init__(ctx, investigator_id, "archetype")
         lang = ctx.lang
+        self.stale_drop = ("preview", "reroll", "previous_core")   # notes of one choice or write, not this screen
         self.preview = preview
         self.previous_core = previous_core
         self.core = core                  # DX3: the core the Keep button names
@@ -248,7 +249,8 @@ class ArchetypeStepView(StepView):
         try:
             with get_conn(self.ctx.db_path) as conn:
                 names = skill_names(conn, lang)          # before: the change may remove a definition (G5)
-                result = PulpService(conn).set_archetype(self.ctx.owner_id, self.investigator_id, key, core)
+                result = PulpService(conn).set_archetype(self.ctx.owner_id, self.investigator_id, key, core,
+                                                         expect_rev=self.rev)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -270,7 +272,7 @@ class ArchetypeStepView(StepView):
             with service(self.ctx) as svc:
                 before = svc.get(self.ctx.owner_id, self.investigator_id, include_archived=False)
                 after = svc.reroll_core(self.ctx.owner_id, self.investigator_id, rng=make_rng(),
-                                        previous_core=self.previous_core)
+                                        previous_core=self.previous_core, expect_rev=self.rev)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -288,7 +290,8 @@ class ArchetypeStepView(StepView):
         is told which characteristic this button named and refuses if the core has moved since (DX3)."""
         try:
             with service(self.ctx) as svc:
-                inv = svc.keep_core(self.ctx.owner_id, self.investigator_id, core=self.core or "")
+                inv = svc.keep_core(self.ctx.owner_id, self.investigator_id, core=self.core or "",
+                                    expect_rev=self.rev)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -299,7 +302,7 @@ class ArchetypeStepView(StepView):
     async def _roll(self, interaction: discord.Interaction) -> None:
         try:
             with service(self.ctx) as svc:
-                inv = svc.roll_characteristics(self.ctx.owner_id, self.investigator_id)
+                inv = svc.roll_characteristics(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -416,7 +419,8 @@ class TalentsStepView(StepView):
         lang = self.ctx.lang
         try:
             with get_conn(self.ctx.db_path) as conn:     # the hero's own number of talents (fix round FX9)
-                result = PulpService(conn).set_creation_talents(self.ctx.owner_id, self.investigator_id, list(keys))
+                result = PulpService(conn).set_creation_talents(self.ctx.owner_id, self.investigator_id, list(keys),
+                                                                expect_rev=self.rev)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -564,7 +568,7 @@ class ArchetypePointsView(StepView):
             else:
                 try:
                     _, result = svc.allocate_archetype(self.ctx.owner_id, self.investigator_id, proposals, self.mode,
-                                                       pending=named_specs)
+                                                       pending=named_specs, expect_rev=self.rev)
                 except ArchetypeRejected as e:
                     result = e.result
                 except CharacterError as e:
@@ -582,7 +586,7 @@ class ArchetypePointsModal(OwnedModal):
         lang = parent.ctx.lang
         super().__init__(parent.ctx, label("pc_ap_modal" if parent.mode == MODE_SET else "pc_ap_modal_add", lang, 45,
                                            left="—" if parent.left is None else parent.left),
-                         parent.investigator_id)
+                         parent.investigator_id, rev=parent.rev)
         self.parent = parent
         self.inputs: Dict[str, Tuple[discord.ui.TextInput, int]] = {}
         set_mode = parent.mode == MODE_SET
@@ -615,6 +619,9 @@ class ArchetypePointsModal(OwnedModal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         proposals, errors = self.proposals()
         await self.parent.submit(interaction, proposals, errors)
+
+    def redraw(self):
+        return self.parent.redraw()          # the archetype points screen the form was opened from
 
 
 # --- review: the hero summary --------------------------------------------------------------------
@@ -658,6 +665,7 @@ class PulpOptionsView(OwnedView):
         super().__init__(ctx)
         lang = ctx.lang
         self.inv, self.in_campaign = inv, in_campaign
+        self.rev = inv.rev
         draft = inv.status == STATUS_DRAFT
         low = discord.ui.Button(label=label("pc_btn_low_off" if inv.low_pulp_hp else "pc_btn_low_on", lang, 80),
                                 emoji="❤️", row=0, style=discord.ButtonStyle.primary, disabled=not draft)
@@ -692,7 +700,7 @@ class PulpOptionsView(OwnedView):
         try:
             with service(self.ctx) as svc:
                 before = svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
-                after = svc.set_talents_allowed(self.ctx.owner_id, self.inv.id, value)
+                after = svc.set_talents_allowed(self.ctx.owner_id, self.inv.id, value, expect_rev=self.rev)
             embed, view = render_options(self.ctx, self.inv.id, self.in_campaign)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
@@ -707,7 +715,7 @@ class PulpOptionsView(OwnedView):
                 before = svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
                 if not before.is_pulp:
                     raise InvalidState(Msg("pulp_only"))
-                after = svc.set_low_pulp_hp(self.ctx.owner_id, self.inv.id, not before.low_pulp_hp)
+                after = svc.set_low_pulp_hp(self.ctx.owner_id, self.inv.id, not before.low_pulp_hp, expect_rev=self.rev)
             embed, view = render_options(self.ctx, self.inv.id, self.in_campaign)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
@@ -722,6 +730,9 @@ class PulpOptionsView(OwnedView):
     async def _back(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.views import refresh_panel
         await refresh_panel(interaction, self.ctx, self.inv.id)
+
+    def redraw(self) -> Tuple[discord.Embed, "PulpOptionsView"]:
+        return render_options(self.ctx, self.inv.id, self.in_campaign)
 
 
 async def show_options(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
@@ -771,6 +782,7 @@ class RulesetView(OwnedView):
         super().__init__(ctx)
         lang = ctx.lang
         self.inv, self.target = inv, target
+        self.rev = inv.rev
         ok = discord.ui.Button(label=label("pc_btn_switch_pulp" if target == PULP else "pc_btn_switch_coc7e", lang, 80),
                                row=0, style=discord.ButtonStyle.danger)
         ok.callback = self._confirm  # type: ignore[assignment]
@@ -786,7 +798,7 @@ class RulesetView(OwnedView):
         lang = self.ctx.lang
         try:
             with service(self.ctx) as svc:
-                switch = svc.switch_ruleset(self.ctx.owner_id, self.inv.id, self.target)
+                switch = svc.switch_ruleset(self.ctx.owner_id, self.inv.id, self.target, expect_rev=self.rev)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -799,6 +811,9 @@ class RulesetView(OwnedView):
     async def _cancel(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.views import refresh_panel
         await refresh_panel(interaction, self.ctx, self.inv.id, content=render("pc_cancelled", self.ctx.lang))
+
+    def redraw(self) -> Tuple[discord.Embed, "RulesetView"]:
+        return render_ruleset(self.ctx, self.inv.id)
 
 
 async def show_ruleset(interaction: discord.Interaction, ctx: Ctx, investigator_id: int) -> None:

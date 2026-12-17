@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from tests.helpers import SeqRandom
-from tests.test_discord_layer import HAVE_DISCORD, fake_interaction, set_input
+from tests.test_discord_layer import HAVE_DISCORD, as_discord, fake_interaction, set_input
 
 ALICE, BOB = 111111111111111111, 222222222222222222
 GUILD = 900000000000000001
@@ -138,7 +138,7 @@ class PulpDiscordTests(unittest.TestCase):
 
     def click(self, callback, *args):
         it = fake_interaction(ALICE)
-        self.arun(callback(it, *args))
+        self.arun(as_discord(callback, it, *args))
         return it.response.calls[0]
 
     def step(self, inv_id, step=None, lang="en", **state):

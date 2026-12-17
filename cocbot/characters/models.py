@@ -50,6 +50,7 @@ class Investigator:
     char_rolls: Optional[str] = None              # what the bot rolled (JSON; cocbot.mechanics.arrangement)
     creation_notes: Optional[str] = None          # Review notes kept at Finish (JSON; cocbot.i18n.encode_msgs)
     talents: Tuple[str, ...] = ()                 # pulp and insane talent keys, in insertion order
+    rev: int = 0                                  # revision: +1 with every write (characters.service.touch)
 
     # --- derived ---------------------------------------------------------
     @property
