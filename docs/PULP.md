@@ -57,6 +57,50 @@ and its autocomplete resolve skill names under the rolling investigator's rulese
 investigator, under the campaign's ruleset in a campaign channel, otherwise the default ruleset. A
 standard 7e user typing a Pulp-only skill gets the usual unknown-skill answer.
 
+### Rearranging rolled characteristics
+
+Both rulesets. The Keeper Rulebook (p. 48) has an optional creation method in which the eight
+results, five on 3D6 and three on 2D6+6, are placed on the characteristics as the player likes. The bot
+offers this for its own rolls: after **Roll** on a draft, **Rearrange rolls** on the sheet opens a
+screen where two characteristics at a time trade numbers; nothing is saved until **Save**.
+
+One limit applies. It is the owner's house rule, not from a book: **a number can come to the
+characteristics rolled on weaker dice from stronger dice only in exchange for a number at least as
+high.** The dice rank 3D6 (STR, CON, DEX, APP, POW), then 2D6+6 (SIZ, INT, EDU), then for a Pulp hero the core
+dice (item 1.3). For each rank below the top one, the characteristics on those dice or weaker ones are
+compared as a group: what they rolled, highest first, against what they would hold, highest first, and
+no entry may be higher than the roll beside it.
+
+The same rule said as trades: two characteristics on the same dice can always trade; across dice, the
+characteristic on the weaker dice must give up a number at least as high as the one it gets. An
+arrangement is allowed exactly when such trades can reach it (the tests compare the two statements over
+every arrangement of sample sets of rolls). In play:
+
+- a 3D6 characteristic that rolled 80 can send its 80 up to SIZ in exchange for SIZ's 55; SIZ's 55
+  cannot come down in exchange for a 3D6 roll of 30;
+- the groups are judged, not single slots. After that 80-for-55 exchange the 55 may sit on any 3D6
+  characteristic, including one that rolled 30, because the five 3D6 characteristics together gave up
+  an 80 for it;
+- a Pulp hero's core characteristic can take a higher roll from another characteristic and never ends
+  below its own roll;
+- SIZ, INT and EDU never end below 40, which also keeps the book's suggested floor for INT and SIZ;
+- Luck is not part of it.
+
+The owner's sentence speaks of two pools. Treating the Pulp core dice as a third rank in the same way is
+ours, and it allows exchanges to chain: with a 3D6 roll of 90, SIZ at 40 and a core roll of 70, the 90
+can become the core, the core's 70 can go to SIZ and the 40 to the 3D6 characteristic. SIZ then holds a
+number from the core dice, but the 3D6 group holds 40 for its 90 and the seven characteristics below
+the core dice hold 70 for that 90, so neither group is better off than it rolled.
+
+The screen judges the finished arrangement, not the trades the player made, and shows a refused one
+with the reason and no Save. Judging each trade by the dice a number came from and whatever sits in the
+slot at that moment would let three trades put a 2D6+6 roll among the 3D6 characteristics for a lower
+roll (pinned in `tests/test_arrangement.py`).
+
+The bot remembers what it rolled (migration 101) and judges every arrangement against those dice, so
+going back to the numbers as rolled is always possible. Rearranging is offered while the draft still
+holds exactly the rolled numbers under the ruleset and core characteristic they were rolled for.
+
 ### Table outcomes
 
 Luck spends, the Keeper's Luck recovery, `/pulp table` and talent changes made in a campaign channel
@@ -169,6 +213,18 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 
 Other limits:
 
+- **Rearrange rolls** judges only the bot's own rolls. The characteristic forms still take any numbers,
+  as upstream (they are how dice rolled at the table are entered), a draft can be rolled again as often
+  as the player likes, and the sheet does not say whether its numbers were rolled or typed. The limit
+  is therefore a guide for players using the bot's dice, with the Keeper as the check;
+- typing in a number that was not rolled, or moving a Pulp hero's core characteristic, ends rearranging until the
+  rolled numbers and the core are back as they were; re-rolling the core or switching ruleset ends it
+  until the characteristics are rolled again. Rearrange first, then apply any typed changes such as
+  standard 7e age adjustments. A core moved away and back is still marked as pending on the Archetype
+  step, as before;
+- two **Rearrange rolls** screens open on the same draft do not know about each other: saving the
+  second one writes its whole arrangement over what the first saved. The result is always an allowed
+  arrangement and the numbers as rolled can always be restored;
 - random talent rolls draw only talents the hero does not hold; when fewer remain than asked for,
   fewer are returned and the message says so;
 - `/pulp wound` treats stored hit points above the maximum as the maximum;

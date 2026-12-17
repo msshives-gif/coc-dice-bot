@@ -318,7 +318,7 @@ def rolled_text(inv: Investigator, lang: str) -> str:
         name = "Luck" if key == "LUCK" else key
         tag = f" ({render('pc_core_tag', lang)})" if key == core else ""
         parts.append(f"**{name}** {value} = {formula}{tag}")
-    return _clip(render("pc_rolled", lang, list=" · ".join(parts)), CONTENT_LIMIT)
+    return _clip(render("pc_rolled", lang, list=" · ".join(parts)) + "\n" + render("arr_hint", lang), CONTENT_LIMIT)
 
 
 # --- step: talents (docs/PULP.md 1.8, 1.9) -------------------------------------------------------

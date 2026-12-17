@@ -317,6 +317,8 @@ class InvestigatorService:
         changes["luck"] = rolled["LUCK"]
         changes["creation_step"] = "occupation"
         changes["core_pending"] = 0           # CX12: the core is rolled on the core dice
+        from cocbot.mechanics import arrangement
+        changes["char_rolls"] = arrangement.dump(inv.ruleset, core, {k: rolled[k] for k in CHARACTERISTICS})
         changes.update(_clamp_resources_for(inv, changes))
         return self._sync_allocations(self._write(inv, changes))
 
@@ -348,6 +350,38 @@ class InvestigatorService:
         if old:
             changes[CHAR_COLUMNS[old]] = generation.roll_characteristic(old, rng, ruleset=inv.ruleset)
         changes["core_pending"] = 0           # CX12
+        changes["char_rolls"] = None          # a partial re-roll ends rearranging (cocbot.mechanics.arrangement)
+        changes.update(_clamp_resources_for(inv, changes))
+        return self._sync_allocations(self._write(inv, changes))
+
+    def arrange_characteristics(self, actor_id: object, investigator_id: int,
+                                values: Mapping[str, object]) -> Investigator:
+        """Place the numbers the bot rolled on the characteristics as the player likes (drafts only).
+
+        ``values`` gives all eight characteristics and must hold exactly the rolled numbers. Refused
+        when characteristics rolled on weaker dice would hold better numbers than were rolled for
+        them (cocbot.mechanics.arrangement; docs/PULP.md, "Rearranging rolled characteristics").
+        Luck is not part of it. Nothing is written on a refusal."""
+        from cocbot.i18n import Msg
+        from cocbot.mechanics import arrangement
+        inv = self.get(actor_id, investigator_id, include_archived=False)
+        if inv.status != STATUS_DRAFT:
+            raise InvalidState(Msg("arr_draft_only"))
+        rolls = arrangement.live_rolls(inv)
+        if rolls is None:
+            raise InvalidState(Msg("arr_no_rolls"))
+        try:
+            wanted = {str(k).upper(): parse_int(v, str(k).upper(), generation.CHARACTERISTIC_MIN,
+                                                generation.CHARACTERISTIC_MAX) for k, v in values.items()}
+        except ValidationError:
+            raise ValidationError(Msg("arr_not_the_rolls")) from None
+        if len(wanted) != len(values) or set(wanted) != set(CHARACTERISTICS) or None in wanted.values() \
+                or not arrangement.same_values(rolls, wanted):
+            raise ValidationError(Msg("arr_not_the_rolls"))
+        core = inv.core_characteristic if inv.is_pulp else None
+        if arrangement.problems(rolls, wanted, core):
+            raise ValidationError(Msg("arr_refused"))
+        changes: Dict[str, object] = {CHAR_COLUMNS[k]: wanted[k] for k in CHARACTERISTICS}
         changes.update(_clamp_resources_for(inv, changes))
         return self._sync_allocations(self._write(inv, changes))
 
@@ -398,7 +432,7 @@ class InvestigatorService:
             return inv, None
         if new == PULP:
             _check_pulp_age(inv.age)
-        changes: Dict[str, object] = {"ruleset": new, "creation_step": "characteristics"}
+        changes: Dict[str, object] = {"ruleset": new, "creation_step": "characteristics", "char_rolls": None}
         cleared: List[str] = []
         if any(v is not None for v in inv.characteristics.values()):
             changes.update({column: None for column in CHAR_COLUMNS.values()})

@@ -1221,6 +1221,58 @@ CATALOG: Dict[str, tuple] = {
     "pc_basic_finished_unchecked": ("Pulp checks not made on this basic sheet: archetype, talents, skill points.",
                                     "该基础角色卡未进行低俗检查：原型、天赋、技能点。"),
     # --- END lane INT ------------------------------------------------------------------------
+    # --- rearranging rolled characteristics (cocbot.mechanics.arrangement) ----------------------
+    "arr_btn": ("Rearrange rolls", "调整掷骰分配"),
+    "arr_title": ("{name} — Rearrange rolls", "{name} — 调整掷骰分配"),
+    "arr_intro": ("Trade the rolled numbers between characteristics: pick two in the menu and they change "
+                  "places. Nothing is saved until you press **Save**.\n\n"
+                  "**The limit:** characteristics on the same dice trade freely. Across dice, the characteristic "
+                  "on the weaker dice has to give up a number at least as high as the one it gets. Any "
+                  "arrangement such trades can reach is allowed, whatever order you make yours in. "
+                  "Dice, weakest first: {dice}. Luck stays where it is.",
+                  "在属性之间交换掷出的数值：在菜单中选两项，它们就会互换位置。按下**保存**之前不会保存任何内容。\n\n"
+                  "**限制：** 使用相同骰子的属性可以自由互换。不同骰子之间互换时，使用较弱骰子的属性换出的数值"
+                  "不能低于它换入的数值。凡是通过这样的互换能够得到的分配都允许，与你实际操作的顺序无关。"
+                  "骰子由弱到强：{dice}。幸运不参与调整。"),
+    "arr_moved": (" (rolled {rolled})", "（掷出 {rolled}）"),
+    "arr_state_rolled": ("These are the numbers as they were rolled.", "这是掷出时的原始分配。"),
+    "arr_state_sheet": ("This is the arrangement on the sheet now.", "这是角色卡上当前的分配。"),
+    "arr_state_ok": ("✅ Allowed. Press **Save** to put this arrangement on the sheet.",
+                     "✅ 允许。按**保存**将此分配写入角色卡。"),
+    "arr_bad_low": ("❌ Not allowed: {keys} are rolled on {formula} and rolled {rolled}; here they would hold "
+                    "{now}. Lined up highest first, one of these is above the roll beside it. A number can come "
+                    "to them from stronger dice only in exchange for one at least as high.",
+                    "❌ 不允许：{keys} 用 {formula} 掷出，结果为 {rolled}；按此分配它们将是 {now}。"
+                    "按从高到低排列，其中有一项高于对应的掷出结果。"
+                    "较强骰子的数值只能换入这些属性以交换一个不低于它的数值。"),
+    "arr_bad_core": ("❌ Not allowed: {core}, the core characteristic, rolled {rolled} and would hold {now}. "
+                     "The core can give its roll to another characteristic only in exchange for a number at "
+                     "least as high.",
+                     "❌ 不允许：核心属性 {core} 掷出 {rolled}，按此分配将是 {now}。"
+                     "核心属性只能用自己掷出的数值换取一个不低于它的数值。"),
+    "arr_pick_ph": ("Pick two characteristics to trade places", "选择两个属性互换数值"),
+    "arr_opt_moved": ("{formula} · rolled {rolled}", "{formula} · 掷出 {rolled}"),
+    "arr_btn_save": ("Save", "保存"),
+    "arr_btn_reset": ("As rolled", "恢复掷出时的分配"),
+    "arr_btn_back": ("Back to sheet", "返回角色卡"),
+    "arr_done": ("🔀 Characteristics rearranged: {list}.", "🔀 已调整属性分配：{list}。"),
+    "arr_hint": ("To move these rolls between characteristics, press **Rearrange rolls** on the sheet.",
+                 "如需在属性之间调整这些数值，请在角色卡上按**调整掷骰分配**。"),
+    "arr_draft_only": ("Rolls can be rearranged only while the investigator is a draft.",
+                       "仅在调查员为草稿时才能调整掷骰分配。"),
+    "arr_no_rolls": ("There is nothing to rearrange: the sheet does not hold the numbers the bot rolled for its "
+                     "present rules and core characteristic. Roll the characteristics with the bot first. Typing "
+                     "in a number that was not rolled, or moving the core characteristic, ends rearranging until "
+                     "the rolled numbers and the core are back as they were; re-rolling the core or changing the "
+                     "rules ends it until the next full roll.",
+                     "没有可调整的内容：角色卡上不是机器人按当前规则和核心属性掷出的那组数值。请先用机器人掷属性。"
+                     "手动填入未掷出的数值或更换核心属性会结束调整，直到掷出的数值和核心属性恢复原样；"
+                     "重掷核心属性或更换规则则会结束调整，直到下次完整掷骰。"),
+    "arr_not_the_rolls": ("That is not an arrangement of the rolled numbers. Open **Rearrange rolls** again.",
+                          "这不是掷出数值的一种分配。请重新打开**调整掷骰分配**。"),
+    "arr_refused": ("That arrangement is not allowed: a number would come to characteristics rolled on weaker "
+                    "dice without one at least as high going back in exchange.",
+                    "不允许这样分配：较弱骰子的属性换入了较强骰子的数值，却没有换出一个不低于它的数值。"),
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

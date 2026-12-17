@@ -292,6 +292,11 @@ class EditorView(OwnedView):
             for child in list(self.children):
                 self.remove_item(child)
             return
+        from cocbot.i18n import label as _label
+        from cocbot.mechanics import arrangement
+        self.arrange_button.label = _label("arr_btn", ctx.lang, 80)
+        if not draft or arrangement.live_rolls(inv) is None:
+            self.remove_item(self.arrange_button)     # nothing the bot rolled is on the sheet to rearrange
         if not draft:
             self.remove_item(self.roll_button)
             self.remove_item(self.finish_button)
@@ -376,9 +381,15 @@ class EditorView(OwnedView):
             from apps.discord_bot.pulp_creation_views import rolled_text
             await refresh_panel(interaction, self.ctx, inv.id, content=rolled_text(inv, self.ctx.lang))
             return
+        from cocbot.i18n import render
         await refresh_panel(interaction, self.ctx, inv.id,
                             content="🎲 Rolled with the standard method: 3D6×5 (STR, CON, DEX, APP, POW, Luck), "
-                                    "(2D6+6)×5 (SIZ, INT, EDU).")
+                                    "(2D6+6)×5 (SIZ, INT, EDU).\n" + render("arr_hint", self.ctx.lang))
+
+    @discord.ui.button(label="Rearrange rolls", style=discord.ButtonStyle.secondary, emoji="🔀", row=1)
+    async def arrange_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        from apps.discord_bot.arrange_views import show_arrange
+        await show_arrange(interaction, self.ctx, self.inv.id)
 
     @discord.ui.button(label="Skill", style=discord.ButtonStyle.primary, emoji="📚", row=1)
     async def skill_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:

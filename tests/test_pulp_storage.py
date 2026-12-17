@@ -61,14 +61,15 @@ class UpgradeFrom015Tests(unittest.TestCase):
         before = self.snapshot()
         inv_before = dict(self.conn.execute("SELECT * FROM investigators").fetchone())
         points_before = dict(self.conn.execute("SELECT * FROM investigator_skill_points").fetchone())
-        self.assertEqual(migrate(self.conn), ["100_pulp.sql"])
+        self.assertEqual(migrate(self.conn), ["100_pulp.sql", "101_characteristic_rolls.sql"])
         self.assertEqual(self.snapshot(), before)
         inv_after = dict(self.conn.execute("SELECT * FROM investigators").fetchone())
         self.assertEqual({k: inv_after[k] for k in inv_before}, inv_before)
         self.assertEqual({k: inv_after[k] for k in set(inv_after) - set(inv_before)},
                          {"archetype_key": None, "core_characteristic": None, "low_pulp_hp": 0,
                           "creation_talents": 2,                         # FX9: default 2 (docs/PULP.md 1.8)
-                          "core_pending": 0})                            # CX12: nothing pending on old rows
+                          "core_pending": 0,                             # CX12: nothing pending on old rows
+                          "char_rolls": None})                           # 101: no dice recorded for old rows
         points_after = dict(self.conn.execute("SELECT * FROM investigator_skill_points").fetchone())
         self.assertEqual(points_after, {**points_before, "archetype_points": 0})
         inv = repo.get(self.conn, self.inv_id)
