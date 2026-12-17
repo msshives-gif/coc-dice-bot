@@ -555,7 +555,8 @@ class InvestigatorService:
 
         A specialization may be written "<family> (<label>)" in either language: one not defined yet is
         defined for this hero in the same transaction. A family's own skill (Language, Pilot, Survival,
-        Lore) is never set above its base: the player names the specialization (docs/PULP.md)."""
+        Lore) is never raised above its base (or above a value it already holds from before specializations,
+        which may be lowered or cleared): the player names the specialization (docs/PULP.md)."""
         from cocbot import specializations as specs
         inv = self.get(actor_id, investigator_id, include_archived=False)
         try:
@@ -578,7 +579,9 @@ class InvestigatorService:
             if not skill_offered(self.conn, inv.ruleset, sd.key):     # Pulp-only skills (docs/PULP.md 1.16)
                 from cocbot.i18n import Msg
                 raise ValidationError(Msg("skill_not_in_ruleset", {sd.key: sd.display_name}, skill=sd.key))
-            if specs.is_family(sd.key) and n > (skill_bases(self.conn, inv).get(sd.key) or 0):
+            # a value already there (from before specializations) may be lowered; only raising it is refused
+            ceiling = max(skill_bases(self.conn, inv).get(sd.key) or 0, inv.skills.get(sd.key) or 0)
+            if specs.is_family(sd.key) and n > ceiling:
                 from cocbot.occupations.rules import name_first
                 raise ValidationError(name_first(sd.key, {sd.key: sd.display_name}))
         if inv.status == STATUS_DRAFT and inv.occupation_id:
@@ -630,11 +633,14 @@ class InvestigatorService:
         return self._write(inv, changes)
 
     def finalize(self, actor_id: object, investigator_id: int, confirm_unspent: bool = False,
-                 talents_allowed: Optional[int] = None) -> Investigator:
+                 talents_allowed: Optional[int] = None,
+                 expect_unspent: Optional[Tuple[int, ...]] = None) -> Investigator:
         """Finish creation. A Pulp hero with an occupation also needs an archetype and a core
         characteristic that is not pending (CX12: rolled, entered or kept as the core), passes the talent checks (``talents_allowed``: the number
         in force, None for the hero's own setting) and confirms unspent archetype points too
-        (docs/PULP.md 1.2, 1.3, 1.8, 1.13)."""
+        (docs/PULP.md 1.2, 1.3, 1.8, 1.13). ``expect_unspent``: the unspent points a confirmation showed
+        (occupation, interest, and archetype for a Pulp hero); when they are no longer those, nothing is
+        saved (ChoicesChanged) and the confirmation is shown again."""
         inv = self.get(actor_id, investigator_id, include_archived=False)
         if inv.status == STATUS_READY:
             return inv
@@ -648,6 +654,11 @@ class InvestigatorService:
                 from cocbot.i18n import Msg
                 raise InvalidState(Msg("not_finished", errors=list(check.errors)))
             occ_left, int_left = check.unspent
+            now = (occ_left, int_left, check.archetype_unspent) if inv.is_pulp else (occ_left, int_left)
+            if confirm_unspent and expect_unspent is not None and tuple(expect_unspent) != now:
+                from cocbot.occupations.service import ChoicesChanged
+                from cocbot.i18n import Msg
+                raise ChoicesChanged(Msg("finish_stale"))
             if inv.is_pulp and (occ_left or int_left or check.archetype_unspent) and not confirm_unspent:
                 raise UnspentPulpPoints(occ_left, int_left, check.archetype_unspent)
             if (occ_left or int_left) and not confirm_unspent:

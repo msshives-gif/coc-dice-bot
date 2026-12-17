@@ -197,11 +197,14 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             with service(self.ctx(interaction)) as svc:
                 inv = svc.set_skill(interaction.user.id, inv.id, skill, value)
                 sd = resolve_skill(skill, conn=svc.conn)
+                shown = sd.display_name if sd else skill
+                if sd is not None:      # a specialization: the family in the viewer's language (G5)
+                    from cocbot.specializations import names_for
+                    shown = names_for(svc.conn, [sd.key], self.ctx(interaction).lang).get(sd.key, shown)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx(interaction))
             return
-        await interaction.response.send_message(
-            f"📚 **{inv.name}**: {sd.display_name if sd else skill} = **{value}**", ephemeral=True)
+        await interaction.response.send_message(f"📚 **{inv.name}**: {shown} = **{value}**", ephemeral=True)
 
     @app_commands.command(name="archive", description="Archive an investigator (reversible)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC)
@@ -314,10 +317,11 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         try:
             inv = self._resolve(interaction, investigator)
             with creation(ctx) as (_, svc):
-                inv = svc.allocate(ctx.owner_id, inv.id, skill, occupation_points, interest_points)
+                # the skill and its name, read before the save: it may remove a definition (G5)
                 sd = resolve_skill(skill, conn=svc.conn)
-                check = svc.check_for(inv)
                 names = skill_names(svc.conn, ctx.lang)
+                inv = svc.allocate(ctx.owner_id, inv.id, skill, occupation_points, interest_points)
+                check = svc.check_for(inv)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return

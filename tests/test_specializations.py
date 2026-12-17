@@ -167,8 +167,8 @@ class LabelTests(Base):
         with self.assertRaises(ValidationError) as e:
             clean_label("x" * 25)
         self.assertEqual(e.exception.args[0].code, "spec_label_long")
-        self.assertEqual(clean_label("y" * 24), "Y" + "y" * 23)
-        self.assertEqual(clean_label("  old   norse "), "Old norse")
+        self.assertEqual(clean_label("y" * 24), "y" * 24)            # the spelling as typed (lane G, G1b)
+        self.assertEqual(clean_label("  old   norse "), "old norse")
         with self.assertRaises(ValidationError):                  # and nothing was written
             self.name("language_foreign", "Fr*nch")
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM skill_defs WHERE parent_key IS NOT NULL")
@@ -534,11 +534,11 @@ class ScreenTests(unittest.TestCase):
         set_input(modal.name_input, "french")
         kind, _, kw = self.click(modal.on_submit)
         self.assertEqual(self.picks(a)[(ANTIQUARIAN_LANGUAGE_SLOT, 0)], "language_foreign__french")
-        self.assertIn("Saved: Language (French)", kw["content"])
+        self.assertIn("Saved: Language (french)", kw["content"])      # stored as typed (lane G, G1b)
         self.assertIsInstance(kw["view"], ChoicesStepView)                 # on to the next open group
         # back on the group: the menu offers it first, then nothing else (no list for languages)
         _, view = self.step(a, "choices", group=1)
-        self.assertEqual([(o.label, o.description) for o in view.spec_select.options], [("French", "Yours")])
+        self.assertEqual([(o.label, o.description) for o in view.spec_select.options], [("french", "Yours")])
 
     # D7 (a) ticking a family in an "any" group, and the refund rule
     def test_ticking_pilot_in_any_group_names_it_and_renaming_waits_when_points_return(self):

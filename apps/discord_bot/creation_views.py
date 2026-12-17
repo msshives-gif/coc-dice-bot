@@ -135,9 +135,8 @@ Pending = Tuple[Tuple[str, str, str], ...]   # (key, family, label): named on a 
 
 
 def pending_name(conn, lang: str, family: str, text: str) -> str:
-    """The display name of a specialization in ``lang``, as skill_names gives it for a saved one."""
-    n = specs.display_names(conn, family, text)
-    return n["zh"] if lang == "zh" else (f"{n['en']} · {n['zh']}" if lang == "both" and n["zh"] != n["en"] else n["en"])
+    """The display name of a specialization in ``lang`` (cocbot.specializations.spec_name)."""
+    return specs.spec_name(conn, family, text, lang)
 
 
 def _with_pending(r: R, named_specs: Optional[Pending]) -> R:
@@ -811,8 +810,10 @@ class ChoiceSpecView(SpecNameView):
                                       disabled=not 0 <= target < len(slots))
                 b.callback = self._goto_group(target)  # type: ignore[assignment]
                 self.add_item(b)
+        # opened by ticking (back): the selection is saved only once every family ticked is named (G4)
         self.save_button = discord.ui.Button(label=label("btn_save_group", lang, 80), emoji="✅", row=3,
-                                             style=discord.ButtonStyle.success, disabled=self.draft == self.saved)
+                                             style=discord.ButtonStyle.success,
+                                             disabled=self.draft == self.saved or back)
         self.save_button.callback = self._save  # type: ignore[assignment]
         self.add_item(self.save_button)
 
@@ -958,7 +959,7 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
     if picking:
         return _interest_picker_step(r, check, mode, page, category, query, ppage, origin, last)
     if screen == "interest":
-        return _interest_screen(r, check, mode, page, selected, last, confirm_remove)
+        return _interest_screen(r, check, mode, page, selected, last, confirm_remove, named_specs)
     pages, _ = allocation_pages(check)
     page = min(max(0, page), len(pages) - 1)
     e = _base_embed(r, "allocation")
@@ -1216,31 +1217,50 @@ class AllocationStepView(StepView):
         await submit_batch(self, interaction, proposals, parse_errors, self.page, self.mode)
 
 
+def _carry(conn, keys: Sequence[str], named_specs: Sequence[Tuple[str, str, str]] = ()) -> Pending:
+    """(key, family, label) of the specializations among ``keys``: defined now, or carried from the screen
+    (named, or defined before a save removed them). Read before a save, so that the receipt and the next
+    screen still name each one, and a later save on it makes it again (G3, G5)."""
+    out = {p[0]: tuple(p) for p in named_specs if p[0] in keys}
+    for p in specs.carried(conn, keys):
+        out.setdefault(p[0], tuple(p))
+    return tuple(out.values())
+
+
+def _receipt_names(conn, lang: str, carry: Pending) -> Tuple[Dict[str, str], Dict[str, Dict[str, str]]]:
+    """(names in ``lang``, names by language) for a receipt, with the carried specializations named by
+    cocbot.specializations.spec_name: call it before the save, which may remove a definition."""
+    names, nbl = skill_names(conn, lang), localized_names(conn)
+    for key, family, text in carry:
+        names.setdefault(key, pending_name(conn, lang, family, text))
+        for code, name in specs.display_names(conn, family, text).items():
+            nbl.setdefault(code, {}).setdefault(key, name)
+    return names, nbl
+
+
 async def submit_batch(view: StepView, interaction: discord.Interaction,
                        proposals: Dict[str, Tuple[Optional[int], Optional[int]]], parse_errors: List[Msg],
                        page: int, mode: str, named_specs: Pending = (), **state) -> None:
     """Validate and save a whole form at once; show what changed, or why nothing was saved.
-    ``named_specs``: specializations named for these points, defined by the same save (nothing otherwise)."""
+    ``named_specs``: specializations named for these points, defined by the same save (nothing otherwise).
+    Names are read before the save (it may remove a definition), and the next screen carries them."""
     from cocbot.occupations.rules import BatchResult
     with creation(view.ctx) as (_, svc):
+        carry = _carry(svc.conn, [*proposals, *[p[0] for p in named_specs],
+                                  *[k for k in (state.get("selected"), state.get("last")) if k]], named_specs)
+        names, nbl = _receipt_names(svc.conn, view.ctx.lang, carry)
         if parse_errors:
             result = BatchResult([], list(parse_errors), (None, None), (0, 0), (0, 0), {})
         else:
             try:
                 _, result = svc.allocate_batch(view.ctx.owner_id, view.investigator_id, proposals, mode,
-                                               pending=named_specs)
+                                               pending=tuple(p for p in carry if p[0] in proposals))
             except BatchRejected as e:
                 result = e.result
             except CharacterError as e:
                 await reply_error(interaction, e, view.ctx)
                 return
-        nbl = localized_names(svc.conn)              # read after the save: a specialization it defined
-        names = skill_names(svc.conn, view.ctx.lang)
-        for key, family, text in named_specs:            # and one it did not, under the name it was given
-            names.setdefault(key, pending_name(svc.conn, view.ctx.lang, family, text))
-            for lang, name in specs.display_names(svc.conn, family, text).items():
-                nbl.setdefault(lang, {}).setdefault(key, name)
-    await view.show(interaction, "allocation", page=page, mode=mode,
+    await view.show(interaction, "allocation", page=page, mode=mode, named_specs=carry,
                     content=batch_result_text(result, names, view.ctx.lang, nbl), **state)
 
 
@@ -1397,7 +1417,7 @@ class InterestPointsModal(discord.ui.Modal):
 # --- allocation: personal interest management --------------------------------------------------
 
 def _interest_screen(r: R, check, mode: str, page: int, selected: Optional[str], last: Optional[str],
-                     confirm_remove: bool) -> Tuple[discord.Embed, discord.ui.View]:
+                     confirm_remove: bool, named_specs: Pending = ()) -> Tuple[discord.Embed, discord.ui.View]:
     rows = sorted((row for row in check.rows if row.interest_points),
                   key=lambda row: r.names.get(row.key, row.key))
     by_key = {row.key: row for row in rows}
@@ -1425,8 +1445,11 @@ def _interest_screen(r: R, check, mode: str, page: int, selected: Optional[str],
     how = r.t("alloc_how_set" if mode == MODE_SET else "alloc_how_add")
     e.add_field(name=r.t("alloc_how_field")[:256], value=how[:1024], inline=False)
     points = load_points(r.svc.conn, r.inv.id)
-    return e, InterestScreenView(r.ctx, r.inv.id, [row.key for row in rows][:25], selected, last, confirm_remove,
-                                 page, mode, r.names, points, (check.occupation_remaining, check.interest_remaining))
+    keys = [row.key for row in rows][:25]
+    carry = _carry(r.svc.conn, [*keys, *[k for k in (selected, last) if k]], named_specs)   # G3: Edit again
+    return e, InterestScreenView(r.ctx, r.inv.id, keys, selected, last, confirm_remove,
+                                 page, mode, r.names, points, (check.occupation_remaining, check.interest_remaining),
+                                 named_specs=carry)
 
 
 class InterestScreenView(StepView):
@@ -1434,9 +1457,11 @@ class InterestScreenView(StepView):
 
     def __init__(self, ctx: Ctx, investigator_id: int, keys: List[str], selected: Optional[str],
                  last: Optional[str], confirm_remove: bool, alloc_page: int, mode: str, names: Dict[str, str],
-                 points: Dict[str, Tuple[int, int]], left: Tuple[Optional[int], Optional[int]]):
+                 points: Dict[str, Tuple[int, int]], left: Tuple[Optional[int], Optional[int]],
+                 named_specs: Pending = ()):
         StepView.__init__(self, ctx, investigator_id, "allocation")
         self.keys, self.selected, self.last, self.confirm_remove = keys, selected, last, confirm_remove
+        self.named_specs: Pending = tuple(named_specs)   # (key, family, label) of the ones it may save (G3)
         self.alloc_page, self.mode, self.names, self.points, self.left = alloc_page, mode, names, points, left
         lang = ctx.lang
         if keys:
@@ -1475,7 +1500,7 @@ class InterestScreenView(StepView):
 
     def _here(self, **kw):
         state = {"page": self.alloc_page, "mode": self.mode, "screen": "interest", "selected": self.selected,
-                 "last": self.last}
+                 "last": self.last, "named_specs": self.named_specs}
         state.update(kw)
         return state
 
@@ -1492,8 +1517,9 @@ class InterestScreenView(StepView):
         if not self.confirm_remove:
             await self.show(interaction, "allocation", **self._here(confirm_remove=True))
             return
+        shown = self.points.get(self.selected, (0, 0))[1]        # the number the confirmation showed (G2)
         await self.submit_batch(interaction, {self.selected: (None, 0)}, [], skill_key=self.selected,
-                                mode=MODE_SET, keep_selection=False)
+                                mode=MODE_SET, keep_selection=False, expect={self.selected: (None, shown)})
 
     async def _add(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "allocation", page=self.alloc_page, mode=self.mode, picking=True,
@@ -1508,17 +1534,27 @@ class InterestScreenView(StepView):
     async def submit_batch(self, interaction: discord.Interaction,
                            proposals: Dict[str, Tuple[Optional[int], Optional[int]]],
                            parse_errors: List[Msg], skill_key: Optional[str] = None, mode: Optional[str] = None,
-                           keep_selection: bool = True) -> None:
+                           keep_selection: bool = True,
+                           expect: Optional[Dict[str, Tuple[Optional[int], Optional[int]]]] = None) -> None:
+        """``expect``: the points a confirmation showed; when they changed, nothing is saved and the
+        confirmation is shown again with the numbers as they are now (G2)."""
         mode = mode or self.mode
         from cocbot.occupations.rules import BatchResult
         with creation(self.ctx) as (_, svc):
-            nbl = localized_names(svc.conn)
-            names = skill_names(svc.conn, self.ctx.lang)
+            carry = _carry(svc.conn, [*proposals, *[k for k in (skill_key, self.selected, self.last) if k]],
+                           self.named_specs)
+            names, nbl = _receipt_names(svc.conn, self.ctx.lang, carry)     # before the save (G5)
             if parse_errors:
                 result = BatchResult([], list(parse_errors), (None, None), (0, 0), (0, 0), {})
             else:
                 try:
-                    _, result = svc.allocate_batch(self.ctx.owner_id, self.investigator_id, proposals, mode)
+                    _, result = svc.allocate_batch(self.ctx.owner_id, self.investigator_id, proposals, mode,
+                                                   pending=tuple(p for p in carry if p[0] in proposals),
+                                                   expect=expect)
+                except ChoicesChanged as e:
+                    await self.show(interaction, "allocation", content=error_text(e, self.ctx),
+                                    **self._here(confirm_remove=True, named_specs=carry))
+                    return
                 except BatchRejected as e:
                     result = e.result
                 except CharacterError as e:
@@ -1526,7 +1562,7 @@ class InterestScreenView(StepView):
                     return
         await self.show(interaction, "allocation", content=batch_result_text(result, names, self.ctx.lang, nbl),
                         **self._here(selected=skill_key if keep_selection else None, last=skill_key or self.last,
-                                     confirm_remove=False))
+                                     confirm_remove=False, named_specs=carry))
 
 
 class SkillEditModal(discord.ui.Modal):
@@ -1658,8 +1694,8 @@ class ReviewStepView(StepView):
         action, key = choice.split(":", 1)
         try:
             with creation(self.ctx) as (_, svc):
+                name = skill_names(svc.conn, self.ctx.lang).get(key, key)   # before: a discard may remove it (G5)
                 svc.reconcile(self.ctx.owner_id, self.investigator_id, key, action)
-                name = skill_names(svc.conn, self.ctx.lang).get(key, key)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -1672,9 +1708,13 @@ class ReviewStepView(StepView):
             return
         try:
             with creation(self.ctx) as (inv_svc, _):
-                inv = inv_svc.finalize(self.ctx.owner_id, self.investigator_id, confirm_unspent=self.confirm)
+                inv = inv_svc.finalize(self.ctx.owner_id, self.investigator_id, confirm_unspent=self.confirm,
+                                       expect_unspent=tuple(self.unspent) if self.confirm else None)
         except UnspentPoints:
             await self.show(interaction, "review", confirm=True, content=self.t("unspent_confirm"))
+            return
+        except ChoicesChanged as e:          # the number on the button changed: shown again, nothing saved (G2)
+            await self.show(interaction, "review", confirm=True, content=error_text(e, self.ctx))
             return
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)

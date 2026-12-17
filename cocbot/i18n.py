@@ -1385,6 +1385,14 @@ CATALOG: Dict[str, tuple] = {
                              "不检查直接完成会跳过职业和技能点检查，角色卡按现状完成。仍要完成请按**确认：不检查完成**，"
                              "或使用**职业与技能**走检查流程。"),
     # --- END lane F ----------------------------------------------------------------------------
+    # --- BEGIN lane G: second fix round for specializations and the creation screens -----------
+    "points_stale": ("These points changed after this screen was shown (another panel?). Nothing was saved: "
+                     "check the numbers below and confirm again.",
+                     "此页面显示之后这些点数已有变动（另一个面板？）。未保存任何内容：请查看下方的数字后再确认。"),
+    "finish_stale": ("The unspent points changed after this screen was shown (another panel?). Nothing was "
+                     "saved: check the number on the button and confirm again.",
+                     "此页面显示之后未分配点数已有变动（另一个面板？）。未保存任何内容：请查看按钮上的数字后再确认。"),
+    # --- END lane G ----------------------------------------------------------------------------
     # --- BEGIN lane T1: talent parts and the two tags (docs/PULP.md "Talents in play") ------------
     "pp_tag_auto": ("🤖 Auto", "🤖 自动"),
     "pp_tag_manual": ("✋ Manual", "✋ 手动"),

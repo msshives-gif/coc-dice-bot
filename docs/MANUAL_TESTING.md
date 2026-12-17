@@ -233,7 +233,7 @@ basis: docs/PULP.md, "Specializations".
 1. A: **Occupation & skills** → choose **Antiquarian** → on the Choices step go to the group "Language(Foreign) (name one)".
    - [ ] One menu is empty (nobody has named a language yet) and **Type another…** opens a form whose hint is "e.g. French, Arabic, Mandarin".
 2. Type `french` and submit.
-   - [ ] "✅ Saved: Language (French)"; the group is ticked and the panel moves to the next open group. Changing it later to German on a skill that holds occupation points warns that they will be returned and waits for **Save choices**.
+   - [ ] "✅ Saved: Language (french)" (the spelling as typed); the group is ticked and the panel moves to the next open group. Changing it later to German on a skill that holds occupation points warns that they will be returned and waits for **Save choices**.
 3. In the "any one skill" group search `pilot` and tick **Pilot**.
    - [ ] The naming screen opens with Aircraft, Boat, Dirigible, Balloon ("Suggested in the rules"); choosing **Aircraft** saves "Pilot (Aircraft)" as the pick.
 4. Skill points: give Language (French) occupation points; then **Other skill** → search `language` → tick **Language(Foreign)** → **Type another…** → name `Arabic` with `20` interest points in the same form.
@@ -252,10 +252,10 @@ basis: docs/PULP.md, "Specializations".
     - [ ] "Nothing was saved"; opening the Survival naming screen again shows no Raft. On the Archetype points screen, **Add…** → type `Greek` → **Back**: Greek is gone from every naming menu (for B too).
 12. Same specialization, any spelling. A names a language `Français` on the Choices step; B types `FRANCAIS` in the same group.
     - [ ] B's menu shows "Français" and B's typed name gives the same skill; `/check language (francais)` and `/check 外语 (Français)` roll it.
-13. Refused names: `Own` (the name Language (Own) belongs to Own Language), `!!!`, a name pasted with a zero-width space, 25 letters.
+13. Refused names: `Own`, `Ówn` and `Own.` (Language(Own) is Own Language), `Ｆｏｒｅｉｇｎ` (full-width), `!!!`, a name pasted with a zero-width space, a name made only of the Hangul filler "ㅤ" (U+3164), 25 letters.
     - [ ] Each is refused with its reason; nothing is saved.
 14. Ticking two families at once: a Doctor's "any two" group → category Knowledge → tick **Language(Foreign)** and **Lore** together.
-    - [ ] The Language naming screen comes first, then the Lore one; after both, the group holds both specializations.
+    - [ ] The Language naming screen comes first, then the Lore one; **Save choices** is greyed out on both naming screens; after both, the group holds both specializations. **Back** on the Lore screen saves neither.
 15. Two panels: give the named Language 10 occupation points. Open the Choices step in two panels. In the first, type another language (the screen shows 10 points to be returned) and leave it. In the second, change the language, save, and give the new one 33 occupation points. Back in the first, press **Save choices**.
     - [ ] "Nothing was saved", and the screen now shows 33 points to be returned from the new language; pressing **Save choices** again saves it.
 16. The family's own skill takes no value: on a basic sheet (no occupation) use the sheet's **Skill** form with `Pilot` and `75`, and `/character skill skill:Survival value:65` on a finished investigator.
@@ -266,6 +266,17 @@ basis: docs/PULP.md, "Specializations".
     - [ ] It asks first (**Confirm unchecked**), as for a Pulp hero; the second press finishes.
 19. Keeper: a finished investigator with Keeper notes from creation joins a campaign; the Keeper opens it from the Keeper console.
     - [ ] The detail screen shows "Keeper notes (from creation)" in the Keeper's language.
+20. Two panels on a confirmation: give Survival (Raft) 10 interest points; open **🎯 Interest skills** in two panels with Raft selected. In the first press **Remove** (it shows 10) and leave it; in the second **Edit** Raft to 33. Back in the first press **Confirm remove**.
+    - [ ] "Nothing was saved"; the confirmation now says 33; pressing **Confirm remove** again removes the 33. The same on **Review**: with unspent points press **Finish** (it shows the number), spend 10 more in another panel, then press the confirmation: nothing is finished and the button shows the new number.
+21. Edit again: **Other skill** → **Survival** → **Type another…** → `Raft` with points `abc` (and again with `0`), then the **Edit Survival (Raft) again** button with `12`; then **Remove** Raft and use **Edit … again** once more.
+    - [ ] Each time Raft is saved with the points given; never "Unknown skill".
+22. The reader's language: on a finished investigator `/character skill skill:外语(Arabic) value:45` with English set, then `/check Language (Arabic)` and the sheet with 简体中文 set.
+    - [ ] The reply says "Language (Arabic)" in English; in Chinese the sheet and the check title say "外语 (Arabic)", whatever language was typed. After an archetype change that removes Pilot (Aircraft), the "points removed" line names "Pilot (Aircraft) 30", not a key.
+23. Accepted limits (docs/PULP.md section 7), seen as described there:
+    - [ ] With more than 25 skills holding interest points, the interest screen's selector lists 25; **Other skill** reaches the rest.
+    - [ ] A language named `example.com` is accepted (Discord may show it as a link).
+    - [ ] In the English skills table, a language with a Chinese name takes more width, so that row's numbers may not line up.
+    - [ ] The 200-per-family limit is not tried by hand (it needs two saves at the same moment); the docs say it is counted without a shared lock.
 
 ## Pulp Cthulhu: one full session
 

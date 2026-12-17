@@ -21,7 +21,7 @@ from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db import repo_investigators as repo
 from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, localized_names, render, skill_names
+from cocbot.i18n import Msg, label, render, skill_names
 from cocbot.mechanics import generation
 from cocbot.occupations.rules import MODE_SET, ArchetypeBatchResult
 from cocbot.occupations.service import (
@@ -247,8 +247,8 @@ class ArchetypeStepView(StepView):
         lang = self.ctx.lang
         try:
             with get_conn(self.ctx.db_path) as conn:
+                names = skill_names(conn, lang)          # before: the change may remove a definition (G5)
                 result = PulpService(conn).set_archetype(self.ctx.owner_id, self.investigator_id, key, core)
-                names = skill_names(conn, lang)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -550,9 +550,15 @@ class ArchetypePointsView(StepView):
     async def submit(self, interaction: discord.Interaction, proposals: Dict[str, Optional[int]],
                      parse_errors: List[Msg]) -> None:
         lang = self.ctx.lang
-        # only the names given points are defined by this save; the others stay named on the screen
-        named_specs = tuple(p for p in self.named_specs if p[0] in proposals)
+        from apps.discord_bot.creation_views import _carry, _receipt_names
         with creation(self.ctx) as (_, svc):
+            # the page's specializations, and their names, read before the save: it may remove a definition
+            # (its last use), which a later save on the screen makes again (G3, G5)
+            carry = _carry(svc.conn, [*self.keys, *self.named, *proposals], self.named_specs)
+            names, nbl = _receipt_names(svc.conn, lang, carry)
+            names = {**self.names, **names}
+            # only the names given points are defined by this save; the others stay named on the screen
+            named_specs = tuple(p for p in carry if p[0] in proposals)
             if parse_errors:
                 result = ArchetypeBatchResult([], list(parse_errors), 0, 0, 0, {})
             else:
@@ -564,14 +570,8 @@ class ArchetypePointsView(StepView):
                 except CharacterError as e:
                     await reply_error(interaction, e, self.ctx)
                     return
-            nbl = localized_names(svc.conn)              # read after the save: a specialization it defined
-            names = {**self.names, **skill_names(svc.conn, lang)}
-            from cocbot import specializations as specs
-            for key, family, text in self.named_specs:       # one still not defined, under the name it was given
-                for code, name in specs.display_names(svc.conn, family, text).items():
-                    nbl.setdefault(code, {}).setdefault(key, name)
         await self.show(interaction, "allocation", screen="archetype", apage=self.apage, page=self.alloc_page,
-                        mode=self.mode, named=self.named, named_specs=self.named_specs,
+                        mode=self.mode, named=self.named, named_specs=carry,
                         content=archetype_result_text(result, names, lang, nbl))
 
 

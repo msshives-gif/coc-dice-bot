@@ -89,6 +89,18 @@ def build_check_input(
     )
 
 
+def specialization_title(conn, plan: CheckPlan, lang: str) -> CheckPlan:
+    """A specialization's check is titled with its name in the viewer's language, whatever language it
+    was typed in (cocbot.specializations.spec_name; lane G, G5b)."""
+    import dataclasses
+    from cocbot.specializations import names_for
+    key = plan.target.key
+    name = names_for(conn, [key], lang).get(key) if key else None
+    if name is None:
+        return plan
+    return dataclasses.replace(plan, target=dataclasses.replace(plan.target, label=name))
+
+
 def register_commands(bot: CocBot) -> None:
     tree = bot.tree
 
@@ -129,6 +141,7 @@ def register_commands(bot: CocBot) -> None:
                 lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
                 plan = plan_check(conn, interaction.user.id, interaction.guild_id,
                                   getattr(interaction, "channel_id", None), target_or_skill, hidden=hidden)
+                plan = specialization_title(conn, plan, lang)
                 # Pulp talents (check_modifiers decides; nothing for standard 7e). talents:false turns off the
                 # automatic dice only: the tagged talent lines still show (lane T1, T4).
                 bonus = check_talents(plan.rules, plan.target)[0] if talents else 0
