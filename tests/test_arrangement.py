@@ -461,7 +461,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(migrate(conn, MIGRATIONS_DIR)[0], "101_characteristic_rolls.sql")
             after = dict(conn.execute("SELECT * FROM investigators").fetchone())
             self.assertEqual({k: after[k] for k in before}, before)
-            self.assertEqual({k: after[k] for k in set(after) - set(before)}, {"char_rolls": None})
+            self.assertEqual({k: after[k] for k in set(after) - set(before)}, {"char_rolls": None, "creation_notes": None})   # 103 too
             self.assertEqual(migrate(conn, MIGRATIONS_DIR), [])
             conn.close()
 
@@ -538,7 +538,7 @@ class DiscordTests(unittest.TestCase):
         from cocbot.characters.service import InvestigatorService
         panel = self.panel()
         self.assertIn(panel.arrange_button, panel.children)
-        self.assertEqual(panel.arrange_button.label, "Rearrange rolls")
+        self.assertEqual(panel.arrange_button.label, "Rearrange")                # short for a phone (lane U)
         check_view_limits(self, panel)
         with self.service() as conn:
             svc = InvestigatorService(conn)
@@ -558,7 +558,7 @@ class DiscordTests(unittest.TestCase):
         with self.service() as conn:
             fresh = InvestigatorService(conn).create(ALICE, "Dee", "coc7e").id
         kind, _, kw = self.click(self.panel(inv_id=fresh).roll_button.callback)
-        self.assertIn("Rearrange rolls", kw["content"])
+        self.assertIn("**Rearrange**", kw["content"])
         self.assertIn(kw["view"].arrange_button, kw["view"].children)
 
     def test_screen_shows_the_dice_and_saves_nothing_until_save(self):
@@ -673,7 +673,7 @@ class DiscordTests(unittest.TestCase):
         from cocbot.characters.service import InvestigatorService
         with self.service() as conn:
             inv = InvestigatorService(conn).get(ALICE, self.inv_id)
-        self.assertIn("Rearrange rolls", rolled_text(inv, "en"))
+        self.assertIn("**Rearrange**", rolled_text(inv, "en"))
 
     def test_someone_else_cannot_use_the_screen(self):
         view = self.open()["view"]

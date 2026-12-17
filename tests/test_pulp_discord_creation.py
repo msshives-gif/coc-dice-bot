@@ -161,10 +161,12 @@ class PulpDiscordTests(unittest.TestCase):
 
     # --- item 1: /character create ruleset ------------------------------------------------------
     def test_create_with_ruleset_says_which_rules(self):
-        """Item 1: the ruleset option, the default when omitted, and the created message."""
+        """Item 1: the ruleset option, the default when omitted, and the created message. Since lane U
+        (item U1) a Pulp hero opens on the Archetype step, a 7e investigator on the sheet editor."""
+        from apps.discord_bot.pulp_creation_views import ArchetypeStepView
         kw = self.create("Ada", "pulp")
-        panel = kw["view"]
-        self.assertTrue(panel.inv.is_pulp)
+        self.assertIsInstance(kw["view"], ArchetypeStepView)
+        self.assertTrue(self.inv(kw["view"].investigator_id).is_pulp)
         self.assertIn("Rules: **Pulp Cthulhu**", kw["content"])
         self.assertIn("Archetype", kw["content"])
         kw = self.create("Bram", "coc7e")
@@ -174,7 +176,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertEqual(kw["view"].inv.ruleset, "coc7e")
         with mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "pulp"}):
             kw = self.create("Dora")
-        self.assertEqual(kw["view"].inv.ruleset, "pulp")
+        self.assertEqual(self.inv(kw["view"].investigator_id).ruleset, "pulp")
 
     # --- full Pulp creation through the views ---------------------------------------------------
     def test_full_pulp_creation_through_the_views(self):
@@ -185,10 +187,11 @@ class PulpDiscordTests(unittest.TestCase):
         from apps.discord_bot.creation_views import (
             AllocationStepView, ChoicesStepView, OccupationStepView, ReviewStepView,
         )
-        from apps.discord_bot.views import EditorView
+        from apps.discord_bot.views import EditorView, render_panel
         kw = self.create("Ada", "pulp")
-        panel = kw["view"]
-        inv_id = panel.inv.id
+        self.assertIsInstance(kw["view"], P.ArchetypeStepView)      # lane U, U1: created on the Archetype step
+        inv_id = kw["view"].investigator_id
+        panel = self.build(lambda: render_panel(self.ctx(), inv_id)[1])
         # editor: Pulp controls, no 7e ruleset button
         children = set(panel.children)
         for b in (panel.archetype_button, panel.talents_button, panel.pulp_options_button):
@@ -279,7 +282,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIsInstance(review, ReviewStepView)
         self.assertTrue(any(f.name == "Pulp hero" and "Adventurer (DEX)" in f.value and "Keen Vision" in f.value
                             for f in embed.fields))
-        self.assertIn("Meets the occupation", embed.description)
+        self.assertIn("Passes the occupation and skill-point rules", embed.description)   # notes: amber (U4)
         _, _, kw = self.click(review._finish)
         self.assertIn("Click again", kw["content"])
         _, _, kw = self.click(kw["view"]._finish)
@@ -319,7 +322,7 @@ class PulpDiscordTests(unittest.TestCase):
         panel, inv_id = kw["view"], kw["view"].inv.id
         children = set(panel.children)
         self.assertIn(panel.rules_button, children)
-        self.assertEqual(panel.rules_button.label, "Rules: Call of Cthulhu 7e")
+        self.assertEqual(panel.rules_button.label, "Rules")              # short for a phone (lane U, U2)
         for b in (panel.archetype_button, panel.talents_button, panel.pulp_options_button):
             self.assertNotIn(b, children)
         _, _, kw = self.click(panel.roll_button.callback)           # no archetype question
@@ -557,7 +560,7 @@ class PulpDiscordTests(unittest.TestCase):
             PulpService(conn).set_archetype(ALICE, inv_id, "beefcake")
         it = fake_interaction(ALICE)
         self.arun(open_creation(it, self.ctx(), inv_id))
-        self.assertIn("Roll characteristics", it.response.calls[0][1][0])
+        self.assertIn("**Roll**", it.response.calls[0][1][0])            # the editor's Roll button (lane U, U2)
         with self.svc() as conn:
             from cocbot.characters.service import InvestigatorService
             InvestigatorService(conn).set_characteristics(ALICE, inv_id, FULL)

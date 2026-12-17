@@ -31,6 +31,8 @@ MAX_LIVE_INVESTIGATORS = 25   # Discord select menus hold at most 25 options
 NAME_MAX = 64
 TEXT_MAX = 100
 NOTES_MAX = 1000
+# Review notes about points left unspent: not kept with a finished hero (U5; the finish confirmed them).
+UNSPENT_NOTE_CODES = frozenset({"warn_occ_unspent", "warn_int_unspent", "warn_arch_unspent"})
 AGE_MIN, AGE_MAX = 1, 150
 PULP_AGE_MIN, PULP_AGE_MAX = 15, 90   # docs/PULP.md 1.4 (book p. 23)
 TALENTS_ALLOWED_RANGE = (0, 4)        # docs/PULP.md 1.20: 0, 1, 2 (default), 3 or 4 talents at creation
@@ -628,7 +630,12 @@ class InvestigatorService:
                 raise UnspentPulpPoints(occ_left, int_left, check.archetype_unspent)
             if (occ_left or int_left) and not confirm_unspent:
                 raise UnspentPoints(occ_left, int_left)
-            return self._write(inv, {"status": STATUS_READY, "creation_step": None, "creation_validated": 1})
+            # The Review notes travel with the finished hero, for the Keeper (unspent points are not kept:
+            # finishing with them was confirmed just now).
+            from cocbot.i18n import encode_msgs
+            notes = [w for w in check.warnings if getattr(w, "code", None) not in UNSPENT_NOTE_CODES]
+            return self._write(inv, {"status": STATUS_READY, "creation_step": None, "creation_validated": 1,
+                                     "creation_notes": encode_msgs(notes)})
         return self._write(inv, {"status": STATUS_READY, "creation_step": None})
 
     # --- lifecycle ---------------------------------------------------------------

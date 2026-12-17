@@ -9,13 +9,14 @@ accounts (A and B), and a fresh database (`COC_DB_PATH=data/test.sqlite3`).
 
 ## Creation and editing (account A)
 - [ ] `/character create` opens a form; submit name "Ada", occupation, age 31. The reply is visible only to A, shows a Draft sheet and the editor buttons.
+- [ ] On a phone no editor label is cut off. Row 1: **Roll**, **Occupation & skills** (and **Rearrange** after a bot roll); row 2: **Bio**, **STR-APP**, **INT-Luck**, **Skill**, **HP·MP·SAN**; row 3: **Make active**, **Rules**, **Archive**, **Finish unchecked** (last).
 - [ ] Submitting age `abc` shows a clear error and creates nothing.
-- [ ] **STR·CON·SIZ·DEX·APP** and **INT·POW·EDU·Luck** forms pre-fill current values; saving updates the sheet; HP/MP/SAN/DB/Build/MOV appear once their inputs exist.
-- [ ] **Roll characteristics** on a sheet with values asks for a second click, then fills all nine values (multiples of 5, SIZ/INT/EDU ≥ 40).
+- [ ] **STR-APP** and **INT-Luck** forms pre-fill current values; saving updates the sheet; HP/MP/SAN/DB/Build/MOV appear once their inputs exist.
+- [ ] **Roll** on a sheet with values asks for a second click, then fills all nine values (multiples of 5, SIZ/INT/EDU ≥ 40).
 - [ ] **Skill**: "Spot Hidden" 70, then "侦查" blank → skill removed.
-- [ ] **HP·MP·SAN·Luck**: HP above max is rejected; blank HP resets to max.
+- [ ] **HP·MP·SAN**: HP above max is rejected; blank HP resets to max.
 - [ ] Set HP below max, then lower CON: HP drops only if it is now above the new max. Raise CON again: HP does not heal. With HP blank (full), HP follows the new max.
-- [ ] **Finish basic sheet** is disabled until all characteristics and Luck are set; afterwards the status reads "Basic sheet complete", the message says full CoC 7e creation is not checked, and Roll/Finish buttons disappear.
+- [ ] **Finish unchecked** is disabled until all characteristics and Luck are set; afterwards the status reads "Basic sheet complete", the message says full CoC 7e creation is not checked, and Roll/Finish buttons disappear.
 - [ ] `/character create` "Harvey" — second investigator; "ada" as a name is rejected as a duplicate.
 
 ## Selection and checks
@@ -71,7 +72,7 @@ Use a fresh draft with characteristics entered (account A).
 - [ ] Close the panel mid-way, run `/character edit` later (or restart the bot): **Occupation & skills** resumes at the right step with everything kept.
 - [ ] Picking a different occupation after spending points asks for confirmation; interest points survive the change.
 - [ ] After finishing: badge "Created (occupation rules checked)", creation steps disappear, `/character skill` edits work again.
-- [ ] An M1 investigator (no occupation) still finishes with **Finish basic sheet** and its message says the occupation rules were not checked.
+- [ ] An M1 investigator (no occupation) still finishes with **Finish unchecked** and its message says the occupation rules were not checked.
 
 ## Milestone 2 UX polish — point forms, skill picker, language
 
@@ -124,7 +125,7 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 
 ### Single source of truth
 - [ ] After K sets P's HP to 5 in Masks: P's `/character view` in #table shows HP 5 and a "Campaign: Masks" note; in #lounge it shows P's personal HP.
-- [ ] In #table, P's sheet editor shows **HP·MP·SAN·Luck** disabled (Keeper-managed); in #lounge it is enabled and editing personal values does not change the campaign values.
+- [ ] In #table, P's sheet editor shows the HP button disabled, labelled **Keeper-managed**; in #lounge it is enabled and editing personal values does not change the campaign values.
 - [ ] P's `/check luck` in #table uses the campaign Luck and the footer names "Masks · rules vN"; in #lounge it uses the personal Luck and has no campaign footer.
 - [ ] Join the same investigator to a second campaign in another channel: changes in one campaign never appear in the other.
 - [ ] P cannot archive or delete the investigator while it is in a campaign; after `/campaign leave` (with confirmation) they can.
@@ -182,20 +183,20 @@ Needs one finished investigator with Luck ≥ 40 selected in the server (e.g. ST
 Written for a **new player who has never seen the bot**. Give them only: "Type `/character create`, then follow the buttons." Watch without helping; note where they hesitate.
 
 ### Scenario 1 — an occupation with two choice groups (≈5 min)
-1. `/character create` → name the investigator → **Roll characteristics** → **Occupation & skills**.
+1. `/character create` → name the investigator → **Roll** → **Occupation & skills**.
 2. Search `film` and choose **Film Actor**.
    - [ ] The choices panel says "Group 1/2: choose 2 of Charm, Fast Talk, Intimidate, Persuade" and shows those four in one menu that allows ticking two.
 3. Tick two skills in the menu.
-   - [ ] The panel lists "Selected (2/2): …" and "Not saved yet"; **Save choices** is enabled.
-4. Press **Save choices**.
-   - [ ] "✅ Saved: …"; the panel moves to "Group 2/2: any 2 skills" with a category menu.
-5. Pick the **Physical & outdoors** category, tick one skill; switch to **Knowledge**, tick one more.
-   - [ ] Both stay listed under "Selected (2/2)" even though they are in different categories.
-6. Try ticking a third skill.
+   - [ ] They fill the group, so they are saved at once: "✅ Saved: …"; the panel moves to "Group 2/2: any 2 skills" with a category menu. The footer says a complete group is saved at once (it never says changes save immediately on this step).
+4. Pick the **Physical & outdoors** category and tick one skill.
+   - [ ] "Selected (1/2): …" and "Not saved yet"; **Save choices** is enabled (it would save the partial group).
+5. Switch to **Knowledge** and try ticking two more.
    - [ ] A private message says the group allows 2; the selection is unchanged.
-7. **Save choices** → the skill-points step opens with "All occupation skills chosen".
-8. Go back with **Choices** (bottom row), open group 1, swap one skill and save.
-   - [ ] If that skill already had occupation points, the panel warns before saving that they will be returned, and the budget line shows them back afterwards.
+6. Tick one skill in **Knowledge**.
+   - [ ] The group is full, so it is saved at once and the skill-points step opens with "All occupation skills chosen".
+7. Go back with **Choices** (bottom row), open group 1 and swap one skill.
+   - [ ] If that skill had no occupation points the swap saves at once. If it had some, the panel warns that they will be returned and waits for **Save choices**; the budget line shows them back afterwards.
+8. On **Review**: with notes (unspent points, the age note) the line above them is amber ("🟠 Passes … Notes for the Keeper: N"), never the green ✅. Finish: the sheet shows **Keeper notes (from creation)** with the notes other than unspent points, also after `/character view` and in a campaign channel.
 
 ### Scenario 2 — managing personal-interest skills (≈5 min)
 1. On the skill-points step press **🎯 Interest skills**.
@@ -233,8 +234,8 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
 
 ### 1. Create a Pulp hero (A, a channel not linked to a campaign)
 1. `/character create ruleset:Pulp Cthulhu`, name "Ada", age 30.
-   - [ ] The reply says "Rules: **Pulp Cthulhu**" and points to the Archetype step. (An age of 12 is refused with "between 15 and 90" [1.4].)
-2. **Archetype** → choose **Adventurer** → **Adventurer, core DEX**.
+   - [ ] The reply opens on the Archetype step itself (not the sheet) and says "Rules: **Pulp Cthulhu**"; the step menu's **Sheet** opens the editor, whose first row reads **Archetype**, **Roll**, **Talents**, **Occupation & skills**. (An age of 12 is refused with "between 15 and 90" [1.4].)
+2. Choose **Adventurer** → **Adventurer, core DEX**.
    - [ ] "Adventurer (DEX)" is saved; the next button is **Roll characteristics now**.
 3. **Roll characteristics now**.
    - [ ] Each value is shown with its dice; DEX says "(1D6+13)×5 (core)" and is 70-95 [1.3]; Luck uses (2D6+6)×5 [1.5].
@@ -251,7 +252,7 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
 1. **Next: occupation** → choose a Pulp occupation (e.g. Pulp Archaeologist); make its choices; spend occupation, interest and archetype points (Skill points → Archetype points).
    - [ ] Three budgets are shown; archetype points go only to the archetype's skills [1.13].
 2. **Review** → **Finish**.
-   - [ ] The hero is ready. (Optional: a second hero finished with **Finish basic sheet** first asks for a second click and says archetype, talents and skill points are not checked [FX15].)
+   - [ ] The hero is ready. (Optional: a second hero finished with **Finish unchecked** first asks for a second click and says archetype, talents and skill points are not checked [FX15].)
 
 ### 3. Create a Pulp campaign (K, a new channel)
 1. `/campaign create name:Masks`, then `/keeper rules ruleset:Pulp Cthulhu`.

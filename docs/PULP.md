@@ -61,7 +61,7 @@ standard 7e user typing a Pulp-only skill gets the usual unknown-skill answer.
 
 Both rulesets. The Keeper Rulebook (p. 48) has an optional creation method in which the eight
 results, five on 3D6 and three on 2D6+6, are placed on the characteristics as the player likes. The bot
-offers this for its own rolls: after **Roll** on a draft, **Rearrange rolls** on the sheet opens a
+offers this for its own rolls: after **Roll** on a draft, **Rearrange** on the sheet opens a
 screen where two characteristics at a time trade numbers; nothing is saved until **Save**.
 
 One limit applies. It is the owner's house rule, not from a book: **a number can come to the
@@ -213,7 +213,7 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 
 Other limits:
 
-- **Rearrange rolls** judges only the bot's own rolls. The characteristic forms still take any numbers,
+- **Rearrange** judges only the bot's own rolls. The characteristic forms still take any numbers,
   as upstream (they are how dice rolled at the table are entered), a draft can be rolled again as often
   as the player likes, and the sheet does not say whether its numbers were rolled or typed. The limit
   is therefore a guide for players using the bot's dice, with the Keeper as the check;
@@ -250,7 +250,7 @@ Other limits:
   a characteristic is empty is shown as `?`, in the list and in the forms;
 - the Archetype points screen has no mode button of its own: the mode is switched on the Skill points
   screen and kept;
-- two **Rearrange rolls** screens open on the same draft do not know about each other: saving the
+- two **Rearrange** screens open on the same draft do not know about each other: saving the
   second one writes its whole arrangement over what the first saved. The result is always an allowed
   arrangement and the numbers as rolled can always be restored;
 - random talent rolls draw only talents the hero does not hold; when fewer remain than asked for,
@@ -288,4 +288,12 @@ Other limits:
   characters, the History screen about 4,000) and have no paging; Pulp history lines carry their outcome,
   so with long reasons or in bilingual mode fewer events fit and the oldest drop off the screen first;
 - a Luck recovery line in the history shows the rolled gain, which can be more than the Luck actually
-  gained when the result is limited to 99.
+  gained when the result is limited to 99;
+- the sheet editor's labels aim at 14 characters for a phone; **Review & finish** (15) and
+  **Occupation & skills** (19) are longer, within 20. The editor's fixed labels (Bio, Roll,
+  Skill and the like) are English in every display language, as upstream's were;
+- occupation choices save themselves only when one selection fills the group; ticks that leave it short,
+  or a change that would return occupation points, wait for **Save choices** as before;
+- the Review notes kept with a finished hero are those of the moment it was finished; nothing updates
+  them afterwards. A standard 7e investigator always carries the age-adjustment note, since the bot
+  does not apply age adjustments.

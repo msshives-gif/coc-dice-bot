@@ -17,7 +17,7 @@ if the combined text would not fit.
 from __future__ import annotations
 
 import sqlite3
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 LANGS = ("en", "zh", "both")
 LANG_NAMES = {"en": "English", "zh": "简体中文", "both": "English + 简体中文"}
@@ -134,6 +134,9 @@ CATALOG: Dict[str, tuple] = {
     "nav_sheet": ("Sheet", "角色卡"),
     "footer_saves": ("Changes save immediately · resume any time from the sheet editor",
                      "更改会立即保存 · 可随时从角色卡编辑器继续"),
+    "footer_choices": ("A complete group is saved at once · a partly filled group, or a change that returns "
+                       "occupation points, waits for Save choices · resume any time from the sheet editor",
+                       "整组选满即自动保存 · 未选满的组或会退回职业点数的更改需按“保存选择” · 可随时从角色卡编辑器继续"),
     "enter_chars_first": ("Enter or roll all characteristics and Luck first (sheet editor buttons).",
                           "请先填写或掷出所有属性和幸运（角色卡编辑器按钮）。"),
     "occ_current": ("Current occupation: **{name}**", "当前职业：**{name}**"),
@@ -294,6 +297,12 @@ CATALOG: Dict[str, tuple] = {
     "review_ok": ("✅ Meets the occupation and skill-point rules checked by the bot.",
                   "✅ 符合机器人检查的职业与技能点规则。"),
     "review_notes": ("**Notes:**", "**备注：**"),
+    "review_ok_notes": ("🟠 Passes the occupation and skill-point rules checked by the bot. Notes for the Keeper: "
+                        "**{n}** (below).",
+                        "🟠 符合机器人检查的职业与技能点规则。给守秘人的备注：**{n}** 条（见下）。"),
+    "creation_notes_title": ("Keeper notes (from creation)", "守秘人备注（来自创建）"),
+    "creation_notes_more": ("… and {n} more notes not shown", "……另有 {n} 条备注未显示"),
+    "btn_finish_unchecked": ("Finish unchecked", "不检查直接完成"),
     "review_skills": ("Skills", "技能"),
     "review_manual_title": ("Hand-entered values to reconcile", "需处理的手动输入值"),
     "review_manual_body": ("These were typed in before the occupation was chosen, so they are not paid for with points. "
@@ -665,15 +674,16 @@ CATALOG: Dict[str, tuple] = {
     "pc_created_pulp": ("✅ Created **{name}** as a draft Pulp hero. Pulp heroes are made in the book's order: "
                         "1) **Archetype**, the kind of hero you play (it picks your *core characteristic*, the one "
                         "rolled with better dice); 2) characteristics; 3) **Talents**, two special knacks; "
-                        "4) occupation and skill points. Start with the **Archetype** button. "
+                        "4) occupation and skill points. Start here: choose an archetype from the list below. "
                         "Everything saves as you go, so you can stop and continue later.",
                         "✅ 已创建低俗英雄草稿 **{name}**。低俗英雄按规则书的顺序创建：1) **原型**，即你扮演的英雄类型"
                         "（它决定你的*核心属性*，该属性用更好的骰子掷出）；2) 属性；3) **天赋**，两项特殊本领；"
-                        "4) 职业与技能点数。请先点 **原型** 按钮。所有操作即时保存，可随时中断后继续。"),
+                        "4) 职业与技能点数。请从下方列表中选择原型开始。所有操作即时保存，可随时中断后继续。"),
     "pc_btn_rules": ("Rules: {rules}", "规则：{rules}"),
     "pc_btn_archetype": ("Archetype", "原型"),
     "pc_btn_talents": ("Talents", "天赋"),
     "pc_btn_options": ("Pulp options", "低俗选项"),
+    "pc_btn_rules_short": ("Rules", "规则"),
     "pc_ruleset_to_pulp": ("Switch **{name}** from Call of Cthulhu 7e to **Pulp Cthulhu**? What changes:\n"
                            "• Hit points are doubled: (CON + SIZ) ÷ 5 instead of ÷ 10.\n"
                            "• Characteristics are rolled again on the Pulp dice; Luck is rolled {luck_new} instead of "
@@ -725,7 +735,7 @@ CATALOG: Dict[str, tuple] = {
     "pc_nav_archetype": ("Archetype", "原型"),
     "pc_nav_talents": ("Talents", "天赋"),
     "pc_nav_ph": ("Go to another step…", "前往其他步骤…"),
-    "pc_chars_next": ("Next: fill in the characteristics on the sheet. **Roll characteristics** rolls your core "
+    "pc_chars_next": ("Next: fill in the characteristics on the sheet. **Roll** rolls your core "
                       "characteristic with the Pulp dice. Then come back with **Occupation & skills**.",
                       "下一步：在角色卡上填写属性。**掷属性** 会用低俗骰子掷出你的核心属性。然后点 **职业与技能** 继续。"),
     "pc_arch_intro": ("An **archetype** is the kind of hero you play. It decides your **core characteristic**, which "
@@ -1165,7 +1175,7 @@ CATALOG: Dict[str, tuple] = {
                            "the Keeper's discretion. Check with your Keeper.",
                            "超能力技能适用于神秘主义者原型或神秘学家、瑜伽士职业，由守秘人决定。请与守秘人确认。"),
     "pulp_age_range": ("A Pulp hero's age is between {lo} and {hi} (got {age}). Enter an age in that range "
-                       "(Biography).",
+                       "(Bio).",
                        "低俗英雄的年龄须在 {lo} 到 {hi} 之间（当前为 {age}）。请在“简介”中输入该范围内的年龄。"),
     "pulp_campaign_inactive": ("This campaign is not active, so Luck recovery cannot run.",
                                "本团未处于进行状态，无法进行幸运恢复。"),
@@ -1228,7 +1238,7 @@ CATALOG: Dict[str, tuple] = {
     "pc_cleared_ruleset_skills": ("points and values on skills the new rules do not have",
                                   "新规则中没有的技能上的点数和数值"),
     "pp_rules_cap_house": ("Luck limit per roll {cap} (house rule)", "每次检定幸运上限 {cap}（房规）"),
-    "pc_btn_finish_basic_confirm": ("Confirm: finish as a basic sheet", "确认：以基础角色卡完成"),
+    "pc_btn_finish_basic_confirm": ("Confirm unchecked", "确认：不检查完成"),
     "pc_basic_finish_warning": ("Finishing as a basic sheet skips the Pulp creation checks: the **archetype**, the "
                                 "**talents** and the **skill points** (occupation, personal interest and archetype "
                                 "points) are not checked. To have them checked, use **Occupation & skills** and follow "
@@ -1264,7 +1274,7 @@ CATALOG: Dict[str, tuple] = {
     "edit_one_desc_pulp": ("occupation {occ} · interest {interest} · archetype {arch} · total {total}",
                            "职业 {occ} · 兴趣 {interest} · 原型 {arch} · 合计 {total}"),
     # --- rearranging rolled characteristics (cocbot.mechanics.arrangement) ----------------------
-    "arr_btn": ("Rearrange rolls", "调整掷骰分配"),
+    "arr_btn": ("Rearrange", "调整掷骰分配"),
     "arr_title": ("{name} — Rearrange rolls", "{name} — 调整掷骰分配"),
     "arr_intro": ("Trade the rolled numbers between characteristics: pick two in the menu and they change "
                   "places. Nothing is saved until you press **Save**.\n\n"
@@ -1298,7 +1308,7 @@ CATALOG: Dict[str, tuple] = {
     "arr_btn_reset": ("As rolled", "恢复掷出时的分配"),
     "arr_btn_back": ("Back to sheet", "返回角色卡"),
     "arr_done": ("🔀 Characteristics rearranged: {list}.", "🔀 已调整属性分配：{list}。"),
-    "arr_hint": ("To move these rolls between characteristics, press **Rearrange rolls** on the sheet.",
+    "arr_hint": ("To move these rolls between characteristics, press **Rearrange** on the sheet.",
                  "如需在属性之间调整这些数值，请在角色卡上按**调整掷骰分配**。"),
     "arr_draft_only": ("Rolls can be rearranged only while the investigator is a draft.",
                        "仅在调查员为草稿时才能调整掷骰分配。"),
@@ -1310,7 +1320,7 @@ CATALOG: Dict[str, tuple] = {
                      "没有可调整的内容：角色卡上不是机器人按当前规则和核心属性掷出的那组数值。请先用机器人掷属性。"
                      "手动填入未掷出的数值或更换核心属性会结束调整，直到掷出的数值和核心属性恢复原样；"
                      "重掷核心属性或更换规则则会结束调整，直到下次完整掷骰。"),
-    "arr_not_the_rolls": ("That is not an arrangement of the rolled numbers. Open **Rearrange rolls** again.",
+    "arr_not_the_rolls": ("That is not an arrangement of the rolled numbers. Open **Rearrange** again.",
                           "这不是掷出数值的一种分配。请重新打开**调整掷骰分配**。"),
     "arr_refused": ("That arrangement is not allowed: a number would come to characteristics rolled on weaker "
                     "dice without one at least as high going back in exchange.",
@@ -1395,6 +1405,54 @@ def localize(text: object, lang: str, names: Optional[NamesByLang] = None) -> st
     if isinstance(text, Msg):
         return render(text.code, lang, names, **text.params)
     return str(text)
+
+
+# --- stored messages: a Msg kept in the database renders later in any language -------------------
+
+def _msg_data(value: Any) -> Any:
+    if isinstance(value, Msg):
+        return {"msg": value.code, "params": {k: _msg_data(v) for k, v in value.params.items()},
+                "text": str(value)}
+    if isinstance(value, (list, tuple)):
+        return [_msg_data(v) for v in value]
+    if isinstance(value, dict):
+        return {"dict": {str(k): _msg_data(v) for k, v in value.items()}}
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return str(value)
+
+
+def _msg_value(data: Any) -> Any:
+    if isinstance(data, list):
+        return [_msg_value(v) for v in data]
+    if isinstance(data, dict) and "dict" in data:
+        return {k: _msg_value(v) for k, v in data["dict"].items()}
+    if isinstance(data, dict) and "msg" in data:
+        try:
+            return Msg(data["msg"], **{k: _msg_value(v) for k, v in data.get("params", {}).items()})
+        except (KeyError, IndexError, ValueError):     # a code no longer in the catalogue: its English text
+            return str(data.get("text", ""))
+    return data
+
+
+def encode_msgs(messages: Sequence[object]) -> Optional[str]:
+    """JSON for a list of messages (code and parameters, nested messages too); None for an empty list."""
+    import json
+    if not messages:
+        return None
+    return json.dumps([_msg_data(m) for m in messages], ensure_ascii=False)
+
+
+def decode_msgs(raw: Optional[str]) -> List[object]:
+    """The messages ``encode_msgs`` stored: Msg objects (plain text where a message had no code)."""
+    import json
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return []
+    return [_msg_value(d) for d in data] if isinstance(data, list) else []
 
 
 # --- names --------------------------------------------------------------------------------

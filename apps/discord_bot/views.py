@@ -27,7 +27,7 @@ log = logging.getLogger(__name__)
 
 PANEL_TIMEOUT = 15 * 60  # ephemeral interaction tokens live 15 minutes
 
-# "Finish basic sheet" (no occupation chosen) only certifies the characteristics.
+# "Finish unchecked" (no occupation chosen) only certifies the characteristics.
 FINISHED_MESSAGE = (
     "✅ **{name}**'s basic sheet is complete: all characteristics and Luck are filled in, "
     "so the bot can use it for checks. No occupation was chosen, so occupation and skill-point "
@@ -68,11 +68,24 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     names = skill_display_names(svc.conn, shown.skills.keys())
     active = svc.active(inv.owner_user_id, guild_id)
     embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id), lang=lang)
+    notes = creation_notes_field(svc.conn, shown, lang)      # stored when creation was finished from Review
+    if notes is not None:
+        embed.add_field(name=notes[0], value=notes[1], inline=False)
     if cctx is not None:
         conditions = CampaignService(svc.conn).conditions(cctx.campaign.id, inv.id)
         title, text = campaign_sheet_note(cctx.campaign.name, [c.label for c in conditions], lang)
         embed.add_field(name=title, value=text, inline=False)
     return embed
+
+
+def creation_notes_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, str]]:
+    """The "Keeper notes (from creation)" field in the viewer's language, or None when there are none."""
+    from cocbot.i18n import decode_msgs, localized_names
+    from cocbot.ui.creation_text import creation_notes_text
+    notes = decode_msgs(inv.creation_notes)
+    if not notes:
+        return None
+    return creation_notes_text(notes, lang, localized_names(conn))
 
 
 def render_panel(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "EditorView"]:
@@ -156,13 +169,16 @@ class OwnedModal(discord.ui.Modal):
         if self.from_panel:
             await refresh_panel(interaction, self.ctx, inv.id)
         else:
-            embed, view = render_panel(self.ctx, inv.id)
+            embed, view = self.created_screen(inv)
             await interaction.response.send_message(
                 content=self.created_message(inv), embed=embed, view=view, ephemeral=True
             )
 
     def created_message(self, inv: Investigator) -> Optional[str]:
         return None
+
+    def created_screen(self, inv: Investigator) -> Tuple[discord.Embed, discord.ui.View]:
+        return render_panel(self.ctx, inv.id)
 
 
 class BioModal(OwnedModal):
@@ -201,6 +217,14 @@ class BioModal(OwnedModal):
         return (f"✅ Created **{inv.name}** as a draft. Next: enter or roll characteristics, then "
                 f"**Occupation & skills** to choose an occupation and spend skill points. "
                 f"Everything saves as you go, so you can stop and continue later.\n" + rules)
+
+    def created_screen(self, inv: Investigator) -> Tuple[discord.Embed, discord.ui.View]:
+        """A new Pulp hero opens on the first creation step, the archetype (docs/PULP.md 1.1); a standard
+        7e investigator's first step, the characteristics, is on the sheet editor."""
+        if inv.is_pulp:
+            from apps.discord_bot.creation_views import render_step
+            return render_step(self.ctx, inv.id, "archetype")
+        return render_panel(self.ctx, inv.id)
 
 
 class CharacteristicsModal(OwnedModal):
@@ -276,7 +300,17 @@ class OwnedView(discord.ui.View):
 
 
 class EditorView(OwnedView):
-    """The investigator sheet editor: one button per step of the sheet."""
+    """The investigator sheet editor: one button per step of the sheet.
+
+    Laid out for a phone (LAYOUT): row 0 is the creation path in order, row 1 typing values by hand,
+    row 2 the rest. Labels stay within LABEL_MAX characters so a phone does not cut them off."""
+
+    LABEL_MAX = 20
+    LAYOUT = (
+        ("archetype_button", "roll_button", "arrange_button", "talents_button", "creation_button"),
+        ("bio_button", "chars1_button", "chars2_button", "skill_button", "resources_button"),
+        ("select_button", "rules_button", "pulp_options_button", "archive_button", "finish_button"),
+    )
 
     def __init__(self, ctx: Ctx, inv: Investigator, confirm: Optional[str] = None, in_campaign: bool = False):
         super().__init__(ctx)
@@ -285,16 +319,32 @@ class EditorView(OwnedView):
         if in_campaign:
             # Campaign HP/MP/SAN/Luck belong to the Keeper; personal values are edited outside the campaign.
             self.resources_button.disabled = True
-            self.resources_button.label = "HP·MP·SAN·Luck (Keeper-managed here)"
+            self.resources_button.label = "Keeper-managed"
         self.confirm = confirm  # "roll" | "archive" when awaiting a second click
         draft = inv.status == STATUS_DRAFT
         if inv.is_archived:
             for child in list(self.children):
                 self.remove_item(child)
             return
+        self._build(ctx, inv, confirm, draft)
+        self._lay_out()
+
+    def _lay_out(self) -> None:
+        """Put the buttons still on the editor in LAYOUT's rows and order."""
+        kept = set(self.children)
+        self.clear_items()
+        for row, names in enumerate(self.LAYOUT):
+            for name in names:
+                item = getattr(self, name)
+                if item in kept:
+                    item.row = row
+                    self.add_item(item)
+
+    def _build(self, ctx: Ctx, inv: Investigator, confirm: Optional[str], draft: bool) -> None:
         from cocbot.i18n import label as _label
         from cocbot.mechanics import arrangement
-        self.arrange_button.label = _label("arr_btn", ctx.lang, 80)
+        self.arrange_button.label = _label("arr_btn", ctx.lang, self.LABEL_MAX)
+        self.finish_button.label = _label("btn_finish_unchecked", ctx.lang, self.LABEL_MAX)
         if not draft or arrangement.live_rolls(inv) is None:
             self.remove_item(self.arrange_button)     # nothing the bot rolled is on the sheet to rearrange
         if not draft:
@@ -307,22 +357,22 @@ class EditorView(OwnedView):
             self.finish_button.label = "Review & finish"
             self.skill_button.disabled = True
         if confirm == "roll":
-            self.roll_button.label = "Confirm: overwrite with new rolls"
+            self.roll_button.label = "Confirm re-roll"
             self.roll_button.style = discord.ButtonStyle.danger
         if confirm == "archive":
             self.archive_button.label = "Confirm archive"
             self.archive_button.style = discord.ButtonStyle.danger
         if confirm == "finish":          # a Pulp hero finished as a basic sheet (fix round FX15)
             from cocbot.i18n import label
-            self.finish_button.label = label("pc_btn_finish_basic_confirm", ctx.lang, 80)
+            self.finish_button.label = label("pc_btn_finish_basic_confirm", ctx.lang, self.LABEL_MAX)
             self.finish_button.style = discord.ButtonStyle.danger
         if inv.is_complete is False:
             self.finish_button.disabled = True
         self._ruleset_buttons(inv, draft)
 
     def _ruleset_buttons(self, inv: Investigator, draft: bool) -> None:
-        """Row 3. A standard 7e draft gets only the ruleset switch; a Pulp hero gets Archetype and
-        Talents (drafts) and the Pulp options panel (docs/PULP.md 1.2, 1.8, 1.19)."""
+        """A standard 7e draft gets only the ruleset switch; a Pulp hero gets Archetype and Talents
+        (drafts, on the creation row) and the Pulp options panel (docs/PULP.md 1.2, 1.8, 1.19)."""
         from cocbot.i18n import label
         lang = self.ctx.lang
         keep = set()
@@ -338,27 +388,28 @@ class EditorView(OwnedView):
         for b in (self.rules_button, self.archetype_button, self.talents_button, self.pulp_options_button):
             if b not in keep:
                 self.remove_item(b)
-        from apps.discord_bot.pulp_creation_views import rules_name
-        self.rules_button.label = label("pc_btn_rules", lang, 80, rules=rules_name(inv.ruleset, lang))
-        self.archetype_button.label = label("pc_btn_archetype", lang, 80)
-        self.talents_button.label = label("pc_btn_talents", lang, 80)
-        self.pulp_options_button.label = label("pc_btn_options", lang, 80)
+        n = self.LABEL_MAX
+        self.rules_button.label = label("pc_btn_rules_short", lang, n)
+        self.archetype_button.label = label("pc_btn_archetype", lang, n)
+        self.talents_button.label = label("pc_btn_talents", lang, n)
+        self.pulp_options_button.label = label("pc_btn_options", lang, n)
 
-    @discord.ui.button(label="Biography", style=discord.ButtonStyle.secondary, emoji="🪪", row=0)
+    # Decorator rows match LAYOUT; _lay_out sets the order within each row.
+    @discord.ui.button(label="Bio", style=discord.ButtonStyle.secondary, emoji="🪪", row=1)
     async def bio_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(BioModal(self.ctx, self._fresh()))
 
-    @discord.ui.button(label="STR·CON·SIZ·DEX·APP", style=discord.ButtonStyle.primary, row=0)
+    @discord.ui.button(label="STR-APP", style=discord.ButtonStyle.primary, row=1)
     async def chars1_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(
             CharacteristicsModal(self.ctx, self._fresh(), ("STR", "CON", "SIZ", "DEX", "APP")))
 
-    @discord.ui.button(label="INT·POW·EDU·Luck", style=discord.ButtonStyle.primary, row=0)
+    @discord.ui.button(label="INT-Luck", style=discord.ButtonStyle.primary, row=1)
     async def chars2_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(
             CharacteristicsModal(self.ctx, self._fresh(), ("INT", "POW", "EDU", "LUCK")))
 
-    @discord.ui.button(label="Roll characteristics", style=discord.ButtonStyle.secondary, emoji="🎲", row=0)
+    @discord.ui.button(label="Roll", style=discord.ButtonStyle.secondary, emoji="🎲", row=0)
     async def roll_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         inv = self._fresh()
         has_values = any(v is not None for v in inv.characteristics.values()) or inv.luck is not None
@@ -372,7 +423,7 @@ class EditorView(OwnedView):
                 content = render("pc_roll_no_arch", self.ctx.lang, formula=generation.CORE_FORMULA)
                 if has_values:
                     content += "\n" + render("pc_roll_overwrite", self.ctx.lang)
-                view.roll_button.label = label("pc_btn_roll_anyway", self.ctx.lang, 80)
+                view.roll_button.label = label("pc_btn_roll_anyway", self.ctx.lang, EditorView.LABEL_MAX)
             await interaction.response.edit_message(content=content, embed=embed, view=view)
             return
         with service(self.ctx) as svc:
@@ -386,7 +437,7 @@ class EditorView(OwnedView):
                             content="🎲 Rolled with the standard method: 3D6×5 (STR, CON, DEX, APP, POW, Luck), "
                                     "(2D6+6)×5 (SIZ, INT, EDU).\n" + render("arr_hint", self.ctx.lang))
 
-    @discord.ui.button(label="Rearrange rolls", style=discord.ButtonStyle.secondary, emoji="🔀", row=1)
+    @discord.ui.button(label="Rearrange", style=discord.ButtonStyle.secondary, emoji="🔀", row=0)
     async def arrange_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         from apps.discord_bot.arrange_views import show_arrange
         await show_arrange(interaction, self.ctx, self.inv.id)
@@ -395,11 +446,11 @@ class EditorView(OwnedView):
     async def skill_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(SkillModal(self.ctx, self._fresh()))
 
-    @discord.ui.button(label="HP·MP·SAN·Luck", style=discord.ButtonStyle.secondary, emoji="❤️", row=1)
+    @discord.ui.button(label="HP·MP·SAN", style=discord.ButtonStyle.secondary, emoji="❤️", row=1)
     async def resources_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(ResourcesModal(self.ctx, self._fresh()))
 
-    @discord.ui.button(label="Make active here", style=discord.ButtonStyle.success, emoji="⭐", row=1)
+    @discord.ui.button(label="Make active", style=discord.ButtonStyle.success, emoji="⭐", row=2)
     async def select_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         with service(self.ctx) as svc:
             inv = svc.select(self.ctx.owner_id, self.inv.id, self.ctx.guild_id)
@@ -407,12 +458,12 @@ class EditorView(OwnedView):
                  else "as your default everywhere (servers with their own choice keep it)")
         await refresh_panel(interaction, self.ctx, inv.id, content=f"⭐ **{inv.name}** is now active {where}.")
 
-    @discord.ui.button(label="Occupation & skills", style=discord.ButtonStyle.primary, emoji="🧭", row=2)
+    @discord.ui.button(label="Occupation & skills", style=discord.ButtonStyle.primary, emoji="🧭", row=0)
     async def creation_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         from apps.discord_bot.creation_views import open_creation
         await open_creation(interaction, self.ctx, self.inv.id)
 
-    @discord.ui.button(label="Finish basic sheet", style=discord.ButtonStyle.success, emoji="✅", row=2)
+    @discord.ui.button(label="Finish unchecked", style=discord.ButtonStyle.success, emoji="✅", row=2)
     async def finish_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if self.inv.occupation_id:
             from apps.discord_bot.creation_views import open_creation
@@ -455,23 +506,23 @@ class EditorView(OwnedView):
             inv = svc.archive(self.ctx.owner_id, self.inv.id)
         await refresh_panel(interaction, self.ctx, inv.id, content=f"🗄️ **{inv.name}** archived.")
 
-    # Row 3: ruleset and Pulp hero controls (labels set in _ruleset_buttons).
-    @discord.ui.button(label="Rules", style=discord.ButtonStyle.secondary, emoji="⚙️", row=3)
+    # Ruleset and Pulp hero controls (labels set in _ruleset_buttons).
+    @discord.ui.button(label="Rules", style=discord.ButtonStyle.secondary, emoji="⚙️", row=2)
     async def rules_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         from apps.discord_bot.pulp_creation_views import show_ruleset
         await show_ruleset(interaction, self.ctx, self.inv.id)
 
-    @discord.ui.button(label="Archetype", style=discord.ButtonStyle.primary, emoji="🦸", row=3)
+    @discord.ui.button(label="Archetype", style=discord.ButtonStyle.primary, emoji="🦸", row=0)
     async def archetype_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         from apps.discord_bot.creation_views import open_creation
         await open_creation(interaction, self.ctx, self.inv.id, "archetype")
 
-    @discord.ui.button(label="Talents", style=discord.ButtonStyle.primary, emoji="✨", row=3)
+    @discord.ui.button(label="Talents", style=discord.ButtonStyle.primary, emoji="✨", row=0)
     async def talents_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         from apps.discord_bot.creation_views import open_creation
         await open_creation(interaction, self.ctx, self.inv.id, "talents")
 
-    @discord.ui.button(label="Pulp options", style=discord.ButtonStyle.secondary, emoji="⚙️", row=3)
+    @discord.ui.button(label="Pulp options", style=discord.ButtonStyle.secondary, emoji="⚙️", row=2)
     async def pulp_options_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         from apps.discord_bot.pulp_creation_views import show_options
         await show_options(interaction, self.ctx, self.inv.id, self.in_campaign)

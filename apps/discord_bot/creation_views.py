@@ -444,9 +444,10 @@ class HomebrewModal(discord.ui.Modal):
 # --- step: choices ----------------------------------------------------------------------
 #
 # One panel per choice *group* (an occupation slot such as "any two other skills"). The
-# player ticks skills in a multi-select — across categories, search results and pages —
-# sees the selection and any point refunds, and saves the whole group with one button.
-# Nothing is written until **Save choices**; switching group discards unsaved ticks.
+# player ticks skills in a multi-select — across categories, search results and pages.
+# Ticks that fill the group are saved at once unless saving would return occupation points;
+# a partly filled group, or a change that returns points (shown first), waits for
+# **Save choices**. Switching group discards unsaved ticks.
 
 def choice_slots(occ) -> List[int]:
     return [i for i, s in enumerate(occ.slots) if s.kind != "fixed"]
@@ -459,6 +460,7 @@ def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[st
     slots = choice_slots(occ)
     picks = load_picks(r.svc.conn, r.inv.id)
     e = _base_embed(r, "choices")
+    e.set_footer(text=r.t("footer_choices")[:2048])     # ticks are not saved as they are made (see above)
     if not slots:
         e.description = r.t("choices_none", occ=occupation_label(occ, r.lang))
         return e, ChoicesStepView(r.ctx, r.inv.id, [], 0, None, (), (), r.names, {}, 0)
@@ -554,7 +556,20 @@ class ChoicesStepView(PickerMixin, StepView):
         if len(new) > self.count:
             await reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx)
             return
+        if len(new) == self.count and tuple(new) != self.saved and self._refunds(new) == []:
+            await self.save_group(interaction, new)          # a full group that returns no points: saved now
+            return
         await self.show(interaction, "choices", **self._state(draft=tuple(new)))
+
+    def _refunds(self, keys: Sequence[str]) -> Optional[List[Tuple[str, int]]]:
+        """Occupation points saving ``keys`` would return; None when the group cannot be saved as it is
+        (the draft is shown, and Save choices reports why)."""
+        try:
+            with creation(self.ctx) as (inv_svc, svc):
+                inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
+                return svc.preview_slot_picks(inv, self.slots[self.group], keys)[1]
+        except CharacterError:
+            return None
 
     async def picker_selected(self, interaction: discord.Interaction, skill_key: str) -> None:
         await self.picker_selected_many(interaction, [skill_key])

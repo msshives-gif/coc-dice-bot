@@ -566,7 +566,7 @@ class IntegrationTests(unittest.TestCase):
         _, _, kw = self.click(panel.finish_button.callback)
         self.assertIn("**archetype**, the **talents** and the **skill points**", kw["content"])
         self.assertIn("Occupation & skills", kw["content"])
-        self.assertEqual(kw["view"].finish_button.label, "Confirm: finish as a basic sheet")
+        self.assertEqual(kw["view"].finish_button.label, "Confirm unchecked")
         self.assertEqual(self.inv(iid).status, "draft")
         _, _, kw = self.click(kw["view"].finish_button.callback)
         self.assertEqual(self.inv(iid).status, "ready")

@@ -19,11 +19,18 @@ Built as a personal passion project to support real tabletop play rather than a 
 
 ### Investigators (characters) — entirely inside Discord
 
-* **/character create** opens a form; a step-by-step editor (buttons + forms) handles
-  characteristics (enter them, or roll with the standard 3D6×5 / (2D6+6)×5 method),
-  trained skills, current HP / MP / SAN / Luck, and finishing the basic sheet
+* **/character create** opens a form. A standard 7e investigator then lands on the sheet editor (buttons +
+  forms) for characteristics (enter them, or roll with the standard 3D6×5 / (2D6+6)×5 method), trained
+  skills, current HP / MP / SAN / Luck, and finishing; a Pulp hero lands on the first creation step,
+  the **Archetype** (the step menu's **Sheet** opens the editor)
+* The editor's buttons are short enough for a phone (this fork): the first row is the creation path in
+  order (Pulp: Archetype, Roll, Rearrange, Talents, Occupation & skills), the second row typing values
+  by hand (Bio, STR-APP, INT-Luck, Skill, HP·MP·SAN), the third Make active, Rules or Pulp options,
+  Archive and **Finish unchecked**
 * **Occupation & skills**: occupation skill choices are made one group at a time — tick several skills in
-  one menu (with category filter and EN/中文 search), check the selection, then **Save choices**. A
+  one menu (with category filter and EN/中文 search). Ticks that fill the group are saved at once; a
+  partly filled group, or a change that would return occupation points (shown first), waits for
+  **Save choices**. A
   dedicated **Interest skills** screen lists your personal-interest skills to edit, remove or add, and
   **Edit one skill…** changes a single skill without paging through forms
 * The **Skill points** and **Review** screens show one alphabetical list of the investigator's skills, as
@@ -37,12 +44,15 @@ Built as a personal passion project to support real tabletop play rather than a 
   occupation's formula) and personal interest points (INT×2) with both budgets tracked. The bot
   enforces occupation-only spending, the Credit Rating range and the 99 cap, and saves every step
   so creation can be resumed later. Age adjustments are not automated yet
-* **Rearrange rolls** (this fork): after the bot rolls a draft's characteristics, the eight numbers can
+* **Rearrange** (rolls; this fork): after the bot rolls a draft's characteristics, the eight numbers can
   be traded between characteristics. One house rule limits it: a roll from stronger dice (2D6+6, or a
   Pulp hero's core dice) can come down to characteristics rolled on weaker dice only in exchange for
   a roll at least as high going up (details: `docs/PULP.md`)
-* **"Finish basic sheet"** (no occupation) only means every characteristic and Luck is filled in;
+* **"Finish unchecked"** (no occupation) only means every characteristic and Luck is filled in;
   the occupation rules are checked only when an occupation is chosen
+* **Review** shows a green line only when nothing is left to note; with notes for the Keeper it shows an
+  amber line and the notes. Finishing from Review keeps those notes (not the ones about unspent points)
+  on the sheet as **Keeper notes (from creation)**, also in the campaign view, in the viewer's language
 * Derived stats calculated automatically: HP, MP, SAN, Damage Bonus, Build, MOV (incl. age), Dodge
 * Each Discord user has a **personal collection** of investigators (draft, basic sheet complete, archived)
 * **Active investigator per user** — one player's choice never affects another's. You can choose one
@@ -335,7 +345,7 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 Pulp Cthulhu:
 
 ```
-/character create ruleset:Pulp Cthulhu    then Archetype, Roll characteristics, Talents in the editor
+/character create ruleset:Pulp Cthulhu    opens on the Archetype step, then Roll, Talents, Occupation
 /character creation                       archetype → characteristics → talents → occupation → points → review
 /check spot hidden                        adds a talent's bonus die automatically (talents:False to roll without)
 /pulp scratch | cheat_death | shrug_fumble | conscious round:1

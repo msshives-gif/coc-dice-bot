@@ -174,12 +174,29 @@ def review_text(check: CreationCheck, lang: str = "en", names_by_lang=None) -> s
     if check.errors:
         parts.append(render("review_must_fix", lang) + "\n"
                      + "\n".join(f"❌ {localize(e, lang, names_by_lang)}" for e in check.errors))
+    elif check.warnings:            # passes, but not a plain green tick: there is something for the Keeper
+        parts.append(render("review_ok_notes", lang, n=len(check.warnings)))
     else:
         parts.append(render("review_ok", lang))
     if check.warnings:
         parts.append(render("review_notes", lang) + "\n"
                      + "\n".join(f"• {localize(w, lang, names_by_lang)}" for w in check.warnings))
     return _clip("\n\n".join(parts), 4000)
+
+
+def creation_notes_text(notes: Sequence[object], lang: str = "en", names_by_lang=None) -> Tuple[str, str]:
+    """(field name, value) for the notes kept when creation was finished; within one field, the last
+    line counting the notes that did not fit."""
+    lines = [_clip(f"• {localize(n, lang, names_by_lang)}", 900) for n in notes]
+    title = render("creation_notes_title", lang)
+    for shown in range(len(lines), -1, -1):
+        parts = lines[:shown]
+        if shown < len(lines):
+            parts = parts + [render("creation_notes_more", lang, n=len(lines) - shown)]
+        value = "\n".join(parts)
+        if len(value) <= FIELD_LIMIT:
+            return title, value
+    return title, _clip(render("creation_notes_more", lang, n=len(lines)), FIELD_LIMIT)
 
 
 def archetype_result_text(result, names: Mapping[str, str], lang: str = "en", names_by_lang=None) -> str:

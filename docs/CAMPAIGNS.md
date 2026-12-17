@@ -42,7 +42,7 @@ Campaigns are not bound to one server: they are linked to *channels*, which may 
 * **Joining** copies the investigator's personal current values into the campaign row once. Afterwards the two never sync. A Keeper's adjustment never touches the permanent collection or another campaign the same investigator is in.
 * **Maxima are never copied.** They are always derived from the permanent characteristics, and campaign values are capped at the current maximum when read (same rule as M1).
 * **One read path:** `CampaignService.context(user, channel)` decides whether a request is "in campaign C". If it is, `campaign_view(inv)` returns the same `Investigator` object with the campaign's current values substituted. `/check`, the player's sheet in that channel, and the Keeper Console all use this view, so they cannot disagree. Outside campaign channels nothing changes.
-* In a campaign channel, the player's sheet shows the campaign values, labelled with the campaign name. The editor's **HP·MP·SAN·Luck** button is disabled there (campaign values are Keeper-managed). The player's personal values stay editable from any other channel or DM.
+* In a campaign channel, the player's sheet shows the campaign values, labelled with the campaign name. The editor's HP button is disabled there (labelled **Keeper-managed**) (campaign values are Keeper-managed). The player's personal values stay editable from any other channel or DM.
 * An investigator that is active in a campaign cannot be archived or deleted until it leaves the campaign.
 
 ## 4. Roles and permissions (enforced in `CampaignService`)

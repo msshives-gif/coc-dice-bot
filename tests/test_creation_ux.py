@@ -141,10 +141,8 @@ class CreationUXDiscordTests(unittest.TestCase):
                          ["charm", "fast_talk", "intimidate", "persuade"])
         self.assertEqual(view.skill_select.max_values, 2)
         self.assertIn("Group 1/2", embed.description)
+        # two ticks fill the group and return no points: saved at once (lane U, item U3)
         _, _, kw = self.press(lambda it: view.picker_selected_many(it, ["charm", "intimidate"]))
-        self.assertIn("Selected (2/2): Charm, Intimidate", kw["embed"].description)
-        self.assertFalse(kw["view"].save_button.disabled)
-        _, _, kw = self.press(lambda it: kw["view"].save_button.callback(it))
         self.assertIn("Saved: Charm, Intimidate", kw["content"])
         self.assertEqual(kw["view"].group, 1)                 # moves on to the open "any two" group
         with self.conn() as conn:
@@ -153,13 +151,13 @@ class CreationUXDiscordTests(unittest.TestCase):
     def test_too_many_ticks_are_refused_without_losing_the_selection(self):
         _, view = self.step("choices", group=1)
         _, _, kw = self.press(lambda it: view.picker_navigate(it, category="physical", query="", page=0))
-        _, _, kw = self.press(lambda it: kw["view"].picker_selected_many(it, ["climb", "dodge"]))
+        _, _, kw = self.press(lambda it: kw["view"].picker_selected_many(it, ["climb"]))   # partly filled: a draft
         view = kw["view"]
         _, _, kw2 = self.press(lambda it: view.picker_navigate(it, category="knowledge", query="", page=0))
-        kind, args, _ = self.press(lambda it: kw2["view"].picker_selected_many(it, ["history"]))
+        kind, args, _ = self.press(lambda it: kw2["view"].picker_selected_many(it, ["history", "law"]))
         self.assertEqual(kind, "send_message")
         self.assertIn("allows 2 skills", args[0])
-        self.assertEqual(kw2["view"].draft, ("climb", "dodge"))
+        self.assertEqual(kw2["view"].draft, ("climb",))
 
     def test_unsaved_ticks_are_not_stored_and_switching_group_discards_them(self):
         _, view = self.step("choices")

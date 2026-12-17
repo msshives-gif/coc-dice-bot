@@ -332,7 +332,9 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertIn("Credit Rating = **40**", it.response.calls[0][1][0])
         embed, review = self.build(lambda: render_step(ctx, inv_id, "review"))
         self.assertIsInstance(review, ReviewStepView)
-        self.assertIn("Meets the occupation", embed.description)
+        # passes, with notes (unspent points, age): amber, not the green tick (lane U, item U4)
+        self.assertIn("🟠 Passes the occupation and skill-point rules", embed.description)
+        self.assertNotIn("✅ Meets", embed.description)
         # unspent points: first click asks for confirmation, second click finishes
         self.assertIn("unspent", review.finish_btn.label)
         it = fake_interaction(ALICE)
@@ -553,13 +555,9 @@ class DiscordLayerTests(unittest.TestCase):
         self.arun(modal.on_submit(it))
         view = it.response.calls[0][2]["view"]
         self.assertEqual([o.value for o in view.skill_select.options][:1], ["psychology"])
+        # the second tick fills the group and returns no points: saved at once -> allocation (lane U, U3)
         it = fake_interaction(ALICE)
         self.arun(view.picker_selected_many(it, ["psychology"]))
-        kw = it.response.calls[0][2]
-        self.assertIn("Selected (2/2): Charm, Psychology", kw["embed"].description)
-        # save the group -> allocation
-        it = fake_interaction(ALICE)
-        self.arun(kw["view"].save_button.callback(it))
         self.assertIn("All occupation skills chosen", it.response.calls[0][2]["content"])
         with get_conn(self.db) as conn:
             self.assertEqual(load_picks(conn, inv_id), {(6, 0): "charm", (6, 1): "psychology"})
@@ -575,9 +573,8 @@ class DiscordLayerTests(unittest.TestCase):
         it3 = fake_interaction(ALICE)
         self.arun(it2.response.calls[0][2]["view"].picker_navigate(it3, category="physical", query="", page=0))
         it4 = fake_interaction(ALICE)
-        self.arun(it3.response.calls[0][2]["view"].picker_selected_many(it4, ["dodge"]))
-        it5 = fake_interaction(ALICE)
-        self.arun(it4.response.calls[0][2]["view"].save_button.callback(it5))
+        self.arun(it3.response.calls[0][2]["view"].picker_selected_many(it4, ["dodge"]))   # full again: saved
+        self.assertIn("Saved: Psychology, Dodge", it4.response.calls[0][2]["content"])
         with get_conn(self.db) as conn:
             self.assertEqual(load_picks(conn, inv_id), {(6, 0): "psychology", (6, 1): "dodge"})
 
