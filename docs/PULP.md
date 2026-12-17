@@ -228,7 +228,9 @@ for one message repeats its heading); the sheet marks each talent with the tags 
   does not repeat it.
 - A manual part whose instruction changes one of the hero's resources (Psychic Power's magic points, Insane
   skill augmentation's SAN, Resilient's SAN after the roll) says who changes it, as the Sanity and healing lines
-  do: the Keeper for a hero in a campaign, the player outside one.
+  do: the Keeper when the hero is a participant of the campaign here (a roll whose Luck is the campaign's, or a
+  `/pulp` command that resolved that campaign), the player otherwise, a Keeper's or an outsider's own hero rolling
+  in a campaign channel included. Every surface takes this from one decision.
 - Moments follow the book's uses (p. 25, pp. 26 and 77): Insane recall shows on EDU and Know rolls and on any
   skill roll (it is for remembering through any of them); Hardened shows on SAN rolls and at `/pulp sanity`,
   where the loss is settled; Resourceful's find shows on Luck rolls too (it replaces one). Left as they were,
@@ -239,10 +241,12 @@ for one message repeats its heading); the sheet marks each talent with the tags 
   reading, an ambush or a combat order happens).
 - An insane talent's risky benefit that the bot cannot apply (Insane constitution's CON roll, Insane
   language's roll at 75, Insane sense of direction's Luck roll) can still be declared with `/check declare:`.
-  The bot adds nothing to the dice and records the declaration; when the roll does not meet its required
-  difficulty, the consequence is shown for the Keeper. Insane language's line says the bot does not change the
-  target: the player rolls the language skill and compares the number with 75; the bot judges against the
-  skill, so the Keeper decides whether the roll failed against 75 (section 7).
+  The bot adds nothing to the dice and records the declaration; the declared roll still shows the part's own
+  line (its text and what the player does), and when the roll does not meet its required difficulty the
+  consequence is shown for the Keeper. A part may carry a number its roll is judged against by hand (`versus` in
+  the data; Insane language: 75, p. 77): its consequence follows the roll's number against that value at the
+  roll's required difficulty, not the skill, and the line says which number was used. The roll itself, its
+  record and its improvement check still follow the skill (section 7).
 
 - A talent die the bot could not add says so under the manual tag: when the player set `talents:false`
   (the lines still show), or when the roll already has the most bonus dice allowed.
@@ -278,7 +282,14 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
   when the roll has one; one step easier only above Regular; for a part where the Keeper picks the effect, the
   entry names the effect) and records it with the roll, all in one step. A refusal (the talent not held, the
   part not usable on this subject, the effect impossible on this roll, not enough Luck, a campaign not under
-  Pulp rules) rolls nothing and spends nothing. A roll made with Master of Disguise's die earns no improvement
+  Pulp rules) rolls nothing and spends nothing, and is in the player's language; a typed value it repeats is cut
+  short. The talent may be typed by its key or its name, as in every command that takes a talent as text
+  (`/pulp talent_luck`, `/pulp talent_add`, `/pulp talent_remove`). The list leaves out what `/check` would
+  refuse for a reason it already knows: nothing where the rules in force are not Pulp, and no part that costs
+  Luck for a hero with no Luck in that channel (a Keeper's or an outsider's own hero in a campaign channel); the
+  manual lines leave out their "declare it" hint in the same cases. Not enough Luck, and a bonus die at the limit
+  of five, are still offered and refused with their reason, since both change from roll to roll. Whether the
+  talent is held and the part usable is decided again inside the step that writes the roll. A roll made with Master of Disguise's die earns no improvement
   check. When a roll made with a declared insane talent does not meet its required difficulty, its consequence
   is shown under the manual tag for the Keeper to apply; a success shows none.
 - **Applied after the roll**, with a button under the result, for the free parts (no cost, no risk). The
@@ -290,7 +301,17 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
   latest, within 30 minutes, with no Luck spent on it and not already replaced; a part is used once per chain
   of rolls. A replaced roll earns no improvement check and `/rolls` shows it as replaced; Luck can then be
   spent on the new roll as on any roll. A private campaign roll's replacement is logged for the Keeper like
-  the first roll.
+  the first roll, with the same subject label.
+- **Our reading for the Keeper's-choice parts** (Scary, Shadow, Handy: one difficulty level easier or a bonus
+  die, p. 26). The book leaves the choice between them to the Keeper; a choice made after the
+  dice are seen would be the roller's, and an informed one beats either effect. So after the roll such a part
+  gets at most one button, and which effect it gives is fixed by what the dice do not decide: the easier
+  difficulty when the required difficulty is above Regular, otherwise the bonus die (none when the roll is at
+  the bonus-dice limit). Pressing it or not after seeing the dice then never beats always pressing it. The
+  other effect can only be named before the roll with the `declare` option, where the Keeper can be asked
+  first. The roll message says this in one sentence and names only the effect on offer.
+- Where a talent has two parts a player chooses between (Night Vision, Beady Eye), each part has a short label
+  of ours; the buttons, the `declare` list and `/rolls` show it.
 
 Our reading: the automatic talent die stays at most one per roll; a declared or applied effect comes in
 addition to it, within the limit of five dice. A declared die is counted before the automatic one, so at the
@@ -299,7 +320,11 @@ limit it is the automatic die that is not added (the line says so).
 What is recorded: every talent part that acted on a roll, automatic, declared or applied (and an automatic
 die the bot could not add), is stored with the roll it acted on, with the Luck paid and, for an applied part,
 the roll it replaced. The roll message, its update after a Luck spend, and `/rolls` (a Talents field with
-these rows and the link between a roll and its replacement) read them; the improvement check reads them too.
+these rows and the link between a roll and its replacement, each row tagged 🤖 Auto or ✋ Manual like every
+other surface, and said once in bilingual mode) read them; the improvement check reads them too. The Keeper's
+history line for a private roll adds, from the same rows, each part declared on it (and, when the roll as made
+did not meet its required difficulty, the consequence the Keeper applies) and, for a replacement, the part applied
+and the roll it replaces, each tagged.
 Manual lines for parts not used are worked out when the message is built: a part with a button says to press
 it if it applies, a part that must be declared names the `declare` option, any other part keeps what the
 player does by hand. The Master of Disguise die can still be paid for with `/pulp talent_luck` away from a
@@ -596,21 +621,27 @@ Other limits:
 - a talent applied after a roll cannot be undone: the old roll stays, marked as replaced, and the new one
   stands;
 - Luck spent on a roll ends applying talents to it: spend Luck after applying, not before;
-- the new roll written by an applied talent gets its own 30 minutes for Luck and for further talents;
+- the new roll written by an applied talent opens its own thirty-minute window for Luck and for further
+  talents (a roll applied to at minute 29 can take Luck for 30 more minutes);
+- applying a talent after a roll follows the rules stored with that roll, even if the campaign's rules (its
+  ruleset included) changed since: a roll made under Pulp rules can still have a talent applied within its
+  window;
 - once a roll is stored the bot no longer knows whether an INT roll was typed as Idea (or an EDU roll as
   Know), so after the roll a part is matched to the roll's characteristic only. Only automatic parts, added
   when the roll is made, use a part's `except` list; Sharp Witted's die is the only part with one;
 - a Keeper or outsider rolling in a campaign channel cannot declare a part that costs Luck (their personal
-  Luck is not touched from there, as for `/pulp` Luck spends); free parts can be declared;
+  Luck is not touched from there, as for `/pulp` Luck spends), so the `declare` list does not offer it there;
+  free parts can be declared;
 - manual lines are worked out from the talents the hero holds when the message is built, so a talent added
   or removed between a roll and a Luck spend on it shows up or disappears on the updated message;
 - after Mythos Knowledge lowers the SAN maximum, a campaign's stored SAN can stay above the new maximum: every
   read (the sheet, the Keeper's screens, `/check SAN`) caps it, so play uses the right number, but the stored
   number is only lowered when the Keeper next sets it;
-- Iron Liver's Luck payment is not tied to a roll, so the rule that a success bought with Luck earns no
-  improvement check (p. 62) is not applied to the rolls it frees from the drink penalty; the Keeper withholds
-  the check by hand if they read the rule that way. Master of Disguise's die, declared on its roll, is the only
-  paid benefit the bot can tie to a roll;
-- Insane language's declared roll is judged against the language skill, not against 75: a number above the
-  skill and at most 75 shows the failure consequence, which the Keeper then ignores; the bot does not roll
-  against a number it is not told the meaning of.
+- Luck paid for a talent with `/pulp talent_luck` away from a roll is not tied to any roll, so it does not
+  withhold the improvement check (p. 62) of the roll it helps: Iron Liver's payment for the rolls it frees from
+  the drink penalty, or Master of Disguise's die paid that way and added by hand. The Keeper withholds the check
+  by hand if they read the rule that way. Master of Disguise's die declared on its roll is the only paid benefit
+  the bot ties to a roll;
+- a declared Insane language roll is judged against 75 for its consequence (the line names the number used),
+  but the roll's own result, its record and its improvement check follow the language skill, since the bot
+  rolls against the skill the player typed.

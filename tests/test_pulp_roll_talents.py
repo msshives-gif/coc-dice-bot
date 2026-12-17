@@ -493,8 +493,8 @@ class TalentRollTests(_Helpers):
         self.skill("Mechanical Repair", 40)
         i = self.roll("mechanical_repair", (5, 4), difficulty="hard")          # 45 against Hard 20
         view = self.kw(i)["view"]
-        self.assertEqual(sorted(b.label for b in view.apply_buttons),
-                         ["Handy: a bonus die", "Handy: the roll one difficulty level easier"])
+        # lane T4, W1: a Keeper's-choice part gets one button after the roll: above Regular, the easier difficulty
+        self.assertEqual(sorted(b.label for b in view.apply_buttons), ["Handy: the roll one difficulty level easier"])
         self.press(view, "Handy: the roll one")
         _, bp, diff, natural, dice = self.last_roll()
         self.assertEqual((bp, diff, natural), (0, "regular", 45))

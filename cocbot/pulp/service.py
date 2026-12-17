@@ -375,6 +375,7 @@ class PulpService:
                 source == "creation" and inv.status != STATUS_DRAFT):
             raise ValidationError(Msg("talent_source_invalid", kind=str(kind), source=str(source)))
         catalogue = data.talents() if kind == "pulp" else R.insane_talents()
+        key = R.talent_key_for(key, catalogue) or key                # lane T4, W7: by key or by name
         if key not in catalogue:
             raise ValidationError(Msg("talent_unknown", key=key))
         if key in inv.talents:
@@ -401,7 +402,9 @@ class PulpService:
         audited event (CX6)."""
         inv = self._after_creation(actor_id, investigator_id)
         key = str(talent_key or "").strip().lower()
-        row = next((r for r in repo.load_talents(self.conn, inv.id) if r[0] == key), None)
+        held_rows = repo.load_talents(self.conn, inv.id)
+        key = R.talent_key_for(key, [r[0] for r in held_rows]) or key   # lane T4, W7: by key or by name
+        row = next((r for r in held_rows if r[0] == key), None)
         if row is None:
             raise NotFound(Msg("talent_not_held", key=key))
         before = dict(inv.skills)
@@ -653,6 +656,7 @@ class PulpService:
                 "round_costs": tuple(R.stay_conscious_cost(i) for i in range(1, max(n, 3) + 1))}
 
     def _talent_spend_terms(self, hero: _Hero, luck: int, key: str) -> Dict[str, object]:
+        key = R.talent_key_for(key, hero.inv.talents) or key      # lane T4, W7: by key or by name, before deciding
         t = data.talent(key)
         if key not in hero.inv.talents:
             raise InvalidState(Msg("talent_not_held", key=t.name if t else key))

@@ -1480,7 +1480,7 @@ CATALOG: Dict[str, tuple] = {
     "rt_how_declared": ("declared before the roll", "掷骰前声明"),
     "rt_how_applied": ("applied after the roll", "掷骰后应用"),
     "rt_effect_none": ("not added", "未加上"),
-    "rt_row": ("#{roll} · {how}: **{talent}**: {effect}{luck}", "#{roll} · {how}：**{talent}**：{effect}{luck}"),
+    "rt_row": ("{tag} · #{roll} · {how}: **{talent}**: {effect}{luck}", "{tag} · #{roll} · {how}：**{talent}**：{effect}{luck}"),
     "rt_row_luck": (" · {luck} Luck paid", " · 已支付 {luck} 点幸运"),
     "rt_replaces": ("Replaces roll #{id}.", "取代第 {id} 号掷骰。"),
     "rt_replaced_by": ("Replaced by roll #{id}.", "已被第 {id} 号掷骰取代。"),
@@ -1502,6 +1502,24 @@ CATALOG: Dict[str, tuple] = {
     "pp_table_head": ("🎲 **{table}** ({die}): rolled {roll} → **{entry}**", "🎲 **{table}**（{die}）：掷出 {roll} → **{entry}**"),
     "ev_pulp_detail_talent": ("{tag} · {talent}: the bot took the Luck", "{tag} · {talent}：由机器人扣除幸运"),
     # --- END lane T3 ----------------------------------------------------------------------------
+    # --- BEGIN lane T4: talent fix round 2 (docs/PULP.md "Talents in play") -------------------------------------
+    "rt_apply_other_effect": ("After the roll {talent} gives only the effect its button offers; {effect} has to be declared before the roll with `/check declare:`. Nothing changed.",
+        "掷骰后 {talent} 只能给予其按钮提供的效果；{effect}须在掷骰前用 `/check declare:` 声明。未作任何更改。"),
+    "pp_part_press_one": ("Not applied by the bot: after the roll it gives only {effect}, so press its button below if it applies (its other choice is declared before the roll with `/check declare:`).",
+        "机器人未应用：掷骰后它只能给予{effect}，如适用请按下方它的按钮（另一种选择须在掷骰前用 `/check declare:` 声明）。"),
+    "pp_part_choice_declare": ("Not applied by the bot: which of its effects it gives is chosen before the roll, by declaring it with `/check declare:` next time.",
+        "机器人未应用：它给予哪种效果须在掷骰前选定，下次请用 `/check declare:` 声明。"),
+    "pp_rt_failed_versus": ("{tag} · **{talent}**: ⚠️ **Judged against {versus}, not the skill: {number} does not meet {difficulty}. For the Keeper to apply: {text}**",
+        "{tag} · **{talent}**：⚠️ **以 {versus} 而非技能判定：{number} 未达到{difficulty}。由守秘人执行：{text}**"),
+    "pp_rt_met_versus": ("{tag} · **{talent}**: judged against {versus}, not the skill: {number} meets {difficulty}, so no consequence.",
+        "{tag} · **{talent}**：以 {versus} 而非技能判定：{number} 达到{difficulty}，因此没有后果。"),
+    "ev_rt_declared": ("{tag} · {talent}: declared before the roll: {effect}", "{tag} · {talent}：掷骰前声明：{effect}"),
+    "ev_rt_against": (" (judged against {versus})", "（以 {versus} 判定）"),
+    "ev_rt_keeper": ("{tag} · {talent}: the roll did not meet its required difficulty{against}; for the Keeper to apply: {text}",
+        "{tag} · {talent}：本次掷骰未达到所需难度{against}；由守秘人执行：{text}"),
+    "ev_rt_applied": ("{tag} · {talent}: {effect}, applied after the roll; this roll replaces roll #{old}",
+        "{tag} · {talent}：{effect}，掷骰后应用；本次掷骰取代第 {old} 号掷骰"),
+    # --- END lane T4 ----------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

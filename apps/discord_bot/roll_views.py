@@ -146,7 +146,8 @@ class LuckButtonView(discord.ui.View):
             new = out.roll
             embed = roll_embed(self.db_path, new, self.display_name, self.lang, self.extra_lines)
             view = roll_view(self.db_path, new, self.display_name, self.lang)
-            await interaction.response.edit_message(embed=embed, view=view)
+            # lane T4, W8: every edit of the roll message sets its content too (no text left from an earlier step)
+            await interaction.response.edit_message(content=None, embed=embed, view=view)
             self.stop()
         return cb
 
@@ -225,7 +226,7 @@ class LuckConfirmView(discord.ui.View):
                 return
             await interaction.response.edit_message(content=done, embed=None, view=None)
             try:
-                await self.public_message.edit(embed=embed, view=None)
+                await self.public_message.edit(content=None, embed=embed, view=None)
             except discord.HTTPException:   # pragma: no cover - message deleted or not editable
                 log.warning("Could not update public roll message for roll %s", r.id)
         return cb

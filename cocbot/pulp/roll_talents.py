@@ -102,6 +102,42 @@ def talent_facts(conn: sqlite3.Connection, roll_id: int) -> Dict[str, object]:
             "replaced_by": replaced_by(conn, roll_id)}
 
 
+def consequence(part: data.Part, roll, *, natural: bool = False) -> Tuple[bool, Optional[int], int]:
+    """Lane T4, W2: (due, versus, number) for a declared part's failure consequence on this roll. A part with
+    ``versus`` (Insane language: 75) is judged by the roll's number against that value at the roll's required
+    difficulty, not the skill's own target; any other part follows the roll as it stands. ``natural``: the roll as it
+    was made (the Keeper's record), not as Luck left it. Only the consequence follows ``versus``: the roll's result,
+    its record and its improvement check follow the skill."""
+    from cocbot.mechanics.checks import success_level
+    from cocbot.rolls.rules import meets
+    number = int(roll.natural if natural else roll.effective)
+    if part.versus:
+        met = meets(success_level(number, int(part.versus), roll.rules.to_check_rules()), roll.difficulty)
+    else:
+        met = roll.natural_met if natural else roll.met
+    return bool(part.on_fail) and not met, part.versus, number
+
+
+def keeper_record(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
+    """Lane T4, W10: what the Keeper's record of a private roll adds, as JSON for pulp_text.roll_event_detail: each
+    part declared on it (and whether its consequence is the Keeper's to apply, the roll as made) and, for a
+    replacement, the part applied and the roll it replaces. None when no talent was declared or applied."""
+    import json
+    picked = [t for t in rows(conn, roll_id) if t.how in ("declared", "applied")]
+    if not picked:
+        return None
+    from cocbot.rolls.service import RollService
+    roll = RollService(conn)._get(roll_id)
+    out = []
+    for t in picked:
+        part = t.part
+        due, versus, _ = consequence(part, roll, natural=True) if part is not None and roll is not None else (
+            False, None, 0)
+        out.append({"talent": t.talent_key, "part": t.part_id, "how": t.how, "effect": t.effect,
+                    "replaces": t.replaces_roll_id, "due": due, "versus": versus})
+    return json.dumps({"rows": out}, sort_keys=True)
+
+
 # --- choices: a part and one of its effects ------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -120,6 +156,15 @@ class Choice:
         return next((p for p in R.talent_parts(self.talent_key) if p.id == self.part_id), None)
 
 
+ECHO_MAX = 60                  # lane T4, W6: a typed value echoed in a refusal is cut to this many characters
+
+
+def echo(text: object) -> str:
+    """A value the player typed, as a refusal repeats it: at most ECHO_MAX characters."""
+    s = str(text or "")
+    return s if len(s) <= ECHO_MAX else s[:ECHO_MAX - 1] + "…"
+
+
 def parse_choice(text: str) -> Tuple[str, str, str]:
     """``talent``, ``talent:part`` or ``talent:part:effect`` -> (talent, part, effect), missing pieces empty."""
     bits = [b.strip().lower() for b in str(text or "").split(":")]
@@ -134,21 +179,34 @@ def _choices(held: Sequence[R.HeldPart]) -> List[Choice]:
             for e in (h.part.apply or (("",) if h.part.declare else ()))]
 
 
+def after_roll_choices(held: Sequence[R.HeldPart], roll) -> List[Choice]:
+    """Lane T4, W1: at most one choice per part after the roll, the effect "rules.after_roll_effect" fixes from the
+    roll's net dice and required difficulty (never two effects of one part once the dice are seen)."""
+    out = []
+    for h in held:
+        effect = R.after_roll_effect(h.part.apply, roll.bonus_penalty, roll.difficulty)
+        if effect is not None:
+            out.append(Choice(h.talent, h.part.id, effect))
+    return out
+
+
 def _declarable(part: data.Part) -> bool:
     return part.mode == "manual" and bool(part.apply or part.declare)
 
 
 def declare_choices(talent_keys: Sequence[str], subject_kind: Optional[str] = None, subject_key: Optional[str] = None,
-                    alias: str = "") -> List[Choice]:
+                    alias: str = "", *, can_pay: bool = True) -> List[Choice]:
     """What ``/check declare:`` offers: every held manual part with ``apply`` on this subject (declare-only parts
     and free ones), one choice per effect, and every declare part with no effect (lane T3, V4); with no subject,
-    every such part the hero holds that has a check moment."""
+    every such part the hero holds that has a check moment. Lane T4, W5: ``can_pay`` False (the hero has no Luck
+    scope in this channel) leaves out the parts that cost Luck, which /check would refuse there. The caller offers
+    nothing at all where the rules in force are not Pulp."""
     if subject_kind is None:
         held = [R.HeldPart(k, p) for k in dict.fromkeys(talent_keys) for p in R.talent_parts(k)
                 if _declarable(p) and (p.subjects or data.ANY_SKILL_CHECK in p.on)]
-        return _choices(held)
-    return _choices([h for h in R.check_parts(talent_keys, subject_kind, subject_key, alias)[1]
-                     if _declarable(h.part)])
+    else:
+        held = [h for h in R.check_parts(talent_keys, subject_kind, subject_key, alias)[1] if _declarable(h.part)]
+    return _choices([h for h in held if can_pay or not h.part.luck])
 
 
 # --- what the message shows -----------------------------------------------------------------------------------
@@ -216,20 +274,25 @@ class RollTalentService:
         self.conn.execute("BEGIN IMMEDIATE")
 
     # --- U3: declared before the roll -----------------------------------------------------------------------
-    def resolve_declare(self, plan: CheckPlan, text: str) -> Tuple[R.HeldPart, str]:
-        """The held part and effect ``/check declare:`` names for this roll, or the refusal."""
+    def resolve_declare(self, plan: CheckPlan, text: str, talents: Optional[Sequence[str]] = None
+                        ) -> Tuple[R.HeldPart, str]:
+        """The held part and effect ``/check declare:`` names for this roll, or the refusal. ``talents``: the hero's
+        talents as read now (lane T4, W12: the check runs again inside the roll's transaction); default the plan's.
+        The talent may be typed by its key or its name (W7); a typed value echoed in a refusal is cut short (W6)."""
         from cocbot.ui.pulp_text import talent_display
         key, part_id, effect = parse_choice(text)
         if plan.rules.ruleset != PULP:
             raise InvalidState(Msg("rt_not_pulp"))
         target = plan.target
         inv = target.investigator
-        name = talent_display(key) if key else str(text)
+        held_keys = tuple(talents) if talents is not None else (tuple(inv.talents) if inv is not None else ())
+        key = R.talent_key_for(key, held_keys) or key
+        name = echo(talent_display(key) if key else str(text))
         if inv is None:
             raise InvalidState(Msg("rt_part_not_here", talent=name, subject=target.label))
-        if key not in inv.talents:
+        if key not in held_keys:
             raise InvalidState(Msg("talent_not_held", key=name))
-        held = [h for h in R.check_parts(inv.talents, target.kind, target.key, target.alias)[1]
+        held = [h for h in R.check_parts(held_keys, target.kind, target.key, target.alias)[1]
                 if h.talent == key and _declarable(h.part) and (not part_id or h.part.id == part_id)]
         if not held:
             raise InvalidState(Msg("rt_part_not_here", talent=name, subject=target.label))
@@ -272,6 +335,12 @@ class RollTalentService:
             net += 1
         self._begin()
         try:
+            if declared is not None:
+                # lane T4, W12: held and usable, decided again on the talents as they stand inside the transaction
+                again = self.resolve_declare(plan, declare, self._talents(inv.id if inv is not None else None))
+                if (again[0].talent, again[0].part.id, again[1]) != (declared[0].talent, declared[0].part.id,
+                                                                     declared[1]):
+                    raise InvalidState(Msg("pulp_changed"))
             luck = 0
             if declared is not None and declared[0].part.luck:
                 luck = self._pay(user_id, guild_id, channel_id, inv, declared[0].talent, request_id)
@@ -336,6 +405,9 @@ class RollTalentService:
             return Msg("rt_apply_used", talent=name)
         if not R.effect_possible(effect, roll.bonus_penalty, roll.difficulty):
             return Msg("rt_impossible", talent=name, effect=Msg(f"pp_apply_{effect}"))
+        if effect != R.after_roll_effect(part.apply, roll.bonus_penalty, roll.difficulty):
+            # lane T4, W1: a Keeper's-choice part gives after the roll only the effect the dice cannot choose
+            return Msg("rt_apply_other_effect", talent=name, effect=Msg(f"pp_apply_{effect}"))
         return None
 
     def apply(self, user_id: object, roll_id: int, talent_key: str, part_id: str, effect: str,
@@ -380,7 +452,7 @@ class RollTalentService:
         used = {(t.talent_key, t.part_id) for t in rows_}
         manual = tuple(h for h in R.check_parts(held, roll.subject_kind, roll.subject_key)[1]
                        if (h.talent, h.part.id) not in used)
-        possible = [c for c in _choices([h for h in manual if h.part.apply and not h.part.declare])
+        possible = [c for c in after_roll_choices([h for h in manual if h.part.apply and not h.part.declare], roll)
                     if self.refusal(roll, c.talent_key, c.part_id, c.effect, held) is None]
         slots = max(0, room - (1 if luck_eligible else 0))
         buttons = tuple(possible[:slots])
@@ -390,5 +462,6 @@ class RollTalentService:
 
 
 __all__ = ["ApplyOutcome", "CheckOutcome", "Choice", "MAX_COMPONENTS", "RollTalent", "RollTalentService",
+           "ECHO_MAX", "after_roll_choices", "consequence", "echo", "keeper_record",
            "TalentDisplay", "chain", "chain_rows", "declare_choices", "parse_choice", "replaced_by", "replaces",
            "rows", "talent_facts"]

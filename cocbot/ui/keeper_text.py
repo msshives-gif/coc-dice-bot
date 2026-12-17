@@ -118,6 +118,12 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None) 
         extra = pulp_event_detail(ev.kind, ev.pulp_detail, lang)
         if extra:
             text += f" · {extra}"
+    if ev.kind == "roll" and getattr(ev, "roll_detail", None):
+        # lane T4, W10: a private roll's talent parts (declared, the Keeper's consequence, a replacement's part)
+        from cocbot.ui.pulp_text import roll_event_detail
+        extra = roll_event_detail(ev.roll_detail, lang)
+        if extra:
+            text += f" · {extra}"
     if ev.reverted_by_event_id is not None:
         text += render("ev_reverted_mark", lang)
     who = names.get(ev.investigator_id) if names and ev.investigator_id is not None else None

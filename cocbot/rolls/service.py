@@ -154,6 +154,18 @@ class SpendResult:
     replayed: bool = False           # the same request had already been applied
 
 
+def luck_scope(plan: CheckPlan, investigator: Optional[object] = None) -> str:
+    """Whose Luck a roll planned here can take (lane T4, W5: the one decision, for the roll row and for what /check
+    offers to declare): "campaign" for a participant, "personal" for a hero outside any active campaign channel,
+    "none" for a number or a non-participant (a Keeper's or an outsider's own hero) in a campaign channel."""
+    if plan.context is not None:
+        return "campaign"
+    inv = investigator if investigator is not None else plan.target.investigator
+    if inv is not None and plan.campaign is None:
+        return "personal"
+    return "none"
+
+
 _COLUMNS = ("roll_id, user_id, investigator_id, investigator_name, campaign_id, channel_id, guild_id, luck_scope, "
             "subject_kind, subject_key, subject_label, target, base_value, difficulty, bonus_penalty, dice_json, "
             "natural, natural_level, rules_json, rules_version, visibility, attempt, parent_roll_id, luck_spent, "
@@ -188,12 +200,7 @@ class RollService:
         check_rules = plan.rules.to_check_rules()
         level = success_level(dice.chosen, target.value, check_rules)
         inv = target.investigator
-        if plan.context is not None:
-            scope = "campaign"
-        elif inv is not None and plan.campaign is None:
-            scope = "personal"
-        else:
-            scope = "none"     # numbers, or a non-participant rolling in someone's campaign channel
+        scope = luck_scope(plan)
         dice_json = json.dumps({"candidates": dice.candidates, "tens": dice.tens_candidates, "ones": dice.ones},
                                sort_keys=True)
         values = (str(user_id), inv.id if inv else None, inv.name if inv else None,
@@ -245,10 +252,23 @@ class RollService:
              old.rules_version, old.visibility, dice.chosen, level.name))
         roll_id = int(cur.lastrowid)
         if old.private and old.luck_scope == "campaign" and old.campaign_id is not None:
+            # lane T4, W10: the same subject label as the record of the roll it replaces (the talent part and the
+            # roll it replaces are shown from roll_talents when the Keeper reads the history)
             self.campaigns._log(old.campaign_id, old.user_id, "roll", old.investigator_id, "roll", None,
-                                f"#{roll_id} {old.subject_label} {old.target} ({difficulty}): "
+                                f"#{roll_id} {self._keeper_label(old)} {old.target} ({difficulty}): "
                                 f"{dice.chosen:02d} {level.name.lower()}"[:200], ref_id=roll_id)
         return roll_id
+
+    def _keeper_label(self, old: Roll) -> str:
+        """The subject label the Keeper's record of ``old`` used (a fresh roll records the label without its detail,
+        e.g. "Stealth", where the roll row says "Stealth (trained)"); the roll row's label when there is no record."""
+        r = self.conn.execute("SELECT new_value FROM campaign_events WHERE kind='roll' AND ref_id=? "
+                              "ORDER BY event_id LIMIT 1", (int(old.id),)).fetchone()
+        prefix, tail = f"#{old.id} ", f" {old.target} ("
+        text = str(r[0]) if r and r[0] else ""
+        if text.startswith(prefix) and tail in text:
+            return text[len(prefix):text.rindex(tail)]
+        return old.subject_label
 
     # --- reading (roller only) -------------------------------------------------------------
     def _get(self, roll_id: int) -> Optional[Roll]:
@@ -370,4 +390,5 @@ class RollService:
         return SpendResult(self._get(roll.id), option, before, after)  # type: ignore[arg-type]
 
 
-__all__ = ["LuckStatus", "Roll", "RollEvent", "RollService", "SpendResult", "luck_adjusted_level", "threshold"]
+__all__ = ["LuckStatus", "Roll", "RollEvent", "RollService", "SpendResult", "luck_adjusted_level", "luck_scope",
+           "threshold"]

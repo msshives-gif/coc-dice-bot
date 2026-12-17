@@ -26,6 +26,7 @@ from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import (
     REFERENCE_TOPICS,
     heal_text,
+    keeper_applies,
     luck_cost_talents,
     needs_pulp_text,
     random_talents_messages,
@@ -247,7 +248,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             n, held = ((inv.creation_talents, inv.talents) if inv is not None and inv.is_pulp
                        else (R.DEFAULT_TALENTS, ()))
         private, camp_ctx = self._table_scope(interaction)
-        in_campaign = camp_ctx is not None        # lane T3, V7: who changes a resource a part names
+        in_campaign = keeper_applies(context=camp_ctx)     # lane T3, V7 / T4, W4: who changes a resource a part names
         parts = None
         if table.value == "random_talents":
             rolled = random_talents(n, rng(), exclude=held)
@@ -290,7 +291,8 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         ctx = self.ctx(interaction)
         hero = await self._pulp_hero(interaction, ctx, read_only="/pulp talents")
         if hero is not None:    # lane T3, V9: split only between talents
-            await self._send(interaction, "", parts=talents_messages(hero.inv, ctx.lang, campaign=hero.ctx is not None))
+            await self._send(interaction, "", parts=talents_messages(hero.inv, ctx.lang,
+                                                                     campaign=keeper_applies(context=hero.ctx)))
 
     @app_commands.command(name="talent_add", description="Add an awarded pulp talent or an insane talent")
     @app_commands.describe(talent="The talent", kind="Pulp talent (an award) or insane talent")

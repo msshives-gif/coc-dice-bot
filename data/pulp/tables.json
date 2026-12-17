@@ -76,7 +76,7 @@
       9
      ],
      "name": "Phobia",
-     "summary": "The hero gains a new phobia (roll on or choose from the core rulebook list) and imagines its source present for 1D10 rounds."
+     "summary": "A new phobia (rolled or picked from the core rulebook list); for 1D10 rounds the hero believes its source is there."
     },
     {
      "roll": [
@@ -84,7 +84,7 @@
       10
      ],
      "name": "Mania",
-     "summary": "The hero gains a new mania (roll on or choose from the core rulebook list) and indulges it for 1D10 rounds."
+     "summary": "A new mania (rolled or picked from the core rulebook list); the hero gives in to it for 1D10 rounds."
     }
    ]
   },
@@ -163,7 +163,7 @@
       9
      ],
      "name": "Phobia",
-     "summary": "Gains a new phobia (core rulebook list or Keeper's choice); comes round 1D10 hours later having taken every precaution against it."
+     "summary": "Gains a new phobia (from the core rulebook list, or the Keeper picks one); wakes 1D10 hours later, having guarded against its source in every way."
     },
     {
      "roll": [
@@ -232,7 +232,7 @@
       3
      ],
      "name": "Insane power",
-     "summary": "Bonus die on a POW roll; on a failure the Keeper chooses: the hero passes out, or the effect is dangerously stronger than intended.",
+     "summary": "Bonus die on a POW roll; if it fails, the Keeper picks: the hero faints, or the effect comes out far stronger than meant, and dangerous.",
      "parts": [
       {
        "id": "die",
@@ -372,7 +372,7 @@
       9
      ],
      "name": "Insane language",
-     "summary": "Briefly speaks all modern languages, or one archaic or Mythos language, at 75%; a failed roll swaps the native tongue for it for 1D6 days.",
+     "summary": "For a short time speaks every modern tongue, or one ancient or Mythos tongue, at 75%; on a failed roll the hero loses their own language to it for 1D6 days.",
      "parts": [
       {
        "id": "speak",
@@ -381,9 +381,10 @@
        "on": [
         "check:language_foreign"
        ],
-       "how": "The bot does not change the target: roll the language with /check and declare this talent (/check declare:), then compare the number with 75 yourself (not with the skill). The bot judges the roll against the skill, so the Keeper decides whether it failed against 75 and applies the rest.",
+       "how": "The bot does not change the target: roll the language with /check and declare this talent (/check declare:). The result shown is still judged against the skill, but the bot judges the consequence against 75 and says so; the Keeper applies the rest.",
        "on_fail": "The hero forgets their own language for 1D6 days and speaks the new one in its place.",
-       "declare": true
+       "declare": true,
+       "versus": 75
       }
      ]
     },

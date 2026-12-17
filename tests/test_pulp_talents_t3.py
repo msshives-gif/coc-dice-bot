@@ -20,6 +20,15 @@ from tests.test_pulp_talent_parts import ALL_TALENTS, LANGS, TAGS, _names
 ALICE, KEEPER, TABLE = play.ALICE, play.KEEPER, play.TABLE
 
 
+def _pulp_rules():
+    from cocbot.campaigns.rules import standalone_profile
+    from cocbot.rulesets import PULP
+    return standalone_profile(PULP)
+
+
+PULP_RULES = _pulp_rules()
+
+
 def _starts(lang):
     return TAGS["en"] + TAGS["zh"] if lang == "both" else TAGS[lang]
 
@@ -116,7 +125,12 @@ class SurfaceWalkTests(unittest.TestCase):
                 for where, d in displays.items():
                     for met in (True, False):
                         for camp in (None, 7):
-                            roll = SimpleNamespace(met=met, campaign_id=camp, subject_kind=kind, subject_key=subject)
+                            # lane T4: who applies follows the Luck scope (W4); a part judged against its own
+                            # number (W2) reads the roll's number, difficulty and rules
+                            roll = SimpleNamespace(met=met, campaign_id=camp, subject_kind=kind, subject_key=subject,
+                                                   luck_scope="campaign" if camp else "personal",
+                                                   effective=10 if met else 99, natural=10 if met else 99,
+                                                   difficulty="regular", rules=PULP_RULES)
                             for lang in LANGS:
                                 walked += 1
                                 text = "\n".join(T.roll_talent_lines(d, roll, lang))
@@ -229,7 +243,8 @@ class PartTextTests(unittest.TestCase):
                             kind = "characteristic" if subject in data.CHARACTERISTICS + ("SAN", "LUCK") else "skill"
                             chk = "\n".join(T.talent_check_lines([key], kind, subject, lang, campaign=campaign))
                             self.assertIn(want, chk)
-                            roll = SimpleNamespace(met=True, campaign_id=7 if campaign else None)
+                            roll = SimpleNamespace(met=True, campaign_id=7 if campaign else None,
+                                                   luck_scope="campaign" if campaign else "personal")   # T4, W4
                             d = TalentDisplay((), {1: 0}, (R.HeldPart(key, part),), (), frozenset(), True)
                             self.assertIn(want, "\n".join(T.roll_talent_lines(d, roll, lang)))
 

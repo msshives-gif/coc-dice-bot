@@ -383,7 +383,7 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
 4. `/check disguise declare:` and pick **Master of Disguise: a bonus die (10 Luck, before the roll)**.
    - [ ] A's Luck is 10 lower; the line says "10 Luck paid"; `/rolls roll:<id>` says no improvement check, naming Master of Disguise.
    - [ ] With less than 10 Luck: refused, nothing rolled, Luck unchanged.
-5. `/check intimidate difficulty:Hard`: two buttons, **Scary: the roll one difficulty level easier** and **Scary: a bonus die**. Spend Luck on it first: the updated result has no buttons left (Luck spent ends applying talents).
+5. `/check intimidate difficulty:Hard`: one button only, **Scary: the roll one difficulty level easier**, and Scary's line says after the roll it gives only that. `/check intimidate` (Regular): one button, **Scary: a bonus die**. Spend Luck on it first: the updated result has no buttons left (Luck spent ends applying talents).
 6. `/check INT` adds Sharp Witted's die (🤖 Auto); `/check idea` shows no Sharp Witted line and adds no die.
 7. Wait 30 minutes after a roll (or restart the bot) and press a talent button: Discord says the interaction failed; nothing changes.
 
@@ -405,3 +405,13 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
 9. In C, with A's personal SAN 45, the campaign's SAN 95 (K sets it), POW 95 and Mythos 0: `/pulp talent_add talent:Mythos Knowledge kind:Pulp talent`.
    - [ ] The receipt says "current SAN in **C** 95 → 89"; `/check SAN` in C rolls against 89.
 10. K opens A's detail in the Keeper Console after a Tough Guy spend and a Resilient Sanity spend: each history line names the talent after 🤖 Auto.
+
+### Talents: one button per part, the Keeper's record, names (A and K; a campaign channel C with private rolls, and a channel not linked to one)
+1. Away from C: add **Beady Eye**, **Shadow**, **Master of Disguise**, **Power Lifter** and the insane talents **Insane language** and **Insane strength**; set Stealth 60.
+2. `/check handgun bonus_penalty:-2`: two buttons, **Beady Eye (small target): one penalty die fewer** and **Beady Eye (into a melee): …**; `/check handgun declare:` lists both parts by the same names; after pressing one, `/rolls roll:<new>` names the part, each row starting with 🤖 / ✋.
+3. `/check language_foreign declare:` and pick **Insane language**: the roll keeps the skill's result; the Insane language text and what to do stay on the message, and a ✋ line says "judged against 75, not the skill" with the number; a number above 75 gets the ⚠️ consequence for the Keeper, one at or below 75 none.
+4. `/pulp talent_luck talent:Insane strength` and `/pulp talent_luck talent:insane_strength` both say it has no fixed Luck cost; `/pulp talent_remove talent:Power Lifter` (by its name) removes it.
+5. `/language` 简体中文, then `/check disguise declare:insane_strength` (not held): the refusal is in Chinese. A 200-character made-up `declare:` value is repeated cut short.
+6. Private roll, then Spend Luck → Cancel, then press a talent button: the message shows the new roll with no "Cancelled" text left above it.
+7. In C (A joined, Pulp rules, private rolls): `/check STR declare:` Insane strength until one fails, then `/check stealth difficulty:Hard` and press **Shadow**. K opens A's history: the STR roll's line names Insane strength (🤖 declared, ✋ the consequence for the Keeper on the failure); the replacement's line reads "Stealth 60" like the roll it replaces, and names Shadow and "replaces roll #N" after 🤖.
+8. In C, K with a personal Pulp hero holding Master of Disguise and Resilient: `/check disguise declare:` does not list Master of Disguise; `/check SAN` says "Change SAN on your sheet yourself." A Pulp hero in a campaign under standard rules gets an empty `declare:` list.

@@ -34,7 +34,7 @@ CHECK_PREFIX = "check:"
 CHECK_EXTRA_SUBJECTS = ("SAN", "LUCK")           # besides skill keys and the eight characteristics
 PART_APPLY = ("bonus_die", "easier", "drop_penalty")
 PART_FIELDS = ("id", "mode", "text", "on", "apply", "declare", "luck", "on_fail", "no_improvement", "how", "except",
-               "resource")
+               "resource", "label", "versus")
 # A manual part whose "how" has someone change one of the hero's resources names it (lane T3, V7): the line then
 # says who changes it, the Keeper for a hero in a campaign, the player outside one.
 PART_RESOURCES = ("hp", "mp", "san", "luck")
@@ -81,7 +81,10 @@ class Part:
     failed roll) and ``no_improvement`` (a success through it earns no improvement check, p. 62).
     ``how``: what the player does by hand when there is no ``apply``. ``except_aliases`` (data key "except"):
     named rolls (NAMED_ROLLS) its check moments do not cover, e.g. an INT part that is not for Idea rolls.
-    ``resource``: the hero resource (PART_RESOURCES) its ``how`` has someone change. A declared part with no
+    ``resource``: the hero resource (PART_RESOURCES) its ``how`` has someone change. ``label`` (lane T4, W3): a short name
+    in our own words for the part, required when the talent has two or more parts a player can declare or apply.
+    ``versus`` (W2): for a declared part, the number its roll is judged against by hand (Insane language: 75); the
+    consequence line follows the roll's number against it at the required difficulty. A declared part with no
     ``apply`` changes nothing on the dice: declaring it records it, so its ``on_fail`` is shown on a failure."""
     id: str
     mode: str
@@ -95,6 +98,8 @@ class Part:
     how: Optional[str] = None
     except_aliases: Tuple[str, ...] = ()
     resource: Optional[str] = None
+    label: Optional[str] = None       # lane T4, W3: tells two parts of one talent apart wherever a player chooses
+    versus: Optional[int] = None      # lane T4, W2: the number a declared part's roll is judged against by hand
 
     @property
     def subjects(self) -> Tuple[str, ...]:
@@ -111,6 +116,7 @@ def _parts(raw: Optional[Iterable[dict]]) -> Tuple[Part, ...]:
             on=tuple(p.get("on", ())), apply=tuple(p.get("apply", ())), declare=bool(p.get("declare", False)),
             luck=p.get("luck"), on_fail=p.get("on_fail"), no_improvement=bool(p.get("no_improvement", False)),
             how=p.get("how"), except_aliases=tuple(p.get("except", ())), resource=p.get("resource"),
+            label=p.get("label"), versus=p.get("versus"),
         ))
     return tuple(out)
 
@@ -316,6 +322,11 @@ def validate(conn: sqlite3.Connection) -> List[str]:
             return
         for k in _dupes([str(p.get("id", "")) for p in parts]):
             problems.append(f"{where}: duplicate part '{k}'")
+        choosable = [p for p in parts if p.get("mode") == "manual" and (p.get("apply") or p.get("declare"))]
+        if len(choosable) >= 2:             # lane T4, W3: two parts a player chooses between are told apart
+            for p in choosable:
+                if not str(p.get("label") or "").strip():
+                    problems.append(f"{where} part {p.get('id', '?')}: no label (the talent has two parts to choose)")
         for p in parts:
             pw = f"{where} part {p.get('id', '?')}"
             for k in p:
@@ -342,6 +353,13 @@ def validate(conn: sqlite3.Connection) -> List[str]:
             res = p.get("resource")
             if res is not None and (res not in PART_RESOURCES or p.get("mode") != "manual" or not p.get("how")):
                 problems.append(f"{pw}: resource '{res}' needs a manual part with how, and one of {PART_RESOURCES}")
+            vs = p.get("versus")
+            if vs is not None and (isinstance(vs, bool) or not isinstance(vs, int) or not 1 <= vs <= 100
+                                   or p.get("mode") != "manual" or not p.get("declare")):
+                problems.append(f"{pw}: versus '{vs}' needs a whole number 1-100 on a manual declare part")
+            lab = p.get("label")
+            if lab is not None and (not isinstance(lab, str) or not lab.strip()):
+                problems.append(f"{pw}: label is not a non-empty string")
             exc = p.get("except", [])
             if not isinstance(exc, list):
                 problems.append(f"{pw}: except is not a list")
