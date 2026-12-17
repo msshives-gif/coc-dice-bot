@@ -688,7 +688,7 @@
    "table": "combat",
    "roll": 5,
    "page": 25,
-   "summary": "Shooting into a melee, or at a small target (Build -2), costs no penalty die.",
+   "summary": "An aimed shot at a small target (Build -2), or a shot into a melee, takes no penalty die for it.",
    "luck_cost": null,
    "parts": [
     {

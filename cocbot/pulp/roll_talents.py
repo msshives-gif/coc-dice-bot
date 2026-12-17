@@ -102,40 +102,48 @@ def talent_facts(conn: sqlite3.Connection, roll_id: int) -> Dict[str, object]:
             "replaced_by": replaced_by(conn, roll_id)}
 
 
-def consequence(part: data.Part, roll, *, natural: bool = False) -> Tuple[bool, Optional[int], int]:
-    """Lane T4, W2: (due, versus, number) for a declared part's failure consequence on this roll. A part with
-    ``versus`` (Insane language: 75) is judged by the roll's number against that value at the roll's required
-    difficulty, not the skill's own target; any other part follows the roll as it stands. ``natural``: the roll as it
-    was made (the Keeper's record), not as Luck left it. Only the consequence follows ``versus``: the roll's result,
-    its record and its improvement check follow the skill."""
+def consequence(part: data.Part, roll) -> Tuple[bool, Optional[int], int]:
+    """Lane T4, W2: (due, versus, number) for a part's failure consequence on this roll as it stands (after Luck; the
+    roll that replaced another is judged itself). A part with ``versus`` (Insane language: 75) is judged by the roll's
+    number against that value at the roll's required difficulty, not the skill's own target; any other part follows
+    the roll's result. Only the consequence follows ``versus``: the roll's result, its record and its improvement
+    check follow the skill. Lane T5, Y1/Y2: the one decision for the player's message (declared or not) and the
+    Keeper's record."""
     from cocbot.mechanics.checks import success_level
     from cocbot.rolls.rules import meets
-    number = int(roll.natural if natural else roll.effective)
+    number = int(roll.effective)
     if part.versus:
         met = meets(success_level(number, int(part.versus), roll.rules.to_check_rules()), roll.difficulty)
     else:
-        met = roll.natural_met if natural else roll.met
+        met = roll.met
     return bool(part.on_fail) and not met, part.versus, number
 
 
 def keeper_record(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
-    """Lane T4, W10: what the Keeper's record of a private roll adds, as JSON for pulp_text.roll_event_detail: each
-    part declared on it (and whether its consequence is the Keeper's to apply, the roll as made) and, for a
-    replacement, the part applied and the roll it replaces. None when no talent was declared or applied."""
+    """Lane T4, W10; lane T5, Y1: what the Keeper's record of a private roll adds, as JSON for
+    pulp_text.roll_event_detail, worked out when the history is drawn: each part declared or applied on it and, for a
+    replacement, the roll it replaces. A roll that was replaced names the roll that replaced it and carries no
+    consequence; otherwise every part declared on the roll's chain is judged by ``consequence`` on the roll as it
+    stands now (after Luck, after the applied effect), as the player's message for that roll judges it. None when no
+    talent was declared or applied and the roll was not replaced."""
     import json
-    picked = [t for t in rows(conn, roll_id) if t.how in ("declared", "applied")]
-    if not picked:
+    later = replaced_by(conn, roll_id)
+    own = [t for t in rows(conn, roll_id) if t.how in ("declared", "applied")]
+    earlier = [] if later is not None else [t for t in chain_rows(conn, roll_id)
+                                            if t.roll_id != int(roll_id) and t.how == "declared"]
+    if not own and not earlier and later is None:
         return None
     from cocbot.rolls.service import RollService
     roll = RollService(conn)._get(roll_id)
     out = []
-    for t in picked:
+    for t in earlier + own:
         part = t.part
-        due, versus, _ = consequence(part, roll, natural=True) if part is not None and roll is not None else (
-            False, None, 0)
-        out.append({"talent": t.talent_key, "part": t.part_id, "how": t.how, "effect": t.effect,
+        due, versus = False, (part.versus if part is not None else None)
+        if later is None and part is not None and roll is not None:
+            due, versus, _ = consequence(part, roll)
+        out.append({"talent": t.talent_key, "part": t.part_id, "how": t.how, "effect": t.effect, "roll": t.roll_id,
                     "replaces": t.replaces_roll_id, "due": due, "versus": versus})
-    return json.dumps({"rows": out}, sort_keys=True)
+    return json.dumps({"roll": int(roll_id), "replaced_by": later, "rows": out}, sort_keys=True)
 
 
 # --- choices: a part and one of its effects ------------------------------------------------------------------

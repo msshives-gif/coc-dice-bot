@@ -236,16 +236,20 @@ def manual_detail(part, lang: str, luck_note: bool = True, on_check: bool = Fals
 
 def manual_part_lines(key: str, part, lang: str, failed: bool = False, luck_note: bool = True, on_check: bool = False,
                       button: Optional[str] = None, campaign: bool = False, offered: Optional[str] = None,
-                      can_pay: bool = True) -> List[str]:
+                      can_pay: bool = True, judged: Optional[Tuple[int, str]] = None) -> List[str]:
     """A manual part's line, then its failure consequence (T3): after a failed roll it is the emphasised
     line, worded as applying if the talent was invoked and the failure stands (a Luck spend may still
-    turn the roll into a success, and the line stays true)."""
+    turn the roll into a success, and the line stays true). Lane T5, Y2: ``judged`` (the roll's number and required
+    difficulty) words the emphasis of a part with its own number (``versus``) as judged against that number."""
     dl = data_lang(lang)
     name = talent_display(key)
     lines = [render("pp_part_line", dl, tag=tag("manual"), talent=name,
                     text=manual_detail(part, dl, luck_note, on_check, button, key=key, campaign=campaign,
                                        offered=offered, can_pay=can_pay))]
-    if part.on_fail:
+    if part.on_fail and failed and part.versus and judged is not None:
+        lines.append(render("pp_part_failed_versus", dl, tag=tag("manual"), talent=name, versus=part.versus,
+                            number=f"{judged[0]:02d}", difficulty=_difficulty(judged[1]), text=part.on_fail))
+    elif part.on_fail:
         lines.append(render("pp_part_failed" if failed else "pp_part_on_fail", dl, tag=tag("manual"), talent=name,
                             text=part.on_fail))
     return lines
@@ -330,7 +334,7 @@ def roll_talent_lines(display, roll, lang: str) -> List[str]:
     lines = _auto_die_lines(dl, [t.talent_key for t in auto if t.effect], [(t.talent_key, t.part) for t in not_added],
                             capped)
     for t in rows:
-        name = talent_display(t.talent_key)
+        name = part_name(t.talent_key, t.part)              # lane T5, Y3: a labelled part is named with its label
         effect = render(f"pp_apply_{t.effect}", dl) if t.effect else ""
         if t.how == "declared":
             part = t.part
@@ -357,8 +361,10 @@ def roll_talent_lines(display, roll, lang: str) -> List[str]:
     for h in display.manual:
         state = ("button" if (h.talent, h.part.id) in buttons
                  else "overflow" if (h.talent, h.part.id) in display.overflow else None)
-        lines.extend(manual_part_lines(h.talent, h.part, lang, failed=not roll.met, on_check=True, button=state,
-                                       campaign=campaign, offered=buttons.get((h.talent, h.part.id)), can_pay=can_pay))
+        due, _, number = consequence(h.part, roll)     # lane T5, Y2: the same decision for a part not declared
+        lines.extend(manual_part_lines(h.talent, h.part, lang, failed=due, on_check=True, button=state,
+                                       campaign=campaign, offered=buttons.get((h.talent, h.part.id)), can_pay=can_pay,
+                                       judged=(number, roll.difficulty)))
     return lines
 
 
@@ -418,9 +424,11 @@ def roll_talent_field(rows, roll, lang: str) -> Optional[str]:
 
 
 def roll_event_detail(detail: Optional[str], lang: str) -> str:
-    """Lane T4, W10: what the Keeper's record of a private roll adds (from roll_talents.keeper_record): each part
-    declared before it, and, when the roll as made did not meet its required difficulty, the consequence the Keeper
-    applies; for a replacement, the part applied after the roll and the roll it replaces. Each piece is tagged."""
+    """Lane T4, W10; lane T5, Y1: what the Keeper's record of a private roll adds (from roll_talents.keeper_record,
+    judged when the history is drawn): a roll that was replaced says by which roll and gives no instruction; each part
+    declared before it; the consequence the Keeper applies exactly when the player's message for the roll as it now
+    stands gives it (a part declared on a roll this one replaces shows only that consequence); for a replacement, the
+    part applied after the roll and the roll it replaces. Each piece is tagged."""
     if not detail:
         return ""
     try:
@@ -429,6 +437,8 @@ def roll_event_detail(detail: Optional[str], lang: str) -> str:
         return ""
     dl = data_lang(lang)
     out: List[str] = []
+    if d.get("replaced_by"):
+        out.append(render("ev_rt_replaced_by", dl, tag=tag("auto"), new=d["replaced_by"]))
     for r in d.get("rows", ()):
         part = next((p for p in R.talent_parts(r.get("talent", "")) if p.id == r.get("part")), None)
         name = part_name(r.get("talent", ""), part)
@@ -436,8 +446,9 @@ def roll_event_detail(detail: Optional[str], lang: str) -> str:
         if r.get("how") == "applied":
             out.append(render("ev_rt_applied", dl, tag=tag("auto"), talent=name, effect=effect, old=r.get("replaces")))
             continue
-        out.append(render("ev_rt_declared", dl, tag=tag("auto" if r.get("effect") else "manual"), talent=name,
-                          effect=effect))
+        if r.get("roll", d.get("roll")) == d.get("roll"):
+            out.append(render("ev_rt_declared", dl, tag=tag("auto" if r.get("effect") else "manual"), talent=name,
+                              effect=effect))
         if r.get("due") and part is not None and part.on_fail:
             against = _both("ev_rt_against", versus=r["versus"]) if r.get("versus") else ""
             out.append(render("ev_rt_keeper", dl, tag=tag("manual"), talent=name, against=against, text=part.on_fail))

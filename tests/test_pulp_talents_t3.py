@@ -244,7 +244,8 @@ class PartTextTests(unittest.TestCase):
                             chk = "\n".join(T.talent_check_lines([key], kind, subject, lang, campaign=campaign))
                             self.assertIn(want, chk)
                             roll = SimpleNamespace(met=True, campaign_id=7 if campaign else None,
-                                                   luck_scope="campaign" if campaign else "personal")   # T4, W4
+                                                   luck_scope="campaign" if campaign else "personal",   # T4, W4
+                                                   effective=1, difficulty="regular")   # T5, Y2: consequence()
                             d = TalentDisplay((), {1: 0}, (R.HeldPart(key, part),), (), frozenset(), True)
                             self.assertIn(want, "\n".join(T.roll_talent_lines(d, roll, lang)))
 

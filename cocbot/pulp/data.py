@@ -38,6 +38,7 @@ PART_FIELDS = ("id", "mode", "text", "on", "apply", "declare", "luck", "on_fail"
 # A manual part whose "how" has someone change one of the hero's resources names it (lane T3, V7): the line then
 # says who changes it, the Keeper for a hero in a campaign, the player outside one.
 PART_RESOURCES = ("hp", "mp", "san", "luck")
+LABEL_MAX = 40                                    # lane T5, Y6: a part's label fits a button beside the talent's name
 # Named rolls on a characteristic that /check tells apart from the characteristic itself (CheckTarget.alias):
 # a part's "except" lists the ones it does not cover (Sharp Witted: INT, but not Idea).
 NAMED_ROLLS: Dict[str, str] = {"idea": "INT", "know": "EDU"}
@@ -61,7 +62,6 @@ class Archetype:
     core: Tuple[str, ...]
     bonus_points: int
     skills: Tuple[str, ...]
-    skills_as_printed: Tuple[str, ...]
     talent_count: int
     required_talents: Tuple[str, ...]
     recommended_talents: Tuple[str, ...]
@@ -182,8 +182,7 @@ def _archetypes() -> Tuple[Archetype, ...]:
         t = a["talents"]
         out.append(Archetype(
             key=a["key"], name=a["name"], page=int(a["page"]), core=tuple(a["core"]),
-            bonus_points=int(a["bonus_points"]), skills=tuple(a["skills"]),
-            skills_as_printed=tuple(a["skills_as_printed"]), talent_count=int(t["count"]),
+            bonus_points=int(a["bonus_points"]), skills=tuple(a["skills"]), talent_count=int(t["count"]),
             required_talents=tuple(t["required"]), recommended_talents=tuple(t["recommended"]),
             suggested_occupations=tuple(a["suggested_occupations"]), special=a.get("special"),
             issues=tuple(a.get("issues", [])),
@@ -355,11 +354,13 @@ def validate(conn: sqlite3.Connection) -> List[str]:
                 problems.append(f"{pw}: resource '{res}' needs a manual part with how, and one of {PART_RESOURCES}")
             vs = p.get("versus")
             if vs is not None and (isinstance(vs, bool) or not isinstance(vs, int) or not 1 <= vs <= 100
-                                   or p.get("mode") != "manual" or not p.get("declare")):
-                problems.append(f"{pw}: versus '{vs}' needs a whole number 1-100 on a manual declare part")
+                                   or p.get("mode") != "manual" or not p.get("declare") or p.get("apply")):
+                # lane T5, Y6: never beside an effect the bot applies (the bot's dice would not be what is judged)
+                problems.append(f"{pw}: versus '{vs}' needs a whole number 1-100 on a manual declare part with no "
+                                f"effect the bot applies")
             lab = p.get("label")
-            if lab is not None and (not isinstance(lab, str) or not lab.strip()):
-                problems.append(f"{pw}: label is not a non-empty string")
+            if lab is not None and (not isinstance(lab, str) or not lab.strip() or len(lab) > LABEL_MAX):
+                problems.append(f"{pw}: label is not a non-empty string of at most {LABEL_MAX} characters")
             exc = p.get("except", [])
             if not isinstance(exc, list):
                 problems.append(f"{pw}: except is not a list")

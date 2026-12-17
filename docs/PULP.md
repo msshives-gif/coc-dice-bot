@@ -322,9 +322,13 @@ die the bot could not add), is stored with the roll it acted on, with the Luck p
 the roll it replaced. The roll message, its update after a Luck spend, and `/rolls` (a Talents field with
 these rows and the link between a roll and its replacement, each row tagged 🤖 Auto or ✋ Manual like every
 other surface, and said once in bilingual mode) read them; the improvement check reads them too. The Keeper's
-history line for a private roll adds, from the same rows, each part declared on it (and, when the roll as made
-did not meet its required difficulty, the consequence the Keeper applies) and, for a replacement, the part applied
-and the roll it replaces, each tagged.
+history line for a private roll adds, from the same rows, each part declared on it and, for a replacement, the part
+applied and the roll it replaces, each tagged. It is worked out when the Keeper opens the history, on the roll as it
+stands then, with the same decision as the player's message: a consequence is shown for the Keeper to apply exactly
+when the player's message for that roll shows it (after a Luck spend, and judged against a part's own number such as
+Insane language's 75). A roll that was replaced keeps its own result and declared parts as history but says which
+roll replaced it and gives no instruction; the roll that replaced it carries the consequence of a part declared on
+the earlier roll when it is still due.
 Manual lines for parts not used are worked out when the message is built: a part with a button says to press
 it if it applies, a part that must be declared names the `declare` option, any other part keeps what the
 player does by hand. The Master of Disguise die can still be paid for with `/pulp talent_luck` away from a
@@ -644,4 +648,11 @@ Other limits:
   the bot ties to a roll;
 - a declared Insane language roll is judged against 75 for its consequence (the line names the number used),
   but the roll's own result, its record and its improvement check follow the language skill, since the bot
-  rolls against the skill the player typed.
+  rolls against the skill the player typed;
+- a Keeper's or an outsider's own hero in a campaign channel is told to change their resources on their own
+  sheet, but the `/pulp` commands some talents point to (Resilient's points in `/pulp sanity`, `/pulp talent_luck`
+  for Resourceful and other talents that pay Luck, `/pulp wound` for Insane constitution) refuse there and say to
+  use them in a channel not linked to a campaign, where their personal hero's Luck and sheet are used;
+- the talent rows stored with rolls are append-only: the database refuses any change to or deletion of a row. An
+  `INSERT OR REPLACE` on a request id already used would still replace a row (SQLite runs no delete check for
+  it); no code writes one, and a test scans the code to keep it that way.

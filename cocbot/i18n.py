@@ -1485,7 +1485,7 @@ CATALOG: Dict[str, tuple] = {
     "rt_replaces": ("Replaces roll #{id}.", "取代第 {id} 号掷骰。"),
     "rt_replaced_by": ("Replaced by roll #{id}.", "已被第 {id} 号掷骰取代。"),
     "rt_improvement_replaced": ("no: this roll was replaced by roll #{id}", "否：本次掷骰已被第 {id} 号掷骰取代"),
-    "rt_improvement_talent": ("no: {talent} was used on this roll", "否：本次掷骰使用了 {talent}"),
+    "rt_improvement_talent": ("no: {tag} · {talent} was used on this roll", "否：{tag} · 本次掷骰使用了 {talent}"),
     "rolls_replaced_tag": ("replaced by #{id}", "已被 #{id} 取代"),
     "rolls_replaces_tag": ("replaces #{id}", "取代 #{id}"),
     # --- END lane T2 ----------------------------------------------------------------------------
@@ -1520,6 +1520,12 @@ CATALOG: Dict[str, tuple] = {
     "ev_rt_applied": ("{tag} · {talent}: {effect}, applied after the roll; this roll replaces roll #{old}",
         "{tag} · {talent}：{effect}，掷骰后应用；本次掷骰取代第 {old} 号掷骰"),
     # --- END lane T4 ----------------------------------------------------------------------------
+    # --- BEGIN lane T5: last talent fixes (docs/PULP.md "Talents in play") ------------------------------------
+    "ev_rt_replaced_by": ("{tag} · replaced by roll #{new}, which stands in its place; nothing on this roll is for the Keeper to apply",
+        "{tag} · 已被第 {new} 号掷骰取代，以该掷骰为准；本次掷骰没有需要守秘人执行的事项"),
+    "pp_part_failed_versus": ("{tag} · **{talent}**: ⚠️ **Judged against {versus}, not the skill: {number} does not meet {difficulty}. If you invoked {talent} and that stands: {text}**",
+        "{tag} · **{talent}**：⚠️ **以 {versus} 而非技能判定：{number} 未达到{difficulty}。若你使用了 {talent} 且此结果成立：{text}**"),
+    # --- END lane T5 ----------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

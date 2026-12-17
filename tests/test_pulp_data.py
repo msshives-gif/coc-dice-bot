@@ -100,7 +100,10 @@ class Shape(unittest.TestCase):
                 self.assertEqual(o["era"], "pulp")
                 self.assertIsNone(o["name_zh"])
                 self.assertTrue(24 <= o["page"] <= 34)
-                self.assertTrue(o["skills_as_printed"])
+                self.assertTrue(o["slots"])                  # the structured skill list the bot uses (lane T5, Y5)
+                for slot in o["slots"]:
+                    self.assertGreaterEqual(slot["count"], 1)
+                    self.assertEqual(bool(slot["options"]), slot["kind"] != "any")
                 lo, hi = o["credit_rating"]
                 self.assertTrue(0 <= lo <= hi <= 99)
                 for slot in o["slots"]:
@@ -136,7 +139,9 @@ class BookValues(unittest.TestCase):
         # Hunter's list starts at the foot of p. 19: Firearms (Rifle and/or Handgun)
         self.assertIn("rifle_shotgun", a["hunter"].skills)
         self.assertIn("handgun", a["hunter"].skills)
-        self.assertEqual(len(a["hunter"].skills_as_printed), 12)
+        self.assertEqual(a["hunter"].skills, ("animal_handling", "@combat", "rifle_shotgun", "handgun", "first_aid",
+                                              "listen", "natural_world", "navigate", "spot_hidden", "stealth",
+                                              "survival", "swim", "track"))   # p. 19: twelve items, Firearms as two
         # Beefcake, p. 16: eight skills
         self.assertEqual(a["beefcake"].skills, ("climb", "brawl", "intimidate", "listen", "mechanical_repair",
                                                 "psychology", "swim", "throw"))
@@ -253,6 +258,36 @@ class AgainstDatabase(unittest.TestCase):
         self.assertEqual(result["builtin"], 68)
         row = self.conn.execute("SELECT credit_min, credit_max, era FROM occupations WHERE key='pulp_gun_moll'").fetchone()
         self.assertEqual(tuple(row), (10, 80, "pulp"))                     # p. 30
+
+
+class NoTextAsPrinted(unittest.TestCase):
+    """Lane T5, Y5: no data file keeps a list or sentence as the book prints it (the repository holds names, numbers
+    and our own words only); the bot's skill lists are the structured ones."""
+
+    def test_no_field_holds_the_book_as_printed(self):
+        import os
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+        found, files = [], 0
+
+        def walk(node, where):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    if "printed" in k.lower() or "verbatim" in k.lower():
+                        found.append(f"{where}: {k}")
+                    walk(v, where)
+            elif isinstance(node, list):
+                for v in node:
+                    walk(v, where)
+
+        for d, _, names in os.walk(root):
+            for n in names:
+                if n.endswith(".json"):
+                    files += 1
+                    with open(os.path.join(d, n), encoding="utf-8") as fh:
+                        walk(json.load(fh), os.path.relpath(os.path.join(d, n), root))
+        self.assertGreaterEqual(files, 5)
+        self.assertEqual(found, [])
+        self.assertFalse(hasattr(data.archetypes()["hunter"], "skills_as_printed"))
 
 
 if __name__ == "__main__":

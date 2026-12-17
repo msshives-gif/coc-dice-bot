@@ -78,10 +78,11 @@ def main() -> int:
     for k in sorted(set(a) & set(b)):
         if sorted(a[k]["core"]) != sorted(b[k]["core"]):
             say(f"archetype {k}: core A={sorted(a[k]['core'])} X={sorted(b[k]['core'])}")
-        sa = sorted(norm(s) for s in a[k]["skills_as_printed"])
-        sb = sorted(norm(s) for s in b[k]["skills"])
-        if sa != sb:
-            say(f"archetype {k}: skills differ; only A={sorted(set(sa) - set(sb))} only X={sorted(set(sb) - set(sa))}")
+        if "skills_as_printed" in a[k]:    # the as-printed lists were later removed from the data
+            sa = sorted(norm(s) for s in a[k]["skills_as_printed"])
+            sb = sorted(norm(s) for s in b[k]["skills"])
+            if sa != sb:
+                say(f"archetype {k}: skills differ; only A={sorted(set(sa) - set(sb))} only X={sorted(set(sb) - set(sa))}")
         oa = sorted(norm(s) for s in a[k]["suggested_occupations"])
         ob = sorted(norm(s) for s in b[k]["occupations"])
         if oa != ob:
@@ -111,10 +112,11 @@ def main() -> int:
             say(f"occupation {k}: formula A={fa} X={fb} (X raw {ob[k]['formula']!r})")
         if list(oa[k]["credit_rating"]) != list(ob[k]["cr"]):
             say(f"occupation {k}: credit rating A={oa[k]['credit_rating']} X={ob[k]['cr']}")
-        sa = sorted(norm(s) for s in oa[k].get("skills_as_printed", []))
-        sb = sorted(norm(s) for s in ob[k]["skills"])
-        if sa != sb:
-            say(f"occupation {k}: printed skills differ; only A={sorted(set(sa) - set(sb))} only X={sorted(set(sb) - set(sa))}")
+        if "skills_as_printed" in oa[k]:    # removed from the data later; skipped when absent
+            sa = sorted(norm(s) for s in oa[k]["skills_as_printed"])
+            sb = sorted(norm(s) for s in ob[k]["skills"])
+            if sa != sb:
+                say(f"occupation {k}: printed skills differ; only A={sorted(set(sa) - set(sb))} only X={sorted(set(sb) - set(sa))}")
         if oa[k].get("page") != ob[k].get("page"):
             say(f"occupation {k}: page A={oa[k].get('page')} X={ob[k].get('page')}")
 

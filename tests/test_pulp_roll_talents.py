@@ -328,7 +328,7 @@ class TalentRollTests(_Helpers):
         self.assertNotIn("Declare it before the roll", desc)                      # no manual line for the used part
         self.assertEqual(self.q("SELECT request_id FROM roll_talents WHERE how='declared'"), [("4242",)])
         # a natural success, but the talent withholds the improvement check (no_improvement)
-        self.assertIn("no: Master of Disguise was used on this roll", self.detail(rid)["📈"])
+        self.assertIn("no: 🤖 Auto · Master of Disguise was used on this roll", self.detail(rid)["📈"])   # T5, Y4: tagged
         self.assertIn("declared before the roll: **Master of Disguise**: a bonus die · 10 Luck paid",
                       self.detail(rid)["Talents"])
         # replayed interaction: the same roll, nothing more written or spent
