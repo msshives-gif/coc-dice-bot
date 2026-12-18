@@ -42,6 +42,8 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
     if roll.subject_kind not in ("skill", "characteristic") or roll.investigator_id is None or (
             roll.subject_kind == "characteristic" and roll.subject_key in NO_PUSH_SUBJECTS):
         return Msg("push_not_kind")
+    if roll.opposed_of is not None:             # lane Po: an opposed roll cannot be pushed
+        return Msg("po_no_push")
     if roll.attempt != "original":
         return Msg("push_not_pushed")
     if roll.pushed_by is not None:

@@ -597,8 +597,8 @@ class RollTalentService:
         ch = chain(self.conn, roll.id)
         rows_ = tuple(t for rid in ch for t in rows(self.conn, rid))
         dice_ = {rid: (roll.bonus_penalty if rid == roll.id else self.rolls._get(rid).bonus_penalty) for rid in ch}
-        if roll.rules.ruleset != PULP or roll.investigator_id is None:
-            return TalentDisplay(rows_, dice_)
+        if roll.rules.ruleset != PULP or roll.investigator_id is None or getattr(roll, "opposed_of", None):
+            return TalentDisplay(rows_, dice_)          # lane Po: no after-roll talents on an opposed roll
         held = self._talents(roll.investigator_id)
         used = {(t.talent_key, t.part_id) for t in rows_}
         manual = tuple(h for h in R.check_parts(held, roll.subject_kind, roll.subject_key)[1]

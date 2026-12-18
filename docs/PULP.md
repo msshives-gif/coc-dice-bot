@@ -709,6 +709,9 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 
 Other limits:
 
+- opposed rolls (`/check opposed:True`, docs/ROLLS.md section 9) take no Luck and no talents on either side in this
+  first version: no Luck button, no after-roll talent buttons and no automatic talent die. The book does not forbid
+  Luck there; this is our limit, and the first side's message says so;
 - making a character for a campaign ("Making a character for a campaign"): the campaign lists (the `campaign`
   option's list and the Campaign screen) show at most 24 campaigns besides "No campaign" (the Campaign screen holds
   the draft's own campaign whenever the player may choose it there, and says how many it leaves out; the option's list narrows as a name is typed); a campaign with no channel

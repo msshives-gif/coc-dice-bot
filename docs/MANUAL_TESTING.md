@@ -205,6 +205,13 @@ Needs one finished investigator with Luck ≥ 40 selected in the server (e.g. ST
 - [ ] A failed pushed roll carries the Keeper's line (the consequence is the Keeper's to make worse); a succeeding one does not. A fumble, `/check SAN`, `/check luck`, a success, and a failure after spending Luck show no Push.
 - [ ] In a campaign channel (A playing there): the same, with the roll posted for the Keeper; `/language 简体中文` shows the button, form and lines in Chinese.
 
+### Opposed rolls (A and B two players with investigators, K a Keeper with none; a channel not linked to a campaign, then a campaign channel)
+- [ ] A: `/check spot hidden opposed:True` → the result with **⚔️ Roll against** and the line about no Luck or talents; no Push or Luck button. A presses it: a private "You started this opposed roll". `/check STR opposed:True difficulty:Hard` → refused, nothing rolled.
+- [ ] B presses Roll against, types `DEX` and `1` dice: one public message with both names, subjects, values, dice (B's two candidates) and levels, and who wins and why; A's message loses its button and says "Answered by roll #N".
+- [ ] K presses the same button: privately "already been answered" with the same result. `/rolls` (A, then B): "opposed, answered by #N" and "opposes #M".
+- [ ] In the campaign channel (A and B playing there): A starts one; B answers with `60` → refused (only a Keeper types a number there); K answers with `60` → the side is "K (non-player character)", Value 60.
+- [ ] `/language 简体中文` → the button, the form and the comparison are Chinese.
+
 ### Multiplayer (later; needs a Keeper K, players P and Q, observer X)
 - [ ] K: `/keeper rules luck_spending:True` → rules v(N+1) and the summary says "Luck spending on"; an assistant Keeper cannot change it.
 - [ ] Before K enables it, P's failed check in the campaign channel shows no Luck button.

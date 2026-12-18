@@ -1,0 +1,105 @@
+"""Lane Po: opposed rolls (docs/ROLLS.md, "Opposed rolls"). Mocked interactions, a real temporary database.
+
+Ada (ALICE): STR 60, Spot Hidden at its base 25. Bob (BOB): the same characteristics but DEX 70. By hand: 10 on
+Spot Hidden 25 is a Hard success (12 or less); 40 on DEX 70 a Regular one (hard is 35 or less); 50 on STR 60 and on
+DEX 70 Regular; 45 on STR 60 Regular.
+"""
+import unittest
+
+from tests.test_discord_layer import HAVE_DISCORD, set_input
+from tests import test_roll_discord as base
+from tests.test_roll_discord import ALICE, BOB, FULL, GUILD, KEEPER, LOUNGE, TABLE, FakeMessage, d100, it
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class LanePoTests(unittest.TestCase):
+    tearDown = base.RollDiscordTests.tearDown
+    arun = base.RollDiscordTests.arun
+    conn = base.RollDiscordTests.conn
+
+    def setUp(self):
+        base.RollDiscordTests.setUp(self)
+        from cocbot.characters.service import InvestigatorService
+        with self.conn() as c:
+            svc = InvestigatorService(c)
+            bob = svc.create(BOB, "Bob")
+            svc.set_characteristics(BOB, bob.id, dict(FULL, DEX=70))
+            svc.select(BOB, svc.finalize(BOB, bob.id).id, GUILD)
+
+    def start(self, uid, text, natural, channel=LOUNGE):
+        d100(natural)
+        interaction = it(uid, channel)
+        self.arun(self.bot.tree.get_command("check").callback(interaction, text, 0, None, opposed=True))
+        return interaction.response.calls[0][2]
+
+    def against(self, view, uid, subject, natural, channel=LOUNGE, dice="0"):
+        """Press Roll against, fill the form, submit it with the dice given; (the reply's kwargs, the first message)."""
+        msg = FakeMessage()
+        press = it(uid, channel, message=msg)
+        self.arun(view.against_button.callback(press))
+        kind, (modal,), _ = press.response.calls[0]
+        self.assertEqual(kind, "send_modal")
+        set_input(modal.subject, subject)
+        set_input(modal.dice, dice)
+        d100(natural)
+        submit = it(uid, channel)
+        self.arun(modal.on_submit(submit))
+        return submit.response.calls[0][2], msg
+
+    def rows(self):
+        with self.conn() as c:
+            return [tuple(r) for r in c.execute("SELECT roll_id, opposed_of FROM rolls ORDER BY roll_id")]
+
+    def test_skill_against_characteristic_the_better_level_wins_once(self):
+        kw = self.start(ALICE, "Spot Hidden", 10)
+        view = kw["view"]
+        self.assertIn("Roll against", kw["embed"].description)
+        self.assertIn("No Luck spending", kw["embed"].description)
+        self.assertFalse(hasattr(view, "push_button") or hasattr(view, "luck_button"))
+        own = it(ALICE)
+        self.arun(view.against_button.callback(own))
+        self.assertIn("You started this opposed roll", own.response.calls[0][1][0])
+        reply, first_msg = self.against(view, BOB, "DEX", 40)
+        text = reply["content"]
+        self.assertIn("Opposed roll #1 against roll #2", text)
+        self.assertIn("**Ada · User**: Spot Hidden (base) 25, rolled 10 → **Hard success**", text)
+        self.assertIn("**Bob · User**: DEX (characteristic) 70, rolled 40 → **Regular success**", text)
+        self.assertIn("🏆 **Ada · User** wins: Hard success beats Regular success.", text)
+        self.assertEqual(self.rows(), [(1, 1), (2, 1)])
+        self.assertIsNone(first_msg.edits[-1]["view"])
+        self.assertIn("Answered by roll #2", first_msg.edits[-1]["embed"].description)
+        again = it(KEEPER)                                            # a second answer: the stored result
+        self.arun(view.against_button.callback(again))
+        self.assertIn("already been answered", again.response.calls[0][1][0])
+        self.assertIn("wins: Hard success beats Regular success", again.response.calls[0][1][0])
+        self.assertEqual(len(self.rows()), 2)
+        from apps.discord_bot.roll_views import recent_embed
+        self.assertIn("opposed, answered by #2", recent_embed(self.db, ALICE, "en").description)
+        self.assertIn("opposes #1", recent_embed(self.db, BOB, "en").description)
+
+    def test_same_level_higher_value_wins_equal_value_is_an_impasse(self):
+        view = self.start(ALICE, "STR", 50)["view"]
+        text = self.against(view, BOB, "DEX", 50)[0]["content"]
+        self.assertIn("🏆 **Bob · User** wins: both Regular success, and the higher value wins (70 against 60).", text)
+        view = self.start(ALICE, "STR", 50)["view"]
+        text = self.against(view, BOB, "STR", 45)[0]["content"]
+        self.assertIn("Impasse: both Regular success with the same value (60)", text)
+
+    def test_keeper_answers_with_a_number_for_a_non_player_character(self):
+        from cocbot.campaigns.service import CampaignService
+        with self.conn() as c:
+            svc = CampaignService(c)
+            camp = svc.create(KEEPER, "Masks", channel_id=TABLE, guild_id=GUILD)
+            svc.invite(KEEPER, camp.id, ALICE)
+            svc.join(ALICE, camp.id, self.ada_id)
+        view = self.start(ALICE, "STR", 70, TABLE)["view"]
+        text = self.against(view, KEEPER, "50", 20, TABLE)[0]["content"]
+        self.assertIn("**User (non-player character)**: Value 50, rolled 20 → **Hard success**", text)
+        self.assertIn("🏆 **User (non-player character)** wins: Hard success beats Failure.", text)
+        with self.conn() as c:
+            self.assertEqual([tuple(r) for r in c.execute("SELECT campaign_id, opposed_of FROM rolls")],
+                             [(camp.id, 1), (camp.id, 1)])
+
+
+if __name__ == "__main__":
+    unittest.main()

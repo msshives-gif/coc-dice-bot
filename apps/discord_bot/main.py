@@ -180,6 +180,7 @@ def register_commands(bot: CocBot) -> None:
         talents="Pulp heroes: add talent bonus dice automatically (default on)",
         hidden="Only you see the result (a campaign's players cannot use it in the campaign's channels)",
         declare="Pulp heroes: a talent to use on this roll, said before it (pick from the list; Luck costs are paid)",
+        opposed="Start an opposed roll: anyone else presses Roll against to roll the other side (no difficulty)",
     )
     @app_commands.choices(difficulty=DIFFICULTY_CHOICES)
     async def check(
@@ -190,6 +191,7 @@ def register_commands(bot: CocBot) -> None:
         talents: bool = True,
         hidden: bool = False,
         declare: Optional[str] = None,
+        opposed: bool = False,
     ) -> None:
         from apps.discord_bot.views import Ctx
         from cocbot.i18n import render
@@ -199,6 +201,10 @@ def register_commands(bot: CocBot) -> None:
         channel_id = getattr(interaction, "channel_id", None)
         args = CheckArgs(target_or_skill, bonus_penalty, difficulty.value if difficulty else "regular", talents, hidden,
                          declare)
+        if opposed:                             # lane Po: the first side of an opposed roll
+            from apps.discord_bot.opposed_views import start_opposed
+            await start_opposed(bot.db_path, interaction, args)
+            return
         try:
             with get_conn(bot.db_path) as conn:
                 lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))

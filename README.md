@@ -87,6 +87,11 @@ Built as a personal passion project to support real tabletop play rather than a 
   what the investigator does; the bot rolls again with the same skill, difficulty and dice and posts the pushed
   roll with that line. A pushed roll takes no Luck and cannot be pushed again; when it fails, a line tells the
   Keeper the consequence is theirs to make worse. Docs: [docs/ROLLS.md](docs/ROLLS.md) section 8
+* **Opposed rolls** (Keeper Rulebook pp. 90-91): `/check <subject> opposed:True` posts the first side with a
+  **Roll against** button anyone else can press for 30 minutes, answering with their own investigator's skill or
+  characteristic, or (a Keeper) a number for a non-player character, with bonus or penalty dice. One message shows
+  both sides and who wins: the better level, then the higher value, else an impasse. No difficulty, Luck, talents
+  or push on either side. Docs: [docs/ROLLS.md](docs/ROLLS.md) section 9
 * `/rolls` (private) lists your recent checks; `/rolls roll:12` shows one with its dice and changes
 
 ### Campaigns and the Keeper Console

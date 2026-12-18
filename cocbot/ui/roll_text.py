@@ -41,6 +41,8 @@ def result_lines(roll: Roll, lang: str) -> List[str]:
         lines.append(render("push_failed_keeper", lang))
     if roll.pushed_by:
         lines.append(render("push_first_line", lang, id=roll.pushed_by))
+    if roll.opposed_by:                                     # lane Po
+        lines.append(render("po_answered_line", lang, id=roll.opposed_by))
     return lines
 
 
@@ -84,6 +86,10 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None) ->
         tags.append(render("rolls_pushed_tag", lang, id=roll.parent_roll_id))
     if roll.pushed_by:
         tags.append(render("rolls_pushed_by_tag", lang, id=roll.pushed_by))
+    if roll.opposed_of is not None:         # lane Po
+        tags.append(render("rolls_opposes_tag", lang, id=roll.opposed_of) if roll.opposed_of != roll.id
+                    else render("rolls_opposed_by_tag", lang, id=roll.opposed_by) if roll.opposed_by
+                    else render("rolls_opposed_tag", lang))
     if roll.campaign_id and campaign_names and roll.campaign_id in campaign_names:
         tags.append(campaign_names[roll.campaign_id])
     tail = f" · {' · '.join(tags)}" if tags else ""

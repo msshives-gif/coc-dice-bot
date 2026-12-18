@@ -151,7 +151,7 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 
 A failed check can be pushed once: a second and last try at the same goal, for which the player says what extra effort or risk the investigator takes (Keeper Rulebook pp. 84-85). Our reading of the book:
 
-* Only skill and characteristic checks: not Luck or Sanity rolls (p. 85), not a fumble, which happens at once (p. 89), not a roll that is itself pushed, and not a roll that took Luck, since Luck cannot change a pushed roll (p. 99). Opposed and combat rolls are not made with `/check`. Ours: a roll whose Luck went to a talent part declared with it counts as one that took Luck.
+* Only skill and characteristic checks: not Luck or Sanity rolls (p. 85), not a fumble, which happens at once (p. 89), not a roll that is itself pushed, and not a roll that took Luck, since Luck cannot change a pushed roll (p. 99). Combat rolls are not made with `/check`, and an opposed roll cannot be pushed (p. 90; section 9). Ours: a roll whose Luck went to a talent part declared with it counts as one that took Luck.
 * **The button.** A failed check of that kind carries **Push** for 30 minutes, the window of its other buttons, in a campaign's channel and outside one. Anyone may press it; only the roller gets the form, everyone else a private refusal.
 * **The form** asks for one required line: what the investigator does. Nothing waits for the Keeper; the line is posted with the roll, so the Keeper can object at the table.
 * **The pushed roll** is a new `rolls` row, `attempt='pushed'` with `parent_roll_id` the first roll, with the same subject, target, required difficulty and bonus or penalty dice as the first roll stood (after any talent). It is posted with the player's line (privately for a private roll), takes no Luck and cannot be pushed again. Talents follow it: its chain (`cocbot/pulp/roll_talents.py`) continues the first roll's, so a part used there is shown and counted as used here, and a part applied after it writes a replacement that is pushed from the same first roll. A success earns an improvement check as usual. A failure adds a line for the Keeper: the consequence is theirs to make worse (p. 84).
@@ -159,11 +159,21 @@ A failed check can be pushed once: a second and last try at the same goal, for w
 * **Once.** `cocbot/rolls/push.py` decides every refusal in one function, for the button and for the form, and decides it again inside the `BEGIN IMMEDIATE` transaction that writes the pushed roll, from the stored rows: a second press, or the form sent again, is told the roll was already pushed and which roll is the result. No column was added: `attempt` and `parent_roll_id` were made for this in migration 014.
 * `/rolls` tags a pushed roll "pushed from #N" and its first roll "pushed as #M". A campaign roll is in the campaign's records as any roll is.
 
-## 9. Out of scope
+## 9. Opposed rolls
 
-Sanity loss beyond the Keeper's **Sanity loss** button on a participant's SAN check (docs/CAMPAIGNS.md section 7), combat, NPCs, opposed/combined rolls, improvement marks (the data needed — `luck_spent` — is recorded).
+Two sides each roll their own skill or characteristic (not necessarily the same one); the better level of success wins, from critical down to regular, with a failure and a fumble level with each other; on the same level the higher skill or characteristic value wins; with the same value too it is an impasse, or both roll again (Keeper Rulebook pp. 90-91). An opposed roll cannot be pushed (p. 90), and bonus and penalty dice are meant mostly for opposed rolls (p. 91). Combat's own opposed rolls (fighting back, dodging) have further tie rules and are not covered here.
 
-## 10. `/roll`: dice that are not checks
+* **Starting one.** `/check <subject> opposed:True`, with `bonus_penalty` if wanted: the check is rolled and posted with **Roll against**, which anyone but the roller can press for 30 minutes. No difficulty is set; `difficulty`, `hidden` and `declare` are refused with it, nothing rolled. Ours: an option of `/check`, not a new command, so the subject, its list and its matching are the ones `/check` has.
+* **The other side.** The form asks for a subject and bonus or penalty dice (0 by default). The subject is a skill or characteristic of the presser's own investigator, matched as `/check` matches it, or a plain number for a non-player character's value. In a campaign's channel only a Keeper or assistant may type a number; a player answers with their investigator. Outside a campaign anyone may type a number (there is no Keeper there). The bot posts one message with both sides (name, subject, value, dice, level) and the outcome; the first message loses its button and says which roll answered it.
+* **Once.** `cocbot/rolls/opposed.py` decides in the `BEGIN IMMEDIATE` transaction that writes the answer, from the stored rows: an opposed roll already answered gives the presser the stored result, and the starter cannot answer their own. A unique index refuses a second answer row as well.
+* **Storage.** Both sides are ordinary `rolls` rows. Migration 110 adds one column, `opposed_of`: the starter's own roll id on the side that started it, the starter's id on the answer. `attempt` and `parent_roll_id` stay for pushed rolls. In a campaign both rows carry the campaign, as any roll does; like any roll made since private rolls ended, they write no line of their own in the campaign history (section 6), and they change no HP, MP, Sanity or Luck. `/rolls` tags the first side "opposed, answered by #N" (or "not answered") and the answer "opposes #N".
+* **No Luck, no talents.** Version one: neither side takes Luck, the after-roll talent buttons and the automatic talent die, and the first message says so in one line (docs/PULP.md section 7).
+
+## 10. Out of scope
+
+Sanity loss beyond the Keeper's **Sanity loss** button on a participant's SAN check (docs/CAMPAIGNS.md section 7), combat, combined rolls, improvement marks (the data needed — `luck_spent` — is recorded).
+
+## 11. `/roll`: dice that are not checks
 
 `/roll` rolls an expression and stores nothing: no `rolls` row, no history line, no Luck. Who may see it is decided as
 before (`hidden:True` is refused for a campaign participant in the campaign's channels, section 6).
