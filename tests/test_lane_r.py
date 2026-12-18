@@ -183,6 +183,13 @@ def dump(conn):
     return _Image(conn.serialize())
 
 
+def live_dump(conn):
+    """The database statement by statement as THIS connection reads it now. Unlike dump(), it also shows what only
+    the connection holds and that changes what its queries return (a temporary table that shadows a real one: the
+    database's bytes stay the same). For a comparison made on the connection the code under test writes through."""
+    return list(conn.iterdump())
+
+
 def rev(conn, inv_id):
     row = conn.execute("SELECT rev FROM investigators WHERE investigator_id = ?", (inv_id,)).fetchone()
     return None if row is None else row[0]
@@ -554,12 +561,23 @@ class WriterTests(Recorded, Fixtures, unittest.TestCase):
                 shown = rev(self.conn, inv_id)
                 touch(self.conn, inv_id)                         # another panel wrote after the screen was drawn
                 self.conn.commit()
-                before = dump(self.conn)
+                before = live_dump(self.conn)                    # the writer's own connection: see live_dump
                 with self.assertRaises(StaleScreen) as cm:
                     call(shown)
                 self.assertEqual((cm.exception.expected, cm.exception.current), (shown, shown + 1))
                 self.assertFalse(self.conn.in_transaction)
-                self.assertEqual(dump(self.conn), before)
+                self.assertEqual(live_dump(self.conn), before)
+
+    def test_the_writers_comparison_sees_what_only_this_connection_holds(self):
+        """A temporary table that shadows a catalogue table changes what this connection reads and leaves the
+        database's bytes alone: the live dump differs, the byte image does not, which is why the test above
+        compares live dumps (found by the review of lane Q2: a refused writer that planted one went unseen)."""
+        inv_id, _ = self.setup_and_call(WRITERS[0][1])
+        live, image = live_dump(self.conn), dump(self.conn)
+        self.conn.execute("CREATE TEMP TABLE occupations AS SELECT * FROM main.occupations WHERE 0")
+        self.conn.commit()
+        self.assertNotEqual(live_dump(self.conn), live)
+        self.assertEqual(dump(self.conn), image)
 
     def test_each_writer_with_the_current_revision_writes(self):
         for _, qual in WRITERS:
