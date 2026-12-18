@@ -77,7 +77,7 @@ Every change creates a new version with author and time. Checks in a campaign ch
 
 ### Rolls are open to the Keeper; private channels
 
-In a campaign's channels, a participant's `/check` and Pulp actions are open to the Keeper. Each of them there (a `/check`, a Keeper-picks request and its roll, a Pulp Luck spend, `/pulp table`, `/pulp heal`, a talent change) is posted in the channel; `/check hidden:true` and `/roll hidden:true` by a participant are refused there, with nothing rolled. Hiding still works where there is no Keeper to see for: a Keeper's or assistant's own hidden `/check` or `/roll`, one by someone who does not play in the campaign, and any outside a campaign's channels.
+In a campaign's channels, a participant's `/check`, `/roll` and Pulp actions are open to the Keeper. Each of them there (a `/check`, a Keeper-picks request and its roll, a Pulp Luck spend, `/pulp table`, `/pulp heal`, a talent change) is posted in the channel; `/check hidden:true` and `/roll hidden:true` by a participant are refused there, with nothing rolled. Hiding still works where there is no Keeper to see for: a Keeper's or assistant's own hidden `/check` or `/roll`, one by someone who does not play in the campaign, and any outside a campaign's channels.
 
 For rolls the rest of the table should not see, the Keeper gives each player a private channel:
 

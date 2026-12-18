@@ -685,6 +685,8 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   interaction once, so this needs a fault outside the bot;
 - a participant's `/pulp heal` in a campaign's channel is posted there but writes no line in the campaign's
   history;
+- when a roll was stored but its message could not be shown (the warning that points to `/rolls`), the roll's
+  detail in `/rolls` can still say Luck may be spent through the roll's button, though no message carries one;
 - the `declare` list still offers the Keeper's choice for Scary, Shadow and Handy while `hidden:True` is typed
   in; the command is then refused, with nothing rolled;
 - when Discord refuses the public post of a participant's campaign action (a Pulp Luck spend, say), the player
