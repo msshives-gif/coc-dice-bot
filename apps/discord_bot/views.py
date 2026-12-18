@@ -610,6 +610,7 @@ class EditorView(OwnedView):
             return
         with service(self.ctx) as svc:
             inv = svc.finalize(self.ctx.owner_id, self.inv.id, expect_rev=self.rev)
+            saved = svc.finish_copy
         if inv.creation_validated:
             from apps.discord_bot.creation_views import CREATION_FINISHED_MESSAGE, creation_finished_text
             message = (creation_finished_text(inv.name, self.ctx.lang, True) if inv.is_pulp
@@ -619,7 +620,9 @@ class EditorView(OwnedView):
         if inv.is_pulp and not inv.creation_validated:
             from cocbot.i18n import render
             message += "\n" + render("pc_basic_finished_unchecked", self.ctx.lang)
+        message += finish_copy_line(inv, saved, self.ctx.lang)
         await refresh_panel(interaction, self.ctx, inv.id, content=message)
+        await offer_join(interaction, self.ctx, inv.id)
 
 
     @discord.ui.button(label="Archive", style=discord.ButtonStyle.secondary, emoji="🗄️", row=2)
@@ -787,6 +790,74 @@ class ConfirmDeleteView(OwnedView):
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.edit_message(content="Cancelled.", view=None)
         self.stop()
+
+
+# --- after Finish (lane Un-b) -------------------------------------------------------------------------
+
+def finish_copy_line(inv: Investigator, saved: object, lang: str) -> str:
+    """The Finish message's line about the as-created copy (``InvestigatorService.finish_copy``): saved, how to
+    get it back, or that it could not be saved; empty when Finish made none."""
+    from cocbot.i18n import render
+    if saved is False:
+        return "\n" + render("un_copy_failed", lang, name=inv.name)
+    if isinstance(saved, Investigator):
+        return "\n" + render("un_copy_saved", lang, name=inv.name, copy=saved.name)
+    return ""
+
+
+def join_offers(conn, user_id: object, channel_id: Optional[object], inv: Investigator) -> list:
+    """The campaigns the Finish message offers to join: in a channel of an active campaign whose Keeper (or
+    assistant) the player is not, with an investigator in no campaign: that campaign, then the one the draft
+    was made for when it is another active one the player does not run. Elsewhere: none."""
+    from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+    from cocbot.characters.service import playing_campaign
+    svc = CampaignService(conn)
+    here = svc.campaign_for_channel(channel_id)
+    if here is None or playing_campaign(conn, inv.id) is not None:
+        return []
+    found = [here]
+    made_for = svc._campaign(inv.creation_campaign_id) if inv.creation_campaign_id else None
+    if made_for is not None and made_for.status == "active" and made_for.id != here.id:
+        found.append(made_for)
+    return [c for c in found if svc.role_of(c.id, user_id) not in KEEPER_ROLES]
+
+
+class JoinOfferView(OwnedView):
+    """One "Join <campaign>" button per offered campaign: what ``/campaign join`` does with this investigator."""
+
+    def __init__(self, ctx: Ctx, investigator_id: int, campaigns: list):
+        super().__init__(ctx)
+        from cocbot.i18n import label
+        self.investigator_id = investigator_id
+        for camp in campaigns:
+            b = discord.ui.Button(label=label("un_btn_join", ctx.lang, 80, campaign=camp.name),
+                                  style=discord.ButtonStyle.primary, emoji="🎲")
+            b.callback = self._joiner(camp.id)  # type: ignore[assignment]
+            self.add_item(b)
+
+    def _joiner(self, campaign_id: int):
+        async def join(interaction: discord.Interaction) -> None:
+            from apps.discord_bot.campaign_cog import join_text
+            try:
+                with get_conn(self.ctx.db_path) as conn:
+                    text = join_text(conn, self.ctx.owner_id, campaign_id, self.investigator_id, self.ctx.lang)
+            except CharacterError as e:
+                await reply_error(interaction, e, self.ctx)
+                return
+            await interaction.response.edit_message(content=text, view=None)
+            self.stop()
+        return join
+
+
+async def offer_join(interaction: discord.Interaction, ctx: Ctx, investigator_id: int) -> None:
+    """After Finish has answered: in a campaign's channel, a follow-up offering to join it (join_offers)."""
+    from cocbot.i18n import render
+    with get_conn(ctx.db_path) as conn:
+        inv = InvestigatorService(conn).get(ctx.owner_id, investigator_id)
+        offers = join_offers(conn, ctx.owner_id, ctx.channel_id, inv)
+    if offers:
+        await interaction.followup.send(render("un_join_offer", ctx.lang, name=inv.name),
+                                        view=JoinOfferView(ctx, inv.id, offers), ephemeral=True)
 
 
 def scope_label(scope: str) -> str:

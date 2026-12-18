@@ -488,6 +488,23 @@ CATALOG: Dict[str, tuple] = {
                     "{name} 正在参与团（{campaigns}）。请先退出该团。"),
     "un_join_other_campaign": ("{name} already plays in **{campaign}**. Leave that campaign first.",
                                "{name} 已在 **{campaign}** 中游玩。请先退出该团。"),
+    # lane Un-b: copies of an investigator, and joining offered at Finish
+    "un_copy_saved": ("📎 A copy of **{name}** as created was saved as **{copy}** with your archived investigators. "
+                      "Bring it back with `/character restore`.",
+                      "📎 已将 **{name}** 创建完成时的副本保存为 **{copy}**，放在你已归档的调查员中。"
+                      "可用 `/character restore` 恢复。"),
+    "un_copy_failed": ("A copy of **{name}** as created could not be saved. The investigator is finished all the same.",
+                       "未能保存 **{name}** 创建完成时的副本。调查员仍已完成创建。"),
+    "un_copy_made": ("📎 **{copy}** is a copy of **{name}**. It is in no campaign and is not your active "
+                     "investigator: pick it with `/character select`.",
+                     "📎 **{copy}** 是 **{name}** 的副本。它不在任何团中，也不是你当前使用的调查员："
+                     "可用 `/character select` 选择它。"),
+    "un_copy_limit": ("You already have {max} live investigators. Archive one before making a copy.",
+                      "你已有 {max} 名未归档的调查员。请先归档一名再复制。"),
+    "un_copy_name_taken": ("You already have an investigator named {name}. Give the copy another name.",
+                           "你已有名为 {name} 的调查员。请为副本另取一个名字。"),
+    "un_join_offer": ("**{name}** is in no campaign yet.", "**{name}** 尚未加入任何团。"),
+    "un_btn_join": ("Join {campaign}", "加入 {campaign}"),
     "un_use_campaign": ("{name} plays in **{campaign}**: its HP, MP, SAN and Luck change only there. Use `/adjust` "
                         "in that campaign's channel.",
                         "{name} 正在 **{campaign}** 中游玩：其 HP、MP、理智和幸运只能在该团中更改。请在该团的频道使用 "

@@ -55,6 +55,21 @@ def resolve_campaign(svc: CampaignService, user_id: object, channel_id: Optional
     raise NotFound(Msg("kp_choose_campaign"))
 
 
+def join_text(conn, user_id: object, campaign_id: int, investigator_id: int, lang: str) -> str:
+    """What `/campaign join` does with one investigator (also the Join button at Finish, lane Un-b): joins or
+    sends the request, as the campaign is set up, and returns the reply; the service's refusals are raised."""
+    svc = CampaignService(conn)
+    inv = InvestigatorService(conn).get(user_id, investigator_id)
+    status = svc.join(user_id, campaign_id, inv.id)
+    camp = svc._campaign(campaign_id)
+    notes = svc.join_warnings(campaign_id, inv)          # fix round FX3, FX9: never a block
+    code = "camp_joined" if status == "active" else "camp_requested"
+    text = render(code, lang, name=inv.name, campaign=camp.name)
+    if notes:
+        text += "\n" + notes_text(notes, lang)
+    return text[:2000]
+
+
 async def _send(interaction: discord.Interaction, text: str, **kw) -> None:
     await interaction.response.send_message(text, ephemeral=True, **kw)
 
@@ -146,17 +161,11 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
                         raise NotFound(Msg("camp_info_none"))
                     cid = here.id
                 inv = InvestigatorService(conn).find(interaction.user.id, investigator)
-                status = svc.join(interaction.user.id, cid, inv.id)
-                camp = svc._campaign(cid)
-                notes = svc.join_warnings(cid, inv)          # fix round FX3, FX9: never a block
+                text = join_text(conn, interaction.user.id, cid, inv.id, ctx.lang)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        code = "camp_joined" if status == "active" else "camp_requested"
-        text = render(code, ctx.lang, name=inv.name, campaign=camp.name)
-        if notes:
-            text += "\n" + notes_text(notes, ctx.lang)
-        await _send(interaction, text[:2000])
+        await _send(interaction, text)
 
     @join.autocomplete("investigator")
     async def _join_investigator(self, interaction: discord.Interaction, current: str):

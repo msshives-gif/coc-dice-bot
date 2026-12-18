@@ -1831,6 +1831,7 @@ class ReviewStepView(StepView):
                 inv = inv_svc.finalize(self.ctx.owner_id, self.investigator_id, confirm_unspent=self.confirm,
                                        expect_unspent=tuple(self.unspent) if self.confirm else None,
                                        expect_rev=self.rev)
+                saved = inv_svc.finish_copy
         except UnspentPoints:
             await self.show(interaction, "review", confirm=True, content=self.t("unspent_confirm"))
             return
@@ -1840,7 +1841,10 @@ class ReviewStepView(StepView):
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        await refresh_panel(interaction, self.ctx, inv.id, content=creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp))
+        from apps.discord_bot.views import finish_copy_line, offer_join
+        await refresh_panel(interaction, self.ctx, inv.id, content=creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp)
+                            + finish_copy_line(inv, saved, self.ctx.lang))
+        await offer_join(interaction, self.ctx, inv.id)
 
 
 async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,

@@ -69,6 +69,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     async def archived_autocomplete(self, interaction: discord.Interaction, current: str):
         return await self._choices(interaction, current, archived=True)
 
+    async def any_autocomplete(self, interaction: discord.Interaction, current: str):
+        return await self._choices(interaction, current, archived=None)
+
     def _ruleset_for(self, interaction: discord.Interaction) -> str:
         """The ruleset of the investigator a command is about (its investigator option, else the active
         one), for catalogue lookups; the default ruleset when there is none."""
@@ -268,6 +271,22 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             return
         await interaction.response.send_message(f"♻️ **{inv.name}** restored.", ephemeral=True)
 
+    @app_commands.command(name="copy", description="Save a separate copy of one of your investigators")
+    @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one",
+                           name="The copy's name (default: the name with (copy) after it)")
+    async def copy(self, interaction: discord.Interaction, investigator: Optional[str] = None,
+                   name: Optional[str] = None) -> None:
+        ctx = self.ctx(interaction)
+        try:
+            src = self._resolve(interaction, investigator, include_archived=True)
+            with service(ctx) as svc:
+                new = svc.copy(interaction.user.id, src.id, name)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        await interaction.response.send_message(render("un_copy_made", ctx.lang, copy=new.name, name=src.name),
+                                                ephemeral=True)
+
     @app_commands.command(name="delete", description="Permanently delete an archived investigator")
     @app_commands.describe(investigator="An archived investigator")
     async def delete(self, interaction: discord.Interaction, investigator: str) -> None:
@@ -394,3 +413,4 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     archive.autocomplete("investigator")(live_autocomplete)
     restore.autocomplete("investigator")(archived_autocomplete)
     delete.autocomplete("investigator")(archived_autocomplete)
+    copy.autocomplete("investigator")(any_autocomplete)

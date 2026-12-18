@@ -46,6 +46,7 @@ Campaigns are not bound to one server: they are linked to *channels*, which may 
 * **One read path:** `CampaignService.context(user, channel)` decides whether a request is "in campaign C" (which rules apply, where a change is logged). `/check`, the player's sheet in that channel, and the Keeper Console read the same investigator.
 * In a campaign channel, the player's sheet carries a note naming the campaign. The editor's HP button is disabled there (labelled **Use /adjust here**) and in other channels while the investigator plays (§7).
 * An investigator that is active in a campaign cannot be archived or deleted until it leaves the campaign.
+* **Copies.** `/character copy` saves a separate investigator with everything on the sheet and its current values, in the source's state (a draft stays a draft), in no campaign and not active; nothing links it to the source afterwards. Finishing character creation also saves "<name> (as created)" with the archived investigators (`/character restore` brings it back). To play the same character in a second campaign, play a copy there. A hero finished in a campaign's channel by someone who does not run that campaign is offered a **Join** button that does what `/campaign join` does.
 
 ## 4. Roles and permissions (enforced in `CampaignService`)
 

@@ -1,14 +1,17 @@
 """Lane Un-a: one set of HP, MP, Sanity and Luck per investigator (docs/CAMPAIGNS.md section 3)."""
+import asyncio
 import os
 import shutil
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from cocbot.campaigns.checks import plan_check
 from cocbot.campaigns.quick_adjust import player_adjust
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import InvalidState, InvestigatorService
+from cocbot.characters.service import Conflict, InvalidState, InvestigatorService
 from cocbot.mechanics import dice
 from cocbot.pulp.service import PulpService
 from cocbot.rolls.service import RollService
@@ -167,6 +170,104 @@ class MigrationTests(unittest.TestCase):
                 self.assertEqual(got, {"Ann": (5, 3, 30, 20), "Ben": (8, 5, 32, 12),
                                        "Cal": (12, 9, 45, 50),                   # finished, empty: the numbers
                                        "Dot": (None, None, None, 50)})           # a draft: untouched
+            finally:
+                conn.close()
+
+
+class CopyTests(unittest.TestCase):
+    """Lane Un-b: copies of an investigator."""
+
+    def setUp(self):
+        self.conn = fresh_db()
+        self.inv = InvestigatorService(self.conn)
+
+    def tearDown(self):
+        self.conn.close()
+
+    def draft(self, name="Ada"):
+        ada = self.inv.create(ALICE, name, ruleset="pulp")
+        self.inv.set_characteristics(ALICE, ada.id, FULL)
+        self.inv.set_skill(ALICE, ada.id, "spot_hidden", 60)
+        from cocbot.db import repo_investigators as repo
+        for key in ("keen_vision", "hardened"):
+            repo.add_talent(self.conn, ada.id, key, "pulp")
+        self.conn.commit()
+        return ada
+
+    def test_finish_keeps_one_archived_copy_as_created(self):
+        ada = self.draft()
+        done = self.inv.finalize(ALICE, ada.id)
+        copy = self.inv.finish_copy
+        self.assertTrue(done.talents)
+        self.assertEqual((copy.name, copy.status, copy.status_before_archive), ("Ada (as created)", "archived", "ready"))
+        self.assertEqual(copy.characteristics, done.characteristics)
+        self.assertEqual(copy.skills, done.skills)
+        self.assertEqual(copy.talents, done.talents)
+        self.assertEqual((copy.hp, copy.mp, copy.san, copy.luck), (done.hp, done.mp, done.san, done.luck))
+        self.assertNotIn(copy.id, [i.id for i in self.inv.list(ALICE)])           # not among the live ones
+        self.inv.set_skill(ALICE, done.id, "spot_hidden", 75)
+        self.inv.set_resources(ALICE, done.id, hp=3)
+        again = self.inv.get(ALICE, copy.id)
+        self.assertEqual((again.skills["spot_hidden"], again.hp), (60, done.hp))
+        self.inv.finalize(ALICE, done.id)                                          # already finished: no second copy
+        self.assertIsNone(self.inv.finish_copy)
+        self.assertEqual(len([i for i in self.inv.list(ALICE, include_archived=True) if "as created" in i.name]), 1)
+
+    def test_copy_command_makes_a_separate_live_investigator(self):
+        ada = self.inv.finalize(ALICE, self.draft().id)
+        self.inv.select(ALICE, ada.id, everywhere=True)
+        twin = self.inv.copy(ALICE, ada.id)
+        self.assertEqual((twin.name, twin.status), ("Ada (copy)", "ready"))
+        self.assertEqual((twin.skills, twin.talents), (ada.skills, ada.talents))
+        self.assertEqual(self.inv.active(ALICE).id, ada.id)                         # not made the active one
+        self.inv.set_resources(ALICE, twin.id, hp=5)
+        self.assertEqual(self.inv.get(ALICE, ada.id).hp, ada.hp)
+        with self.assertRaises(Conflict):
+            self.inv.copy(ALICE, ada.id, "ada")                                     # a live name
+        with mock.patch("cocbot.characters.service.MAX_LIVE_INVESTIGATORS", 2):
+            with self.assertRaises(Conflict):
+                self.inv.copy(ALICE, ada.id, "Ada three")
+
+
+class JoinAtFinishTests(unittest.TestCase):
+    def test_the_join_button_at_finish_joins_the_channels_campaign(self):
+        from apps.discord_bot.views import Ctx, JoinOfferView, render_panel
+        from tests.test_discord_layer import fake_interaction
+        with tempfile.TemporaryDirectory() as tmp:
+            db = os.path.join(tmp, "bot.sqlite3")
+            conn = fresh_db(db)
+            camps = CampaignService(conn)
+            camp = camps.create(KEEPER, "Masks", channel_id=CH, guild_id=GUILD)
+            camps.invite(KEEPER, camp.id, ALICE)
+            inv = InvestigatorService(conn)
+            ada = inv.create(ALICE, "Ada")
+            inv.set_characteristics(ALICE, ada.id, FULL)
+            conn.close()
+            ctx = Ctx(db, int(ALICE), GUILD, "en", channel_id=CH)
+            loop = asyncio.new_event_loop()
+            try:
+                async def finish():
+                    panel = render_panel(ctx, ada.id)[1]
+                    first = fake_interaction(int(ALICE))
+                    await panel.finish_button.callback(first)
+                    second = fake_interaction(int(ALICE))
+                    await first.response.calls[0][2]["view"].finish_button.callback(second)
+                    return second
+                done = loop.run_until_complete(finish())
+                self.assertIn("Ada (as created)", done.response.calls[0][2]["content"])
+                view = done.followup.calls[0][1]["view"]
+                self.assertIsInstance(view, JoinOfferView)
+                button = view.children[0]
+                self.assertEqual(button.label, "Join Masks")
+                press = fake_interaction(int(ALICE))
+                loop.run_until_complete(button.callback(press))
+                self.assertIn("joined", press.response.calls[0][2]["content"])
+            finally:
+                loop.close()
+            conn = sqlite3.connect(db)
+            try:
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM campaign_investigators WHERE campaign_id=? "
+                                              "AND investigator_id=? AND status='active'", (camp.id, ada.id)).fetchone()[0], 1)
             finally:
                 conn.close()
 

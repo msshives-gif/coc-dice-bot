@@ -327,6 +327,7 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 /character occupation occupation:医生   choose an occupation (autocomplete, EN/中文)
 /character allocate skill:Law occupation_points:40   spend creation points on one skill
 /language language:Chinese          display language for the creation steps and lists (English / Chinese / both)
+/character copy Ada name:Ada two      a separate copy (default name "Ada (copy)"); Finish also keeps "Ada (as created)" archived
 /character edit | archive | restore | delete
 ```
 

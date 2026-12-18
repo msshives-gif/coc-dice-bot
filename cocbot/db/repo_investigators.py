@@ -148,6 +148,42 @@ def insert(conn: sqlite3.Connection, owner_user_id: str, fields: Mapping[str, ob
     return int(cur.lastrowid)
 
 
+# Everything an investigator's sheet is made of besides its own row (lane Un-b: copies). Not the campaign
+# tables, the active selections or the play history: a copy is in no campaign and has no history.
+SHEET_TABLES = ("investigator_skills", "investigator_occupation_picks", "investigator_skill_points",
+                "investigator_talents")
+# Columns of the investigators row a copy does not take from its source.
+_NOT_COPIED = {"investigator_id", "owner_user_id", "name", "status", "status_before_archive", "archived_at",
+               "created_at", "updated_at", "rev"}
+
+
+def _columns(conn: sqlite3.Connection, table: str) -> List[str]:
+    return [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
+
+
+def copy_investigator(conn: sqlite3.Connection, source_id: int, fields: Mapping[str, object]) -> int:
+    """A new investigator with every column and every sheet row of ``source_id`` (talents in their order),
+    and ``fields`` (name, status, ...) in place of the source's. Every column is read from the table, so a
+    later migration's column is copied too. No commit."""
+    for c in fields:
+        if c not in _UPDATABLE:
+            raise KeyError(c)
+    owner = conn.execute("SELECT owner_user_id FROM investigators WHERE investigator_id=?",
+                         (int(source_id),)).fetchone()[0]
+    taken = [c for c in _columns(conn, "investigators") if c not in _NOT_COPIED and c not in fields]
+    chosen = ["?" for _ in fields]
+    cur = conn.execute(
+        f"INSERT INTO investigators ({','.join(['owner_user_id', *fields, *taken])}) "
+        f"SELECT {','.join(['?', *chosen, *taken])} FROM investigators WHERE investigator_id=?",
+        (owner, *fields.values(), int(source_id)))
+    new_id = int(cur.lastrowid)
+    for table in SHEET_TABLES:
+        rest = [c for c in _columns(conn, table) if c != "investigator_id"]
+        conn.execute(f"INSERT INTO {table} (investigator_id, {','.join(rest)}) SELECT ?, {','.join(rest)} "
+                     f"FROM {table} WHERE investigator_id=? ORDER BY rowid", (new_id, int(source_id)))
+    return new_id
+
+
 def update(conn: sqlite3.Connection, investigator_id: int, fields: Mapping[str, object]) -> None:
     if not fields:
         return

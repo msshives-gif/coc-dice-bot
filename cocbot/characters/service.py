@@ -9,6 +9,7 @@ commits its own transaction.
 """
 from __future__ import annotations
 
+import logging
 import random
 import sqlite3
 from contextlib import contextmanager
@@ -40,6 +41,10 @@ TALENTS_ALLOWED_RANGE = (0, 4)        # docs/PULP.md 1.20: 0, 1, 2 (default), 3 
 SKILL_MIN, SKILL_MAX = 0, 200  # sanity guard; 7e skills can exceed 99 via improvement
 
 GLOBAL_SCOPE = "global"
+AS_CREATED_SUFFIX = " (as created)"   # lane Un-b: the copy saved at Finish
+COPY_SUFFIX = " (copy)"               # lane Un-b: /character copy's default name
+
+log = logging.getLogger(__name__)
 
 
 # --- errors ------------------------------------------------------------------
@@ -265,6 +270,8 @@ def _skill_value(value: Optional[object], skill: object, names) -> Optional[int]
 class InvestigatorService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
+        # set by finalize (lane Un-b): the as-created copy it saved, False when saving it failed, None otherwise
+        self.finish_copy: object = None
 
     # --- reads -----------------------------------------------------------
     def get(self, actor_id: object, investigator_id: int, include_archived: bool = True) -> Investigator:
@@ -810,7 +817,50 @@ class InvestigatorService:
         saved (ChoicesChanged) and the confirmation is shown again. ``expect_rev``: the revision the screen
         was drawn from, compared first (StaleScreen)."""
         with self.writing(actor_id, investigator_id, expect_rev) as inv:
-            return self._finalize(inv, confirm_unspent, talents_allowed, expect_unspent)
+            done = self._finalize(inv, confirm_unspent, talents_allowed, expect_unspent)
+        # lane Un-b: the hero as created, kept among the archived ones. Only when this call finished it (a ready
+        # hero never becomes a draft again, so once per investigator); a failure leaves the finish standing.
+        self.finish_copy = None
+        if inv.status == STATUS_DRAFT and done.status == STATUS_READY:
+            try:
+                self.finish_copy = self._save_created_copy(done)
+            except Exception:
+                self.conn.rollback()
+                log.exception("Could not save the as-created copy of investigator %s", done.id)
+                self.finish_copy = False
+        return done
+
+    def _save_created_copy(self, inv: Investigator) -> Investigator:
+        name = copy_name(inv.name, AS_CREATED_SUFFIX)
+        new_id = repo.copy_investigator(self.conn, inv.id, {
+            "name": name, "status": STATUS_ARCHIVED, "status_before_archive": STATUS_READY,
+            "archived_at": _now(self.conn)})
+        self.conn.commit()
+        return self.get(inv.owner_user_id, new_id)
+
+    def copy(self, actor_id: object, investigator_id: int, name: Optional[object] = None) -> Investigator:
+        """/character copy (lane Un-b): a separate live investigator with everything on the source's sheet, in
+        the state the source is in (an archived source: the state it had before archiving), in no campaign
+        and not active. The source is only read. Default name: "<name> (copy)"."""
+        src = self.get(actor_id, investigator_id)
+        from cocbot.i18n import Msg
+        clean = _clean_name(name) if name is not None and str(name).strip() else copy_name(src.name, COPY_SUFFIX)
+        if src.is_archived:
+            status = src.status_before_archive if src.status_before_archive in (STATUS_DRAFT, STATUS_READY) \
+                else STATUS_DRAFT
+        else:
+            status = src.status
+        if repo.count_live(self.conn, src.owner_user_id) >= MAX_LIVE_INVESTIGATORS:
+            raise Conflict(Msg("un_copy_limit", max=MAX_LIVE_INVESTIGATORS))
+        if repo.name_taken(self.conn, src.owner_user_id, clean):
+            raise Conflict(Msg("un_copy_name_taken", name=clean))
+        try:
+            new_id = repo.copy_investigator(self.conn, src.id, {"name": clean, "status": status})
+            self.conn.commit()
+        except sqlite3.IntegrityError:
+            self.conn.rollback()
+            raise Conflict(Msg("un_copy_name_taken", name=clean)) from None
+        return self.get(actor_id, new_id)
 
     def _finalize(self, inv: Investigator, confirm_unspent: bool, talents_allowed: Optional[int],
                   expect_unspent: Optional[Tuple[int, ...]]) -> Investigator:
@@ -986,6 +1036,11 @@ def _clamp_resources_for(inv: Investigator, char_changes: Mapping[str, object]) 
         if current is not None and maximum is not None and current > maximum:
             out[column] = maximum
     return out
+
+
+def copy_name(name: str, suffix: str) -> str:
+    """A copy's default name: the source's name, shortened so the suffix fits the name's limit."""
+    return name[:NAME_MAX - len(suffix)].rstrip() + suffix
 
 
 def _now(conn: sqlite3.Connection) -> str:

@@ -35,6 +35,9 @@ accounts (A and B), and a fresh database (`COC_DB_PATH=data/test.sqlite3`).
 ## Lifecycle and persistence
 - [ ] Archive Harvey (two clicks) → disappears from list; `/check` falls back to the next scope or base values.
 - [ ] `/character restore Harvey` works; `/character delete` on a live investigator is refused; on an archived one asks for confirmation.
+- [ ] Finish a new draft: the message says "(as created)" was saved; `/character list show_archived:True` shows it; `/character restore` brings it back as a finished investigator.
+- [ ] `/character copy Harvey`: "Harvey (copy)" appears, not active, with the same sheet; change its HP and Harvey's stays. `/character copy Harvey name:Harvey` is refused (name taken).
+- [ ] In a campaign's channel (account B, not its Keeper), finish a draft: a **Join <campaign>** button follows; pressing it joins or sends the request as `/campaign join` would. Outside a campaign channel no button appears.
 - [ ] Restart the bot: investigators, skills and selections are unchanged; startup log reports "0 migration(s) applied".
 - [ ] `/character view public:True` posts the sheet visibly to the channel.
 - [ ] Archive a draft whose characteristics are all filled in but which was never finished; restore it: it is still a Draft.
