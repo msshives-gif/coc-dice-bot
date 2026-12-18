@@ -213,7 +213,7 @@ def parse_adjust(raw: Mapping[str, str], current: Mapping[str, Optional[int]]) -
             continue
         sign = text[0] if text[0] in "+-" else ""
         digits = text[1:] if sign else text
-        if not digits.isdigit() or len(digits) > 3:
+        if not (digits.isascii() and digits.isdigit()) or len(digits) > 3:     # lane Rs1: ASCII digits only
             raise ValidationError(Msg("adjust_invalid", field=field.upper()))
         n = int(digits)
         if sign:

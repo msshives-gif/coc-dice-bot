@@ -35,14 +35,14 @@ Campaigns are not bound to one server: they are linked to *channels*, which may 
 |---|---|---|---|
 | Characteristics, skills, maximum HP/MP/SAN (derived) | player | `investigators`, `investigator_skills` | the player (as before) |
 | Personal current HP/MP/SAN/Luck (outside any campaign) | player | `investigators.*_current`, `luck` | the player |
-| Current HP/MP/SAN/Luck **in a campaign** | campaign | `campaign_investigators` | Keeper / assistant Keepers |
+| Current HP/MP/SAN/Luck **in a campaign** | campaign | `campaign_investigators` | the player (`/adjust`, their own investigator, posted in the channel); Keeper / assistant Keepers (`/keeper adjust`, the panel) |
 | Session conditions | campaign | `campaign_conditions` | Keeper / assistant Keepers |
 | Campaign rules | campaign | `campaign_rules` | primary Keeper |
 
-* **Joining** copies the investigator's personal current values into the campaign row once. Afterwards the two never sync. A Keeper's adjustment never touches the permanent collection or another campaign the same investigator is in.
+* **Joining** copies the investigator's personal current values into the campaign row once. Afterwards the two never sync. An adjustment, by the player or a Keeper, never touches the permanent collection or another campaign the same investigator is in.
 * **Maxima are never copied.** They are always derived from the permanent characteristics, and campaign values are capped at the current maximum when read (same rule as M1).
 * **One read path:** `CampaignService.context(user, channel)` decides whether a request is "in campaign C". If it is, `campaign_view(inv)` returns the same `Investigator` object with the campaign's current values substituted. `/check`, the player's sheet in that channel, and the Keeper Console all use this view, so they cannot disagree. Outside campaign channels nothing changes.
-* In a campaign channel, the player's sheet shows the campaign values, labelled with the campaign name. The editor's HP button is disabled there (labelled **Keeper-managed**) (campaign values are Keeper-managed). The player's personal values stay editable from any other channel or DM.
+* In a campaign channel, the player's sheet shows the campaign values, labelled with the campaign name. The editor's HP button is disabled there (labelled **Use /adjust here**): campaign values are changed with `/adjust` (§7). The player's personal values stay editable from any other channel or DM.
 * An investigator that is active in a campaign cannot be archived or deleted until it leaves the campaign.
 
 ## 4. Roles and permissions (enforced in `CampaignService`)
@@ -50,7 +50,9 @@ Campaigns are not bound to one server: they are linked to *channels*, which may 
 | Action | Primary Keeper | Assistant Keeper | Player (member) | Anyone else |
 |---|:-:|:-:|:-:|:-:|
 | See the Keeper Console, roster, history | ✔ | ✔ | — | — |
-| Adjust campaign resources, add/remove conditions, revert an event | ✔ | ✔ | — | — |
+| Adjust campaign resources of any participant (`/keeper adjust`, the panel) | ✔ | ✔ | — | — |
+| Adjust their own investigator's campaign resources (`/adjust`, in the campaign's channel) | — | — | ✔ (a participant) | — |
+| Add/remove conditions, revert an event | ✔ | ✔ | — | — |
 | Invite, approve, remove players | ✔ | ✔ | — | — |
 | Link/unlink channels, change rules, add/remove assistants | ✔ | — | — | — |
 | Join with own investigator (if invited, or by request), leave | — | — | ✔ | request only |
@@ -100,13 +102,14 @@ The bot cannot tell whether a linked channel is private: who can read a channel 
 
 * `/campaign create`, `/campaign info`, `/campaign join`, `/campaign leave`. Joining in a channel linked to the campaign uses that campaign. A hero with skills over the campaign's cap on starting skills (and above their base; Credit Rating and Cthulhu Mythos excepted) joins with a note listing them (at most 8 by name, then how many more), which never blocks and is kept with the join in the history (as many names as its 200 characters hold, then how many more).
 * `/character create campaign:` makes a draft for a campaign, picked from the list or typed: "none", else a campaign number (with or without "#"), else the exact name of one campaign in the list, in any case (docs/PULP.md, "Making a character for a campaign"); `/keeper rules skill_cap:` sets that campaign's cap on starting skills, and the rules summary shows it.
-* `/keeper panel`, `/keeper invite`, `/keeper remove`, `/keeper assistant`, `/keeper channel`, `/keeper rules`.
+* `/keeper panel`, `/keeper invite`, `/keeper remove`, `/keeper assistant`, `/keeper channel`, `/keeper rules`, `/keeper adjust`.
+* **Quick adjustments** (`cocbot/campaigns/quick_adjust.py`, one writer for both commands). `/adjust hp: mp: san: luck: reason:` changes the caller's own investigator in the channel's campaign (exactly the participants `/check` gives the campaign view to); `/keeper adjust investigator: … quiet: campaign:` changes any active participant, for a Keeper or assistant. Each field takes the panel's grammar: `7` sets, `+2` / `-3` changes, blank leaves it; a relative change is applied to the value stored at that moment, and one that would pass 0 or the maximum stops there (the result says how much was asked). A set value outside 0..maximum, or anything else typed, is refused and nothing is written. There is no confirmation step: the control is that the change is public, logged under whoever made it, and revertible from the panel's History. A player's change is posted in the channel; a Keeper's is posted when the command is used in a channel of that campaign without `quiet`, else shown only to the Keeper. Everyone else's `/adjust` is refused privately with what to do instead (a Keeper: `/keeper adjust`; no investigator here: join the campaign; no campaign here: the sheet editor). The result lists each change (old → new of the maximum, with the difference), the panel's "reaches 0" mark, the reason, the outcome of the hit for an HP loss in a Pulp campaign (in `/pulp wound`'s words, exactly when `/pulp wound` would answer for that investigator there), and a reminder on a Sanity loss of 5 or more (docs/PULP.md).
   Join requests are approved or denied from the panel (**Review a join request…**); `/keeper invite` on a user with a pending request also approves it, so no separate `/keeper approve` command is needed.
 * The panel is ephemeral and shows:
   * the roster: HP/MP/SAN/Luck and conditions per investigator, plus pending requests;
   * an investigator detail view with **Adjust** (form showing current values, accepts `7`, `+2` or `-3`, optional reason), **Add/Remove condition**, **History** (with Revert), **Refresh** and **Back**.
 * All new text uses the existing `/language` preference (English / 简体中文 / bilingual), except the join note kept in the campaign history, which is stored in English.
-* **Stale panels:** a confirmation stores the values the Keeper saw; if another Keeper changed them in the meantime, Confirm saves nothing and says so (`changed_while_confirming`).
+* **Stale panels:** the Adjust form keeps the values it showed when it opened; if a field it is about to change has changed since (another Keeper, or a player's `/adjust`), submitting or confirming saves nothing and says so (`changed_while_confirming`).
 
 ### Implementation map
 
@@ -117,6 +120,7 @@ The bot cannot tell whether a linked channel is private: who can read a channel 
 | Rule profile ↔ engine | `cocbot/campaigns/rules.py` (`CampaignRules.to_check_rules()`) |
 | Campaign-aware `/check` | `cocbot/campaigns/checks.py` (`plan_check`) |
 | Text (no Discord) | `cocbot/ui/keeper_text.py` |
+| Quick adjustments (`/adjust`, `/keeper adjust`) | `cocbot/campaigns/quick_adjust.py`, `cocbot/ui/quick_adjust_text.py`, `apps/discord_bot/adjust_commands.py` |
 | Commands | `apps/discord_bot/campaign_cog.py` (`/campaign`, `/keeper`) |
 | Console views | `apps/discord_bot/keeper_views.py` |
 

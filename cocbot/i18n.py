@@ -490,9 +490,11 @@ CATALOG: Dict[str, tuple] = {
     "res_san": ("SAN", "理智"),
     "res_luck": ("Luck", "幸运"),
     "sheet_campaign_title": ("🎭 Campaign: {name}", "🎭 团：{name}"),
-    "sheet_campaign_text": ("HP, MP, SAN and Luck above are this campaign's values, managed by the Keeper. "
-                            "Your personal sheet is unchanged.",
-                            "上方的 HP、MP、理智和幸运为本团数值，由守秘人管理。你的个人角色卡不受影响。"),
+    "sheet_campaign_text": ("HP, MP, SAN and Luck above are this campaign's values. Change them with `/adjust` in "
+                            "this channel; the change is posted here and the Keeper can undo it. Your personal sheet "
+                            "is unchanged.",
+                            "上方的 HP、MP、理智和幸运为本团数值。请在本频道用 `/adjust` 更改；更改会公布在此处，守秘人"
+                            "可以撤销。你的个人角色卡不受影响。"),
     "sheet_conditions": ("Conditions: {labels}", "状态：{labels}"),
     "kp_roster_title": ("🕯️ Keeper Console — {name}", "🕯️ 守秘人控制台 — {name}"),
     "kp_roster_empty": ("No investigators yet. Invite players with `/keeper invite`; they join with `/campaign join`.",
@@ -1718,6 +1720,31 @@ CATALOG: Dict[str, tuple] = {
     "kv_roll_stored": ("The roll was made and stored, but showing it failed: look at `/rolls` to see it.",
         "这次检定已掷出并记录，但显示时出现故障：请用 `/rolls` 查看。"),
     # --- END lane Kv ----------------------------------------------------------------------------
+    # --- BEGIN lane Rs1: /adjust and /keeper adjust (cocbot.campaigns.quick_adjust; docs/CAMPAIGNS.md) -------------
+    "qa_head": ("📝 **{name}** ({campaign}):", "📝 **{name}**（{campaign}）："),
+    "qa_line": ("{field} {old} → {new} of {max} ({diff})", "{field} {old} → {new}，上限 {max}（{diff}）"),
+    "qa_stopped": (" · {asked} asked, stopped at {limit}", " · 要求 {asked}，止于 {limit}"),
+    "qa_san_insanity": ("🧠 {loss} Sanity lost at once (5 or more): the investigator makes an INT roll. On a success they "
+                        "are temporarily insane, for 1D10 hours; on a failure they are not. Keeper Rulebook p. 155.",
+                        "🧠 一次失去 {loss} 点理智（5 点或以上）：调查员进行一次智力（INT）检定。成功则陷入临时性疯狂，"
+                        "持续 1D10 小时；失败则不会。守秘人规则书第 155 页。"),
+    "qa_nothing": ("Nothing was changed: give hp, mp, san or luck as `7`, `+2` or `-3`, with a value that differs "
+                   "from the current one.",
+                   "未作任何更改：请为 hp、mp、san 或 luck 填写 `7`、`+2` 或 `-3` 这样的值，且须与当前数值不同。"),
+    "qa_no_campaign": ("`/adjust` changes your investigator in a campaign, from one of that campaign's channels. No "
+                       "campaign plays here: change your personal values in the sheet editor (`/character edit`, then "
+                       "HP·MP·SAN).",
+                       "`/adjust` 用于在团的频道中更改你在该团中的调查员。此处没有团：请在角色卡编辑器中更改你的个人数值"
+                       "（`/character edit`，然后点 HP·MP·SAN）。"),
+    "qa_use_keeper": ("You are a Keeper of this campaign: change an investigator's values with `/keeper adjust`.",
+                      "你是本团的守秘人：请用 `/keeper adjust` 更改调查员的数值。"),
+    "qa_not_participant": ("You have no investigator playing in this channel's campaign, so there is nothing to change. "
+                           "To play, ask the Keeper for an invite, then use `/campaign join`.",
+                           "你在本频道的团中没有正在参与的调查员，因此没有可更改的数值。想参与的话，请向守秘人索取邀请，"
+                           "然后使用 `/campaign join`。"),
+    "qa_no_such_investigator": ("No investigator called \"{name}\" is playing in this campaign. Pick one from the list.",
+                                "本团中没有名为“{name}”的正在参与的调查员。请从列表中选择。"),
+    # --- END lane Rs1 ---------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

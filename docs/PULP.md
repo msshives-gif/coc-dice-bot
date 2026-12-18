@@ -153,7 +153,7 @@ saved, the player is told the screen was out of date, and the whole screen is dr
 read again from storage, with nothing kept from the old one (no ticks, names, arrangement or
 confirmation), or the sheet when that screen no longer applies (a draft finished or switched ruleset
 elsewhere). Whether the investigator plays in a campaign in this channel (its HP, MP, SAN and Luck then
-Keeper-managed) is read from storage whenever the sheet editor, or a screen opened from it, is drawn,
+changed with `/adjust`, not the editor) is read from storage whenever the sheet editor, or a screen opened from it, is drawn,
 never carried from an older editor. This covers every button and form that saves, on the creation steps, the sheet editor and
 its panels, including the confirmations, and forms whose fields are filled in: an old form never
 writes back values that were changed elsewhere. A command typed fresh (`/character skill`,
@@ -610,7 +610,7 @@ roll; the bot then adds no die, and the table applies it.
 | 2.13 | Mooks are out of the fight at half hit points; average mook statistics | 63 | ref |
 | 2.14 | Combat tweaks: escaping melee (Dodge opposed by Fighting), knockout maneuver (1 damage), shooting through cover, prone modifiers, suppressing fire | 63-65 | ref |
 | 2.15 | Natural healing 2 hit points a day (3 with Quick Healer, or after a successful daily Medicine roll); First Aid and Medicine each restore 1D4 (4 on an Extreme success, optional for ordinary First Aid). Our reading, not the book's words: Quick Healer and a Medicine success together give 4 a day | 37-38, 66 | assist (applied to the personal sheet; in a campaign the Keeper applies the number) |
-| 2.16 | No major wounds for heroes. One hit for the hero's full maximum kills; one hit for half the maximum or more that also takes the hero to 0 means dying; otherwise 0 hit points is unconscious; half or more in one hit while still above 0 needs a CON roll to stay conscious | 66 | assist (damage calculator) |
+| 2.16 | No major wounds for heroes. One hit for the hero's full maximum kills; one hit for half the maximum or more that also takes the hero to 0 means dying; otherwise 0 hit points is unconscious; half or more in one hit while still above 0 needs a CON roll to stay conscious | 66 | assist (damage calculator; the outcome is also shown when `/adjust` or `/keeper adjust` lowers HP by a relative amount in a Pulp campaign, exactly when `/pulp wound` would answer) |
 | 2.17 | Dying: CON roll at the end of each round or die; First Aid stabilizes; near-death costs 0/1 SAN | 66 | ref |
 | 2.18 | Blaze of Glory: one final action with a bonus die, then the hero is dead | 69 | ref |
 | 2.19 | Development phase: self-help success +1D10 SAN, failure -1 SAN; key connection gives a bonus die and ends indefinite insanity; rare award of a new talent | 69 | assist (talents are added or removed later with `/pulp talent_add` and `/pulp talent_remove`, on finished heroes only: a draft's talents belong to the Talents step. Each change is written to the history of every active campaign the hero plays in, and announced at the table when made in a campaign channel) |
@@ -628,6 +628,7 @@ roll; the bot then adds no die, and the table applies it.
 | 3.3 | Insane talents: 1D20 table, gained at the Keeper's discretion when a hero goes insane, kept afterwards | 75-78 | assist (table roll; can be added to the sheet) |
 | 3.4 | Augmented skills: one roll compared with a fifth of the skill and with Cthulhu Mythos; a sane user loses 1 SAN each use | 76-80 | ref |
 | 3.5 | Permanent insanity at 0 SAN | 74 | ref |
+| 3.6 | Temporary insanity, a rule of the *Keeper Rulebook* (chapter 8) that Pulp does not change: losing 5 or more SAN from a single source calls for an INT roll; on a success the investigator is temporarily insane, for 1D10 hours; on a failure they are not. The book's other threshold, a fifth of current SAN lost in one game day (p. 156), is the Keeper's to watch | Keeper Rulebook 155-156 | assist (a reminder line in the result of `/adjust` and `/keeper adjust` when a relative change lowers SAN by 5 or more, in both rulesets; nothing is rolled or applied) |
 
 ## 4. Magic, psychic powers, weird science (chapter 6)
 
@@ -904,4 +905,14 @@ Other limits:
   use them in a channel not linked to a campaign, where their personal hero's Luck and sheet are used;
 - the talent rows stored with rolls are append-only: the database refuses any change to or deletion of a row. An
   `INSERT OR REPLACE` on a request id already used would still replace a row (SQLite runs no delete check for
-  it); no code writes one, and a test scans the code to keep it that way.
+  it); no code writes one, and a test scans the code to keep it that way;
+- `/adjust` and `/keeper adjust` carry no request id: a command delivered twice would apply twice. Discord delivers
+  an interaction once, so this needs a fault outside the bot;
+- the Keeper's revert of a change writes the old value back without checking it against today's maximum (a maximum
+  lowered since leaves the stored value above it until the next change; every read caps it);
+- the outcome of a hit is shown by `/adjust` and `/keeper adjust` only in a campaign that plays Pulp, the same test
+  `/pulp wound` makes for a participant, so the two always agree: a standard 7e investigator in a Pulp campaign that
+  allows other rulesets gets it (on its own 7e hit point maximum), a Pulp hero in a 7e campaign does not. The bot has
+  no wound rules for standard 7e. It uses the loss asked for, not the part applied;
+- the bot does not track Sanity lost over a game day: the reminder covers a single loss of 5 or more (item 3.6), and
+  a fifth of current SAN lost in one day (p. 156) is the Keeper's to watch.

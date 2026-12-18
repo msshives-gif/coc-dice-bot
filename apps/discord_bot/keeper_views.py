@@ -13,6 +13,7 @@ from typing import Awaitable, Callable, Dict, Iterator, List, Optional, Tuple
 import discord
 
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error
+from cocbot.campaigns.quick_adjust import refuse_if_changed
 from cocbot.campaigns.service import RESOURCES, CampaignService, RosterEntry, resource_max, resource_value
 from cocbot.characters.service import CharacterError, NotFound
 from cocbot.db.connection import get_conn
@@ -358,12 +359,13 @@ class AdjustModal(KeeperModal):
         detail = lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id)  # noqa: E731
         try:
             values = parse_adjust({f: ti.value for f, ti in self.inputs.items()}, self.seen)
+            expected = {f: self.seen[f] for f in values}   # lane Rs1, R5: what the form showed when it opened
             with campaigns(self.ctx) as svc:
+                refuse_if_changed(svc, actor, self.campaign_id, self.investigator_id, expected)
                 changes = svc.preview_adjust(actor, self.campaign_id, self.investigator_id, values)
                 if not changes:
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "adjust_nothing"))
                     return
-                expected = {c.field: c.old for c in changes}
                 if not any(c.consequential for c in changes):
                     svc.adjust(actor, self.campaign_id, self.investigator_id, values, reason, expected=expected)
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "kp_applied"))

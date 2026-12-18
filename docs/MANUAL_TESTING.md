@@ -125,7 +125,7 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 
 ### Single source of truth
 - [ ] After K sets P's HP to 5 in Masks: P's `/character view` in #table shows HP 5 and a "Campaign: Masks" note; in #lounge it shows P's personal HP.
-- [ ] In #table, P's sheet editor shows the HP button disabled, labelled **Keeper-managed**; in #lounge it is enabled and editing personal values does not change the campaign values.
+- [ ] In #table, P's sheet editor shows the HP button disabled, labelled **Use /adjust here**; in #lounge it is enabled and editing personal values does not change the campaign values.
 - [ ] P's `/check luck` in #table uses the campaign Luck and the footer names "Masks · rules vN"; in #lounge it uses the personal Luck and has no campaign footer.
 - [ ] Join the same investigator to a second campaign in another channel: changes in one campaign never appear in the other.
 - [ ] P cannot archive or delete the investigator while it is in a campaign; after `/campaign leave` (with confirmation) they can.
@@ -143,6 +143,19 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 - [ ] K creates a channel #p-private that only P, K and the bot can see (Discord's channel permissions), and runs `/keeper channel link:True` there.
 - [ ] P: `/check STR` in #p-private → posted there; K sees it, a third account that cannot see the channel does not. The footer names "Masks · rules vN" and the roll uses the campaign values, as in #table. `hidden:True` there is refused like in #table.
 - [ ] K runs `/keeper channel link:False` in #p-private to undo it (or keeps it for play).
+
+### Quick adjustments: /adjust and /keeper adjust (K the Keeper and P a player, two accounts; X a third)
+Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN and Luck from `/character view` in #table.
+- [ ] P: `/adjust hp:-3 reason:Ghoul` in #table → posted in #table for everyone: P's investigator, "HP h → h−3 of max (-3)" and "_Ghoul_". Under Pulp rules a line on the hit follows (for a small hit, "Just hurt"); under 7e there is none. No confirmation was asked.
+- [ ] P: `/adjust hp:-999` → "stopped at 0" with what was asked, the "reaches 0" mark; then `/adjust hp:+999` → stops at the maximum. `/adjust hp:999` (a set value over the maximum) → only P sees a refusal and HP is unchanged. `/adjust hp:abc` and `/adjust` with nothing → only P sees why; nothing changes.
+- [ ] P: `/adjust san:-5` → the post adds the reminder to roll INT (temporary insanity on a success, for 1D10 hours; p. 155). `/adjust san:-4` → no reminder. `/adjust san:+5` and a set value (`san:40`) → no reminder.
+- [ ] P: `/adjust mp:-1 luck:+2 reason:Spell` → one post with both lines.
+- [ ] K: `/keeper panel` → P's investigator → **History**: every change above is listed under P, with its reason. **Revert a change…** on the newest one → Confirm restores it. Reverting an older HP change after a newer one → refused, nothing overwritten.
+- [ ] K: `/keeper adjust investigator:` → the list shows the campaign's investigators by name; pick P's and give `hp:+2` in #table → posted in #table. Again with `quiet:True` → only K sees it. Typing the name in another letter case works; a name nobody has is refused.
+- [ ] K in #lounge: `/keeper adjust investigator:<P's> hp:+1 campaign:Masks` → only K sees it; P's `/character view` in #table shows the new HP.
+- [ ] Open K's panel **Adjust** form on P's investigator and leave it open; P: `/adjust hp:-1` in #table; K submits `hp:-2` → "changed while you were confirming", nothing saved. Reopen the form: `-2` now works from the new value.
+- [ ] Refusals, each shown only to whoever ran it, nothing changed: K runs `/adjust` in #table (points to `/keeper adjust`); X runs `/adjust` in #table (no investigator in this campaign; how to join); P runs `/adjust` in #lounge and in a direct message with the bot (no campaign here; use the sheet editor); P runs `/keeper adjust` (Keepers only).
+- [ ] With `/language` 简体中文 and Bilingual, P's `/adjust hp:-1` post and the refusals read in that language (both languages once each in Bilingual).
 
 ### Language and persistence
 - [ ] With `/language` 简体中文, the console, confirmations and errors are Chinese; Bilingual shows both.
@@ -345,8 +358,8 @@ is now, and a second press there saves.
       **STR-APP**, **Skill** and **HP·MP·SAN** forms.
 13. The campaign controls of an old editor: a finished investigator; open the editor in the campaign's channel
     (A), then join that campaign. A: press **HP·MP·SAN**.
-    - [ ] Out of date; no form opens; the editor is drawn again with **Keeper-managed** in place of the button,
-      and the personal Luck is unchanged. **Archive** on an old editor likewise shows **Keeper-managed**.
+    - [ ] Out of date; no form opens; the editor is drawn again with **Use /adjust here** in place of the button,
+      and the personal Luck is unchanged. **Archive** on an old editor likewise shows **Use /adjust here**.
 
 ## Making a character for a campaign
 

@@ -673,6 +673,7 @@ class PulpDiscordTests(unittest.TestCase):
                             self.assertLessEqual(len(ch.name), 100)
         names = [c.name for c in cmds]
         self.assertIn("pulp", names)
+        self.assertIn("adjust", names)                              # lane Rs1: walked above with the others
 
     def test_unknown_default_ruleset_stops_start_up(self):
         from apps.discord_bot.main import check_default_ruleset

@@ -92,6 +92,9 @@ Built as a personal passion project to support real tabletop play rather than a 
   the personal sheet and other campaigns are never changed
 * **/keeper panel** (private): roster, investigator detail, adjust HP/MP/SAN/Luck (`7`, `+2`, `-3`,
   with an optional reason; decreases and 0 need confirmation), condition labels, history with revert
+* **/adjust** (a player, their own investigator, in the campaign's channel) and **/keeper adjust** (a Keeper,
+  any participant): change HP/MP/SAN/Luck in one command with the same `7` / `+2` / `-3`; posted in the
+  channel (the Keeper's can be `quiet`), logged, and revertible from the panel's history
 * Assistant Keepers (granted by the primary Keeper) can use the console; rules, channels and
   assistants stay with the primary Keeper
 * **/keeper rules**: versioned per-campaign rules — critical range 01–05, fumble rule (RAW or 100
@@ -342,6 +345,8 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 /keeper panel                       private Keeper Console
 /keeper assistant user:@Bob enabled:True
 /keeper rules critical_max:5
+/adjust hp:-3 san:-5 reason:Ghoul      change your own investigator's campaign values (posted here)
+/keeper adjust investigator:Ada hp:+2 quiet:True   change a participant's values (quiet: only you see it)
 /campaign info | /campaign leave | /keeper remove | /keeper channel link:True
 ```
 

@@ -352,6 +352,9 @@ def register_commands(bot: CocBot) -> None:
         # user-facing CharacterErrors are shown as-is, anything else is logged.
         await reply_error(interaction, getattr(error, "original", error))
 
+    from apps.discord_bot.adjust_commands import register_adjust
+    register_adjust(bot)        # lane Rs1: /adjust
+
 
 def check_default_ruleset() -> None:
     """Start-up check: an unknown COC_DEFAULT_RULESET would make every new investigator fail later."""

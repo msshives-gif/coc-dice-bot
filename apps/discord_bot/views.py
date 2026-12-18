@@ -414,9 +414,9 @@ class EditorView(OwnedView):
         self.rev = inv.rev
         self.in_campaign = in_campaign
         if in_campaign:
-            # Campaign HP/MP/SAN/Luck belong to the Keeper; personal values are edited outside the campaign.
+            # Campaign HP/MP/SAN/Luck are changed with /adjust (lane Rs1); personal values outside the campaign.
             self.resources_button.disabled = True
-            self.resources_button.label = "Keeper-managed"
+            self.resources_button.label = "Use /adjust here"
         self.confirm = confirm  # "roll" | "archive" when awaiting a second click
         draft = inv.status == STATUS_DRAFT
         if inv.is_archived:

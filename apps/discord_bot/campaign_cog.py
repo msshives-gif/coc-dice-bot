@@ -12,6 +12,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from apps.discord_bot.adjust_commands import DESCRIBE as ADJUST_DESCRIBE, investigator_choices, keeper_command
 from apps.discord_bot.keeper_views import ask_confirmation, render_roster
 from apps.discord_bot.views import Ctx, reply_error
 from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService
@@ -395,7 +396,20 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             return
         await keeper_luck_recovery(interaction, ctx, camp)
 
-    for _cmd in (panel, invite, remove, luck_recovery):
+    # lane Rs1: the body is apps.discord_bot.adjust_commands (the one writer: cocbot.campaigns.quick_adjust)
+    @app_commands.command(name="adjust", description="Change an investigator's HP, MP, SAN or Luck (posted in its channel)")
+    @app_commands.describe(investigator="Investigator in the campaign", quiet="Show the change only to you",
+                           campaign=CAMPAIGN_DESC, **ADJUST_DESCRIBE)
+    async def adjust(self, interaction: discord.Interaction, investigator: str, hp: Optional[str] = None,
+                     mp: Optional[str] = None, san: Optional[str] = None, luck: Optional[str] = None,
+                     reason: Optional[str] = None, quiet: bool = False, campaign: Optional[str] = None) -> None:
+        await keeper_command(self.db_path, interaction, investigator, hp, mp, san, luck, reason, quiet, campaign)
+
+    @adjust.autocomplete("investigator")
+    async def _adjust_investigators(self, interaction: discord.Interaction, current: str):
+        return await investigator_choices(self.db_path, interaction, current)
+
+    for _cmd in (panel, invite, remove, luck_recovery, adjust):
         _cmd.autocomplete("campaign")(_Base.keeper_campaigns)
     for _cmd in (assistant, channel):
         _cmd.autocomplete("campaign")(_Base.primary_campaigns)

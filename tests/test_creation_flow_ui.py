@@ -269,7 +269,7 @@ class CreationFlowUITests(unittest.TestCase):
         self.assertEqual(view.roll_button.label, "Confirm re-roll")
         view = self.build(lambda: EditorView(self.ctx(), inv, in_campaign=True))
         self.assertTrue(view.resources_button.disabled)
-        self.assertEqual(view.resources_button.label, "Keeper-managed")
+        self.assertEqual(view.resources_button.label, "Use /adjust here")      # lane Rs1: players change them
         pulp = self.inv(ids[3])
         view = self.build(lambda: EditorView(self.ctx(), pulp, confirm="finish"))
         self.assertEqual(view.finish_button.label, "Confirm unchecked")

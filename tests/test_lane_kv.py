@@ -54,7 +54,8 @@ WHO = {"participant": (ALICE, TABLE, True, True, False),
        "direct message": (ALICE, DM, False, False, False)}
 PUBLIC, CALLER, REFUSED = "public", "shown only to the caller", "refused"
 ACTIONS = ("/check", "/check with a Keeper-picks request", "a Pulp Luck spend", "/pulp table", "/pulp heal",
-           "a talent change", "/keeper luck_recovery", "/roll")
+           "a talent change", "/keeper luck_recovery", "/roll",
+           "/adjust", "/keeper adjust", "/keeper adjust quiet")              # lane Rs1
 HIDDEN_OPTION = ("/check", "/check with a Keeper-picks request", "/roll")      # the commands with a hidden option
 
 
@@ -76,6 +77,12 @@ def expected(who, action, hidden):
         return (REFUSED, KV_REFUSED, None) if hidden else (PUBLIC, None, "public")  # V6: the result is the message
     if action == "/keeper luck_recovery":
         return (PUBLIC, None, None) if keeper else (REFUSED, None, None)
+    if action == "/adjust":                                             # lane Rs1: a participant's is posted
+        return (PUBLIC, None, None) if participant else (REFUSED, None, None)
+    if action in ("/keeper adjust", "/keeper adjust quiet"):            # lane Rs1: every Keeper row is in the channel
+        if not keeper:
+            return REFUSED, None, None
+        return (CALLER if action.endswith("quiet") else PUBLIC), None, None
     if action == "/pulp table":                                        # C7: anyone; V1: never private
         return PUBLIC, None, None
     if here and not participant:                                       # C6: no Pulp action for a non-participant
@@ -220,6 +227,21 @@ class TableTests(unittest.TestCase):
             self.assertEqual(press.response.calls[0][2]["content"], render("pp_posted", "en"))
             self.assertEqual(len(press.followup.calls), 1)
             return self._shown(press.followup.calls[0]), None, None
+        if action in ("/adjust", "/keeper adjust", "/keeper adjust quiet"):     # lane Rs1: MP set to another value
+            mp = self.q("SELECT mp FROM campaign_investigators WHERE investigator_id=?", self.ada_id)[0][0]
+            target = "1" if mp != 1 else "2"
+            history = self.history_rows()
+            if action == "/adjust":
+                self.arun(self.bot.tree.get_command("adjust").callback(i, mp=target))
+                call = i.response.calls[0]
+            else:
+                call = self.keeper_cmd("adjust", i, "Ada", mp=target, quiet=action.endswith("quiet"))
+            if "⚠️" in play.text_of(call):
+                self.assertTrue(call[2].get("ephemeral"))
+                self.assertEqual(self.history_rows(), history)
+                return REFUSED, None, None
+            self.assertEqual(self.history_rows(), history + 1)
+            return self._shown(call), None, None
         if action == "/keeper luck_recovery":
             call = self.keeper_cmd("luck_recovery", i)
             if call[2].get("view") is None:
@@ -260,8 +282,9 @@ class TableTests(unittest.TestCase):
                             self.assertEqual(self.history_rolls(), 0)          # invariant 2, in every cell
                         walked += 1
         # authored: 7 who x (3 actions with hidden x 2 + 5 without) = 77 cells per rule, 154 in all; lane Kv2, Z3: the
-        # participant once more in a second linked channel, 8 who x 11 = 88 cells per rule, 176 in all
-        self.assertEqual(walked, 176)
+        # participant once more in a second linked channel, 8 who x 11 = 88 cells per rule, 176 in all; lane Rs1: three
+        # more actions without hidden, 8 who x 14 = 112 cells per rule, 224 in all
+        self.assertEqual(walked, 224)
 
     def _store_private(self):
         with self.conn() as c:
