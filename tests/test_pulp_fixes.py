@@ -375,7 +375,7 @@ class RecoveryTests(Base):
         self.seat(self.camp, CAROL, self.cora)
 
     def null_luck(self, inv):
-        self.conn.execute("UPDATE campaign_investigators SET luck=NULL WHERE investigator_id=?", (inv.id,))
+        self.conn.execute("UPDATE investigators SET luck=NULL WHERE investigator_id=?", (inv.id,))
         self.conn.commit()
 
     def test_everyone_skipped_replays_the_first_result(self):
@@ -383,7 +383,7 @@ class RecoveryTests(Base):
         self.null_luck(self.cora)
         first = self.pulp.recover_luck_campaign(KEEPER, self.camp.id, SeqRandom([]), request_id="s1")
         self.assertEqual((first.results, first.skipped, first.replayed), ((), (self.ada.id, self.cora.id), False))
-        self.conn.execute("UPDATE campaign_investigators SET luck=40 WHERE investigator_id=?", (self.ada.id,))
+        self.conn.execute("UPDATE investigators SET luck=40 WHERE investigator_id=?", (self.ada.id,))
         self.conn.commit()
         again = self.pulp.recover_luck_campaign(KEEPER, self.camp.id, SeqRandom([90, 1, 1]), request_id="s1")
         self.assertEqual((again.results, again.skipped, again.replayed), ((), (self.ada.id, self.cora.id), True))

@@ -93,8 +93,8 @@ class KeeperDiscordTests(unittest.TestCase):
 
     def campaign_hp(self, cid):
         with self.conn() as conn:
-            return conn.execute("SELECT hp FROM campaign_investigators WHERE campaign_id=? AND investigator_id=?",
-                                (cid, self.ada_id)).fetchone()[0]
+            return conn.execute("SELECT hp_current FROM investigators WHERE investigator_id=?",
+                                (self.ada_id,)).fetchone()[0]
 
     def panel(self, uid=KEEPER):
         kind, args, kw = self.call(self.keeper_cog, "panel", it(uid))
@@ -118,7 +118,7 @@ class KeeperDiscordTests(unittest.TestCase):
             self.assertNotIn("embed", kw)
             self.assertIn("⚠️", args[0])
 
-    def test_adjust_decrease_needs_confirmation_and_leaves_personal_sheet_alone(self):
+    def test_adjust_decrease_needs_confirmation(self):
         from apps.discord_bot.keeper_views import AdjustModal, ConfirmView, DetailView
         cid = self.setup_campaign()
         _, roster, _ = self.panel()
@@ -146,9 +146,6 @@ class KeeperDiscordTests(unittest.TestCase):
         self.arun(kw["view"].confirm_button.callback(confirm))
         self.assertEqual(self.campaign_hp(cid), 7)
         self.assertIn("Saved", confirm.response.calls[0][2]["content"])
-        with self.conn() as conn:
-            self.assertEqual(conn.execute("SELECT hp_current FROM investigators WHERE investigator_id=?",
-                                          (self.ada_id,)).fetchone()[0] or 12, 12)
 
     def test_cancel_changes_nothing(self):
         from apps.discord_bot.keeper_views import AdjustModal, render_detail
@@ -193,18 +190,6 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertEqual(kind, "send_message")
         self.assertTrue(kw["ephemeral"])
         self.assertIn("⚠️", args[0])
-
-    def test_campaign_check_uses_campaign_values_and_personal_check_does_not(self):
-        from cocbot.campaigns.service import CampaignService
-        cid = self.setup_campaign()
-        with self.conn() as conn:
-            CampaignService(conn).adjust(KEEPER, cid, self.ada_id, {"luck": 20}, confirmed=True)
-        _, _, kw = self.check(ALICE, "luck")
-        self.assertIn("`20`", kw["embed"].description)
-        self.assertIn("Masks · rules v1", kw["embed"].footer.text)
-        _, _, kw = self.check(ALICE, "luck", channel=LOUNGE)
-        self.assertIn("`50`", kw["embed"].description)
-        self.assertNotIn("Masks", kw["embed"].footer.text)
 
     def test_a_stored_private_rule_makes_checks_public_and_unlogged(self):
         """Lane Kv: a rules version saying private (stored before; /keeper rules no longer offers it) is read as
@@ -299,7 +284,7 @@ class KeeperDiscordTests(unittest.TestCase):
         _, editor = self.build(lambda: render_panel(Ctx(self.db, ALICE, GUILD, channel_id=TABLE), self.ada_id))
         self.assertTrue(editor.resources_button.disabled)
         _, editor = self.build(lambda: render_panel(Ctx(self.db, ALICE, GUILD, channel_id=LOUNGE), self.ada_id))
-        self.assertFalse(editor.resources_button.disabled)
+        self.assertTrue(editor.resources_button.disabled)          # changed only in the campaign's channel
 
     def test_remove_player_requires_confirmation(self):
         self.setup_campaign()
@@ -332,7 +317,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.arun(kw["view"].confirm_button.callback(confirm))
         self.assertIn("left", confirm.response.calls[0][2]["content"])
         _, _, kw = self.check(ALICE, "luck")
-        self.assertIn("`50`", kw["embed"].description)          # personal value once she has left
+        self.assertIn("`20`", kw["embed"].description)          # the same value once she has left
 
     def test_chinese_console(self):
         from cocbot.preferences import set_language

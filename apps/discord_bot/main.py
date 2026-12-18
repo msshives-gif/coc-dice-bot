@@ -313,7 +313,9 @@ def register_commands(bot: CocBot) -> None:
             rules = plan.rules if plan.campaign is not None or inv is None else standalone_profile(inv.ruleset)
             found = []
             if inv is not None and rules.ruleset == PULP:
-                can_pay = luck_scope(plan, inv) != "none"
+                from cocbot.characters.service import playing_campaign      # lane Un-a: its Luck only in its campaign
+                can_pay = luck_scope(plan, inv) != "none" and (plan.context is not None
+                                                                or playing_campaign(conn, inv.id) is None)
                 found = (declare_choices(inv.talents, plan.target.kind, plan.target.key, plan.target.alias,
                                          can_pay=can_pay) if plan.target.investigator is not None
                          else declare_choices(inv.talents, can_pay=can_pay))

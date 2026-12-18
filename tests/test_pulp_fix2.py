@@ -41,7 +41,7 @@ class HealCapTests(Fix2Base):
         hero = self.finished()
         camp = self.campaign()
         self.seat(camp, ALICE, hero)
-        self.conn.execute("UPDATE campaign_investigators SET hp=23 WHERE campaign_id=?", (camp.id,))   # max 24
+        self.conn.execute("UPDATE investigators SET hp_current=23 WHERE investigator_id=?", (hero.id,))   # max 24
         self.conn.commit()
         res = self.pulp.heal(ALICE, "first_aid", SeqRandom([3]), guild_id=GUILD, channel_id=CH, request_id="h1")
         self.assertEqual((res.heal_amount, res.heal, res.hp_after, res.applied), (3, 1, 24, False))
@@ -76,7 +76,7 @@ class RecoveryRowTests(Fix2Base):
         hero = self.finished(talents=("lucky", "keen_vision"))
         camp = self.campaign()
         self.seat(camp, ALICE, hero)
-        self.conn.execute("UPDATE campaign_investigators SET luck=80 WHERE campaign_id=?", (camp.id,))
+        self.conn.execute("UPDATE investigators SET luck=80 WHERE investigator_id=?", (hero.id,))
         self.conn.commit()
         # planted: 1D100 50 is not above 80, so 1D10+5: 4 + 5, Lucky 7 -> 16
         rec = self.pulp.recover_luck_campaign(KEEPER, camp.id, SeqRandom([50, 4, 7]), request_id="r1")
@@ -97,18 +97,13 @@ class RecoveryRowTests(Fix2Base):
 
 class TalentChangeTests(Fix2Base):
 
-    def test_every_active_campaign_gets_an_audited_event(self):
+    def test_the_active_campaign_gets_an_audited_event(self):
         hero = self.finished()
         one = self.campaign()
         self.seat(one, ALICE, hero)
-        two = self.camps.create(KEEPER, "Second", channel_id=CH + 1, guild_id=GUILD)
-        self.camps.set_rules(KEEPER, two.id, ruleset="pulp")
-        self.seat(two, ALICE, hero)
         change = self.pulp.add_talent(ALICE, hero.id, "keen_vision", "pulp", "award")
-        self.assertEqual(sorted(change.campaigns), sorted([one.id, two.id]))
-        for camp in (one, two):
-            self.assertEqual([tuple(r) for r in self.events(camp.id, "pulp_talent_add")],
-                             [(hero.id, None, "Keen Vision")])
+        self.assertEqual(change.campaigns, (one.id,))
+        self.assertEqual([tuple(r) for r in self.events(one.id, "pulp_talent_add")], [(hero.id, None, "Keen Vision")])
         change = self.pulp.remove_talent(ALICE, hero.id, "keen_vision")
         self.assertEqual([tuple(r) for r in self.events(one.id, "pulp_talent_remove")], [(hero.id, "Keen Vision", None)])
         # the Keeper reads it in the history in both languages

@@ -237,12 +237,6 @@ class CommandTests(_Helpers):
         with self.conn() as c:
             InvestigatorService(c).set_characteristics(ALICE, self.ada_id, values)
 
-    def camp_san(self, cid, san):
-        with self.conn() as c:
-            c.execute("UPDATE campaign_investigators SET san=? WHERE campaign_id=? AND investigator_id=?",
-                      (san, cid, self.ada_id))
-            c.commit()
-
     def add_mythos(self, channel=play.LOUNGE):
         call = self.pulp_cmd("talent_add", play.it(ALICE, channel), "mythos_knowledge", play.choice("pulp"))
         return play.text_of(call)
@@ -252,36 +246,14 @@ class CommandTests(_Helpers):
         return kw["embed"].description
 
     def test_v1_a_never_edited_sanity_is_reported(self):
-        """GPT T-M1 reproduction A: POW 95, Mythos 0, SAN never edited: the sheet shows 95, the award lowers it to 89."""
+        """GPT T-M1 reproduction A: POW 95, Mythos 0, SAN 95: the sheet shows 95, the award lowers it to 89."""
         self.chars(POW=95)
-        self.assertIsNone(self.inv().san_current)
+        self.set_res(san=95)            # lane Un-a, U3: a finished sheet's SAN no longer follows POW
         self.assertEqual(self.inv().san, 95)
         text = self.add_mythos()
         self.assertIn("🤖 Auto · **Mythos Knowledge**: current SAN 95 → 89", text)
         self.assertNotIn("no change", text)
         self.assertEqual(self.inv().san, 89)
-
-    def test_v1_b_campaign_and_personal_values_differ(self):
-        """GPT T-M1 reproduction B, both rows: the receipt states the SAN the campaign roll uses, before and after."""
-        for personal, camp_before, camp_after, personal_after in ((45, 95, 89, 45), (95, 45, 45, 89)):
-            with self.subTest(personal=personal, campaign=camp_before):
-                self.tearDown()
-                self.setUp()
-                self.chars(POW=95)
-                self.set_res(san=personal)
-                cid = self.campaign()
-                self.camp_san(cid, camp_before)
-                text = self.add_mythos(TABLE)
-                if camp_after != camp_before:
-                    self.assertIn(f"current SAN in **Masks** {camp_before} → {camp_after}", text)
-                else:
-                    self.assertIn(f"current SAN in **Masks** {camp_after} is within the new maximum (89): no change",
-                                  text)
-                if personal_after != personal:
-                    self.assertIn(f"current SAN {personal} → {personal_after}", text)
-                # the next campaign /check SAN rolls against the number the receipt named
-                desc = self.check_target(TABLE)
-                self.assertIn(f"**Target:** `{camp_after}`".replace("`", chr(96)), desc)
 
     def test_v3_insane_recall_on_any_skill_and_hardened_at_the_sanity_loss(self):
         from cocbot.characters.service import InvestigatorService

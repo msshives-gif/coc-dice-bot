@@ -55,8 +55,10 @@ class Fix2DiscordTests(_Base):
 
     def set_campaign(self, cid, **values):
         with self.conn() as c:
+            from cocbot.campaigns.service import COLUMNS
             for k, v in values.items():
-                c.execute(f"UPDATE campaign_investigators SET {k}=? WHERE campaign_id=?", (v, cid))
+                c.execute(f"UPDATE investigators SET {COLUMNS[k]}=? WHERE investigator_id IN "
+                          f"(SELECT investigator_id FROM campaign_investigators WHERE campaign_id=?)", (v, cid))
             c.commit()
 
     def lang(self, user, value):

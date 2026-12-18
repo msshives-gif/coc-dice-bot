@@ -115,7 +115,7 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 - [ ] Set HP `0` → the confirmation warns "reaches 0". Values over the maximum, negative results or text are refused with nothing saved.
 - [ ] **Add condition** `Shaken` → shown in roster and detail; duplicate (case-insensitive) is refused; **Remove condition…** asks for confirmation.
 - [ ] **History** shows actor, time, old → new and reason; **Revert a change…** + Confirm restores the old value. Change HP again, then try to revert the older change → refused with an explanation, nothing overwritten. A change can be reverted only once.
-- [ ] X runs `/keeper panel` in #table → refused; X never sees the roster or anyone's campaign values.
+- [ ] X runs `/keeper panel` in #table → refused; X never sees the roster or anyone's values.
 - [ ] P runs `/keeper panel` → refused.
 - [ ] Open two panels (K and A), change HP in one, then Confirm a decrease in the other → "changed while you were confirming", nothing saved.
 
@@ -124,9 +124,10 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 - [ ] While A has a panel open, K revokes A → A's next click is refused.
 
 ### Single source of truth
-- [ ] After K sets P's HP to 5 in Masks: P's `/character view` in #table shows HP 5 and a "Campaign: Masks" note; in #lounge it shows P's personal HP.
-- [ ] In #table, P's sheet editor shows the HP button disabled, labelled **Use /adjust here**; in #lounge it is enabled and editing personal values does not change the campaign values.
-- [ ] P's `/check luck` in #table uses the campaign Luck and the footer names "Masks · rules vN"; in #lounge it uses the personal Luck and has no campaign footer.
+- [ ] After K sets P's HP to 5 in Masks: P's `/character view` in #table shows HP 5 and a "Campaign: Masks" note; in #lounge it shows HP 5 too, without the note.
+- [ ] In #table, P's sheet editor shows the HP button disabled, labelled **Use /adjust here**; in #lounge it is disabled too (**Campaign: /adjust**), and the INT-Luck button is **INT-EDU**, with no Luck field.
+- [ ] P's `/check luck` in #table and in #lounge uses the same Luck; the footer names "Masks · rules vN" only in #table, and the #lounge roll offers no Luck spend.
+- [ ] P tries to join a second campaign with the same investigator: refused, saying to leave Masks first.
 - [ ] Join the same investigator to a second campaign in another channel: changes in one campaign never appear in the other.
 - [ ] P cannot archive or delete the investigator while it is in a campaign; after `/campaign leave` (with confirmation) they can.
 
@@ -141,7 +142,7 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 - [ ] P: `/check STR` in #table → posted in #table, K sees it. P: `/pulp heal kind:First Aid` in #table → posted in #table. This step needs Masks to be a Pulp campaign (`/keeper rules ruleset:Pulp Cthulhu`, with P's investigator a Pulp one); in a standard 7e campaign P is told it needs Pulp.
 - [ ] K (who has no investigator here): `/check 50 hidden:True` in #table → only K sees the result, as before; P sees nothing. P: `/check STR hidden:True` in #lounge (no campaign) → only P sees it. P: `/roll 1d6 hidden:True` in #table → only P sees the same refusal, and nothing is rolled; K: `/roll 1d6 hidden:True` in #table → only K sees it; P: `/roll 1d6 hidden:True` in #lounge (no campaign) → only P sees it.
 - [ ] K creates a channel #p-private that only P, K and the bot can see (Discord's channel permissions), and runs `/keeper channel link:True` there.
-- [ ] P: `/check STR` in #p-private → posted there; K sees it, a third account that cannot see the channel does not. The footer names "Masks · rules vN" and the roll uses the campaign values, as in #table. `hidden:True` there is refused like in #table.
+- [ ] P: `/check STR` in #p-private → posted there; K sees it, a third account that cannot see the channel does not. The footer names "Masks · rules vN", as in #table. `hidden:True` there is refused like in #table.
 - [ ] K runs `/keeper channel link:False` in #p-private to undo it (or keeps it for play).
 
 ### Quick adjustments: /adjust and /keeper adjust (K the Keeper and P a player, two accounts; X a third)
@@ -159,7 +160,7 @@ Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN a
 
 ### Language and persistence
 - [ ] With `/language` 简体中文, the console, confirmations and errors are Chinese; Bilingual shows both.
-- [ ] Restart the bot: campaigns, members, assistants, campaign values, conditions, history and rule versions are unchanged.
+- [ ] Restart the bot: campaigns, members, assistants, investigators' values, conditions, history and rule versions are unchanged.
 - [ ] Existing personal `/check`, `/character` and creation flows outside campaign channels behave as before.
 
 ## Milestone 3B1 — roll records and Luck spending
@@ -189,9 +190,9 @@ Needs one finished investigator with Luck ≥ 40 selected in the server (e.g. ST
 ### Multiplayer (later; needs a Keeper K, players P and Q, observer X)
 - [ ] K: `/keeper rules luck_spending:True` → rules v(N+1) and the summary says "Luck spending on"; an assistant Keeper cannot change it.
 - [ ] Before K enables it, P's failed check in the campaign channel shows no Luck button.
-- [ ] After enabling: P spends Luck → the campaign Luck drops (K's panel shows it at once), P's personal sheet outside the campaign is unchanged, and K's campaign history shows "spent Luck old → new" by P with the roll. That entry has no Revert option.
+- [ ] After enabling: P spends Luck → P's Luck drops (K's panel and P's sheet anywhere show it at once), and K's campaign history shows "spent Luck old → new" by P with the roll. That entry has no Revert option.
 - [ ] Q or X presses P's **Spend Luck…** button → "Only the player who rolled…"; nothing changes.
-- [ ] P opens the prompt; K then lowers P's campaign Luck with **Adjust**; P confirms → the spend uses the *current* Luck (Luck after = new value − cost), or is refused if that is no longer enough.
+- [ ] P opens the prompt; K then lowers P's Luck with **Adjust**; P confirms → the spend uses the *current* Luck (Luck after = new value − cost), or is refused if that is no longer enough.
 - [ ] K turns `luck_spending` off while P has a prompt open → P's confirm is refused.
 - [ ] P leaves the campaign with a prompt open → confirm refused.
 - [ ] Same investigator in two campaigns: spending in one leaves the other's Luck unchanged.
@@ -359,7 +360,7 @@ is now, and a second press there saves.
 13. The campaign controls of an old editor: a finished investigator; open the editor in the campaign's channel
     (A), then join that campaign. A: press **HP·MP·SAN**.
     - [ ] Out of date; no form opens; the editor is drawn again with **Use /adjust here** in place of the button,
-      and the personal Luck is unchanged. **Archive** on an old editor likewise shows **Use /adjust here**.
+      and the Luck is unchanged. **Archive** on an old editor likewise shows **Use /adjust here**.
 
 ## Making a character for a campaign
 
@@ -496,14 +497,14 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
 2. On a roll that can take Luck, press **Spend Luck**.
    - [ ] The prompt says spending Luck forfeits the improvement check [2.8].
 
-### 6. Each /pulp spend (A, campaign channel; campaign values)
+### 6. Each /pulp spend (A, campaign channel)
 - [ ] `/pulp scratch` at full HP is refused ("maximum hit points"); after K lowers HP, it shows "Luck L − 20 = …" and "HP h + 1D6 (at most max)", and **Confirm** posts the result publicly [2.2].
 - [ ] `/pulp cheat_death` spends **every** Luck point; under 30 Luck it is refused [2.3].
 - [ ] `/pulp shrug_fumble`: 10 Luck; the roll still fails [2.4].
 - [ ] `/pulp sanity loss:8`: 16 Luck, the loss becomes 4; SAN is unchanged (the Keeper applies it) [2.5].
 - [ ] `/pulp conscious round:1` → **Confirm** → the private message offers **Next round (2): 2 Luck** → press it → confirm → **Next round (3): 4 Luck** [2.6].
 - [ ] `/pulp talent_luck` offers only talents with a Luck cost (e.g. Tough Guy 10).
-- [ ] Every spend changes the campaign values, not the personal sheet; the Keeper Console history lists it.
+- [ ] Every spend changes A's values (the same on A's sheet anywhere); the Keeper Console history lists it. The same spend in a channel outside C is refused, saying to use C's channel.
 
 ### 7. Keeper Luck recovery (K)
 1. A: `/pulp recover` in the campaign channel.
@@ -572,8 +573,8 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
 6. `/pulp talent_luck talent:Insane strength`: "Insane strength has no fixed Luck cost." (not "does not have").
 7. `/pulp table table:Insane talent` and `/pulp table table:Random talents`: each talent shown part by part, each part with 🤖 / ✋ (or "Creation"), no untagged summary.
 8. In C (A joined, Pulp rules): `/check SAN` shows Resilient's line ending "In a campaign the Keeper changes SAN"; away from C it ends "Change SAN on your sheet yourself."
-9. In C, with A's personal SAN 45, the campaign's SAN 95 (K sets it), POW 95 and Mythos 0: `/pulp talent_add talent:Mythos Knowledge kind:Pulp talent`.
-   - [ ] The receipt says "current SAN in **C** 95 → 89"; `/check SAN` in C rolls against 89.
+9. In C, with A's SAN 95 (K sets it), POW 95 and Mythos 0: `/pulp talent_add talent:Mythos Knowledge kind:Pulp talent`.
+   - [ ] The receipt says "current SAN 95 → 89"; `/check SAN` in C rolls against 89.
 10. K opens A's detail in the Keeper Console after a Tough Guy spend and a Resilient Sanity spend: each history line names the talent after 🤖 Auto.
 
 ### Talents: one button per part, the consequences, names (A and K; a campaign channel C, and a channel not linked to one)

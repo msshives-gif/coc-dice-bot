@@ -441,9 +441,11 @@ CATALOG: Dict[str, tuple] = {
                     "在检定 #{id}（{subject}，掷出 {natural}，目标 {target}）上消耗幸运？当前幸运：{luck}。"),
     "luck_option": ("{level}: spend {cost} → {effective} (Luck {after})", "{level}：消耗 {cost} → {effective}（幸运剩 {after}）"),
     "luck_option_short": ("{difficulty}: −{cost} Luck", "{difficulty}：−{cost} 幸运"),
-    "luck_campaign_note": ("This spends your campaign Luck in **{campaign}**; your personal sheet is unchanged.",
-                           "这会消耗你在 **{campaign}** 中的团幸运；个人角色卡不受影响。"),
-    "luck_personal_note": ("This spends your investigator's personal Luck.", "这会消耗你的调查员的个人幸运。"),
+    "luck_campaign_note": ("This spends your investigator's Luck in **{campaign}**; the Keeper sees it in the history.",
+                           "这会在 **{campaign}** 中消耗你的调查员的幸运；守秘人可在记录中看到。"),
+    "luck_personal_note": ("This spends your investigator's Luck.", "这会消耗你的调查员的幸运。"),
+    "un_luck_in_campaign": ("This investigator plays in a campaign: spend its Luck on rolls in that campaign's channel.",
+                            "该调查员正在参与团：请在该团的频道中掷骰并消耗幸运。"),
     "luck_spent_done": ("🍀 Spent {cost} Luck: {natural} → {effective} ({level}). Luck {before} → {after}.",
                         "🍀 已消耗 {cost} 幸运：{natural} → {effective}（{level}）。幸运 {before} → {after}。"),
     "luck_not_yours": ("Only the player who rolled can spend Luck on this roll.", "只有掷骰的玩家才能在此检定上消耗幸运。"),
@@ -484,6 +486,13 @@ CATALOG: Dict[str, tuple] = {
                            "只能在调查员仍为草稿时更改规则集。"),
     "in_campaign": ("{name} is playing in a campaign ({campaigns}). Leave the campaign first.",
                     "{name} 正在参与团（{campaigns}）。请先退出该团。"),
+    "un_join_other_campaign": ("{name} already plays in **{campaign}**. Leave that campaign first.",
+                               "{name} 已在 **{campaign}** 中游玩。请先退出该团。"),
+    "un_use_campaign": ("{name} plays in **{campaign}**: its HP, MP, SAN and Luck change only there. Use `/adjust` "
+                        "in that campaign's channel.",
+                        "{name} 正在 **{campaign}** 中游玩：其 HP、MP、理智和幸运只能在该团中更改。请在该团的频道使用 "
+                        "`/adjust`。"),
+    "un_btn_resources": ("Campaign: /adjust", "团内用 /adjust"),
     "adjust_invalid": ("Enter a number like `7`, `+2` or `-3` for {field}.",
                        "{field} 请输入数字，例如 `7`、`+2` 或 `-3`。"),
     "changed_while_confirming": ("{field} changed to {current} while you were confirming (you saw {expected}). "
@@ -497,11 +506,10 @@ CATALOG: Dict[str, tuple] = {
     "res_san": ("SAN", "理智"),
     "res_luck": ("Luck", "幸运"),
     "sheet_campaign_title": ("🎭 Campaign: {name}", "🎭 团：{name}"),
-    "sheet_campaign_text": ("HP, MP, SAN and Luck above are this campaign's values. Change them with `/adjust` in "
-                            "this channel; the change is posted here and the Keeper can undo it. Your personal sheet "
-                            "is unchanged.",
-                            "上方的 HP、MP、理智和幸运为本团数值。请在本频道用 `/adjust` 更改；更改会公布在此处，守秘人"
-                            "可以撤销。你的个人角色卡不受影响。"),
+    "sheet_campaign_text": ("While this investigator plays here, change its HP, MP, SAN and Luck with `/adjust` in "
+                            "this channel; the change is posted here and the Keeper can undo it.",
+                            "该调查员在本团游玩期间，请在本频道用 `/adjust` 更改其 HP、MP、理智和幸运；更改会公布在此处，"
+                            "守秘人可以撤销。"),
     "sheet_conditions": ("Conditions: {labels}", "状态：{labels}"),
     "kp_roster_title": ("🕯️ Keeper Console — {name}", "🕯️ 守秘人控制台 — {name}"),
     "kp_roster_empty": ("No investigators yet. Invite players with `/keeper invite`; they join with `/campaign join`.",
@@ -592,18 +600,18 @@ CATALOG: Dict[str, tuple] = {
                     "✅ **{name}** 已加入 **{campaign}**。本团 HP/MP/理智/幸运以你当前数值为起点。"),
     "camp_requested": ("⏳ Request sent. A Keeper of **{campaign}** must approve it.",
                        "⏳ 已发送申请，需由 **{campaign}** 的守秘人批准。"),
-    "camp_left": ("You left **{campaign}**. Its campaign values are kept if you return.",
-                  "你已退出 **{campaign}**。若返回，本团数值仍会保留。"),
-    "camp_leave_confirm": ("Leave **{campaign}**? Its campaign values are kept if you return.",
-                           "退出 **{campaign}**？若返回，本团数值仍会保留。"),
+    "camp_left": ("You left **{campaign}**. Your investigator keeps its HP, MP, SAN and Luck.",
+                  "你已退出 **{campaign}**。你的调查员保留其 HP、MP、理智和幸运。"),
+    "camp_leave_confirm": ("Leave **{campaign}**? Your investigator keeps its HP, MP, SAN and Luck.",
+                           "退出 **{campaign}**？你的调查员会保留其 HP、MP、理智和幸运。"),
     "kp_invited": ("✉️ {user} is invited to **{campaign}**. They join with `/campaign join`.",
                    "✉️ 已邀请 {user} 加入 **{campaign}**，对方可用 `/campaign join` 加入。"),
     "kp_invite_approved": ("✅ {user}'s pending request to **{campaign}** is approved.",
                            "✅ 已批准 {user} 加入 **{campaign}** 的申请。"),
     "kp_removed": ("{user} was removed from **{campaign}**.", "已将 {user} 移出 **{campaign}**。"),
-    "kp_confirm_remove_player": ("Remove {user} from **{campaign}**? Their investigator leaves the roster; "
-                                 "campaign values are kept if they return.",
-                                 "将 {user} 移出 **{campaign}**？其调查员会离开名单；若返回，本团数值保留。"),
+    "kp_confirm_remove_player": ("Remove {user} from **{campaign}**? Their investigator leaves the roster and keeps "
+                                 "its HP, MP, SAN and Luck.",
+                                 "将 {user} 移出 **{campaign}**？其调查员会离开名单，并保留其 HP、MP、理智和幸运。"),
     "kp_assistant_added": ("{user} is now an assistant Keeper of **{campaign}**.",
                            "{user} 现为 **{campaign}** 的助理守秘人。"),
     "kp_assistant_removed": ("{user} is no longer an assistant Keeper of **{campaign}**.",
@@ -877,12 +885,12 @@ CATALOG: Dict[str, tuple] = {
         "**{campaign}** 使用标准克苏鲁的呼唤第七版规则，而这是低俗克苏鲁的规则，因此未作任何操作。守秘人可用 `/keeper rules` 切换规则集。"),
     "pp_confirm_footer": ("Press **Confirm** to spend the Luck, or **Cancel** to keep it. The result is posted in this channel.",
         "按 **确认** 花费幸运，或按 **取消** 保留。结果会发布在本频道。"),
-    "pp_scope_campaign": ("This uses your campaign values in **{campaign}**.",
-        "此操作使用你在 **{campaign}** 中的团内数值。"),
-    "pp_scope_personal": ("This changes your personal sheet.",
-        "此操作会更改你的个人角色卡。"),
-    "pp_campaign_tag": ("(campaign values in **{campaign}**)",
-        "（**{campaign}** 的团内数值）"),
+    "pp_scope_campaign": ("This changes your investigator in **{campaign}**; the Keeper sees it in the history.",
+        "此操作会在 **{campaign}** 中更改你的调查员；守秘人可在记录中看到。"),
+    "pp_scope_personal": ("This changes your investigator's sheet.",
+        "此操作会更改你的调查员的角色卡。"),
+    "pp_campaign_tag": ("(in **{campaign}**)",
+        "（在 **{campaign}** 中）"),
     "pp_posted": ("✅ Done — the result is posted in the channel.",
         "✅ 已完成——结果已发布在频道中。"),
     "pp_replayed": ("This was already done; nothing changed a second time.",
@@ -1741,10 +1749,10 @@ CATALOG: Dict[str, tuple] = {
                    "from the current one.",
                    "未作任何更改：请为 hp、mp、san 或 luck 填写 `7`、`+2` 或 `-3` 这样的值，且须与当前数值不同。"),
     "qa_no_campaign": ("`/adjust` changes your investigator in a campaign, from one of that campaign's channels. No "
-                       "campaign plays here: change your personal values in the sheet editor (`/character edit`, then "
-                       "HP·MP·SAN).",
-                       "`/adjust` 用于在团的频道中更改你在该团中的调查员。此处没有团：请在角色卡编辑器中更改你的个人数值"
-                       "（`/character edit`，然后点 HP·MP·SAN）。"),
+                       "campaign plays here: an investigator in no campaign changes its values in the sheet editor "
+                       "(`/character edit`, then HP·MP·SAN).",
+                       "`/adjust` 用于在团的频道中更改你在该团中的调查员。此处没有团：不在团中的调查员请在角色卡编辑器中"
+                       "更改数值（`/character edit`，然后点 HP·MP·SAN）。"),
     "qa_use_keeper": ("You are a Keeper of this campaign: change an investigator's values with `/keeper adjust`.",
                       "你是本团的守秘人：请用 `/keeper adjust` 更改调查员的数值。"),
     "qa_not_participant": ("You have no investigator playing in this channel's campaign, so there is nothing to change. "

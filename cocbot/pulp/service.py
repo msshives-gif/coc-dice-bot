@@ -5,9 +5,10 @@ errors are ``CharacterError`` subclasses carrying ``Msg`` codes. Rules basis: do
 (items cited per method); the pure rules are in ``cocbot.pulp.rules``.
 
 Actions resolve the hero exactly as /check does (``CampaignService.context``): a campaign
-participant acts on the campaign's Luck and hit points under the campaign's rule profile;
-anyone else acts on their active personal investigator under that hero's own ruleset, but
-not from a campaign channel (refused there). Each
+participant acts on its investigator's Luck and hit points under the campaign's rule profile,
+logged in the campaign history; anyone else acts on their active investigator under that hero's
+own ruleset, but not from a campaign channel (refused there), and not while that investigator
+plays in a campaign (refused outside its channels). Each
 action is one transaction, writes one ``pulp_events`` row (and, in a campaign, audited
 ``campaign_events`` rows), and is idempotent on ``request_id``.
 """
@@ -20,10 +21,10 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from cocbot.campaigns.rules import CampaignRules, standalone_profile
-from cocbot.campaigns.service import CampaignContext, CampaignService, Forbidden, campaign_view
+from cocbot.campaigns.service import CampaignContext, CampaignService, Forbidden
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import (InvalidState, InvestigatorService, NotFound, ValidationError, check_current,
-                                       touch)
+                                       refuse_if_playing, touch)
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
 from cocbot.db.repo_skill_defs import skill_display_names
@@ -374,14 +375,11 @@ class PulpService:
         Pulp heroes only: a draft is refused (CX6; the Talents step owns creation talents). A
         starting_skill effect (Mythos Knowledge) raises that skill to its value if it is lower. Each
         active campaign the hero plays in gets an audited event (CX6). Lane T3, V1: the change reports current SAN
-        as the sheet shows it (``Investigator.san``), and, when ``channel_id`` is a campaign channel where this
-        hero plays, as that campaign's sheet shows it (its stored value is not changed; every read caps it)."""
+        as the sheet shows it (``Investigator.san``), the one value in every channel (migration 108); a stored value
+        above the new maximum is lowered to it (_finish)."""
         self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._after_creation(actor_id, investigator_id)
         key = str(talent_key or "").strip().lower()
-        ctx = self.campaigns.context(actor_id, channel_id) if channel_id is not None else None
-        if ctx is not None and ctx.participant.investigator_id != inv.id:
-            ctx = None
         if kind not in TALENT_KINDS or source not in _SOURCES[kind] or (
                 source == "creation" and inv.status != STATUS_DRAFT):
             raise ValidationError(Msg("talent_source_invalid", kind=str(kind), source=str(source)))
@@ -403,10 +401,7 @@ class PulpService:
             self.conn.rollback()
             raise
         return TalentChange(fresh, key, kind, source, True, changes, campaigns, san_before=inv.san, san_after=fresh.san,
-                            san_max=fresh.derived().san_max,
-                            campaign_name=ctx.campaign.name if ctx is not None else None,
-                            campaign_san_before=ctx.investigator.san if ctx is not None else None,
-                            campaign_san_after=(campaign_view(fresh, ctx.participant).san if ctx is not None else None))
+                            san_max=fresh.derived().san_max)
 
     def remove_talent(self, actor_id: object, investigator_id: int, talent_key: str,
                       expect_rev: Optional[int] = None) -> TalentChange:
@@ -529,6 +524,7 @@ class PulpService:
             hero = self._resolve(actor_id, guild_id, channel_id)
             if hero.ctx is None:              # the personal sheet: an out-of-date screen is told so first
                 check_current(self.conn, hero.inv.id, expect_rev)
+                refuse_if_playing(self.conn, hero.inv)    # a participant's values change in its campaign only
             if hero.rules.ruleset != PULP:
                 raise InvalidState(Msg("pulp_rules_off"))
             if hero.inv.luck is None:
@@ -570,7 +566,7 @@ class PulpService:
         provisional = PulpActionResult(**{k: v for k, v in fields.items() if k in _DETAIL_FIELDS})
         detail = {k: getattr(provisional, k) for k in _DETAIL_FIELDS}
         if hero.ctx is None and provisional.applied is not False:
-            touch(self.conn, inv.id, expect_rev)  # the personal sheet changes (a campaign's values are its own)
+            touch(self.conn, inv.id, expect_rev)  # the sheet changes outside a campaign (campaign writes move no revision)
         cur = self.conn.execute(
             "INSERT INTO pulp_events (user_id, investigator_id, campaign_id, kind, luck_before, luck_after, hp_before, "
             "hp_after, detail_json, request_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -714,6 +710,8 @@ class PulpService:
             round_number = self._positive(round_number, "Round")
         key = str(talent_key or "").strip().lower()
         hero = self._resolve(actor_id, guild_id, channel_id)
+        if hero.ctx is None:
+            refuse_if_playing(self.conn, hero.inv)
         if hero.rules.ruleset != PULP:
             raise InvalidState(Msg("pulp_rules_off"))
         if hero.inv.luck is None:

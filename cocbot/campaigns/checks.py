@@ -3,8 +3,8 @@
 In a channel linked to a campaign:
 
 * the campaign's current rule profile decides critical/fumble bands;
-* a participating player rolls with the *campaign view* of their investigator
-  (campaign HP/MP/SAN/Luck, permanent characteristics and skills);
+* a participating player rolls with their investigator in the campaign (its own
+  HP/MP/SAN/Luck, characteristics and skills; a Luck spend is logged in the campaign);
 * anyone else (Keepers, non-members) rolls with their personal active
   investigator or a plain number, under the channel's campaign rules.
 

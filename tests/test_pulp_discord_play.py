@@ -176,8 +176,8 @@ class PulpDiscordTests(unittest.TestCase):
 
     def campaign_values(self, cid):
         with self.conn() as c:
-            return c.execute("SELECT luck, hp FROM campaign_investigators WHERE campaign_id=? AND investigator_id=?",
-                             (cid, self.ada_id)).fetchone()
+            return c.execute("SELECT luck, hp_current FROM investigators WHERE investigator_id=?",
+                             (self.ada_id,)).fetchone()
 
     def rolls_detail(self, uid, roll_id):
         interaction = it(uid)
@@ -445,13 +445,12 @@ class PulpDiscordTests(unittest.TestCase):
             from cocbot.campaigns.service import CampaignService
             CampaignService(c).adjust(KEEPER, cid, self.ada_id, {"hp": 10}, confirmed=True)
         call = self.pulp_cmd("scratch", it(ALICE, TABLE))
-        self.assertIn("campaign values in **Masks**", text_of(call))
+        self.assertIn("in **Masks**", text_of(call))
         feed(5)
         post = self.public(self.confirm(call, channel=TABLE))
         self.assertIn("HP 10 + 5 = 15", post)
         self.assertIn("Masks", post)
         self.assertEqual(tuple(self.campaign_values(cid)), (30, 15))
-        self.assertEqual((self.inv().luck, self.inv().hp), (50, 24))    # personal sheet untouched
 
 
     def test_keeper_luck_recovery(self):

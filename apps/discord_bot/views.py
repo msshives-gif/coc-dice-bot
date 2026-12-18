@@ -43,7 +43,7 @@ class Ctx:
     owner_id: int
     guild_id: Optional[int]
     lang: str = "en"          # display language: 'en' | 'zh' | 'both'
-    channel_id: Optional[int] = None   # campaign channels show campaign values
+    channel_id: Optional[int] = None   # a campaign channel: the editor points to /adjust there
 
 
 @contextmanager
@@ -61,7 +61,7 @@ def campaign_context_for(svc: InvestigatorService, inv: Investigator, channel_id
 
 def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[int],
                 channel_id: Optional[int] = None, lang: str = "en") -> discord.Embed:
-    """Personal sheet, or — in a campaign channel the investigator plays in — the campaign view."""
+    """The sheet; in a campaign channel the investigator plays in, with a note naming the campaign."""
     from cocbot.campaigns.service import CampaignService
     from cocbot.ui.keeper_text import campaign_sheet_note
     cctx = campaign_context_for(svc, inv, channel_id)
@@ -413,10 +413,17 @@ class EditorView(OwnedView):
         self.inv = inv
         self.rev = inv.rev
         self.in_campaign = in_campaign
+        self.playing = self._playing(ctx, inv)
         if in_campaign:
-            # Campaign HP/MP/SAN/Luck are changed with /adjust (lane Rs1); personal values outside the campaign.
+            # HP/MP/SAN/Luck of a participant are changed with /adjust in its campaign's channel (lane Rs1)
             self.resources_button.disabled = True
             self.resources_button.label = "Use /adjust here"
+        elif self.playing:
+            from cocbot.i18n import label as _label
+            self.resources_button.disabled = True
+            self.resources_button.label = _label("un_btn_resources", ctx.lang, self.LABEL_MAX)
+        if self.playing:
+            self.chars2_button.label = "INT-EDU"        # Luck changes with /adjust in the campaign's channel
         self.confirm = confirm  # "roll" | "archive" when awaiting a second click
         draft = inv.status == STATUS_DRAFT
         if inv.is_archived:
@@ -425,6 +432,13 @@ class EditorView(OwnedView):
             return
         self._build(ctx, inv, confirm, draft)
         self._lay_out()
+
+    @staticmethod
+    def _playing(ctx: Ctx, inv: Investigator) -> Optional[str]:
+        """The active campaign the hero plays in (its HP, MP, SAN and Luck change only there), or None."""
+        from cocbot.characters.service import playing_campaign
+        with get_conn(ctx.db_path) as conn:
+            return playing_campaign(conn, inv.id)
 
     @staticmethod
     def _campaign_control(ctx: Ctx, inv: Investigator) -> bool:
@@ -512,8 +526,9 @@ class EditorView(OwnedView):
 
     @discord.ui.button(label="INT-Luck", style=discord.ButtonStyle.primary, row=1)
     async def chars2_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        await interaction.response.send_modal(
-            CharacteristicsModal(self.ctx, self._fresh(), ("INT", "POW", "EDU", "LUCK")))
+        fresh = self._fresh()
+        keys = ("INT", "POW", "EDU") if self._playing(self.ctx, fresh) else ("INT", "POW", "EDU", "LUCK")
+        await interaction.response.send_modal(CharacteristicsModal(self.ctx, fresh, keys))
 
     @discord.ui.button(label="Roll", style=discord.ButtonStyle.secondary, emoji="🎲", row=0)
     async def roll_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -555,8 +570,8 @@ class EditorView(OwnedView):
 
     @discord.ui.button(label="HP·MP·SAN", style=discord.ButtonStyle.secondary, emoji="❤️", row=1)
     async def resources_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        if self._in_campaign():
-            # Keeper-managed now (Z5): this editor was drawn before the hero joined here, so it is out of date
+        if self._in_campaign() or self._playing(self.ctx, self.inv):
+            # changed with /adjust in the campaign's channel now (Z5): this editor was drawn before the hero joined
             self._compare_first()
             await refresh_panel(interaction, self.ctx, self.inv.id)
             return

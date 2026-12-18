@@ -183,8 +183,7 @@ class R3ServiceTests(Fixtures, unittest.TestCase):
         """audit-ri-b-gpt.md Minor 3: the sixth argument is the channel, as before the merge."""
         import inspect
         i = self.pulp_campaign_member()
-        change = self.pulp.add_talent(ALICE, i, "Mythos Knowledge", "pulp", "award", 5001)
-        self.assertEqual(change.campaign_name, "Masks")
+        self.pulp.add_talent(ALICE, i, "Mythos Knowledge", "pulp", "award", 5001)
         self.assertIn("mythos_knowledge", self.inv.get(ALICE, i).talents)
         params = inspect.signature(PulpService.add_talent).parameters
         self.assertEqual(params["expect_rev"].kind, inspect.Parameter.KEYWORD_ONLY)

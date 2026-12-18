@@ -1,6 +1,6 @@
 """Lane Rs1: the one writer behind `/adjust` (a player's own investigator) and `/keeper adjust` (the Keepers).
 
-Both commands change a campaign investigator's HP, MP, Sanity or Luck with the grammar the Keeper Console's Adjust
+Both commands change a participating investigator's own HP, MP, Sanity or Luck with the grammar the Keeper Console's Adjust
 form takes (`7` sets, `+2` / `-3` change, blank keeps; `cocbot.ui.keeper_text.parse_adjust`). Everything happens in
 one transaction that takes the write lock before it reads (as the Pulp actions do): who may act is decided, the stored
 values are read (capped as every reader caps them), each field's new value is worked out from the value read there,
@@ -51,7 +51,7 @@ class QuickChange:
 @dataclass(frozen=True)
 class QuickResult:
     campaign: Campaign
-    investigator: Investigator          # the campaign view, as read before the change
+    investigator: Investigator          # the investigator, as read before the change
     changes: Tuple[QuickChange, ...]    # empty: nothing was written
     reason: Optional[str]
     # the campaign's ruleset, read under the lock from the rules every campaign reader uses (CampaignService
@@ -101,11 +101,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
             if new != old:
                 changes.append(QuickChange(field, old, new, maximum, asked))
         for c in changes:
-            cur = conn.execute(f"UPDATE campaign_investigators SET {c.field}=?, "
-                               f"updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                               f"WHERE campaign_id=? AND investigator_id=? AND status='active'",
-                               (c.new, camp.id, inv.id))
-            if cur.rowcount != 1:                         # cannot happen under the lock; never write half
+            if svc._set_value(camp.id, inv.id, c.field, c.new) != 1:                         # cannot happen under the lock; never write half
                 raise InvalidState(Msg("not_in_campaign"))
             svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean)
     except Exception:

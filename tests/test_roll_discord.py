@@ -196,7 +196,7 @@ class RollDiscordTests(unittest.TestCase):
         self.arun(view.luck_button.callback(click))
         kind, _, pkw = click.response.calls[0]
         self.assertEqual(kind, "edit_message")                  # the private message itself becomes the prompt
-        self.assertIn("campaign Luck in **Masks**", pkw["embed"].description)
+        self.assertIn("Luck in **Masks**", pkw["embed"].description)
         cancel = it(ALICE, TABLE)
         self.arun(pkw["view"].cancel_button.callback(cancel))
         ckw = cancel.response.calls[0][2]
@@ -214,7 +214,7 @@ class RollDiscordTests(unittest.TestCase):
             svc = CampaignService(c)
             self.assertEqual(svc.participant_luck(camp.id, self.ada_id, ALICE), 48)
             kinds = [e.kind for e in svc.history(KEEPER, camp.id)]
-        self.assertEqual(self.luck(), 50)                      # personal Luck untouched
+        self.assertEqual(self.luck(), 48)                      # one set of values
         self.assertIn("luck_spend", kinds)
         self.assertEqual(kinds.count("roll"), 1)
 

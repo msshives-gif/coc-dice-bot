@@ -166,7 +166,7 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
         return [app_commands.Choice(name=f"{i.name} (#{i.id})"[:100], value=str(i.id))
                 for i in invs if i.status == "ready" and (not cur or cur in i.name.lower())][:25]
 
-    @app_commands.command(name="leave", description="Leave a campaign (its campaign values are kept)")
+    @app_commands.command(name="leave", description="Leave a campaign (your investigator keeps its values)")
     @app_commands.describe(campaign=CAMPAIGN_DESC)
     async def leave(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
         ctx = self.ctx(interaction)
@@ -322,7 +322,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     @app_commands.command(name="rules", description="Show or change campaign rules (changes: primary Keeper only)")
     @app_commands.describe(critical_max="Rolls at or under this are criticals (1 = RAW, up to 5)",
                            fumble="Fumble rule",
-                           luck_spending="Optional rule: players may spend campaign Luck to lower a roll",
+                           luck_spending="Optional rule: players may spend Luck to lower a roll",
                            campaign=CAMPAIGN_DESC,
                            ruleset="Standard 7e or Pulp Cthulhu (roll rules and Pulp Luck spends)",
                            luck_cap="Pulp option: most Luck one roll may take",

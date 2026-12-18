@@ -4,7 +4,7 @@ Status: first vertical slice. Combat, Sanity rolls, Luck spending and progressio
 
 ## 1. What exists today (inspected before designing)
 
-* Investigators belong to a Discord user (`investigators.owner_user_id`) and hold permanent data: characteristics, skills, and "personal" current HP/MP/SAN/Luck (`hp_current`… NULL = at maximum).
+* Investigators belong to a Discord user (`investigators.owner_user_id`) and hold their data: characteristics, skills, and current HP/MP/SAN/Luck (`hp_current`, `mp_current`, `san_current`, `luck`; stored as numbers from the end of character creation).
 * The investigator used for `/check` comes from `active_investigators` (scopes `guild:<id>`, then `global`). `ARCHITECTURE.md` already reserved a `campaign:<id>` scope ahead of the guild.
 * `/check` resolves its target in `cocbot/characters/check_target.py`. Success levels come from `mechanics.checks.success_level(roll, target, rules)`. `CheckRules` already parameterizes the critical range (`critical_max`) and the low-skill fumble range, but at the time nothing passed a non-default instance, and the check embed computed its band with the default rules (a campaign's rules now reach `/check` in its channels: §5).
 * All ownership checks live in `InvestigatorService`; Discord views re-check the clicking user. This slice keeps that pattern: **every campaign operation goes through `CampaignService`, which checks the acting user's role on every call**, including every button callback. Three reads carry no member data and check no role: the rules applied to rolls in a campaign's channels, `/campaign info` in one of its channels (its name, Keeper, rules and ruleset), and what character creation reads of a campaign (its name, ruleset, whether it takes other rulesets, cap on starting skills and number of Pulp talents; docs/PULP.md, "Making a character for a campaign").
@@ -19,7 +19,7 @@ campaign_members               (campaign_id, user_id) PK, role keeper|assistant|
                                status invited|requested|active|removed, invited_by, updated_at
                                (exactly one active primary keeper per campaign — partial unique index)
 campaign_investigators         (campaign_id, investigator_id) PK, user_id, status active|left,
-                               hp, mp, san, luck            ← campaign-side current values
+                               hp, mp, san, luck            ← no longer read or written (migration 108)
                                (one active investigator per player per campaign — partial unique index)
 campaign_conditions            id, campaign_id, investigator_id, label, added_by/at, removed_by/at
 campaign_events                append-only audit log (see §6); database triggers forbid deletes and edits
@@ -34,15 +34,17 @@ Campaigns are not bound to one server: they are linked to *channels*, which may 
 | Data | Owner | Where it lives | Who can change it |
 |---|---|---|---|
 | Characteristics, skills, maximum HP/MP/SAN (derived) | player | `investigators`, `investigator_skills` | the player (as before) |
-| Personal current HP/MP/SAN/Luck (outside any campaign) | player | `investigators.*_current`, `luck` | the player |
-| Current HP/MP/SAN/Luck **in a campaign** | campaign | `campaign_investigators` | the player (`/adjust`, their own investigator, posted in the channel); Keeper / assistant Keepers (`/keeper adjust`, the panel) |
+| Current HP/MP/SAN/Luck, in no campaign | player | `investigators.*_current`, `luck` | the player (the sheet editor, play) |
+| The same values while the investigator plays in a campaign | player's investigator | `investigators.*_current`, `luck` | only through the campaign's channels: the player (`/adjust`, posted in the channel; Luck spends and Pulp actions there); Keeper / assistant Keepers (`/keeper adjust`, the panel) |
 | Session conditions | campaign | `campaign_conditions` | Keeper / assistant Keepers |
 | Campaign rules | campaign | `campaign_rules` | primary Keeper |
 
-* **Joining** copies the investigator's personal current values into the campaign row once. Afterwards the two never sync. An adjustment, by the player or a Keeper, never touches the permanent collection or another campaign the same investigator is in.
-* **Maxima are never copied.** They are always derived from the permanent characteristics, and campaign values are capped at the current maximum when read (same rule as M1).
-* **One read path:** `CampaignService.context(user, channel)` decides whether a request is "in campaign C". If it is, `campaign_view(inv)` returns the same `Investigator` object with the campaign's current values substituted. `/check`, the player's sheet in that channel, and the Keeper Console all use this view, so they cannot disagree. Outside campaign channels nothing changes.
-* In a campaign channel, the player's sheet shows the campaign values, labelled with the campaign name. The editor's HP button is disabled there (labelled **Use /adjust here**): campaign values are changed with `/adjust` (§7). The player's personal values stay editable from any other channel or DM.
+* **One set of values.** An investigator has one current HP, MP, SAN and Luck, its own, shown the same on its sheet, in `/check`, on the Keeper Console and in every channel. Joining copies nothing and leaving keeps everything: the numbers are the investigator's.
+* **One campaign at a time.** An investigator playing in one active campaign cannot join or be approved into another; the player leaves the first one first.
+* **While it plays, the numbers change only in the campaign.** `/adjust`, `/keeper adjust`, the panel, Luck spent on a roll and the Pulp actions in the campaign's channels change them, posted there and kept in the campaign history. Anywhere else (another channel, a direct message) its Pulp actions and Luck spends are refused, and the sheet editor's HP·MP·SAN form and the Luck field of its characteristics form are unavailable, saying to use `/adjust` in the campaign's channel. A check can still be rolled there; it just cannot take Luck. An investigator in no campaign is edited as before.
+* **Maxima are never copied.** They are always derived from the characteristics, and current values are capped at the current maximum when read (same rule as M1). A later drop of a maximum lowers a value above it; a rise does not raise it.
+* **One read path:** `CampaignService.context(user, channel)` decides whether a request is "in campaign C" (which rules apply, where a change is logged). `/check`, the player's sheet in that channel, and the Keeper Console read the same investigator.
+* In a campaign channel, the player's sheet carries a note naming the campaign. The editor's HP button is disabled there (labelled **Use /adjust here**) and in other channels while the investigator plays (§7).
 * An investigator that is active in a campaign cannot be archived or deleted until it leaves the campaign.
 
 ## 4. Roles and permissions (enforced in `CampaignService`)
@@ -50,8 +52,8 @@ Campaigns are not bound to one server: they are linked to *channels*, which may 
 | Action | Primary Keeper | Assistant Keeper | Player (member) | Anyone else |
 |---|:-:|:-:|:-:|:-:|
 | See the Keeper Console, roster, history | ✔ | ✔ | — | — |
-| Adjust campaign resources of any participant (`/keeper adjust`, the panel) | ✔ | ✔ | — | — |
-| Adjust their own investigator's campaign resources (`/adjust`, in the campaign's channel) | — | — | ✔ (a participant) | — |
+| Adjust the resources of any participant (`/keeper adjust`, the panel) | ✔ | ✔ | — | — |
+| Adjust their own investigator's resources (`/adjust`, in the campaign's channel) | — | — | ✔ (a participant) | — |
 | Add/remove conditions, revert an event | ✔ | ✔ | — | — |
 | Invite, approve, remove players | ✔ | ✔ | — | — |
 | Link/unlink channels, change rules, add/remove assistants | ✔ | — | — | — |

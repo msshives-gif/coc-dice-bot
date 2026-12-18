@@ -1,1 +1,1 @@
-"""Campaigns: Keeper roles, campaign-side investigator state, audit log and rules."""
+"""Campaigns: Keeper roles, who plays in which campaign, audit log and rules."""

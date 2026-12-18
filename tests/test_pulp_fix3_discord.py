@@ -41,12 +41,6 @@ _borrow(_Creation, creation.PulpDiscordTests, ("setUp", "tearDown", "arun", "bui
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class Fix3PlayTests(_Play):
-    def set_campaign(self, cid, **values):
-        with self.conn() as c:
-            for k, v in values.items():
-                c.execute(f"UPDATE campaign_investigators SET {k}=? WHERE campaign_id=?", (v, cid))
-            c.commit()
-
     def rules(self, cid, **changes):
         from cocbot.campaigns.service import CampaignService
         with self.conn() as c:

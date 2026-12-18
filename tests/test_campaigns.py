@@ -193,7 +193,7 @@ class PermissionTests(Base):
     def test_keeper_of_one_campaign_has_no_access_to_another(self):
         other = self.svc.create(BOB, "Other", channel_id=CH_B)
         self.svc.invite(BOB, other.id, ALICE)
-        self.svc.join(ALICE, other.id, self.ada.id)
+        self.svc.join(ALICE, other.id, ready_investigator(self.inv, ALICE, "Ada II").id)
         with self.assertRaises(NotFound):
             self.svc.roster(KEEPER, other.id)
         with self.assertRaises(NotFound):
@@ -206,19 +206,6 @@ class StateIsolationTests(Base):
         self.seat(ALICE, self.ada)
         self.k2 = BOB
         self.other = self.svc.create(BOB, "Other", channel_id=CH_B)
-        self.seat(ALICE, self.ada, self.other)                       # same investigator, second campaign
-
-    def test_adjustment_stays_in_its_campaign(self):
-        self.svc.adjust(KEEPER, self.camp.id, self.ada.id, {"hp": 3, "san": 30, "luck": 40}, confirmed=True)
-        self.assertEqual(self.svc.entry(KEEPER, self.camp.id, self.ada.id).investigator.hp, 3)
-        self.assertEqual(self.svc.entry(BOB, self.other.id, self.ada.id).investigator.hp, 12)
-        personal = self.inv.get(ALICE, self.ada.id)
-        self.assertEqual((personal.hp, personal.san, personal.luck), (12, 45, 50))
-
-    def test_personal_changes_do_not_leak_into_campaign(self):
-        self.inv.set_resources(ALICE, self.ada.id, hp=4, luck=20)
-        e = self.svc.entry(KEEPER, self.camp.id, self.ada.id).investigator
-        self.assertEqual((e.hp, e.luck), (12, 50))
 
     def test_maxima_come_from_permanent_sheet(self):
         self.svc.adjust(KEEPER, self.camp.id, self.ada.id, {"hp": 12})
@@ -229,27 +216,24 @@ class StateIsolationTests(Base):
     def test_context_resolution(self):
         ctx = self.svc.context(ALICE, CH_A)
         self.assertEqual((ctx.campaign.id, ctx.investigator.id), (self.camp.id, self.ada.id))
-        self.assertEqual(self.svc.context(ALICE, CH_B).campaign.id, self.other.id)
+        self.assertIsNone(self.svc.context(ALICE, CH_B))             # a campaign Ada does not play in
         self.assertIsNone(self.svc.context(ALICE, CH_OTHER))       # unlinked channel: personal behaviour
         self.assertIsNone(self.svc.context(ALICE, None))           # DMs
         self.assertIsNone(self.svc.context(KEEPER, CH_A))          # Keepers have no campaign investigator
         self.assertIsNone(self.svc.context(EVE, CH_A))             # non-members
         self.svc.adjust(KEEPER, self.camp.id, self.ada.id, {"san": 33}, confirmed=True)
         self.assertEqual(self.svc.context(ALICE, CH_A).investigator.san, 33)
-        self.assertEqual(self.svc.context(ALICE, CH_B).investigator.san, 45)
 
     def test_archive_and_delete_blocked_while_playing(self):
         with self.assertRaises(InvalidState) as cm:
             self.inv.archive(ALICE, self.ada.id)
         self.assertIn("Masks", str(cm.exception))
         self.svc.leave(ALICE, self.camp.id)
-        self.svc.leave(ALICE, self.other.id)
         self.inv.archive(ALICE, self.ada.id)
 
     def test_deleting_after_leaving_keeps_the_audit_trail(self):
         self.svc.adjust(KEEPER, self.camp.id, self.ada.id, {"hp": 3}, confirmed=True)
         self.svc.leave(ALICE, self.camp.id)
-        self.svc.leave(ALICE, self.other.id)
         self.inv.archive(ALICE, self.ada.id)
         self.inv.delete(ALICE, self.ada.id)
         events = self.svc.history(KEEPER, self.camp.id, limit=50)
@@ -404,7 +388,7 @@ class CampaignCheckTests(Base):
         from cocbot.campaigns.checks import plan_check
         self.svc.adjust(KEEPER, self.camp.id, self.ada.id, {"luck": 20}, confirmed=True)
         outside = plan_check(self.conn, ALICE, GUILD, CH_OTHER, "luck")
-        self.assertEqual((outside.target.value, outside.campaign, outside.note, outside.private), (50, None, None, False))
+        self.assertEqual((outside.target.value, outside.campaign, outside.note, outside.private), (20, None, None, False))
         inside = plan_check(self.conn, ALICE, GUILD, CH_A, "luck")
         self.assertEqual((inside.target.value, inside.campaign.id, inside.rules_version), (20, self.camp.id, 1))
         self.assertEqual(inside.note, "Masks · rules v1")
@@ -473,7 +457,7 @@ class PersistenceTests(unittest.TestCase):
             for kind in ("created", "channel_link", "assistant_add", "invite", "join", "resource",
                          "condition_add", "rules"):
                 self.assertIn(kind, kinds)
-            self.assertEqual(InvestigatorService(conn2).get(ALICE, ada.id).hp, 12)   # permanent untouched
+            self.assertEqual(InvestigatorService(conn2).get(ALICE, ada.id).hp, 5)    # one set of values
             conn2.close()
 
 

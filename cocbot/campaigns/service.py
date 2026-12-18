@@ -6,11 +6,10 @@ Keeper Console button checks permissions when it is clicked, not when the
 panel was drawn. Non-members get the same "not found" answer whether or not
 the campaign exists.
 
-Campaign-side current values (HP/MP/SAN/Luck) live in
-``campaign_investigators`` and never write back to the player's permanent
-investigator. Maxima are always derived from the permanent characteristics;
-``campaign_view`` substitutes the campaign values into the investigator so
-every reader (``/check``, sheets, the Keeper Console) sees the same numbers.
+Current HP/MP/SAN/Luck are the investigator's own (one set, used everywhere, migration 108).
+``campaign_investigators`` records who plays in a campaign; its hp/mp/san/luck columns are no longer read or
+written. The campaign's writers (adjust, revert, ``/adjust``, Luck spends, Pulp actions) change the investigator's
+columns and log the change in the campaign history.
 """
 from __future__ import annotations
 
@@ -121,7 +120,7 @@ class Event:
 @dataclass(frozen=True)
 class RosterEntry:
     participant: Participant
-    investigator: Investigator          # campaign view (campaign values substituted)
+    investigator: Investigator          # the participating investigator
     conditions: Tuple[Condition, ...]
 
 
@@ -129,7 +128,7 @@ class RosterEntry:
 class CampaignContext:
     """A request made in a campaign channel by a participating player."""
     campaign: Campaign
-    investigator: Investigator          # campaign view
+    investigator: Investigator          # the participating investigator
     participant: Participant
     rules: CampaignRules
     rules_version: int
@@ -148,9 +147,13 @@ class ResourceChange:
         return self.new == 0 or (self.old is not None and self.new < self.old)
 
 
+# the investigator's column for each resource
+COLUMNS = {"hp": "hp_current", "mp": "mp_current", "san": "san_current", "luck": "luck"}
+
+
 def campaign_view(inv: Investigator, p: Participant) -> Investigator:
-    """The investigator as seen inside a campaign: same sheet, campaign current values."""
-    return dataclasses.replace(inv, hp_current=p.hp, mp_current=p.mp, san_current=p.san, luck=p.luck)
+    """The investigator as seen inside a campaign: the same investigator (one set of values, migration 108)."""
+    return inv
 
 
 def resource_value(inv: Investigator, field: str) -> Optional[int]:
@@ -194,8 +197,10 @@ class CampaignService:
 
     def _participant(self, campaign_id: int, investigator_id: int) -> Optional[Participant]:
         r = self.conn.execute(
-            "SELECT campaign_id, investigator_id, user_id, status, hp, mp, san, luck FROM campaign_investigators "
-            "WHERE campaign_id=? AND investigator_id=?", (int(campaign_id), int(investigator_id))).fetchone()
+            "SELECT ci.campaign_id, ci.investigator_id, ci.user_id, ci.status, i.hp_current, i.mp_current, "
+            "i.san_current, i.luck FROM campaign_investigators ci JOIN investigators i "
+            "ON i.investigator_id = ci.investigator_id "
+            "WHERE ci.campaign_id=? AND ci.investigator_id=?", (int(campaign_id), int(investigator_id))).fetchone()
         return Participant(int(r[0]), int(r[1]), r[2], r[3], r[4], r[5], r[6], r[7]) if r else None
 
     def _active_participant_of_user(self, campaign_id: int, user_id: object) -> Optional[Participant]:
@@ -217,6 +222,28 @@ class CampaignService:
              None if old is None else str(old), None if new is None else str(new), reason, ref_id, reverts),
         )
         return int(cur.lastrowid)
+
+    def _set_value(self, campaign_id: int, investigator_id: int, field: str, value: Optional[int]) -> int:
+        """Write one of the investigator's current values for a campaign writer, only while it is an active
+        participant there; returns the number of rows changed (0 or 1). No revision moves (docs/PULP.md)."""
+        return self.conn.execute(
+            f"UPDATE investigators SET {COLUMNS[field]}=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+            f"WHERE investigator_id=? AND EXISTS (SELECT 1 FROM campaign_investigators WHERE campaign_id=? "
+            f"AND investigator_id=? AND status='active')",
+            (value, int(investigator_id), int(campaign_id), int(investigator_id))).rowcount
+
+    def playing_elsewhere(self, investigator_id: int, campaign_id: int) -> Optional[Campaign]:
+        """Another active campaign the investigator is an active participant of (one campaign at a time)."""
+        r = self.conn.execute(
+            "SELECT c.campaign_id FROM campaign_investigators ci JOIN campaigns c ON c.campaign_id = ci.campaign_id "
+            "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' AND c.campaign_id<>? "
+            "ORDER BY ci.updated_at DESC LIMIT 1", (int(investigator_id), int(campaign_id))).fetchone()
+        return self._campaign(int(r[0])) if r else None
+
+    def _one_campaign_gate(self, campaign_id: int, inv: Investigator) -> None:
+        other = self.playing_elsewhere(inv.id, campaign_id)
+        if other is not None:
+            raise InvalidState(Msg("un_join_other_campaign", name=inv.name, campaign=other.name))
 
     @staticmethod
     def _clean_reason(reason: Optional[object]) -> Optional[str]:
@@ -345,7 +372,7 @@ class CampaignService:
 
         Invited players become active immediately; anyone else creates a
         request that a Keeper must approve. Returns 'active' or 'requested'. Starting to play changes what the
-        investigator's sheet offers (campaign values), so its revision moves then (docs/PULP.md "Out-of-date
+        investigator's sheet editor offers, so its revision moves then (docs/PULP.md "Out-of-date
         screens"); ``expect_rev`` is compared first.
         """
         self.investigators.check_current(actor_id, investigator_id, expect_rev)
@@ -361,6 +388,7 @@ class CampaignService:
         current = self._active_participant_of_user(campaign_id, actor_id)
         if current is not None:
             raise InvalidState(Msg("already_participating"))
+        self._one_campaign_gate(campaign_id, inv)
         self._ruleset_gate(campaign_id, inv)
         if m and m.status in ("invited", "active"):
             with self._tx():
@@ -374,13 +402,12 @@ class CampaignService:
         return "requested"
 
     def _activate(self, campaign_id: int, user_id: object, inv: Investigator, actor_id: object) -> None:
-        """Create or reactivate the participation; snapshot personal values only on first join."""
+        """Create or reactivate the participation (the values stay the investigator's own: nothing is copied)."""
         p = self._participant(campaign_id, inv.id)
         if p is None:
             self.conn.execute(
-                "INSERT INTO campaign_investigators (campaign_id, investigator_id, user_id, hp, mp, san, luck) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (int(campaign_id), inv.id, str(user_id), inv.hp, inv.mp, inv.san, inv.luck))
+                "INSERT INTO campaign_investigators (campaign_id, investigator_id, user_id) VALUES (?, ?, ?)",
+                (int(campaign_id), inv.id, str(user_id)))
         else:
             self.conn.execute("UPDATE campaign_investigators SET status='active', "
                               "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
@@ -421,6 +448,7 @@ class CampaignService:
             raise InvalidState(Msg("request_investigator_unavailable"))
         if self._active_participant_of_user(campaign_id, user_id) is not None:
             raise InvalidState(Msg("already_participating"))
+        self._one_campaign_gate(campaign_id, inv)
         self._ruleset_gate(campaign_id, inv)    # the campaign's ruleset may have changed since the request
         with self._tx():
             touch(self.conn, inv.id, expect_rev)
@@ -517,8 +545,8 @@ class CampaignService:
 
     def _leave(self, campaign_id: int, user_id: object, actor_id: object, kind: str, reason: Optional[str],
                expect_rev: Optional[int] = None) -> None:
-        """The participation ends; the investigator who stops playing changes (its sheet's campaign values), so
-        its revision moves first (join)."""
+        """The participation ends; the investigator who stops playing changes (what its sheet editor offers), so
+        its revision moves first (join). Its values are its own and stay as they are."""
         p = self._active_participant_of_user(campaign_id, user_id)
         if p is not None:
             touch(self.conn, p.investigator_id, expect_rev)
@@ -610,7 +638,7 @@ class CampaignService:
     def adjust(self, actor_id: object, campaign_id: int, investigator_id: int, values: Dict[str, int],
                reason: Optional[str] = None, confirmed: bool = False,
                expected: Optional[Dict[str, Optional[int]]] = None) -> List[ResourceChange]:
-        """Set campaign values (absolute). Decreases and reaching 0 require ``confirmed``.
+        """Set the investigator's values from the campaign (absolute). Decreases and reaching 0 require ``confirmed``.
 
         ``expected`` holds the values the Keeper saw when previewing; if any has
         changed since (another Keeper, a revert), nothing is saved.
@@ -630,10 +658,7 @@ class CampaignService:
             return []
         with self._tx():
             for c in changes:
-                self.conn.execute(f"UPDATE campaign_investigators SET {c.field}=?, "
-                                  f"updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                                  f"WHERE campaign_id=? AND investigator_id=?",
-                                  (c.new, int(campaign_id), int(investigator_id)))
+                self._set_value(campaign_id, investigator_id, c.field, c.new)
                 self._log(campaign_id, actor_id, "resource", investigator_id, c.field, c.old, c.new, reason)
         return changes
 
@@ -724,8 +749,7 @@ class CampaignService:
                     raise InvalidState(Msg("changed_since", field=ev.field.upper(), current=current,
                                            expected=ev.new_value))
                 old = None if ev.old_value in (None, "None") else int(ev.old_value)
-                self.conn.execute(f"UPDATE campaign_investigators SET {ev.field}=? WHERE campaign_id=? "
-                                  f"AND investigator_id=?", (old, int(campaign_id), ev.investigator_id))
+                self._set_value(campaign_id, ev.investigator_id, ev.field, old)
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, ev.field, current, old,
                                    reason, reverts=ev.id)
             elif ev.kind == "condition_add":
@@ -848,24 +872,27 @@ class CampaignService:
                              "roll", None, summary[:200], ref_id=roll_id)
 
     def participant_luck(self, campaign_id: int, investigator_id: int, user_id: object) -> Optional[int]:
-        """Campaign Luck of ``user_id``'s own active participation (None if not participating)."""
-        r = self.conn.execute("SELECT luck FROM campaign_investigators WHERE campaign_id=? AND investigator_id=? "
-                              "AND user_id=? AND status='active'",
+        """The investigator's Luck while it is ``user_id``'s own active participant here (None if not participating)."""
+        r = self.conn.execute("SELECT i.luck FROM campaign_investigators ci JOIN investigators i "
+                              "ON i.investigator_id = ci.investigator_id WHERE ci.campaign_id=? "
+                              "AND ci.investigator_id=? AND ci.user_id=? AND ci.status='active'",
                               (int(campaign_id), int(investigator_id), str(user_id))).fetchone()
         return None if r is None else r[0]
 
     def spend_luck_in_tx(self, user_id: object, campaign_id: int, investigator_id: int, amount: int,
                          expected_luck: int, roll_id: int) -> int:
-        """Deduct campaign Luck for a Luck spend on a roll. Runs inside the caller's transaction.
+        """Deduct the investigator's Luck for a Luck spend on a campaign roll. Runs inside the caller's transaction.
 
         The update only applies if Luck still equals ``expected_luck``; otherwise
         nothing changes and the caller rolls back. Logged as ``luck_spend``,
         which is not Keeper-revertible because the roll result depends on it.
         """
         cur = self.conn.execute(
-            "UPDATE campaign_investigators SET luck=luck-?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-            "WHERE campaign_id=? AND investigator_id=? AND user_id=? AND status='active' AND luck=? AND luck>=?",
-            (int(amount), int(campaign_id), int(investigator_id), str(user_id), int(expected_luck), int(amount)))
+            "UPDATE investigators SET luck=luck-?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+            "WHERE investigator_id=? AND luck=? AND luck>=? AND EXISTS (SELECT 1 FROM campaign_investigators "
+            "WHERE campaign_id=? AND investigator_id=? AND user_id=? AND status='active')",
+            (int(amount), int(investigator_id), int(expected_luck), int(amount), int(campaign_id),
+             int(investigator_id), str(user_id)))
         if cur.rowcount != 1:
             raise InvalidState(Msg("luck_changed"))
         new = int(expected_luck) - int(amount)
@@ -886,22 +913,23 @@ class CampaignService:
     def pulp_change_in_tx(self, actor_id: object, campaign_id: int, investigator_id: int, kind: str,
                           luck_before: int, luck_after: int, hp_before: Optional[int] = None,
                           hp_after: Optional[int] = None, pulp_event_id: Optional[int] = None) -> None:
-        """Apply a Pulp action's campaign Luck and hit points (docs/PULP.md 2.2-2.6, 2.9). Runs
+        """Apply a Pulp action's Luck and hit points to the participating investigator (docs/PULP.md 2.2-2.6, 2.9). Runs
         inside the caller's transaction, like ``spend_luck_in_tx``.
 
-        Applies only while the participant is active and campaign Luck still equals
+        Applies only while the participant is active and its Luck still equals
         ``luck_before``; otherwise nothing changes and the caller rolls back. Logged as
         ``pulp_<kind>`` (Luck) and ``pulp_hp`` (hit points, when they change), with the
         ``pulp_events`` row as ref_id; not Keeper-revertible (the action has been applied at the table).
         """
         sets, args = ["luck=?"], [int(luck_after)]
         if hp_after is not None and hp_after != hp_before:
-            sets.append("hp=?")
+            sets.append("hp_current=?")
             args.append(int(hp_after))
         cur = self.conn.execute(
-            f"UPDATE campaign_investigators SET {', '.join(sets)}, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-            f"WHERE campaign_id=? AND investigator_id=? AND status='active' AND luck=?",
-            (*args, int(campaign_id), int(investigator_id), int(luck_before)))
+            f"UPDATE investigators SET {', '.join(sets)}, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+            f"WHERE investigator_id=? AND luck=? AND EXISTS (SELECT 1 FROM campaign_investigators "
+            f"WHERE campaign_id=? AND investigator_id=? AND status='active')",
+            (*args, int(investigator_id), int(luck_before), int(campaign_id), int(investigator_id)))
         if cur.rowcount != 1:
             raise InvalidState(Msg("luck_changed"))
         if luck_after != luck_before:

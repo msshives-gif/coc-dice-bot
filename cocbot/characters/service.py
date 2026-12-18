@@ -111,6 +111,28 @@ def touch(conn: sqlite3.Connection, investigator_id: int, expect: Optional[int] 
     raise StaleScreen(iid, int(expect), int(row[0]))
 
 
+def playing_campaign(conn: sqlite3.Connection, investigator_id: Optional[int]) -> Optional[str]:
+    """The name of the active campaign the investigator is an active participant of (the most recently joined or
+    changed one), or None. While it plays, its HP, MP, Sanity and Luck change only through that campaign's
+    channels (docs/CAMPAIGNS.md)."""
+    if investigator_id is None:
+        return None
+    r = conn.execute(
+        "SELECT c.name FROM campaign_investigators ci JOIN campaigns c ON c.campaign_id = ci.campaign_id "
+        "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' "
+        "ORDER BY ci.updated_at DESC LIMIT 1", (int(investigator_id),)).fetchone()
+    return None if r is None else str(r[0])
+
+
+def refuse_if_playing(conn: sqlite3.Connection, inv: Investigator) -> None:
+    """InvalidState (use the campaign's channel) when ``inv`` plays in an active campaign: for the writers of its
+    HP, MP, Sanity and Luck that are not the campaign's own."""
+    name = playing_campaign(conn, inv.id)
+    if name is not None:
+        from cocbot.i18n import Msg
+        raise InvalidState(Msg("un_use_campaign", name=inv.name, campaign=name))
+
+
 def check_current(conn: sqlite3.Connection, investigator_id: int, expect: Optional[int]) -> None:
     """The read-only entry point of ``touch`` (the same decision, nothing written): StaleScreen when a
     revision is given and the stored one is another. No revision: nothing to compare."""
@@ -405,6 +427,8 @@ class InvestigatorService:
                     raise ValidationError(f"Unknown characteristic {key!r}.")
             if inv.status == STATUS_READY and any(v is None for v in changes.values()):
                 raise ValidationError("A finished investigator cannot have blank characteristics.")
+            if "luck" in changes and changes["luck"] != inv.luck:
+                refuse_if_playing(self.conn, inv)       # Luck changes in the campaign's channel while it plays
             core = inv.core_characteristic if inv.is_pulp else None
             if core and CHAR_COLUMNS[core] in changes and changes[CHAR_COLUMNS[core]] != inv.characteristics.get(core):
                 changes["core_pending"] = 0       # CX12: the core value written by entry (docs/PULP.md 1.3)
@@ -742,8 +766,10 @@ class InvestigatorService:
 
     def set_resources(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None,
                       **values: object) -> Investigator:
-        """Current HP / MP / SAN / Luck. Blank resets HP/MP/SAN to the derived value."""
+        """Current HP / MP / SAN / Luck. Blank sets HP/MP to the maximum and SAN to POW (stored as numbers).
+        Refused while the investigator plays in a campaign (its channel's `/adjust` changes them there)."""
         with self.writing(actor_id, investigator_id, expect_rev) as inv:
+            refuse_if_playing(self.conn, inv)
             return self._set_resources(inv, values)
 
     def _set_resources(self, inv: Investigator, values: Mapping[str, object]) -> Investigator:
@@ -753,6 +779,8 @@ class InvestigatorService:
             "mp": ("MP", "mp_current", d.mp_max),
             "san": ("SAN", "san_current", d.san_max),
         }
+        blank = {"hp_current": d.hp_max, "mp_current": d.mp_max,
+                 "san_current": None if d.san_start is None else max(0, min(d.san_start, d.san_max))}
         changes: Dict[str, object] = {}
         for key, raw in values.items():
             if key == "luck":
@@ -766,7 +794,8 @@ class InvestigatorService:
             label, column, maximum = limits[key]
             if maximum is None:
                 raise InvalidState(f"Enter characteristics before tracking {label}.")
-            changes[column] = parse_int(raw, label, 0, maximum)
+            n = parse_int(raw, label, 0, maximum)
+            changes[column] = blank[column] if n is None else n
         return self._write(inv, changes)
 
     def finalize(self, actor_id: object, investigator_id: int, confirm_unspent: bool = False,
@@ -790,7 +819,8 @@ class InvestigatorService:
             return inv
         if not inv.is_complete:
             raise InvalidState("Still missing: " + ", ".join(inv.missing_characteristics) + ".")
-        talents: Dict[str, object] = {}
+        # the current values as numbers from now on (an empty one would follow later changes of the characteristics)
+        talents: Dict[str, object] = {"hp_current": inv.hp, "mp_current": inv.mp, "san_current": inv.san}
         if inv.is_pulp:      # lane Ha: the number of talents in force is kept as the hero's own setting
             from cocbot.campaigns.creation import talents_in_force
             n = int(talents_allowed) if talents_allowed is not None else talents_in_force(self.conn, inv)

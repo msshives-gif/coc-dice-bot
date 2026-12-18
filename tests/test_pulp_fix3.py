@@ -51,12 +51,12 @@ class Fix3Base(Base):
         ada = self.hero()
         camp = self.campaign(**rules)
         self.seat(camp, ALICE, ada)
-        self.conn.execute("UPDATE campaign_investigators SET hp=10, luck=60 WHERE campaign_id=?", (camp.id,))
+        self.conn.execute("UPDATE investigators SET hp_current=10, luck=60 WHERE investigator_id=?", (ada.id,))
         self.conn.commit()
         return ada, camp
 
     def camp_luck(self, camp):
-        return self.conn.execute("SELECT luck FROM campaign_investigators WHERE campaign_id=?", (camp.id,)).fetchone()[0]
+        return self.conn.execute("SELECT luck FROM investigators WHERE investigator_id IN (SELECT investigator_id FROM campaign_investigators WHERE campaign_id=?)", (camp.id,)).fetchone()[0]
 
 
 # The six Luck spends: preview options and the action, with dice for the two that heal.
@@ -138,7 +138,7 @@ class ExpectationTests(Fix3Base):
 class HistoryDetailTests(Fix3Base):
     def run_all(self, camp):
         w = dict(guild_id=GUILD, channel_id=CH)
-        self.conn.execute("UPDATE campaign_investigators SET luck=99, hp=10 WHERE campaign_id=?", (camp.id,))
+        self.conn.execute("UPDATE investigators SET luck=99, hp_current=10 WHERE investigator_id IN (SELECT investigator_id FROM campaign_investigators WHERE campaign_id=?)", (camp.id,))
         self.conn.commit()
         self.pulp.halve_sanity(ALICE, 4, 2, **w)          # T2 input: 4 -> 2 halved (8 Luck), -2 Resilient -> 0
         self.pulp.halve_sanity(ALICE, 5, 0, **w)          # T2 input: 5 -> 2 halved (10 Luck)

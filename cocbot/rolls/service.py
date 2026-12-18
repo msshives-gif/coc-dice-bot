@@ -10,9 +10,10 @@
   at all. A replayed interaction (same ``request_id``) returns the already
   applied result instead of charging again; a stale panel (``expected_version``)
   or a concurrent change is refused.
-* Campaign Luck is deducted through ``CampaignService.spend_luck_in_tx`` (the
-  same table and audit log as the Keeper Console); personal Luck through a
-  guarded update of the player's own investigator.
+* Luck is always the investigator's own. On a campaign roll it is deducted through
+  ``CampaignService.spend_luck_in_tx`` (logged in the campaign history, like the Keeper
+  Console); on any other roll through a guarded update, refused while the investigator
+  plays in a campaign (its Luck changes only in that campaign's channels).
 """
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ from typing import Callable, List, Optional, Tuple
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import InvalidState, NotFound, ValidationError, check_current, touch
+from cocbot.characters.service import InvalidState, NotFound, ValidationError, check_current, playing_campaign, touch
 from cocbot.i18n import Msg
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.mechanics.dice import D100BPCandidates, roll_d100_bonus_penalty_candidates
@@ -335,6 +336,8 @@ class RollService:
         reason, options = luck_eligibility(roll.facts(), current_luck=luck,
                                            spending_allowed_now=self._spending_allowed_now(roll),
                                            is_latest=self._is_latest(roll), age_seconds=age)
+        if reason is None and roll.luck_scope == "personal" and playing_campaign(self.conn, roll.investigator_id):
+            reason, options = "un_luck_in_campaign", []     # its Luck changes in the campaign's channels only
         return LuckStatus(roll, reason, tuple(options), luck)
 
     def luck_status(self, user_id: object, roll_id: int) -> LuckStatus:

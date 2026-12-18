@@ -1,0 +1,175 @@
+"""Lane Un-a: one set of HP, MP, Sanity and Luck per investigator (docs/CAMPAIGNS.md section 3)."""
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from cocbot.campaigns.checks import plan_check
+from cocbot.campaigns.quick_adjust import player_adjust
+from cocbot.campaigns.service import CampaignService
+from cocbot.characters.service import InvalidState, InvestigatorService
+from cocbot.mechanics import dice
+from cocbot.pulp.service import PulpService
+from cocbot.rolls.service import RollService
+from tests.helpers import SeqRandom, fresh_db
+
+KEEPER, KEEPER2, ALICE = "100", "200", "1001"
+GUILD, CH, CH2, LOUNGE = 42, 5001, 5002, 5999
+# Pulp HP (55+65)/5 = 24, MP 9, SAN 45, Luck 50
+FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
+
+
+def d100(value):
+    dice.set_rng(SeqRandom([value % 10, value // 10]))
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.conn = fresh_db()
+        self.inv = InvestigatorService(self.conn)
+        self.camps = CampaignService(self.conn)
+        ada = self.inv.create(ALICE, "Ada", ruleset="pulp")
+        self.inv.set_characteristics(ALICE, ada.id, FULL)
+        self.ada = self.inv.finalize(ALICE, ada.id)
+        self.inv.select(ALICE, self.ada.id, everywhere=True)
+        self.camp = self.campaign(KEEPER, "Masks", CH)
+        self.camps.invite(KEEPER, self.camp.id, ALICE)
+        self.camps.join(ALICE, self.camp.id, self.ada.id)
+
+    def tearDown(self):
+        dice.set_rng(__import__("random").Random())
+        self.conn.close()
+
+    def campaign(self, keeper, name, channel):
+        camp = self.camps.create(keeper, name, channel_id=channel, guild_id=GUILD)
+        self.camps.set_rules(keeper, camp.id, ruleset="pulp")          # Luck spending on
+        return camp
+
+    def values(self):
+        """(HP, MP, SAN, Luck) as the sheet shows them outside the campaign and in its channel; they must agree."""
+        own = self.inv.get(ALICE, self.ada.id)
+        ctx = self.camps.context(ALICE, CH)
+        if ctx is not None:
+            here = ctx.investigator
+            self.assertEqual((here.hp, here.mp, here.san, here.luck), (own.hp, own.mp, own.san, own.luck))
+        return own.hp, own.mp, own.san, own.luck
+
+
+class PlayThroughTests(Base):
+    def test_one_set_of_numbers_from_joining_to_leaving(self):
+        self.assertEqual(self.values(), (24, 9, 45, 50))
+        self.camps.adjust(KEEPER, self.camp.id, self.ada.id, {"hp": 20}, confirmed=True)
+        self.assertEqual(self.values(), (20, 9, 45, 50))
+        player_adjust(self.conn, ALICE, CH, {"san": "-5"})
+        self.assertEqual(self.values(), (20, 9, 40, 50))
+        d100(62)
+        roll = RollService(self.conn).roll_check(plan_check(self.conn, ALICE, GUILD, CH, "STR"), ALICE,
+                                                 guild_id=GUILD, channel_id=CH)
+        RollService(self.conn).spend_luck(ALICE, roll.id, "regular")         # 62 -> 60 costs 2
+        self.assertEqual(self.values(), (20, 9, 40, 48))
+        PulpService(self.conn).ignore_fumble(ALICE, guild_id=GUILD, channel_id=CH)
+        self.assertEqual(self.values(), (20, 9, 40, 38))
+        kinds = [e.kind for e in self.camps.history(KEEPER, self.camp.id, limit=50)]
+        for kind in ("resource", "luck_spend", "pulp_ignore_fumble"):
+            self.assertIn(kind, kinds)
+        self.camps.leave(ALICE, self.camp.id)
+        self.assertEqual(self.values(), (20, 9, 40, 38))
+        self.inv.set_resources(ALICE, self.ada.id, hp=22)                  # in no campaign: the editor again
+        self.assertEqual(self.values()[0], 22)
+
+
+class OneCampaignTests(Base):
+    def test_joining_a_second_campaign_is_refused(self):
+        other = self.campaign(KEEPER2, "Orient", CH2)
+        self.camps.invite(KEEPER2, other.id, ALICE)
+        with self.assertRaises(InvalidState) as cm:
+            self.camps.join(ALICE, other.id, self.ada.id)
+        self.assertIn("Masks", str(cm.exception))
+        self.camps.leave(ALICE, self.camp.id)
+        self.assertEqual(self.camps.join(ALICE, other.id, self.ada.id), "active")
+
+
+class OutsideTheCampaignTests(Base):
+    def test_a_participants_numbers_do_not_change_outside_its_campaign(self):
+        rolls = RollService(self.conn)
+        d100(62)
+        roll = rolls.roll_check(plan_check(self.conn, ALICE, GUILD, LOUNGE, "STR"), ALICE,
+                                guild_id=GUILD, channel_id=LOUNGE)               # a check is still allowed
+        before = self.values()
+        self.assertEqual(rolls.luck_status(ALICE, roll.id).reason, "un_luck_in_campaign")
+        with self.assertRaises(InvalidState):
+            rolls.spend_luck(ALICE, roll.id, "regular")
+        with self.assertRaises(InvalidState) as cm:
+            PulpService(self.conn).ignore_fumble(ALICE, guild_id=GUILD, channel_id=LOUNGE)
+        self.assertIn("/adjust", str(cm.exception))
+        with self.assertRaises(InvalidState):
+            self.inv.set_resources(ALICE, self.ada.id, hp=3)                   # the HP·MP·SAN form
+        with self.assertRaises(InvalidState):
+            self.inv.set_characteristics(ALICE, self.ada.id, {"INT": 80, "POW": 45, "EDU": 75, "LUCK": 10})
+        self.inv.set_characteristics(ALICE, self.ada.id, {"INT": 85, "LUCK": 50})   # Luck unchanged: allowed
+        self.assertEqual(self.values(), before)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM pulp_events").fetchone()[0], 0)
+        self.assertEqual(rolls.get(ALICE, roll.id).luck_spent, 0)
+
+
+class ConcreteValueTests(unittest.TestCase):
+    def test_raising_pow_on_a_finished_sheet_no_longer_raises_sanity(self):
+        conn = fresh_db()
+        try:
+            inv = InvestigatorService(conn)
+            ada = inv.create(ALICE, "Ada")
+            inv.set_characteristics(ALICE, ada.id, FULL)
+            ada = inv.finalize(ALICE, ada.id)
+            self.assertEqual((ada.hp_current, ada.mp_current, ada.san_current, ada.luck), (12, 9, 45, 50))
+            ada = inv.set_characteristics(ALICE, ada.id, {"POW": 80, "CON": 75})
+            self.assertEqual((ada.san, ada.mp, ada.hp), (45, 9, 12))
+            ada = inv.set_characteristics(ALICE, ada.id, {"CON": 25})          # a lower maximum still lowers HP
+            self.assertEqual(ada.hp, 9)
+        finally:
+            conn.close()
+
+
+class MigrationTests(unittest.TestCase):
+    def test_108_on_a_database_made_by_hand(self):
+        from cocbot.db.connection import connect
+        from cocbot.db.migrate import MIGRATIONS_DIR, migrate
+        with tempfile.TemporaryDirectory() as tmp:
+            old_dir = os.path.join(tmp, "sql")
+            os.mkdir(old_dir)
+            for name in os.listdir(MIGRATIONS_DIR):
+                if name[:3].isdigit() and int(name[:3]) <= 107:
+                    shutil.copy(os.path.join(MIGRATIONS_DIR, name), old_dir)
+            conn = connect(os.path.join(tmp, "db.sqlite3"))
+            try:
+                migrate(conn, Path(old_dir))
+                chars = "char_str, char_con, char_siz, char_dex, char_app, char_int, char_pow, char_edu"
+                for owner, name, status in (("1", "Ann", "ready"), ("2", "Ben", "ready"), ("3", "Cal", "ready"),
+                                            ("4", "Dot", "draft")):
+                    conn.execute(f"INSERT INTO investigators (owner_user_id, name, status, ruleset, {chars}, luck) "
+                                 f"VALUES (?, ?, ?, 'coc7e', 60, 55, 65, 70, 50, 80, 45, 75, 50)", (owner, name, status))
+                ids = dict(conn.execute("SELECT name, investigator_id FROM investigators"))
+                for camp in ("One", "Two"):
+                    conn.execute("INSERT INTO campaigns (name, created_by) VALUES (?, '9')", (camp,))
+                one, two = 1, 2
+                rows = ((one, "Ann", 5, 3, 30, 20, "2026-01-01T00:00:00.000Z"),    # numbers differ from Ann's own
+                        (one, "Ben", 7, 4, 31, 11, "2026-01-01T00:00:00.000Z"),    # Ben in two: the later row wins
+                        (two, "Ben", 8, 5, 32, 12, "2026-02-01T00:00:00.000Z"))
+                for cid, who, hp, mp, san, luck, at in rows:
+                    conn.execute("INSERT INTO campaign_investigators (campaign_id, investigator_id, user_id, hp, mp, "
+                                 "san, luck, updated_at) VALUES (?, ?, (SELECT owner_user_id FROM investigators "
+                                 "WHERE investigator_id=?), ?, ?, ?, ?, ?)",
+                                 (cid, ids[who], ids[who], hp, mp, san, luck, at))
+                conn.commit()
+                self.assertEqual(migrate(conn), ["108_one_set_of_values.sql"])
+                got = {r[0]: tuple(r[1:]) for r in conn.execute(
+                    "SELECT name, hp_current, mp_current, san_current, luck FROM investigators")}
+                self.assertEqual(got, {"Ann": (5, 3, 30, 20), "Ben": (8, 5, 32, 12),
+                                       "Cal": (12, 9, 45, 50),                   # finished, empty: the numbers
+                                       "Dot": (None, None, None, 50)})           # a draft: untouched
+            finally:
+                conn.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

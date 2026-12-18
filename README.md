@@ -78,8 +78,8 @@ Built as a personal passion project to support real tabletop play rather than a 
   1 point per Luck point after a private confirmation — to turn a failure into the required level, or
   to upgrade a success (Regular → Hard → Extreme). Not for Luck or SAN rolls, fumbles, numbers without
   an investigator, or pushed rolls; a Luck-bought result is at most an Extreme success. Outside
-  campaigns it spends personal Luck; in a campaign it spends campaign Luck and only if the Keeper
-  enabled it (`/keeper rules luck_spending:True`)
+  campaigns it spends the investigator's Luck; in a campaign too, only if the Keeper enabled it
+  (`/keeper rules luck_spending:True`), and only in that campaign's channels
 * Targets of 0 and above 100 (untrained Mythos, Luck 0, improved skills) are recorded normally
 * `/rolls` (private) lists your recent checks; `/rolls roll:12` shows one with its dice and changes
 
@@ -88,8 +88,8 @@ Built as a personal passion project to support real tabletop play rather than a 
 * **/campaign create** makes a campaign and links the channel; a server can host several campaigns
 * Keepers invite players (**/keeper invite**) or approve their requests; players join with one of
   their own ready investigators (**/campaign join**). The investigator stays owned by the player
-* In a campaign channel, `/check` and the player's sheet use the campaign's HP / MP / SAN / Luck;
-  the personal sheet and other campaigns are never changed
+* An investigator has one HP / MP / SAN / Luck, the same everywhere. It plays in one campaign at a
+  time, and while it does those values change only through that campaign's channels (`/adjust` there)
 * **/keeper panel** (private): roster, investigator detail, adjust HP/MP/SAN/Luck (`7`, `+2`, `-3`,
   with an optional reason; decreases and 0 need confirmation), condition labels, history with revert
 * **/adjust** (a player, their own investigator, in the campaign's channel) and **/keeper adjust** (a Keeper,
@@ -345,7 +345,7 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 /keeper panel                       private Keeper Console
 /keeper assistant user:@Bob enabled:True
 /keeper rules critical_max:5
-/adjust hp:-3 san:-5 reason:Ghoul      change your own investigator's campaign values (posted here)
+/adjust hp:-3 san:-5 reason:Ghoul      change your own investigator's values (posted here)
 /keeper adjust investigator:Ada hp:+2 quiet:True   change a participant's values (quiet: only you see it)
 /campaign info | /campaign leave | /keeper remove | /keeper channel link:True
 ```

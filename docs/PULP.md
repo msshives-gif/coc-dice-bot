@@ -158,8 +158,9 @@ never carried from an older editor. This covers every button and form that saves
 its panels, including the confirmations, and forms whose fields are filled in: an old form never
 writes back values that were changed elsewhere. A command typed fresh (`/character skill`,
 `/character occupation` and the others) and play (`/check` and its Luck button, the `/pulp`
-actions) go ahead whatever changed; they keep their own checks. The Keeper's campaign values are the
-campaign's, not the investigator's, and do not move its number.
+actions) go ahead whatever changed; they keep their own checks. A change made through a campaign (the Keeper's
+adjust and revert, `/adjust`, Luck spends and Pulp actions there) does not move the number: the sheet editor
+offers no form for those values while the investigator plays (docs/CAMPAIGNS.md).
 
 ### Mixing rulesets in one campaign
 
@@ -382,7 +383,7 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
 - **Declared before the roll**, with the `declare` option of `/check` (its list offers the hero's parts for
   the subject typed, one entry per effect; Scary, Shadow and Handy follow their own rule, below). A part with a cost or a risk can only be used this way: Master of
   Disguise's die, bought with 10 Luck, and every insane talent's roll benefit. Free parts can be declared too.
-  The bot pays the Luck the way `/pulp talent_luck` does (campaign or personal Luck, logged the same way),
+  The bot pays the Luck the way `/pulp talent_luck` does (the hero's Luck, logged the same way),
   applies the effect to the roll being made (a bonus die within the limit of five; a penalty die waived only
   when the roll has one; one step easier only above Regular; for a part where the Keeper picks the effect, see
   below) and records it with the roll, all in one step. A refusal (the talent not held, the
@@ -609,7 +610,7 @@ roll; the bot then adds no die, and the table applies it.
 | 2.12 | NPC Luck (equal to POW for major NPCs), NPC Luck spends, Look Out Master | 62-63 | none |
 | 2.13 | Mooks are out of the fight at half hit points; average mook statistics | 63 | ref |
 | 2.14 | Combat tweaks: escaping melee (Dodge opposed by Fighting), knockout maneuver (1 damage), shooting through cover, prone modifiers, suppressing fire | 63-65 | ref |
-| 2.15 | Natural healing 2 hit points a day (3 with Quick Healer, or after a successful daily Medicine roll); First Aid and Medicine each restore 1D4 (4 on an Extreme success, optional for ordinary First Aid). Our reading, not the book's words: Quick Healer and a Medicine success together give 4 a day | 37-38, 66 | assist (applied to the personal sheet; in a campaign the Keeper applies the number) |
+| 2.15 | Natural healing 2 hit points a day (3 with Quick Healer, or after a successful daily Medicine roll); First Aid and Medicine each restore 1D4 (4 on an Extreme success, optional for ordinary First Aid). Our reading, not the book's words: Quick Healer and a Medicine success together give 4 a day | 37-38, 66 | assist (applied to the sheet; in a campaign the Keeper applies the number) |
 | 2.16 | No major wounds for heroes. One hit for the hero's full maximum kills; one hit for half the maximum or more that also takes the hero to 0 means dying; otherwise 0 hit points is unconscious; half or more in one hit while still above 0 needs a CON roll to stay conscious | 66 | assist (damage calculator; the outcome is also shown when `/adjust` or `/keeper adjust` lowers HP by a relative amount in a Pulp campaign, exactly when `/pulp wound` would answer) |
 | 2.17 | Dying: CON roll at the end of each round or die; First Aid stabilizes; near-death costs 0/1 SAN | 66 | ref |
 | 2.18 | Blaze of Glory: one final action with a bonus die, then the hero is dead | 69 | ref |
@@ -883,8 +884,10 @@ Other limits:
 - once a roll is stored the bot no longer knows whether an INT roll was typed as Idea (or an EDU roll as
   Know), so after the roll a part is matched to the roll's characteristic only. Only automatic parts, added
   when the roll is made, use a part's `except` list; Sharp Witted's die is the only part with one;
-- a Keeper or outsider rolling in a campaign channel cannot declare a part that costs Luck (their personal
+- a Keeper or outsider rolling in a campaign channel cannot declare a part that costs Luck (their own hero's
   Luck is not touched from there, as for `/pulp` Luck spends), so the `declare` list does not offer it there;
+  a hero playing in a campaign that declares one outside that campaign's channels is refused (its Luck changes
+  only there; docs/CAMPAIGNS.md);
   free parts can be declared;
 - manual lines are worked out from the talents the hero holds when the message is built, so a talent added
   or removed between a roll and a Luck spend on it shows up or disappears on the updated message;
@@ -902,7 +905,8 @@ Other limits:
 - a Keeper's or an outsider's own hero in a campaign channel is told to change their resources on their own
   sheet, but the `/pulp` commands some talents point to (Resilient's points in `/pulp sanity`, `/pulp talent_luck`
   for Resourceful and other talents that pay Luck, `/pulp wound` for Insane constitution) refuse there and say to
-  use them in a channel not linked to a campaign, where their personal hero's Luck and sheet are used;
+  use them in a channel not linked to a campaign, where their own hero's Luck and sheet are used (a hero in no
+  campaign);
 - the talent rows stored with rolls are append-only: the database refuses any change to or deletion of a row. An
   `INSERT OR REPLACE` on a request id already used would still replace a row (SQLite runs no delete check for
   it); no code writes one, and a test scans the code to keep it that way;

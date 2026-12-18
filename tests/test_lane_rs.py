@@ -27,8 +27,8 @@ USE_KEEPER = "⚠️ You are a Keeper of this campaign: change an investigator's
 NOT_PARTICIPANT = ("⚠️ You have no investigator playing in this channel's campaign, so there is nothing to change. To "
                    "play, ask the Keeper for an invite, then use `/campaign join`.")
 NO_CAMPAIGN = ("⚠️ `/adjust` changes your investigator in a campaign, from one of that campaign's channels. No "
-               "campaign plays here: change your personal values in the sheet editor (`/character edit`, then "
-               "HP·MP·SAN).")
+               "campaign plays here: an investigator in no campaign changes its values in the sheet editor "
+               "(`/character edit`, then HP·MP·SAN).")
 NOTHING = ("Nothing was changed: give hp, mp, san or luck as `7`, `+2` or `-3`, with a value that differs from the "
            "current one.")
 KEEPER_ONLY = "⚠️ Only this campaign's Keepers can do that."
@@ -146,14 +146,15 @@ class RsBase(unittest.TestCase):
         return [tuple(r) for r in self.reader.execute(sql, args)]
 
     def values(self, iid=None, cid=None):
-        return self.q("SELECT hp, mp, san, luck FROM campaign_investigators WHERE campaign_id=? AND investigator_id=?",
-                      cid or self.cid, iid or self.ada_id)[0]
+        return self.q("SELECT hp_current, mp_current, san_current, luck FROM investigators WHERE investigator_id=?",
+                      iid or self.ada_id)[0]
 
     def put(self, iid=None, cid=None, **values):
         """Known stored values (a test writes them directly, as the other campaign tests do)."""
+        from cocbot.campaigns.service import COLUMNS
         for f, v in values.items():
-            self.reader.execute(f"UPDATE campaign_investigators SET {f}=? WHERE campaign_id=? AND investigator_id=?",
-                                (v, cid or self.cid, iid or self.ada_id))
+            self.reader.execute(f"UPDATE investigators SET {COLUMNS[f]}=? WHERE investigator_id=?",
+                                (v, iid or self.ada_id))
         self.reader.commit()
 
     def snapshot(self):

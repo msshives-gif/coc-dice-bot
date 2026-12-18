@@ -433,28 +433,20 @@ class CampaignLuckTests(Base):
         self.assertEqual((roll.luck_scope, roll.rules_version), ("campaign", 1))
         self.assertEqual(self.rolls.luck_status(ALICE, roll.id).reason, "luck_rule_off")
 
-    def test_campaign_luck_is_spent_not_personal(self):
+    def test_campaign_luck_is_spent(self):
         camp = self.campaign()
         self.camps.adjust(KEEPER, camp.id, self.ada.id, {"luck": 40}, confirmed=True)
         roll = self.check(ALICE, "STR", 62, channel=TABLE)
         self.assertEqual((roll.campaign_id, roll.rules_version), (camp.id, 2))
         result = self.rolls.spend_luck(ALICE, roll.id, "regular", request_id="i-1")
         self.assertEqual((result.luck_before, result.luck_after), (40, 38))
-        self.assertEqual(self.campaign_luck(camp), 38)
-        self.assertEqual(self.personal_luck(), 50)
+        self.assertEqual((self.campaign_luck(camp), self.personal_luck()), (38, 38))     # one set of values
         # The Keeper Console sees the same number and an audited, non-revertible event
         self.assertEqual(self.camps.entry(KEEPER, camp.id, self.ada.id).investigator.luck, 38)
         ev = next(e for e in self.camps.history(KEEPER, camp.id) if e.kind == "luck_spend")
         self.assertEqual((ev.field, ev.old_value, ev.new_value, ev.ref_id, ev.actor_user_id),
                          ("luck", "40", "38", roll.id, ALICE))
         self.assertFalse(ev.revertible)
-
-    def test_other_campaign_untouched(self):
-        camp = self.campaign()
-        other = self.campaign(channel=OTHER_TABLE, keeper=BOB, name="Other")
-        roll = self.check(ALICE, "STR", 62, channel=TABLE)
-        self.rolls.spend_luck(ALICE, roll.id, "regular")
-        self.assertEqual((self.campaign_luck(camp), self.campaign_luck(other)), (48, 50))
 
     def test_keeper_turning_the_rule_off_blocks_open_prompts(self):
         camp = self.campaign()

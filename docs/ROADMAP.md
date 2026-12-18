@@ -41,7 +41,7 @@ Stored check records, required difficulty, optional Luck spending (campaign rule
 
 ## M3A — Campaigns and Keeper Console (draft PR for `feature/keeper-console`)
 
-Done in this slice (see `CAMPAIGNS.md`): persistent campaigns linked to channels, primary and assistant Keepers, invite/request/approve, players joining with an investigator from their collection, campaign-side HP/MP/SAN/Luck separate from the permanent sheet, condition labels, the private `/keeper panel` (roster, detail, adjust with confirmation, conditions, history, revert), versioned per-campaign rules (critical range, fumble rule; this slice's public/private rolls rule is retired in this fork), campaign-aware `/check` and sheets, and an append-only audit log.
+Done in this slice (see `CAMPAIGNS.md`): persistent campaigns linked to channels, primary and assistant Keepers, invite/request/approve, players joining with an investigator from their collection, one HP/MP/SAN/Luck per investigator, changed through the campaign while it plays, condition labels, the private `/keeper panel` (roster, detail, adjust with confirmation, conditions, history, revert), versioned per-campaign rules (critical range, fumble rule; this slice's public/private rolls rule is retired in this fork), campaign-aware `/check` and sheets, and an append-only audit log.
 
 In place of private rolls this fork opens a participant's rolls in a campaign's channels to the Keeper, and a player's rolls the table should not see go in a private channel linked to the campaign (`CAMPAIGNS.md`, "Rolls are open to the Keeper; private channels").
 

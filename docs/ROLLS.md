@@ -6,9 +6,9 @@ Status: draft for review on `feature/roll-interactions` (based on `feature/keepe
 
 This section describes the bot as this design found it; the sections after it are the design that answered it.
 
-* `/check` (`apps/discord_bot/main.py`) calls `plan_check()` (`cocbot/campaigns/checks.py`), which picks the target, investigator view (personal or campaign), rule profile and visibility. It then rolls with `d100_check_details()`, builds an embed and posts it (ephemeral when the campaign's rolls were private; this fork no longer has that setting, section 6).
+* `/check` (`apps/discord_bot/main.py`) calls `plan_check()` (`cocbot/campaigns/checks.py`), which picks the target, investigator, rule profile and visibility. It then rolls with `d100_check_details()`, builds an embed and posts it (ephemeral when the campaign's rolls were private; this fork no longer has that setting, section 6).
 * Nothing about the roll is stored, except a one-line `campaign_events` row of kind `roll` for private campaign rolls (`record_private_roll`). That row is free text and cannot drive later decisions.
-* Campaign Luck lives in `campaign_investigators.luck` and is changed only through `CampaignService` (audited, Keeper-revertible). Personal Luck lives in `investigators.luck`.
+* Luck lives in `investigators.luck`, one value per investigator. While it plays in a campaign it changes only through `CampaignService` in that campaign's channels (audited, Keeper-revertible); otherwise through the player's own sheet and rolls.
 * `success_level()` already takes a `CheckRules` (critical range, fumble rule).
 
 Gaps: no roll identity, no record of dice/target/rules, no required difficulty, no way to attach later actions (Luck, pushing) to a roll.
@@ -87,7 +87,7 @@ Out of scope here: Luck to halve Sanity loss, Luck in combat (fumble/malfunction
 | `roll_id` | identity shown in the embed footer (`Roll #12`) |
 | `user_id`, `investigator_id` (nullable, `SET NULL` on delete) | who rolled, with which investigator |
 | `campaign_id` (nullable), `channel_id`, `guild_id` | context |
-| `luck_scope` | `campaign` (participant: campaign Luck) / `personal` / `none` |
+| `luck_scope` | `campaign` (participant, logged in the campaign) / `personal` / `none` |
 | `subject_kind`, `subject_key`, `subject_label` | skill / characteristic / number |
 | `target`, `base_value`, `difficulty` | original target and required difficulty |
 | `bonus_penalty`, `dice_json` | bonus/penalty count, tens candidates, units die, all candidate results |
@@ -122,7 +122,7 @@ Triggers make `natural`, `natural_level`, `target`, `difficulty`, dice, subject,
 
 Eligibility (`luck_eligibility`): investigator-linked skill or characteristic check; not Luck, SAN or pushed; natural result not a fumble and not already Extreme or Critical; Luck spending allowed by the rule profile; one spend per roll; enough Luck for at least the cheapest level. The offered levels are those at or above the required difficulty **and** better than the natural result, so a failure can be bought up to the requirement and an existing success can be upgraded.
 
-**Where is Luck spending allowed?** Campaign rule `luck_spending` (new, default **off**, primary Keeper sets it with `/keeper rules luck_spending:True`). Outside campaigns there is no Keeper, so it is on and spends the player's personal Luck — the player's own sheet, their own decision. In a campaign channel only participants spend Luck (their campaign Luck); anyone else rolling there (a Keeper, a non-member) gets no Luck option, so a campaign table never touches someone's personal sheet.
+**Where is Luck spending allowed?** Campaign rule `luck_spending` (new, default **off**, primary Keeper sets it with `/keeper rules luck_spending:True`). Outside campaigns there is no Keeper, so it is on and spends the investigator's Luck — the player's own sheet, their own decision; an investigator playing in a campaign cannot spend Luck outside that campaign's channels. In a campaign channel only participants spend Luck; anyone else rolling there (a Keeper, a non-member) gets no Luck option, so a campaign table never touches someone else's sheet.
 
 ### Implementation map
 
@@ -131,7 +131,7 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 | Schema | `data/sql/014_rolls.sql` |
 | Difficulty, eligibility, costs (pure) | `cocbot/rolls/rules.py` |
 | Records, reads, atomic spend | `cocbot/rolls/service.py` (`RollService`) |
-| Campaign Luck deduction + audit | `CampaignService.spend_luck_in_tx` |
+| Luck deduction on a campaign roll + audit | `CampaignService.spend_luck_in_tx` |
 | Text (no Discord) | `cocbot/ui/roll_text.py` |
 | `/check`, `/rolls` | `apps/discord_bot/main.py` |
 | Luck button and confirmation, `/rolls` embeds | `apps/discord_bot/roll_views.py` |
@@ -144,7 +144,7 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 
 ## 7. Single source of truth
 
-* Campaign Luck is deducted inside `CampaignService.spend_luck_in_tx()` — the same table and event log as the Keeper Console, so the panel, sheet and `/check` agree immediately. The roll stores the Luck before/after only as history.
+* Luck on a campaign roll is deducted inside `CampaignService.spend_luck_in_tx()` — the same column and event log as the Keeper Console, so the panel, sheet and `/check` agree immediately. The roll stores the Luck before/after only as history.
 * A Keeper revert of a later Luck adjustment works as before; `luck_spend` events themselves are not revertible (Keepers correct Luck with **Adjust**, which is logged).
 
 ## 8. Pushed rolls (prepared, not implemented)

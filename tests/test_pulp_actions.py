@@ -186,7 +186,7 @@ class CampaignActionTests(Base):
         self.seat(self.camp, ALICE, self.ada)
 
     def campaign_values(self, inv):
-        return self.conn.execute("SELECT luck, hp FROM campaign_investigators WHERE investigator_id=?",
+        return self.conn.execute("SELECT luck, hp_current FROM investigators WHERE investigator_id=?",
                                  (inv.id,)).fetchone()
 
     def test_scratch_uses_campaign_values_and_is_audited(self):
@@ -194,15 +194,14 @@ class CampaignActionTests(Base):
         r = self.svc.scratch(ALICE, SeqRandom([5]), guild_id=GUILD, channel_id=CH)
         self.assertEqual((r.campaign_id, r.luck_after, r.hp_before, r.hp_after), (self.camp.id, 30, 10, 15))
         self.assertEqual(tuple(self.campaign_values(self.ada)), (30, 15))
-        hero = self.personal(ALICE, self.ada)
-        self.assertEqual((hero.luck, hero.hp), (50, 24))                            # personal sheet untouched
         evs = self.camps.history(KEEPER, self.camp.id, self.ada.id, limit=2)
         self.assertEqual(sorted((e.kind, e.field, e.old_value, e.new_value, e.ref_id) for e in evs),
                          [("pulp_hp", "hp", "10", "15", r.event_id), ("pulp_scratch", "luck", "50", "30", r.event_id)])
         self.assertFalse(any(e.revertible for e in evs))
-        # outside the campaign channel the same player acts on the personal sheet
-        self.assertIsNone(self.svc.ignore_fumble(ALICE, guild_id=GUILD, channel_id=CH_OUT).campaign_id)
-        self.assertEqual(self.personal(ALICE, self.ada).luck, 40)
+        # outside the campaign channel a participant's values do not change (lane Un-a, U5)
+        with self.assertRaises(InvalidState):
+            self.svc.ignore_fumble(ALICE, guild_id=GUILD, channel_id=CH_OUT)
+        self.assertEqual(self.personal(ALICE, self.ada).luck, 30)
 
     def test_campaign_rules_decide(self):
         """docs/PULP.md 2.20: optional limits are campaign rules."""
