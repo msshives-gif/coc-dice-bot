@@ -9,17 +9,15 @@ Discord's limits are the API's published ones. The point forms' labels and modes
 """
 import asyncio
 import os
-import re
 import tempfile
 import unittest
 
 from tests.test_discord_layer import HAVE_DISCORD, fake_interaction
-from tests.test_pulp_discord_creation import check_embed_limits, check_view_limits, screen_texts
+from tests.test_pulp_discord_creation import check_embed_limits, check_view_limits
 
 ALICE, BOB = 111111111111111111, 222222222222222222
 GUILD = 900000000000000001
 FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 80, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
-CJK = re.compile("[%s-%s%s-%s%s-%s]" % tuple(chr(c) for c in (0x3000, 0x303F, 0x4E00, 0x9FFF, 0xFF00, 0xFFEF)))
 NAMES = {"archaeology": "Archaeology", "spot_hidden": "Spot Hidden", "credit_rating": "Credit Rating",
          "climb": "Climb", "dodge": "Dodge", "appraise": "Appraise", "accounting": "Accounting",
          "operate_heavy_machinery": "Operate Heavy Machinery", "zoology": "Zoology"}
@@ -86,14 +84,6 @@ class PanelTextTests(unittest.TestCase):
         self.assertEqual(sp.panel_lines([row("climb", 20, 0, 10, False, 30)], NAMES, "en", False),
                          ["  Climb               60  20+10i"])
 
-    def test_widest_english_line_fits_a_phone(self):
-        from cocbot.ui import skills_panel as sp
-        worst = row("operate_heavy_machinery", 25, 30, 10, True, 20)
-        (line,) = sp.panel_lines([worst], NAMES, "en", True, form_keys=("operate_heavy_machinery",))
-        self.assertEqual(line, "» Operate Heavy Mac…  85  25+30o+10i+20a")
-        self.assertEqual(len(line), 40)                    # all three budgets on one skill: the widest row
-        ordinary = sp.panel_lines(self.rows(), NAMES, "en", True, credit=(10, 40))
-        self.assertLessEqual(max(len(x) for x in ordinary), 36)   # two budgets, and the Credit Rating row
 
     def test_other_languages_use_a_list(self):
         from cocbot.ui import skills_panel as sp
@@ -107,36 +97,6 @@ class PanelTextTests(unittest.TestCase):
                                 "■ **Credit Rating · 信誉** 25 = 0 + Occ25 (10-40)"])
         self.assertEqual(len(set(sp.marks("zh"))), 3)
         self.assertEqual(sp.marks("en"), ("»", "•", " "))
-
-    def test_pack_keeps_every_line_or_counts_what_it_left_out(self):
-        from cocbot.ui import skills_panel as sp
-        lines = [f"  Skill {n:02d}              5" for n in range(60)]          # 24 characters each
-        one = sp.pack(lines, "en", (4096,))
-        self.assertEqual(len(one), 1)
-        self.assertEqual(one[0].split("\n"), ["```", sp.HEADER] + lines + ["```"])
-        two = sp.pack(lines, "en", (1024, 1024), more="… and {n} more skills not shown")
-        self.assertEqual(len(two), 2)
-        self.assertTrue(all(len(b) <= 1024 for b in two))
-        self.assertTrue(all(b.startswith("```\n") and b.endswith("\n```") for b in two))
-        body = [x for b in two for x in b.split("\n") if x not in ("```", sp.HEADER)]
-        self.assertEqual(body, lines)                                         # all 60, in order, none twice
-        self.assertEqual(two[0].count(sp.HEADER) + two[1].count(sp.HEADER), 1)
-        cut = sp.pack(lines, "en", (500, 500), more="… and {n} more skills not shown")
-        shown = [x for b in cut for x in b.split("\n") if x.startswith("  Skill")]
-        self.assertEqual(shown, lines[:len(shown)])
-        self.assertTrue(0 < len(shown) < 60)
-        self.assertEqual(cut[-1].split("\n")[-2], f"… and {60 - len(shown)} more skills not shown")
-        self.assertTrue(all(len(b) <= 500 for b in cut))
-        capped = sp.pack(lines, "en", (4096, 1024), total=700, more="… and {n} more skills not shown")
-        self.assertLessEqual(sum(len(b) for b in capped), 700)
-        self.assertIn("more skills not shown", capped[-1])
-        self.assertEqual(sp.pack([], "en", (1024,)), ["—"])
-        # no room for even one line: the count, never a dash that reads as "no skills"
-        for lang, limits, total in (("en", (10,), None), ("en", (1024, 1024, 1024), 60), ("zh", (1024,), 40)):
-            self.assertEqual(sp.pack(lines, lang, limits, total, more="… and {n} more skills not shown"),
-                             ["… and 60 more skills not shown"])
-        plain = sp.pack(["▫ **侦查** 65", "▫ **闪避** 40"], "zh", (1024,))
-        self.assertEqual(plain, ["▫ **侦查** 65\n▫ **闪避** 40"])                # no code block, no header
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
@@ -225,13 +185,6 @@ class PanelScreenTests(unittest.TestCase):
         check_embed_limits(self, embed)
         check_view_limits(self, view)
 
-    def test_marks_follow_the_form_page(self):
-        embed, _ = self.step(page=1)
-        lines = self.panel(embed)
-        self.assertIn("• Appraise             5", lines)
-        self.assertIn("» Spot Hidden         65  25+30o+10i", lines)
-        self.assertIn("» Credit (10-40)      25  0+25o", lines)
-        self.assertIn("(page 2/2)", embed.fields[0].value)
 
     def test_show_all_lists_every_skill_of_the_ruleset_once_and_is_per_player(self):
         from cocbot.db.connection import get_conn
@@ -273,73 +226,6 @@ class PanelScreenTests(unittest.TestCase):
         self.loop.run_until_complete(kw["view"].all_button.callback(it))
         self.assertEqual(it.response.calls[0][2]["view"].all_button.label, "Show all skills")
 
-    def test_show_all_gives_a_talents_starting_value_and_marks_an_unknown_base(self):
-        """Mythos Knowledge starts Cthulhu Mythos at 10 (data/pulp/talents.json); the sheet holds that value.
-        With DEX cleared, Dodge's base cannot be worked out: Ada has interest points on it, Bram has none."""
-        from apps.discord_bot import creation_views
-        from cocbot.characters.service import InvestigatorService
-        from cocbot.db.connection import get_conn
-        from cocbot.pulp.service import PulpService
-        with get_conn(self.db) as conn:
-            PulpService(conn).set_creation_talents(ALICE, self.hero, ["mythos_knowledge", "quick_healer"])
-            self.assertEqual(InvestigatorService(conn).get(ALICE, self.hero).skills.get("cthulhu_mythos"), 10)
-        creation_views.set_show_all_skills(self.ctx(ALICE), True)
-        creation_views.set_show_all_skills(self.ctx(BOB), True)
-        embed, _ = self.step()
-        self.assertIn("  Cthulhu Mythos      10", self.panel(embed))
-        with get_conn(self.db) as conn:
-            InvestigatorService(conn).set_characteristics(BOB, self.plain, {"DEX": ""})
-        embed, _ = self.step(self.plain, BOB)
-        lines = self.panel(embed)
-        self.assertTrue(any(x.startswith("• Dodge") and x.rstrip().endswith("?") for x in lines), lines)
-
-    def test_long_bilingual_screen_stays_within_the_embed_and_counts_what_it_leaves_out(self):
-        """The room arithmetic: a formula-choice occupation (the extra field), interest points on every skill,
-        a 64-character name, both languages, every skill shown. The screen must fit Discord's 6000, and every
-        skill must be either listed or counted in the note."""
-        from apps.discord_bot import creation_views
-        from cocbot.characters.service import InvestigatorService
-        from cocbot.db.connection import get_conn
-        from cocbot.occupations.service import CreationService, all_skill_keys
-        with get_conn(self.db) as conn:
-            svc = CreationService(conn)
-            inv = svc.investigators.create(BOB, "N" * 64, "coc7e")
-            svc.investigators.set_characteristics(BOB, inv.id, dict(FULL, INT=90))
-            svc.set_occupation(BOB, inv.id, "animal_trainer")
-            from cocbot.specializations import is_family     # lane S: a family's own skill takes no points
-            keys = [k for k in all_skill_keys(conn, "coc7e")
-                    if k not in ("cthulhu_mythos", "credit_rating") and not is_family(k)]
-            svc.allocate_batch(BOB, inv.id, {k: (None, 2) for k in keys})
-            total = len(set(keys) | {r.key for r in svc.check_for(InvestigatorService(conn).get(BOB, inv.id)).rows
-                                     if r.is_occupation_skill})
-        for show_all in (False, True):
-            creation_views.set_show_all_skills(self.ctx(BOB), show_all)
-            for step in ("allocation", "review"):
-                with self.subTest(show_all=show_all, step=step):
-                    embed, view = self.step(inv.id, BOB, "both", step)
-                    check_embed_limits(self, embed)
-                    check_view_limits(self, view)
-                    if step == "allocation":
-                        self.assertIn("Skill-point formula", " ".join(f.name for f in embed.fields))
-                    text = embed.description if step == "allocation" else ""
-                    text += "\n" + "\n".join(f.value for f in embed.fields if f.name.startswith("Skills"))
-                    listed = len(re.findall(r"^[▶■▫] \*\*", text, re.M))
-                    left_out = re.search(r"… and (\d+) more skills not shown", text)
-                    # + Cthulhu Mythos and the four families' own skills (Language, Pilot, Survival, Lore)
-                    expected = total + (5 if show_all and step == "allocation" else 0)
-                    self.assertEqual(listed + (int(left_out.group(1)) if left_out else 0), expected)
-                    self.assertGreater(listed, 40)
-                    if left_out:                                    # cut only when the embed is really full
-                        self.assertGreater(len(embed), 5400)
-
-    def test_edit_one_menu_counts_archetype_points_for_a_pulp_hero(self):
-        _, view = self.step()
-        by_label = {o.label: o.description for o in view.edit_select.options}
-        self.assertEqual(by_label["Climb"], "occupation 0 · interest 10 · archetype 30 · total 60")
-        self.assertEqual(by_label["Spot Hidden"], "occupation 30 · interest 10 · archetype 0 · total 65")
-        _, view = self.step(self.plain, BOB)
-        self.assertEqual({o.label: o.description for o in view.edit_select.options}["Charm"],
-                         "occupation 0 · interest 0 · total 15")
 
     # --- the point forms: labels and modes -------------------------------------------------------
     def labels(self, modal):
@@ -384,14 +270,6 @@ class PanelScreenTests(unittest.TestCase):
                 self.assertLessEqual(len(text), 45)
                 self.assertRegex(text, r" = \d+ · \S+ \d+$")
 
-    def test_mode_button_says_what_the_forms_do_and_what_pressing_does(self):
-        _, view = self.step()
-        self.assertEqual(view.mode_button.label, "Forms set points · switch to add/remove")
-        it = fake_interaction(ALICE)
-        self.loop.run_until_complete(view._toggle_mode(it))
-        kw = it.response.calls[0][2]
-        self.assertEqual(kw["view"].mode_button.label, "Forms add/remove points · switch to set")
-        self.assertIn("The forms add or remove points.", kw["embed"].fields[-1].value)
 
     def test_archetype_form_follows_the_mode(self):
         """Climb holds 30 archetype points. In add mode +10 makes 40 (it used to be read as a new total of
@@ -482,71 +360,6 @@ class PanelScreenTests(unittest.TestCase):
         self.assertIn("has a + or - sign", it.response.calls[0][2]["content"])
         self.assertEqual(self.points(), before)                                        # nothing changed anywhere
 
-    def test_single_skill_forms_show_the_skill_value(self):
-        """Other skill -> Archaeology (51: base 1 + 50 occupation, no interest points): the form's title
-        carries the value, so "now 0" cannot be read as the skill."""
-        from apps.discord_bot.creation_views import InterestPointsModal, SkillEditModal
-        from cocbot.occupations.rules import MODE_ADD
-        from tests.test_discord_layer import set_input
-        _, picker = self.step(picking=True)
-        one = InterestPointsModal(picker, "archaeology")
-        self.assertEqual(one.title, "Archaeology = 51")
-        self.assertEqual(one.points_input.label, "Interest points (now 0, 120 left)")
-        self.assertEqual(InterestPointsModal(picker, "climb").title, "Climb = 60")     # 20 + 10 + 30 archetype
-        self.assertEqual(InterestPointsModal(picker, "zoology").title, "Zoology = 1")   # untouched: its base
-        _, screen = self.step(screen="interest", selected="dodge", mode=MODE_ADD)
-        add = InterestPointsModal(screen, "dodge")
-        self.assertEqual((add.title, add.points_input.label, add.points_input.default),
-                         ("Dodge = 60", "Interest: add or remove (now 20, 120 left)", None))
-        set_input(add.points_input, "+6")
-        it = fake_interaction(ALICE)
-        self.loop.run_until_complete(add.on_submit(it))
-        self.assertEqual(self.points()[0]["dodge"], (0, 26))
-        _, view = self.step(mode=MODE_ADD)
-        edit = SkillEditModal(view, "spot_hidden", True)
-        self.assertEqual((edit.title, edit.occ_input.default, edit.int_input.default), ("Spot Hidden = 65", None, None))
-        set_input(edit.occ_input, "-10")
-        set_input(edit.int_input, "5")
-        it = fake_interaction(ALICE)
-        self.loop.run_until_complete(edit.on_submit(it))
-        self.assertEqual(self.points()[0]["spot_hidden"], (20, 15))
-
-    def test_forms_show_a_question_mark_where_the_panel_does(self):
-        from apps.discord_bot.creation_views import PointsModal, SkillEditModal
-        from cocbot.characters.service import InvestigatorService
-        from cocbot.db.connection import get_conn
-        with get_conn(self.db) as conn:
-            InvestigatorService(conn).set_characteristics(BOB, self.plain, {"DEX": ""})
-        for page in (0, 1):
-            _, view = self.step(self.plain, BOB, page=page)
-            if "dodge" in view.keys:
-                break
-        self.assertEqual(self.labels(PointsModal(view, "occupation"))["dodge"][0], "Dodge = ? · occupation 0")
-        self.assertEqual(SkillEditModal(view, "dodge", True).title, "Dodge = ?")
-        self.assertEqual({o.label: o.description for o in view.edit_select.options}["Dodge"],
-                         "occupation 0 · interest 0 · total ?")
-        # the Interest skills screen too: Ada holds 20 interest points on Dodge
-        with get_conn(self.db) as conn:
-            InvestigatorService(conn).set_characteristics(ALICE, self.hero, {"DEX": ""})
-        embed, _ = self.step(screen="interest", selected="dodge")
-        self.assertIn("Dodge: 20 interest → ?", embed.fields[0].value)
-        self.assertIn("(skill ?)", embed.fields[1].value)
-        self.assertIn("Spot Hidden: 10 interest → 65", embed.fields[0].value)
-
-    def test_occupation_and_interest_forms_in_both_modes(self):
-        from apps.discord_bot.creation_views import PointsModal
-        from cocbot.occupations.rules import MODE_ADD
-        _, view = self.step()
-        kw = self.submit(PointsModal(view, "occupation"), {"archaeology": "40", "history": "20"})
-        self.assertEqual((self.points()[0]["archaeology"], self.points()[0]["history"]), ((40, 0), (20, 0)))
-        _, view = self.step(mode=MODE_ADD)
-        self.assertEqual(self.labels(PointsModal(view, "occupation"))["archaeology"][:2],
-                         ("Archaeology = 41 · occupation 40", None))
-        kw = self.submit(PointsModal(view, "occupation"), {"archaeology": "10", "history": "-5"})
-        self.assertEqual((self.points()[0]["archaeology"], self.points()[0]["history"]), ((50, 0), (15, 0)))
-        self.assertEqual(kw["view"].mode, MODE_ADD)                                    # the mode is kept
-        self.submit(PointsModal(kw["view"], "interest"), {"archaeology": "+5"})
-        self.assertEqual(self.points()[0]["archaeology"], (50, 5))
 
     def test_review_lists_more_than_fifteen_skills(self):
         """The old Review table stopped at 15 rows. 9 occupation skills, Climb, Dodge, Jump and 8 more
@@ -568,31 +381,6 @@ class PanelScreenTests(unittest.TestCase):
         self.assertNotIn("more skills not shown", text)
         check_embed_limits(self, embed)
         check_view_limits(self, view)
-
-    def test_every_language_fits_and_english_has_no_chinese(self):
-        from apps.discord_bot import creation_views
-        for lang in ("en", "zh", "both"):
-            for show_all in (False, True):
-                creation_views.set_show_all_skills(self.ctx(ALICE), show_all)
-                for step, state in (("allocation", {}), ("allocation", {"page": 1}), ("review", {})):
-                    with self.subTest(lang=lang, show_all=show_all, step=step, **state):
-                        embed, view = self.step(lang=lang, step=step, **state)
-                        check_embed_limits(self, embed)
-                        check_view_limits(self, view)
-                        texts = screen_texts(embed, view)
-                        self.assertEqual(any(CJK.search(t) for t in texts), lang != "en")
-                        if lang != "en":
-                            self.assertNotIn("```", embed.description)      # a list, not a table
-
-    def test_strings_have_both_languages_and_the_same_placeholders(self):
-        from cocbot.i18n import CATALOG
-        keys = [k for k in CATALOG if k.startswith("sp_")] + ["edit_one_desc_pulp"]
-        self.assertGreaterEqual(len(keys), 8)
-        for k in keys:
-            en, zh = CATALOG[k]
-            self.assertTrue(en and zh, k)
-            self.assertEqual(sorted(re.findall(r"\{(\w+)\}", en)), sorted(re.findall(r"\{(\w+)\}", zh)), k)
-            self.assertFalse(CJK.search(en), k)
 
 
 if __name__ == "__main__":

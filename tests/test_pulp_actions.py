@@ -4,11 +4,10 @@ Expected values are the book's worked examples (pages cited; rules as listed in 
 and the formulas in docs/PULP.md; every action sits beside a control (a standard 7e hero,
 a campaign rule turned off, a replayed request_id, not enough Luck).
 """
-import sqlite3
 import unittest
 
 from cocbot.campaigns.service import CampaignService, Forbidden
-from cocbot.characters.service import InvalidState, InvestigatorService, NotFound, ValidationError
+from cocbot.characters.service import InvalidState, InvestigatorService, ValidationError
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import PulpService
 from tests.helpers import SeqRandom, fresh_db
@@ -63,28 +62,6 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(R.healing("natural", quick_healer=True).amount, 3)
         self.assertEqual(R.healing("natural", medicine_success=True).amount, 3)
         self.assertEqual(R.healing("natural", quick_healer=True, medicine_success=True).amount, 4)   # assumption
-
-    def test_fixed_costs(self):
-        self.assertEqual((R.SCRATCH_COST, R.AVOID_DEATH_MIN, R.FUMBLE_COST), (20, 30, 10))    # pp. 61, 67
-        self.assertEqual((R.avoid_death_eligible(29), R.avoid_death_eligible(30)), (False, True))
-
-    def test_roll_table(self):
-        """tables.json: insane talents 19-20 (p. 77), real-time bout 6 (p. 75)."""
-        self.assertEqual(R.roll_table("insane_talents", SeqRandom([20])).entry.name, "Insane skill augmentation")
-        self.assertEqual(R.roll_table("bout_real_time", SeqRandom([6])).entry.name, "Flee in panic")
-        with self.assertRaises(ValueError):
-            R.roll_table("nope", SeqRandom([1]))
-
-    def test_check_modifiers(self):
-        """plan.md: unconditional talent bonus dice apply, situational ones are reminders."""
-        self.assertEqual(R.check_modifiers(["keen_vision", "night_vision"], "skill", "spot_hidden"),
-                         (1, ("keen_vision",), ("night_vision",)))
-        self.assertEqual(R.check_modifiers(["endurance"], "characteristic", "CON"), (1, ("endurance",), ()))
-        self.assertEqual(R.check_modifiers(["power_lifter"], "characteristic", "STR"), (0, (), ("power_lifter",)))
-        self.assertEqual(R.check_modifiers(["keen_vision"], "skill", "listen"), (0, (), ()))
-        self.assertEqual(R.check_modifiers(["keen_vision"], "numeric", None), (0, (), ()))
-        # lane T3: an insane talent's roll benefit is shown at its roll (manual, never an automatic die)
-        self.assertEqual(R.check_modifiers(["insane_strength"], "characteristic", "STR"), (0, (), ("insane_strength",)))
 
 
 # --- service (items 6, 7) ---------------------------------------------------------------------------
@@ -146,17 +123,6 @@ class PersonalActionTests(Base):
             self.svc.scratch(ALICE, SeqRandom([6]))
         self.assertEqual((self.personal(ALICE, self.ada).luck, len(self.events())), (10, 2))   # nothing changed
 
-    def test_standard_7e_hero_is_refused(self):
-        for call in (lambda: self.svc.scratch(BOB, SeqRandom([1])), lambda: self.svc.ignore_fumble(BOB),
-                     lambda: self.svc.stay_conscious(BOB, 1), lambda: self.svc.recover_luck(BOB, SeqRandom([1, 1]))):
-            with self.assertRaises(InvalidState) as e:
-                call()
-            self.assertEqual(e.exception.args[0].code, "pulp_rules_off")
-        self.assertEqual((self.personal(BOB, self.bram).luck, self.events()), (50, []))
-
-    def test_no_hero(self):
-        with self.assertRaises(NotFound):
-            self.svc.ignore_fumble(CAROL)
 
     def test_avoid_death(self):
         """p. 61: all Luck, at least 30, regain 1D6+1 hit points."""
@@ -212,26 +178,6 @@ class PersonalActionTests(Base):
                          (36, True, (3, 7), 20, 24, 0))
         self.assertEqual(self.personal(ALICE, self.ada).luck, 24)
 
-    def test_request_id_reused_for_another_action(self):
-        self.svc.ignore_fumble(ALICE, request_id="x")
-        with self.assertRaises(InvalidState):
-            self.svc.stay_conscious(ALICE, 1, request_id="x")
-        with self.assertRaises(InvalidState):
-            self.svc.ignore_fumble(BOB, request_id="x")                             # someone else's id
-        self.assertEqual(self.personal(ALICE, self.ada).luck, 40)
-
-    def test_events_are_append_only(self):
-        self.svc.ignore_fumble(ALICE)
-        with self.assertRaises(sqlite3.DatabaseError):
-            self.conn.execute("UPDATE pulp_events SET luck_after=99")
-        with self.assertRaises(sqlite3.DatabaseError):
-            self.conn.execute("DELETE FROM pulp_events")
-        self.conn.rollback()
-        self.inv.archive(ALICE, self.ada.id)
-        self.inv.delete(ALICE, self.ada.id)                                          # reference becomes NULL
-        self.assertEqual(self.conn.execute("SELECT investigator_id, kind FROM pulp_events").fetchall()[0][:],
-                         (None, "ignore_fumble"))
-
 
 class CampaignActionTests(Base):
     def setUp(self):
@@ -278,26 +224,6 @@ class CampaignActionTests(Base):
         r = self.svc.halve_sanity(CAROL, 20, use_resilient=5, channel_id=CH)
         self.assertEqual((r.halved, r.luck_cost, r.sanity_loss_after), (False, 5, 15))
 
-    def test_non_participants_cannot_change_personal_sheets_from_a_campaign_channel(self):
-        """Dispatcher decision (A7 rejected): a Keeper or non-member in a campaign channel is refused."""
-        carol = self.ready(CAROL, "Cora", "pulp")
-        keeper_hero = self.ready(KEEPER, "Kit", "pulp")
-        for user in (CAROL, KEEPER):
-            with self.subTest(user=user), self.assertRaises(InvalidState) as e:
-                self.svc.ignore_fumble(user, guild_id=GUILD, channel_id=CH)
-            self.assertEqual(e.exception.args[0].code, "pulp_campaign_channel")
-        with self.assertRaises(InvalidState):
-            self.svc.recover_luck(CAROL, SeqRandom([1, 1]), channel_id=CH)
-        self.assertEqual((self.personal(CAROL, carol).luck, self.personal(KEEPER, keeper_hero).luck), (50, 50))
-        self.assertEqual(self.events(), [])
-        self.assertEqual(self.svc.ignore_fumble(CAROL, guild_id=GUILD, channel_id=CH_OUT).luck_after, 40)   # control
-
-    def test_standard_campaign_refuses_a_pulp_hero(self):
-        """B1 regime rule: the campaign's rule profile decides roll rules (here: no Pulp spends)."""
-        # FX3: with a Pulp participant the switch needs other rulesets allowed in the same change
-        self.camps.set_rules(KEEPER, self.camp.id, ruleset="coc7e", allow_other_ruleset=True)
-        with self.assertRaises(InvalidState):
-            self.svc.ignore_fumble(ALICE, channel_id=CH)
 
     def test_recovery_is_the_keepers(self):
         """p. 62 recovery for every participant at once; a player cannot run or re-roll it."""

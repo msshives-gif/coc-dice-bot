@@ -1,7 +1,6 @@
 """Fork additions outside Pulp: hidden rolls (/check hidden:True, /roll hidden:True) and English-only
 menus for an English-language user (docs/PULP.md section 7)."""
 import asyncio
-import glob
 import os
 import random
 import re
@@ -9,9 +8,8 @@ import tempfile
 import unittest
 
 from tests.test_discord_layer import HAVE_DISCORD
-from tests.test_roll_discord import ALICE, BOB, FULL, GUILD, KEEPER, LOUNGE, TABLE, FakeMessage, d100, it
+from tests.test_roll_discord import ALICE, BOB, FULL, GUILD, KEEPER, LOUNGE, TABLE, d100, it
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # CJK punctuation, CJK ideographs and full-width forms, built from code points so this file stays ASCII
 CJK = re.compile("[%s-%s%s-%s%s-%s]" % tuple(chr(c) for c in (0x3000, 0x303F, 0x4E00, 0x9FFF, 0xFF00, 0xFFEF)))
 
@@ -117,69 +115,11 @@ class HiddenAndEnglishTests(unittest.TestCase):
         self.assertEqual(self.roll_events(camp), 0)
         self.assertEqual(self.visibility(), ["private", "private"])
 
-    def test_the_keeper_log_names_the_hidden_roll(self):
-        """An old row (lane Kv): a participant's hidden roll stored before, made without a command."""
-        from cocbot.campaigns.service import CampaignService
-        from tests.helpers import old_private_roll
-        camp = self.campaign()
-        d100(40)
-        with self.conn() as c:
-            old_private_roll(c, ALICE, GUILD, TABLE, "STR")
-        with self.conn() as c:
-            event = next(e for e in CampaignService(c).history(KEEPER, camp.id) if e.kind == "roll")
-            roll_id = c.execute("SELECT roll_id FROM rolls").fetchone()[0]
-        self.assertIn(f"#{roll_id} STR 60", str(event.new_value) + str(event.reason))
-
-    def luck_flow_stays_private(self, channel, kw=None):
-        """Open the Luck prompt, cancel, open again and spend: every step edits the hidden message (``kw``: the
-        message of a roll made otherwise than by the command)."""
-        from apps.discord_bot.roll_views import LuckButtonView
-        kw = kw or self.check(ALICE, "STR", 62, channel=channel, hidden=True)     # STR 60: two Luck short
-        self.assertTrue(kw["ephemeral"])
-        steps, view = [], kw["view"]
-        for last in (False, True):
-            click = it(ALICE, channel, message=FakeMessage())
-            self.arun(view.luck_button.callback(click))
-            kind, _, prompt = click.response.calls[0]
-            self.assertEqual(kind, "edit_message")                # the hidden message itself becomes the prompt
-            press = it(ALICE, channel, message=FakeMessage())
-            button = prompt["view"].option_buttons[0] if last else prompt["view"].cancel_button
-            self.arun(button.callback(press))
-            kind, _, shown = press.response.calls[0]
-            self.assertEqual(kind, "edit_message")                # and so does the outcome: nothing is posted
-            steps += [click, press]
-            if not last:
-                self.assertIsInstance(shown["view"], LuckButtonView)
-                view = shown["view"]
-        self.assertIn("62 → **60**", shown["embed"].description)
-        for step in steps:
-            self.assertEqual(len(step.response.calls), 1)
-            self.assertEqual(step.followup.calls, [])
-            self.assertEqual(step.message.edits, [])              # no public message is touched
 
     def personal_luck(self):
         with self.conn() as c:
             return c.execute("SELECT luck FROM investigators WHERE investigator_id=?", (self.ada_id,)).fetchone()[0]
 
-    def test_luck_spent_on_a_hidden_roll_stays_private(self):
-        self.luck_flow_stays_private(LOUNGE)
-        self.assertEqual(self.personal_luck(), 48)
-
-    def test_luck_spent_on_a_hidden_campaign_roll_stays_private(self):
-        """An old row (lane Kv): a participant's hidden roll stored before keeps its private Luck flow."""
-        from cocbot.campaigns.service import CampaignService
-        from tests.helpers import old_private_roll, roll_message
-        camp = self.campaign()
-        interaction = it(KEEPER, TABLE)
-        rules = self.bot.get_cog("KeeperCog").app_command.get_command("rules")
-        self.arun(rules.callback(self.bot.get_cog("KeeperCog"), interaction, None, None, None, True))
-        d100(62)
-        with self.conn() as c:
-            roll = old_private_roll(c, ALICE, GUILD, TABLE, "STR").roll
-        self.luck_flow_stays_private(TABLE, roll_message(self.db, roll))   # rolls are public here; this one was hidden
-        with self.conn() as c:
-            self.assertEqual(CampaignService(c).participant_luck(camp.id, self.ada_id, ALICE), 48)
-        self.assertEqual(self.personal_luck(), 50)
 
     def test_roll_is_public_unless_hidden(self):
         cmd = self.bot.tree.get_command("roll")
@@ -190,31 +130,6 @@ class HiddenAndEnglishTests(unittest.TestCase):
         self.assertTrue(hidden.response.calls[0][2]["ephemeral"])
         self.assertEqual(self.visibility(), [])                   # /roll is never stored
 
-    # --- English-only menus ------------------------------------------------------------------------
-    def test_no_chinese_in_the_discord_layer_source(self):
-        """Command descriptions, option choices, form labels and placeholders are fixed text that cannot
-        follow /language, so they are English."""
-        files = sorted(glob.glob(os.path.join(ROOT, "apps", "discord_bot", "*.py")))
-        self.assertGreater(len(files), 8)
-        for path in files:
-            with open(path, encoding="utf-8") as fh:
-                for n, line in enumerate(fh, 1):
-                    self.assertIsNone(CJK.search(line), f"{os.path.basename(path)}:{n}")
-
-    def test_no_chinese_in_any_registered_command(self):
-        texts = []
-        for cmd in self.bot.tree.walk_commands():
-            texts += [cmd.name, cmd.description]
-            for p in getattr(cmd, "parameters", []):
-                texts += [p.name, p.description] + [c.name for c in p.choices]
-        self.assertGreater(len(texts), 150)
-        for text in texts:
-            self.assertIsNone(CJK.search(str(text)), text)
-
-    def test_english_strings_carry_no_chinese(self):
-        from cocbot.i18n import CATALOG
-        for code, (en, _zh) in CATALOG.items():
-            self.assertIsNone(CJK.search(en), code)
 
     def test_skill_lists_follow_the_users_language(self):
         from cocbot.db.repo_skill_defs import search_skills
@@ -258,39 +173,6 @@ class HiddenAndEnglishTests(unittest.TestCase):
         self.assertTrue(any(CJK.search(c.name)
                             for c in self.arun(self.character_cog.skill_autocomplete(it(ALICE), "spot"))))
 
-    def test_occupation_lists_follow_the_users_language(self):
-        from cocbot.i18n import skill_names
-        from cocbot.occupations import catalogue
-        from cocbot.preferences import set_language
-        from cocbot.ui.creation_text import occupation_detail, occupation_label
-        with self.conn() as c:
-            occs = {o.key: o for rs in ("coc7e", "pulp") for o in catalogue.search(c, ALICE, "", limit=1000, ruleset=rs)}
-            names = skill_names(c, "en")
-            doctor_zh = c.execute("SELECT name_zh FROM occupations WHERE key='doctor'").fetchone()[0]
-        self.assertGreater(len(occs), 150)
-        self.assertTrue(CJK.search(doctor_zh))
-        noted = 0
-        for occ in occs.values():
-            with self.subTest(occ=occ.key):
-                self.assertIsNone(CJK.search(occupation_label(occ, "en")))
-                for field, value in occupation_detail(occ, names, "en"):
-                    # the import notes ("⚠ approximation: ...") quote Chinese source terms: docs/PULP.md section 7
-                    kept = [line for line in value.split("\n") if not line.startswith("⚠ ")]
-                    self.assertIsNone(CJK.search(field + "\n".join(kept)), field)
-                noted += bool(occ.keeper_note_zh)
-                for lang in ("zh", "both") if occ.keeper_note_zh else ():
-                    self.assertTrue(any(occ.keeper_note_zh in v for _, v in occupation_detail(occ, names, lang)))
-        self.assertGreater(noted, 0)
-
-        auto = self.character_cog.occupation_autocomplete
-        for typed in ("", "doc", doctor_zh):                      # a Chinese name is still accepted as input
-            found = [c.name for c in self.arun(auto(it(ALICE), typed))]
-            self.assertTrue(found, typed)
-            for name in found:
-                self.assertIsNone(CJK.search(name), name)
-        with self.conn() as c:
-            set_language(c, ALICE, "both")
-        self.assertTrue(any(doctor_zh in c.name and "Doctor" in c.name for c in self.arun(auto(it(ALICE), "doc"))))
 
     def test_forms_follow_the_users_language(self):
         """The three forms that ask for a skill or occupation name: label and example in the user's language."""

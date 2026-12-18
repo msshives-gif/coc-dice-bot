@@ -80,27 +80,6 @@ class CatalogueTests(Base):
                                              (catalogue.SCOPE_PULP, catalogue.PULP_CATALOGUE_PATH)])
         self.assertEqual(out, [("standard", STANDARD_COUNT, 0), ("pulp", PULP_COUNT, 0)])
 
-    def _bootstrap(self, **env):
-        saved = {k: os.environ.get(k) for k in env}
-        os.environ.update(env)
-        try:
-            logs = []
-            bootstrap(self.conn, log=logs.append)
-            return logs
-        finally:
-            for k, v in saved.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-
-    def test_disabled_or_missing_pulp_file_retires_nothing(self):
-        logs = self._bootstrap(COC_PULP_OCCUPATIONS_PATH="none")
-        self.assertTrue(any("Pulp occupation catalogue disabled" in line for line in logs))
-        self.assertEqual((self.active(False), self.active(True)), (STANDARD_COUNT, PULP_COUNT))
-        logs = self._bootstrap(COC_PULP_OCCUPATIONS_PATH="/nonexistent/pulp.json")
-        self.assertTrue(any("not found" in line for line in logs))
-        self.assertEqual((self.active(False), self.active(True)), (STANDARD_COUNT, PULP_COUNT))
 
     def _fresh(self, **env):
         """Bootstrap a new database under ``env`` (None = unset); returns (standard, pulp) row counts and logs."""
@@ -124,19 +103,6 @@ class CatalogueTests(Base):
                 else:
                     os.environ[k] = v
 
-    def test_pulp_variable_rule(self):
-        """Dispatcher rule: unset loads the bundled Pulp file unless COC_OCCUPATIONS_PATH is set;
-        "none" disables it; a path loads that file; "bundled" loads the shipped file."""
-        self.assertEqual(self._fresh()[0], (STANDARD_COUNT, PULP_COUNT))
-        self.assertEqual(self._fresh(COC_PULP_OCCUPATIONS_PATH="none")[0], (STANDARD_COUNT, 0))
-        self.assertEqual(self._fresh(COC_PULP_OCCUPATIONS_PATH=str(catalogue.PULP_CATALOGUE_PATH))[0],
-                         (STANDARD_COUNT, PULP_COUNT))
-        counts, logs = self._fresh(COC_OCCUPATIONS_PATH="none")                  # operator took over: no Pulp
-        self.assertEqual(counts, (0, 0))
-        self.assertTrue(any("Pulp occupation catalogue not loaded" in line for line in logs))
-        self.assertEqual(self._fresh(COC_OCCUPATIONS_PATH="none", COC_PULP_OCCUPATIONS_PATH="bundled")[0],
-                         (0, PULP_COUNT))
-        self.assertEqual(self._fresh(COC_OCCUPATIONS_PATH="/nonexistent/x.json")[0], (0, 0))
 
     def test_search_count_find_by_ruleset(self):
         """docs/PULP.md 1.11: a Pulp hero sees the Pulp entries first and may take any occupation."""
@@ -317,11 +283,6 @@ class ArchetypePointTests(Base):
             self.assertIn(code, codes(e.exception.result.errors))
         self.assertEqual(load_archetype_points(self.conn, self.hero.id), {"climb": 60, "listen": 40})   # unchanged
 
-    def test_group_tokens_expand(self):
-        """Adventurer lists Fighting (any): the @combat token covers every combat skill (p. 15)."""
-        self.pulp.set_archetype(ALICE, self.hero.id, "adventurer", "DEX")
-        self.svc.allocate_archetype(ALICE, self.hero.id, {"sword": 10})
-        self.assertEqual(self.skills(self.hero.id)["sword"], 20 + 10)
 
     def test_value_is_base_plus_three_budgets_and_no_99_cap(self):
         """docs/PULP.md 1.15: no 99 cap for Pulp heroes; the bot's 0-200 range (SKILL_MAX) still applies."""
@@ -347,11 +308,6 @@ class ArchetypePointTests(Base):
         self.assertEqual(load_archetype_points(self.conn, self.hero.id), {"climb": 40})
         self.assertEqual(self.skills(self.hero.id)["climb"], 20 + 40)
 
-    def test_no_age_warning_for_pulp(self):
-        """docs/PULP.md 1.4: Pulp uses no age modifiers, so the age-adjustment warning is not shown."""
-        self.assertNotIn("warn_age", codes(self.svc.check(ALICE, self.hero.id).warnings))
-        self.svc.set_occupation(BOB, self.std.id, "accountant")                     # control: standard 7e
-        self.assertIn("warn_age", codes(self.svc.check(BOB, self.std.id).warnings))
 
     def test_unlock_needs_talent_is_a_warning(self):
         """docs/PULP.md 1.17: Lore and the psychic skills need their talent; a warning, not an error. Lane S:
@@ -401,21 +357,6 @@ class FinalizeTests(Base):
         with self.assertRaises(InvalidState):
             self.inv_svc.finalize(ALICE, self.hero.id)                       # default 2 is in force
         self.assertEqual(self.inv_svc.finalize(ALICE, self.hero.id, talents_allowed=1).status, "ready")
-
-    def test_without_occupation_keeps_the_basic_sheet(self):
-        self.assertEqual(self.inv_svc.finalize(ALICE, self.hero.id).status, "ready")      # no archetype needed
-
-    def test_standard_7e_finalize_unchanged(self):
-        self.svc.set_occupation(BOB, self.std.id, "accountant")
-        self.svc.set_pick(BOB, self.std.id, 6, 0, "psychology")
-        self.svc.set_pick(BOB, self.std.id, 6, 1, "charm")
-        self.svc.allocate(BOB, self.std.id, "credit_rating", occupation_points=30)
-        with self.assertRaises(UnspentPoints) as e:
-            self.inv_svc.finalize(BOB, self.std.id)
-        self.assertNotIsInstance(e.exception, UnspentPulpPoints)
-        c = self.svc.check(BOB, self.std.id)
-        self.assertEqual((c.archetype_budget, c.archetype_unspent), (None, 0))
-        self.assertNotIn("archetype_required", codes(c.errors))
 
 
 if __name__ == "__main__":

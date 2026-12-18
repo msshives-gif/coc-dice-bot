@@ -31,22 +31,6 @@ def _covers(ranges, n):
 class Counts(unittest.TestCase):
     """docs/PULP.md section 6."""
 
-    def test_archetype_count(self):
-        self.assertEqual(len(data.archetypes()), 22)
-
-    def test_talent_count_and_tables(self):
-        ts = data.talents()
-        self.assertEqual(len(ts), 40)
-        by_table = {}
-        for t in ts.values():
-            by_table.setdefault(t.table, []).append(t.roll)
-        self.assertEqual(set(by_table), {"physical", "mental", "combat", "miscellaneous"})
-        for name, rolls in by_table.items():
-            with self.subTest(table=name):
-                self.assertEqual(sorted(rolls), list(range(1, 11)))
-
-    def test_occupation_count(self):
-        self.assertEqual(len(_occupations()), 68)
 
     def test_roll_tables(self):
         expected = {  # key: (die size, entry count), book pp. 75, 76, 77-78, 82

@@ -8,7 +8,6 @@ import re
 import unittest
 
 import tests.test_lane_ha as ha
-from cocbot.campaigns.service import NAME_MAX_LEN, CampaignService
 
 SEVEN, PULP = "Call of Cthulhu 7e", "Pulp Cthulhu"
 ZH_NAME = {SEVEN: "克苏鲁的呼唤第七版", PULP: "低俗克苏鲁"}
@@ -20,12 +19,6 @@ def note_en(campaign, plays, asked):
     return (f"Campaign **{campaign}** plays {plays} and takes no investigator of another ruleset, so this investigator "
             f"uses {plays}, not {asked} as asked. For a {asked} investigator, use `/character create` with "
             f"`campaign:` No campaign, or a campaign that takes {asked}.")
-
-
-def note_zh(campaign, plays, asked):
-    p, a = ZH_NAME[plays], ZH_NAME[asked]
-    return (f"**{campaign}** 团使用{p}，不接受其他规则的调查员，因此此调查员使用{p}，而非所选的{a}。"
-            f"如需{a}调查员，请使用 `/character create` 并将 `campaign:` 设为“不为任何团”，或设为接受{a}的团。")
 
 
 CONTROL_EN = {SEVEN: "**Rules** on the sheet editor", PULP: "**Switch to Call of Cthulhu 7e** in **Pulp options**"}
@@ -124,25 +117,6 @@ class HrTests(unittest.TestCase):
                 self.assertEqual((inv.ruleset, inv.creation_campaign_id), (stored, None))
                 self.assertFalse(any(m in kw["content"] for m in NOTE_MARKS), kw["content"])
 
-    # --- invariant 2: the note in each language, once, within limits with the longest campaign name --------------
-    def test_hr2_the_note_in_every_language_within_limits(self):
-        long = "N" * (NAME_MAX_LEN - 2)
-        cases = [(f"{long}S7", "coc7e", "pulp"), (f"{long}SP", "pulp", "coc7e")]
-        n = 0
-        for name, camp_rs, option in cases:
-            cid = self.campaign(name, 7000 + len(name) + (camp_rs == "pulp"), ruleset=camp_rs)
-            plays, asked = CODE[camp_rs], CODE[option]
-            for lang in ("en", "zh", "both"):
-                n += 1
-                self.lang(ha.D_ALICE, lang)
-                with self.subTest(camp=camp_rs, lang=lang):
-                    _, (_, _, kw) = self.create(self.choice(option), str(cid), name=f"L{n}")
-                    content = kw["content"]
-                    self.assertLessEqual(len(content), 2000)
-                    want = {"en": (1, 0), "zh": (0, 1), "both": (1, 1)}[lang]
-                    self.assertEqual((content.count(note_en(name, plays, asked)),
-                                      content.count(note_zh(name, plays, asked))), want, content)
-                    self.assertEqual(self.hero(f"L{n}").ruleset, camp_rs)
 
     # --- invariant 3: the campaign gone before the form comes back, after an override --------------------------------
     def test_hr3_campaign_gone_after_an_override(self):

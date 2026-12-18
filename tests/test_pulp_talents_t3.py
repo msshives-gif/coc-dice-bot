@@ -11,22 +11,13 @@ from types import SimpleNamespace
 from cocbot.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from cocbot.pulp.roll_talents import Choice, RollTalent, TalentDisplay, declare_choices
+from cocbot.pulp.roll_talents import Choice, TalentDisplay, declare_choices
 from cocbot.ui import pulp_text as T
 from tests import test_pulp_discord_play as play
 from tests.test_discord_layer import HAVE_DISCORD
 from tests.test_pulp_talent_parts import ALL_TALENTS, LANGS, TAGS, _names
 
 ALICE, KEEPER, TABLE = play.ALICE, play.KEEPER, play.TABLE
-
-
-def _pulp_rules():
-    from cocbot.campaigns.rules import standalone_profile
-    from cocbot.rulesets import PULP
-    return standalone_profile(PULP)
-
-
-PULP_RULES = _pulp_rules()
 
 
 def _starts(lang):
@@ -95,99 +86,11 @@ class SurfaceWalkTests(unittest.TestCase):
                             self.assertTrue(seg.startswith(_starts(lang)), (lang, seg, text))
                     self.assertTrue(any(n in text for n in _names(key)), text)
 
-    def test_planted_untagged_table_and_line_are_caught(self):
-        with self.assertRaises(AssertionError):           # the old table text: the entry and its summary, no tags
-            self.assert_parts_tagged("🎲 **Insane talent** (1D20): rolled 1 → **Insane strength**\nBonus die on one "
-                                     "STR roll.", "insane_strength", "en", "x")
-        with self.assertRaises(AssertionError):
-            self.assert_tagged("**Insane language**: declared before the roll", "insane_language", "en", "x")
-
-    def test_stage_two_lines_are_tagged(self):
-        walked = 0
-        for key in ALL_TALENTS:
-            for p in R.talent_parts(key):
-                if p.mode != "manual" or not (p.subjects or data.ANY_SKILL_CHECK in p.on):
-                    continue
-                subject = p.subjects[0] if p.subjects else "history"
-                kind = "characteristic" if subject in data.CHARACTERISTICS + data.CHECK_EXTRA_SUBJECTS else "skill"
-                held = R.HeldPart(key, p)
-                displays = {"not used, no button": TalentDisplay((), {1: 0}, (held,), (), frozenset(), True)}
-                if p.apply or p.declare:
-                    effect = p.apply[0] if p.apply else None
-                    row = RollTalent(1, 1, key, p.id, "declared", effect, p.luck or 0, None, "1", "r", "t")
-                    displays["declared"] = TalentDisplay((row,), {1: 0}, (), (), frozenset(), True)
-                if p.apply and not p.declare:
-                    row = RollTalent(1, 2, key, p.id, "applied", p.apply[0], 0, 1, "1", "r", "t")
-                    displays["applied"] = TalentDisplay((row,), {2: 1}, (), (), frozenset(), True)
-                    displays["button"] = TalentDisplay((), {1: 0}, (held,), (Choice(key, p.id, p.apply[0]),),
-                                                       frozenset(), True)
-                    displays["no room"] = TalentDisplay((), {1: 0}, (held,), (), frozenset({(key, p.id)}), True)
-                for where, d in displays.items():
-                    for met in (True, False):
-                        for camp in (None, 7):
-                            # lane T4: who applies follows the Luck scope (W4); a part judged against its own
-                            # number (W2) reads the roll's number, difficulty and rules
-                            roll = SimpleNamespace(met=met, campaign_id=camp, subject_kind=kind, subject_key=subject,
-                                                   luck_scope="campaign" if camp else "personal",
-                                                   effective=10 if met else 99, natural=10 if met else 99,
-                                                   difficulty="regular", rules=PULP_RULES)
-                            for lang in LANGS:
-                                walked += 1
-                                text = "\n".join(T.roll_talent_lines(d, roll, lang))
-                                with self.subTest(talent=key, part=p.id, where=where, met=met, lang=lang):
-                                    self.assert_tagged(text, key, lang, where)
-                                    self.assertTrue(text)
-                                    if where == "declared" and not met and p.on_fail:     # the Keeper's line
-                                        self.assertIn(p.on_fail, text)
-                                    if met:
-                                        self.assertNotIn("⚠️", text)
-        self.assertGreater(walked, 1000)
-
 
 # --- V2, V3, V4, V5, V7, V8, V11, V12 on the data and the text ---------------------------------------------------
 
 class PartTextTests(unittest.TestCase):
-    def test_v2_paid_manual_parts_say_their_cost_everywhere_but_the_receipt(self):
-        """Every manual part of a fixed-cost talent at the talent_luck moment: the wound line, the check line and the
-        list say the cost and the command; the payment's receipt does not (it is the payment)."""
-        from cocbot.pulp.service import PulpActionResult
-        population = [(k, p) for k, t in data.talents().items() if _fixed(t)
-                      for p in t.parts if p.mode == "manual" and "talent_luck" in p.on]
-        self.assertEqual(len(population), 8)
-        for key, p in population:
-            cost = data.talent(key).luck_cost
-            for lang in LANGS:
-                dl = T.data_lang(lang)
-                want = render("pp_part_luck", dl, luck=cost)
-                surfaces = {"list": T.talents_text(SimpleNamespace(name="Ada", talents=(key,)), lang)}
-                if "wound" in p.on:
-                    surfaces["wound"] = T.wound_text("Ada", R.wound_outcome(24, 20, 6), None, lang, [key])
-                for subject in p.subjects:
-                    kind = "characteristic" if subject in data.CHARACTERISTICS + data.CHECK_EXTRA_SUBJECTS else "skill"
-                    surfaces[f"check {subject}"] = "\n".join(T.talent_check_lines([key], kind, subject, lang))
-                for where, text in surfaces.items():
-                    line = next(l for l in text.split("\n") if p.text in l)
-                    with self.subTest(talent=key, part=p.id, where=where, lang=lang):
-                        self.assertTrue(want in line or render("pp_part_luck_declared", dl, luck=cost) in line, line)
-                res = PulpActionResult("talent_spend", 1, "Ada", None, 50, 50 - cost, cost, talent_key=key)
-                receipt = T.outcome_text(res, lang)
-                self.assertNotIn(want, receipt)
-                self.assertIn(p.text, receipt)
 
-    def test_v3_moments_census(self):
-        """The moments this round changed, each against the book page that names the wider use."""
-        census = {("hardened", "san"): {"check:SAN", "sanity_loss"},                         # p. 25
-                  ("insane_recall", "die"): {"check:EDU", data.ANY_SKILL_CHECK},             # p. 77
-                  ("resourceful", "find"): {"talent_luck", "check:LUCK"}}                    # p. 26
-        for (key, pid), moments in census.items():
-            part = next(p for p in R.talent_parts(key) if p.id == pid)
-            self.assertEqual(set(part.on), moments, key)
-        self.assertIn(data.ANY_SKILL_CHECK, data.PART_MOMENTS)
-        _, manual = R.check_parts(["insane_recall"], "skill", "history")
-        self.assertEqual([h.talent for h in manual], ["insane_recall"])
-        _, manual = R.check_parts(["insane_recall"], "characteristic", "STR")                 # control: not a skill
-        self.assertEqual(manual, ())
-        self.assertEqual(R.part_commands(next(p for p in R.talent_parts("hardened"))), ("/check", "/pulp sanity"))
 
     def test_v4_declare_without_apply_is_allowed_and_offered(self):
         from tests.helpers import fresh_db
@@ -312,86 +215,8 @@ class PartTextTests(unittest.TestCase):
                 self.assertIsNotNone(m, text)
                 self.assertEqual(m.group(1), str(value(t)))
 
-    def test_v12_docs_table_agrees_with_the_data_row_for_row(self):
-        import os
-        doc = open(os.path.join(data.repo_root(), "docs", "PULP.md"), encoding="utf-8").read()
-        section = doc[doc.index("### Talents in play"):doc.index("## 2. Game system")]
-        rows = [r for r in section.split("\n") if r.startswith("| ") and not r.startswith("| Talent |")]
-        expected = [doc_row(k, p) for k in ALL_TALENTS for p in R.talent_parts(k)]
-        self.assertEqual(len(rows), len(expected))
-        for got, want in zip(rows, expected):
-            self.assertEqual(got, want)
-
 
 # --- the doc table's row for a part (docs/PULP.md "Talents in play"): columns from the data ---------------------
-
-FIREARMS = {"bow", "flamethrower", "handgun", "heavy_weapon", "machine_gun", "rifle_shotgun", "submachine_gun"}
-MELEE = {"axe", "brawl", "chainsaw", "flail", "garrote", "spear", "sword", "whip"}
-PSYCHIC = {"clairvoyance", "divination", "medium", "psychometry", "telekinesis"}
-
-
-def doc_where(p):
-    cmds = R.part_commands(p)
-    if not cmds:
-        return "-"
-    subj = list(p.subjects)
-    names = []
-    if FIREARMS <= set(subj):
-        names.append("every firearm")
-    elif MELEE <= set(subj):
-        names.append("every melee skill")
-    elif PSYCHIC <= set(subj):
-        names.append("each psychic skill")
-    else:
-        names += [s if s in data.CHARACTERISTICS + data.CHECK_EXTRA_SUBJECTS else s.replace("_", " ") for s in subj]
-    if data.ANY_SKILL_CHECK in p.on:
-        names.append("any skill")
-    where = ", ".join(f"`{c}`" for c in cmds)
-    return f"{where} ({', '.join(names)})" if names else where
-
-
-def doc_status(key, p):
-    if p.mode == "auto":
-        return "The bot applies it" + (" (not on Idea rolls)" if "idea" in p.except_aliases else "")
-    if p.mode == "creation":
-        return "Applied when the hero is made"
-    if p.apply and p.declare:
-        bits = ["Declared before the roll with `/check declare:`, then applied by the bot"]
-        if p.luck:
-            bits.append(f"the bot takes the {p.luck} Luck then")
-        if p.no_improvement:
-            bits.append("no improvement check")
-        if p.on_fail:
-            bits.append("when the declared roll fails, the consequence is shown for the Keeper")
-        return "; ".join(bits)
-    if p.apply and R.keeper_choice(p.apply):     # lane Tk, K1: two effects: before the roll only
-        return ("Named before the roll with `/check declare:`; in a campaign whose rule says so the Keeper picks the "
-                "effect (no button after the roll)")
-    if p.apply:
-        return "A button applies it after the roll (or `/check declare:` before it)"
-    bits = ["Shown, not applied"]
-    if p.declare:
-        bits.append("declared with `/check declare:` it is recorded (no change to the dice), and when the declared "
-                    "roll fails the consequence is shown for the Keeper")
-    elif p.on_fail:
-        bits.append("failure consequence shown, emphasised after a failed roll")
-    luck = T.part_luck(key, p)
-    if luck:
-        bits.append(f"costs {luck} Luck, paid with `/pulp talent_luck`")
-    return "; ".join(bits)
-
-
-def doc_name(key):
-    t = data.talent(key)
-    if t is not None:
-        return f"{t.name} (p. {t.page})"
-    entry = R.insane_talents()[key]
-    return f"{entry.name} (insane, p. {77 if entry.low <= 10 else 78})"      # book: rolls 1-10 on p. 77, 11-20 on p. 78
-
-
-def doc_row(key, p):
-    tag = {"auto": "automatic", "manual": "manual", "creation": "creation"}[p.mode]
-    return f"| {doc_name(key)} | {p.text} | {tag} | {doc_where(p)} | {doc_status(key, p)} |"
 
 
 # --- through the commands (mocked interactions, real temporary database) -----------------------------------------

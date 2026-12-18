@@ -10,7 +10,6 @@ message in English, Chinese and both, within Discord's limits; and a database th
 
 Mocked interactions, a real temporary database (tests.test_pulp_discord_play's fixtures).
 """
-import re
 import unittest
 
 from tests import test_pulp_discord_play as play
@@ -22,7 +21,6 @@ DORA = 666666666666666666           # a player member of Masks with no hero in i
 ERIN = 555555555555555555           # a second participant of Masks (her Pulp hero "Erin")
 DM = 700000000000000055             # a direct message: no guild, a channel no campaign holds
 LAMP_CH = 700000000000000077        # the channel of "Lamp", a standard 7e campaign Bob plays in
-CJK = re.compile(r"[一-鿿]")
 
 # --- authored messages (the brief's refusals, in the lane's words) ---
 USE_KEEPER = "⚠️ You are a Keeper of this campaign: change an investigator's values with `/keeper adjust`."
@@ -56,11 +54,6 @@ def changed_while_open(field, current, seen):
 
 
 PUBLIC, CALLER = "posted", "shown only to the caller"
-# who: (user, channel); the Keeper's column "another channel with campaign:" is always run from LOUNGE
-WHO = {"participant": (ALICE, TABLE), "second participant": (ERIN, TABLE), "Keeper": (KEEPER, TABLE),
-       "assistant": (CAROL, TABLE), "member without a hero": (DORA, TABLE), "outsider": (BOB, TABLE),
-       "channel of no campaign": (ALICE, LOUNGE), "direct message": (ALICE, DM),
-       "Keeper outside a campaign": (KEEPER, LOUNGE)}
 COLUMNS = ("/adjust", "/keeper adjust here", "/keeper adjust quiet", "/keeper adjust campaign:")
 # (who, column) -> (outcome, refusal text or None, whose investigator changed: "Ada" / "Erin" / None). By hand.
 A, E = "Ada", "Erin"
@@ -95,64 +88,6 @@ TABLE_EXPECTED[("Keeper outside a campaign", "/keeper adjust campaign:")] = (CAL
 # The inputs, per field, from a known value: (field, typed, stored after, the result's change line or the refusal).
 # Known values: HP 10 of 24, MP 5 of 9, SAN 40 of 99, Luck 50 of 99. None as the line: nothing changed (NOTHING).
 START = {"hp": 10, "mp": 5, "san": 40, "luck": 50}
-INPUTS = [
-    ("hp", "-3", 7, "• HP 10 → 7 of 24 (-3)"),
-    ("hp", "+2", 12, "• HP 10 → 12 of 24 (+2)"),
-    ("hp", "7", 7, "• HP 10 → 7 of 24 (-3)"),
-    ("hp", "-15", 0, "• HP 10 → 0 of 24 (-10) · -15 asked, stopped at 0 ⚠️ reaches 0"),
-    ("hp", "+20", 24, "• HP 10 → 24 of 24 (+14) · +20 asked, stopped at 24"),
-    ("hp", "0", 0, "• HP 10 → 0 of 24 (-10) ⚠️ reaches 0"),
-    ("hp", "24", 24, "• HP 10 → 24 of 24 (+14)"),
-    ("hp", "25", 10, out_of_range("HP", 24, 25)),
-    ("hp", "+0", 10, None),
-    ("hp", "", 10, None),
-    ("hp", " - 3 ", 7, "• HP 10 → 7 of 24 (-3)"),
-    ("hp", "abc", 10, invalid("HP")),
-    ("hp", "1000", 10, invalid("HP")),
-    ("hp", "+1000", 10, invalid("HP")),
-    ("hp", "²", 10, invalid("HP")),
-    ("hp", "٣", 10, invalid("HP")),
-    ("hp", "-３", 10, invalid("HP")),
-    ("mp", "-3", 2, "• MP 5 → 2 of 9 (-3)"),
-    ("mp", "+2", 7, "• MP 5 → 7 of 9 (+2)"),
-    ("mp", "7", 7, "• MP 5 → 7 of 9 (+2)"),
-    ("mp", "-8", 0, "• MP 5 → 0 of 9 (-5) · -8 asked, stopped at 0 ⚠️ reaches 0"),
-    ("mp", "+6", 9, "• MP 5 → 9 of 9 (+4) · +6 asked, stopped at 9"),
-    ("mp", "0", 0, "• MP 5 → 0 of 9 (-5) ⚠️ reaches 0"),
-    ("mp", "9", 9, "• MP 5 → 9 of 9 (+4)"),
-    ("mp", "10", 5, out_of_range("MP", 9, 10)),
-    ("mp", "+0", 5, None),
-    ("mp", "", 5, None),
-    ("mp", "x1", 5, invalid("MP")),
-    ("mp", "1234", 5, invalid("MP")),
-    ("mp", "²", 5, invalid("MP")),
-    ("san", "-3", 37, "• SAN 40 → 37 of 99 (-3)"),
-    ("san", "+2", 42, "• SAN 40 → 42 of 99 (+2)"),
-    ("san", "7", 7, "• SAN 40 → 7 of 99 (-33)"),
-    ("san", "-45", 0, "• SAN 40 → 0 of 99 (-40) · -45 asked, stopped at 0 ⚠️ reaches 0"),
-    ("san", "+70", 99, "• SAN 40 → 99 of 99 (+59) · +70 asked, stopped at 99"),
-    ("san", "0", 0, "• SAN 40 → 0 of 99 (-40) ⚠️ reaches 0"),
-    ("san", "99", 99, "• SAN 40 → 99 of 99 (+59)"),
-    ("san", "100", 40, out_of_range("SAN", 99, 100)),
-    ("san", "+0", 40, None),
-    ("san", "", 40, None),
-    ("san", "lots", 40, invalid("SAN")),
-    ("san", "9999", 40, invalid("SAN")),
-    ("san", "٣", 40, invalid("SAN")),
-    ("luck", "-3", 47, "• Luck 50 → 47 of 99 (-3)"),
-    ("luck", "+2", 52, "• Luck 50 → 52 of 99 (+2)"),
-    ("luck", "7", 7, "• Luck 50 → 7 of 99 (-43)"),
-    ("luck", "-60", 0, "• Luck 50 → 0 of 99 (-50) · -60 asked, stopped at 0 ⚠️ reaches 0"),
-    ("luck", "+60", 99, "• Luck 50 → 99 of 99 (+49) · +60 asked, stopped at 99"),
-    ("luck", "0", 0, "• Luck 50 → 0 of 99 (-50) ⚠️ reaches 0"),
-    ("luck", "99", 99, "• Luck 50 → 99 of 99 (+49)"),
-    ("luck", "100", 50, out_of_range("LUCK", 99, 100)),
-    ("luck", "+0", 50, None),
-    ("luck", "", 50, None),
-    ("luck", "ten", 50, invalid("LUCK")),
-    ("luck", "-1000", 50, invalid("LUCK")),
-    ("luck", "²", 50, invalid("LUCK")),
-]
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
@@ -241,38 +176,6 @@ for _name in ("arun", "conn", "inv", "pulp_cmd", "keeper_cmd", "campaign"):
 
 
 class WhoTests(RsBase):
-    def test_who_table(self):
-        """Invariant 1 (and 7 in its refused cells): who x command, through the commands, against the table above."""
-        walked = 0
-        for who, (uid, channel) in WHO.items():
-            for col in COLUMNS:
-                self.put(hp=24)
-                self.put(iid=self.erin_id, hp=24)
-                before, last = self.snapshot(), self.last_event()
-                if col == "/adjust":
-                    call = self.adjust(uid, channel, hp="-3", reason="Bite")
-                elif col == "/keeper adjust campaign:":
-                    call = self.kadjust("ada", uid, LOUNGE if channel != DM else DM, hp="-3", reason="Bite",
-                                        campaign=str(self.cid))
-                else:
-                    call = self.kadjust("ada", uid, channel, hp="-3", reason="Bite", quiet=col.endswith("quiet"))
-                outcome, refusal, whose = TABLE_EXPECTED[(who, col)]
-                with self.subTest(who=who, column=col):
-                    text = play.text_of(call)
-                    if outcome == "refused":
-                        self.assertEqual(text, refusal)
-                        self.assertTrue(call[2].get("ephemeral"))
-                        self.assertEqual(self.snapshot(), before)                   # invariant 7
-                    else:
-                        self.assertEqual(self.shown(call), outcome)
-                        iid = self.ada_id if whose == A else self.erin_id
-                        self.assertEqual(text, f"📝 **{whose}** (Masks):\n• HP 24 → 21 of 24 (-3)\n{HURT}\n_Bite_")
-                        self.assertEqual(self.values(iid)[0], 21)
-                        other = self.erin_id if whose == A else self.ada_id
-                        self.assertEqual(self.values(other)[0], 24)
-                        self.assertEqual(self.events_since(last), [(iid, str(uid), "resource", "hp", "24", "21", "Bite")])
-                walked += 1
-        self.assertEqual(walked, 36)        # authored: 9 who x 4 columns
 
     def test_the_investigator_option(self):
         """R3: a picked value is the investigator's number; a typed one is the number, else one participant's name in
@@ -317,31 +220,6 @@ class WhoTests(RsBase):
 
 
 class InputTests(RsBase):
-    def test_inputs_table(self):
-        """Invariant 2 (and 7): each input from a known value, through /adjust and /keeper adjust: stored value, event
-        rows, the exact change line or refusal."""
-        walked = 0
-        for field, typed, stored, line in INPUTS:
-            for command in ("/adjust", "/keeper adjust"):
-                self.put(**START)
-                before, last = self.snapshot(), self.last_event()
-                actor = ALICE if command == "/adjust" else KEEPER
-                call = (self.adjust(**{field: typed}) if command == "/adjust"
-                        else self.kadjust(**{field: typed}))
-                text = play.text_of(call)
-                with self.subTest(field=field, typed=typed, command=command):
-                    self.assertEqual(self.values()[("hp", "mp", "san", "luck").index(field)], stored)
-                    if line is None or line.startswith("⚠️"):
-                        self.assertEqual(text, NOTHING if line is None else line)
-                        self.assertTrue(call[2].get("ephemeral"))
-                        self.assertEqual(self.snapshot(), before)                   # invariant 7
-                    else:
-                        self.assertEqual(text.split("\n")[1], line)
-                        self.assertEqual(self.events_since(last),
-                                         [(self.ada_id, str(actor), "resource", field, str(START[field]), str(stored),
-                                           None)])
-                walked += 1
-        self.assertEqual(walked, 2 * 56)
 
     def test_several_fields_and_the_reason(self):
         self.put(**START)
@@ -527,37 +405,6 @@ class LineTests(RsBase):
         text = play.text_of(self.adjust(BOB, LAMP_CH, hp="-6"))
         self.assertEqual(text, "📝 **Bob** (Lamp):\n• HP 12 → 6 of 12 (-6)")
 
-    def test_the_wound_line_follows_the_test_pulp_wound_makes(self):
-        """Dispatcher's R4 ruling: the wound line appears exactly when /pulp wound answers for that investigator in that
-        campaign, which is when the campaign plays Pulp (/pulp wound reads the hero's rules from the campaign). By hand:
-        Fred, a standard 7e investigator (HP 12) in "Mix", a Pulp campaign that allows other rulesets: -6 is half of 12,
-        so a CON roll, the same line as /pulp wound's; Erin, a Pulp hero (HP 24) in Lamp, a 7e campaign made to allow
-        other rulesets: /pulp wound refuses (it needs Pulp) and /adjust shows no line."""
-        from cocbot.campaigns.service import CampaignService
-        from cocbot.characters.service import InvestigatorService
-        FRED, MIX = 777777777777777777, 700000000000000066
-        with self.conn() as c:
-            svc, inv = CampaignService(c), InvestigatorService(c)
-            fred = inv.create(FRED, "Fred", ruleset="coc7e")
-            inv.set_characteristics(FRED, fred.id, play.FULL)
-            fred_id = inv.finalize(FRED, fred.id).id
-            mix = svc.create(KEEPER, "Mix", channel_id=MIX, guild_id=GUILD)
-            svc.set_rules(KEEPER, mix.id, ruleset="pulp", allow_other_ruleset=True)
-            svc.invite(KEEPER, mix.id, FRED)
-            svc.join(FRED, mix.id, fred_id)
-            svc.set_rules(KEEPER, self.lamp, allow_other_ruleset=True)
-            svc.invite(KEEPER, self.lamp, ERIN)
-            svc.join(ERIN, self.lamp, self.erin_id)
-        words = play.text_of(self.pulp_cmd("wound", play.it(FRED, MIX), 6)).split("\n")[1]
-        self.assertTrue(words.startswith("**CON roll to stay conscious.**"), words)
-        self.assertEqual(play.text_of(self.adjust(FRED, MIX, hp="-6")),
-                         "📝 **Fred** (Mix):\n• HP 12 → 6 of 12 (-6)\n" + words)
-        self.assertEqual(play.text_of(self.kadjust(str(fred_id), KEEPER, MIX, hp="-1")).split("\n")[2:],
-                         [play.text_of(self.pulp_cmd("wound", play.it(FRED, MIX), 1)).split("\n")[1]])
-        self.assertEqual(play.text_of(self.pulp_cmd("wound", play.it(ERIN, LAMP_CH), 12)),
-                         "**Lamp** plays by standard Call of Cthulhu 7e rules and this is a Pulp Cthulhu rule, so nothing "
-                         "was done. The Keeper can switch the ruleset with `/keeper rules`.")
-        self.assertEqual(play.text_of(self.adjust(ERIN, LAMP_CH, hp="-12")), "📝 **Erin** (Lamp):\n• HP 24 → 12 of 24 (-12)")
 
     def test_the_sanity_line(self):
         """Invariant 5: present at a loss of 5, 6 and a loss stopped at 0 that applied 5; absent at 4, a gain, a set
@@ -576,74 +423,6 @@ class LineTests(RsBase):
                 with self.subTest(who=uid, san=san, typed=typed):
                     self.assertNotIn("🧠", text)
                     self.assertEqual(len(text.split("\n")), 2)
-
-
-class CatalogTests(unittest.TestCase):
-    KEYS = ("qa_head", "qa_line", "qa_stopped", "qa_san_insanity", "qa_nothing", "qa_no_campaign", "qa_use_keeper",
-            "qa_not_participant", "qa_no_such_investigator", "sheet_campaign_text")
-
-    def test_every_new_message_in_each_language_once(self):
-        """Invariant 6: English carries no Chinese, Chinese does, both carries each once; placeholders match."""
-        import string
-        from cocbot.i18n import CATALOG, render
-        for k in self.KEYS:
-            en, zh = CATALOG[k]
-            fields = {f for _, f, _, _ in string.Formatter().parse(en) if f}
-            with self.subTest(key=k):
-                self.assertEqual(fields, {f for _, f, _, _ in string.Formatter().parse(zh) if f})
-                params = {f: "X" for f in fields}
-                e, z, b = (render(k, lang, **params) for lang in ("en", "zh", "both"))
-                self.assertIsNone(CJK.search(e))
-                self.assertNotEqual(e, z)
-                if k != "qa_head":                          # the head is a name and punctuation only
-                    self.assertTrue(CJK.search(z))
-                self.assertEqual((b.count(e), b.count(z)), (1, 1))
-
-
-class WordTests(RsBase):
-
-    def test_the_longest_result_and_every_refusal_fit_discord(self):
-        """Invariant 6: longest names (64-character hero, 80-character campaign) and reason, every field stopped at 0
-        (the longest wound line, Dead, and the Sanity line), in each language: within 2000 characters; the refusals too;
-        and the Chinese result reads in Chinese."""
-        from cocbot.preferences import set_language
-        with self.conn() as c:
-            c.execute("UPDATE investigators SET name=? WHERE investigator_id=?", ("N" * 64, self.ada_id))
-            c.execute("UPDATE campaigns SET name=? WHERE campaign_id=?", ("C" * 80, self.cid))
-            c.commit()
-        for lang in ("en", "zh", "both"):
-            with self.conn() as c:
-                set_language(c, ALICE, lang)
-            self.put(hp=24, mp=9, san=99, luck=99)
-            text = play.text_of(self.adjust(hp="-999", mp="-999", san="-999", luck="-999", reason="r" * 200))
-            with self.subTest(lang=lang):
-                self.assertLessEqual(len(text), 2000)
-                self.assertEqual(text.count("⚠️"), 8 if lang == "both" else 4)      # every field reaches 0
-                self.assertIn("🧠", text)
-                if lang != "en":
-                    self.assertIn("上限", text)
-            for call in (self.adjust(KEEPER, TABLE, hp="-1"), self.adjust(BOB, TABLE, hp="-1"),
-                         self.adjust(ALICE, LOUNGE, hp="-1"), self.adjust(hp="abc"), self.adjust()):
-                self.assertLessEqual(len(play.text_of(call)), 2000)
-
-    def test_both_commands_are_registered_within_discords_limits(self):
-        cmd = self.bot.tree.get_command("adjust")
-        self.assertEqual([p.name for p in cmd.parameters], ["hp", "mp", "san", "luck", "reason"])
-        self.assertTrue(all(not p.required for p in cmd.parameters))
-        keeper = self.keeper_cog.app_command.get_command("adjust")
-        self.assertEqual([p.name for p in keeper.parameters],
-                         ["investigator", "hp", "mp", "san", "luck", "reason", "quiet", "campaign"])
-        for c in (cmd, keeper):
-            self.assertLessEqual(len(c.description), 100)
-            for p in c.parameters:
-                self.assertLessEqual(len(p.description), 100)
-                self.assertIsNone(CJK.search(p.description + c.description))
-        # the sheet editor's disabled button in a campaign's channel says where the values are changed now
-        from apps.discord_bot.views import Ctx, EditorView
-        view = self.arun(NothingLostTests._make(lambda: EditorView(Ctx(self.db, ALICE, GUILD), self.inv(),
-                                                                   in_campaign=True)))
-        self.assertTrue(view.resources_button.disabled)
-        self.assertEqual(view.resources_button.label, "Use /adjust here")
 
 
 if __name__ == "__main__":

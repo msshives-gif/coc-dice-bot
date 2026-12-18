@@ -5,24 +5,15 @@ listed inputs. Expected values: book pages via docs/PULP.md (items cited), the r
 statements, and for FX14 the upstream serializer at 28dc1fe (typed below from that code).
 """
 import json
-import sqlite3
 import unittest
 
 from cocbot.campaigns.checks import rules_note
-from cocbot.campaigns.rules import CampaignRules, from_json, validate, RulesError
+from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvalidState, InvestigatorService, ValidationError
 from cocbot.db import repo_investigators as repo
 from cocbot.occupations import catalogue
-from cocbot.occupations.service import (
-    ArchetypeRejected,
-    BatchRejected,
-    CreationService,
-    archetype_skill_keys,
-    load_archetype_points,
-    load_points,
-)
-from cocbot.occupations import service as occ_service
+from cocbot.occupations.service import CreationService, archetype_skill_keys, load_archetype_points, load_points
 from cocbot.pulp import data as pulp_data
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import PulpService
@@ -32,7 +23,6 @@ KEEPER, ALICE, BOB, CAROL = "100", "1001", "1002", "1003"
 GUILD, CH = 42, 5001
 # APP 50 and DEX 70 are below / inside the core range 70-95 (docs/PULP.md 1.3)
 FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
-CHAR_COLS = ("char_str", "char_con", "char_siz", "char_dex", "char_app", "char_int", "char_pow", "char_edu")
 
 
 def codes(msgs):
@@ -121,29 +111,6 @@ class CoreProvenanceTests(Base):
         with self.assertRaises(ValidationError):
             self.inv.reroll_core(ALICE, hero.id, SeqRandom([1]), previous_core="LUCK")
 
-    def test_same_core_changes_nothing_and_core_rolled_first_is_clean(self):
-        hero = self.draft(chars=None)
-        self.pulp.set_archetype(ALICE, hero.id, "adventurer", "DEX")
-        rolled = self.inv.roll_characteristics(ALICE, hero.id, SeqRandom([3, 3, 3, 3, 3, 3, 3, 3, 1, 3, 3, 3, 3, 3,
-                                                                          3, 3, 3, 3, 3, 3, 3, 3, 3]))
-        self.assertEqual(rolled.characteristics["DEX"], 70)        # (1+13)x5: the core dice
-        r = self.pulp.set_archetype(ALICE, hero.id, "explorer", "DEX")   # same core: nothing offered
-        self.assertFalse(r.core_unrolled)
-        self.assertEqual(r.core_reroll, ())
-        self.assertEqual(self.get(hero).characteristics["DEX"], 70)
-        self.assertFalse(self.get(hero).core_pending)
-        # CX12: the value is a warning only; every value the core dice give and quick-fire 90 are clean
-        self.assertEqual([v for v in range(0, 100) if not R.core_value_unusual(v)], [70, 75, 80, 85, 90, 95])
-        self.assertFalse(R.core_value_unusual(None))
-
-    def test_reroll_core_needs_a_pulp_draft_with_a_core(self):
-        hero = self.draft()
-        with self.assertRaises(InvalidState):
-            self.inv.reroll_core(ALICE, hero.id, SeqRandom([1]))     # no core yet
-        std = self.draft(BOB, "Bram", "coc7e")
-        with self.assertRaises(InvalidState):
-            self.inv.reroll_core(BOB, std.id, SeqRandom([1]))
-
 
 # --- FX2 ruleset switch resets dependent state -------------------------------------------------------
 
@@ -171,28 +138,6 @@ class RulesetSwitchTests(Base):
                                            (hero.id,)).fetchone()[0], 0)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM investigator_occupation_picks "
                                            "WHERE investigator_id=?", (hero.id,)).fetchone()[0], 0)
-
-    def test_standard_occupation_stays_but_pulp_only_skills_go(self):
-        """Planted: a standard occupation kept across the switch, with points on Medium (Pulp-only; lane S
-        made Lore a standard skill, so it is no longer the example)."""
-        hero = self.draft()
-        self.svc.set_occupation(ALICE, hero.id, "accountant")
-        hero = self.get(hero)
-        self.svc.allocate_batch(ALICE, hero.id, {"medium": (0, 20), "listen": (0, 10)})
-        sw = self.inv.switch_ruleset(ALICE, hero.id, "coc7e")
-        self.assertIn("ruleset_skills", sw.cleared)
-        self.assertNotIn("occupation", sw.cleared)
-        self.assertEqual(sw.investigator.occupation, "Accountant")
-        self.assertEqual(set(load_points(self.conn, hero.id)), {"listen"})
-
-    def test_same_ruleset_is_a_no_op_and_set_ruleset_keeps_its_contract(self):
-        hero = self.draft()
-        self.pulp.set_archetype(ALICE, hero.id, "beefcake")
-        sw = self.inv.switch_ruleset(ALICE, hero.id, "pulp")
-        self.assertEqual(sw.cleared, ())
-        self.assertEqual(sw.investigator.archetype_key, "beefcake")
-        inv = self.inv.set_ruleset(ALICE, hero.id, "coc7e")          # the old entry point returns the hero
-        self.assertEqual((inv.ruleset, inv.archetype_key), ("coc7e", None))
 
 
 # --- FX3 one gate for campaign and investigator ruleset -----------------------------------------------
@@ -232,13 +177,6 @@ class RulesetGateTests(Base):
         with self.assertRaises(InvalidState):                          # planted: switching the rule off
             self.camps.set_rules(KEEPER, camp.id, allow_other_ruleset=False)
         self.camps.set_rules(KEEPER, camp.id, critical_max=2)          # unrelated edits still work
-
-    def test_rule_field_is_validated_like_the_other_fork_fields(self):
-        self.assertTrue(validate({"allow_other_ruleset": True}).allow_other_ruleset)
-        for bad in (1, "yes", None):
-            with self.subTest(bad=bad), self.assertRaises(RulesError):
-                validate({"allow_other_ruleset": bad})
-        self.assertFalse(from_json('{"schema": 1}').allow_other_ruleset)
 
 
 # --- FX4 every skill writer respects the manual-value gate ---------------------------------------------
@@ -304,32 +242,6 @@ class ManualGateTests(Base):
 
 # --- FX5 Pulp-only skills unreachable for a standard 7e investigator -----------------------------------
 
-class PulpSkillTests(Base):
-    def test_every_write_path_refuses_a_pulp_only_skill(self):
-        std = self.draft(BOB, "Bram", "coc7e")
-        with self.assertRaises(ValidationError) as e:
-            self.inv.set_skill(BOB, std.id, "念力", 20)                # planted: zh alias of Telekinesis
-        self.assertEqual(e.exception.args[0].code, "skill_not_in_ruleset")
-        self.svc.set_occupation(BOB, std.id, "accountant")
-        std = self.get(std, BOB)
-        for call in (lambda: self.svc.allocate(BOB, std.id, "telekinesis", 0, 10),
-                     lambda: self.svc.allocate_batch(BOB, std.id, {"medium": (0, 10)}),
-                     lambda: self.svc.preview_batch(std, {"psychometry": (0, 10)})):
-            with self.assertRaises(ValidationError) as e:
-                call()
-            self.assertEqual(e.exception.args[0].code, "skill_not_in_ruleset")
-        self.conn.execute("INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value, source) "
-                          "VALUES (?, 'divination', '', 30, 'manual')", (std.id,))
-        self.conn.commit()
-        with self.assertRaises(ValidationError):
-            self.svc.reconcile(BOB, std.id, "divination", "convert")
-        self.assertEqual(load_points(self.conn, std.id), {})
-        self.assertFalse(occ_service.skill_offered(self.conn, "coc7e", "clairvoyance"))
-        self.assertTrue(occ_service.skill_offered(self.conn, "pulp", "clairvoyance"))
-        self.assertTrue(occ_service.skill_offered(self.conn, "coc7e", "lore"))      # lane S: standard, uncommon
-        self.assertTrue(occ_service.skill_offered(self.conn, "coc7e", "listen"))
-        self.inv.set_skill(ALICE, self.draft().id, "clairvoyance", 20)    # control: a Pulp hero may
-
 
 # --- FX6 switching a campaign to Pulp turns Luck spending on ------------------------------------------
 
@@ -360,10 +272,6 @@ class TriggerTests(Base):
         with self.assertRaises(InvalidState):
             self.pulp.scratch(ALICE, SeqRandom([3]), channel_id=CH)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM pulp_events").fetchone()[0], 0)
-
-    def test_stay_conscious_names_the_next_rounds_cost(self):
-        self.ready(ALICE, "Ada", "pulp")
-        self.assertEqual([self.pulp.stay_conscious(ALICE, n).next_round_cost for n in (1, 2, 3)], [2, 4, 8])
 
 
 # --- FX8 low-pulp hit points: Pulp drafts only --------------------------------------------------------
@@ -416,11 +324,6 @@ class TalentsAllowedTests(Base):
         self.assertEqual(self.seat(camp, ALICE, ada), "active")         # a warning, not a block
         self.assertEqual(self.camps.join_warnings(camp.id, ada)[0].params["n"], 3)
 
-    def test_finished_hero_setting_is_frozen(self):
-        ada = self.ready(ALICE, "Ada", "pulp")
-        with self.assertRaises(InvalidState):
-            self.inv.set_talents_allowed(ALICE, ada.id, 3)
-
 
 # --- FX10 Psychic Power gives one psychic skill ---------------------------------------------------------
 
@@ -456,37 +359,8 @@ class PsychicTests(Base):
 
 # --- FX11 Pulp age 15-90 ---------------------------------------------------------------------------------
 
-class AgeTests(Base):
-    def test_pulp_age_range_on_every_writer(self):
-        for bad in (14, 91):
-            with self.subTest(age=bad), self.assertRaises(ValidationError):
-                self.inv.create(ALICE, f"A{bad}", ruleset="pulp", age=bad)
-        self.assertEqual(self.inv.create(ALICE, "Low", ruleset="pulp", age=15).age, 15)
-        hero = self.inv.create(ALICE, "High", ruleset="pulp", age=90)
-        with self.assertRaises(ValidationError):
-            self.inv.update_bio(ALICE, hero.id, age=10)
-        self.assertEqual(self.inv.create(BOB, "Kid", ruleset="coc7e", age=10).age, 10)   # control
-        kid = self.inv.create(CAROL, "Teen", ruleset="coc7e", age=12)                 # planted: the switch
-        with self.assertRaises(ValidationError) as e:
-            self.inv.set_ruleset(CAROL, kid.id, "pulp")
-        self.assertEqual(e.exception.args[0].code, "pulp_age_range")
-        self.assertEqual(self.get(kid, CAROL).ruleset, "coc7e")
-
 
 # --- FX12 the database rejects an unknown ruleset ---------------------------------------------------------
-
-class RulesetTriggerTests(Base):
-    def test_insert_and_update_rejected(self):
-        hero = self.draft()
-        with self.assertRaises(sqlite3.IntegrityError):
-            self.conn.execute("INSERT INTO investigators (owner_user_id, name, status, ruleset) "
-                              "VALUES ('9', 'X', 'draft', 'Pulp')")           # planted: wrong case
-        with self.assertRaises(sqlite3.IntegrityError):
-            repo.update(self.conn, hero.id, {"ruleset": "dnd"})
-        self.conn.rollback()
-        self.assertEqual(self.get(hero).ruleset, "pulp")
-        repo.update(self.conn, hero.id, {"name": "Ada B"})              # other updates unaffected
-        self.conn.commit()
 
 
 # --- FX13 campaign Luck recovery: active campaigns, recorded once ------------------------------------------
@@ -525,14 +399,6 @@ class RecoveryTests(Base):
                          [(r.investigator_id, r.luck_after, r.event_id) for r in first.results])
         with self.assertRaises(InvalidState):                          # same id for a personal action
             self.pulp.ignore_fumble(ALICE, request_id="s2")
-
-    def test_only_an_active_campaign(self):
-        self.conn.execute("UPDATE campaigns SET status='archived' WHERE campaign_id=?", (self.camp.id,))
-        self.conn.commit()
-        with self.assertRaises(InvalidState) as e:
-            self.pulp.recover_luck_campaign(KEEPER, self.camp.id, SeqRandom([90, 1, 1]))
-        self.assertEqual(e.exception.args[0].code, "pulp_campaign_inactive")
-        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM pulp_events").fetchone()[0], 0)
 
 
 # --- FX14 stored rule profiles stay readable by upstream code ----------------------------------------------

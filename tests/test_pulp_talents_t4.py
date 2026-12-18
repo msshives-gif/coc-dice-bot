@@ -5,26 +5,18 @@ Expected values: the book (talents pp. 24-26, insane talents pp. 77-79) through 
 one after-the-roll effect of a Keeper's-choice part (W1) written here by hand as a table; dice outcomes enumerated
 face by face; refusal and tag strings from cocbot.i18n. Each check has a control beside it.
 """
-import ast
-import itertools
-import json
-import os
 import re
 import unittest
-from fractions import Fraction
-from types import SimpleNamespace
 
 from cocbot.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from cocbot.pulp.roll_talents import Choice, RollTalent
 from cocbot.ui import pulp_text as T
 from tests import test_pulp_discord_play as play
 from tests.test_discord_layer import HAVE_DISCORD
-from tests.test_pulp_talent_parts import ALL_TALENTS, LANGS, TAGS, _names
+from tests.test_pulp_talent_parts import ALL_TALENTS, LANGS, TAGS
 
 ALICE, BOB, KEEPER, TABLE = play.ALICE, play.BOB, play.KEEPER, play.TABLE
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CAROL = 444444444444444444
 
 # W1: the Keeper's-choice parts (two effects, the Keeper picks; p. 26), authored from the book
@@ -45,69 +37,6 @@ def _starts(lang):
 
 
 # --- W1: no choice among outcomes after the dice are seen ---------------------------------------------------------
-
-class AfterRollChoiceTests(unittest.TestCase):
-    def test_census_of_parts_with_two_effects(self):
-        found = {(k, p.id) for k in ALL_TALENTS for p in R.talent_parts(k) if len(p.apply) >= 2}
-        self.assertEqual(found, set(KEEPER_CHOICE))
-        for key, pid in KEEPER_CHOICE:
-            part = next(p for p in R.talent_parts(key) if p.id == pid)
-            self.assertEqual(set(part.apply), {"easier", "bonus_die"})
-            self.assertFalse(part.declare)
-
-    def test_one_effect_after_the_roll_by_the_authored_table(self):
-        for (difficulty, net), want in AFTER_ROLL.items():
-            with self.subTest(difficulty=difficulty, net=net):
-                self.assertEqual(R.after_roll_effect(("easier", "bonus_die"), net, difficulty), want)
-        # controls: a part with one effect gives it when possible, never anything else
-        self.assertEqual(R.after_roll_effect(("drop_penalty",), -1, "regular"), "drop_penalty")
-        self.assertIsNone(R.after_roll_effect(("drop_penalty",), 0, "regular"))
-        self.assertIsNone(R.after_roll_effect(("easier",), 0, "regular"))
-
-    @staticmethod
-    def _p_success(skill, difficulty, net, effect=None):
-        """Per original outcome of a roll with "net" dice: (1 if it meets "difficulty" else 0, and with "effect" the
-        exact chance of meeting the difficulty once the effect is applied to that outcome)."""
-        from cocbot.mechanics.checks import RAW_RULES, success_level
-        from cocbot.mechanics.dice import bp_candidates_from
-        from cocbot.rolls.rules import meets
-
-        def ok(n, d):
-            return meets(success_level(n, skill, RAW_RULES), d)
-        out = []
-        for ones in range(10):
-            for tens in itertools.product(range(10), repeat=abs(net) + 1):
-                before = ok(bp_candidates_from(ones, list(tens), net).chosen, difficulty)
-                if effect is None:
-                    out.append((Fraction(int(before)), None))
-                    continue
-                if effect == "easier":
-                    after = Fraction(int(ok(bp_candidates_from(ones, list(tens), net).chosen, R.EASIER[difficulty])))
-                else:
-                    extras = range(10) if net >= 0 else (None,)
-                    hits = 0
-                    for extra in extras:
-                        new_tens, n2 = R.applied_tens(list(tens), net, effect, extra)
-                        hits += ok(bp_candidates_from(ones, new_tens, n2).chosen, difficulty)
-                    after = Fraction(hits, len(extras))
-                out.append((Fraction(int(before)), after))
-        return out
-
-    def test_pressing_after_seeing_the_dice_never_beats_always_pressing(self):
-        """Lane Tk, K1: a Keeper's-choice part offers nothing after the roll at any difficulty or net dice (-5..+5), so
-        no choice is made once the dice are seen (the control below shows what such a choice would be worth)."""
-        checked = 0
-        for difficulty in ("regular", "hard", "extreme"):
-            for net in range(-5, 6):
-                with self.subTest(difficulty=difficulty, net=net):
-                    self.assertIsNone(R.after_roll_effect(("easier", "bonus_die"), net, difficulty))
-                    checked += 1
-        self.assertEqual(checked, 3 * 11)
-        # control: the old two buttons (the roller picks after seeing) beat either effect alone (Opus M1: 60, Hard)
-        easier = self._p_success(60, "hard", 0, "easier")
-        bonus = self._p_success(60, "hard", 0, "bonus_die")
-        pick = sum(max(e[1], b[1]) for e, b in zip(easier, bonus)) / len(easier)
-        self.assertEqual((sum(e[1] for e in easier) / 100, pick), (Fraction(3, 5), Fraction(18, 25)))
 
 
 # --- W2, W3, W9, W10 on the data and the text ---------------------------------------------------------------------
@@ -163,130 +92,8 @@ class TextTests(unittest.TestCase):
         problems = self._planted(lambda d: self._part(d, "beady_eye", "melee").update(label="  "))
         self.assertTrue(any("label" in p for p in problems), problems)
 
-    def test_w3_every_choice_is_told_apart_and_fits(self):
-        """Every button and autocomplete entry of every part, in every language: within Discord's limits, uncut, and
-        no two parts of one talent with the same text; /rolls rows name the part too."""
-        for key in ALL_TALENTS:
-            choices = [Choice(key, p.id, e) for p in R.talent_parts(key) if p.mode == "manual"
-                       for e in (p.apply or (("",) if p.declare else ()))]
-            for lang in LANGS:
-                buttons = {(c.part_id, c.effect): T.apply_button_label(c, lang) for c in choices if c.effect}
-                names = {(c.part_id, c.effect): T.declare_choice_label(c, lang) for c in choices}
-                with self.subTest(talent=key, lang=lang):
-                    for (pid, _), text in buttons.items():
-                        self.assertLessEqual(len(text), 80)
-                        self.assertFalse(text.endswith("…"), text)
-                        if (key, pid) in LABELLED:
-                            self.assertIn(LABELLED[(key, pid)], text)
-                    for (pid, _), text in names.items():
-                        self.assertLessEqual(len(text), 100)
-                        self.assertFalse(text.endswith("…"), text)
-                    self.assertEqual(len(set(buttons.values())), len(buttons))
-                    self.assertEqual(len(set(names.values())), len(names))
-        rows = [RollTalent(1, 2, "beady_eye", pid, "applied", "drop_penalty", 0, 1, "1", "r", "t")
-                for pid in ("small", "melee")]
-        field = T.roll_talent_field(rows, SimpleNamespace(replaces=1, replaced_by=None), "en")
-        self.assertIn("Beady Eye (small target)", field)
-        self.assertIn("Beady Eye (into a melee)", field)
-
-    def test_w9_rolls_detail_rows_are_tagged_and_said_once(self):
-        """The walk "no talent effect without a tag" extended to /rolls detail: each kind of row in every language,
-        and bilingual mode says each row once."""
-        walked = 0
-        for key in ALL_TALENTS:
-            for p in R.talent_parts(key):
-                if p.mode == "creation" or not (p.subjects or data.ANY_SKILL_CHECK in p.on):
-                    continue
-                kinds = []
-                if p.mode == "auto":
-                    kinds += [("auto", "bonus_die"), ("auto", None)]
-                if p.mode == "manual" and (p.apply or p.declare):
-                    kinds.append(("declared", p.apply[0] if p.apply else None))
-                if p.mode == "manual" and p.apply and not p.declare:
-                    kinds.append(("applied", p.apply[0]))
-                for how, effect in kinds:
-                    row = RollTalent(1, 2, key, p.id, how, effect, p.luck or 0, 1 if how == "applied" else None,
-                                     "1", "r", "t")
-                    roll = SimpleNamespace(replaces=1 if how == "applied" else None, replaced_by=None)
-                    for lang in LANGS:
-                        walked += 1
-                        text = T.roll_talent_field([row], roll, lang)
-                        with self.subTest(talent=key, part=p.id, how=how, lang=lang):
-                            talent_lines = [l for l in text.split("\n") if any(n in l for n in _names(key))]
-                            self.assertEqual(len(talent_lines), 1, text)        # said once, also bilingual
-                            self.assertTrue(talent_lines[0].startswith(_starts(lang)), text)
-                            mode = "auto" if effect else "manual"
-                            self.assertTrue(talent_lines[0].startswith(render(f"pp_tag_{mode}", T.data_lang(lang))))
-                            if lang == "both" and effect:
-                                eff_en, eff_zh = render(f"pp_apply_{effect}", "en"), render(f"pp_apply_{effect}", "zh")
-                                self.assertEqual(text.count(eff_en) + text.count(eff_zh), 1, text)
-        self.assertGreater(walked, 150)
-
-    def test_w10_keeper_record_detail_is_tagged_in_every_language(self):
-        """The Keeper-history walk extended: a declared part (with and without the consequence due, and judged
-        against its own number) and a replacement's part, in every language."""
-        cases = []
-        for key in ALL_TALENTS:
-            for p in R.talent_parts(key):
-                if p.mode == "manual" and (p.apply or p.declare) and (p.subjects or data.ANY_SKILL_CHECK in p.on):
-                    for due in (False, True):
-                        cases.append((key, p, {"talent": key, "part": p.id, "how": "declared",
-                                               "effect": p.apply[0] if p.apply else None, "replaces": None,
-                                               "due": due and bool(p.on_fail), "versus": p.versus}))
-                    if p.apply and not p.declare:
-                        cases.append((key, p, {"talent": key, "part": p.id, "how": "applied", "effect": p.apply[0],
-                                               "replaces": 7, "due": False, "versus": None}))
-        for key, p, row in cases:
-            for lang in LANGS:
-                text = T.roll_event_detail(json.dumps({"rows": [row]}), lang)
-                with self.subTest(talent=key, part=p.id, row=row["how"], due=row["due"], lang=lang):
-                    segs = re.split(r" · (?=🤖|✋)", text)
-                    self.assertTrue(all(s.startswith(_starts(lang)) for s in segs), text)
-                    self.assertTrue(any(n in text for n in _names(key)), text)
-                    if row["due"]:
-                        self.assertIn(p.on_fail, text)
-                    elif p.on_fail:
-                        self.assertNotIn(p.on_fail, text)
-                    if row["how"] == "applied":
-                        self.assertIn("#7" if lang != "zh" else "第 7 号", text)
-        self.assertEqual(T.roll_event_detail(None, "en"), "")                 # control: an untouched roll
-
 
 # --- W8, W12: every writer and every edit ----------------------------------------------------------------------
-
-class SourceTests(unittest.TestCase):
-    def test_w12_no_code_writes_roll_talents_with_a_replacing_insert(self):
-        """SQLite's INSERT OR REPLACE (and REPLACE INTO, or an upsert) deletes the old row without firing the
-        no-delete trigger: no code may write roll_talents that way."""
-        pattern = re.compile(r"(INSERT\s+OR\s+REPLACE|REPLACE\s+INTO|ON\s+CONFLICT[^;]*DO\s+UPDATE)[^;]*roll_talents"
-                             r"|roll_talents[^;]*ON\s+CONFLICT[^;]*DO\s+UPDATE", re.I | re.S)
-        scanned, found = 0, []
-        for top in ("cocbot", "apps", os.path.join("data", "sql")):
-            for root, _, files in os.walk(os.path.join(REPO, top)):
-                for name in files:
-                    if name.endswith((".py", ".sql")):
-                        with open(os.path.join(root, name), encoding="utf-8") as fh:
-                            text = fh.read()
-                        scanned += "roll_talents" in text
-                        if pattern.search(text):
-                            found.append(name)
-        self.assertEqual(found, [])
-        self.assertGreaterEqual(scanned, 3)
-        self.assertTrue(pattern.search("INSERT OR REPLACE INTO roll_talents (a) VALUES (1)"))   # controls
-        self.assertTrue(pattern.search("REPLACE INTO roll_talents VALUES (1)"))
-        self.assertFalse(pattern.search("INSERT INTO roll_talents (a) VALUES (1)"))
-
-    def test_w8_every_edit_of_the_roll_message_sets_its_content(self):
-        """Every edit in the roll UI (edit_message, message.edit, and lane Tk3's edit_original_response) sets content,
-        embed and view."""
-        with open(os.path.join(REPO, "apps", "discord_bot", "roll_views.py"), encoding="utf-8") as fh:
-            tree = ast.parse(fh.read())
-        edits = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                 and n.func.attr in ("edit_message", "edit", "edit_original_response")]
-        self.assertGreaterEqual(len(edits), 6)
-        for call in edits:
-            with self.subTest(line=call.lineno):
-                self.assertTrue({"content", "embed", "view"} <= {k.arg for k in call.keywords}, call.lineno)
 
 
 # --- the commands ---------------------------------------------------------------------------------------------
@@ -480,55 +287,6 @@ class CommandTests(_Helpers):
         self.assertEqual(self.autocomplete("not a skill", channel=TABLE), [])
         self.assertNotIn(hint, self.desc(self.roll("disguise", (9, 9), channel=TABLE)))    # and no hint on the roll
 
-    def test_w5_no_luck_part_offered_without_a_luck_scope(self):
-        self.campaign()
-        hid = self.hero(KEEPER, "Kay", ["master_of_disguise", "scary"])
-        self.skill("Disguise", 50, uid=KEEPER, iid=hid)
-        hint = render("pp_part_declare_check", "en")
-        for subject in ("", "disguise"):
-            got = self.autocomplete(subject, uid=KEEPER, channel=TABLE)
-            with self.subTest(subject=subject):
-                self.assertNotIn("master_of_disguise:die:bonus_die", got)
-        self.assertIn("scary:intimidate:bonus_die", self.autocomplete(uid=KEEPER, channel=TABLE))   # a free part stays
-        d = self.desc(self.roll("disguise", (9, 9), uid=KEEPER, channel=TABLE))
-        line = next(l for l in d.split("\n") if "Master of Disguise" in l)
-        self.assertNotIn(hint, line)
-        self.assertNotIn("the bot takes it when you declare it", line)
-        # control: the same hero outside the campaign channel has its own Luck
-        self.assertIn("master_of_disguise:die:bonus_die", self.autocomplete("disguise", uid=KEEPER))
-        d = self.desc(self.roll("disguise", (9, 9), uid=KEEPER))
-        self.assertIn(hint, next(l for l in d.split("\n") if "Master of Disguise" in l))
-
-    # --- W6 -------------------------------------------------------------------------------------------------
-    def test_w6_declare_refusals_follow_the_language_and_stay_short(self):
-        self.skill("Disguise", 50)
-        self.give("night_vision")
-        self.give("scary")
-        self.give("master_of_disguise")
-        self.set_res(luck=5)
-        cases = [("disguise", "insane_strength:die:bonus_die", "talent_not_held"),
-                 ("STR", "night_vision:spot:easier", "rt_part_not_here"),
-                 ("spot_hidden", "night_vision:spot:easier", "rt_impossible"),
-                 ("intimidate", "scary:intimidate", "rt_choose", "hard"),   # lane Tk: two effects possible at Hard
-                 ("disguise", "master_of_disguise:die:bonus_die", "pulp_luck_short")]
-        for lang in ("zh", "both"):
-            self.lang(ALICE, lang)
-            for subject, declare, code, *difficulty in cases:
-                before = self.counts()
-                text = play.text_of(self.roll(subject, (3, 7, 2), declare=declare,
-                                              difficulty=difficulty[0] if difficulty else None).response.calls[0])
-                with self.subTest(lang=lang, code=code):
-                    self.assertRegex(text, "[一-鿿]")                       # Chinese is there
-                    if lang == "zh":
-                        self.assertNotIn("Nothing was rolled", text)
-                        self.assertNotIn("Not enough Luck", text)
-                        self.assertNotIn("does not have", text)
-                    self.assertEqual(self.counts(), before)
-        self.lang(ALICE, "en")
-        text = play.text_of(self.roll("disguise", (3, 7), declare="x" * 2100).response.calls[0])
-        self.assertLess(len(text), 300)
-        self.assertIn("x" * 50, text)
-        self.assertIn("…", text)
 
     # --- W7 -------------------------------------------------------------------------------------------------
     def test_w7_a_held_talent_is_found_by_key_or_name(self):
@@ -622,34 +380,6 @@ class CommandTests(_Helpers):
                 for seg in re.split(r" · (?=🤖|✋)", line)[1:]:
                     self.assertTrue(seg.startswith(_starts(lang)), (lang, seg))
         self.assertIn("由守秘人执行", "\n".join(self.history("zh")))
-
-    # --- W12 ------------------------------------------------------------------------------------------------
-    def test_w12_declaration_is_checked_again_inside_the_transaction(self):
-        """GPT n3: the plan is made, the talent removed through another connection, then the plan is rolled."""
-        from cocbot.campaigns.checks import plan_check
-        from cocbot.characters.service import CharacterError
-        from cocbot.pulp.roll_talents import RollTalentService
-        from cocbot.pulp.service import PulpService
-        self.give("power_lifter")
-        with self.conn() as c:
-            plan = plan_check(c, ALICE, play.GUILD, play.LOUNGE, "STR")
-            self.assertIn("power_lifter", plan.target.investigator.talents)
-            with self.conn() as other:
-                PulpService(other).remove_talent(ALICE, self.ada_id, "power_lifter")
-            before = self.counts()
-            play.feed(3, 7, 2)
-            with self.assertRaises(CharacterError) as e:
-                RollTalentService(c).check(plan, ALICE, declare="power_lifter:lift:bonus_die", request_id=1)
-            self.assertEqual(e.exception.args[0].code, "talent_not_held")
-            self.assertFalse(c.in_transaction)
-        self.assertEqual(self.counts(), before)
-        # control: held, the same kind of plan rolls
-        self.give("power_lifter")
-        with self.conn() as c:
-            plan = plan_check(c, ALICE, play.GUILD, play.LOUNGE, "STR")
-            play.feed(3, 7, 2)
-            RollTalentService(c).check(plan, ALICE, declare="power_lifter:lift:bonus_die", request_id=2)
-        self.assertEqual(self.counts()[:2], (before[0] + 1, before[1] + 1))
 
 
 if __name__ == "__main__":

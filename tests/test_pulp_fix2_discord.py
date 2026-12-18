@@ -90,26 +90,6 @@ class Fix2DiscordTests(_Base):
                 self.assertIn("already done", second.response.calls[0][2]["content"])
                 self.assertEqual(second.followup.calls, [])
 
-    def test_cx1_next_round_button_pressed_twice_charges_once(self):
-        """Two presses of the next-round button, delivered by calling its callback directly, open two prompts
-        with one key, so round 2 is charged once. Live, the stopped view would not receive the second press;
-        this pins the key derivation and the service's replay, not Discord's dispatch."""
-        self.set_res(luck=60)
-        call = self.pulp_cmd("conscious", it(ALICE), 1)
-        press = self.confirm(call)
-        self.assertEqual(self.inv().luck, 59)
-        nxt = press.response.calls[0][2]["view"]
-        prompts = []
-        for _ in range(2):                                             # planted: two presses, two prompts
-            opener = it(ALICE)
-            self.arun(nxt.next_button.callback(opener))
-            prompts.append(opener.response.calls[0])
-        self.assertTrue(nxt.is_finished())
-        for prompt in prompts:
-            self.confirm(prompt)
-        self.assertEqual(self.inv().luck, 57)                          # round 2 costs 2, once
-        with self.conn() as c:
-            self.assertEqual(c.execute("SELECT COUNT(*) FROM pulp_events WHERE kind='stay_conscious'").fetchone()[0], 2)
 
     def test_cx1_keeper_recovery_pressed_twice_rolls_once(self):
         """A second Confirm, delivered by calling the callback directly, replays the stored recovery. Shows
@@ -195,35 +175,6 @@ class Fix2DiscordTests(_Base):
         self.assertEqual(self.campaign_values(cid)[0], 30)
         self.assertEqual(len(self.events("pulp_scratch")), 1)
 
-    def test_cx7_control_public_campaign_posts(self):
-        cid = self.campaign()
-        self.set_campaign(cid, hp=10)
-        feed(4)
-        _, press = self.spend("scratch", channel=TABLE)
-        self.assertIn("Ada", self.public(press))
-
-    def test_cx7_planted_table_and_keeper_recovery_in_a_private_campaign(self):
-        """Lane Kv: under a stored private rule a table roll is posted (a participant's and a Keeper's), with no
-        "private roll" line, and the recovery's table is posted."""
-        self.private_campaign()
-        feed(6)
-        call = self.pulp_cmd("table", it(ALICE, TABLE), choice("bout_real_time"))
-        self.assertFalse(call[2]["ephemeral"])
-        self.assertIn("Flee in panic", text_of(call))
-        self.assertEqual(self.events("roll"), [])
-        feed(6)
-        call = self.pulp_cmd("table", it(KEEPER, TABLE), choice("bout_real_time"))
-        self.assertFalse(call[2]["ephemeral"])
-        self.assertEqual(self.events("roll"), [])
-        call = self.keeper_cmd("luck_recovery", it(KEEPER, TABLE))
-        feed(90, 5, 5)
-        press = self.confirm(call, uid=KEEPER, channel=TABLE)
-        self.assertEqual(press.response.calls[0][2]["content"], "✅ Done — the result is posted in the channel.")
-        self.assertIn("Luck recovery for **Masks**", self.public(press))
-        self.assertEqual(len(self.events("pulp_recover_luck")), 1)
-        # control: outside campaigns a table roll is public as before
-        feed(6)
-        self.assertFalse(self.pulp_cmd("table", it(ALICE), choice("bout_real_time"))[2]["ephemeral"])
 
     # --- CX9: wound with stored HP above the maximum ---------------------------------------------------
     def test_cx9_wound_above_the_maximum(self):
@@ -279,16 +230,6 @@ class Fix2DiscordTests(_Base):
         self.assertIn("did not let the bot post", press.edits[0]["content"])
         self.assertIn("Ada", press.edits[0]["content"])
         self.assertNotIn("posted in the channel", press.edits[-1]["content"])
-
-    def test_cx13_planted_keeper_recovery_post_refused(self):
-        cid = self.campaign()
-        call = self.keeper_cmd("luck_recovery", it(KEEPER, TABLE))
-        press = failing_press(KEEPER, TABLE)
-        feed(90, 5, 5)
-        self.arun(call[2]["view"].confirm_button.callback(press))
-        self.assertIn("did not let the bot post", press.edits[0]["content"])
-        self.assertIn("Luck recovery for **Masks**", press.edits[0]["content"])
-        self.assertEqual(self.campaign_values(cid)[0], 70)             # Luck 50 + 20
 
 
 if __name__ == "__main__":

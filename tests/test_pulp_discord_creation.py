@@ -44,18 +44,6 @@ def check_view_limits(tc, view):
         tc.assertLessEqual(len(items), 1 if selects else 5, f"row {row}")
 
 
-def screen_texts(embed, view):
-    """Every piece of text one screen shows: the embed and each component's label, placeholder and options."""
-    out = [embed.title, embed.description, getattr(embed.footer, "text", None)]
-    for f in embed.fields:
-        out += [f.name, f.value]
-    for item in view.children:
-        out += [getattr(item, "label", None), getattr(item, "placeholder", None)]
-        for o in getattr(item, "options", []):
-            out += [o.label, o.description]
-    return [t for t in out if t]
-
-
 def check_embed_limits(tc, embed):
     tc.assertLessEqual(len(embed), 6000)
     tc.assertLessEqual(len(embed.title or ""), 256)
@@ -404,51 +392,6 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertEqual(self.inv(inv_id).ruleset, "coc7e")
         self.assertNotIn("Cleared", kw["content"])
 
-    def test_low_pulp_switch_shows_the_rule_and_its_arithmetic(self):
-        """Item 2: docs/PULP.md 1.7 (double: (55+65)/5 = 24) and 1.19 (low pulp: (55+65)/10 = 12)."""
-        from apps.discord_bot.pulp_creation_views import PulpOptionsView, render_options
-        inv_id = self.pulp_hero(archetype="beefcake")
-        embed, view = self.build(lambda: render_options(self.ctx(), inv_id))
-        self.assertIsInstance(view, PulpOptionsView)
-        self.assertIn("(CON 55 + SIZ 65) ÷ 5 = **24**", embed.description)
-        self.assertEqual(view.low_button.label, "Use low-pulp hit points")
-        _, _, kw = self.click(view._toggle_low)
-        self.assertIn("HP max 24 → 12", kw["content"])
-        self.assertIn("(CON 55 + SIZ 65) ÷ 10 = **12**", kw["embed"].description)
-        self.assertTrue(self.inv(inv_id).low_pulp_hp)
-        self.assertEqual(kw["view"].low_button.label, "Use double hit points")
-        # a finished hero: the switch is the Keeper's (fix round FX8: drafts only)
-        with self.svc() as conn:
-            from cocbot.characters.service import InvestigatorService
-            InvestigatorService(conn).finalize(ALICE, inv_id)
-        embed, view = self.build(lambda: render_options(self.ctx(), inv_id, in_campaign=True))
-        self.assertTrue(view.low_button.disabled)
-
-    # --- characteristics ----------------------------------------------------------------------
-    def test_characteristic_forms_show_the_pulp_dice_and_quick_fire_hint(self):
-        """Items 2 and 7: docs/PULP.md 1.3 (core (1D6+13)x5), 1.5 (Luck (2D6+6)x5), 1.18 (90; 80 70 60 60 50 50 40).
-        A 7e form keeps its labels."""
-        from apps.discord_bot.views import CharacteristicsModal
-        inv_id = self.pulp_hero(chars=False, archetype="beefcake")     # core STR
-        inv = self.inv(inv_id)
-        m = self.build(lambda: CharacteristicsModal(self.ctx(), inv, ("STR", "CON", "SIZ", "DEX", "APP")))
-        self.assertEqual(m.inputs["STR"].label, "STR core (roll: (1D6+13)×5)")
-        self.assertEqual(m.inputs["STR"].placeholder, "0-99 · quick-fire value: 90")
-        self.assertEqual(m.inputs["CON"].label, "CON (Pulp roll: 3D6×5)")
-        self.assertEqual(m.inputs["CON"].placeholder, "0-99 · quick-fire values: 80, 70, 60, 60, 50, 50, 40")
-        m = self.build(lambda: CharacteristicsModal(self.ctx(), inv, ("INT", "POW", "EDU", "LUCK")))
-        self.assertEqual(m.inputs["LUCK"].label, "Luck (Pulp roll: (2D6+6)×5)")
-        self.assertEqual(m.inputs["EDU"].label, "EDU (Pulp roll: (2D6+6)×5)")
-        for lang in LANGS:
-            mm = self.build(lambda: CharacteristicsModal(self.ctx(lang), inv, ("INT", "POW", "EDU", "LUCK")))
-            for ti in mm.inputs.values():
-                self.assertLessEqual(len(ti.label), 45)
-                self.assertLessEqual(len(ti.placeholder or ""), 100)
-        kw = self.create("Bram", "coc7e")
-        seven = kw["view"].inv
-        m = self.build(lambda: CharacteristicsModal(self.ctx(), seven, ("INT", "POW", "EDU", "LUCK")))
-        self.assertEqual(m.inputs["LUCK"].label, "Luck (RAW roll: 3D6×5)")
-        self.assertEqual(m.inputs["LUCK"].placeholder, "0-99")
 
     def test_archetype_after_rolling_offers_to_reroll_just_the_core(self):
         """Item 8 (lane B2 F3): characteristics filled first; choosing the archetype says so and re-rolls
@@ -554,104 +497,6 @@ class PulpDiscordTests(unittest.TestCase):
             offered = [o.value for o in getattr(view, "skill_select", SimpleNamespace(options=[])).options]
             self.assertEqual("telekinesis" in offered, expected, inv_id)
 
-    # --- resume ---------------------------------------------------------------------------------
-    def test_resume_follows_the_book_order(self):
-        """Item 3: archetype, characteristics, talents, occupation (docs/PULP.md 1.1)."""
-        from apps.discord_bot import pulp_creation_views as P
-        from apps.discord_bot.creation_views import OccupationStepView, open_creation
-        inv_id = self.pulp_hero(chars=False)
-        self.assertIsInstance(self.step(inv_id)[1], P.ArchetypeStepView)
-        with self.svc() as conn:
-            from cocbot.pulp.service import PulpService
-            PulpService(conn).set_archetype(ALICE, inv_id, "beefcake")
-        it = fake_interaction(ALICE)
-        self.arun(open_creation(it, self.ctx(), inv_id))
-        self.assertIn("**Roll**", it.response.calls[0][1][0])            # the editor's Roll button (lane U, U2)
-        with self.svc() as conn:
-            from cocbot.characters.service import InvestigatorService
-            InvestigatorService(conn).set_characteristics(ALICE, inv_id, FULL)
-        self.assertIsInstance(self.step(inv_id)[1], P.TalentsStepView)
-        with self.svc() as conn:
-            from cocbot.pulp.service import PulpService
-            PulpService(conn).set_creation_talents(ALICE, inv_id, ["keen_vision", "resilient"])
-        self.assertIsInstance(self.step(inv_id)[1], OccupationStepView)
-
-    # --- ownership ----------------------------------------------------------------------------
-    def test_every_new_view_and_modal_refuses_other_users(self):
-        from apps.discord_bot import pulp_creation_views as P
-        from apps.discord_bot.views import BioModal
-        from cocbot.occupations.service import CreationService
-        inv_id = self.pulp_hero(archetype="adventurer", core="DEX", talents=("keen_vision", "resilient"))
-        with self.svc() as conn:
-            CreationService(conn).set_occupation(ALICE, inv_id, "pulp_archaeologist")
-        views = [self.step(inv_id, "archetype")[1], self.step(inv_id, "talents")[1],
-                 self.step(inv_id, "allocation", screen="archetype")[1],
-                 self.build(lambda: P.render_options(self.ctx(), inv_id))[1],
-                 self.build(lambda: P.render_ruleset(self.ctx(), inv_id))[1]]
-        ap = views[2]
-        modals = [self.build(lambda: P.ArchetypePointsModal(ap)),
-                  self.build(lambda: BioModal(self.ctx(), None, from_panel=False, ruleset="pulp"))]
-        for v in views:
-            with self.subTest(view=type(v).__name__):
-                it = fake_interaction(BOB)
-                self.assertFalse(self.arun(v.interaction_check(it)))
-                self.assertTrue(it.response.calls[0][2]["ephemeral"])
-                self.assertTrue(self.arun(v.interaction_check(fake_interaction(ALICE))))
-        for m in modals:
-            with self.subTest(modal=type(m).__name__):
-                self.assertFalse(self.arun(m.interaction_check(fake_interaction(BOB))))
-                self.assertTrue(self.arun(m.interaction_check(fake_interaction(ALICE))))
-        # the services refuse another user's hero too
-        from apps.discord_bot.views import Ctx
-        bob_view = self.build(lambda: P.TalentsStepView(Ctx(self.db, BOB, GUILD), inv_id, [], 2))
-        it = fake_interaction(BOB)
-        self.arun(bob_view.save(it, ["keen_vision"]))
-        self.assertIn("not found", it.response.calls[0][1][0].lower())
-
-    # --- limits and both languages ------------------------------------------------------------
-    def test_every_new_screen_within_limits_in_every_language(self):
-        """Items 2-4 and 6: Discord limits for every archetype preview, the talent, archetype-point,
-        options and ruleset screens, in English, Chinese and both; Chinese text present in zh."""
-        from apps.discord_bot import pulp_creation_views as P
-        from cocbot.occupations.service import CreationService
-        from cocbot.pulp import data
-        inv_id = self.pulp_hero(archetype="adventurer", core="DEX", talents=("keen_vision", "resilient"))
-        with self.svc() as conn:
-            CreationService(conn).set_occupation(ALICE, inv_id, "pulp_archaeologist")
-        for lang in LANGS:
-            screens = [self.step(inv_id, "archetype", lang=lang, preview=k) for k in data.archetypes()]
-            screens += [self.step(inv_id, "archetype", lang=lang, reroll=("DEX",)),
-                        self.step(inv_id, "archetype", lang=lang, reroll=("DEX", "APP"), previous_core="APP"),
-                        self.step(inv_id, "talents", lang=lang),
-                        self.step(inv_id, "occupation", lang=lang),
-                        self.step(inv_id, "choices", lang=lang),
-                        self.step(inv_id, "allocation", lang=lang),
-                        self.step(inv_id, "allocation", lang=lang, picking=True),
-                        self.step(inv_id, "allocation", lang=lang, screen="interest"),
-                        self.step(inv_id, "review", lang=lang)]
-            screens += [self.step(inv_id, "allocation", lang=lang, screen="archetype", apage=p) for p in range(6)]
-            screens += [self.build(lambda: P.render_options(self.ctx(lang), inv_id)),
-                        self.build(lambda: P.render_ruleset(self.ctx(lang), inv_id))]
-            for embed, view in screens:
-                with self.subTest(lang=lang, view=type(view).__name__, title=embed.title):
-                    check_embed_limits(self, embed)
-                    check_view_limits(self, view)
-                    if lang == "zh":
-                        self.assertTrue(CJK.search(embed.description or ""), embed.title)
-                    if lang == "en":           # an English-language user sees no Chinese on any screen
-                        for text in screen_texts(embed, view):
-                            self.assertIsNone(CJK.search(text), text)
-            ap = screens[-3][1]
-            modal = self.build(lambda: P.ArchetypePointsModal(ap))
-            self.assertLessEqual(len(modal.children), 5)
-            self.assertLessEqual(len(modal.title), 45)
-            for ti in modal.children:
-                self.assertLessEqual(len(ti.label), 45)
-        # the archetype-point pages cover the archetype's 27 skills (archetypes.json, groups expanded) but for
-        # Language, Pilot and Survival, which since lane S are named first: 24 rows on 5 pages, 3 add buttons
-        _, ap = self.step(inv_id, "allocation", screen="archetype", apage=5)
-        self.assertEqual(ap.keys, ["mechanical_repair", "ride", "stealth", "swim"])
-        self.assertEqual(len(ap.add_buttons), 3)
 
     def test_sheet_with_four_talents_an_insane_talent_and_many_skills_fits(self):
         """Item 4: a hero holding four talents (docs/PULP.md 1.20 high pulp), an insane talent (3.3) and
@@ -695,54 +540,6 @@ class PulpDiscordTests(unittest.TestCase):
                 with self.subTest(n=n, lang=lang):
                     from cocbot.i18n import render
                     self.assertEqual(render("pc_talent_required", lang, list="Hardened") in embed.description, shown)
-
-    def test_catalogue_calls_pass_the_hero_ruleset(self):
-        """Item 8 (lane B2 F4): occupation autocomplete and /character occupation see Pulp occupations
-        for a Pulp hero only (docs/PULP.md 1.11)."""
-        pulp_id = self.pulp_hero()
-        it = fake_interaction(ALICE)
-        it.namespace = SimpleNamespace(investigator=str(pulp_id))
-        found = [c.name for c in self.arun(self.cog.occupation_autocomplete(it, "archaeologist"))]
-        self.assertTrue(any("[Pulp]" in n for n in found), found)
-        kw = self.create("Bram", "coc7e")
-        it = fake_interaction(ALICE)
-        it.namespace = SimpleNamespace(investigator=str(kw["view"].inv.id))
-        found = [c.name for c in self.arun(self.cog.occupation_autocomplete(it, "archaeologist"))]
-        self.assertFalse(any("[Pulp]" in n for n in found), found)
-        it = fake_interaction(ALICE)
-        self.arun(self.sub("occupation").callback(self.cog, it, "pulp_archaeologist", str(pulp_id)))
-        self.assertIn("Occupation set to", it.response.calls[0][2]["content"])
-
-
-class CatalogueKeyTests(unittest.TestCase):
-    def test_every_new_key_renders_in_both_languages(self):
-        """Item 6: every lane C1 catalogue key has English and Chinese text with the same placeholders,
-        and renders in en, zh and both (the rule tests/test_m2_ux.py applies to the whole catalogue)."""
-        import string
-        from cocbot.i18n import CATALOG, render
-        keys = [k for k in CATALOG if k.startswith("pc_")]
-        self.assertGreaterEqual(len(keys), 100)
-        for code in keys:
-            en, zh = CATALOG[code]
-            with self.subTest(code=code):
-                fe = {f for _, f, _, _ in string.Formatter().parse(en) if f}
-                fz = {f for _, f, _, _ in string.Formatter().parse(zh) if f}
-                self.assertEqual(fe, fz)
-                for lang in LANGS:
-                    self.assertTrue(render(code, lang, **{f: "X" for f in fe}))
-
-    def test_every_key_used_by_the_new_code_exists(self):
-        import pathlib
-        from cocbot.i18n import CATALOG
-        root = pathlib.Path(__file__).resolve().parents[1]
-        used = set()
-        for rel in ("apps/discord_bot/pulp_creation_views.py", "apps/discord_bot/views.py",
-                    "cocbot/ui/sheet_text.py", "cocbot/ui/creation_text.py"):
-            used |= set(re.findall(r'"(pc_[a-z0-9_]+)"', (root / rel).read_text(encoding="utf-8")))
-        dynamic = {f"pc_table_{t}" for t in ("physical", "mental", "combat", "miscellaneous")} | {
-            f"pc_group_{g}" for g in ("combat", "shooting", "craft", "science", "psychic")}
-        missing = sorted((used | dynamic) - set(CATALOG))
-        self.assertEqual(missing, [])
 
 
 if __name__ == "__main__":

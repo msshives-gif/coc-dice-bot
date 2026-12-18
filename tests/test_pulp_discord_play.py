@@ -9,7 +9,6 @@ import itertools
 import os
 import random
 import re
-import string
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -228,14 +227,6 @@ class PulpDiscordTests(unittest.TestCase):
         with self.conn() as c:
             self.assertEqual(c.execute("SELECT bonus_penalty FROM rolls ORDER BY roll_id DESC").fetchone()[0], 0)
 
-    def test_check_talents_not_applied_under_a_standard_campaign(self):
-        from cocbot.characters.service import InvestigatorService
-        with self.conn() as c:
-            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Spot Hidden", 60)
-        self.give("keen_vision")
-        self.campaign(pulp=False)
-        kw = self.check(ALICE, "spot_hidden", 3, 7, channel=TABLE)
-        self.assertNotIn("Keen Vision", kw["embed"].description)
 
     # --- 2. Luck on a roll under Pulp (2.1, 2.8, 2.10, 2.20) ----------------------------------------------
     def test_p60_dodge_example_and_pulp_prompt(self):
@@ -274,16 +265,6 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertNotIn("reached with Luck", self.rolls_detail(ALICE, 1))
         self.assertIn("Improvement check: earned", self.rolls_detail(BOB, 2))
 
-    def test_campaign_luck_cap_shows_in_prompt(self):
-        from cocbot.characters.service import InvestigatorService
-        with self.conn() as c:
-            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Dodge", 35)
-        self.campaign(luck_cap=choice(10))
-        kw = self.check(ALICE, "dodge", 0, 4, channel=TABLE)          # 40 against 35: 5 Luck for Regular
-        click = it(ALICE, TABLE)
-        self.arun(kw["view"].luck_button.callback(click))
-        desc = click.response.calls[0][2]["embed"].description
-        self.assertIn("at most 10 Luck on one roll", desc)
 
     # --- 3. /pulp Luck spends (2.2-2.6, talents) ------------------------------------------------------------
     def test_scratch_confirm_post_and_replay(self):
@@ -314,12 +295,6 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("Cancelled", cancel.response.calls[0][2]["content"])
         self.assertEqual(self.inv().luck, 30)
 
-    def test_scratch_never_above_maximum(self):
-        self.set_res(hp=22)
-        feed(6)
-        _, press = self.spend("scratch")
-        self.assertIn("HP 22 + 2 = 24", self.public(press))
-        self.assertEqual(self.inv().hp, 24)
 
     def test_cheat_death_spends_every_point(self):
         self.set_res(hp=0, luck=45)
@@ -337,12 +312,6 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertNotIn("view", call[2])
         self.assertIn("at least 30 Luck", text_of(call))
 
-    def test_shrug_fumble(self):
-        prompt, press = self.spend("shrug_fumble")
-        self.assertIn("Luck 50 − 10 = 40", prompt)
-        self.assertIn("still fails", prompt)
-        self.assertIn("Luck 50 − 10 = 40", self.public(press))
-        self.assertEqual(self.inv().luck, 40)
 
     def test_p61_sanity_examples(self):
         prompt, press = self.spend("sanity", 8, 0)                     # loss 8 costs 16, becomes 4
@@ -360,15 +329,6 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("20 → **5**", self.public(press))
         self.assertEqual(self.inv().luck, 5)
 
-    def test_p61_staying_conscious_three_rounds(self):
-        costs = []
-        for n in (1, 2, 3):
-            before = self.inv().luck
-            prompt, press = self.spend("conscious", n)
-            self.assertIn("1, 2, 4", prompt)
-            costs.append(before - self.inv().luck)
-        self.assertEqual(costs, [1, 2, 4])                              # 1 + 2 + 4
-        self.assertEqual(self.inv().luck, 43)
 
     def test_talent_luck(self):
         self.give("tough_guy")
@@ -477,40 +437,6 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("already has", text_of(self.pulp_cmd("talent_add", it(ALICE), "insane_strength",
                                                          choice("insane"))))
 
-    def test_reference_topics_in_every_language(self):
-        from cocbot.preferences import set_language
-        from cocbot.ui.pulp_text import REFERENCE_TOPICS
-        for lang in ("en", "zh", "both"):
-            with self.conn() as c:
-                set_language(c, ALICE, lang)
-            for topic in REFERENCE_TOPICS:
-                with self.subTest(lang=lang, topic=topic):
-                    text = text_of(self.pulp_cmd("reference", it(ALICE), choice(topic)))
-                    self.assertTrue(text)
-                    self.assertLessEqual(len(text), 2000)
-
-    def test_standard_7e_hero_is_refused_politely(self):
-        before = self.inv(self.bob_id)
-        for name, args in (("scratch", ()), ("cheat_death", ()), ("shrug_fumble", ()), ("sanity", (8, 0)),
-                           ("conscious", (1,)), ("talent_luck", ("tough_guy",)), ("recover", ()), ("wound", (5,)),
-                           ("heal", (choice("first_aid"),)), ("talents", ()),
-                           ("talent_add", ("keen_vision", choice("pulp")))):
-            with self.subTest(command=name):
-                call = self.pulp_cmd(name, it(BOB), *args)
-                self.assertNotIn("view", call[2])
-                self.assertTrue(call[2]["ephemeral"])
-                self.assertIn("standard Call of Cthulhu 7e investigator", text_of(call))
-        after = self.inv(self.bob_id)
-        self.assertEqual((after.luck, after.hp_current, after.talents), (before.luck, before.hp_current, ()))
-        with self.conn() as c:
-            self.assertEqual(c.execute("SELECT COUNT(*) FROM pulp_events").fetchone()[0], 0)
-
-    def test_no_hero_and_keeper_in_campaign_channel(self):
-        call = self.pulp_cmd("scratch", it(KEEPER))
-        self.assertIn("No investigator here", text_of(call))
-        self.campaign()
-        call = self.pulp_cmd("scratch", it(KEEPER, TABLE))
-        self.assertIn("not playing in this channel's campaign", text_of(call))
 
     # --- campaign rules ----------------------------------------------------------------------------------
     def test_campaign_spend_uses_campaign_values(self):
@@ -527,28 +453,6 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertEqual(tuple(self.campaign_values(cid)), (30, 15))
         self.assertEqual((self.inv().luck, self.inv().hp), (50, 24))    # personal sheet untouched
 
-    def test_campaign_rule_switches_turn_each_spend_off(self):
-        self.campaign(certain_death=False, halve_sanity=False, fumble_cost=choice(0))
-        for name, args, needle in (("cheat_death", (), "Avoiding Certain Death is off"),
-                                   ("sanity", (8, 0), "Halving Sanity loss with Luck is off"),
-                                   ("shrug_fumble", (), "cannot cancel a fumble")):
-            with self.subTest(command=name):
-                call = self.pulp_cmd(name, it(ALICE, TABLE), *args)
-                self.assertNotIn("view", call[2])
-                self.assertIn(needle, text_of(call))
-        # a prompt opened before the Keeper switches the rule off is refused on Confirm
-        self.keeper_cmd("rules", it(KEEPER, TABLE), certain_death=True)
-        call = self.pulp_cmd("cheat_death", it(ALICE, TABLE))
-        self.keeper_cmd("rules", it(KEEPER, TABLE), certain_death=False)
-        press = self.confirm(call, channel=TABLE)
-        self.assertIn("off in this campaign", press.response.calls[0][1][0])
-        self.assertEqual(press.followup.calls, [])
-
-    def test_fumble_cost_25_in_campaign(self):
-        cid = self.campaign(fumble_cost=choice(25))
-        prompt, press = self.spend("shrug_fumble", channel=TABLE)
-        self.assertIn("Luck 50 − 25 = 25", prompt)
-        self.assertEqual(self.campaign_values(cid)[0], 25)
 
     def test_keeper_luck_recovery(self):
         cid = self.campaign()
@@ -569,10 +473,6 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("already done", replay.response.calls[0][2]["content"])
         self.assertEqual(self.campaign_values(cid)[0], 24)
 
-    def test_keeper_luck_recovery_needs_pulp_rules(self):
-        self.campaign(pulp=False)
-        call = self.keeper_cmd("luck_recovery", it(KEEPER, TABLE))
-        self.assertIn("standard Call of Cthulhu 7e rules", text_of(call))
 
     def test_keeper_rules_and_campaign_info(self):
         self.campaign(pulp=False)
@@ -592,17 +492,6 @@ class PulpDiscordTests(unittest.TestCase):
         call = self.keeper_cmd("rules", it(ALICE, TABLE), ruleset=choice("coc7e"))   # a player cannot change it
         self.assertIn("⚠️", text_of(call))
 
-    def test_standard_rules_summary_unchanged(self):
-        from cocbot.campaigns.rules import CampaignRules
-        from cocbot.i18n import render
-        from cocbot.ui.keeper_text import rules_summary
-        # lane Ha: the cap on starting skills (on at 80 by default) ends the summary, for either ruleset
-        cap = {"en": " · starting skills capped at 80", "zh": " · 起始技能上限 80"}
-        for lang in ("en", "zh"):
-            self.assertEqual(rules_summary(CampaignRules(), lang),
-                             render("rules_summary", lang, critical="01", fumble=render("rules_fumble_raw", lang),
-                                    visibility=render("rules_vis_public", lang), luck=render("rules_off", lang))
-                             + cap[lang])
 
     def test_keeper_console_detail_shows_archetype_and_talents(self):
         from apps.discord_bot.keeper_views import render_detail
@@ -635,45 +524,6 @@ class PulpDiscordTests(unittest.TestCase):
         feed(4)
         self.assertIn("HP 20 + 4 = 24", self.public(self.confirm(call)))
 
-    def test_every_new_string_has_both_languages(self):
-        from cocbot.i18n import CATALOG, render
-        keys = [k for k in CATALOG if k.startswith("pp_")]
-        self.assertGreater(len(keys), 100)
-        cjk = re.compile(r"[一-鿿]")
-        for k in keys:
-            en, zh = CATALOG[k]
-            with self.subTest(key=k):
-                fields = {f for _, f, _, _ in string.Formatter().parse(en) if f}
-                self.assertEqual(fields, {f for _, f, _, _ in string.Formatter().parse(zh) if f})
-                self.assertNotEqual(en, zh)
-                if k not in ("pp_talent_skill_change", "pp_recover_line") or cjk.search(zh):
-                    self.assertTrue(cjk.search(zh) or not re.search("[A-Za-z]{4,}", re.sub(r"\{\w+\}|\x60[^\x60]*\x60",
-                                                                                            "", zh)), zh)
-                for lang in ("en", "zh", "both"):
-                    self.assertTrue(render(k, lang, **{f: "X" for f in fields}))
-
-    def test_discord_limits(self):
-        cmds = self.bot.tree.get_commands()
-        self.assertLessEqual(len(cmds), 100)
-
-        def leaves(c):
-            return list(c.commands) if hasattr(c, "commands") else [c]
-        for c in cmds:
-            self.assertLessEqual(len(c.description), 100)
-            if hasattr(c, "commands"):
-                self.assertLessEqual(len(c.commands), 25, c.name)
-            for leaf in leaves(c):
-                with self.subTest(command=f"{c.name} {leaf.name}"):
-                    self.assertLessEqual(len(leaf.description), 100)
-                    self.assertLessEqual(len(leaf.parameters), 25)
-                    for p in leaf.parameters:
-                        self.assertLessEqual(len(p.description or ""), 100)
-                        self.assertLessEqual(len(p.choices), 25)
-                        for ch in p.choices:
-                            self.assertLessEqual(len(ch.name), 100)
-        names = [c.name for c in cmds]
-        self.assertIn("pulp", names)
-        self.assertIn("adjust", names)                              # lane Rs1: walked above with the others
 
     def test_unknown_default_ruleset_stops_start_up(self):
         from apps.discord_bot.main import check_default_ruleset

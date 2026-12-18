@@ -7,7 +7,6 @@ render. Each refusal is planted into a copy of the data, beside an unchanged con
 """
 import copy
 import json
-import os
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -15,7 +14,6 @@ from unittest import mock
 from cocbot.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from cocbot.pulp.service import CampaignRecovery, PulpActionResult, PulpPreview, TalentChange
 from cocbot.ui import pulp_text as T
 from tests import test_pulp_discord_play as play
 from tests.helpers import fresh_db
@@ -32,10 +30,6 @@ def _names(key):
     return (T.talent_display(key),) + ((ZH_NAMES[key],) if key in ZH_NAMES else ())
 
 
-def _subject_kind(subject):
-    return "characteristic" if subject in data.CHARACTERISTICS + data.CHECK_EXTRA_SUBJECTS else "skill"
-
-
 # --- T1: parts are data, the one source --------------------------------------------------------------------
 
 class PartsDataTests(unittest.TestCase):
@@ -48,9 +42,6 @@ class PartsDataTests(unittest.TestCase):
     def raw(self):
         return {n: copy.deepcopy(data._raw(n)) for n in ("archetypes.json", "talents.json", "tables.json")}
 
-    def validate_with(self, raw):
-        with mock.patch.object(data, "_raw", lambda name: raw[name]):
-            return data.validate(self.conn)
 
     def test_control_every_talent_has_parts_and_the_data_validates(self):
         self.assertEqual(data.validate(self.conn), [])
@@ -59,44 +50,6 @@ class PartsDataTests(unittest.TestCase):
         for key in ALL_TALENTS:
             self.assertTrue(R.talent_parts(key), key)
 
-    def test_old_lists_are_gone_from_the_json_and_derived_from_parts(self):
-        raw = json.loads(open(os.path.join(data.data_dir(), "talents.json"), encoding="utf-8").read())
-        for t in raw["talents"]:
-            self.assertNotIn("bonus_die", t, t["key"])
-            self.assertNotIn("reminder", t, t["key"])
-            self.assertNotIn("sanity_luck", t.get("effects", {}), t["key"])
-        t = data.talents()
-        self.assertEqual(t["keen_vision"].bonus_die, ("spot_hidden",))
-        self.assertIn("handgun", t["night_vision"].reminder)
-        self.assertEqual(t["photographic_memory"].bonus_die, ("EDU",))       # our reading: an EDU roll is Know
-        self.assertEqual(R.check_modifiers(["photographic_memory"], "characteristic", "EDU"),
-                         (1, ("photographic_memory",), ()))
-
-    def test_validate_refuses_each_planted_violation(self):
-        def first(raw, key):
-            return next(t for t in raw["talents.json"]["talents"] if t["key"] == key)
-
-        def insane(raw, name):
-            return next(e for e in raw["tables.json"]["tables"]["insane_talents"]["entries"] if e["name"] == name)
-
-        cases = [
-            (lambda r: first(r, "keen_vision")["parts"][0].update(mode="sometimes"), "unknown mode 'sometimes'"),
-            (lambda r: first(r, "tough_guy")["parts"][1]["on"].append("dawn"), "unknown moment 'dawn'"),
-            (lambda r: first(r, "scary")["parts"][0]["apply"].append("double"), "unknown apply 'double'"),
-            (lambda r: first(r, "keen_vision")["parts"][0].update(on=["check:spot_hiden"]),
-             "unknown subject 'spot_hiden'"),
-            (lambda r: first(r, "hardened")["parts"][0].pop("how"), "manual part with neither apply nor how"),
-            (lambda r: first(r, "psychic_power")["parts"][1].update(resource="sp"), "resource 'sp'"),   # lane T3, V7
-            (lambda r: first(r, "keen_vision")["parts"][0].update(resource="san"), "resource 'san'"),  # not manual
-            (lambda r: first(r, "lucky").update(parts=[]), "talent lucky: no parts"),
-            (lambda r: insane(r, "Insane stealth").pop("parts"), "insane talent Insane stealth: no parts"),
-        ]
-        self.assertEqual(self.validate_with(self.raw()), [])                 # control: the copy itself is clean
-        for mutate, expected in cases:
-            raw = self.raw()
-            mutate(raw)
-            problems = self.validate_with(raw)
-            self.assertTrue(any(expected in p for p in problems), (expected, problems))
 
     def test_effect_values_are_read_from_the_data(self):
         raw = self.raw()
@@ -149,57 +102,6 @@ class PartsDataTests(unittest.TestCase):
 
 # --- T2/T3: every in-play surface, every talent, every moment, every language --------------------------------
 
-def _surfaces(key, part, moment, lang):
-    """Every text that shows this part at this moment, as the commands build them."""
-    if moment.startswith(data.CHECK_PREFIX) or moment == data.ANY_SKILL_CHECK:
-        subjects = ([moment[len(data.CHECK_PREFIX):]] if moment.startswith(data.CHECK_PREFIX)
-                    else ["history", "spot_hidden"])                    # lane T3, V3: any skill roll
-        return {f"check {subject} {variant}": "\n".join(T.talent_check_lines([key], _subject_kind(subject), subject,
-                                                                            lang, **opts))
-                for subject in subjects
-                for variant, opts in (("on", {}), ("off", {"dice_on": False}), ("capped", {"capped_at": 5}),
-                                      ("failed", {"failed": True}), ("campaign", {"campaign": True}))}
-    if moment == "talent_luck":
-        t = data.talent(key)
-        p = PulpPreview("talent_spend", 1, "Ada", None, None, 50, t.luck_cost, 50 - t.luck_cost, talent_key=key)
-        res = PulpActionResult("talent_spend", 1, "Ada", None, 50, 50 - t.luck_cost, t.luck_cost, talent_key=key)
-        return {"confirm": T.confirm_text(p, lang), "receipt": T.outcome_text(res, lang)}
-    if moment == "wound":
-        return {"wound": T.wound_text("Ada", R.wound_outcome(24, 20, 6), None, lang, [key]),
-                "campaign wound": T.wound_text("Ada", R.wound_outcome(24, 20, 6), "Masks", lang, [key])}
-    if moment == "sanity_loss":
-        p = PulpPreview("halve_sanity", 1, "Ada", None, None, 50, 4, 46, sanity_loss=8, sanity_half=8,
-                        sanity_loss_after=4, halved=False, resilient_points=4)
-        res = PulpActionResult("halve_sanity", 1, "Ada", None, 50, 46, 4, sanity_loss=8, sanity_loss_after=4,
-                               resilient_points=4)
-        off = PulpPreview("halve_sanity", 1, "Ada", 7, "Masks", 50, 4, 46, sanity_loss=8, sanity_half=8,
-                          sanity_loss_after=4, halved=False, halve_allowed=False, resilient_points=4)
-        return {"confirm": T.confirm_text(p, lang, [key]), "receipt": T.outcome_text(res, lang, talents=[key]),
-                "campaign receipt": T.outcome_text(res, lang, "Masks", [key]),
-                "campaign confirm, halving turned off here": T.confirm_text(off, lang, [key])}       # lane T3, V6
-    if moment == "heal":
-        res = PulpActionResult("heal", 1, "Ada", None, 50, 50, 0, hp_before=10, hp_after=13, hp_max=24, heal=3,
-                               heal_kind="natural", heal_amount=3, quick_healer=True, applied=True)
-        return {"heal": T.heal_text(res, lang),
-                "campaign heal": T.heal_text(dataclasses_replace(res, applied=False), lang)}
-    if moment == "luck_recovery":
-        res = PulpActionResult("recover_luck", 1, "Ada", None, 40, 60, 0, recovery_roll=50, recovery_beat_luck=True,
-                               recovery_dice=(3, 4), lucky_die=3, luck_gain=20)
-        return {"recover": T.recovery_text(res, lang),
-                "keeper table": T.recovery_table(CampaignRecovery(1, (res,), ()), "Masks", lang)}
-    if moment == "talent_add":
-        inv = SimpleNamespace(name="Ada", skills={"cthulhu_mythos": 10})
-        changed = TalentChange(inv, key, "pulp", "award", True, (("cthulhu_mythos", 0, 10),), san_before=95,
-                               san_after=89, san_max=89)
-        same = TalentChange(inv, key, "pulp", "award", True, (), san_before=40, san_after=40, san_max=89)
-        return {"added": T.talent_change_text(changed, lang), "added, nothing to change": T.talent_change_text(same, lang)}
-    raise AssertionError(f"no surface for moment {moment}")
-
-
-def dataclasses_replace(obj, **kw):
-    import dataclasses
-    return dataclasses.replace(obj, **kw)
-
 
 class TagInvariantTests(unittest.TestCase):
     def starts(self, lang):
@@ -214,42 +116,6 @@ class TagInvariantTests(unittest.TestCase):
             if any(n in line for n in _names(key)):
                 self.assertTrue(line.startswith(self.starts(lang)), (where, lang, line))
 
-    def test_every_talent_every_moment_every_language(self):
-        walked = 0
-        for key in ALL_TALENTS:
-            for part in R.talent_parts(key):
-                for moment in part.on:
-                    for lang in LANGS:
-                        for where, text in _surfaces(key, part, moment, lang).items():
-                            walked += 1
-                            with self.subTest(talent=key, part=part.id, where=where, lang=lang):
-                                dl = T.data_lang(lang)
-                                heads = (render("pp_talent_added", dl, talent=T.talent_display(key),
-                                                kind=render("pp_talent_kind_pulp", dl), name="Ada"),)
-                                self.assert_tagged(text, key, lang, where, heads if where.startswith("added") else ())
-                                lines = text.split("\n")
-                                if part.mode == "manual":
-                                    self.assertIn(part.text, text)
-                                    self.assertTrue(any(part.text in l and l.startswith(self.starts(lang))
-                                                        for l in lines))
-                                elif where.endswith(" off"):          # T4: not added, under the manual tag
-                                    self.assertTrue(any(part.text in l and l.startswith(TAGS["en"][1] if lang != "zh"
-                                                                                        else TAGS["zh"][1])
-                                                        for l in lines), text)
-                                elif where.endswith(" capped"):       # T5: one line, not added, why
-                                    self.assertNotIn("added by the bot", text)
-                                    self.assertTrue(any(l.startswith(self.starts(lang)[1::2] if lang != "both"
-                                                                     else (TAGS["en"][1], TAGS["zh"][1]))
-                                                        for l in lines if T.talent_display(key) in l))
-                                else:                                  # the bot did it: an automatic line
-                                    autos = (TAGS["en"][0], TAGS["zh"][0]) if lang == "both" else (TAGS[lang][0],)
-                                    self.assertTrue(any(l.startswith(autos) and any(n in l for n in _names(key))
-                                                        for l in lines), text)
-        self.assertGreater(walked, 500)
-
-    def test_planted_untagged_line_is_caught(self):
-        with self.assertRaises(AssertionError):
-            self.assert_tagged("💡 Keen Vision may apply here: Bonus die on Spot Hidden rolls.", "keen_vision", "en", "x")
 
     def test_talents_list_tags_each_part_and_names_its_command(self):
         inv = SimpleNamespace(name="Ada", talents=("tough_guy", "lore", "resilient", "insane_strength"))

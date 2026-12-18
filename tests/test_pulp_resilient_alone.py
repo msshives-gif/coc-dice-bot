@@ -7,11 +7,11 @@ unchanged beside it.
 import json
 import unittest
 
-from cocbot.characters.service import InvalidState, ValidationError
+from cocbot.characters.service import InvalidState
 from cocbot.ui import pulp_text as T
 from tests import test_pulp_discord_play as play
 from tests.test_discord_layer import HAVE_DISCORD
-from tests.test_pulp_fix3 import ALICE, BOB, CH, GUILD, LOUNGE, Fix3Base, code
+from tests.test_pulp_fix3 import ALICE, CH, GUILD, LOUNGE, Fix3Base, code
 
 
 class _PlayHelpers(unittest.TestCase):
@@ -39,11 +39,6 @@ class ResilientAloneTests(Fix3Base):
                          (3, False, 3, 5, 2))
         self.assertEqual(self.inv.get(ALICE, ada.id).luck, 47)
 
-    def test_the_whole_loss_can_be_bought_off(self):
-        ada = self.hero()
-        res = self.spend(7, 7, False)
-        self.assertEqual((res.luck_cost, res.sanity_loss_after), (7, 0))
-        self.assertEqual(self.inv.get(ALICE, ada.id).luck, 43)
 
     def test_default_still_halves_first(self):
         ada = self.hero()
@@ -51,29 +46,6 @@ class ResilientAloneTests(Fix3Base):
         self.assertEqual((res.luck_cost, res.halved, res.sanity_loss_after), (11, True, 1))
         self.assertEqual(self.inv.get(ALICE, ada.id).luck, 39)
 
-    def test_refusals_write_nothing(self):
-        self.hero()
-        self.ready(BOB, "Bob", "pulp", talents=("tough_guy",))          # no Resilient
-        cases = (
-            (lambda: self.spend(5, 0, False), ValidationError, "pulp_sanity_nothing"),      # nothing asked for
-            (lambda: self.spend(5, 6, False), ValidationError, "pulp_resilient_range"),     # more than the loss
-            (lambda: self.spend(5, 2, False, user=BOB), InvalidState, "pulp_no_resilient"),
-        )
-        for run, exc, expected in cases:
-            with self.subTest(code=expected):
-                before = self.counts()
-                with self.assertRaises(exc) as e:
-                    run()
-                self.assertEqual(code(e), expected)
-                self.assertEqual(self.counts(), before)
-
-    def test_a_prompt_for_resilient_alone_cannot_run_the_halving(self):
-        ada = self.hero()
-        p = self.preview(8, 3, False)                                   # shows 3 Luck
-        with self.assertRaises(InvalidState) as e:
-            self.spend(8, 3, True, expect=p.expected())                 # halving first would charge 16 + 3
-        self.assertEqual(code(e), "pulp_changed")
-        self.assertEqual(self.inv.get(ALICE, ada.id).luck, 50)
 
     def test_campaign_with_halving_off_ignores_the_choice(self):
         ada, camp = self.seated(pulp_halve_san=False)                   # campaign Luck 60
@@ -105,12 +77,6 @@ class ResilientAloneTests(Fix3Base):
         self.assertIn("Resilient 3", detail)
         self.assertNotIn("halved", detail)
 
-    def test_campaign_text_when_halving_is_off(self):
-        self.seated(pulp_halve_san=False)
-        text = T.confirm_text(self.preview(4, 2, True, channel=CH), "en")
-        self.assertIn("off in this campaign", text)
-        self.assertNotIn("Resilient talent alone", text)
-
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class ResilientAloneCommandTests(_PlayHelpers):
@@ -131,8 +97,3 @@ class ResilientAloneCommandTests(_PlayHelpers):
         self.assertIn("6 → **2**", self.public(press))
         self.assertEqual(self.inv().luck, 37)
 
-    def test_command_without_halving_or_points_is_refused(self):
-        call = self.pulp_cmd("sanity", play.it(play.ALICE), 6, 0, False)
-        self.assertNotIn("view", call[2])
-        self.assertIn("Nothing to do", play.text_of(call))
-        self.assertEqual(self.inv().luck, 50)

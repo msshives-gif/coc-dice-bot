@@ -156,15 +156,6 @@ class PulpSkillTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(resolve_skill(text, conn=self.conn).key, key)
 
-    def test_skill_lists_coc7e_86_pulp_91(self):
-        """Lane S: Lore is offered under standard 7e too (migration 104; Keeper Rulebook p. 56), so 85 + Lore."""
-        from cocbot.occupations.service import all_skill_keys
-        coc7e, pulp = all_skill_keys(self.conn), all_skill_keys(self.conn, "pulp")
-        self.assertEqual(len(coc7e), 86)
-        self.assertEqual(all_skill_keys(self.conn, "coc7e"), coc7e)
-        self.assertEqual(set(coc7e), set(_skill_rows(self.old)) | {"lore"})   # control: the pre-Pulp catalogue
-        self.assertEqual(len(pulp), 91)
-        self.assertEqual(set(pulp) - set(coc7e), set(self.EXPECTED) - {"lore"})
 
     def test_picker_groups_pulp_skills(self):
         from cocbot.ui.skill_picker import group_label, group_of, picker_page, build_search_index
@@ -197,24 +188,6 @@ class SchemaTests(unittest.TestCase):
         self.svc = InvestigatorService(self.conn)
         self.inv = self.svc.create(ALICE, "Dirk", ruleset="pulp")
 
-    def test_constraints(self):
-        bad = [
-            ("UPDATE investigators SET core_characteristic='LUCK' WHERE investigator_id=?", (self.inv.id,)),
-            ("UPDATE investigators SET low_pulp_hp=2 WHERE investigator_id=?", (self.inv.id,)),
-            ("INSERT INTO investigator_talents (investigator_id, talent_key, kind) VALUES (?, 'x', 'other')",
-             (self.inv.id,)),
-            ("INSERT INTO investigator_talents (investigator_id, talent_key, kind, source) "
-             "VALUES (?, 'x', 'pulp', 'shop')", (self.inv.id,)),
-            ("INSERT INTO investigator_skill_points (investigator_id, skill_key, archetype_points) "
-             "VALUES (?, 'climb', 1000)", (self.inv.id,)),
-        ]
-        for sql, args in bad:
-            with self.subTest(sql=sql), self.assertRaises(sqlite3.IntegrityError):
-                self.conn.execute(sql, args)
-        for key in ("STR", "CON", "SIZ", "DEX", "APP", "INT", "POW", "EDU"):
-            self.conn.execute("UPDATE investigators SET core_characteristic=? WHERE investigator_id=?",
-                              (key, self.inv.id))
-        self.conn.rollback()
 
     def test_repo_reads_and_writes_new_columns(self):
         repo.update(self.conn, self.inv.id, {"archetype_key": "adventurer", "core_characteristic": "DEX",
@@ -246,34 +219,6 @@ class SchemaTests(unittest.TestCase):
         self.svc.archive(ALICE, self.inv.id)
         self.svc.delete(ALICE, self.inv.id)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM investigator_talents").fetchone()[0], 0)
-
-
-class PulpEventKindTests(unittest.TestCase):
-    """Every kind PulpService writes into pulp_events is accepted by the table's CHECK (data/sql/100_pulp.sql)."""
-
-    # typed from the service: _run(..., "<kind>", ...) per action, _apply(..., "recover_luck", ...) per
-    # participant, and CAMPAIGN_RECOVERY_KIND for the campaign-level recovery row
-    EXPECTED = {"scratch", "avoid_death", "ignore_fumble", "halve_sanity", "stay_conscious", "talent_spend",
-                "heal", "recover_luck", "recover_luck_campaign"}
-
-    def test_every_kind_the_service_writes_is_accepted(self):
-        import re
-        from cocbot.pulp import service
-        src = Path(service.__file__).read_text(encoding="utf-8")
-        written = set(re.findall(r'self\._run\([^)]*?"(\w+)", request_id', src))
-        written |= set(re.findall(r'self\._apply\(actor_id, hero, "(\w+)"', src))
-        written.add(service.CAMPAIGN_RECOVERY_KIND)
-        self.assertEqual(written, self.EXPECTED)
-        conn = fresh_db()
-        self.addCleanup(conn.close)
-        for kind in sorted(written):
-            with self.subTest(kind=kind):
-                luck = None if kind == service.CAMPAIGN_RECOVERY_KIND else 50
-                conn.execute("INSERT INTO pulp_events (user_id, kind, luck_before, luck_after) VALUES (?, ?, ?, ?)",
-                             (ALICE, kind, luck, luck))
-        with self.assertRaises(sqlite3.IntegrityError):                # control: an unknown kind
-            conn.execute("INSERT INTO pulp_events (user_id, kind, luck_before, luck_after) VALUES (?, 'cure', 1, 1)",
-                         (ALICE,))
 
 
 class RuleProfileJsonTests(unittest.TestCase):

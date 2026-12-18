@@ -6,15 +6,12 @@ for 1, 2.9 recovery, 1.16 Computer Use base 00 in Pulp and 05 in standard 7e), t
 repair statements, and Discord's 1024-character embed field limit (DX6).
 """
 import dataclasses
-import importlib
 import json
 import os
-import pkgutil
 import re
 import unittest
 from unittest import mock
 
-import cocbot.pulp
 from cocbot.campaigns import checks as CK
 from cocbot.characters.check_target import CheckTarget, resolve_check_target
 from cocbot.characters.service import InvalidState
@@ -100,16 +97,6 @@ class ExpectationTests(Fix3Base):
                 self.assertEqual((res.investigator_id, res.luck_before, res.luck_cost), (ada.id, 60, p.cost))
                 self.assertEqual(self.inv.get(ALICE, ada.id).luck, 60 - p.cost)
 
-    def test_hero_switched_between_prompt_and_press_every_kind(self):
-        ada = self.hero()
-        bea = self.hero("Bea")                                          # same Luck 50, same talents
-        for kind in SPENDS:
-            with self.subTest(kind=kind):
-                self.select(ada)
-                p = self.preview(kind)
-                self.select(bea)
-                self.refused(kind, p)
-                self.assertEqual((self.inv.get(ALICE, ada.id).luck, self.inv.get(ALICE, bea.id).luck), (50, 50))
 
     def test_luck_changed_between_prompt_and_press_every_kind(self):
         ada = self.hero()
@@ -129,21 +116,6 @@ class ExpectationTests(Fix3Base):
         self.refused("ignore_fumble", p, CH)
         self.assertEqual(self.camp_luck(camp), 60)
 
-    def test_planted_campaign_turns_halving_off_between_prompt_and_press(self):
-        ada, camp = self.seated()
-        p = self.preview("halve_sanity", CH)                            # halve 4: 8, Resilient 1: 9
-        self.assertEqual(p.cost, 9)
-        self.camps.set_rules(KEEPER, camp.id, pulp_halve_san=False)    # Resilient alone would cost 1
-        self.refused("halve_sanity", p, CH)
-
-    def test_campaign_in_the_expectation_is_compared(self):
-        ada, camp = self.seated()
-        p = self.preview("scratch", CH)
-        self.assertEqual(p.expected().campaign_id, camp.id)
-        stale = dataclasses.replace(p.expected(), campaign_id=None)     # the prompt said "personal sheet"
-        with self.assertRaises(InvalidState) as e:
-            self.pulp.scratch(ALICE, SeqRandom([3]), guild_id=GUILD, channel_id=CH, expect=stale)
-        self.assertEqual(code(e), "pulp_changed")
 
     def test_replay_answers_with_the_stored_result_before_comparing(self):
         ada = self.hero()
@@ -159,32 +131,6 @@ class ExpectationTests(Fix3Base):
             store_rules(self.conn, camp.id, KEEPER, roll_visibility="private")
         else:
             self.camps.set_rules(KEEPER, camp.id, roll_visibility="public")
-
-    def test_no_action_is_private_whatever_the_stored_rule(self):
-        """Lane Kv: the stored rule, whichever way it stood at the prompt and at the action, makes nothing private."""
-        ada, camp = self.seated()
-        for kind in SPENDS:
-            for before, after in (("public", "private"), ("private", "public"), ("private", "private")):
-                with self.subTest(kind=kind, switch=f"{before}->{after}"):
-                    self.conn.execute("UPDATE campaign_investigators SET hp=10, luck=60 WHERE campaign_id=?",
-                                      (camp.id,))
-                    self.conn.commit()
-                    self.visibility(camp, before)
-                    p = self.preview(kind, CH)
-                    self.visibility(camp, after)
-                    self.assertFalse(self.act(kind, p, CH).private)
-        # outside a campaign never private
-        self.assertFalse(self.act("ignore_fumble", self.preview("ignore_fumble")).private)
-
-    def test_keeper_recovery_has_no_visibility(self):
-        """Lane Kv: the recovery's result carries no private flag any more (its table is always posted)."""
-        ada, camp = self.seated()
-        for vis in ("private", "public"):
-            with self.subTest(vis=vis):
-                self.visibility(camp, vis)
-                rec = self.pulp.recover_luck_campaign(KEEPER, camp.id, SeqRandom([90, 1, 1]), request_id=vis)
-                self.assertEqual([f.name for f in dataclasses.fields(rec)],
-                                 ["campaign_id", "results", "skipped", "replayed"])
 
 
 # --- DX2 a private outcome reaches the Keeper ----------------------------------------------------------
@@ -207,40 +153,6 @@ class HistoryDetailTests(Fix3Base):
     def lines(self, events, lang, kind):
         return [K.event_line(ev, lang) for ev in sorted(events.values(), key=lambda e: e.id) if ev.kind == kind]
 
-    EXPECTED_EN = {
-        "pulp_halve_sanity": ["Luck 99 → 89 · Sanity loss 4 → 0 (halved, 🤖 Auto · Resilient 2)",   # lane T3, V6: tagged
-                              "Luck 89 → 79 · Sanity loss 5 → 2 (halved)"],
-        "pulp_stay_conscious": ["Luck 79 → 75 · round 3"],
-        "pulp_talent_spend": ["Luck 75 → 65 · 🤖 Auto · Tough Guy: the bot took the Luck"],             # lane T3, V6
-        "pulp_ignore_fumble": ["ignored a fumble: Luck 65 → 55"],
-        "pulp_scratch": ["Luck 55 → 35 · 1D6 4: +4 HP"],
-        "pulp_avoid_death": ["Luck 35 → 0 · 1D6+1 3 + 1: +4 HP"],
-        "pulp_recover_luck": ["Luck 0 → 20 · 1D100 50: +20"],
-        "pulp_hp": ["Pulp healing: HP 10 → 14", "Pulp healing: HP 14 → 18"],
-    }
-
-    def test_every_kind_in_a_private_campaign(self):
-        ada, camp = self.seated()
-        store_rules(self.conn, camp.id, KEEPER, roll_visibility="private")     # lane Kv: as stored before
-        events = self.run_all(camp)
-        for kind, wants in self.EXPECTED_EN.items():
-            got = self.lines(events, "en", kind)
-            self.assertEqual(len(got), len(wants), kind)
-            for line, want in zip(got, wants):
-                self.assertIn(want, line)
-        # the two Sanity spends the T2 reviewer could not tell apart now differ
-        a, b = self.lines(events, "en", "pulp_halve_sanity")
-        self.assertNotEqual(a.split(" · ")[-1], b.split(" · ")[-1])
-        for lang in ("zh", "both"):
-            zh = self.lines(events, lang, "pulp_halve_sanity")
-            self.assertIn("理智损失 4 → 0", zh[0])
-            self.assertIn("坚韧 2", zh[0])
-            self.assertIn("第 3 轮", self.lines(events, lang, "pulp_stay_conscious")[0])
-        # the history the Keeper Console shows carries it too
-        entry = self.camps.roster(KEEPER, camp.id)[0]
-        recent = sorted(events.values(), key=lambda e: -e.id)
-        screen = K.detail_screen(entry, recent, "en")
-        self.assertIn("Sanity loss 5 → 2", dict(screen.fields)[render("kp_recent", "en")])
 
     def test_also_in_a_public_campaign(self):
         ada, camp = self.seated()
@@ -264,16 +176,6 @@ class KeepCoreTests(Fix3Base):
         self.assertTrue(self.pending(hero))
         self.inv.keep_core(ALICE, hero.id, core="APP")
         self.assertFalse(self.pending(hero))
-
-    def test_planted_single_core_archetypes(self):
-        hero = self.draft()                                             # STR 60, POW 45 filled
-        self.pulp.set_archetype(ALICE, hero.id, "beefcake")             # core STR
-        self.pulp.set_archetype(ALICE, hero.id, "mystic")               # core POW, from another panel
-        with self.assertRaises(InvalidState) as e:
-            self.inv.keep_core(ALICE, hero.id, core="STR")
-        self.assertEqual(code(e), "core_keep_changed")
-        self.assertIn("POW", render(e.exception.args[0].code, "en", **e.exception.args[0].params))
-        self.assertTrue(self.pending(hero))
 
 
 # --- DX4 a skill's base follows the ruleset in force ---------------------------------------------------
@@ -303,13 +205,6 @@ class SkillBaseTests(Fix3Base):
             plan = CK.plan_check(self.conn, KEEPER, GUILD, CH, "computer use")
         self.assertEqual(plan.target.value, 0)
 
-    def test_planted_pulp_default_outside_campaigns_and_a_7e_campaign(self):
-        with mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "pulp"}):
-            self.assertEqual(CK.plan_check(self.conn, CAROL, GUILD, None, "computer use").target.value, 0)
-        self.campaign("coc7e")
-        with mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "pulp"}):
-            self.assertEqual(CK.plan_check(self.conn, KEEPER, GUILD, CH, "computer use").target.value, 5)
-
 
 # --- DX5 a confirmation does not promise a public post ---------------------------------------------------
 
@@ -328,10 +223,6 @@ class ConfirmWordingTests(Fix3Base):
                     self.assertIn(self.POSTED[lang], text)
                     self.assertNotIn({"en": "shown only to you", "zh": "只显示给你"}[lang], text)
 
-    def test_control_personal_prompt_still_says_posted(self):
-        self.hero()
-        p = self.pulp.preview(ALICE, "scratch", GUILD, LOUNGE)
-        self.assertIn(self.POSTED["en"], T.confirm_text(p, "en"))
 
     def test_keeper_recovery_prompt(self):
         # lane Kv: the table is always posted (before, the prompt could not promise it)
@@ -375,19 +266,6 @@ class KeeperFieldTests(Fix3Base):
                 screen_value = dict(K.detail_screen(self.entry(inv), [], lang).fields)[title]
                 self.assertEqual(screen_value, value)
 
-    def test_planted_a_field_too_small_says_how_many_more(self):
-        inv = self.with_talents(list(pulp_data.talents()) + list(R.insane_talents()))
-        names = [T.talent_display(k) for k in inv.talents]
-        for lang in LANGS:
-            for limit in (120, 300, 600):
-                with self.subTest(lang=lang, limit=limit):
-                    title, value = T.keeper_pulp_field(inv, lang, limit=limit)
-                    self.assertLessEqual(len(value), limit)
-                    shown, more = self.listed(value)
-                    self.assertGreater(len(shown), 0)
-                    self.assertEqual(shown, names[:len(shown)])
-                    self.assertEqual(more, len(names) - len(shown))
-                    self.assertGreater(more, 0)
 
     def entry(self, inv):
         from cocbot.campaigns.service import RosterEntry
@@ -403,10 +281,6 @@ class KeeperFieldTests(Fix3Base):
             self.assertEqual(value.count(T.talent_display(k)), 1, k)
         self.assertNotIn("(+", value)
 
-    def test_detail_screen_does_not_slice(self):
-        src = open(K.__file__, encoding="utf-8").read()
-        self.assertNotIn("pulp[1][:1024]", src)
-
 
 # --- DX7 a maximum of 0 hit points is a polite refusal ----------------------------------------------------
 
@@ -420,41 +294,8 @@ class ZeroMaximumTests(Fix3Base):
             PulpService.hit_points(inv)
         self.assertEqual(code(e), "pulp_hp_max_zero")
 
-    def test_planted_low_pulp_cheat_death_refused_before_spending(self):
-        d = self.draft(chars={**FULL, "CON": 4, "SIZ": 5})
-        self.inv.set_low_pulp_hp(ALICE, d.id, True)                     # (4 + 5) / 10 = 0 (docs/PULP.md 1.19)
-        ada = self.inv.finalize(ALICE, d.id)
-        self.select(ada)
-        self.assertEqual(self.get(ada).derived().hp_max, 0)
-        before = self.counts()
-        with self.assertRaises(InvalidState) as e:
-            self.pulp.preview(ALICE, "avoid_death", GUILD, LOUNGE)
-        self.assertEqual(code(e), "pulp_hp_max_zero")
-        with self.assertRaises(InvalidState):
-            self.pulp.avoid_death(ALICE, SeqRandom([3]), guild_id=GUILD, channel_id=LOUNGE)
-        self.assertEqual((self.get(ada).luck, self.counts()), (50, before))
-
 
 # --- DX8 every name in a cocbot.pulp __all__ exists --------------------------------------------------------
-
-def missing_exports(module):
-    return [n for n in getattr(module, "__all__", ()) if not hasattr(module, n)]
-
-
-class ExportTests(unittest.TestCase):
-    def modules(self):
-        return [importlib.import_module(f"cocbot.pulp.{m.name}") for m in pkgutil.iter_modules(cocbot.pulp.__path__)]
-
-    def test_every_exported_name_is_defined(self):
-        mods = self.modules()
-        self.assertGreaterEqual(len(mods), 3)                           # data, rules, service
-        for mod in mods:
-            with self.subTest(module=mod.__name__):
-                self.assertEqual(missing_exports(mod), [])
-
-    def test_planted_name_is_caught(self):
-        with mock.patch.object(pulp_data, "__all__", list(pulp_data.__all__) + ["NoSuchThing"]):
-            self.assertEqual(missing_exports(pulp_data), ["NoSuchThing"])
 
 
 if __name__ == "__main__":

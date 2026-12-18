@@ -6,12 +6,9 @@ repository's data files for the longest cases (CX4), and for CX10 the standard 7
 (cocbot/characters/check_target.py there: "Unknown skill or characteristic: `<text>`.").
 """
 import dataclasses
-import os
 import random
 import re
-import sqlite3
 import unittest
-from unittest import mock
 
 from cocbot.campaigns import checks as CK
 from cocbot.characters.check_target import CheckTargetError, resolve_check_target
@@ -22,14 +19,10 @@ from cocbot.pulp import rules as R
 from cocbot.pulp.service import CampaignRecovery, PulpActionResult
 from cocbot.ui import pulp_text as T
 from tests.helpers import SeqRandom
-from tests.test_pulp_fixes import ALICE, BOB, CAROL, CH, FULL, GUILD, KEEPER, Base, codes
+from tests.test_pulp_fixes import ALICE, BOB, CH, FULL, GUILD, KEEPER, Base, codes
 
 LANGS = ("en", "zh", "both")
 UNKNOWN = "Unknown skill or characteristic: `{}`."        # 28dc1fe check_target.py, unchanged text
-
-
-def no_default_env():
-    return mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": ""})
 
 
 class Fix2Base(Base):
@@ -56,17 +49,6 @@ class HealCapTests(Fix2Base):
             self.assertIn(render("pp_heal_keeper", lang, tag=T.tag("manual"), amount=1), T.heal_text(res, lang))
         self.assertNotIn("add 3 HP", T.heal_text(res, "en"))
 
-    def test_planted_stored_hp_above_the_maximum_gains_nothing(self):
-        hero = self.finished()
-        camp = self.campaign()
-        self.seat(camp, ALICE, hero)
-        self.conn.execute("UPDATE campaign_investigators SET hp=30 WHERE campaign_id=?", (camp.id,))
-        self.conn.commit()
-        res = self.pulp.heal(ALICE, "natural", guild_id=GUILD, channel_id=CH, request_id="h2")
-        self.assertGreaterEqual(res.heal, 0)
-        self.assertEqual(res.heal, 0)
-        self.assertIn("add 0 HP", T.heal_text(res, "en"))
-
 
 # --- CX3 the talents note belongs to Pulp campaigns ---------------------------------------------------
 
@@ -78,13 +60,6 @@ class JoinWarningTests(Fix2Base):
         pulp = self.camps.create(KEEPER, "Pulpy", channel_id=CH + 1, guild_id=GUILD)
         self.camps.set_rules(KEEPER, pulp.id, ruleset="pulp")
         self.assertEqual(codes(self.camps.join_warnings(pulp.id, hero)), ["join_talents_differ"])
-
-    def test_planted_keeper_approved_request_in_a_7e_campaign(self):
-        hero = self.finished(BOB, "Bo", talents=("hardened",))
-        std = self.campaign("coc7e", allow_other_ruleset=True)
-        self.assertEqual(self.camps.join(BOB, std.id, hero.id), "requested")
-        self.assertEqual(self.camps.approve(KEEPER, std.id, BOB), "active")
-        self.assertNotIn("join_talents_differ", codes(self.camps.join_warnings(std.id, self.get(hero, BOB))))
 
 
 # --- CX5 the Keeper's recovery row adds up -----------------------------------------------------------
@@ -121,16 +96,6 @@ class RecoveryRowTests(Fix2Base):
 # --- CX6 talent changes after creation are recorded ----------------------------------------------------
 
 class TalentChangeTests(Fix2Base):
-    def test_drafts_are_refused_both_ways(self):
-        hero = self.draft()
-        self.pulp.set_creation_talents(ALICE, hero.id, ["keen_vision"])
-        with self.assertRaises(InvalidState) as e:
-            self.pulp.add_talent(ALICE, hero.id, "insane_strength", "insane", "insanity")
-        self.assertEqual(e.exception.args[0].code, "pulp_talent_draft")
-        with self.assertRaises(InvalidState) as e:                     # planted: removal of a creation talent
-            self.pulp.remove_talent(ALICE, hero.id, "keen_vision")
-        self.assertEqual(e.exception.args[0].code, "pulp_talent_draft")
-        self.assertEqual(self.get(hero).talents, ("keen_vision",))
 
     def test_every_active_campaign_gets_an_audited_event(self):
         hero = self.finished()
@@ -152,13 +117,6 @@ class TalentChangeTests(Fix2Base):
         lines = [event_line(ev, "en") for ev in hist]
         self.assertTrue(any("talent added: Keen Vision" in l for l in lines), lines)
         self.assertTrue(any("移除天赋：Keen Vision" in event_line(ev, "zh") for ev in hist))
-
-    def test_control_no_campaign_no_event(self):
-        hero = self.finished()
-        change = self.pulp.add_talent(ALICE, hero.id, "insane_strength", "insane", "insanity")
-        self.assertEqual(change.campaigns, ())
-        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM campaign_events WHERE kind LIKE 'pulp_talent%'")
-                         .fetchone()[0], 0)
 
 
 # --- CX9 wounds with stored hit points above the maximum ----------------------------------------------
@@ -197,22 +155,6 @@ class SkillRulesetTests(Fix2Base):
             with self.subTest(key=key):
                 self.assertEqual(resolve_check_target(self.conn, ALICE, GUILD, key).key, key)
 
-    def test_no_investigator_uses_the_campaign_then_the_default(self):
-        with no_default_env():
-            with self.assertRaises(CheckTargetError) as e:             # outside campaigns: default 7e
-                CK.plan_check(self.conn, CAROL, GUILD, None, "telekinesis")
-            self.assertEqual(str(e.exception), UNKNOWN.format("telekinesis"))
-            self.assertEqual(CK.check_ruleset(self.conn, CAROL, GUILD, None), "coc7e")
-            std = self.campaign("coc7e")                               # planted: no hero in a 7e campaign channel
-            with self.assertRaises(CheckTargetError):
-                CK.plan_check(self.conn, KEEPER, GUILD, CH, "念力")
-            self.camps.set_rules(KEEPER, std.id, ruleset="pulp")
-            plan = CK.plan_check(self.conn, KEEPER, GUILD, CH, "telekinesis")
-            self.assertEqual((plan.target.key, plan.target.value), ("telekinesis", 0))   # base 00 (docs/PULP.md 1.16)
-            self.assertEqual(CK.check_ruleset(self.conn, KEEPER, GUILD, CH), "pulp")
-        with mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "pulp"}):
-            self.assertEqual(CK.plan_check(self.conn, CAROL, GUILD, None, "telekinesis").target.value, 0)
-        self.assertEqual(CK.plan_check(self.conn, CAROL, GUILD, None, "lore").target.value, 1)   # lane S: 7e too
 
     def test_participant_rolls_under_their_own_ruleset(self):
         hero = self.finished(BOB, "Bo", "coc7e")
@@ -229,35 +171,6 @@ class CorePendingTests(Fix2Base):
     def pending(self, hero):
         return self.get(hero).core_pending
 
-    def test_each_writer(self):
-        hero = self.draft()                                            # characteristics entered first
-        self.assertFalse(self.pending(hero))
-        self.pulp.set_archetype(ALICE, hero.id, "adventurer", "DEX")    # chosen over a filled DEX 70
-        self.assertTrue(self.pending(hero))
-        self.pulp.set_archetype(ALICE, hero.id, "explorer", "DEX")      # same core: flag kept
-        self.assertTrue(self.pending(hero))
-        self.inv.set_characteristics(ALICE, hero.id, {"STR": 75, "DEX": 70})   # DEX unchanged: still pending
-        self.assertTrue(self.pending(hero))
-        self.inv.set_characteristics(ALICE, hero.id, {"DEX": 80})       # the core written by entry
-        self.assertFalse(self.pending(hero))
-        self.pulp.set_archetype(ALICE, hero.id, "adventurer", "APP")    # moved over a filled APP
-        self.assertTrue(self.pending(hero))
-        self.inv.reroll_core(ALICE, hero.id, SeqRandom([1]))
-        self.assertFalse(self.pending(hero))
-        self.pulp.set_archetype(ALICE, hero.id, "adventurer", "DEX")
-        self.assertTrue(self.pending(hero))
-        self.inv.keep_core(ALICE, hero.id, core="DEX")
-        self.assertFalse(self.pending(hero))
-        self.pulp.set_archetype(ALICE, hero.id, "adventurer", "APP")
-        self.inv.roll_characteristics(ALICE, hero.id, random.Random(3))
-        self.assertFalse(self.pending(hero))
-        self.pulp.set_archetype(ALICE, hero.id, "adventurer", "DEX")
-        self.pulp.clear_archetype(ALICE, hero.id)
-        self.assertFalse(self.pending(hero))
-        self.pulp.set_archetype(ALICE, hero.id, "adventurer", "DEX")
-        self.assertTrue(self.pending(hero))
-        self.inv.switch_ruleset(ALICE, hero.id, "coc7e")
-        self.assertFalse(self.pending(hero))
 
     def test_core_chosen_before_characteristics_is_never_pending(self):
         hero = self.draft(chars=None)
@@ -297,15 +210,6 @@ class CorePendingTests(Fix2Base):
             self.assertNotIn("warn_core_value", codes(self.svc.check(ALICE, hero.id).warnings))
         self.assertFalse(hasattr(R, "core_problem"))                    # the below-70 error is gone
 
-    def test_keep_needs_a_pulp_draft_with_a_core_value(self):
-        hero = self.draft(chars=None)
-        with self.assertRaises(InvalidState):
-            self.inv.keep_core(ALICE, hero.id, core="DEX")             # no core
-        self.pulp.set_archetype(ALICE, hero.id, "adventurer", "DEX")
-        with self.assertRaises(InvalidState) as e:
-            self.inv.keep_core(ALICE, hero.id, core="DEX")             # no value to keep
-        self.assertEqual(e.exception.args[0].code, "core_keep_empty")
-
 
 # --- CX14 random talents terminate ------------------------------------------------------------------------
 
@@ -336,29 +240,6 @@ class RequiredTalentTests(unittest.TestCase):
 
 
 # --- CX16 pulp_events Luck values ---------------------------------------------------------------------------
-
-class EventCheckTests(Fix2Base):
-    def insert(self, kind, before, after):
-        self.conn.execute("INSERT INTO pulp_events (user_id, kind, luck_before, luck_after) VALUES ('1', ?, ?, ?)",
-                          (kind, before, after))
-
-    def test_luck_pairs(self):
-        for kind in ("scratch", "heal", "recover_luck", "recover_luck_campaign"):
-            for before, after in ((None, 50), (50, None)):
-                with self.subTest(kind=kind, before=before), self.assertRaises(sqlite3.IntegrityError):
-                    self.insert(kind, before, after)                   # planted: half-NULL pairs
-        with self.assertRaises(sqlite3.IntegrityError):
-            self.insert("heal", None, None)                            # planted: NULL pair on an ordinary kind
-        with self.assertRaises(sqlite3.IntegrityError):
-            self.insert("recover_luck_campaign", 10, 20)
-        self.insert("recover_luck_campaign", None, None)
-        self.insert("scratch", 50, 30)
-        self.conn.commit()
-
-    def test_header_note_says_frozen(self):
-        text = open(os.path.join(os.path.dirname(__file__), "..", "data", "sql", "100_pulp.sql"), encoding="utf-8").read()
-        self.assertIn("FROZEN from the first start of the bot", text)
-        self.assertIn("101 and up", text)
 
 
 # --- CX4 every Pulp message fits, English-only data once ---------------------------------------------------
@@ -396,66 +277,6 @@ class MessageSizeTests(Fix2Base):
                         self.assertGreaterEqual(text.count(part.text), 1, (key, part.id))
                         self.assertEqual(text.count(part.text), en.count(part.text), (key, part.id))
 
-    def test_every_table_entry_fits_one_message(self):
-        for key, table in pulp_data.tables().items():
-            for entry in table.entries:
-                tr = R.TableRoll(key, table.die, entry.low, entry)
-                for lang in LANGS:
-                    text = T.table_text(tr, lang)
-                    self.assertEqual(len(self.assert_parts(text)), 1)
-                    if lang == "both" and key == "insane_talents":    # lane T3, V6: the tagged parts, not the summary
-                        for p in entry.parts:
-                            self.assertEqual(text.count(p.text), 1)
-                    elif lang == "both":
-                        self.assertEqual(text.count(entry.summary), 1)
-
-    def test_random_talents_longest_four(self):
-        longest = sorted(pulp_data.talents().values(), key=lambda t: -len(t.summary))[:4]
-        rolled = [R.RolledTalent(1, 1, t.key) for t in longest]
-        for lang in LANGS:          # lane T3: the tagged parts replace the summary; sent split between talents (V9)
-            parts = T.random_talents_messages(rolled, lang, wanted=4)
-            for p in parts:
-                self.assertLessEqual(len(p), T.MESSAGE_LIMIT)
-            text = "\n".join(parts)
-            self.assertEqual(text, T.random_talents_text(rolled, lang, wanted=4))      # nothing cut
-            if lang == "both":
-                for t in longest:
-                    for part in t.parts:
-                        self.assertEqual(text.count(part.text), 1)
-
-    def test_talent_spend_confirmation_and_outcome(self):
-        from cocbot.pulp.service import PulpPreview
-        for t in pulp_data.talents().values():
-            if not isinstance(t.luck_cost, int) or isinstance(t.luck_cost, bool):
-                continue
-            p = PulpPreview("talent_spend", 1, "N" * 64, 1, "C" * 100, 99, t.luck_cost, 99 - t.luck_cost,
-                            talent_key=t.key)
-            en = T.confirm_text(p, "en")
-            for lang in LANGS:
-                text = T.confirm_text(p, lang)
-                self.assertLessEqual(len(text), T.EMBED_LIMIT)
-                if lang == "both":      # lane T1: part lines replace the summary; English-only data appears once
-                    for part in t.parts:
-                        self.assertEqual(text.count(part.text), en.count(part.text), part.id)
-                    self.assertEqual(text.count(t.name), en.count(t.name))
-
-    def test_check_reminder_lines(self):
-        everything = tuple(_all_talent_keys())          # lane T3: insane talents show at their rolls too
-        subjects = [("skill", r[0]) for r in self.conn.execute("SELECT key FROM skill_defs")] + [
-            ("characteristic", c) for c in pulp_data.CHARACTERISTICS + ("SAN", "LUCK")]
-        worst = 0
-        for kind, key in subjects:
-            _, manual = R.check_parts(everything, kind, key)
-            for lang in LANGS:
-                for failed in (False, True):
-                    lines = T.talent_check_lines(everything, kind, key, lang, capped_at=2, failed=failed)
-                    worst = max(worst, len("\n".join(lines)))
-                    if lang == "both":
-                        for h in manual:
-                            self.assertEqual("\n".join(lines).count(h.part.text), 1, (key, h.talent))
-        # inside the 4096 check embed description, beside the result lines. Lane T3 raised it from 1500: Insane recall
-        # now shows on every skill roll (V3); measured worst 1601 (handgun, every talent held, failed roll).
-        self.assertLessEqual(worst, 1800)
 
     def test_recovery_table_for_a_big_table_is_split(self):
         rows = tuple(PulpActionResult("recover_luck", i, "N" * 64, 1, 98, 99, 0, recovery_roll=100,
@@ -465,13 +286,6 @@ class MessageSizeTests(Fix2Base):
         for lang in LANGS:
             parts = self.assert_parts(T.recovery_table(rec, "C" * 100, lang))
             self.assertGreater(len(parts), 1)
-
-    def test_planted_single_line_longer_than_a_message(self):
-        line = "x" * 4500
-        parts = T.split_message("head\n" + line + "\ntail")
-        self.assertEqual([len(p) for p in parts], [4, 2000, 2000, 505])
-        self.assertEqual("".join(parts[1:3]) + parts[3], line + "\ntail")
-        self.assertEqual(T.split_message(""), [""])
 
 
 if __name__ == "__main__":

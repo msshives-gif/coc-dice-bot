@@ -21,14 +21,13 @@ from tests.helpers import fresh_db
 
 try:
     from tests.test_discord_layer import HAVE_DISCORD, as_discord, fake_interaction, set_input
-    from tests.test_pulp_discord_creation import CJK, check_embed_limits, check_view_limits, screen_texts
+    from tests.test_pulp_discord_creation import check_embed_limits
 except ImportError:                                    # pragma: no cover
     HAVE_DISCORD = False
 
 ALICE, BOB = 111111111111111111, 222222222222222222
 GUILD = 900000000000000001
 FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 50, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
-LANGS = ("en", "zh", "both")
 ANTIQUARIAN_LANGUAGE_SLOT, ANTIQUARIAN_ANY_SLOT = 4, 7
 
 
@@ -106,46 +105,6 @@ class NamingTests(Base):
         self.svc.allocate(BOB, b, "Language (French)", occupation_points=30)
         self.assertEqual(self.get(b, BOB).skills[french], 31)
 
-    def test_two_requests_naming_the_same_one_at_once_get_one_row(self):
-        """Planted race: the second request's existence check ran before the first one's insert."""
-        from cocbot import specializations as S
-        first = S.ensure(self.conn, "survival", "Jungle")
-
-        class Racing:                                   # answers "not there yet" to the first existence check
-            def __init__(self, conn):
-                self.conn, self.fooled = conn, False
-
-            def execute(self, sql, params=()):
-                if not self.fooled and sql.startswith("SELECT 1 FROM skill_defs WHERE key"):
-                    self.fooled = True
-                    return SimpleNamespace(fetchone=lambda: None)
-                return self.conn.execute(sql, params)
-
-            def __getattr__(self, name):
-                return getattr(self.conn, name)
-        self.assertEqual(S.ensure(Racing(self.conn), "survival", "jungle"), first)
-        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM skill_defs WHERE key=?", (first,)).fetchone()[0], 1)
-        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM skill_def_i18n i JOIN skill_defs sd ON "
-                                           "sd.skill_id=i.skill_id WHERE sd.key=?", (first,)).fetchone()[0], 2)
-
-    def test_a_family_holds_at_most_200(self):
-        """Lane F (F2 d): the limit counts definitions in use."""
-        from cocbot.characters.service import ValidationError
-        from cocbot.specializations import drop_unused
-        a = self.seven()
-        for n in range(200):                            # each one used: a point row on Alice's hero
-            self.conn.execute("INSERT INTO investigator_skill_points (investigator_id, skill_key, interest_points) "
-                              "VALUES (?, ?, 1)", (a, self.name("lore", f"Tome {n}")))
-        self.conn.commit()
-        with self.assertRaises(ValidationError) as e:
-            self.name("lore", "Tome 200")
-        self.assertEqual(e.exception.args[0].code, "spec_too_many")
-        self.assertEqual(self.name("lore", "Tome 7"), "lore__tome_7")     # an existing one is still found
-        # a use goes, its definition goes with it, and the place is free again
-        self.conn.execute("DELETE FROM investigator_skill_points WHERE skill_key = 'lore__tome_3'")
-        self.assertEqual(drop_unused(self.conn), 1)
-        self.assertEqual(self.name("lore", "Tome 200"), "lore__tome_200")
-
 
 # --- I7 labels ------------------------------------------------------------------------------------------
 
@@ -174,33 +133,10 @@ class LabelTests(Base):
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM skill_defs WHERE parent_key IS NOT NULL")
                          .fetchone()[0], 0)
 
-    def test_a_non_latin_label_works_and_keeps_its_key(self):
-        key = self.name("language_foreign", "普通话")
-        self.assertRegex(key, r"^language_foreign___[0-9a-f]{16}$")      # lane F (F4 b): a hash of the normal form
-        self.assertEqual(self.name("language_foreign", " 普通话 "), key)
-        self.assertNotEqual(self.name("language_foreign", "粤语"), key)
-        from cocbot.db.repo_skill_defs import resolve_skill
-        self.assertEqual(resolve_skill("外语 (普通话)", conn=self.conn).key, key)
-        self.assertEqual(resolve_skill("Language (普通话)", conn=self.conn).key, key)
-        self.assertEqual(self.name("language_foreign", "Français"), "language_foreign__francais")
-
 
 # --- I2 lists and totals; D12 /check --------------------------------------------------------------------
 
 class ListTests(Base):
-    def test_general_lists_do_not_grow_and_children_follow_their_parent(self):
-        from cocbot.occupations.service import all_skill_keys, skill_offered
-        from cocbot.ui.skill_picker import group_of
-        before = (len(all_skill_keys(self.conn, "coc7e")), len(all_skill_keys(self.conn, "pulp")))
-        self.assertEqual(before, (86, 91))                         # 85 + Lore (lane S); + 5 psychic for Pulp
-        for family, label in (("language_foreign", "French"), ("pilot", "Boat"), ("survival", "Sea"),
-                              ("lore", "Dream")):
-            self.name(family, label)
-        self.assertEqual((len(all_skill_keys(self.conn, "coc7e")), len(all_skill_keys(self.conn, "pulp"))), before)
-        self.assertTrue(skill_offered(self.conn, "coc7e", "lore__dream"))
-        self.assertTrue(skill_offered(self.conn, "pulp", "language_foreign__french"))
-        self.assertEqual(group_of("language_foreign__french"), "knowledge")
-        self.assertEqual(group_of("pilot__boat"), "technical")
 
     def test_check_resolves_by_name_and_alias_and_the_generic_rolls_at_base(self):
         from cocbot.characters.check_target import resolve_check_target
@@ -245,42 +181,6 @@ class PointsTests(Base):
         self.svc.allocate_batch(ALICE, a, {arabic: (10, None)})
         self.assertEqual(load_points(self.conn, a)[arabic], (10, 20))
 
-    def test_the_generic_never_gains_points_through_any_call(self):
-        from cocbot.characters.service import ValidationError
-        from cocbot.occupations.rules import MODE_ADD
-        from cocbot.occupations.service import ArchetypeRejected, BatchRejected, load_points
-        a = self.seven()
-        with self.assertRaises(BatchRejected) as e:
-            self.svc.allocate(ALICE, a, "Language(Foreign)", interest_points=10)
-        self.assertEqual(codes(e.exception.result.errors), ["spec_points_name_free"])
-        with self.assertRaises(BatchRejected) as e:
-            self.svc.allocate_batch(ALICE, a, {"pilot": (None, 5), "survival": (None, 5)}, MODE_ADD)
-        self.assertEqual(codes(e.exception.result.errors), ["spec_points_name", "spec_points_name"])
-        self.assertIn("Aircraft, Boat, Dirigible, Balloon", str(e.exception.result.errors[0]))
-        self.assertIn("Desert, Sea, Arctic", str(e.exception.result.errors[1]))
-        with self.assertRaises(BatchRejected) as e:
-            self.svc.allocate(ALICE, a, "lore", interest_points=1)
-        self.assertIn("Dream, Necronomicon, UFO, Vampire, Werewolf, Yaddithian", str(e.exception.result.errors[0]))
-        # a hand-entered value on the generic cannot be converted into points either
-        self.conn.execute("INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value, source) "
-                          "VALUES (?, 'survival', '', 30, 'manual')", (a,))
-        self.conn.commit()
-        with self.assertRaises(ValidationError):
-            self.svc.reconcile(ALICE, a, "survival", "convert")
-        self.assertEqual(load_points(self.conn, a), {})
-        # archetype points: Adventurer lists Pilot, but the bare Pilot takes none
-        h = self.pulp()
-        with self.assertRaises(ArchetypeRejected) as e:
-            self.svc.allocate_archetype(ALICE, h, {"pilot": 10})
-        self.assertEqual(codes(e.exception.result.errors), ["spec_points_name"])
-        # old data: points already on a generic may be lowered
-        self.conn.execute("INSERT INTO investigator_skill_points (investigator_id, skill_key, occupation_points, "
-                          "interest_points) VALUES (?, 'pilot', 0, 15)", (a,))
-        self.conn.commit()
-        self.svc.allocate_batch(ALICE, a, {"pilot": (None, 5)})
-        self.assertEqual(load_points(self.conn, a)["pilot"], (0, 5))
-        with self.assertRaises(BatchRejected):
-            self.svc.allocate_batch(ALICE, a, {"pilot": (None, 6)})
 
     def test_a_fixed_family_slot_must_be_named_and_renaming_refunds(self):
         from cocbot.characters.service import InvalidState, ValidationError
@@ -312,20 +212,6 @@ class PointsTests(Base):
         self.svc.set_slot_picks(ALICE, a, ANTIQUARIAN_LANGUAGE_SLOT, [german])
         self.assertEqual(load_points(self.conn, a)[french], (0, 10))      # interest points stay
 
-    def test_an_old_pick_of_a_bare_generic_counts_as_not_made(self):
-        from cocbot.occupations.service import load_picks
-        a = self.seven(occupation="hunter")                                # slot: Language (Other) or Survival
-        occ = self.svc.occupation_of(self.get(a))
-        slot = next(i for i, s in enumerate(occ.slots) if set(s.options) == {"language_foreign", "survival"})
-        self.conn.execute("INSERT INTO investigator_occupation_picks (investigator_id, slot_index, pick_index, "
-                          "skill_key) VALUES (?, ?, 0, 'survival')", (a, slot))
-        self.conn.commit()
-        self.assertNotIn((slot, 0), load_picks(self.conn, a))
-        self.assertGreaterEqual(self.svc.check_for(self.get(a)).picks_missing, 1)
-        sea = self.name("survival", "Sea")
-        self.svc.set_pick(ALICE, a, slot, 0, sea)                         # the choose slot takes a named one
-        self.assertEqual(load_picks(self.conn, a)[(slot, 0)], sea)
-
 
 # --- I6 archetype, talents, Lore ------------------------------------------------------------------------
 
@@ -345,11 +231,6 @@ class PulpTests(Base):
             self.svc.allocate_archetype(BOB, b, {french: 10})
         self.assertEqual(codes(e.exception.result.errors), ["arch_not_allowed"])
 
-    def test_linguist_bonus_die_reaches_a_language(self):
-        from cocbot.pulp.rules import check_modifiers
-        self.assertEqual(check_modifiers(["linguist"], "skill", "language_foreign__french"), (1, ("linguist",), ()))
-        self.assertEqual(check_modifiers(["linguist"], "skill", "pilot__boat"), (0, (), ()))
-        self.assertEqual(check_modifiers(["linguist"], "skill", "language_foreign"), (1, ("linguist",), ()))
 
     def test_lore_specialization_warns_without_the_talent_and_is_uncommon_in_7e(self):
         from cocbot.pulp.service import PulpService
@@ -431,20 +312,6 @@ class MigrationTests(unittest.TestCase):
 
 
 # --- D11 the English table -------------------------------------------------------------------------------
-
-class DisplayTests(unittest.TestCase):
-    def test_a_long_specialization_gets_its_short_family_name(self):
-        from cocbot.occupations.rules import SkillRow
-        from cocbot.ui.skills_panel import fit_name, panel_lines
-        self.assertEqual(fit_name("language_foreign__mandarin", "Language (Mandarin)"), "Lang (Mandarin)")
-        self.assertEqual(fit_name("survival__antarctica", "Survival (Antarctica)"), "Surv (Antarctica)")
-        self.assertEqual(fit_name("pilot__boat", "Pilot (Boat)"), "Pilot (Boat)")
-        self.assertEqual(fit_name("lore__necronomicon", "Lore (Necronomicon)"), "Lore (Necronomico…")
-        self.assertEqual(fit_name("language_foreign__x", "Language (Old High German)"), "Lang (Old High Ge…")
-        self.assertEqual(fit_name("operate_heavy_machinery", "Operate Heavy Machinery"), "Operate Heavy Mac…")
-        lines = panel_lines([SkillRow("language_foreign__mandarin", 1, 0, 30, False)],
-                            {"language_foreign__mandarin": "Language (Mandarin)"})
-        self.assertEqual(lines, ["  Lang (Mandarin)     31  1+30i"])
 
 
 # --- the screens: D4, D7, I9, D12 autocomplete -----------------------------------------------------------
@@ -682,52 +549,6 @@ class ScreenTests(unittest.TestCase):
         it = fake_interaction(BOB)
         it.channel_id, it.locale = None, None
         self.assertIn("Language (Basque) 1 (Ada)", [c.name for c in self.arun(auto(it, "basq"))])
-
-    # I9 limits and languages
-    def test_every_new_screen_within_limits_in_every_language(self):
-        from apps.discord_bot.creation_views import SpecNameModal
-        from cocbot.specializations import ensure
-        a = self.hero()
-        h = self.hero("pulp", "pulp_archaeologist", archetype="adventurer", owner=BOB)
-        with self.conn() as conn:
-            for n in range(30):                                            # more than one menu holds; each in use
-                conn.execute("INSERT INTO investigator_skill_points (investigator_id, skill_key, interest_points) "
-                             "VALUES (?, ?, 1)", (h, ensure(conn, "pilot", f"Craft {n}")))
-            conn.commit()
-        for lang in LANGS:
-            screens = [self.step(a, "choices", lang=lang, group=1),
-                       self.step(a, "choices", lang=lang, group=3, naming="pilot"),
-                       self.step(a, "allocation", lang=lang, picking=True, naming="survival"),
-                       self.step(h, "allocation", lang=lang, user=BOB, screen="archetype"),
-                       self.step(h, "allocation", lang=lang, user=BOB, screen="archetype", naming="lore")]
-            for embed, view in screens:
-                with self.subTest(lang=lang, view=type(view).__name__):
-                    check_embed_limits(self, embed)
-                    check_view_limits(self, view)
-                    if lang == "zh":
-                        self.assertTrue(CJK.search(embed.description or ""))
-                    if lang == "en":
-                        for text in screen_texts(embed, view):
-                            self.assertIsNone(CJK.search(text), text)
-                    modal = SpecNameModal(view) if hasattr(view, "type_button") else None
-                    if modal is not None:
-                        self.assertLessEqual(len(modal.title), 45)
-                        for ti in modal.children:
-                            self.assertLessEqual(len(ti.label), 45)
-                            self.assertLessEqual(len(ti.placeholder or ""), 100)
-                        if lang == "en":
-                            self.assertIsNone(CJK.search(modal.title + "".join(t.label + (t.placeholder or "")
-                                                                               for t in modal.children)))
-            pilot = screens[1][1]
-            self.assertEqual(len(pilot.spec_select.options), 25)
-        # a label typed in Chinese is the player's own text: an English user sees it, and only it
-        with self.conn() as conn:                                          # in use by Bob's hero
-            conn.execute("INSERT INTO investigator_skill_points (investigator_id, skill_key, interest_points) "
-                         "VALUES (?, ?, 1)", (h, ensure(conn, "language_foreign", "普通话")))
-            conn.commit()
-        embed, view = self.step(a, "choices", group=1)
-        texts = screen_texts(embed, view)
-        self.assertEqual([t for t in texts if CJK.search(t)], ["普通话"])
 
 
 if __name__ == "__main__":

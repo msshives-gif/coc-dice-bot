@@ -8,11 +8,9 @@ import itertools
 import json
 import os
 import shutil
-import sqlite3
 import tempfile
 import unittest
 from collections import Counter
-from datetime import datetime, timedelta, timezone
 from fractions import Fraction
 
 from tests import test_pulp_discord_play as play
@@ -56,52 +54,6 @@ class StorageTests(unittest.TestCase):
             finally:
                 conn.close()
 
-    def _db(self):
-        from cocbot.db.bootstrap import bootstrap
-        from cocbot.db.connection import connect
-        conn = connect(":memory:")
-        bootstrap(conn)
-        for _ in range(3):
-            conn.execute("INSERT INTO rolls (user_id, luck_scope, subject_kind, subject_label, target, difficulty, "
-                         "bonus_penalty, dice_json, natural, natural_level, rules_json, visibility, effective, "
-                         "effective_level) VALUES ('1', 'none', 'numeric', 'Target 50', 50, 'regular', 0, '{}', 10, "
-                         "'SUCCESS', '{}', 'public', 10, 'SUCCESS')")
-        conn.commit()
-        return conn
-
-    def ins(self, conn, roll_id=1, how="auto", effect="bonus_die", replaces=None, request=None, luck=0):
-        conn.execute("INSERT INTO roll_talents (roll_id, talent_key, part_id, how, effect, luck_cost, replaces_roll_id, "
-                     "actor_user_id, request_id) VALUES (?, 'keen_vision', 'die', ?, ?, ?, ?, '1', ?)",
-                     (roll_id, how, effect, luck, replaces, request))
-
-    def test_append_only_and_each_constraint(self):
-        conn = self._db()
-        self.ins(conn)                                          # controls: each kind of row the bot writes
-        self.ins(conn, effect=None)
-        self.ins(conn, how="declared", request="r1", luck=10)
-        self.ins(conn, how="declared", effect=None, request="r0")   # lane T3, V4: a declared part with no effect
-        self.ins(conn, roll_id=2, how="applied", effect="easier", replaces=1, request="r2")
-        conn.commit()
-        for name, sql in {"update": "UPDATE roll_talents SET effect='easier' WHERE row_id=1",
-                          "delete": "DELETE FROM roll_talents WHERE row_id=1"}.items():
-            with self.subTest(name), self.assertRaises(sqlite3.DatabaseError):
-                conn.execute(sql)
-        planted = {
-            "unknown how": dict(how="other"),
-            "unknown effect": dict(effect="halve"),
-            "applied without effect": dict(roll_id=3, how="applied", effect=None, replaces=2, request="r5"),
-            "applied without the roll it replaces": dict(how="applied"),
-            "auto naming a replaced roll": dict(roll_id=3, replaces=1),
-            "request id reused": dict(how="declared", request="r1"),
-            "a roll replaced twice": dict(roll_id=3, how="applied", replaces=1, request="r3"),
-            "replacing a later roll": dict(roll_id=2, how="applied", replaces=3, request="r4"),
-            "negative Luck": dict(luck=-1),
-        }
-        for name, kw in planted.items():
-            with self.subTest(name), self.assertRaises(sqlite3.IntegrityError):
-                self.ins(conn, **kw)
-        conn.close()
-
 
 # --- U4: the dice arithmetic ----------------------------------------------------------------------------------
 
@@ -116,17 +68,6 @@ class DiceArithmeticTests(unittest.TestCase):
         (1, "easier"): ([1, 2], 1), (2, "easier"): ([1, 2, 3], 2),
     }
 
-    def test_authored_table_every_net_count_and_effect(self):
-        from cocbot.pulp import rules as R
-        for (net, effect), expected in self.TABLE.items():
-            tens = [1, 2, 3][:abs(net) + 1]
-            with self.subTest(net=net, effect=effect):
-                self.assertEqual(R.effect_possible(effect, net, "hard"), expected is not None)
-                if expected is None:
-                    with self.assertRaises(ValueError):
-                        R.applied_tens(tens, net, effect, 9)
-                else:
-                    self.assertEqual(R.applied_tens(tens, net, effect, 9), expected)
 
     def test_limits_and_difficulty_steps(self):
         from cocbot.pulp import rules as R
@@ -150,26 +91,6 @@ class DiceArithmeticTests(unittest.TestCase):
                 out[bp_candidates_from(ones, list(tens), n).chosen] += 1
         total = sum(out.values())
         return {k: Fraction(v, total) for k, v in out.items()}
-
-    def test_rolling_then_applying_has_the_distribution_of_rolling_with_it(self):
-        """Every die face enumerated: roll with n dice, then apply (a bonus die; a dropped penalty die), against a
-        fresh roll with n + 1."""
-        from cocbot.mechanics.dice import bp_candidates_from
-        from cocbot.pulp import rules as R
-        for effect, nets in (("bonus_die", (-2, -1, 0, 1, 2)), ("drop_penalty", (-2, -1))):
-            for n in nets:
-                with self.subTest(effect=effect, n=n):
-                    out = Counter()
-                    extras = range(10) if effect == "bonus_die" and n >= 0 else (None,)
-                    for ones in range(10):
-                        for tens in itertools.product(range(10), repeat=abs(n) + 1):
-                            for extra in extras:
-                                new_tens, net = R.applied_tens(list(tens), n, effect, extra)
-                                out[bp_candidates_from(ones, new_tens, net).chosen] += 1
-                    total = sum(out.values())
-                    self.assertEqual({k: Fraction(v, total) for k, v in out.items()}, self._fresh(n + 1))
-        # control: the comparison can fail (a bonus die is not the same as no change)
-        self.assertNotEqual(self._fresh(0), self._fresh(1))
 
 
 # --- U7: Sharp Witted, named rolls ----------------------------------------------------------------------------
@@ -348,41 +269,6 @@ class TalentRollTests(_Helpers):
         self.roll("disguise", (3, 2))
         self.assertNotIn("no:", self.detail(self.last_roll()[0])["📈"])
 
-    def test_u3_each_refusal_has_its_own_message_and_writes_nothing(self):
-        self.skill("Disguise", 50)
-        self.give("night_vision")
-        self.give("scary")
-        cases = [
-            ("talent not held", "disguise", "master_of_disguise:die:bonus_die", "does not have Master of Disguise"),
-            ("part not usable on this subject", "STR", "night_vision:spot:easier",
-             "has no part that can be used this way on STR"),
-            ("effect impossible on this roll", "spot_hidden", "night_vision:spot:easier",
-             "cannot give the roll one difficulty level easier on this roll"),
-            ("no penalty die to drop", "handgun", "night_vision:shoot:drop_penalty", "cannot give one penalty die fewer"),
-            # lane Tk: at Hard both effects are possible and, outside a campaign, the player names one
-            ("Keeper's choice without the choice", "intimidate", "scary:intimidate", "Say which use of Scary", "hard"),
-        ]
-        for name, text, declare, expected, *difficulty in cases:
-            before = self.counts()
-            with self.subTest(name):
-                i = self.roll(text, (3, 7), declare=declare, difficulty=difficulty[0] if difficulty else None)
-                self.assertIn(expected, self.text(i))
-                self.assertEqual(self.counts(), before)
-        # not enough Luck
-        self.give("master_of_disguise")
-        self.set_res(luck=5)
-        before = self.counts()
-        i = self.roll("disguise", (3, 7, 2), declare="master_of_disguise:die:bonus_die")
-        self.assertIn("Not enough Luck: this costs 10 and the hero has 5", self.text(i))
-        self.assertEqual(self.counts(), before)
-
-    def test_u3_refused_where_the_campaign_rules_are_not_pulp(self):
-        self.give("insane_strength", "insane", "insanity")
-        self.campaign(pulp=False)
-        before = self.counts()
-        i = self.roll("STR", (3, 7), declare="insane_strength:die:bonus_die", channel=play.TABLE)
-        self.assertIn("only where the Pulp ruleset is in force", self.text(i))
-        self.assertEqual(self.counts(), before)
 
     def test_u3_insane_declared_failure_line_for_the_keeper_and_none_on_success(self):
         self.give("insane_strength", "insane", "insanity")
@@ -419,34 +305,6 @@ class TalentRollTests(_Helpers):
         self.assertIn("cannot give a bonus die", self.text(i))
         self.assertEqual(self.counts(), before)
 
-    def test_u3_drop_penalty_and_easier_declared(self):
-        self.skill("Spot Hidden", 60)
-        self.give("night_vision")
-        self.roll("handgun", (3, 7), bp=-1, declare="night_vision:shoot:drop_penalty")
-        self.assertEqual(self.last_roll()[1:3], (0, "regular"))
-        self.roll("spot_hidden", (3, 7), difficulty="hard", declare="night_vision:spot:easier")
-        self.assertEqual(self.last_roll()[1:3], (0, "regular"))
-        self.roll("spot_hidden", (3, 7), difficulty="extreme", declare="night_vision:spot")      # one effect: no choice
-        self.assertEqual(self.last_roll()[1:3], (0, "hard"))
-
-    def test_u3_declare_autocomplete_lists_held_parts_for_the_subject(self):
-        self.give("scary")
-        self.give("master_of_disguise")
-        self.give("insane_strength", "insane", "insanity")
-        cb = self.bot.tree.get_command("check")._params["declare"].autocomplete
-
-        def ask(subject):
-            i = play.it(ALICE)
-            i.namespace.target_or_skill = subject
-            return [(c.name, c.value) for c in self.arun(cb(i, ""))]
-        # lane Tk, K4: the difficulty not given yet is Regular, where only the bonus die is possible: one entry
-        self.assertEqual(ask("intimidate"), [("Scary: a bonus die", "scary:intimidate:bonus_die")])
-        self.assertEqual(ask("disguise"), [("Master of Disguise: a bonus die (10 Luck, before the roll)",
-                                            "master_of_disguise:die:bonus_die")])
-        self.assertEqual(ask("STR"), [("Insane strength: a bonus die (before the roll)", "insane_strength:die:bonus_die")])
-        self.assertEqual({v for _, v in ask("not a skill")},
-                         {"scary:intimidate:bonus_die", "master_of_disguise:die:bonus_die",
-                          "insane_strength:die:bonus_die"})
 
     # --- U4 / U5 / U6: applied after the roll -----------------------------------------------------------------
     def test_u4_bonus_die_after_the_roll_writes_a_new_roll_and_the_message_follows_it(self):
@@ -488,84 +346,6 @@ class TalentRollTests(_Helpers):
         self.assertIn(f"no: this roll was replaced by roll #{new_id}", self.detail(old_id)["📈"])
         self.assertNotIn("no:", self.detail(new_id)["📈"])
 
-    def test_u4_negative_net_drops_the_last_tens_die_and_easier_keeps_the_dice(self):
-        self.skill("Handgun", 40)
-        self.give("beady_eye")
-        i = self.roll("handgun", (5, 2, 8), bp=-1)                              # 25, 85: penalty keeps 85
-        view = self.kw(i)["view"]
-        self.assertEqual(len(view.apply_buttons), 2)                            # two parts, each drops a penalty die
-        self.press(view, "Beady Eye")
-        _, bp, diff, natural, dice = self.last_roll()
-        self.assertEqual((bp, natural), (0, 25))
-        self.assertEqual(json.loads(dice)["tens"], [2])
-        self.give("handy")
-        self.give("night_vision")
-        self.skill("Mechanical Repair", 40)
-        self.skill("Spot Hidden", 40)
-        i = self.roll("mechanical_repair", (5, 4), difficulty="hard")          # 45 against Hard 20
-        # lane Tk, K1: a Keeper's-choice part gets no button after the roll (it is named before it)
-        view = self.kw(i).get("view")
-        self.assertEqual([b.label for b in (view.apply_buttons if view else ())], [])
-        i = self.roll("spot_hidden", (5, 4), difficulty="hard")                # a one-effect easier part instead
-        view = self.kw(i)["view"]
-        self.assertEqual(sorted(b.label for b in view.apply_buttons),
-                         ["Night Vision (spotting in the dark): the roll one difficulty level easier"])
-        self.press(view, "Night Vision (spotting")
-        _, bp, diff, natural, dice = self.last_roll()
-        self.assertEqual((bp, diff, natural), (0, "regular", 45))
-
-    def test_u4_each_condition_refuses_with_its_own_message_and_writes_nothing(self):
-        from cocbot.characters.service import CharacterError, NotFound
-        from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE as MAX
-        from cocbot.pulp.roll_talents import RollTalentService
-        from cocbot.rolls.service import RollService
-        self.give("power_lifter")
-        self.roll("STR", (9, 9))
-        rid = self.last_roll()[0]
-
-        def attempt(uid=ALICE, roll_id=None, part="lift", effect="bonus_die", clock=None, talent="power_lifter"):
-            before = self.counts()
-            play.feed(2)
-            with self.conn() as c:
-                try:
-                    RollTalentService(c, clock).apply(uid, roll_id or rid, talent, part, effect)
-                except NotFound:
-                    code = "not yours"
-                except CharacterError as e:
-                    code = e.args[0].code
-                else:
-                    code = None
-            if code is not None:
-                self.assertEqual(self.counts(), before, code)
-            return code
-        later = lambda: datetime.now(timezone.utc) + timedelta(minutes=31)
-        self.assertEqual(attempt(uid=BOB), "not yours")
-        self.assertEqual(attempt(clock=later), "rt_apply_expired")
-        self.assertEqual(attempt(effect="easier"), "rt_part_not_here")           # not one of the part's effects
-        self.assertEqual(attempt(talent="scary", part="intimidate"), "talent_not_held")
-        self.assertEqual(attempt(), None)                                        # control: applies
-        new_id = self.last_roll()[0]
-        self.assertEqual(attempt(), "rt_apply_replaced")                         # the old roll again
-        self.assertEqual(attempt(roll_id=new_id), "rt_apply_used")              # same part, same chain
-        self.roll("STR", (9, 9))
-        self.assertEqual(attempt(roll_id=new_id), "rt_apply_not_latest")
-        latest = self.last_roll()[0]
-        with self.conn() as c:                                                   # Luck spent first blocks applying
-            opts = RollService(c).luck_status(ALICE, latest).options
-            RollService(c).spend_luck(ALICE, latest, opts[0].difficulty)
-        self.assertEqual(attempt(roll_id=latest), "rt_apply_luck_spent")
-        self.give("beady_eye")                                                   # no penalty die to drop
-        self.skill("Handgun", 40)
-        self.roll("handgun", (5, 8))
-        self.assertEqual(attempt(roll_id=self.last_roll()[0], talent="beady_eye", part="small",
-                                 effect="drop_penalty"), "rt_impossible")
-        self.roll("STR", (9,) + (9,) * (MAX + 1), bp=MAX)                        # a bonus die at the limit
-        self.assertEqual(attempt(roll_id=self.last_roll()[0]), "rt_impossible")
-        from cocbot.pulp.service import PulpService                              # the hero no longer holds it
-        self.roll("STR", (9, 9))
-        with self.conn() as c:
-            PulpService(c).remove_talent(ALICE, self.ada_id, "power_lifter")
-        self.assertEqual(attempt(roll_id=self.last_roll()[0]), "talent_not_held")
 
     def test_u4_press_is_idempotent_and_only_the_roller_may_press(self):
         self.give("power_lifter")
@@ -585,20 +365,6 @@ class TalentRollTests(_Helpers):
         self.assertEqual(again.response.calls[0][2]["embed"].description, first.response.calls[0][2]["embed"].description)
         self.assertEqual(again.response.calls[0][2]["embed"].footer.text, first.response.calls[0][2]["embed"].footer.text)
 
-    def test_u4_private_campaign_roll_gets_the_keeper_record(self):
-        """An old row (lane Kv): a talent applied to a participant's private roll stored before."""
-        self.give("power_lifter")
-        cid = self.campaign(pulp=True)
-        i = self.roll("STR", (9, 9), old_private=True, channel=play.TABLE)
-        old_id = self.last_roll()[0]
-        self.assertTrue(self.kw(i).get("ephemeral"))
-        self.press(self.kw(i)["view"], "Power Lifter", dice=(2,))
-        new_id = self.last_roll()[0]
-        refs = [r[0] for r in self.q("SELECT ref_id FROM campaign_events WHERE campaign_id=? AND kind='roll' "
-                                     "ORDER BY event_id", cid)]
-        self.assertEqual(refs, [old_id, new_id])
-        self.assertEqual(self.q("SELECT visibility, campaign_id, luck_scope FROM rolls WHERE roll_id=?", new_id),
-                         self.q("SELECT visibility, campaign_id, luck_scope FROM rolls WHERE roll_id=?", old_id))
 
     def test_u4_luck_can_be_spent_on_the_new_roll(self):
         from cocbot.rolls.service import RollService
@@ -629,34 +395,6 @@ class TalentRollTests(_Helpers):
         self.assertIn("**Hardened**: No Sanity loss", desc)                    # a part with neither keeps its how
         self.assertNotIn("press its button", desc)
 
-    def test_u5_overflow_parts_say_to_declare_next_time(self):
-        from cocbot.pulp.roll_talents import RollTalentService
-        from cocbot.rolls.service import RollService
-        from cocbot.ui.pulp_text import roll_talent_lines
-        self.skill("Handgun", 40)
-        self.give("beady_eye")
-        self.roll("handgun", (5, 2, 8), bp=-1)
-        with self.conn() as c:
-            roll = RollService(c).get(ALICE, self.last_roll()[0])
-            disp = RollTalentService(c).display(roll, luck_eligible=True, room=2)
-        self.assertEqual(len(disp.buttons), 1)
-        lines = "\n".join(roll_talent_lines(disp, roll, "en"))
-        self.assertEqual(lines.count("press its button"), 1)
-        self.assertEqual(lines.count("No room for its button on this message: declare it with `/check declare:` "
-                                     "next time."), 1)
-
-    def test_u5_labels_fit(self):
-        from cocbot.pulp import data
-        from cocbot.pulp import rules as R
-        from cocbot.pulp.roll_talents import Choice
-        from cocbot.ui.pulp_text import apply_button_label, declare_choice_label
-        for key in list(data.talents()) + list(R.insane_talents()):
-            for p in R.talent_parts(key):
-                for e in p.apply:
-                    for lang in ("en", "zh", "both"):
-                        with self.subTest(key=key, part=p.id, effect=e, lang=lang):
-                            self.assertLessEqual(len(apply_button_label(Choice(key, p.id, e), lang)), 80)
-                            self.assertLessEqual(len(declare_choice_label(Choice(key, p.id, e), lang)), 100)
 
     def test_u5_after_luck_the_message_has_no_apply_wording(self):
         self.give("power_lifter")

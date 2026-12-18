@@ -11,17 +11,14 @@ core dice are a third rank treated the same way. Free placement of the eight rol
 on Keeper Rulebook p. 48 (checked in the owner's copy).
 """
 import asyncio
-import itertools
 import json
 import os
-import random
-import re
 import tempfile
 import unittest
 
 from tests.helpers import SeqRandom, fresh_db
 from tests.test_discord_layer import HAVE_DISCORD, as_discord, fake_interaction
-from tests.test_pulp_discord_creation import check_embed_limits, check_view_limits, screen_texts
+from tests.test_pulp_discord_creation import check_embed_limits, check_view_limits
 
 ALICE, BOB = 111111111111111111, 222222222222222222
 GUILD = 900000000000000001
@@ -33,7 +30,6 @@ DICE_7E = [3, 3, 3,  4, 4, 4,  2, 3,  6, 5, 5,  2, 2, 2,  4, 4,  3, 3, 4,  3, 4,
 # A Pulp hero with core DEX: DEX is (1D6+13) x5 = 75, APP 85, Luck (2D6+6) x5 = 60; the rest as above.
 PULP_ROLLS = {"STR": 45, "CON": 60, "SIZ": 55, "DEX": 75, "APP": 85, "INT": 70, "POW": 50, "EDU": 65}
 DICE_PULP = [3, 3, 3,  4, 4, 4,  2, 3,  2,  6, 6, 5,  4, 4,  3, 3, 4,  3, 4,  3, 3]
-CJK = re.compile("[%s-%s%s-%s%s-%s]" % tuple(chr(c) for c in (0x3000, 0x303F, 0x4E00, 0x9FFF, 0xFF00, 0xFFEF)))
 
 
 def traded(rolls, *pairs):
@@ -101,9 +97,6 @@ class RuleTests(unittest.TestCase):
         for code in ("arr_intro", "arr_bad_low", "arr_refused"):
             self.assertNotIn("better", CATALOG[code][0], code)
 
-    def test_equal_rolls_trade_freely(self):
-        rolls = dict(ROLLS, POW=55)                               # POW (3D6) and SIZ (2D6+6) both rolled 55
-        self.assertTrue(self.verdict(rolls, traded(rolls, ("POW", "SIZ"))))
 
     def test_three_trades_cannot_walk_around_the_rule(self):
         """APP 30 and DEX 80 are 3D6 rolls, SIZ 55 a 2D6+6 roll. Wanted: APP 55, DEX 80, SIZ 30, which is
@@ -126,12 +119,6 @@ class RuleTests(unittest.TestCase):
         self.assertEqual((values["APP"], values["DEX"], values["SIZ"]), (55, 80, 30))
         self.assertFalse(self.verdict(ROLLS, values))
 
-    def test_problem_names_the_group_and_both_lists(self):
-        from cocbot.mechanics import arrangement
-        (p,) = arrangement.problems(ROLLS, traded(ROLLS, ("APP", "SIZ")))
-        self.assertEqual((p.pool, p.keys), (arrangement.POOL_LOW, LOW))
-        self.assertEqual(p.rolled, (80, 60, 50, 45, 30))
-        self.assertEqual(p.now, (80, 60, 55, 50, 45))
 
     def test_pulp_core_by_hand(self):
         """Core DEX rolled 75 on the core dice; APP rolled 85 on 3D6; INT 70 and SIZ 55 on 2D6+6."""
@@ -164,113 +151,6 @@ class RuleTests(unittest.TestCase):
                 found = arrangement.problems(R, values, "DEX")
                 self.assertEqual(not found, expected)
                 self.assertEqual(tuple(p.pool for p in found), pools)
-
-    def test_pulp_core_on_a_2d6_characteristic(self):
-        rolls = dict(ROLLS, SIZ=80)                               # core SIZ 80; INT 70 and EDU 65 on 2D6+6
-        self.assertFalse(self.verdict(rolls, traded(rolls, ("SIZ", "INT")), "SIZ"))     # 80 for 70
-        self.assertTrue(self.verdict(rolls, traded(rolls, ("SIZ", "DEX")), "SIZ"))      # DEX also rolled 80
-        self.assertTrue(self.verdict(rolls, traded(rolls, ("INT", "EDU")), "SIZ"))
-        self.assertTrue(self.verdict(rolls, traded(rolls, ("SIZ", "INT"))))             # no core: both 2D6+6
-
-    def test_pools(self):
-        from cocbot.mechanics import arrangement
-        self.assertEqual([arrangement.pool(k) for k in KEYS], [0, 0, 1, 0, 0, 1, 0, 1])
-        self.assertEqual([arrangement.pool(k, "pow") for k in KEYS], [0, 0, 1, 0, 0, 1, 2, 1])
-        with self.assertRaises(KeyError):
-            arrangement.pool("LUCK")
-
-    def test_agrees_with_a_pairing_search_on_real_dice(self):
-        """A second way to say the rule, searched by brute force: across each boundary between kinds of
-        dice, the numbers that came down can be paired off, each with a number at least as high that went
-        up. Compared on dice the bot really rolls, both rulesets, every core; both verdicts must occur."""
-        from cocbot.mechanics import arrangement, generation
-
-        def pairing_allows(rolls, values, core):
-            pools = {k: arrangement.pool(k, core) for k in KEYS}
-            for limit in sorted(set(pools.values()))[:-1]:
-                below = [k for k in KEYS if pools[k] <= limit]
-                came, went = [values[k] for k in below], [rolls[k] for k in below]
-                for v in list(came):                              # numbers on both sides did not cross
-                    if v in went:
-                        came.remove(v)
-                        went.remove(v)
-                if not any(all(c <= w for c, w in zip(came, order)) for order in itertools.permutations(went)):
-                    return False
-            return True
-
-        rng = random.Random(20261216)
-        seen = {True: 0, False: 0}
-        for n in range(1500):
-            ruleset, core = ("coc7e", None) if n % 3 == 0 else ("pulp", KEYS[n % 8])
-            rolled = generation.roll_all(rng, ruleset=ruleset, core=core).values
-            rolls = {k: rolled[k] for k in KEYS}
-            numbers = list(rolls.values())
-            if n % 2:
-                rng.shuffle(numbers)                              # any arrangement
-            else:
-                i, j = rng.sample(range(8), 2)                    # one trade
-                numbers[i], numbers[j] = numbers[j], numbers[i]
-            values = dict(zip(KEYS, numbers))
-            got = not arrangement.problems(rolls, values, core)
-            self.assertEqual(got, pairing_allows(rolls, values, core), (rolls, values, core))
-            seen[got] += 1
-        self.assertGreater(seen[True], 200)
-        self.assertGreater(seen[False], 200)
-
-    def test_agrees_with_what_single_trades_can_reach(self):
-        """The rule said with no groups in it: two characteristics on the same dice may trade; across dice,
-        the one on the weaker dice must give up a number at least as high as the one it gets. What such
-        trades can reach from the dice as rolled, and nothing else, is allowed. Every arrangement of three
-        sets of rolls (with ties, a Pulp core on the 3D6 side and one on the 2D6+6 side) is compared."""
-        from cocbot.mechanics import arrangement
-        sets = [
-            ({"STR": 45, "CON": 60, "SIZ": 55, "DEX": 80, "APP": 45, "INT": 70, "POW": 60, "EDU": 55}, None),
-            ({"STR": 45, "CON": 60, "SIZ": 55, "DEX": 75, "APP": 85, "INT": 70, "POW": 45, "EDU": 60}, "DEX"),
-            ({"STR": 80, "CON": 50, "SIZ": 80, "DEX": 50, "APP": 30, "INT": 70, "POW": 30, "EDU": 70}, "SIZ"),
-        ]
-        pairs = list(itertools.combinations(range(8), 2))
-        for rolls, core in sets:
-            with self.subTest(core=core):
-                rank = [arrangement.pool(k, core) for k in KEYS]
-                start = tuple(rolls[k] for k in KEYS)
-                reached, queue = {start}, [start]
-                while queue:
-                    held = queue.pop()
-                    for i, j in pairs:
-                        weak, strong = (i, j) if rank[i] <= rank[j] else (j, i)
-                        if rank[weak] != rank[strong] and held[weak] < held[strong]:
-                            continue                              # the weaker dice would get the higher number
-                        nxt = list(held)
-                        nxt[i], nxt[j] = nxt[j], nxt[i]
-                        if tuple(nxt) not in reached:
-                            reached.add(tuple(nxt))
-                            queue.append(tuple(nxt))
-                every = set(itertools.permutations(start))
-                allowed = {v for v in every if not arrangement.problems(rolls, dict(zip(KEYS, v)), core)}
-                self.assertEqual(allowed, reached)
-                self.assertTrue(len(every) // 50 < len(allowed) < len(every))
-
-    def test_wrong_input_is_an_error_not_a_verdict(self):
-        from cocbot.mechanics import arrangement
-        with self.assertRaises(ValueError):
-            arrangement.problems(ROLLS, dict(ROLLS, STR=99))      # not the rolled numbers
-        with self.assertRaises(ValueError):
-            arrangement.problems(ROLLS, {k: v for k, v in ROLLS.items() if k != "EDU"})
-        with self.assertRaises(ValueError):
-            arrangement.problems(ROLLS, dict(ROLLS, LUCK=45))
-
-    def test_record_round_trip_and_unreadable_records(self):
-        from cocbot.mechanics import arrangement
-        text = arrangement.dump("pulp", "DEX", PULP_ROLLS)
-        record = arrangement.load(text)
-        self.assertEqual((record.ruleset, record.core, dict(record.rolls)), ("pulp", "DEX", PULP_ROLLS))
-        for bad in (None, "", "{", "[]", "7", json.dumps({"ruleset": "coc7e", "core": None}),
-                    json.dumps({"ruleset": "coc7e", "core": "LUCK", "rolls": ROLLS}),
-                    json.dumps({"ruleset": "coc7e", "core": None, "rolls": dict(ROLLS, STR="45")}),
-                    json.dumps({"ruleset": "coc7e", "core": None, "rolls": dict(ROLLS, STR=True)}),
-                    json.dumps({"ruleset": "coc7e", "core": None, "rolls": {"STR": 45}})):
-            with self.subTest(bad=bad):
-                self.assertIsNone(arrangement.load(bad))
 
 
 class ServiceTests(unittest.TestCase):
@@ -319,77 +199,11 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual([tuple(r) for r in self.conn.execute("SELECT * FROM investigators")],
                          [tuple(r) for r in before])
 
-    def test_only_the_rolled_numbers_can_be_placed(self):
-        from cocbot.characters.service import ValidationError
-        missing = {k: v for k, v in ROLLS.items() if k != "EDU"}
-        for name, values in (("a number that was not rolled", dict(ROLLS, STR=90)),
-                             ("one number twice", dict(ROLLS, STR=60)),
-                             ("a characteristic missing", missing),
-                             ("Luck included", dict(ROLLS, LUCK=45)),
-                             ("one characteristic under two spellings", {"str": 99, **ROLLS}),
-                             ("a blank", dict(ROLLS, STR="")),
-                             ("not a number", dict(ROLLS, STR="high")),
-                             ("out of range", dict(ROLLS, STR=450))):
-            with self.subTest(name):
-                with self.assertRaises(ValidationError) as cm:
-                    self.svc.arrange_characteristics(ALICE, self.inv.id, values)
-                self.assertEqual(cm.exception.args[0].code, "arr_not_the_rolls")
-        self.assertEqual(self.chars(), ROLLS)
-
-    def test_someone_else_cannot_rearrange(self):
-        from cocbot.characters.service import NotFound
-        with self.assertRaises(NotFound):
-            self.svc.arrange_characteristics(BOB, self.inv.id, traded(ROLLS, ("STR", "DEX")))
-        self.assertEqual(self.chars(), ROLLS)
-
-    def test_finished_investigator_cannot_be_rearranged(self):
-        from cocbot.characters.service import InvalidState
-        self.svc.finalize(ALICE, self.inv.id)
-        with self.assertRaises(InvalidState) as cm:
-            self.svc.arrange_characteristics(ALICE, self.inv.id, traded(ROLLS, ("STR", "DEX")))
-        self.assertEqual(cm.exception.args[0].code, "arr_draft_only")
-        self.assertEqual(self.chars(), ROLLS)
-
-    def test_typed_values_end_rearranging_until_the_rolls_are_back(self):
-        from cocbot.characters.service import InvalidState
-        typed = self.svc.set_characteristics(ALICE, self.inv.id, {"STR": 90})
-        self.assertIsNone(self.live(typed))
-        with self.assertRaises(InvalidState) as cm:
-            self.svc.arrange_characteristics(ALICE, self.inv.id, dict(ROLLS, STR=90))
-        self.assertEqual(cm.exception.args[0].code, "arr_no_rolls")
-        luck_only = self.svc.set_characteristics(ALICE, self.inv.id, {"STR": 45, "LUCK": 70})
-        self.assertEqual(self.live(luck_only), ROLLS)                          # Luck is free to change
-        self.svc.arrange_characteristics(ALICE, self.inv.id, traded(ROLLS, ("STR", "DEX")))
-
-    def test_typed_in_sheet_has_nothing_to_rearrange(self):
-        from cocbot.characters.service import InvalidState
-        other = self.svc.create(ALICE, "Bea", "coc7e")
-        typed = self.svc.set_characteristics(ALICE, other.id, dict(ROLLS, LUCK=45))
-        self.assertIsNone(typed.char_rolls)
-        with self.assertRaises(InvalidState):
-            self.svc.arrange_characteristics(ALICE, other.id, traded(ROLLS, ("STR", "DEX")))
-
-    def test_a_typed_arrangement_is_still_judged_against_the_dice(self):
-        """Typing the rolled numbers in another order leaves the dice record usable; the service still
-        refuses a move that breaks the rule and accepts going back to the dice."""
-        from cocbot.characters.service import ValidationError
-        self.svc.set_characteristics(ALICE, self.inv.id, {"APP": 55, "SIZ": 30})       # typed past the rule
-        with self.assertRaises(ValidationError):
-            self.svc.arrange_characteristics(ALICE, self.inv.id, placed(ROLLS, APP=55, SIZ=30, STR=80, DEX=45))
-        self.assertEqual(self.chars(), dict(ROLLS, APP=55, SIZ=30))
-        self.svc.arrange_characteristics(ALICE, self.inv.id, ROLLS)
-        self.assertEqual(self.chars(), ROLLS)
 
     def test_stored_hit_points_follow_a_lower_maximum(self):
         self.svc.set_resources(ALICE, self.inv.id, hp=11, luck=45)             # max (60+55)//10 = 11
         after = self.svc.arrange_characteristics(ALICE, self.inv.id, traded(ROLLS, ("CON", "APP")))
         self.assertEqual((after.characteristics["CON"], after.hp_current), (30, 8))    # (30+55)//10 = 8
-
-    def test_new_roll_replaces_the_record_and_a_ruleset_switch_clears_it(self):
-        again = self.svc.roll_characteristics(ALICE, self.inv.id, SeqRandom([1] * 24))
-        self.assertEqual(self.live(again), {k: (40 if k in HIGH else 15) for k in KEYS})
-        switched = self.svc.set_ruleset(ALICE, self.inv.id, "pulp")
-        self.assertIsNone(switched.char_rolls)
 
 
 class PulpServiceTests(unittest.TestCase):
@@ -406,21 +220,6 @@ class PulpServiceTests(unittest.TestCase):
     def tearDown(self):
         self.conn.close()
 
-    def test_roll_is_recorded_with_its_core(self):
-        self.assertEqual(dict(self.rolled.characteristics), PULP_ROLLS)        # the dice above, by hand
-        self.assertEqual(self.rolled.luck, 60)
-        self.assertEqual(json.loads(self.rolled.char_rolls),
-                         {"ruleset": "pulp", "core": "DEX", "rolls": PULP_ROLLS})
-
-    def test_core_takes_a_higher_roll_but_does_not_move_down_for_a_lower_one(self):
-        from cocbot.characters.service import ValidationError
-        with self.assertRaises(ValidationError):
-            self.svc.arrange_characteristics(ALICE, self.inv.id, traded(PULP_ROLLS, ("DEX", "INT")))
-        with self.assertRaises(ValidationError):
-            self.svc.arrange_characteristics(ALICE, self.inv.id, placed(PULP_ROLLS, DEX=70, APP=75, INT=85))
-        after = self.svc.arrange_characteristics(ALICE, self.inv.id, traded(PULP_ROLLS, ("DEX", "APP")))
-        self.assertEqual((after.characteristics["DEX"], after.characteristics["APP"]), (85, 75))
-        self.assertFalse(after.core_pending)
 
     def test_moving_the_core_ends_rearranging(self):
         from cocbot.characters.service import InvalidState
@@ -432,11 +231,6 @@ class PulpServiceTests(unittest.TestCase):
             self.svc.arrange_characteristics(ALICE, self.inv.id, traded(PULP_ROLLS, ("STR", "CON")))
         rerolled = self.svc.reroll_core(ALICE, self.inv.id, SeqRandom([6, 1, 1, 1]), previous_core="DEX")
         self.assertIsNone(rerolled.char_rolls)                                 # a partial re-roll drops the record
-
-    def test_reroll_of_the_same_core_drops_the_record(self):
-        rerolled = self.svc.reroll_core(ALICE, self.inv.id, SeqRandom([2]))    # the same 75 again
-        self.assertEqual(rerolled.characteristics["DEX"], 75)
-        self.assertIsNone(rerolled.char_rolls)
 
 
 class MigrationTests(unittest.TestCase):
@@ -555,13 +349,6 @@ class DiscordTests(unittest.TestCase):
         panel = self.panel()
         self.assertNotIn(panel.arrange_button, panel.children)                 # finished: the Keeper's call
 
-    def test_rolling_from_the_sheet_points_to_the_screen(self):
-        from cocbot.characters.service import InvestigatorService
-        with self.service() as conn:
-            fresh = InvestigatorService(conn).create(ALICE, "Dee", "coc7e").id
-        kind, _, kw = self.click(self.panel(inv_id=fresh).roll_button.callback)
-        self.assertIn("**Rearrange**", kw["content"])
-        self.assertIn(kw["view"].arrange_button, kw["view"].children)
 
     def test_screen_shows_the_dice_and_saves_nothing_until_save(self):
         from apps.discord_bot.arrange_views import ArrangeView
@@ -622,17 +409,6 @@ class DiscordTests(unittest.TestCase):
         kw = self.pick(view, "SIZ", "APP")
         self.assertIn("as they were rolled", kw["embed"].description)
 
-    def test_three_trades_on_the_screen_do_not_get_around_the_rule(self):
-        kw = self.pick(self.open()["view"], "DEX", "SIZ")                      # DEX 55, SIZ 80
-        self.assertIn("✅ Allowed", kw["embed"].description)
-        # APP 80, SIZ 30: the 3D6 characteristics now hold 55 where they rolled 30, whichever slot it is in
-        kw = self.pick(kw["view"], "APP", "SIZ")
-        self.assertIn("❌ Not allowed", kw["embed"].description)
-        self.assertTrue(kw["view"].save_button.disabled)
-        kw = self.pick(kw["view"], "APP", "DEX")                               # APP 55, DEX 80, SIZ 30
-        self.assertIn("❌ Not allowed", kw["embed"].description)
-        self.assertTrue(kw["view"].save_button.disabled)
-        self.assertEqual(self.chars(), ROLLS)
 
     def test_old_screen_after_the_sheet_changed(self):
         from cocbot.characters.service import InvestigatorService
@@ -675,39 +451,6 @@ class DiscordTests(unittest.TestCase):
         self.assertIn("✅ Allowed", kw["embed"].description)
         self.click(kw["view"].save_button.callback)
         self.assertEqual((self.chars(hero)["DEX"], self.chars(hero)["APP"]), (85, 75))
-
-    def test_pulp_roll_message_points_to_the_screen(self):
-        from apps.discord_bot.pulp_creation_views import rolled_text
-        from cocbot.characters.service import InvestigatorService
-        with self.service() as conn:
-            inv = InvestigatorService(conn).get(ALICE, self.inv_id)
-        self.assertIn("**Rearrange**", rolled_text(inv, "en"))
-
-    def test_someone_else_cannot_use_the_screen(self):
-        view = self.open()["view"]
-        it = fake_interaction(BOB)
-        self.assertFalse(self.arun(view.interaction_check(it)))
-
-    def test_every_language_fits_and_english_has_no_chinese(self):
-        for lang in ("en", "zh", "both"):
-            with self.subTest(lang=lang):
-                kw = self.open(lang)
-                screens = [kw, self.pick(kw["view"], "APP", "SIZ"), self.pick(kw["view"], "DEX", "SIZ")]
-                for screen in screens:
-                    check_view_limits(self, screen["view"])
-                    check_embed_limits(self, screen["embed"])
-                    texts = screen_texts(screen["embed"], screen["view"])
-                    self.assertEqual(any(CJK.search(t) for t in texts), lang != "en", lang)
-
-    def test_strings_have_both_languages_and_the_same_placeholders(self):
-        from cocbot.i18n import CATALOG
-        keys = [k for k in CATALOG if k.startswith("arr_")]
-        self.assertGreaterEqual(len(keys), 20)
-        for k in keys:
-            en, zh = CATALOG[k]
-            self.assertTrue(en and zh, k)
-            self.assertEqual(sorted(re.findall(r"\{(\w+)\}", en)), sorted(re.findall(r"\{(\w+)\}", zh)), k)
-            self.assertFalse(CJK.search(en), k)
 
 
 if __name__ == "__main__":

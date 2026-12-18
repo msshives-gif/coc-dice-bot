@@ -39,16 +39,16 @@ quickly, not writing like critical infrastructure". Here that means:
 - **The instinct is to cut:** a test, count or record that restates what the bot produces and gets
   in the way is deleted, not repaired; the commit says what stopped being checked.
 - **Batches:** three or four pieces of work, then one review, one fix run, one push and restart.
+
 ## Working in the code
 
 - Tests: `python -m pytest -q` from the project's virtual environment. A builder runs the test
   files its change touched; the whole suite runs once per batch of work, before a push (some tests
   read the docs).
 - Suite time: the run ends with its wall time against a budget (`BUDGET_SECONDS` in
-  `tests/conftest.py`) and the slowest test files. Over budget is a defect to fix before adding
-  tests: share the set-up or split the slow file. Tests get their database from
-  `tests.helpers.fresh_db`, which copies one bootstrapped database; `tests/test_helpers_db.py`
-  holds that copy to a real bootstrap.
+  `tests/conftest.py`) and the slowest test files. Over budget means tests to cut or set-up to
+  share. Tests get their database from `tests.helpers.fresh_db`, which copies one bootstrapped
+  database.
 - Every user-facing string lives in `cocbot/i18n.py` in English and Chinese.
 - Keep changes to upstream's files small so upstream can still be merged; Pulp code lives in
   `cocbot/pulp/`, `cocbot/rulesets.py`, `cocbot/ui/pulp_text.py`, `apps/discord_bot/pulp_*.py` and

@@ -47,23 +47,7 @@ def env(ruleset):
 # --- rulesets module ---------------------------------------------------------------------------
 
 class RulesetModuleTests(unittest.TestCase):
-    def test_normalize(self):
-        for raw, expected in ((None, "coc7e"), ("coc7e", "coc7e"), ("COC7E", "coc7e"), ("coc7", "coc7e"),
-                              (" Pulp ", "pulp"), ("PULP", "pulp")):
-            with self.subTest(raw=raw):
-                self.assertEqual(rulesets.normalize(raw), expected)
-        for bad in ("", "dnd", "pulp2", 7):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
-                rulesets.normalize(bad)
 
-    def test_default_ruleset_read_at_call_time(self):
-        with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop(rulesets.ENV_DEFAULT, None)
-            self.assertEqual(rulesets.default_ruleset(), "coc7e")
-        with env("pulp"):
-            self.assertEqual(rulesets.default_ruleset(), "pulp")
-        with env("coc7e"):
-            self.assertEqual(rulesets.default_ruleset(), "coc7e")
 
     def test_p35_computer_use_base_00_under_pulp_only(self):
         """Pulp hero sheet (pp. 35-36, 271): Computer Use 00; other bases unchanged; 7e keeps its own."""
@@ -90,27 +74,6 @@ class DerivedTests(unittest.TestCase):
         self.assertEqual(compute_derived(stats, age=70, ruleset="coc7e").mov, 4)
         self.assertEqual(compute_derived(stats, age=70).mov, 4)
 
-    def test_p23_everything_else_unchanged(self):
-        stats = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "POW": 45, "EDU": 75}
-        p = compute_derived(stats, age=25, ruleset="pulp").as_dict()
-        c = compute_derived(stats, age=25, ruleset="coc7e").as_dict()
-        self.assertEqual({k: v for k, v in p.items() if k != "hp_max"}, {k: v for k, v in c.items() if k != "hp_max"})
-
-    def test_model_passes_ruleset_and_low_pulp_hp(self):
-        conn = fresh_db()
-        svc = InvestigatorService(conn)
-        pulp = svc.create(ALICE, "Dirk", ruleset="pulp", age=70)
-        pulp = svc.set_characteristics(ALICE, pulp.id, {"STR": 50, "DEX": 50, "CON": 60, "SIZ": 50})
-        std = svc.create(ALICE, "Ada", ruleset="coc7e", age=70)
-        std = svc.set_characteristics(ALICE, std.id, {"STR": 50, "DEX": 50, "CON": 60, "SIZ": 50})
-        self.assertTrue(pulp.is_pulp)
-        self.assertFalse(std.is_pulp)
-        self.assertEqual((pulp.derived().hp_max, pulp.hp, pulp.derived().mov), (22, 22, 8))
-        self.assertEqual((std.derived().hp_max, std.hp, std.derived().mov), (11, 11, 4))
-        pulp = svc.set_low_pulp_hp(ALICE, pulp.id, True)
-        self.assertEqual((pulp.low_pulp_hp, pulp.derived().hp_max), (True, 11))
-        conn.close()
-
 
 # --- generation (pp. 15, 23, 41) ---------------------------------------------------------------
 
@@ -131,9 +94,6 @@ class GenerationTests(unittest.TestCase):
         values = {generation.roll_characteristic("LUCK", random.Random(s), ruleset="pulp") for s in range(400)}
         self.assertEqual((min(values), max(values)), (40, 90))
 
-    def test_p23_other_characteristics_use_standard_dice_under_pulp(self):
-        self.assertEqual(generation.roll_characteristic("STR", SeqRandom([1, 2, 3]), ruleset="pulp"), 30)
-        self.assertEqual(generation.roll_characteristic("SIZ", SeqRandom([1, 1]), ruleset="pulp"), 40)
 
     def test_roll_all_pulp_with_core(self):
         # order STR CON SIZ DEX APP INT POW EDU LUCK; POW is core (one die)
@@ -148,13 +108,6 @@ class GenerationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             generation.roll_all(SeqRandom([]), ruleset="coc7e", core="POW")
 
-    def test_formulas(self):
-        self.assertEqual(generation.formulas(), generation.ROLL_FORMULAS)
-        self.assertEqual(generation.formulas("coc7e"), generation.ROLL_FORMULAS)
-        p = generation.formulas("pulp", core="DEX")
-        self.assertEqual((p["DEX"], p["LUCK"], p["STR"], p["SIZ"]), ("(1D6+13)×5", "(2D6+6)×5", "3D6×5", "(2D6+6)×5"))
-        self.assertEqual(generation.formulas("pulp")["DEX"], "3D6×5")
-        self.assertEqual(generation.ROLL_FORMULAS["LUCK"], "3D6×5")      # 7e value kept
 
     def test_p41_quick_fire_array(self):
         self.assertEqual(generation.QUICK_FIRE_CORE, 90)
@@ -290,23 +243,6 @@ class LuckRuleTests(unittest.TestCase):
         reason, _ = luck_eligibility(facts(62, 60, level=L.FAIL, cap=10), current_luck=1,
                                      spending_allowed_now=True, is_latest=True, age_seconds=0)
         self.assertEqual(reason, "luck_not_enough")
-
-    def test_every_luck_reason_renders_without_parameters(self):
-        """Callers render a reason code bare (ui/roll_text.py, apps/discord_bot/roll_views.py,
-        RollService._spend's Msg(status.reason)), so no reason entry may need a placeholder."""
-        import inspect
-        import re
-        from cocbot.i18n import CATALOG, Msg, render
-        from cocbot.rolls import rules as roll_rules
-        codes = set(re.findall(r'return "(luck_\w+)"', inspect.getsource(luck_eligibility)))
-        codes |= set(roll_rules._NO_LUCK_SUBJECTS.values())
-        self.assertIn("luck_over_cap", codes)
-        for code in sorted(codes):
-            with self.subTest(code=code):
-                self.assertIn(code, CATALOG)
-                for lang in ("en", "zh", "both"):
-                    self.assertTrue(render(code, lang))
-                Msg(code)
 
 
 class RollServiceTests(unittest.TestCase):

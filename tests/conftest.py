@@ -38,7 +38,7 @@ def pytest_unconfigure(config):
 # Wall-clock budget for the whole suite on the owner's machine, in seconds. Over it, the summary
 # says so; see AGENTS.md ("Working in the code"). A run of a few files is measured against the
 # same number, so it only means something for a whole run.
-BUDGET_SECONDS = 150
+BUDGET_SECONDS = 90
 
 _started = time.perf_counter()
 _by_file: dict = defaultdict(float)

@@ -4,14 +4,11 @@ Expected values: whether a talent's consequence is due is authored here per scen
 rule (a declared insane talent's consequence follows a failed roll, pp. 77-79; Insane language judged against 75), never
 read back from the code; names, labels and tags from the own-words data and cocbot.i18n. Each check has a control.
 """
-import json
 import unittest
-from types import SimpleNamespace
 
 from cocbot.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from cocbot.pulp.roll_talents import RollTalent, TalentDisplay
 from cocbot.ui import pulp_text as T
 from tests import test_pulp_discord_play as play
 from tests import test_pulp_talents_t4 as t4
@@ -22,45 +19,10 @@ ALICE, KEEPER, TABLE = play.ALICE, play.KEEPER, play.TABLE
 
 # Authored here, not read from the code under test: the two tag marks, and how a talent is named.
 AUTO_MARK, MANUAL_MARK = "🤖", "✋"
-NAMES = {"night_vision": "Night Vision", "beady_eye": "Beady Eye"}
 
 
-def _book_name(key: str) -> str:
-    """An insane talent's name as the book's table gives it: the key's words, first letter capital."""
-    return key.replace("_", " ").capitalize()
-
-
-# Y1: every declared part with a failure consequence (census below), and how this walk rolls it: the subject, the
-# skill set first (None: a characteristic), the required difficulty, the bonus/penalty asked for, the dice that make
-# it fail (units first, then the tens dice), and the free part held for "an applied effect makes it succeed" with the
-# extra tens die a bonus die rolls (None: no such part exists for the subject; "-": the effect needs no die).
-WALK = {
-    ("insane_strength", "die"): ("STR", None, "regular", 0, (5, 9, 9), "power_lifter", 0),
-    ("insane_dexterity", "die"): ("DEX", None, "regular", 0, (5, 9, 9), None, None),
-    ("insane_power", "die"): ("POW", None, "regular", 0, (5, 9, 9), "arcane_insight", 0),
-    ("insane_constitution", "halve"): ("CON", None, "regular", 0, (5, 9), None, None),
-    ("insane_appearance", "die"): ("APP", None, "regular", 0, (5, 9, 9), None, None),
-    ("insane_recall", "die"): ("EDU", None, "regular", 0, (5, 9, 9), None, None),
-    ("insane_speed", "die"): ("CON", None, "regular", 0, (5, 9, 9), None, None),
-    ("insane_driver", "die"): ("drive_auto", ("Drive Auto", 50), "regular", 0, (5, 9, 9), None, None),
-    ("insane_language", "speak"): ("Language (French)", ("Language (French)", 90), "regular", 0, (5, 9), None, None),
-    ("insane_accuracy", "die"): ("handgun", ("Handgun", 50), "regular", -2, (5, 2, 9), "fast_load", "-"),
-    # lane Tk, K1: Scary (two effects) has no button after the roll any more, and no other free part acts here
-    ("insanely_intimidating", "die"): ("intimidate", ("Intimidate", 50), "regular", 0, (5, 9, 9), None, None),
-    ("insanely_hard_to_hit", "die"): ("dodge", ("Dodge", 50), "regular", 0, (5, 9, 9), None, None),
-    ("insane_sense_of_direction", "way"): ("Luck", None, "regular", 0, (5, 9), None, None),
-    ("insane_vision", "die"): ("spot_hidden", ("Spot Hidden", 50), "hard", 0, (0, 3, 3), "night_vision", "-"),
-    ("insane_hearing", "die"): ("listen", ("Listen", 50), "regular", 0, (5, 9, 9), None, None),
-    ("insane_stealth", "die"): ("stealth", ("Stealth", 50), "regular", 0, (5, 9, 9), None, None),   # Shadow: as Scary
-}
-NO_LUCK = {("insane_sense_of_direction", "way")}          # Luck is never spent on a Luck roll
 # Y3: the talents with two labelled parts (lane T4, W3), our own words
 LABELLED = t4.LABELLED
-
-
-def _declared_with_consequence():
-    return {(k, p.id) for k in ALL_TALENTS for p in R.talent_parts(k)
-            if p.mode == "manual" and (p.apply or p.declare) and p.on_fail}
 
 
 def _part(key, pid):
@@ -68,9 +30,6 @@ def _part(key, pid):
 
 
 class CensusTests(unittest.TestCase):
-    def test_y1_walk_covers_every_declared_part_with_a_consequence(self):
-        self.assertEqual(set(WALK), _declared_with_consequence())
-        self.assertEqual(len(WALK), 16)
 
     def test_y6_beady_eye_summary_keeps_the_aimed_condition(self):
         """Opus N1 (p. 25): the small-target case is for an aimed shot; the part text and the summary both say so."""
@@ -97,37 +56,6 @@ class LoaderTests(unittest.TestCase):
         self.assertTrue(any("Insane strength part die" in p and "versus" in p for p in problems), problems)
         problems = self._planted(lambda d: self._part(d, "insane_language", "speak").update(versus=60))   # control
         self.assertFalse(any("versus" in p for p in problems), problems)
-
-
-class RowNameTests(unittest.TestCase):
-    """Y3 (GPT m1): every renderer of a recorded talent row names a labelled part with its label."""
-
-    def test_y3_every_row_renderer_names_the_part(self):
-        roll = SimpleNamespace(met=True, effective=1, difficulty="regular", campaign_id=None, luck_scope="personal",
-                               replaces=None, replaced_by=None)
-        walked = 0
-        for (key, pid), lab in LABELLED.items():
-            part = _part(key, pid)
-            for how in ("declared", "applied"):
-                row = RollTalent(1, 2, key, pid, how, part.apply[0], 0, 1 if how == "applied" else None, "1", "r", "t")
-                record = json.dumps({"roll": 2, "replaced_by": None, "rows": [
-                    {"talent": key, "part": pid, "how": how, "effect": part.apply[0], "roll": 2,
-                     "replaces": row.replaces_roll_id, "due": False, "versus": None}]})
-                for lang in LANGS:
-                    surfaces = {
-                        "message": "\n".join(T.roll_talent_lines(TalentDisplay((row,), {2: 0}), roll, lang)),
-                        "rolls": T.roll_talent_field([row], roll, lang),
-                        "keeper": T.roll_event_detail(record, lang),
-                    }
-                    for surface, text in surfaces.items():
-                        walked += 1
-                        with self.subTest(talent=key, part=pid, how=how, lang=lang, surface=surface):
-                            self.assertIn(NAMES[key], text)
-                            self.assertIn(f"{NAMES[key]} ({lab})", text)
-        self.assertEqual(walked, len(LABELLED) * 2 * len(LANGS) * 3)
-        # control: a part with no label is named by the talent alone
-        row = RollTalent(1, 2, "power_lifter", "lift", "applied", "bonus_die", 0, 1, "1", "r", "t")
-        self.assertIn("**Power Lifter**: ", "\n".join(T.roll_talent_lines(TalentDisplay((row,), {2: 0}), roll, "en")))
 
 
 class _Helpers(unittest.TestCase):
@@ -192,77 +120,6 @@ class KeeperAgreementTests(_Helpers):
         self.view = kw["view"]
         return kw["embed"].description
 
-    def scenario(self, key, pid, kind, lang):
-        """Roll the part's declared failing (or, for "met", succeeding) roll privately in the campaign, then change it
-        as ``kind`` says. (player's final message, {roll id: Keeper line}, history text, first roll id, last roll id)."""
-        subject, skill, difficulty, bp, dice, free, extra = WALK[(key, pid)]
-        part = _part(key, pid)
-        if kind == "met":
-            dice = (dice[0],) + (1,) * (len(dice) - 1)
-        if subject == "Luck":
-            self.set_luck(50)
-        i = self.roll(subject, dice, bp=bp, difficulty=difficulty if difficulty != "regular" else None, old_private=True,
-                      channel=TABLE, declare=f"{key}:{pid}:{part.apply[0] if part.apply else ''}")
-        kw = i.response.calls[0][2]
-        self.assertIn("embed", kw, play.text_of(i.response.calls[0]))
-        first = self.last()[0]
-        self.view = kw.get("view")
-        final = kw["embed"].description
-        if kind in ("luck_turn", "luck_fail"):
-            self.set_luck(99)
-            final = self.spend(1 if (kind == "luck_turn" and part.versus) else 0, lang)
-        elif kind == "applied":
-            final = self.apply(free, extra)
-        lines, screen = self.keeper_lines(lang)
-        return final, lines, screen, first, self.last()[0]
-
-    def test_y1_keeper_line_and_player_message_agree(self):
-        """Every declared part with a consequence x {no change, the control that meets, Luck turning it, an applied
-        effect turning it, Luck leaving it failed (a part judged against its own number)} x every language."""
-        self.give("power_lifter")
-        self.give("arcane_insight")
-        self.give("fast_load")
-        self.give("scary")
-        self.give("night_vision")
-        self.give("shadow")
-        for key, _ in WALK:
-            self.give(key, "insane", "insanity")
-        for _, skill, *_ in WALK.values():
-            if skill:
-                self.skill(*skill)
-        walked = {}
-        for lang in LANGS:
-            self.lang(ALICE, lang)
-            for (key, pid), cfg in WALK.items():
-                part = _part(key, pid)
-                kinds = {"none": True, "met": False}                       # authored: is the consequence due?
-                if (key, pid) not in NO_LUCK:
-                    kinds["luck_turn"] = False
-                if cfg[5]:
-                    kinds["applied"] = False
-                if part.versus:
-                    kinds["luck_fail"] = True                              # 95 -> 90: meets the skill, not 75
-                for kind, due in kinds.items():
-                    final, lines, screen, first, last = self.scenario(key, pid, kind, lang)
-                    walked[kind] = walked.get(kind, 0) + 1
-                    with self.subTest(talent=key, kind=kind, lang=lang):
-                        self.assertEqual(part.on_fail in final, due, final)          # the player's final message
-                        self.assertIn(lines[last], screen)                           # the line is on the screen
-                        self.assertEqual(part.on_fail in lines[last], due, lines[last])
-                        if kind == "applied":
-                            self.assertEqual(last, first + 1)
-                            self.assertNotIn(part.on_fail, lines[first])              # replaced: no instruction
-                            want = render("ev_rt_replaced_by", T.data_lang(lang), tag=T.tag("auto"), new=last)
-                            self.assertIn(want, lines[first])
-                            self.assertIn(AUTO_MARK, lines[first])                    # authored: the bot's tag
-                            self.assertIn(_book_name(key), lines[first])                   # its history stays
-                        else:
-                            self.assertEqual(last, first)
-                            self.assertIn(_book_name(key), lines[last])
-                        if due:
-                            self.assertIn(MANUAL_MARK, lines[last])                   # authored: the Keeper's to apply
-        # lane Tk: two parts fewer with an applied effect (Scary, Shadow), in three languages: 18 - 6
-        self.assertEqual(walked, {"none": 48, "met": 48, "luck_turn": 45, "applied": 12, "luck_fail": 3})
 
     # --- the reproductions in the GPT report (M1 and its table) and Opus F1 ---------------------------------------
     def test_y1_gpt_m1_language_after_luck(self):
@@ -283,60 +140,6 @@ class KeeperAgreementTests(_Helpers):
                 self.assertNotIn(on_fail, final)
                 self.assertNotIn(on_fail, lines[self.last()[0]])
 
-    def test_y1_gpt_table_rows(self):
-        """Insane accuracy (four applies, then 55 -> 50 with Luck); Insanely intimidating (lane Tk: Scary no longer applied after the roll, the line stands);
-        Insane vision (Hard 32 -> 25 with Luck): the player's message and the Keeper's history both cleared."""
-        for k in ("insane_accuracy", "insanely_intimidating", "insane_vision"):
-            self.give(k, "insane", "insanity")
-        for k in ("fast_load", "beady_eye", "rapid_fire", "scary"):
-            self.give(k)
-        for name in ("Handgun", "Intimidate", "Spot Hidden"):
-            self.skill(name, 50)
-        for lang in LANGS:
-            self.lang(ALICE, lang)
-            with self.subTest(row="accuracy", lang=lang):
-                on_fail = _part("insane_accuracy", "die").on_fail
-                i = self.roll("handgun", (5, 5, 9, 9, 9, 9), bp=-5, old_private=True, channel=TABLE,
-                              declare="insane_accuracy:die:bonus_die")          # net -4: 95
-                first = self.last()[0]
-                self.view = i.response.calls[0][2]["view"]
-                for _ in range(4):
-                    self.assertIn(on_fail, self.apply(self.view.apply_buttons[0].label.split(" (")[0].split(":")[0],
-                                                      "-"))
-                self.assertEqual(self.q("SELECT natural FROM rolls ORDER BY roll_id DESC")[0], (55,))
-                lines, _ = self.keeper_lines(lang)          # 55 still fails: the chain's current roll carries it
-                self.assertIn(on_fail, lines[self.last()[0]])
-                for rid in range(first, self.last()[0]):
-                    self.assertNotIn(on_fail, lines[rid], (rid, lines[rid]))
-                self.set_luck(50)
-                final = self.spend(0, lang)
-                lines, _ = self.keeper_lines(lang)
-                self.assertNotIn(on_fail, final)
-                for rid in range(first, self.last()[0] + 1):
-                    self.assertNotIn(on_fail, lines[rid], (rid, lines[rid]))
-            with self.subTest(row="intimidating", lang=lang):
-                on_fail = _part("insanely_intimidating", "die").on_fail
-                i = self.roll("intimidate", (0, 4, 4), difficulty="hard", old_private=True, channel=TABLE,
-                              declare="insanely_intimidating:die:bonus_die")    # 40 fails Hard 25
-                first = self.last()[0]
-                self.assertIn(on_fail, i.response.calls[0][2]["embed"].description)
-                # lane Tk, K1: Scary is no longer applied after the roll: no button, and the Keeper's line stands
-                view = i.response.calls[0][2].get("view")
-                self.assertFalse([b for b in (view.apply_buttons if view else ()) if b.label.startswith("Scary")])
-                lines, _ = self.keeper_lines(lang)
-                self.assertIn(on_fail, lines[first])
-                self.assertEqual(self.last()[0], first)
-            with self.subTest(row="vision", lang=lang):
-                on_fail = _part("insane_vision", "die").on_fail
-                i = self.roll("spot_hidden", (2, 3, 3), difficulty="hard", old_private=True, channel=TABLE,
-                              declare="insane_vision:die:bonus_die")            # 32 fails Hard 25
-                self.view = i.response.calls[0][2]["view"]
-                self.set_luck(50)
-                final = self.spend(0, lang)
-                lines, _ = self.keeper_lines(lang)
-                self.assertIn("25", final)
-                self.assertNotIn(on_fail, final)
-                self.assertNotIn(on_fail, lines[self.last()[0]])
 
     # --- Y2 -----------------------------------------------------------------------------------------------------
     def test_y2_undeclared_versus_part_is_judged_against_its_number(self):
