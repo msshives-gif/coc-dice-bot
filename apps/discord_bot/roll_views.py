@@ -58,6 +58,22 @@ def campaign_name(conn, roll: Roll) -> Optional[str]:
     return camp.name if camp else None
 
 
+def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[str]:
+    """Lane Un-c: a check in a campaign's channel by someone who neither plays in it nor keeps it (never joined, a
+    request pending, removed, left) is not a campaign roll: one line saying so and how to join (or that the request
+    waits for the Keeper); None for everyone else. The roll stores no Luck scope for exactly these and the Keepers."""
+    if roll.campaign_id is None or roll.luck_scope != "none":
+        return None
+    from cocbot.campaigns.service import KEEPER_ROLES
+    svc = CampaignService(conn)
+    camp = svc._campaign(roll.campaign_id)
+    if camp is None or svc.role_of(camp.id, roll.user_id) in KEEPER_ROLES:
+        return None
+    member = svc._member(camp.id, roll.user_id)
+    code = "un_check_pending" if member is not None and member.status == "requested" else "un_check_outsider"
+    return render(code, lang, name=roll.investigator_name or display_name, campaign=camp.name)
+
+
 def _talents(conn, roll: Roll):
     """(Luck eligible now, the roll's TalentDisplay): the talent rows of its chain and the parts that get a
     button. roll_embed and roll_view both ask here, so the lines and the buttons agree (lane T2)."""
@@ -74,7 +90,10 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
     from cocbot.ui.pulp_text import roll_talent_lines
     with get_conn(db_path) as conn:
         name = campaign_name(conn, roll)
+        outside = outsider_line(conn, roll, display_name, lang)
         _, display = _talents(conn, roll)
+    if outside is not None:              # lane Un-c: no campaign label, no Luck footer
+        name = None
     talent_lines = roll_talent_lines(display, roll, lang)
     actor = f"{roll.investigator_name} · {display_name}" if roll.investigator_name else display_name
     candidates = roll.dice.get("candidates") if roll.bonus_penalty else None
@@ -91,7 +110,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         context_note=(rules_note(name, roll.rules_version, roll.rules, luck=luck_kind_reason(roll.facts()) is None)
                       if name else None),
         level_override=roll.headline,             # a missed required level is headed as a failure
-        extra_lines=result_lines(roll, lang) + talent_lines + list(extra_lines),
+        extra_lines=([outside] if outside else []) + result_lines(roll, lang) + talent_lines + list(extra_lines),
         roll_id=roll.id,
     )
     return build_check_embed_old(inp)

@@ -414,12 +414,12 @@ class EditorView(OwnedView):
         self.rev = inv.rev
         self.in_campaign = in_campaign
         self.playing = self._playing(ctx, inv)
+        from cocbot.i18n import label as _label
         if in_campaign:
             # HP/MP/SAN/Luck of a participant are changed with /adjust in its campaign's channel (lane Rs1)
             self.resources_button.disabled = True
-            self.resources_button.label = "Use /adjust here"
+            self.resources_button.label = _label("un_btn_adjust_here", ctx.lang, self.LABEL_MAX)
         elif self.playing:
-            from cocbot.i18n import label as _label
             self.resources_button.disabled = True
             self.resources_button.label = _label("un_btn_resources", ctx.lang, self.LABEL_MAX)
         if self.playing:
@@ -837,15 +837,18 @@ class JoinOfferView(OwnedView):
 
     def _joiner(self, campaign_id: int):
         async def join(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.campaign_cog import join_text
+            from apps.discord_bot.campaign_cog import join_action
+            from apps.discord_bot.keeper_views import announce
             try:
                 with get_conn(self.ctx.db_path) as conn:
-                    text = join_text(conn, self.ctx.owner_id, campaign_id, self.investigator_id, self.ctx.lang)
+                    text, post = join_action(conn, self.ctx.owner_id, campaign_id, self.investigator_id,
+                                             self.ctx.lang)
             except CharacterError as e:
                 await reply_error(interaction, e, self.ctx)
                 return
             await interaction.response.edit_message(content=text, view=None)
             self.stop()
+            await announce(interaction, self.ctx.db_path, campaign_id, post, self.ctx.lang)     # lane Un-c
         return join
 
 

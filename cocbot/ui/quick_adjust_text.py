@@ -1,11 +1,14 @@
 """Lane Rs1: what `/adjust` and `/keeper adjust` post (cocbot.campaigns.quick_adjust).
 
 One line per change (old → new of the maximum, the signed difference, where a relative change stopped, the panel's
-"reaches 0" mark), the hit's outcome for an HP loss in a Pulp campaign in `/pulp wound`'s words, a reminder on a Sanity loss of
-5 or more (docs/PULP.md, Keeper Rulebook p. 155), and the reason.
+"reaches 0" mark; a change fully stopped at a bound says so), the hit's outcome for an HP loss in a Pulp campaign in
+`/pulp wound`'s words, a reminder on a Sanity loss of 5 or more (docs/PULP.md, Keeper Rulebook p. 155), and the
+reason. Lane Un-c: a loss typed as a new total gets the same follow-up lines as a relative one; in bilingual mode the
+whole text is built once per language.
 """
 from __future__ import annotations
 
+import re
 from typing import List
 
 from cocbot.campaigns.quick_adjust import QuickChange, QuickResult
@@ -16,26 +19,38 @@ from cocbot.ui.keeper_text import resource_name
 
 SANITY_REMINDER_LOSS = 5        # docs/PULP.md: one loss of 5 or more calls for an INT roll (Keeper Rulebook p. 155)
 
+_MARKDOWN = re.compile(r"([\\*_~`|])")
+
+
+def escape_markdown(text: str) -> str:
+    """lane Un-c: a typed reason shown as it was typed (Discord markdown characters escaped)."""
+    return _MARKDOWN.sub(r"\\\1", text)
+
 
 def wound(c: QuickChange, ruleset: str):
-    """The outcome of a relative HP loss (cocbot.pulp.rules.wound_outcome on the HP before and the loss asked for) when
-    the campaign plays Pulp: the test /pulp wound makes for a participant (its hero's rules are the campaign's), so the
-    two never disagree about the same investigator in the same campaign, whatever the investigator's own ruleset. None
-    for a set value, a gain, another field, a standard 7e campaign, or a maximum below 1 (/pulp wound refuses it)."""
-    if c.field != "hp" or ruleset != PULP or c.asked is None or c.asked >= 0 or c.maximum < 1:
+    """The outcome of an HP loss (cocbot.pulp.rules.wound_outcome on the HP before and the loss: the amount asked for
+    a relative change, old minus new for a typed total) when the campaign plays Pulp: the test /pulp wound makes for a
+    participant (its hero's rules are the campaign's), so the two never disagree about the same investigator in the
+    same campaign. None for a gain, a change that applied nothing, another field, a standard 7e campaign, or a maximum
+    below 1 (/pulp wound refuses it)."""
+    if c.field != "hp" or ruleset != PULP or not c.applied or c.loss <= 0 or c.maximum < 1:
         return None
-    return R.wound_outcome(c.maximum, c.old, -c.asked)
+    return R.wound_outcome(c.maximum, c.old, c.loss)
 
 
 def sanity_loss(c: QuickChange) -> int:
-    """The Sanity actually lost by a relative change when it is 5 or more, else 0 (no reminder)."""
-    if c.field != "san" or c.asked is None:
+    """The Sanity actually lost by one change when it is 5 or more, else 0 (no reminder)."""
+    if c.field != "san":
         return 0
     loss = c.old - c.new
     return loss if loss >= SANITY_REMINDER_LOSS else 0
 
 
 def change_line(c: QuickChange, lang: str) -> str:
+    if not c.applied:                       # fully stopped at a bound: listed, nothing changed
+        code = "un_at_zero" if c.new == 0 else "un_at_max"
+        return "• " + render(code, lang, field=resource_name(c.field, lang), value=c.new, max=c.maximum,
+                             asked=f"{c.asked:+d}")
     diff = f"{c.applied:+d}"
     line = render("qa_line", lang, field=resource_name(c.field, lang), old=c.old, new=c.new, max=c.maximum, diff=diff)
     if c.stopped:
@@ -45,7 +60,7 @@ def change_line(c: QuickChange, lang: str) -> str:
     return f"• {line}"
 
 
-def result_text(res: QuickResult, lang: str) -> str:
+def _lines(res: QuickResult, lang: str) -> List[str]:
     inv = res.investigator
     lines: List[str] = [render("qa_head", lang, name=inv.name, campaign=res.campaign.name)]
     lines += [change_line(c, lang) for c in res.changes]
@@ -56,9 +71,18 @@ def result_text(res: QuickResult, lang: str) -> str:
         loss = sanity_loss(c)
         if loss:
             lines.append(render("qa_san_insanity", lang, loss=loss))
+    return lines
+
+
+def result_text(res: QuickResult, lang: str) -> str:
+    if lang == "both":
+        en, zh = "\n".join(_lines(res, "en")), "\n".join(_lines(res, "zh"))
+        lines = [en] if en == zh else [en, zh]
+    else:
+        lines = _lines(res, lang)
     if res.reason:
-        lines.append(f"_{res.reason}_")
+        lines.append(f"_{escape_markdown(res.reason)}_")
     return "\n".join(lines)
 
 
-__all__ = ["result_text", "change_line", "sanity_loss", "wound"]
+__all__ = ["result_text", "change_line", "escape_markdown", "sanity_loss", "wound"]

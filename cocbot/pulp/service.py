@@ -77,9 +77,6 @@ class TalentChange:
     san_before: Optional[int] = None          # T2e: the sheet's current SAN before and after the change, as the
     san_after: Optional[int] = None           # sheet shows it (Investigator.san: capped, POW when never edited;
     san_max: Optional[int] = None             # adding Mythos Knowledge may lower it to the new maximum; lane T3, V1)
-    campaign_name: Optional[str] = None       # V1: the command ran for the hero in this campaign's channel:
-    campaign_san_before: Optional[int] = None  # the campaign's current SAN before and after, as its sheet shows it
-    campaign_san_after: Optional[int] = None
 
 
 @dataclass(frozen=True)

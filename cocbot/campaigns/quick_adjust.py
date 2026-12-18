@@ -47,16 +47,28 @@ class QuickChange:
         """A relative change that stopped at 0 or the maximum."""
         return self.asked is not None and self.asked != self.applied
 
+    @property
+    def loss(self) -> int:
+        """lane Un-c: the drop the input stood for: the amount asked for a relative change (all of it, even where it
+        stopped at 0), old minus new for a typed total; 0 for a gain or no change."""
+        drop = -self.asked if self.asked is not None else self.old - self.new
+        return max(0, drop)
+
 
 @dataclass(frozen=True)
 class QuickResult:
     campaign: Campaign
     investigator: Investigator          # the investigator, as read before the change
-    changes: Tuple[QuickChange, ...]    # empty: nothing was written
+    changes: Tuple[QuickChange, ...]    # lane Un-c: also a relative change fully stopped at a bound (applied 0)
     reason: Optional[str]
     # the campaign's ruleset, read under the lock from the rules every campaign reader uses (CampaignService
     # .channel_rules, as CampaignService.context does): /pulp wound answers for a participant exactly when it is Pulp
     ruleset: str = ""
+
+    @property
+    def written(self) -> bool:
+        """Whether anything was written (a change fully stopped at a bound writes nothing)."""
+        return any(c.applied for c in self.changes)
 
 
 # (campaign, the campaign view of the investigator) for the caller, decided inside the transaction
@@ -98,9 +110,11 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                     raise ValidationError(Msg("resource_out_of_range", field=field.upper(), max=maximum,
                                               value=target))
                 asked, new = None, target
-            if new != old:
+            if new != old or asked:             # lane Un-c: a change fully stopped at a bound is listed too
                 changes.append(QuickChange(field, old, new, maximum, asked))
         for c in changes:
+            if not c.applied:
+                continue
             if svc._set_value(camp.id, inv.id, c.field, c.new) != 1:                         # cannot happen under the lock; never write half
                 raise InvalidState(Msg("not_in_campaign"))
             svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean)
@@ -150,11 +164,16 @@ def find_investigator(svc: CampaignService, actor_id: object, campaign_id: int, 
     value = " ".join(str(text or "").split())
     roster = svc.roster(actor_id, campaign_id)
     if value.isascii() and value.isdigit():
+        if int(value) >= 2 ** 63:                       # lane Un-c: more than the database holds: not found
+            raise NotFound(Msg("qa_no_such_investigator", name=value[:80]))
         return int(value)
-    found = [e.investigator.id for e in roster if e.investigator.name.casefold() == value.casefold()]
-    if len(found) != 1:
+    found = [e for e in roster if e.investigator.name.casefold() == value.casefold()]
+    if len(found) > 1:                                  # lane Un-c: a name two participants share
+        listed = ", ".join(f"#{e.investigator.id} <@{e.participant.user_id}>" for e in found)
+        raise NotFound(Msg("un_name_shared", name=value[:80], list=listed))
+    if not found:
         raise NotFound(Msg("qa_no_such_investigator", name=value[:80]))
-    return found[0]
+    return found[0].investigator.id
 
 
 def refuse_if_changed(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int,

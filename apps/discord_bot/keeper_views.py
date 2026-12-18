@@ -100,6 +100,52 @@ async def show(interaction: discord.Interaction, ctx: Ctx, builder: Callable[[],
     await interaction.response.edit_message(content=content, embed=embed, view=view)
 
 
+# --- public lines in the campaign's channel (lane Un-c) ----------------------------------------
+
+def keeper_mention(conn, campaign_id: int) -> str:
+    """The primary Keeper's mention ('' when the campaign has none)."""
+    r = conn.execute("SELECT user_id FROM campaign_members WHERE campaign_id=? AND role='keeper' AND status='active'",
+                     (int(campaign_id),)).fetchone()
+    return mention(r[0]) if r else ""
+
+
+def post_channel(db_path: str, campaign_id: int, here: Optional[object]) -> Optional[str]:
+    """Where a campaign's public line goes. No channel is stored as the main one: the channel the action happened in
+    when it is one of the campaign's, else the first linked; None when it has none."""
+    with get_conn(db_path) as conn:
+        linked = [r[0] for r in conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? "
+                                             "ORDER BY added_at, rowid", (int(campaign_id),))]
+    if not linked:
+        return None
+    return str(here) if here is not None and str(here) in linked else linked[0]
+
+
+async def announce(interaction: discord.Interaction, db_path: str, campaign_id: int, text: str, lang: str) -> bool:
+    """Post one public line in the campaign's channel after the action has answered (lane Un-c, C2 and C3). The action
+    stands whatever happens here: when the line cannot be posted (no channel, no permission, the channel gone), the
+    person who acted is told privately that the other side was not notified. Returns whether it was posted."""
+    import logging
+    here = getattr(interaction, "channel_id", None)
+    target = post_channel(db_path, campaign_id, here)
+    try:
+        if target is None:
+            raise LookupError("no linked channel")
+        if here is not None and str(here) == target:
+            await interaction.followup.send(text[:2000])
+        else:
+            client = interaction.client
+            channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
+            await channel.send(text[:2000])
+        return True
+    except Exception:                                   # noqa: BLE001 - any failure: the action stands; say so
+        logging.getLogger(__name__).info("campaign %s: public line not posted", campaign_id, exc_info=True)
+    try:
+        await interaction.followup.send(render("un_not_notified", lang), ephemeral=True)
+    except Exception:                                   # noqa: BLE001
+        logging.getLogger(__name__).warning("campaign %s: could not tell the actor either", campaign_id)
+    return False
+
+
 # --- generic confirmation ----------------------------------------------------------------
 
 class ConfirmView(OwnedView):
@@ -123,10 +169,13 @@ class ConfirmView(OwnedView):
         await self._on_cancel(interaction)
 
 
+Post = Optional[Tuple[int, str]]        # lane Un-c: (campaign, public line) to post once the action has answered
+
+
 async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: str,
-                           action: Callable[[], str], back: Callable[[], Tuple[discord.Embed, discord.ui.View]],
+                           action: Callable[[], object], back: Callable[[], Tuple[discord.Embed, discord.ui.View]],
                            ) -> None:
-    """Replace the panel with a confirm/cancel prompt. ``action`` returns the success text."""
+    """Replace the panel with a confirm/cancel prompt. ``action`` returns the success text, or (text, Post)."""
 
     async def confirm(it: discord.Interaction) -> None:
         try:
@@ -134,7 +183,10 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
         except CharacterError as e:
             await reply_error(it, e, ctx)
             return
+        done, post = done if isinstance(done, tuple) else (done, None)
         await show(it, ctx, back, content=done)
+        if post is not None:
+            await announce(it, ctx.db_path, post[0], post[1], ctx.lang)
 
     async def cancel(it: discord.Interaction) -> None:
         await show(it, ctx, back, content=t(ctx, "kp_cancelled"))
@@ -236,6 +288,7 @@ class RequestView(OwnedView):
                 inv = {m.user_id: i for m, i in svc.pending(interaction.user.id, self.campaign_id)}.get(self.user_id)
                 svc.approve(interaction.user.id, self.campaign_id, self.user_id)
                 notes = svc.join_warnings(self.campaign_id, inv) if inv is not None else ()
+                camp = svc._campaign(self.campaign_id)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -243,12 +296,19 @@ class RequestView(OwnedView):
         if notes:
             content += "\n" + notes_text(notes, self.ctx.lang)
         await show(interaction, self.ctx, self._roster, content=content[:2000])
+        await announce(interaction, self.ctx.db_path, self.campaign_id,         # lane Un-c: the player is told
+                       t(self.ctx, "un_post_approved", user=mention(self.user_id), name=inv.name if inv else "?",
+                         campaign=camp.name), self.ctx.lang)
 
     async def _deny(self, interaction: discord.Interaction) -> None:
-        def action() -> str:
+        def action():
             with campaigns(self.ctx) as svc:
+                inv = {m.user_id: i for m, i in svc.pending(interaction.user.id, self.campaign_id)}.get(self.user_id)
                 svc.deny(interaction.user.id, self.campaign_id, self.user_id)
-            return t(self.ctx, "kp_denied")
+                camp = svc._campaign(self.campaign_id)
+            post = t(self.ctx, "un_post_denied", user=mention(self.user_id), name=inv.name if inv else "?",
+                     campaign=camp.name)
+            return t(self.ctx, "kp_denied"), (self.campaign_id, post)
         await ask_confirmation(interaction, self.ctx, t(self.ctx, "kp_btn_deny") + f" — {mention(self.user_id)}?",
                                action, self._roster)
 
@@ -302,10 +362,13 @@ class DetailView(OwnedView):
         condition_id = int(self.remove_select.values[0])
         labels = {o.value: o.label for o in self.remove_select.options}
 
-        def action() -> str:
+        def action():
             with campaigns(self.ctx) as svc:
                 svc.remove_condition(interaction.user.id, self.campaign_id, condition_id)
-            return t(self.ctx, "kp_applied")
+                camp = svc._campaign(self.campaign_id)
+            post = t(self.ctx, "un_post_condition_remove", keeper=mention(interaction.user.id), name=self.name,
+                     campaign=camp.name, label=labels.get(str(condition_id), "?"))
+            return t(self.ctx, "kp_applied"), (self.campaign_id, post)
         await ask_confirmation(interaction, self.ctx,
                                t(self.ctx, "kp_confirm_remove_condition", label=labels.get(str(condition_id), "?"),
                                  name=self.name), action, self._detail)
@@ -367,28 +430,41 @@ class AdjustModal(KeeperModal):
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "adjust_nothing"))
                     return
                 if not any(c.consequential for c in changes):
-                    svc.adjust(actor, self.campaign_id, self.investigator_id, values, reason, expected=expected)
+                    done = svc.adjust(actor, self.campaign_id, self.investigator_id, values, reason, expected=expected)
+                    post = self._post(svc, actor, done, reason)
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "kp_applied"))
+                    await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang)
                     return
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
 
-        def action() -> str:
+        def action():
             with campaigns(self.ctx) as svc:
-                svc.adjust(self.ctx.owner_id, self.campaign_id, self.investigator_id, values, reason,
-                           confirmed=True, expected=expected)
-            return t(self.ctx, "kp_applied")
+                done = svc.adjust(self.ctx.owner_id, self.campaign_id, self.investigator_id, values, reason,
+                                  confirmed=True, expected=expected)
+                post = self._post(svc, self.ctx.owner_id, done, reason)
+            return t(self.ctx, "kp_applied"), (self.campaign_id, post)
         lines = [t(self.ctx, "kp_confirm_changes", name=self.name), *change_lines(changes, self.ctx.lang)]
         if reason:
             lines.append(f"_{reason}_")
         await ask_confirmation(interaction, self.ctx, "\n".join(lines), action, detail)
 
 
+    def _post(self, svc: CampaignService, actor: object, changes, reason: Optional[str]) -> str:
+        """lane Un-c, C3: the panel's change as one public line, as `/keeper adjust` posts it."""
+        from cocbot.ui.quick_adjust_text import escape_markdown
+        camp = svc._campaign(self.campaign_id)
+        text = {c: "; ".join(line[2:] for line in change_lines(changes, c)) for c in ("en", "zh")}
+        why = f" — _{escape_markdown(svc._clean_reason(reason))}_" if svc._clean_reason(reason) else ""
+        return t(self.ctx, "un_post_adjust", keeper=mention(actor), name=self.name, campaign=camp.name, changes=text,
+                 reason=why)
+
+
 class ConditionModal(KeeperModal):
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str):
         super().__init__(ctx, render("kp_btn_add_condition", ctx.lang) + f" — {name}")
-        self.campaign_id, self.investigator_id = campaign_id, investigator_id
+        self.campaign_id, self.investigator_id, self.name = campaign_id, investigator_id, name
         self.label_input = discord.ui.TextInput(label=label("kp_condition_label", ctx.lang, 45), max_length=40)
         self.reason = discord.ui.TextInput(label=label("kp_reason", ctx.lang, 45), required=False, max_length=200)
         self.add_item(self.label_input)
@@ -397,13 +473,20 @@ class ConditionModal(KeeperModal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         try:
             with campaigns(self.ctx) as svc:
-                svc.add_condition(interaction.user.id, self.campaign_id, self.investigator_id,
-                                  self.label_input.value, reason=self.reason.value or None)
+                cond = svc.add_condition(interaction.user.id, self.campaign_id, self.investigator_id,
+                                         self.label_input.value, reason=self.reason.value or None)
+                camp = svc._campaign(self.campaign_id)
+                reason = svc._clean_reason(self.reason.value or None)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
         await show(interaction, self.ctx, lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id),
                    content=t(self.ctx, "kp_applied"))
+        from cocbot.ui.quick_adjust_text import escape_markdown
+        why = f" — _{escape_markdown(reason)}_" if reason else "."
+        await announce(interaction, self.ctx.db_path, self.campaign_id,          # lane Un-c, C3
+                       t(self.ctx, "un_post_condition_add", keeper=mention(interaction.user.id), name=self.name,
+                         campaign=camp.name, label=cond.label, reason=why), self.ctx.lang)
 
 
 # --- history and reverts ---------------------------------------------------------------------
@@ -411,7 +494,7 @@ class ConditionModal(KeeperModal):
 class HistoryView(OwnedView):
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: Optional[int], events, names):
         super().__init__(ctx)
-        self.campaign_id, self.investigator_id = campaign_id, investigator_id
+        self.campaign_id, self.investigator_id, self.names = campaign_id, investigator_id, dict(names or {})
         self.lines = {str(e.id): event_line(e, ctx.lang, names) for e in events}
         revertible = [e for e in events if e.revertible][:25]
         if revertible:
@@ -432,10 +515,14 @@ class HistoryView(OwnedView):
     async def _revert(self, interaction: discord.Interaction) -> None:
         event_id = int(self.revert_select.values[0])
 
-        def action() -> str:
+        def action():
             with campaigns(self.ctx) as svc:
-                svc.revert(interaction.user.id, self.campaign_id, event_id)
-            return t(self.ctx, "kp_reverted")
+                ev = svc.revert(interaction.user.id, self.campaign_id, event_id)
+                camp = svc._campaign(self.campaign_id)
+            post = t(self.ctx, "un_post_revert", keeper=mention(interaction.user.id),
+                     name=self.names.get(ev.investigator_id, "?"), campaign=camp.name,
+                     what={c: _revert_what(ev, c) for c in ("en", "zh")})
+            return t(self.ctx, "kp_reverted"), (self.campaign_id, post)
         await ask_confirmation(interaction, self.ctx,
                                t(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}")),
                                action, self._self)
@@ -448,6 +535,15 @@ class HistoryView(OwnedView):
             await show(interaction, self.ctx, lambda: render_roster(self.ctx, self.campaign_id))
         else:
             await show(interaction, self.ctx, lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id))
+
+
+def _revert_what(ev, lang: str) -> str:
+    """What a revert event set back, in words (lane Un-c, C3)."""
+    if ev.field in RESOURCES:
+        return render("ev_resource", lang, field=resource_name(ev.field, lang), old=ev.old_value, new=ev.new_value)
+    if ev.new_value:
+        return render("ev_condition_add", lang, new=f"`{ev.new_value}`")
+    return render("ev_condition_remove", lang, old=f"`{ev.old_value}`")
 
 
 def _plain(text: str) -> str:

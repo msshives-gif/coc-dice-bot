@@ -63,7 +63,7 @@ def rules_note(campaign_name: str, version: Optional[int], rules: CampaignRules,
         extras.append("fumble 100 only")
     if rules.luck_spending and luck:
         extras.append("Luck spending on")
-    if rules.luck_cap:
+    if rules.luck_cap and luck:
         extras.append(f"Luck cap {rules.luck_cap}")
     if rules.allow_other_ruleset:
         extras.append("other rulesets allowed")

@@ -275,7 +275,8 @@ class InvestigatorService:
 
     # --- reads -----------------------------------------------------------
     def get(self, actor_id: object, investigator_id: int, include_archived: bool = True) -> Investigator:
-        inv = repo.get(self.conn, int(investigator_id))
+        too_big = not -2 ** 63 <= int(investigator_id) < 2 ** 63     # lane Un-c: sqlite cannot hold it: not found
+        inv = None if too_big else repo.get(self.conn, int(investigator_id))
         if inv is None or inv.owner_user_id != str(actor_id):
             raise NotFound("Investigator not found in your collection.")
         if inv.is_archived and not include_archived:
@@ -292,7 +293,8 @@ class InvestigatorService:
             return self.get(actor_id, int(s), include_archived=include_archived)
         matches = [i for i in self.list(actor_id, include_archived) if i.name.lower() == s.lower()]
         if not matches:
-            raise NotFound(f"You have no investigator named {s!r}.")
+            from cocbot.i18n import Msg
+            raise NotFound(Msg("un_no_investigator_named", name=s[:80]))
         # live investigators first (names are unique among live ones)
         matches.sort(key=lambda i: i.is_archived)
         return matches[0]

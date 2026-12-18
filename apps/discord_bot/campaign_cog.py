@@ -6,14 +6,14 @@ except none: campaign administration is private to whoever runs it.
 """
 from __future__ import annotations
 
-from typing import List, Optional, Sequence
+from typing import List, Optional, Sequence, Tuple
 
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 from apps.discord_bot.adjust_commands import DESCRIBE as ADJUST_DESCRIBE, investigator_choices, keeper_command
-from apps.discord_bot.keeper_views import ask_confirmation, render_roster
+from apps.discord_bot.keeper_views import announce, ask_confirmation, keeper_mention, render_roster
 from apps.discord_bot.views import Ctx, reply_error
 from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, CampaignService
 from cocbot.characters.service import CharacterError, InvestigatorService, NotFound
@@ -55,9 +55,10 @@ def resolve_campaign(svc: CampaignService, user_id: object, channel_id: Optional
     raise NotFound(Msg("kp_choose_campaign"))
 
 
-def join_text(conn, user_id: object, campaign_id: int, investigator_id: int, lang: str) -> str:
+def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, lang: str) -> Tuple[str, str]:
     """What `/campaign join` does with one investigator (also the Join button at Finish, lane Un-b): joins or
-    sends the request, as the campaign is set up, and returns the reply; the service's refusals are raised."""
+    sends the request, as the campaign is set up; returns the reply and the public line for the campaign's channel
+    naming the Keeper (lane Un-c). The service's refusals are raised."""
     svc = CampaignService(conn)
     inv = InvestigatorService(conn).get(user_id, investigator_id)
     status = svc.join(user_id, campaign_id, inv.id)
@@ -67,7 +68,14 @@ def join_text(conn, user_id: object, campaign_id: int, investigator_id: int, lan
     text = render(code, lang, name=inv.name, campaign=camp.name)
     if notes:
         text += "\n" + notes_text(notes, lang)
-    return text[:2000]
+    post = render("un_post_joined" if status == "active" else "un_post_requested", lang, name=inv.name,
+                  user=mention(user_id), campaign=camp.name, keeper=keeper_mention(conn, campaign_id))
+    return text[:2000], post
+
+
+def join_text(conn, user_id: object, campaign_id: int, investigator_id: int, lang: str) -> str:
+    """The reply of join_action alone."""
+    return join_action(conn, user_id, campaign_id, investigator_id, lang)[0]
 
 
 async def _send(interaction: discord.Interaction, text: str, **kw) -> None:
@@ -161,11 +169,12 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
                         raise NotFound(Msg("camp_info_none"))
                     cid = here.id
                 inv = InvestigatorService(conn).find(interaction.user.id, investigator)
-                text = join_text(conn, interaction.user.id, cid, inv.id, ctx.lang)
+                text, post = join_action(conn, interaction.user.id, cid, inv.id, ctx.lang)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
         await _send(interaction, text)
+        await announce(interaction, self.db_path, cid, post, ctx.lang)          # lane Un-c: the Keeper is told
 
     @join.autocomplete("investigator")
     async def _join_investigator(self, interaction: discord.Interaction, current: str):
@@ -188,10 +197,17 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
             await reply_error(interaction, e, ctx)
             return
 
-        def action() -> str:
+        def action():
             with get_conn(self.db_path) as conn:
-                CampaignService(conn).leave(interaction.user.id, camp.id)
-            return render("camp_left", ctx.lang, campaign=camp.name)
+                svc = CampaignService(conn)
+                p = svc._active_participant_of_user(camp.id, interaction.user.id)
+                name = InvestigatorService(conn).get(interaction.user.id, p.investigator_id).name if p else None
+                svc.leave(interaction.user.id, camp.id)
+                keeper = keeper_mention(conn, camp.id)
+            user = mention(interaction.user.id)
+            post = (render("un_post_left", ctx.lang, name=name, user=user, campaign=camp.name, keeper=keeper) if name
+                    else render("un_post_left_none", ctx.lang, user=user, campaign=camp.name, keeper=keeper))
+            return render("camp_left", ctx.lang, campaign=camp.name), (camp.id, post)
         await _confirm_command(interaction, ctx, render("camp_leave_confirm", ctx.lang, campaign=camp.name),
                                action)
 
@@ -199,7 +215,8 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
 
 
 async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: str, action) -> None:
-    """Slash-command confirmation: post a private prompt whose Confirm runs ``action``."""
+    """Slash-command confirmation: post a private prompt whose Confirm runs ``action`` (its reply, or (reply,
+    (campaign, public line)) to post once it has answered, lane Un-c)."""
     from apps.discord_bot.keeper_views import ConfirmView
 
     async def confirm(it: discord.Interaction) -> None:
@@ -208,7 +225,10 @@ async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: s
         except CharacterError as e:
             await reply_error(it, e, ctx)
             return
+        text, post = text if isinstance(text, tuple) else (text, None)
         await it.response.edit_message(content=text, embed=None, view=None)
+        if post is not None:
+            await announce(it, ctx.db_path, post[0], post[1], ctx.lang)
 
     async def cancel(it: discord.Interaction) -> None:
         await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
@@ -273,6 +293,13 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         if notes:
             text += "\n" + notes_text(notes, ctx.lang)
         await _send(interaction, text[:2000])
+        if status == "invited":                         # lane Un-c: the player is told
+            post = render("un_post_invited", ctx.lang, keeper=mention(interaction.user.id), user=mention(user.id),
+                          campaign=camp.name)
+        else:
+            post = render("un_post_approved", ctx.lang, user=mention(user.id), name=inv.name if inv else "?",
+                          campaign=camp.name)
+        await announce(interaction, self.db_path, camp.id, post, ctx.lang)
 
     @app_commands.command(name="remove", description="Remove a player from a campaign")
     @app_commands.describe(user="Player to remove", reason="Reason (kept in the campaign history)",
@@ -288,10 +315,16 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             await reply_error(interaction, e, ctx)
             return
 
-        def action() -> str:
+        def action():
+            from cocbot.db import repo_investigators as repo
             with get_conn(self.db_path) as conn:
-                CampaignService(conn).remove_player(interaction.user.id, camp.id, user.id, reason=reason)
-            return render("kp_removed", ctx.lang, user=mention(user.id), campaign=camp.name)
+                svc = CampaignService(conn)
+                p = svc._active_participant_of_user(camp.id, user.id)
+                inv = repo.get(conn, p.investigator_id) if p else None
+                svc.remove_player(interaction.user.id, camp.id, user.id, reason=reason)
+            named = {c: render("un_post_removed_name", c, name=inv.name) if inv else "" for c in ("en", "zh")}
+            post = render("un_post_removed", ctx.lang, user=mention(user.id), campaign=camp.name, name=named)
+            return render("kp_removed", ctx.lang, user=mention(user.id), campaign=camp.name), (camp.id, post)
         await _confirm_command(interaction, ctx, render("kp_confirm_remove_player", ctx.lang, user=mention(user.id),
                                                         campaign=camp.name), action)
 

@@ -839,15 +839,6 @@ def talent_change_text(change, lang: str, names: Optional[NamesByLang] = None) -
     elif change.san_after is not None and change.san_max is not None:
         lines.append(render("pp_talent_add_san_same", lang, tag=tag("auto"), talent=talent, san=change.san_after,
                             max=change.san_max))
-    # lane T3, V1: run for the hero in a campaign, the SAN it rolls against there (the campaign's own current value)
-    camp, before, after = (getattr(change, "campaign_name", None), getattr(change, "campaign_san_before", None),
-                           getattr(change, "campaign_san_after", None))
-    if camp and before is not None and after is not None and after != before:
-        lines.append(render("pp_talent_add_san_campaign", lang, tag=tag("auto"), talent=talent, campaign=camp,
-                            before=before, after=after))
-    elif camp and after is not None and change.san_max is not None:
-        lines.append(render("pp_talent_add_san_campaign_same", lang, tag=tag("auto"), talent=talent, campaign=camp,
-                            san=after, max=change.san_max))
     return "\n".join(lines)
 
 

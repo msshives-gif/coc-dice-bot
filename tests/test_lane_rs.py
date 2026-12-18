@@ -397,21 +397,38 @@ class LineTests(RsBase):
                 self.assertTrue(words.startswith(start), words)
                 self.assertEqual(lines[2], words)
                 self.assertEqual(len(lines), 3)
-        for typed in ("+3", "5"):                                   # a gain, a set value: no line
+        self.put(hp=10)                                              # a gain: no line
+        self.assertEqual(len(play.text_of(self.adjust(hp="+3")).split("\n")), 2)
+        # lane Un-c: a loss typed as a new total gets the line too (old minus new), for both commands
+        words = self.wound_words(10, 5)
+        for run in (lambda: self.adjust(hp="5"), lambda: self.kadjust(hp="5")):
             self.put(hp=10)
-            self.assertEqual(len(play.text_of(self.adjust(hp=typed)).split("\n")), 2, typed)
-        self.put(hp=10)
-        self.assertEqual(len(play.text_of(self.kadjust(hp="5")).split("\n")), 2)
+            self.assertEqual(play.text_of(run()).split("\n")[2:], [words])
         # a standard 7e investigator (Bob in Lamp): no line
         text = play.text_of(self.adjust(BOB, LAMP_CH, hp="-6"))
         self.assertEqual(text, "📝 **Bob** (Lamp):\n• HP 12 → 6 of 12 (-6)")
+
+    def test_a_change_stopped_at_a_bound_is_listed(self):
+        """lane Un-c: +3 at the maximum is listed (nothing written, shown only to the caller); beside a real change
+        it is listed in the post."""
+        self.put(hp=24, mp=5)
+        before = self.snapshot()
+        call = self.adjust(hp="+3")
+        self.assertEqual(play.text_of(call), "📝 **Ada** (Masks):\n• HP 24 of 24: already at the maximum (+3 asked)")
+        self.assertTrue(call[2].get("ephemeral"))
+        self.assertEqual(self.snapshot(), before)
+        call = self.adjust(hp="+3", mp="-1")
+        self.assertEqual(play.text_of(call).split("\n")[1:],
+                         ["• HP 24 of 24: already at the maximum (+3 asked)", "• MP 5 → 4 of 9 (-1)"])
+        self.assertFalse(call[2].get("ephemeral"))
+        self.assertEqual(self.values()[:2], (24, 4))
 
 
     def test_the_sanity_line(self):
         """Invariant 5: present at a loss of 5, 6 and a loss stopped at 0 that applied 5; absent at 4, a gain, a set
         value, and a larger loss of which fewer than 5 points were left; in both rulesets."""
-        present = [(40, "-5", 5), (40, "-6", 6), (5, "-8", 5)]
-        absent = [(40, "-4"), (40, "+6"), (40, "30"), (3, "-8")]
+        present = [(40, "-5", 5), (40, "-6", 6), (5, "-8", 5), (40, "30", 10)]      # lane Un-c: a typed total too
+        absent = [(40, "-4"), (40, "+6"), (40, "36"), (3, "-8")]
         for (iid, cid, uid, ch) in ((self.ada_id, self.cid, ALICE, TABLE), (self.bob_id, self.lamp, BOB, LAMP_CH)):
             for san, typed, n in present:
                 self.put(iid=iid, cid=cid, san=san)

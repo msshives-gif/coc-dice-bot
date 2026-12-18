@@ -24,7 +24,8 @@ def result_lines(roll: Roll, lang: str) -> List[str]:
     if roll.bonus_penalty and roll.subject_kind == "characteristic" and roll.subject_key in NO_DICE_SUBJECTS:
         lines.append(render("roll_no_bp_dice", lang))
     if roll.headline != roll.effective_level:              # headed as a failure: the level rolled, underneath
-        lines.append(render("roll_rolled_level", lang, level=level_name(roll.effective_level, lang)))
+        # lane Un-c: the level per language, so a bilingual line carries each once
+        lines.append(render("roll_rolled_level", lang, level={c: level_name(roll.effective_level, c) for c in ("en", "zh")}))
     if roll.luck_spent:
         lines.append(render("roll_luck_line", lang, cost=roll.luck_spent, natural=f"{roll.natural:02d}",
                             effective=f"{roll.effective:02d}", level=level_name(roll.effective_level, lang)))

@@ -272,5 +272,120 @@ class JoinAtFinishTests(unittest.TestCase):
                 conn.close()
 
 
+
+# --- lane Un-c: membership says what happened; the panel posts ---------------------------------------------------
+
+from tests import test_pulp_discord_play as play            # noqa: E402
+from tests.test_discord_layer import HAVE_DISCORD, set_input  # noqa: E402
+
+
+class _Channel:
+    def __init__(self, fail=False):
+        self.sent, self.fail = [], fail
+
+    async def send(self, text):
+        if self.fail:
+            raise RuntimeError("Missing Permissions")
+        self.sent.append(text)
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class UncTests(unittest.TestCase):
+    setUp, tearDown = play.PulpDiscordTests.setUp, play.PulpDiscordTests.tearDown
+
+    @staticmethod
+    async def _make(factory):
+        return factory()
+
+    def it(self, uid, channel, client_channel=None):
+        from types import SimpleNamespace
+        i = play.it(uid, channel)
+        if client_channel is not None:
+            i.client = SimpleNamespace(get_channel=lambda cid: client_channel if cid == play.TABLE else None)
+        return i
+
+    def test_a_non_participants_check_is_not_a_campaign_roll(self):
+        self.campaign()
+        kw = self.check(play.BOB, "STR", 0, 3, channel=play.TABLE)           # Bob plays in no campaign
+        text = kw["embed"].description
+        self.assertIn("ℹ️ **Bob** is not in **Masks**, so this is not a campaign roll. To play in it, use "
+                      "`/campaign join`.", text)
+        self.assertNotIn("Masks ·", kw["embed"].footer.text)
+        self.assertNotIn("Luck spending on", kw["embed"].footer.text)
+        kw = self.check(play.ALICE, "STR", 0, 3, channel=play.TABLE)         # the participant: a campaign roll
+        self.assertIn("Masks ·", kw["embed"].footer.text)
+        self.assertNotIn("is not in", kw["embed"].description)
+
+    def test_request_approve_leave_each_post_a_line(self):
+        from apps.discord_bot.keeper_views import render_request
+        from apps.discord_bot.views import Ctx
+        from cocbot.campaigns.service import CampaignService
+        cid = self.campaign(pulp=False)
+        keeper, bob = f"<@{play.KEEPER}>", f"<@{play.BOB}>"
+        # the request, in the campaign's channel: the line there names the Keeper
+        i = self.it(play.BOB, play.TABLE)
+        self.arun(self.campaign_cog.app_command.get_command("join").callback(self.campaign_cog, i, "Bob"))
+        self.assertTrue(i.response.calls[0][2]["ephemeral"])
+        ((args, kw),) = i.followup.calls
+        self.assertEqual(args[0], f"⏳ {bob} asks to join **Masks** with **Bob**. {keeper}: review it in "
+                                  f"`/keeper panel`.")
+        self.assertFalse(kw.get("ephemeral"))
+        # approved from the panel opened in another channel: posted in the campaign's channel, naming the player
+        table = _Channel()
+        _, view = self.arun(self._make(lambda: render_request(Ctx(self.db, play.KEEPER, play.GUILD), cid,
+                                                              str(play.BOB))))
+        i = self.it(play.KEEPER, play.LOUNGE, table)
+        self.arun(view._approve(i))
+        self.assertEqual(table.sent, [f"✅ {bob}: **Bob** joined **Masks**; the request was approved."])
+        self.assertEqual(i.followup.calls, [])
+        # Bob leaves from elsewhere; the line cannot be posted: he has still left, and is told the Keeper was not
+        i = self.it(play.BOB, play.LOUNGE)
+        self.arun(self.campaign_cog.app_command.get_command("leave").callback(self.campaign_cog, i, None))
+        press = self.it(play.BOB, play.LOUNGE, _Channel(fail=True))
+        self.arun(i.response.calls[0][2]["view"].confirm_button.callback(press))
+        self.assertIn("You left **Masks**", press.response.calls[0][2]["content"])
+        ((args, kw),) = press.followup.calls
+        self.assertTrue(args[0].startswith("⚠️ Done, but the bot could not post it"), args[0])
+        self.assertTrue(kw.get("ephemeral"))
+        with self.conn() as c:
+            self.assertIsNone(CampaignService(c)._active_participant_of_user(cid, play.BOB))
+        # the same leave line, when it can be posted
+        with self.conn() as c:
+            svc = CampaignService(c)
+            svc.invite(play.KEEPER, cid, play.BOB)
+            svc.join(play.BOB, cid, self.bob_id)
+        i = self.it(play.BOB, play.TABLE)
+        self.arun(self.campaign_cog.app_command.get_command("leave").callback(self.campaign_cog, i, None))
+        press = self.it(play.BOB, play.TABLE)
+        self.arun(i.response.calls[0][2]["view"].confirm_button.callback(press))
+        self.assertEqual(press.followup.calls[0][0][0], f"**Bob** ({bob}) left **Masks**. {keeper}")
+
+    def test_the_panels_adjust_posts(self):
+        from apps.discord_bot.keeper_views import render_detail
+        from apps.discord_bot.views import Ctx
+        from cocbot.campaigns.service import CampaignService
+        cid = self.campaign()
+        with self.conn() as c:
+            CampaignService(c).adjust(play.KEEPER, cid, self.ada_id, {"hp": 20}, confirmed=True)
+        _, detail = self.arun(self._make(lambda: render_detail(Ctx(self.db, play.KEEPER, play.GUILD), cid,
+                                                               self.ada_id)))
+        click = self.it(play.KEEPER, play.TABLE)
+        self.arun(detail._adjust(click))
+        modal = click.response.calls[0][1][0]
+        for f in ("hp", "mp", "san", "luck"):
+            set_input(modal.inputs[f], "+2" if f == "hp" else "")
+        set_input(modal.reason, "First *aid*")
+        submit = self.it(play.KEEPER, play.TABLE)
+        self.arun(modal.on_submit(submit))
+        self.assertIn("Saved", submit.response.calls[0][2]["content"])
+        ((args, kw),) = submit.followup.calls
+        self.assertEqual(args[0], f"📝 <@{play.KEEPER}> changed **Ada** (Masks): HP: 20 → 22 / 24 — _First \\*aid\\*_")
+        self.assertFalse(kw.get("ephemeral"))
+
+
+for _name in ("arun", "conn", "keeper_cmd", "campaign", "check"):
+    setattr(UncTests, _name, getattr(play.PulpDiscordTests, _name))
+
+
 if __name__ == "__main__":
     unittest.main()
