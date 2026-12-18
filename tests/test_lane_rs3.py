@@ -1,0 +1,136 @@
+"""Lane Rs3: a participant's Sanity check carries a "Sanity loss" button for the Keeper; in Pulp the player may then
+reduce the loss with Luck.
+
+Ada (Pulp, in Masks at TABLE): SAN 45 of 99, Luck 50. Expected values by hand: a d100 of 80 fails, 20 succeeds, 99 is a
+fumble (SAN below 50: 96-100). "0/1D6" on a failure with a 4 on the die loses 4 (45 -> 41); "1/1D6" on a success loses
+1 and on a fumble 6 (the most 1D6 gives), which calls for the 5-or-more reminder. Halving a loss of 8 costs 16 Luck
+and leaves 4: Luck 50 -> 34, and SAN 37 -> 41 (the 4 the halving removed given back).
+"""
+import unittest
+
+from tests import test_pulp_discord_play as play
+from tests import test_lane_rs as rs
+from tests.test_discord_layer import HAVE_DISCORD, set_input
+from tests.test_lane_rs import ALICE, KEEPER, TABLE
+
+INVOLUNTARY = "Keeper, choose an involuntary action"
+
+
+class Message:
+    """A posted message whose edits are recorded."""
+
+    def __init__(self):
+        self.edits = []
+
+    async def edit(self, **kw):
+        self.edits.append(kw)
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class LaneRs3Tests(rs.RsBase):
+    def setUp(self):
+        super().setUp()
+        self.put(san=45, luck=50)
+
+    def check(self, natural):
+        play.feed(natural % 10, natural // 10)                  # the ones die, then the tens die
+        i = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, "SAN", 0, None, True, False, None))
+        (call,) = i.response.calls
+        return call[2].get("view")
+
+    def press(self, view, uid=KEEPER):
+        i = play.it(uid, TABLE, message=Message())
+        self.arun(view.sanity_button.callback(i))
+        return i
+
+    def enter(self, view, typed, *dice, uid=KEEPER):
+        press = self.press(view, uid)
+        kind, (modal,), _ = press.response.calls[0]
+        self.assertEqual(kind, "send_modal")
+        set_input(modal.loss, typed)
+        play.feed(*dice)
+        submit = play.it(uid, TABLE)
+        self.arun(modal.on_submit(submit))
+        return submit.response.calls[0], press.message, modal
+
+    def events(self, last):
+        return self.q("SELECT actor_user_id, kind, field, old_value, new_value FROM campaign_events "
+                      "WHERE event_id>? AND kind<>'roll' ORDER BY event_id", last)
+
+    def test_failed_check_the_keeper_enters_the_notation_once(self):
+        last = self.last_event()
+        view = self.check(80)
+        (kind, args, kw), roll_msg, modal = self.enter(view, "0/1D6", 4)
+        self.assertFalse(kw.get("ephemeral", False))
+        text = args[0]
+        self.assertIn("🎲 1D6 → 4 = **4**", text)
+        self.assertIn("SAN 45 → 41 of 99 (-4)", text)
+        self.assertIn(INVOLUNTARY, text)
+        self.assertNotIn("5 or more", text)
+        self.assertEqual(self.values()[2], 41)
+        self.assertEqual(self.events(last), [(str(KEEPER), "resource", "san", "45", "41")])
+        self.assertIsNone(roll_msg.edits[-1]["view"])               # the roll message loses its button
+        # a second press, and the old form sent again, apply nothing
+        again = self.press(view)
+        self.assertTrue(again.response.calls[0][2].get("ephemeral"))
+        self.assertIn("already been entered", play.text_of(again.response.calls[0]))
+        submit = play.it(KEEPER, TABLE)
+        self.arun(modal.on_submit(submit))
+        self.assertIn("already been entered", play.text_of(submit.response.calls[0]))
+        self.assertEqual(self.values()[2], 41)
+        self.assertEqual(len(self.events(last)), 1)
+
+    def test_success_takes_the_left_side_and_a_fumble_the_maximum(self):
+        (_, args, _), _, _ = self.enter(self.check(20), "1/1D6")
+        self.assertIn("Loss: **1**", args[0])
+        self.assertIn("SAN 45 → 44 of 99 (-1)", args[0])
+        self.assertNotIn(INVOLUNTARY, args[0])
+        (_, args, _), _, _ = self.enter(self.check(99), "1/1D6")    # no die is fed: none is rolled
+        self.assertIn("A fumble takes the most the dice can give: 1D6 = **6**", args[0])
+        self.assertIn("SAN 44 → 38 of 99 (-6)", args[0])
+        self.assertIn("6 Sanity lost at once (5 or more)", args[0])
+        self.assertIn(INVOLUNTARY, args[0])
+        self.assertEqual(self.values()[2], 38)
+
+    def test_only_the_keepers_can_press_and_bad_input_is_refused(self):
+        view = self.check(80)
+        press = self.press(view, uid=ALICE)
+        self.assertEqual(play.text_of(press.response.calls[0]),
+                         "⚠️ Only this campaign's Keepers can enter a Sanity loss.")
+        self.assertTrue(press.response.calls[0][2].get("ephemeral"))
+        (_, args, kw), _, _ = self.enter(view, "lots")
+        self.assertTrue(kw.get("ephemeral"))
+        self.assertIn("like `0/1D6`", args[0])
+        self.assertEqual(self.values()[2], 45)
+
+    def test_pulp_the_player_halves_the_loss_with_luck_once(self):
+        last = self.last_event()
+        (_, args, kw), _, _ = self.enter(self.check(80), "0/1D10", 8)
+        self.assertIn("SAN 45 → 37 of 99 (-8)", args[0])
+        reduce_view = kw["view"]
+        posted = Message()
+        keeper = play.it(KEEPER, TABLE, message=posted)
+        self.arun(reduce_view.reduce_button.callback(keeper))
+        self.assertIn("Only Ada's player", play.text_of(keeper.response.calls[0]))
+        press = play.it(ALICE, TABLE, message=posted)
+        self.arun(reduce_view.reduce_button.callback(press))
+        prompt = press.response.calls[0]
+        self.assertTrue(prompt[2].get("ephemeral"))
+        self.assertIn("37 → 41", play.text_of(prompt))
+        play.PulpDiscordTests.confirm(self, prompt, ALICE, channel=TABLE)
+        text = posted.edits[-1]["content"]
+        self.assertIn("spent 16 Luck (Luck 50 → 34): the loss is **4** instead of 8", text)
+        self.assertIn("SAN 45 → 41 of 99 (-4)", text)
+        self.assertNotIn("5 or more", text)
+        self.assertEqual(self.values()[2:], (41, 34))
+        self.assertEqual(self.events(last), [(str(KEEPER), "resource", "san", "45", "37"),
+                                             (str(ALICE), "pulp_halve_sanity", "luck", "50", "34"),
+                                             (str(ALICE), "resource", "san", "37", "41")])
+        play.PulpDiscordTests.confirm(self, prompt, ALICE, channel=TABLE)      # a second press changes nothing
+        self.assertEqual(self.values()[2:], (41, 34))
+        self.assertEqual(len(self.events(last)), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

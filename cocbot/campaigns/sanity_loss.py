@@ -1,0 +1,303 @@
+"""Lane Rs3: the loss of a participant's Sanity roll, entered by the Keeper from the roll's "Sanity loss" button.
+
+The Keeper types the loss for this result (`3`, `1d6`, `1d4+1`) or the scenario's notation `success/failure`
+(`0/1D6`): the left side on a success, the right side on a failure. A fumbled roll takes the maximum of the dice
+without rolling (Keeper Rulebook p. 154). The loss goes through /adjust's writer (cocbot.campaigns.quick_adjust) with
+the Keeper as actor, so it is logged as a ``resource`` event the panel can revert; a loss of 0 changes no value.
+
+Once: the outcome is stored on the roll (``rolls.sanity_loss_json``, migration 109) in the transaction that writes the
+loss, and that transaction refuses a roll whose stored loss is already there (or whose chain of talent replacements
+already carries one). The button works for 30 minutes after the roll, and only while the investigator still plays.
+
+In a Pulp campaign the player may then reduce the loss with Luck (``reduce``): PulpService.halve_sanity prices and
+reduces it exactly as /pulp sanity does (halving, the Resilient talent), with ``already_lost`` so that it gives
+back Sanity instead of taking it; its request id is fixed per roll, so it happens once.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Callable, List, Optional, Tuple
+
+from cocbot.campaigns.quick_adjust import QuickResult, quick_adjust
+from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_max, resource_value
+from cocbot.characters.service import CharacterError, InvalidState, NotFound, ValidationError
+from cocbot.i18n import Msg
+from cocbot.mechanics import dice
+from cocbot.mechanics.checks import SuccessLevel
+from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+
+WINDOW_SECONDS = LUCK_WINDOW_SECONDS          # 30 minutes, as the roll's other buttons
+MAX_LOSS_TEXT = 40
+
+_SIDE = re.compile(r"^(?:(\d{1,3})|(\d{0,3})d(\d{1,4})(?:([+-])(\d{1,3}))?)$", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Side:
+    """One side of a loss: a number (count 0) or NdM+K."""
+    count: int
+    sides: int
+    mod: int
+    text: str
+
+    @property
+    def maximum(self) -> int:
+        return max(0, self.count * self.sides + self.mod)
+
+    def roll(self, fumble: bool) -> Tuple[Tuple[int, ...], int]:
+        """(the dice rolled, the loss). A fumble takes the maximum without rolling."""
+        if not self.count:
+            return (), max(0, self.mod)
+        if fumble:
+            return (), self.maximum
+        rolled = tuple(dice.roll_dice(self.count, self.sides))
+        return rolled, max(0, sum(rolled) + self.mod)
+
+
+def _side(text: str) -> Side:
+    m = _SIDE.match(text)
+    if not m:
+        raise ValidationError(Msg("rs3_invalid"))
+    if m.group(1) is not None:
+        return Side(0, 0, int(m.group(1)), m.group(1))
+    count = int(m.group(2)) if m.group(2) else 1
+    sides = int(m.group(3))
+    if not 1 <= count <= dice.MAX_DICE_COUNT or not 1 <= sides <= dice.MAX_DIE_SIDES:
+        raise ValidationError(Msg("rs3_invalid"))
+    mod = int(m.group(5)) * (-1 if m.group(4) == "-" else 1) if m.group(4) else 0
+    shown = f"{count}D{sides}" + (f"{m.group(4)}{m.group(5)}" if m.group(4) else "")
+    return Side(count, sides, mod, shown)
+
+
+def parse_loss(text: object) -> Tuple[Side, Optional[Side]]:
+    """(the loss, None) for a loss typed for this result; (success side, failure side) for the notation A/B."""
+    t = str(text or "").strip().replace(" ", "")
+    if not t or len(t) > MAX_LOSS_TEXT or not t.isascii():
+        raise ValidationError(Msg("rs3_invalid"))
+    parts = t.split("/")
+    if len(parts) == 1:
+        return _side(parts[0]), None
+    if len(parts) == 2:
+        return _side(parts[0]), _side(parts[1])
+    raise ValidationError(Msg("rs3_invalid"))
+
+
+@dataclass(frozen=True)
+class SanityLoss:
+    """A loss entered for one roll, as stored on it."""
+    roll_id: int
+    player_id: str
+    investigator_id: int
+    investigator_name: str
+    campaign_id: int
+    campaign_name: str
+    keeper_id: str
+    typed: str
+    side: str                     # the side used (`1D6`, `3`)
+    dice: Tuple[int, ...]
+    fumble: bool
+    failed: bool
+    loss: int
+    old: int
+    new: int
+    maximum: int
+    at: str
+    replayed: bool = False
+
+    @property
+    def lost(self) -> int:
+        """The Sanity actually lost (a loss past 0 stops there)."""
+        return self.old - self.new
+
+
+class AlreadyApplied(Exception):
+    """The roll's loss is stored already: nothing was written. ``loss`` is the stored one."""
+
+    def __init__(self, loss: SanityLoss):
+        super().__init__("already applied")
+        self.loss = loss
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _stamp(t: datetime) -> str:
+    return t.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _parse(text: str) -> datetime:
+    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+
+
+def _roll(conn: sqlite3.Connection, roll_id: int):
+    from cocbot.rolls.service import RollService
+    return RollService(conn)._get(int(roll_id))
+
+
+def is_sanity_roll(roll) -> bool:
+    """A participant's public SAN check in a campaign: the rolls that get the button."""
+    return (roll is not None and roll.subject_kind == "characteristic" and roll.subject_key == "SAN"
+            and roll.luck_scope == "campaign" and roll.campaign_id is not None and roll.investigator_id is not None
+            and roll.attempt == "original" and not roll.private)
+
+
+def stored(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
+    r = conn.execute("SELECT sanity_loss_json FROM rolls WHERE roll_id=?", (int(roll_id),)).fetchone()
+    if r is None or not r[0]:
+        return None
+    d = json.loads(r[0])
+    d["dice"] = tuple(d.get("dice") or ())
+    return SanityLoss(**d)
+
+
+def chain_loss(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
+    """The loss stored on this roll or on any roll of its chain of talent replacements."""
+    from cocbot.pulp.roll_talents import chain, replaced_by
+    ids = list(chain(conn, roll_id))
+    later = replaced_by(conn, roll_id)
+    while later is not None and later not in ids:
+        ids.append(later)
+        later = replaced_by(conn, later)
+    for rid in ids:
+        found = stored(conn, rid)
+        if found is not None:
+            return found
+    return None
+
+
+def can_offer(conn: sqlite3.Connection, roll) -> bool:
+    """Whether the roll's message carries the "Sanity loss" button now."""
+    return is_sanity_roll(roll) and roll.replaced_by is None and chain_loss(conn, roll.id) is None
+
+
+def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime) -> None:
+    """Every refusal of a press, in order; AlreadyApplied when the loss is stored."""
+    if not is_sanity_roll(roll):
+        raise NotFound(Msg("roll_not_found"))
+    if svc.role_of(roll.campaign_id, keeper_id) not in KEEPER_ROLES:
+        raise InvalidState(Msg("rs3_keeper_only"))
+    done = chain_loss(svc.conn, roll.id)
+    if done is not None:
+        raise AlreadyApplied(done)
+    if roll.replaced_by is not None:
+        raise InvalidState(Msg("rs3_replaced", id=roll.replaced_by))
+    if now - _parse(roll.created_at) > timedelta(seconds=WINDOW_SECONDS):
+        raise InvalidState(Msg("rs3_expired"))
+    p = svc._participant(roll.campaign_id, roll.investigator_id)
+    if p is None or p.status != "active":
+        raise InvalidState(Msg("rs3_left", name=roll.investigator_name or "?"))
+
+
+def check_press(conn: sqlite3.Connection, keeper_id: object, roll_id: int, now: Optional[datetime] = None):
+    """The button press, before the form opens: the roll, or the refusal the writer would give."""
+    roll = _roll(conn, roll_id)
+    _gate(CampaignService(conn), keeper_id, roll, now or _now())
+    return roll
+
+
+def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed: object,
+               now: Optional[datetime] = None) -> SanityLoss:
+    """The form: decide the loss for the roll's result, roll its dice, write it once through /adjust's writer."""
+    now = now or _now()
+    success, failure = parse_loss(typed)
+    roll = check_press(conn, keeper_id, roll_id, now)          # refusals before any die is rolled
+    fumble = roll.effective_level == SuccessLevel.FUMBLE
+    failed = not roll.met
+    side = failure if failure is not None and failed else success
+    rolled, loss = side.roll(fumble)
+    out: List[SanityLoss] = []
+
+    def resolve(svc: CampaignService):
+        _gate(svc, keeper_id, _roll(svc.conn, roll_id), now)    # again, under the write lock
+        camp = svc._campaign(roll.campaign_id)
+        return camp, svc.entry(keeper_id, roll.campaign_id, roll.investigator_id).investigator
+
+    def after(svc: CampaignService, camp, inv, changes) -> None:
+        old, maximum = resource_value(inv, "san"), resource_max(inv, "san")
+        if old is None or maximum is None:
+            raise InvalidState(Msg("resource_unknown_max", field="SAN"))
+        old = min(int(old), int(maximum))               # as the writer reads it
+        new = changes[0].new if changes else old
+        rec = SanityLoss(roll.id, str(roll.user_id), int(inv.id), inv.name, camp.id, camp.name, str(keeper_id),
+                         str(typed).strip()[:MAX_LOSS_TEXT], side.text, rolled, fumble, failed, loss, old, new,
+                         int(maximum), _stamp(now))
+        d = dict(rec.__dict__)
+        d.pop("replayed")
+        d["dice"] = list(rec.dice)
+        cur = svc.conn.execute("UPDATE rolls SET sanity_loss_json=? WHERE roll_id=? AND sanity_loss_json IS NULL",
+                               (json.dumps(d, ensure_ascii=False, sort_keys=True), roll.id))
+        if cur.rowcount != 1:                           # cannot happen under the lock; never write half
+            raise InvalidState(Msg("rs3_already"))
+        out.append(rec)
+
+    raw = {"san": f"-{min(loss, 999)}"} if loss else {}
+    quick_adjust(conn, keeper_id, resolve, raw, after=after)
+    return out[0]
+
+
+# --- Pulp: the player reduces the loss with Luck -------------------------------------------------------------------
+
+def reduce_key(roll_id: int) -> str:
+    """The request id of the reduction of one roll's loss (one per roll: a second one replays the first)."""
+    return f"rs3-sanity-{int(roll_id)}"
+
+
+def reduction(conn: sqlite3.Connection, roll_id: int):
+    """The reduction already made for this roll's loss (a PulpActionResult), or None."""
+    from cocbot.pulp.service import _result_from_row
+    r = conn.execute("SELECT * FROM pulp_events WHERE request_id=?", (reduce_key(roll_id),)).fetchone()
+    return None if r is None else _result_from_row(r, replayed=True)
+
+
+def check_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int,
+                 now: Optional[datetime] = None) -> SanityLoss:
+    """The player's "Reduce with Luck" press: the stored loss, or the refusal."""
+    rec = stored(conn, roll_id)
+    if rec is None or rec.loss < 1:
+        raise NotFound(Msg("roll_not_found"))
+    if str(player_id) != rec.player_id:
+        raise InvalidState(Msg("rs3_reduce_not_yours", name=rec.investigator_name))
+    if (now or _now()) - _parse(rec.at) > timedelta(seconds=WINDOW_SECONDS):
+        raise InvalidState(Msg("rs3_reduce_expired"))
+    return rec
+
+
+def reduce(conn: sqlite3.Connection, player_id: object, roll_id: int, guild_id: object, channel_id: object,
+           resilient: int = 0, expect=None, now: Optional[datetime] = None):
+    """Charge the Luck /pulp sanity would charge for this loss and give back what it removes (PulpService)."""
+    from cocbot.pulp.service import PulpService
+    prior = reduction(conn, roll_id)
+    if prior is not None:
+        return prior
+    rec = check_reduce(conn, player_id, roll_id, now)
+    halve = CampaignService(conn).channel_rules(rec.campaign_id)[1].pulp_halve_san
+    return PulpService(conn).halve_sanity(player_id, rec.loss, resilient, halve=bool(halve), guild_id=guild_id,
+                                          channel_id=channel_id, request_id=reduce_key(roll_id), expect=expect,
+                                          already_lost=rec.lost)
+
+
+def preview_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int, guild_id: object, channel_id: object,
+                   resilient: int = 0, now: Optional[datetime] = None):
+    """(the stored loss, the PulpPreview of the reduction) for the private confirmation."""
+    from cocbot.pulp.service import PulpService
+    rec = check_reduce(conn, player_id, roll_id, now)
+    if reduction(conn, roll_id) is not None:
+        raise InvalidState(Msg("rs3_reduce_done_already"))
+    halve = CampaignService(conn).channel_rules(rec.campaign_id)[1].pulp_halve_san
+    svc = PulpService(conn)
+    hero = svc.acting_hero(player_id, guild_id, channel_id)
+    if hero.inv.id != rec.investigator_id:
+        raise InvalidState(Msg("rs3_left", name=rec.investigator_name))
+    plan = svc.preview(player_id, "halve_sanity", guild_id, channel_id, loss=rec.loss, use_resilient=resilient,
+                       halve=bool(halve), already_lost=rec.lost)
+    return rec, plan, tuple(hero.inv.talents)
+
+
+__all__ = ["AlreadyApplied", "SanityLoss", "Side", "WINDOW_SECONDS", "apply_loss", "can_offer", "chain_loss",
+           "check_press", "check_reduce", "is_sanity_roll", "parse_loss", "preview_reduce", "reduce", "reduce_key",
+           "reduction", "stored"]

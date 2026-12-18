@@ -513,7 +513,10 @@ def confirm_text(p, lang: str, talents: Sequence[str] = ()) -> str:
         if p.resilient_points:
             parts.append(render("pp_confirm_resilient", lang, tag=tag("auto"), points=p.resilient_points,
                                 before=p.sanity_half, after=p.sanity_loss_after))
-        who = render("pp_san_bot", lang, tag=tag("auto"), old=p.san_before, new=p.san_after)    # lane Rs2
+        # lane Rs2; lane Rs3: SAN rises only when the loss was taken already (the Keeper's "Sanity loss" button)
+        restores = p.san_before is not None and p.san_after is not None and p.san_after > p.san_before
+        who = render("rs3_san_back" if restores else "pp_san_bot", lang, tag=tag("auto"), old=p.san_before,
+                     new=p.san_after)
         parts.append(render("pp_confirm_sanity_total", lang, luck=luck, cost=cost, after=after, loss=p.sanity_loss,
                             final=p.sanity_loss_after, who=who))
         parts += moment_lines(talents, "sanity_loss", lang, campaign)

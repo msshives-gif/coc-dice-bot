@@ -74,6 +74,7 @@ class QuickResult:
 
 # (campaign, the campaign view of the investigator) for the caller, decided inside the transaction
 Resolver = Callable[[CampaignService], Tuple[Campaign, Investigator]]
+After = Callable[[CampaignService, Campaign, Investigator, Tuple["QuickChange", ...]], None]
 
 
 def _relative(text: Optional[str]) -> bool:
@@ -82,8 +83,10 @@ def _relative(text: Optional[str]) -> bool:
 
 
 def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
-                 raw: Mapping[str, Optional[str]], reason: Optional[str] = None, quiet: bool = False) -> QuickResult:
-    """The writer. ``raw`` maps hp/mp/san/luck to the text typed (None or blank: the field is left alone)."""
+                 raw: Mapping[str, Optional[str]], reason: Optional[str] = None, quiet: bool = False,
+                 after: Optional[After] = None) -> QuickResult:
+    """The writer. ``raw`` maps hp/mp/san/luck to the text typed (None or blank: the field is left alone).
+    ``after`` (lane Rs3) runs last inside the same transaction, with what was read and the changes written."""
     svc = CampaignService(conn)
     if conn.in_transaction:
         conn.commit()
@@ -120,6 +123,8 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                 raise InvalidState(Msg("not_in_campaign"))
             svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean,
                      ref_id=QUIET_REF if quiet else None)                  # lane Un fix, F1
+        if after is not None:
+            after(svc, camp, inv, tuple(changes))
     except Exception:
         conn.rollback()
         raise

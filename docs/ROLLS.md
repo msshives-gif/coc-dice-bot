@@ -153,4 +153,4 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 
 ## 9. Out of scope
 
-Pushed-roll workflow, Sanity rolls/loss, combat, NPCs, opposed/combined rolls, improvement marks (the data needed — `luck_spent` — is recorded).
+Pushed-roll workflow, Sanity loss beyond the Keeper's **Sanity loss** button on a participant's SAN check (docs/CAMPAIGNS.md section 7), combat, NPCs, opposed/combined rolls, improvement marks (the data needed — `luck_spent` — is recorded).

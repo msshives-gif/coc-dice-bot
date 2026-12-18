@@ -126,18 +126,20 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
 def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optional["LuckButtonView"]:
     """The view for a roll message: the Luck button when Luck can be spent, and one button per talent part that
     can be applied to the roll now (lane T2, U5); None when there is neither."""
+    from cocbot.campaigns.sanity_loss import can_offer
     with get_conn(db_path) as conn:
         eligible, display = _talents(conn, roll)
-    if not eligible and not display.buttons:
+        sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
+    if not eligible and not display.buttons and not sanity:
         return None
-    return LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons)
+    return LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity)
 
 
 class LuckButtonView(discord.ui.View):
     """Attached to a check result whose roll can take Luck, or have a talent applied to it (lane T2)."""
 
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
-                 luck: bool = True, applies: Sequence = ()):
+                 luck: bool = True, applies: Sequence = (), sanity: bool = False):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
@@ -157,6 +159,21 @@ class LuckButtonView(discord.ui.View):
                 b.callback = self._apply(choice)  # type: ignore[assignment]
                 self.apply_buttons.append(b)
                 self.add_item(b)
+        self.sanity_button: Optional[discord.ui.Button] = None
+        if sanity:                  # lane Rs3: the Keeper enters the loss (apps/discord_bot/sanity_loss_views.py)
+            self.sanity_button = discord.ui.Button(label=label("rs3_btn_loss", lang, 80), emoji="🧠",
+                                                   style=discord.ButtonStyle.danger)
+            self.sanity_button.callback = self._sanity  # type: ignore[assignment]
+            self.add_item(self.sanity_button)
+
+    async def _sanity(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.sanity_loss_views import press_loss
+
+        def refresh():
+            with get_conn(self.db_path) as conn:
+                roll = RollService(conn)._get(self.roll_id)
+            return roll_view(self.db_path, roll, self.display_name, self.lang) if roll is not None else None
+        await press_loss(interaction, self.db_path, self.roll_id, refresh)
 
     def _apply(self, choice):
         """A talent part applied after the roll (lane T2, U4): the service writes a new roll; the message shows

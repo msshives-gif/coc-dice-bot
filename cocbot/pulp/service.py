@@ -652,7 +652,7 @@ class PulpService:
         return {"cost": cost, "luck_after": luck - cost}
 
     def _halve_sanity_terms(self, hero: _Hero, luck: int, loss: int, use_resilient: int,
-                            halve: bool = True) -> Dict[str, object]:
+                            halve: bool = True, already_lost: Optional[int] = None) -> Dict[str, object]:
         # ``halve`` False: the player uses the Resilient talent alone (its own text, book p. 25, asks for
         # no halving first); halving also stays off where the campaign turns it off.
         allowed = bool(hero.rules.pulp_halve_san)
@@ -672,8 +672,16 @@ class PulpService:
         san = hero.inv.san
         if san is None:
             raise InvalidState(Msg("pulp_san_unknown"))
+        san_after = max(0, int(san) - after)
+        if already_lost is not None:
+            # lane Rs3: the loss was subtracted already (the Keeper's "Sanity loss" button); give back what the
+            # reduction removes: SAN as if only the remaining loss had been taken, never lower than now nor above
+            # the maximum
+            back = max(0, int(san) + int(already_lost) - after)
+            top = hero.inv.derived().san_max
+            san_after = max(int(san), min(int(top), back) if top is not None else back)
         return {"cost": cost, "luck_after": luck - cost, "sanity_loss": loss, "sanity_loss_after": after,
-                "san_before": int(san), "san_after": max(0, int(san) - after),
+                "san_before": int(san), "san_after": san_after,
                 "halved": halved, "halve_allowed": allowed, "resilient_points": use_resilient,
                 "halve_cost": halve_cost, "sanity_half": half}
 
@@ -711,7 +719,8 @@ class PulpService:
 
     def preview(self, actor_id: object, kind: str, guild_id: Optional[object] = None,
                 channel_id: Optional[object] = None, *, loss: int = 0, use_resilient: int = 0,
-                round_number: int = 0, talent_key: str = "", halve: bool = True) -> PulpPreview:
+                round_number: int = 0, talent_key: str = "", halve: bool = True,
+                already_lost: Optional[int] = None) -> PulpPreview:
         """The plan ``kind`` would execute for this actor here: the cost, what it buys and the refusal if
         any (raised as the action would raise it), from the same terms the action uses. Changes nothing
         and rolls no dice; the action resolves the hero and decides again when it runs."""
@@ -741,7 +750,7 @@ class PulpService:
         elif kind == "ignore_fumble":
             terms = self._ignore_fumble_terms(hero, luck)
         elif kind == "halve_sanity":
-            terms = self._halve_sanity_terms(hero, luck, loss, use_resilient, halve)
+            terms = self._halve_sanity_terms(hero, luck, loss, use_resilient, halve, already_lost)
         elif kind == "stay_conscious":
             terms = self._stay_conscious_terms(hero, luck, round_number)
         else:
@@ -802,17 +811,18 @@ class PulpService:
     def halve_sanity(self, actor_id: object, loss: int, use_resilient: int = 0, guild_id: Optional[object] = None,
                      channel_id: Optional[object] = None, request_id: Optional[object] = None,
                      expect: Optional[PulpExpectation] = None, halve: bool = True,
-                     expect_rev: Optional[int] = None) -> PulpActionResult:
+                     expect_rev: Optional[int] = None, already_lost: Optional[int] = None) -> PulpActionResult:
         """Spend twice the stated loss to halve it; then, with the Resilient talent,
         ``use_resilient`` more Luck removes that many points. With ``halve`` False, or when the campaign
         turns halving off, Resilient works alone on the full loss. Lane Rs2: the remaining loss is subtracted
         from SAN (never below 0) in the same transaction; in a campaign it is logged as a ``resource`` event,
-        as /adjust logs it, so the Keeper can revert the Sanity part."""
+        as /adjust logs it, so the Keeper can revert the Sanity part. Lane Rs3: ``already_lost``, the Sanity the
+        Keeper's "Sanity loss" button took for this loss, makes it give back what the reduction removes instead."""
         loss = self._positive(loss, "Sanity loss")
         use_resilient = self._resilient_points(use_resilient)
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
-            t = self._halve_sanity_terms(hero, luck, loss, use_resilient, halve)
+            t = self._halve_sanity_terms(hero, luck, loss, use_resilient, halve, already_lost)
             return self._outcome(t, "sanity_loss", "sanity_loss_after", "halved", "resilient_points",
                                  "san_before", "san_after")
         return self._run(actor_id, guild_id, channel_id, "halve_sanity", request_id, plan, expect, expect_rev)

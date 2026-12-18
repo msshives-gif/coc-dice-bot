@@ -1,0 +1,61 @@
+"""Lane Rs3: the public post of a Sanity roll's loss (cocbot.campaigns.sanity_loss) and its edit after a reduction.
+
+The dice (or the fumble's maximum, or the number typed), the loss, SAN old → new in /adjust's words, the reminder at
+a loss of 5 or more (Keeper Rulebook pp. 155-156) decided on the Sanity finally lost, and on a failed roll the
+reminder that the Keeper picks an involuntary action (p. 154).
+"""
+from __future__ import annotations
+
+from typing import List, Optional
+
+from cocbot.campaigns.sanity_loss import SanityLoss
+from cocbot.i18n import render
+from cocbot.ui.keeper_text import resource_name
+from cocbot.ui.quick_adjust_text import SANITY_REMINDER_LOSS
+
+
+def _dice_line(rec: SanityLoss, lang: str) -> str:
+    if rec.dice:
+        shown = " + ".join(str(d) for d in rec.dice)
+        return render("rs3_rolled", lang, side=rec.side, dice=shown, loss=rec.loss)
+    if rec.fumble and "D" in rec.side:
+        return render("rs3_fumble_max", lang, side=rec.side, loss=rec.loss)
+    return render("rs3_fixed", lang, loss=rec.loss)
+
+
+def _lines(rec: SanityLoss, lang: str, reduced=None) -> List[str]:
+    result = "fumble" if rec.fumble else "failure" if rec.failed else "success"
+    lines = [render("rs3_head", lang, name=rec.investigator_name, campaign=rec.campaign_name, roll=rec.roll_id,
+                    result=render(f"rs3_result_{result}", lang)),
+             _dice_line(rec, lang)]
+    new = rec.new
+    if reduced is not None:
+        lines.append(render("rs3_reduced", lang, name=rec.investigator_name, cost=reduced.luck_cost,
+                            before=reduced.luck_before, after=reduced.luck_after, loss=rec.loss,
+                            final=reduced.sanity_loss_after))
+        if reduced.san_after is not None:
+            new = int(reduced.san_after)
+    if rec.loss == 0:
+        lines.append(render("rs3_nothing", lang))
+    else:
+        line = render("qa_line", lang, field=resource_name("san", lang), old=rec.old, new=new, max=rec.maximum,
+                      diff=f"{new - rec.old:+d}")
+        if new == 0:
+            line += render("kp_reaches_zero", lang)
+        lines.append(f"• {line}")
+    if rec.old - new >= SANITY_REMINDER_LOSS:
+        lines.append(render("qa_san_insanity", lang, loss=rec.old - new))
+    if rec.failed:
+        lines.append(render("rs3_involuntary", lang))
+    return lines
+
+
+def loss_text(rec: SanityLoss, lang: str, reduced: Optional[object] = None) -> str:
+    """reduced: the PulpActionResult of the player's reduction with Luck, once made."""
+    if lang == "both":
+        en, zh = "\n".join(_lines(rec, "en", reduced)), "\n".join(_lines(rec, "zh", reduced))
+        return en if en == zh else f"{en}\n{zh}"
+    return "\n".join(_lines(rec, lang, reduced))
+
+
+__all__ = ["loss_text"]

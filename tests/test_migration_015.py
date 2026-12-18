@@ -91,7 +91,9 @@ class Migration015Tests(unittest.TestCase):
         self.assertEqual([a for a in applied if a.startswith("01")], ["015_rolls_target_range.py"])
         self.assertFalse(self.m015.needs_upgrade(conn))
         self.assertIn("BETWEEN 0 AND 999", table_sql(conn))
-        self.assertEqual([tuple(r) for r in conn.execute("SELECT * FROM rolls ORDER BY roll_id")], before)
+        # lane Rs3: migration 109 adds sanity_loss_json (NULL) at the end of every row
+        self.assertEqual([tuple(r) for r in conn.execute("SELECT * FROM rolls ORDER BY roll_id")],
+                         [b + (None,) for b in before])
         self.assertEqual([tuple(r) for r in conn.execute("SELECT * FROM roll_events")], events_before)
         self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertEqual(conn.execute("PRAGMA foreign_keys").fetchone()[0], 1)

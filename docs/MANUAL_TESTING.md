@@ -161,6 +161,14 @@ Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN a
 - [ ] Refusals, each shown only to whoever ran it, nothing changed: K runs `/adjust` in #table (points to `/keeper adjust`); X runs `/adjust` in #table (no investigator in this campaign; how to join); P runs `/adjust` in #lounge and in a direct message with the bot (no campaign here; use the sheet editor); P runs `/keeper adjust` (Keepers only).
 - [ ] With `/language` 简体中文 and Bilingual, P's `/adjust hp:-1` post and the refusals read in that language (both languages once each in Bilingual).
 
+### A Sanity roll's loss (K the Keeper and P a player, two accounts; Masks a Pulp campaign at #table)
+- [ ] P: `/check SAN` in #table → the result carries **Sanity loss**. P presses it → only P sees that it is for the Keepers.
+- [ ] K presses it and types `0/1D6` → one post: the die, the loss, "SAN s → s−loss of max", on a failure the involuntary-action line (on a success, 0 lost and nothing changed); the roll's message loses its button. K presses again → only K sees "already been entered" with the result.
+- [ ] P: a new `/check SAN`; K types `1/1D6` on a fumble (96-100 under 50) → no die rolled, 6 lost, the 5-or-more reminder. Typing `lots` is refused with an example.
+- [ ] K: `/keeper panel` → P's investigator → **History** lists the SAN change under K; **Revert** restores it.
+- [ ] In Masks: after a loss of 8, the post carries **Reduce with Luck**; K pressing it is refused; P presses → the prompt shows 16 Luck and SAN rising by 4 → **Confirm** → the post is edited (loss 4, SAN, no reminder); a second press says it was already reduced. A hero with Resilient is first asked for the extra points.
+- [ ] After 30 minutes the Sanity loss button says it has expired; a participant who left the campaign is refused; nothing changes in either case.
+
 ### Language and persistence
 - [ ] With `/language` 简体中文, the console, confirmations and errors are Chinese; Bilingual shows both.
 - [ ] Restart the bot: campaigns, members, assistants, investigators' values, conditions, history and rule versions are unchanged.

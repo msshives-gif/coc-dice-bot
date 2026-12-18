@@ -44,13 +44,17 @@ class StorageTests(unittest.TestCase):
                         "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE tbl_name IN ('rolls', 'roll_events')"))
                 before = schema()
                 self.assertTrue(before)
-                # 106 (the investigator revision, lane R) follows; it adds a column to investigators only
-                self.assertEqual(migrate(conn), ["105_roll_talents.sql", "106_investigator_rev.sql",
-                                                "107_creation_campaign.sql", "108_one_set_of_values.sql"])
+                # 106 (the investigator revision, lane R) follows; it adds a column to investigators only. Lane Rs3:
+                # 109 adds a column to rolls, so the migrations are stopped at 108 here
+                for name in os.listdir(MIGRATIONS_DIR):
+                    if name[:3].isdigit() and 105 <= int(name[:3]) <= 108:
+                        shutil.copy(os.path.join(MIGRATIONS_DIR, name), old_dir)
+                self.assertEqual(migrate(conn, Path(old_dir)), ["105_roll_talents.sql", "106_investigator_rev.sql",
+                                                                "107_creation_campaign.sql", "108_one_set_of_values.sql"])
                 self.assertEqual(schema(), before)                     # upstream's two tables untouched
                 cols = [r[1] for r in conn.execute("PRAGMA table_info(roll_talents)")]
                 self.assertEqual(cols, self.COLUMNS)
-                self.assertEqual(migrate(conn), [])                    # applied once
+                self.assertEqual(migrate(conn, Path(old_dir)), [])     # applied once
             finally:
                 conn.close()
 

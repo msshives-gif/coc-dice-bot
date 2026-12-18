@@ -1,0 +1,189 @@
+"""Lane Rs3: the "Sanity loss" button of a participant's Sanity check, its form, and the Pulp "Reduce with Luck" button.
+
+Presentation only: cocbot.campaigns.sanity_loss decides and writes (once, in the transaction that writes), and
+cocbot.ui.sanity_loss_text words the post. The button sits on the roll's own view (apps.discord_bot.roll_views
+.LuckButtonView), which anyone may press; refusals are private. Both buttons work for 30 minutes.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Optional
+
+import discord
+
+from apps.discord_bot.keeper_views import ConfirmView
+from apps.discord_bot.views import Ctx, reply_error
+from cocbot.campaigns import sanity_loss as SL
+from cocbot.campaigns.service import CampaignService
+from cocbot.characters.service import CharacterError
+from cocbot.db.connection import get_conn
+from cocbot.i18n import label, render
+from cocbot.rulesets import PULP
+from cocbot.ui.sanity_loss_text import loss_text
+
+log = logging.getLogger(__name__)
+
+
+def _lang(db_path: str, interaction) -> str:
+    from cocbot.preferences import get_language
+    with get_conn(db_path) as conn:
+        return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+
+
+def _ctx(db_path: str, interaction, lang: str) -> Ctx:
+    return Ctx(db_path, interaction.user.id, interaction.guild_id, lang, getattr(interaction, "channel_id", None))
+
+
+async def _private(interaction: discord.Interaction, text: str) -> None:
+    if interaction.response.is_done():
+        await interaction.followup.send(text[:2000], ephemeral=True)
+    else:
+        await interaction.response.send_message(text[:2000], ephemeral=True)
+
+
+async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: int, refresh=None) -> None:
+    """The roll's "Sanity loss" button: Keeper roles only; opens the form. ``refresh`` rebuilds the roll message's
+    view once the loss is in (the button leaves it)."""
+    lang = _lang(db_path, interaction)
+    try:
+        with get_conn(db_path) as conn:
+            roll = SL.check_press(conn, interaction.user.id, roll_id)
+    except SL.AlreadyApplied as e:
+        await _private(interaction, f"{render('rs3_already', lang)}\n{loss_text(e.loss, lang)}")
+        return
+    except CharacterError as e:
+        await reply_error(interaction, e, _ctx(db_path, interaction, lang))
+        return
+    await interaction.response.send_modal(SanityLossModal(db_path, roll_id, roll.investigator_name or "?", lang,
+                                                          getattr(interaction, "message", None), refresh))
+
+
+class SanityLossModal(discord.ui.Modal):
+    def __init__(self, db_path: str, roll_id: int, name: str, lang: str, roll_message=None, refresh=None):
+        super().__init__(title=label("rs3_modal_title", lang, 45, name=name))
+        self.db_path, self.roll_id, self.lang = db_path, int(roll_id), lang
+        self.roll_message, self.refresh = roll_message, refresh
+        self.loss = discord.ui.TextInput(label=label("rs3_field", lang, 45), placeholder="0/1D6",
+                                         max_length=SL.MAX_LOSS_TEXT)
+        self.add_item(self.loss)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        lang = self.lang
+        try:
+            with get_conn(self.db_path) as conn:
+                rec = SL.apply_loss(conn, interaction.user.id, self.roll_id, self.loss.value)
+                pulp = CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset == PULP
+        except SL.AlreadyApplied as e:
+            await _private(interaction, f"{render('rs3_already', lang)}\n{loss_text(e.loss, lang)}")
+            return
+        except CharacterError as e:
+            await reply_error(interaction, e, _ctx(self.db_path, interaction, lang))
+            return
+        view = ReduceView(self.db_path, rec, lang) if pulp and rec.lost > 0 else None
+        kwargs = {"view": view} if view is not None else {}
+        await interaction.response.send_message(loss_text(rec, lang), **kwargs)
+        if self.roll_message is not None and self.refresh is not None:
+            try:                                    # the roll's message loses its "Sanity loss" button
+                await self.roll_message.edit(view=self.refresh())
+            except discord.HTTPException:           # pragma: no cover - message gone
+                log.warning("Could not update the roll message after its Sanity loss")
+
+
+class ReduceView(discord.ui.View):
+    """Pulp: on the posted loss, the roller's "Reduce with Luck" (anyone else is told privately)."""
+
+    def __init__(self, db_path: str, rec: SL.SanityLoss, lang: str):
+        super().__init__(timeout=SL.WINDOW_SECONDS)
+        self.db_path, self.roll_id, self.lang = db_path, rec.roll_id, lang
+        self.reduce_button = discord.ui.Button(label=label("rs3_btn_reduce", lang, 80), emoji="🍀",
+                                               style=discord.ButtonStyle.success)
+        self.reduce_button.callback = self._press  # type: ignore[assignment]
+        self.add_item(self.reduce_button)
+
+    async def _press(self, interaction: discord.Interaction) -> None:
+        lang = _lang(self.db_path, interaction)
+        message = getattr(interaction, "message", None)
+        try:
+            with get_conn(self.db_path) as conn:
+                rec = SL.check_reduce(conn, interaction.user.id, self.roll_id)
+                done = SL.reduction(conn, self.roll_id)
+                from cocbot.pulp.service import PulpService
+                hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
+                                                     getattr(interaction, "channel_id", None))
+        except CharacterError as e:
+            await reply_error(interaction, e, _ctx(self.db_path, interaction, lang))
+            return
+        if done is not None:
+            await _private(interaction, f"{render('rs3_reduce_done_already', lang)}\n{loss_text(rec, lang, done)}")
+            return
+        if "resilient" in hero.inv.talents:
+            await interaction.response.send_modal(ResilientModal(self, rec, lang, message))
+            return
+        await self.prompt(interaction, rec, lang, 0, message)
+
+    async def prompt(self, interaction: discord.Interaction, rec: SL.SanityLoss, lang: str, resilient: int,
+                     message) -> None:
+        """The private confirmation, worded as /pulp sanity's; Confirm reduces and edits the posted loss."""
+        from apps.discord_bot.pulp_views import _close
+        from cocbot.ui.pulp_text import confirm_text
+        ctx = _ctx(self.db_path, interaction, lang)
+        guild, channel = interaction.guild_id, getattr(interaction, "channel_id", None)
+        try:
+            with get_conn(self.db_path) as conn:
+                rec, plan, held = SL.preview_reduce(conn, interaction.user.id, self.roll_id, guild, channel, resilient)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        expect = plan.expected()
+        view: ConfirmView
+
+        async def confirm(it: discord.Interaction) -> None:
+            _close(view)
+            try:
+                with get_conn(self.db_path) as conn:
+                    res = SL.reduce(conn, it.user.id, self.roll_id, guild, channel, resilient, expect=expect)
+            except CharacterError as e:
+                await reply_error(it, e, ctx)
+                return
+            text = loss_text(rec, self.lang, res)
+            if getattr(res, "replayed", False):
+                await it.response.edit_message(content=f"{render('rs3_reduce_done_already', lang)}\n{text}"[:2000],
+                                               embed=None, view=None)
+                return
+            await it.response.edit_message(content=render("rs3_reduce_done", lang), embed=None, view=None)
+            self.stop()
+            if message is not None:
+                try:
+                    await message.edit(content=text, view=None)
+                except discord.HTTPException:       # pragma: no cover - message gone
+                    log.warning("Could not edit the Sanity loss message after a reduction")
+                    await it.followup.send(text)
+
+        async def cancel(it: discord.Interaction) -> None:
+            _close(view)
+            await it.response.edit_message(content=render("kp_cancelled", lang), embed=None, view=None)
+
+        view = ConfirmView(ctx, confirm, cancel)
+        embed = discord.Embed(description=confirm_text(plan, lang, held), color=discord.Color.gold())
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+
+class ResilientModal(discord.ui.Modal):
+    """A hero with the Resilient talent says how many extra points of Luck to spend, as /pulp sanity's option."""
+
+    def __init__(self, parent: ReduceView, rec: SL.SanityLoss, lang: str, message):
+        super().__init__(title=label("rs3_resilient_title", lang, 45))
+        self.parent, self.rec, self.lang, self.message = parent, rec, lang, message
+        self.points = discord.ui.TextInput(label=label("rs3_resilient_field", lang, 45, max=rec.loss), default="0",
+                                           max_length=3, required=False)
+        self.add_item(self.points)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        text = (self.points.value or "0").strip()
+        if not (text.isascii() and text.isdigit()) or int(text) > self.rec.loss:
+            await _private(interaction, f"⚠️ {render('rs3_resilient_invalid', self.lang, max=self.rec.loss)}")
+            return
+        await self.parent.prompt(interaction, self.rec, self.lang, int(text), self.message)
+
+
+__all__ = ["ReduceView", "ResilientModal", "SanityLossModal", "press_loss"]
