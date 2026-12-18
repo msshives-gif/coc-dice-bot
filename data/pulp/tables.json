@@ -639,7 +639,7 @@
        "mode": "manual",
        "text": "A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN.",
        "on": [],
-       "how": "Subtract that SAN from the sheet: the bot does not change SAN.",
+       "how": "Take that SAN off: the bot does not change SAN for it.",
        "resource": "san"
       }
      ]

@@ -6,6 +6,7 @@ reminder that the Keeper picks an involuntary action (p. 154).
 """
 from __future__ import annotations
 
+import re
 from typing import List, Optional
 
 from cocbot.campaigns.sanity_loss import SanityLoss
@@ -17,6 +18,9 @@ from cocbot.ui.quick_adjust_text import SANITY_REMINDER_LOSS
 def _dice_line(rec: SanityLoss, lang: str) -> str:
     if rec.dice:
         shown = " + ".join(str(d) for d in rec.dice)
+        mod = re.search(r"([+-])(\d+)$", rec.side)          # the side's modifier (2D6-2), shown as typed
+        if mod:
+            shown += f" {mod.group(1)} {mod.group(2)}"
         return render("rs3_rolled", lang, side=rec.side, dice=shown, loss=rec.loss)
     if rec.fumble and "D" in rec.side:
         return render("rs3_fumble_max", lang, side=rec.side, loss=rec.loss)
@@ -28,23 +32,25 @@ def _lines(rec: SanityLoss, lang: str, reduced=None) -> List[str]:
     lines = [render("rs3_head", lang, name=rec.investigator_name, campaign=rec.campaign_name, roll=rec.roll_id,
                     result=render(f"rs3_result_{result}", lang)),
              _dice_line(rec, lang)]
-    new = rec.new
+    old, new, lost = rec.old, rec.new, rec.lost       # this roll's loss; after a reduction, what is left of it
     if reduced is not None:
         lines.append(render("rs3_reduced", lang, name=rec.investigator_name, cost=reduced.luck_cost,
                             before=reduced.luck_before, after=reduced.luck_after, loss=rec.loss,
                             final=reduced.sanity_loss_after))
-        if reduced.san_after is not None:
-            new = int(reduced.san_after)
+        if reduced.san_before is not None and reduced.san_after is not None:
+            # SAN as it is now: the give-back from the Sanity the reduction found (later changes included)
+            old, new = int(reduced.san_before), int(reduced.san_after)
+            lost = max(0, rec.lost - (new - old))
     if rec.loss == 0:
         lines.append(render("rs3_nothing", lang))
     else:
-        line = render("qa_line", lang, field=resource_name("san", lang), old=rec.old, new=new, max=rec.maximum,
-                      diff=f"{new - rec.old:+d}")
+        line = render("qa_line", lang, field=resource_name("san", lang), old=old, new=new, max=rec.maximum,
+                      diff=f"{new - old:+d}")
         if new == 0:
             line += render("kp_reaches_zero", lang)
         lines.append(f"• {line}")
-    if rec.old - new >= SANITY_REMINDER_LOSS:
-        lines.append(render("qa_san_insanity", lang, loss=rec.old - new))
+    if lost >= SANITY_REMINDER_LOSS:
+        lines.append(render("qa_san_insanity", lang, loss=lost))
     if rec.failed:
         lines.append(render("rs3_involuntary", lang))
     return lines

@@ -121,7 +121,7 @@ class LaneRs3Tests(rs.RsBase):
         play.PulpDiscordTests.confirm(self, prompt, ALICE, channel=TABLE)
         text = posted.edits[-1]["content"]
         self.assertIn("spent 16 Luck (Luck 50 → 34): the loss is **4** instead of 8", text)
-        self.assertIn("SAN 45 → 41 of 99 (-4)", text)
+        self.assertIn("SAN 37 → 41 of 99 (+4)", text)                       # SAN as it is now
         self.assertNotIn("5 or more", text)
         self.assertEqual(self.values()[2:], (41, 34))
         self.assertEqual(self.events(last), [(str(KEEPER), "resource", "san", "45", "37"),
@@ -130,6 +130,37 @@ class LaneRs3Tests(rs.RsBase):
         play.PulpDiscordTests.confirm(self, prompt, ALICE, channel=TABLE)      # a second press changes nothing
         self.assertEqual(self.values()[2:], (41, 34))
         self.assertEqual(len(self.events(last)), 3)
+
+
+    def test_a_reduction_after_the_keepers_revert_is_refused_and_spends_nothing(self):
+        from cocbot.campaigns.service import CampaignService
+        (_, _, kw), _, _ = self.enter(self.check(80), "0/1D10", 8)
+        event = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource'")[0][0]
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.cid, event)
+        self.assertEqual(self.values()[2:], (45, 50))
+        press = play.it(ALICE, TABLE, message=Message())
+        self.arun(kw["view"].reduce_button.callback(press))
+        self.assertIn("reverted this loss", play.text_of(press.response.calls[0]))
+        self.assertEqual(self.values()[2:], (45, 50))
+
+    def test_resilient_points_alone_from_the_button(self):
+        self.reader.execute("INSERT INTO investigator_talents (investigator_id, talent_key, kind, source, note) "
+                            "VALUES (?, 'resilient', 'pulp', 'award', NULL)", (self.ada_id,))
+        self.reader.commit()
+        (_, _, kw), _, _ = self.enter(self.check(80), "0/1D10", 8)             # SAN 45 -> 37
+        posted = Message()
+        press = play.it(ALICE, TABLE, message=posted)
+        self.arun(kw["view"].reduce_button.callback(press))
+        kind, (modal,), _ = press.response.calls[0]
+        self.assertEqual((kind, modal.points.label), ("send_modal", "Resilient points (0-4 halved, 0-8 not)"))
+        set_input(modal.points, "3")
+        set_input(modal.halve, "no")
+        submit = play.it(ALICE, TABLE)
+        self.arun(modal.on_submit(submit))
+        play.PulpDiscordTests.confirm(self, submit.response.calls[0], ALICE, channel=TABLE)
+        self.assertEqual(self.values()[2:], (40, 47))                          # 3 Luck, 3 points back: no halving
+        self.assertIn("the loss is **5** instead of 8", posted.edits[-1]["content"])
 
 
 if __name__ == "__main__":

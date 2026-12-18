@@ -32,6 +32,7 @@ from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 
 WINDOW_SECONDS = LUCK_WINDOW_SECONDS          # 30 minutes, as the roll's other buttons
 MAX_LOSS_TEXT = 40
+LOSS_MAX_DICE, LOSS_MAX_SIDES = 10, 100       # per side of the notation: the post stays within Discord's limit
 
 _SIDE = re.compile(r"^(?:(\d{1,3})|(\d{0,3})d(\d{1,4})(?:([+-])(\d{1,3}))?)$", re.IGNORECASE)
 
@@ -66,7 +67,7 @@ def _side(text: str) -> Side:
         return Side(0, 0, int(m.group(1)), m.group(1))
     count = int(m.group(2)) if m.group(2) else 1
     sides = int(m.group(3))
-    if not 1 <= count <= dice.MAX_DICE_COUNT or not 1 <= sides <= dice.MAX_DIE_SIDES:
+    if not 1 <= count <= LOSS_MAX_DICE or not 1 <= sides <= LOSS_MAX_SIDES:
         raise ValidationError(Msg("rs3_invalid"))
     mod = int(m.group(5)) * (-1 if m.group(4) == "-" else 1) if m.group(4) else 0
     shown = f"{count}D{sides}" + (f"{m.group(4)}{m.group(5)}" if m.group(4) else "")
@@ -106,6 +107,7 @@ class SanityLoss:
     new: int
     maximum: int
     at: str
+    event_id: Optional[int] = None    # the campaign event that took the Sanity (None for a loss of 0)
     replayed: bool = False
 
     @property
@@ -186,6 +188,9 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime) -> None:
         raise AlreadyApplied(done)
     if roll.replaced_by is not None:
         raise InvalidState(Msg("rs3_replaced", id=roll.replaced_by))
+    here = svc.campaign_for_channel(roll.channel_id)
+    if here is None or here.id != roll.campaign_id:          # the roll's channel was unlinked since
+        raise InvalidState(Msg("rs3_unlinked"))
     if now - _parse(roll.created_at) > timedelta(seconds=WINDOW_SECONDS):
         raise InvalidState(Msg("rs3_expired"))
     p = svc._participant(roll.campaign_id, roll.investigator_id)
@@ -223,9 +228,14 @@ def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed:
             raise InvalidState(Msg("resource_unknown_max", field="SAN"))
         old = min(int(old), int(maximum))               # as the writer reads it
         new = changes[0].new if changes else old
+        event_id = None
+        if new != old:                                  # the resource event the writer just logged
+            event_id = svc.conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND "
+                                        "investigator_id=? AND kind='resource' AND field='san'",
+                                        (camp.id, inv.id)).fetchone()[0]
         rec = SanityLoss(roll.id, str(roll.user_id), int(inv.id), inv.name, camp.id, camp.name, str(keeper_id),
                          str(typed).strip()[:MAX_LOSS_TEXT], side.text, rolled, fumble, failed, loss, old, new,
-                         int(maximum), _stamp(now))
+                         int(maximum), _stamp(now), event_id=event_id)
         d = dict(rec.__dict__)
         d.pop("replayed")
         d["dice"] = list(rec.dice)
@@ -264,37 +274,48 @@ def check_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int,
         raise InvalidState(Msg("rs3_reduce_not_yours", name=rec.investigator_name))
     if (now or _now()) - _parse(rec.at) > timedelta(seconds=WINDOW_SECONDS):
         raise InvalidState(Msg("rs3_reduce_expired"))
+    if rec.event_id is not None:
+        r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE event_id=?", (rec.event_id,)).fetchone()
+        if r is None or r[0] is not None:               # the Keeper reverted the loss: nothing to reduce
+            raise InvalidState(Msg("rs3_reduce_reverted"))
     return rec
 
 
+def _still_lost(rec: SanityLoss, san) -> int:
+    """What of this loss is still off the Sanity: never more than was taken, nor more than SAN now stands below its
+    value before the loss (so a reduction never leaves SAN above that value)."""
+    return rec.lost if san is None else max(0, min(rec.lost, rec.old - int(san)))
+
+
 def reduce(conn: sqlite3.Connection, player_id: object, roll_id: int, guild_id: object, channel_id: object,
-           resilient: int = 0, expect=None, now: Optional[datetime] = None):
-    """Charge the Luck /pulp sanity would charge for this loss and give back what it removes (PulpService)."""
+           resilient: int = 0, expect=None, now: Optional[datetime] = None, halve: bool = True):
+    """Charge the Luck /pulp sanity would charge for this loss and give back what it removes (PulpService).
+    halve False: Resilient points alone, as /pulp sanity halve:False (the campaign may turn halving off too)."""
     from cocbot.pulp.service import PulpService
     prior = reduction(conn, roll_id)
     if prior is not None:
         return prior
     rec = check_reduce(conn, player_id, roll_id, now)
-    halve = CampaignService(conn).channel_rules(rec.campaign_id)[1].pulp_halve_san
-    return PulpService(conn).halve_sanity(player_id, rec.loss, resilient, halve=bool(halve), guild_id=guild_id,
-                                          channel_id=channel_id, request_id=reduce_key(roll_id), expect=expect,
-                                          already_lost=rec.lost)
+    svc = PulpService(conn)
+    san = svc.acting_hero(player_id, guild_id, channel_id).inv.san
+    return svc.halve_sanity(player_id, rec.loss, resilient, halve=bool(halve), guild_id=guild_id,
+                            channel_id=channel_id, request_id=reduce_key(roll_id), expect=expect,
+                            already_lost=_still_lost(rec, san))
 
 
 def preview_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int, guild_id: object, channel_id: object,
-                   resilient: int = 0, now: Optional[datetime] = None):
+                   resilient: int = 0, now: Optional[datetime] = None, halve: bool = True):
     """(the stored loss, the PulpPreview of the reduction) for the private confirmation."""
     from cocbot.pulp.service import PulpService
     rec = check_reduce(conn, player_id, roll_id, now)
     if reduction(conn, roll_id) is not None:
         raise InvalidState(Msg("rs3_reduce_done_already"))
-    halve = CampaignService(conn).channel_rules(rec.campaign_id)[1].pulp_halve_san
     svc = PulpService(conn)
     hero = svc.acting_hero(player_id, guild_id, channel_id)
     if hero.inv.id != rec.investigator_id:
         raise InvalidState(Msg("rs3_left", name=rec.investigator_name))
     plan = svc.preview(player_id, "halve_sanity", guild_id, channel_id, loss=rec.loss, use_resilient=resilient,
-                       halve=bool(halve), already_lost=rec.lost)
+                       halve=bool(halve), already_lost=_still_lost(rec, hero.inv.san))
     return rec, plan, tuple(hero.inv.talents)
 
 

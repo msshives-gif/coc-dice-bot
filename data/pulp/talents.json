@@ -344,7 +344,7 @@
      "on": [
       "check:SAN"
      ],
-     "how": "After the roll, take the loss to /pulp sanity with resilient: points, then subtract what is left from the sheet.",
+     "how": "Spend the points on that loss.",
      "resource": "san"
     }
    ],

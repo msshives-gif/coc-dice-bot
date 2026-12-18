@@ -191,6 +191,8 @@ def who_line(part, lang: str, campaign: bool) -> str:
     the player outside one (as the Sanity and healing lines decide). '' for a part that changes none."""
     if not part.resource:
         return ""
+    if part.resource == "san" and "check:SAN" in part.on:     # Resilient: the loss goes to the button or /pulp sanity
+        return render("pp_part_who_resilient_keeper" if campaign else "pp_part_who_resilient_self", lang)
     return render("pp_part_who_keeper" if campaign else "pp_part_who_self", lang,
                   res={c: render(f"res_{part.resource}", c) for c in ("en", "zh")})
 

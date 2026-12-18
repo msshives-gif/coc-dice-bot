@@ -18,6 +18,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
+from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
 from cocbot.ui.sanity_loss_text import loss_text
 
@@ -117,12 +118,13 @@ class ReduceView(discord.ui.View):
             await _private(interaction, f"{render('rs3_reduce_done_already', lang)}\n{loss_text(rec, lang, done)}")
             return
         if "resilient" in hero.inv.talents:
-            await interaction.response.send_modal(ResilientModal(self, rec, lang, message))
+            await interaction.response.send_modal(ResilientModal(self, rec, lang, message,
+                                                                 bool(hero.rules.pulp_halve_san)))
             return
         await self.prompt(interaction, rec, lang, 0, message)
 
     async def prompt(self, interaction: discord.Interaction, rec: SL.SanityLoss, lang: str, resilient: int,
-                     message) -> None:
+                     message, halve: bool = True) -> None:
         """The private confirmation, worded as /pulp sanity's; Confirm reduces and edits the posted loss."""
         from apps.discord_bot.pulp_views import _close
         from cocbot.ui.pulp_text import confirm_text
@@ -130,7 +132,8 @@ class ReduceView(discord.ui.View):
         guild, channel = interaction.guild_id, getattr(interaction, "channel_id", None)
         try:
             with get_conn(self.db_path) as conn:
-                rec, plan, held = SL.preview_reduce(conn, interaction.user.id, self.roll_id, guild, channel, resilient)
+                rec, plan, held = SL.preview_reduce(conn, interaction.user.id, self.roll_id, guild, channel, resilient,
+                                                    halve=halve)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
@@ -141,7 +144,8 @@ class ReduceView(discord.ui.View):
             _close(view)
             try:
                 with get_conn(self.db_path) as conn:
-                    res = SL.reduce(conn, it.user.id, self.roll_id, guild, channel, resilient, expect=expect)
+                    res = SL.reduce(conn, it.user.id, self.roll_id, guild, channel, resilient, expect=expect,
+                                    halve=halve)
             except CharacterError as e:
                 await reply_error(it, e, ctx)
                 return
@@ -169,21 +173,35 @@ class ReduceView(discord.ui.View):
 
 
 class ResilientModal(discord.ui.Modal):
-    """A hero with the Resilient talent says how many extra points of Luck to spend, as /pulp sanity's option."""
+    """A hero with the Resilient talent says how many extra points of Luck to spend and, where the campaign allows
+    halving, whether to halve first (default yes), as /pulp sanity's resilient: and halve: options."""
 
-    def __init__(self, parent: ReduceView, rec: SL.SanityLoss, lang: str, message):
+    YES, NO = ("yes", "y", "1", "是"), ("no", "n", "0", "否")
+
+    def __init__(self, parent: ReduceView, rec: SL.SanityLoss, lang: str, message, halve_allowed: bool = True):
         super().__init__(title=label("rs3_resilient_title", lang, 45))
         self.parent, self.rec, self.lang, self.message = parent, rec, lang, message
-        self.points = discord.ui.TextInput(label=label("rs3_resilient_field", lang, 45, max=rec.loss), default="0",
-                                           max_length=3, required=False)
+        self.half = R.halve_sanity_loss(rec.loss)[1] if halve_allowed else None
+        field = (label("rs3_resilient_field_halve", lang, 45, half=self.half, max=rec.loss) if halve_allowed
+                 else label("rs3_resilient_field", lang, 45, max=rec.loss))
+        self.points = discord.ui.TextInput(label=field, default="0", max_length=3, required=False)
         self.add_item(self.points)
+        self.halve = None
+        if halve_allowed:
+            self.halve = discord.ui.TextInput(label=label("rs3_halve_field", lang, 45),
+                                              default=render("rs3_halve_yes", "en" if lang == "both" else lang),
+                                              max_length=3, required=False)
+            self.add_item(self.halve)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         text = (self.points.value or "0").strip()
-        if not (text.isascii() and text.isdigit()) or int(text) > self.rec.loss:
-            await _private(interaction, f"⚠️ {render('rs3_resilient_invalid', self.lang, max=self.rec.loss)}")
+        answer = ((self.halve.value or "yes") if self.halve is not None else "no").strip().lower()
+        halve = answer in self.YES
+        top = self.half if halve else self.rec.loss
+        if not (text.isascii() and text.isdigit()) or int(text) > top or not (halve or answer in self.NO):
+            await _private(interaction, f"⚠️ {render('rs3_resilient_invalid', self.lang, max=top)}")
             return
-        await self.parent.prompt(interaction, self.rec, self.lang, int(text), self.message)
+        await self.parent.prompt(interaction, self.rec, self.lang, int(text), self.message, halve)
 
 
 __all__ = ["ReduceView", "ResilientModal", "SanityLossModal", "press_loss"]

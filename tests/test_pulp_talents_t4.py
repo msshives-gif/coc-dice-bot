@@ -256,8 +256,8 @@ class CommandTests(_Helpers):
         self.give("resilient")
         self.hero(KEEPER, "Kay", ["resilient"])
         self.hero(CAROL, "Cy", ["resilient"])
-        keeper_line = render("pp_part_who_keeper", "en", res=render("res_san", "en"))
-        self_line = render("pp_part_who_self", "en", res=render("res_san", "en"))
+        keeper_line = render("pp_part_who_resilient_keeper", "en")
+        self_line = render("pp_part_who_resilient_self", "en")
         for uid, channel, scope, want in ((ALICE, TABLE, "campaign", keeper_line),
                                           (KEEPER, TABLE, "none", self_line), (CAROL, TABLE, "none", self_line),
                                           (ALICE, play.LOUNGE, "personal", self_line)):

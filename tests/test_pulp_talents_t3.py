@@ -137,6 +137,9 @@ class PartTextTests(unittest.TestCase):
             for lang in ("en", "zh"):
                 keeper = render("pp_part_who_keeper", lang, res=render(f"res_{res}", lang))
                 self_ = render("pp_part_who_self", lang, res=render(f"res_{res}", lang))
+                if key == "resilient":                # the loss goes to the Keeper's button or /pulp sanity
+                    keeper = render("pp_part_who_resilient_keeper", lang)
+                    self_ = render("pp_part_who_resilient_self", lang)
                 for campaign, want, not_want in ((True, keeper, self_), (False, self_, keeper)):
                     with self.subTest(talent=key, lang=lang, campaign=campaign):
                         lst = T.talents_text(SimpleNamespace(name="Ada", talents=(key,)), lang, campaign)
@@ -336,9 +339,9 @@ class CommandTests(_Helpers):
         self.give("resilient")
         cid = self.campaign()
         desc = self.check(ALICE, "SAN", 9, 9, channel=TABLE)["embed"].description
-        self.assertIn("In a campaign the Keeper changes SAN", desc)
+        self.assertIn("In a campaign the Keeper enters the loss", desc)
         desc = self.check(ALICE, "SAN", 9, 9)["embed"].description             # control: outside the campaign
-        self.assertIn("Change SAN on your sheet yourself.", desc)
+        self.assertIn("Use `/pulp sanity` with `resilient:` points", desc)
         self.assertTrue(cid)
 
 

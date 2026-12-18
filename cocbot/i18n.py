@@ -1087,8 +1087,8 @@ CATALOG: Dict[str, tuple] = {
         "• 技能或属性检定后，可花费幸运降低结果，每点幸运降低 1 点（`/check` 会提供）。不能用于幸运、伤害、孤注一掷或理智检定，也不能用于成长检定。\n• 只要在检定上花费了幸运，该检定就不会带来成长检定。\n• 只有自然掷出的 01 才是大成功；用幸运降到 01 算作极难成功。非战斗技能自然掷出的 100 不能用幸运抵消。\n• 其他花费（`/pulp`）：只是擦伤 20 点幸运恢复 1D6 HP；避免必死 花光幸运（至少 30）恢复 1D6+1 HP；抵消大失败或故障 10 点幸运；理智损失减半 花费损失的两倍；保持清醒 1 点幸运，每轮翻倍。\n• 每次游戏开始时恢复幸运：1D100 高于当前幸运恢复 2D10+10，否则 1D10+5；不超过 99。\n• 团可选限制：每次检定最多 10 或 25 点幸运；抵消大失败关闭或需 25 点；理智减半关闭；避免必死关闭。"),
     "pp_ref_healing": ("• Natural healing: 2 hit points a day (3 with Quick Healer); a successful daily Medicine roll adds 1.\n• First Aid and Medicine each restore 1D4 hit points; an Extreme success on Medicine gives the full 4 (for ordinary First Aid this is a Keeper's option).\n• Hit points never go above the maximum. Roll it with `/pulp heal`.",
         "• 自然恢复：每天 2 点生命值（快速愈合为 3 点）；当天医学检定成功再加 1 点。\n• 急救和医学各恢复 1D4 生命值；医学极难成功直接恢复 4 点（普通急救是否如此由守秘人决定）。\n• 生命值不超过上限。可用 `/pulp heal` 掷骰。"),
-    "pp_ref_dying": ("• Pulp heroes have no major wounds. One hit of at least the full maximum kills. One hit of half the maximum or more that takes the hero to 0 means dying; any other drop to 0 is unconsciousness. Half or more in one hit while still above 0 calls for a CON roll to stay conscious. Check any hit with `/pulp wound`.\n• Dying: a CON roll at the end of every round or the hero dies; First Aid stabilises. Coming that close to death costs 0/1 SAN.\n• Blaze of Glory: a dying hero may take one last action with a bonus die, and then dies.",
-        "• 低俗英雄没有重伤规则。单次伤害不低于上限即死亡。单次伤害不低于上限一半且降到 0 则濒死；其他情况降到 0 为昏迷。单次伤害不低于上限一半但仍高于 0，须进行体质检定以保持清醒。可用 `/pulp wound` 查询。\n• 濒死：每轮结束时进行体质检定，失败即死亡；急救可使其稳定。濒临死亡会损失 0/1 理智。\n• 荣耀之焰：濒死英雄可带一个奖励骰进行最后一个行动，随后死亡。"),
+    "pp_ref_dying": ("• Pulp heroes have no major wounds. One hit of at least the full maximum kills. One hit of half the maximum or more that takes the hero to 0 means dying; any other drop to 0 is unconsciousness. Half or more in one hit while still above 0 calls for a CON roll to stay conscious. Look up any hit with `/pulp wound apply:False` (without it, the hit lowers your HP).\n• Dying: a CON roll at the end of every round or the hero dies; First Aid stabilises. Coming that close to death costs 0/1 SAN.\n• Blaze of Glory: a dying hero may take one last action with a bonus die, and then dies.",
+        "• 低俗英雄没有重伤规则。单次伤害不低于上限即死亡。单次伤害不低于上限一半且降到 0 则濒死；其他情况降到 0 为昏迷。单次伤害不低于上限一半但仍高于 0，须进行体质检定以保持清醒。可用 `/pulp wound apply:False` 查询（不加此项会扣除生命值）。\n• 濒死：每轮结束时进行体质检定，失败即死亡；急救可使其稳定。濒临死亡会损失 0/1 理智。\n• 荣耀之焰：濒死英雄可带一个奖励骰进行最后一个行动，随后死亡。"),
     "pp_ref_combat": ("• Escaping melee: the hero's Dodge is opposed by the attacker's Fighting.\n• Knockout: a maneuver that does 1 damage and can knock the target out.\n• Shooting through cover, firing at prone targets and suppressing fire have their own modifiers; the Keeper has the details (book pp. 63-65).\n• Mooks drop out of a fight at half their hit points (see the Mooks topic).",
         "• 脱离近战：英雄的闪避对抗攻击者的格斗。\n• 击晕：造成 1 点伤害并可能击晕目标的战技。\n• 隔着掩体射击、射击卧倒目标和压制射击各有修正，详情请询问守秘人（规则书第 63-65 页）。\n• 杂兵在生命值降到一半时退出战斗（见“杂兵”）。"),
     "pp_ref_psychic": ("• Psychic skills need the Psychic Power talent and start at 00. Each use costs magic points: Clairvoyance 1D6+1 (5 more to push), Divination 1D6, Medium 1D10, Psychometry 1D6+4, Telekinesis 1 per object or per point of armour. Roll them with `/check`.\n• Psychic attack: POW against POW; the loser loses 1D10 magic points. Possession is also possible; ask the Keeper.",
@@ -1204,6 +1204,11 @@ CATALOG: Dict[str, tuple] = {
                                      "with /campaign join.",
                                      "你没有在本频道的团中游玩。{command} 显示你自己的英雄，不会改动任何内容；请在团以外的频道使用，"
                                      "或用 /campaign join 加入本团。"),
+    "pp_readonly_wound": ("You are not playing in this channel's campaign, so `/pulp wound` does nothing here. In a "
+                          "channel outside the campaign it lowers your own hero's HP; add `apply:False` there to only "
+                          "look up what a hit means. Or join the campaign with /campaign join.",
+                          "你没有在本频道的团中游玩，因此 `/pulp wound` 在此处不起作用。在团以外的频道，它会扣除你自己英雄的生命值；"
+                          "加上 `apply:False` 则只查询一次伤害的后果。也可用 /campaign join 加入本团。"),
     "pp_btn_next_round": ("Next round ({round}): {cost} Luck", "下一轮（第 {round} 轮）：{cost} 点幸运"),
     "pp_camp_other_allowed": ("Other rulesets allowed: investigators of another ruleset may join. Their sheet numbers "
                               "follow their own rules; rolls and Luck follow this campaign ({ruleset}).",
@@ -1535,7 +1540,14 @@ CATALOG: Dict[str, tuple] = {
     "rolls_replaces_tag": ("replaces #{id}", "取代 #{id}"),
     # --- END lane T2 ----------------------------------------------------------------------------
     # --- BEGIN lane T3: talent fix round (docs/PULP.md "Talents in play") ----------------------------------------
-    "pp_part_who_keeper": ("In a campaign the Keeper changes {res}: ask them to.", "在团中由守秘人修改{res}：请告知守秘人。"),
+    "pp_part_who_keeper": ("In a campaign, change {res} with `/adjust` (posted for the Keeper).",
+                           "在团中请用 `/adjust` 修改{res}（会公布给守秘人）。"),
+    "pp_part_who_resilient_keeper": ("In a campaign the Keeper enters the loss with the roll's **Sanity loss** button; "
+                                     "then press **Reduce with Luck** under it to spend the points.",
+                                     "在团中由守秘人用检定消息上的“理智损失”按钮录入损失；之后按其下方的“用幸运减少”花费点数。"),
+    "pp_part_who_resilient_self": ("Use `/pulp sanity` with `resilient:` points: it takes what is left of the loss "
+                                   "off your Sanity itself.",
+                                   "使用 `/pulp sanity` 并填写 `resilient:` 点数：它会自行从理智中扣除剩余的损失。"),
     "pp_part_who_self": ("Change {res} on your sheet yourself.", "请在角色卡上自行修改{res}。"),
     "pp_rt_declared_none": ("{tag} · **{talent}**: declared before the roll and recorded; the bot changes nothing on the dice.",
         "{tag} · **{talent}**：掷骰前已声明并记录；机器人不改变骰子。"),
@@ -1829,8 +1841,9 @@ CATALOG: Dict[str, tuple] = {
     "rs3_modal_title": ("Sanity loss: {name}", "理智损失：{name}"),
     "rs3_field": ("Loss: 3, 1D6, 1D4+1, or 0/1D6", "损失：3、1D6、1D4+1 或 0/1D6"),
     "rs3_invalid": ("Enter the loss as a number or dice, like `3`, `1D6` or `1D4+1`, or as the scenario writes it, "
-                    "success/failure, like `0/1D6`.",
-                    "请以数字或骰子填写损失，例如 `3`、`1D6` 或 `1D4+1`；也可按剧本写法“成功/失败”填写，例如 `0/1D6`。"),
+                    "success/failure, like `0/1D6`. At most 10 dice of up to 100 sides on each side.",
+                    "请以数字或骰子填写损失，例如 `3`、`1D6` 或 `1D4+1`；也可按剧本写法“成功/失败”填写，例如 `0/1D6`。"
+                    "每一边最多 10 颗骰子，每颗最多 100 面。"),
     "rs3_head": ("🧠 **{name}** ({campaign}): Sanity loss for roll #{roll}, {result}.",
                  "🧠 **{name}**（{campaign}）：第 #{roll} 次检定的理智损失，{result}。"),
     "rs3_result_success": ("a success", "成功"),
@@ -1862,9 +1875,17 @@ CATALOG: Dict[str, tuple] = {
     "rs3_reduce_done": ("✅ Done: the result message is updated.", "✅ 已完成：结果消息已更新。"),
     "rs3_resilient_title": ("Resilient", "坚韧"),
     "rs3_resilient_field": ("Resilient: extra Luck, 1 per point (0-{max})", "坚韧：额外幸运，每点 1 点（0-{max}）"),
-    "rs3_resilient_invalid": ("Enter a whole number from 0 to {max}.", "请填写 0 到 {max} 之间的整数。"),
+    "rs3_resilient_invalid": ("Enter a whole number from 0 to {max}, and yes or no for halving.",
+                              "请填写 0 到 {max} 之间的整数，减半一栏填写 是 或 否。"),
     "rs3_san_back": ("{tag} · The loss was taken already; the bot gives back what this removes: SAN {old} → {new}.",
                      "{tag} · 损失已扣除；机器人归还此次减少的部分：理智 {old} → {new}。"),
+    "rs3_unlinked": ("This roll's channel is no longer one of the campaign's: nothing was changed. Use `/keeper adjust`.",
+                     "此检定所在频道已不属于本团：未作任何更改。请使用 `/keeper adjust`。"),
+    "rs3_reduce_reverted": ("The Keeper has reverted this loss, so there is nothing to reduce: no Luck was spent.",
+                            "守秘人已撤销这次损失，没有可减少的部分：未花费幸运。"),
+    "rs3_resilient_field_halve": ("Resilient points (0-{half} halved, 0-{max} not)", "坚韧点数（减半时 0-{half}，不减半 0-{max}）"),
+    "rs3_halve_field": ("Halve the loss first? yes or no", "先将损失减半？是 或 否"),
+    "rs3_halve_yes": ("yes", "是"),
     # --- END lane Rs3 ----------------------------------------------------------------------------
     # --- lane Rd: /roll's sums of terms --------------------------------------------------------
     "rd_invalid": ("Invalid dice expression. Join dice, whole numbers and `db` with + or -, like `d20`, `2d6+1`, "

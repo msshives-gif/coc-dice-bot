@@ -1,7 +1,7 @@
 """Lane Rd: /roll's sums of terms (`1d3+1d4`, `1D10+1D6+2`, `1d8+db`), rolled term by term.
 
-`/roll` still tries `cocbot.mechanics.dice.parse_and_roll` first, so an expression it accepted before (`NdM+K`) keeps
-its old one-line total; only an expression that parser refuses comes here. The parser here is /roll's own: nothing else
+Every `/roll` expression comes here, `d20` and `2d6-1` too, and shows each term's dice before the total (the owner,
+2026-12-18: "don't bias toward keeping things familiar"). The parser here is /roll's own: nothing else
 calls it (`/check` reads no dice expression; the Sanity loss of lane Rs3 has its own parser).
 
 A term is dice (`d6`, `2d6`, any case), a whole number, or `db`: the rolling investigator's damage bonus

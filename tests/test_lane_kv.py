@@ -100,7 +100,7 @@ class TableTests(unittest.TestCase):
         from unittest import mock
         import apps.discord_bot.main as main
         history = self.history_rows()
-        with mock.patch.object(main, "parse_and_roll", wraps=main.parse_and_roll) as dice:
+        with mock.patch.object(main, "roll_terms", wraps=main.roll_terms) as dice:
             self.arun(self.bot.tree.get_command("roll").callback(i, expr, hidden))
         return dice, history
 

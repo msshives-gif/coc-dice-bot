@@ -50,6 +50,8 @@ quickly, not writing like critical infrastructure". Here that means:
   share. Tests get their database from `tests.helpers.fresh_db`, which copies one bootstrapped
   database.
 - Every user-facing string lives in `cocbot/i18n.py` in English and Chinese.
+- Do not keep an old look or behaviour only because it is familiar; when a change makes a command clearer or more
+  useful, apply it everywhere it fits (the owner, 2026-12-18: "don't bias toward keeping things familiar").
 - Keep changes to upstream's files small so upstream can still be merged; Pulp code lives in
   `cocbot/pulp/`, `cocbot/rulesets.py`, `cocbot/ui/pulp_text.py`, `apps/discord_bot/pulp_*.py` and
   `data/pulp/`. The remote for upstream is named `upstream`.

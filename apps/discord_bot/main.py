@@ -26,7 +26,7 @@ from cocbot.db.connection import get_conn
 from cocbot.db.bootstrap import bootstrap
 from cocbot.db.repo_skill_defs import search_skills
 from cocbot.mechanics.checks import RAW_RULES
-from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE, parse_and_roll
+from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
 from cocbot.ui.check_embed_old import CheckEmbedInput
 
 log = logging.getLogger("cocbot")
@@ -118,11 +118,10 @@ def _asked(ns) -> tuple:
     return net, difficulty
 
 
-def roll_terms(db_path: str, interaction, expr: str, old_error: ValueError) -> str:
-    """Lane Rd: /roll's line for a sum of terms, or its refusal starting with "❌ ". `db` is the damage bonus of the
-    investigator /check would use here. An NdM+K that parse_and_roll refused for its limits keeps that refusal."""
+def roll_terms(db_path: str, interaction, expr: str) -> str:
+    """Lane Rd: /roll's line (each term's dice, then the total), or its refusal starting with "❌ ". `db` is the
+    damage bonus of the investigator /check would use here."""
     from cocbot.campaigns.checks import roller_investigator
-    from cocbot.mechanics.dice import _DICE_RE as dice_re
     from cocbot.i18n import render
     from cocbot.preferences import get_language
     from cocbot.rolls import expression
@@ -132,8 +131,6 @@ def roll_terms(db_path: str, interaction, expr: str, old_error: ValueError) -> s
         try:
             terms = expression.parse(expr)
         except expression.ExpressionError as e:
-            if dice_re.match(expr):
-                return f"❌ {old_error}"            # NdM+K past today's limits: today's refusal, as before
             return f"❌ {render(e.msg.code, lang, **e.msg.params)}"
         bonus = None
         if expression.needs_damage_bonus(terms):
@@ -166,17 +163,11 @@ def register_commands(bot: CocBot) -> None:
                 await reply_error(interaction, e, Ctx(bot.db_path, interaction.user.id, interaction.guild_id, lang,
                                                       channel_id))
                 return
-        try:
-            result = parse_and_roll(expr)
-        except ValueError as e:
-            # lane Rd: what parse_and_roll refuses may be a sum of terms (1d3+1d4, 1d8+db), rolled term by term
-            text = roll_terms(bot.db_path, interaction, expr, e)
-            if text.startswith("❌ "):
-                await interaction.response.send_message(text, ephemeral=True)
-                return
-            await interaction.response.send_message(text, **({"ephemeral": True} if hidden else {}))
+        text = roll_terms(bot.db_path, interaction, expr)      # lane Rd: every expression, term by term
+        if text.startswith("❌ "):
+            await interaction.response.send_message(text, ephemeral=True)
             return
-        await interaction.response.send_message(f"🎲 `{expr}` → **{result}**", **({"ephemeral": True} if hidden else {}))
+        await interaction.response.send_message(text, **({"ephemeral": True} if hidden else {}))
 
     @tree.command(
         name="check",

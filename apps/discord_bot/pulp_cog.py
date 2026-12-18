@@ -110,12 +110,12 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             return svc.context(interaction.user.id, channel)
 
     async def _refuse(self, interaction: discord.Interaction, e: CharacterError, ctx: Ctx,
-                      read_only: str = "") -> None:
+                      read_only: str = "", key: str = "pp_readonly_campaign_channel") -> None:
         """A refusal. For a read-only command (``read_only`` names it) used by a Keeper or non-member in a
         campaign channel, wording that fits a command that changes nothing (lane C2 assumption A5)."""
         payload = e.args[0] if e.args else None
         if read_only and getattr(payload, "code", None) == "pulp_campaign_channel":
-            await self._send(interaction, render("pp_readonly_campaign_channel", ctx.lang, command=read_only))
+            await self._send(interaction, render(key, ctx.lang, command=read_only))
             return
         await reply_error(interaction, e, ctx)
 
@@ -200,7 +200,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             with get_conn(self.db_path) as conn:
                 hero = self._hero(conn, interaction)
         except CharacterError as e:
-            await self._refuse(interaction, e, ctx, read_only="/pulp wound")
+            await self._refuse(interaction, e, ctx, read_only="/pulp wound", key="pp_readonly_wound")
             return
         camp = hero.ctx.campaign.name if hero.ctx is not None else None
         if hero.rules.ruleset != PULP:

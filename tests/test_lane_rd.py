@@ -44,5 +44,6 @@ class RollTermsTests(unittest.TestCase):
         self.assertEqual(kw, {"ephemeral": True})
         self.assertTrue(text.startswith("❌ `db` is your investigator's damage bonus"), text)
 
-    def test_an_expression_that_worked_before_reads_as_before(self):
-        self.assertEqual(self.roll(ALICE, "2d6-1", 3, 5), ("send_message", ("🎲 `2d6-1` → **7**",), {}))
+    def test_2d6_minus_1_shows_its_dice(self):
+        self.assertEqual(self.roll(ALICE, "2d6-1", 3, 5),
+                         ("send_message", ("🎲 `2d6-1` → 2d6 [3, 5] - 1 = **7**",), {}))

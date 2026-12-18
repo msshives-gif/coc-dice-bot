@@ -359,8 +359,8 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 ```
 
 ```
-/roll d20
-/roll 2d6+1
+/roll d20                              → d20 [14] = 14
+/roll 2d6-1                            → 2d6 [3, 5] - 1 = 7
 /roll 1d3+1d4                          → 1d3 [2] + 1d4 [4] = 6
 /roll 1d8+db                           → 1d8 [5] + DB 1d4 [3] = 8 (your investigator's damage bonus)
 ```

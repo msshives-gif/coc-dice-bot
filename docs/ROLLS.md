@@ -160,14 +160,12 @@ Pushed-roll workflow, Sanity loss beyond the Keeper's **Sanity loss** button on 
 `/roll` rolls an expression and stores nothing: no `rolls` row, no history line, no Luck. Who may see it is decided as
 before (`hidden:True` is refused for a campaign participant in the campaign's channels, section 6).
 
-* `NdM+K` (`d20`, `2d6+1`, `1d100-10`) reads as it always has: the total only (`parse_and_roll`).
-* Anything else is read as a sum or difference of terms (`cocbot/rolls/expression.py`, /roll's own parser): dice
-  (`d6`, `2D6`), whole numbers and `db`, in any case, with spaces allowed (`1d3+1d4`, `1D10+1D6+2`, `1d8+db`). The
+* Every expression is read as a sum or difference of terms (`cocbot/rolls/expression.py`, /roll's own parser): dice
+  (`d6`, `2D6`), whole numbers and `db`, in any case, with spaces allowed (`d20`, `2d6-1`, `1d3+1d4`, `1D10+1D6+2`, `1d8+db`). The
   line shows each term's dice, then the total: `1d8 [5] + DB 1d4 [3] = 8`. A negative total is shown as rolled; the
   Keeper decides any minimum.
 * `db` is the damage bonus (`damage_bonus_and_build`) of the investigator `/check` would roll with here (the campaign's
   for a participant): dice such as `+1D4` are rolled and shown, a number such as `-1` is added. With no investigator, or
   one without STR or SIZ, nothing is rolled and the reply says why. Half a damage bonus (`db/2`) is not offered:
   nothing here says how half of a dice bonus is rolled.
-* Limits (technical, not rules): at most 100 dice of up to 1000 sides per dice term, as before; for a sum of terms also
-  at most 10 terms, 100 dice in all (a `db` term's dice not counted), and numbers up to 100000.
+* Limits (technical, not rules): at most 100 dice of up to 1000 sides per dice term, at most 10 terms, 100 dice in all (a `db` term's dice not counted), and numbers up to 100000.
