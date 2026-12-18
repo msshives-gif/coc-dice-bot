@@ -9,7 +9,8 @@ Built as a personal passion project to support real tabletop play rather than a 
 
 ### Core Dice & Checks
 
-* **/roll** – Roll arbitrary dice expressions (`d20`, `2d6+1`, `1d100`, etc.)
+* **/roll** – Roll arbitrary dice expressions (`d20`, `2d6+1`, `1d100`, etc.); sums of dice and numbers
+  (`1d3+1d4`, `1D10+1D6+2`) show each term's dice, and `db` adds your active investigator's damage bonus (`1d8+db`)
 * **/check** – Call of Cthulhu 7e skill or target checks
 
   * Accurate d100 mechanics
@@ -360,6 +361,8 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 ```
 /roll d20
 /roll 2d6+1
+/roll 1d3+1d4                          → 1d3 [2] + 1d4 [4] = 6
+/roll 1d8+db                           → 1d8 [5] + DB 1d4 [3] = 8 (your investigator's damage bonus)
 ```
 
 Pulp Cthulhu:

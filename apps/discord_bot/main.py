@@ -118,11 +118,40 @@ def _asked(ns) -> tuple:
     return net, difficulty
 
 
+def roll_terms(db_path: str, interaction, expr: str, old_error: ValueError) -> str:
+    """Lane Rd: /roll's line for a sum of terms, or its refusal starting with "❌ ". `db` is the damage bonus of the
+    investigator /check would use here. An NdM+K that parse_and_roll refused for its limits keeps that refusal."""
+    from cocbot.campaigns.checks import roller_investigator
+    from cocbot.mechanics.dice import _DICE_RE as dice_re
+    from cocbot.i18n import render
+    from cocbot.preferences import get_language
+    from cocbot.rolls import expression
+    channel_id = getattr(interaction, "channel_id", None)
+    with get_conn(db_path) as conn:
+        lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+        try:
+            terms = expression.parse(expr)
+        except expression.ExpressionError as e:
+            if dice_re.match(expr):
+                return f"❌ {old_error}"            # NdM+K past today's limits: today's refusal, as before
+            return f"❌ {render(e.msg.code, lang, **e.msg.params)}"
+        bonus = None
+        if expression.needs_damage_bonus(terms):
+            inv = roller_investigator(conn, interaction.user.id, interaction.guild_id, channel_id)
+            if inv is None:
+                return f"❌ {render('rd_no_investigator', lang)}"
+            bonus = expression.damage_bonus_of(inv)
+            if bonus is None:
+                return f"❌ {render('rd_no_str_siz', lang, name=inv.name)}"
+    rolled, total = expression.roll(terms, bonus, lang)
+    return expression.line(expr, rolled, total, lang)
+
+
 def register_commands(bot: CocBot) -> None:
     tree = bot.tree
 
-    @tree.command(name="roll", description="Roll dice like d20, 2d6+1, 1d100.")
-    @app_commands.describe(expr="Dice expression (e.g., d20, 2d6+1, 1d100)",
+    @tree.command(name="roll", description="Roll dice like d20, 2d6+1, 1d3+1d4, 1d8+db.")
+    @app_commands.describe(expr="Dice expression (e.g., d20, 2d6+1, 1d10+1d6, 1d8+db for your damage bonus)",
                            hidden="Only you see the result (a campaign's players cannot use it in the campaign's channels)")
     async def roll(interaction: discord.Interaction, expr: str, hidden: bool = False) -> None:
         if hidden:      # lane Kv3: refused as /check hidden:true is (before the expression is read; nothing rolled)
@@ -140,7 +169,12 @@ def register_commands(bot: CocBot) -> None:
         try:
             result = parse_and_roll(expr)
         except ValueError as e:
-            await interaction.response.send_message(f"❌ {e}", ephemeral=True)
+            # lane Rd: what parse_and_roll refuses may be a sum of terms (1d3+1d4, 1d8+db), rolled term by term
+            text = roll_terms(bot.db_path, interaction, expr, e)
+            if text.startswith("❌ "):
+                await interaction.response.send_message(text, ephemeral=True)
+                return
+            await interaction.response.send_message(text, **({"ephemeral": True} if hidden else {}))
             return
         await interaction.response.send_message(f"🎲 `{expr}` → **{result}**", **({"ephemeral": True} if hidden else {}))
 

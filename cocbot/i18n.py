@@ -1866,6 +1866,21 @@ CATALOG: Dict[str, tuple] = {
     "rs3_san_back": ("{tag} · The loss was taken already; the bot gives back what this removes: SAN {old} → {new}.",
                      "{tag} · 损失已扣除；机器人归还此次减少的部分：理智 {old} → {new}。"),
     # --- END lane Rs3 ----------------------------------------------------------------------------
+    # --- lane Rd: /roll's sums of terms --------------------------------------------------------
+    "rd_invalid": ("Invalid dice expression. Join dice, whole numbers and `db` with + or -, like `d20`, `2d6+1`, "
+                   "`1d3+1d4` or `1d8+db`.",
+                   "无效的骰子表达式。请用 + 或 - 连接骰子、整数和 `db`，例如 `d20`、`2d6+1`、`1d3+1d4` 或 `1d8+db`。"),
+    "rd_limits": ("At most {terms} terms and {dice} dice in one roll, dice of up to {sides} sides, numbers up to {number}.",
+                  "一次掷骰最多 {terms} 项、共 {dice} 颗骰子，骰子最多 {sides} 面，数字最大 {number}。"),
+    "rd_no_investigator": ("`db` is your investigator's damage bonus, and you have no active investigator here, so "
+                           "nothing was rolled. Pick one with `/character select`.",
+                           "`db` 是你的调查员的伤害加值，而你在此处没有使用中的调查员，因此未进行掷骰。"
+                           "请用 `/character select` 选择一位。"),
+    "rd_no_str_siz": ("**{name}** has no STR or SIZ yet, so there is no damage bonus to roll: nothing was rolled.",
+                      "**{name}** 尚未填写力量或体型，没有可掷的伤害加值，因此未进行掷骰。"),
+    "rd_db": ("DB", "伤害加值"),
+    "rd_result": ("🎲 `{expr}` → {terms} = **{total}**", "🎲 `{expr}` → {terms} = **{total}**"),
+    # --- END lane Rd -----------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

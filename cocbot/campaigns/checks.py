@@ -117,6 +117,12 @@ def refuse_hidden_roll(conn: sqlite3.Connection, user_id: object, guild_id: Opti
     _refuse_hidden(camp, ctx, True)
 
 
+def roller_investigator(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
+                        channel_id: Optional[object]) -> Optional[Investigator]:
+    """Lane Rd: the investigator /check would roll with here (the campaign's for a participant), for /roll's `db`."""
+    return _scope(conn, user_id, guild_id, channel_id)[2]
+
+
 def plan_check(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
                channel_id: Optional[object], raw: str, hidden: bool = False) -> CheckPlan:
     camp, ctx, inv, version, rules = _scope(conn, user_id, guild_id, channel_id)
