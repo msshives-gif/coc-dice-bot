@@ -6,7 +6,7 @@ from typing import List, Optional, Sequence, Tuple
 from cocbot.i18n import render
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import luck_prompt_lines
-from cocbot.rolls.rules import LuckOption
+from cocbot.rolls.rules import NO_DICE_SUBJECTS, NO_IMPROVEMENT_SKILLS, LuckOption
 from cocbot.rolls.service import LuckStatus, Roll, RollEvent
 
 
@@ -21,6 +21,10 @@ def level_name(level, lang: str) -> str:
 def result_lines(roll: Roll, lang: str) -> List[str]:
     """Lines added under the dice: Luck spent (if any) and whether the required difficulty was met."""
     lines: List[str] = []
+    if roll.bonus_penalty and roll.subject_kind == "characteristic" and roll.subject_key in NO_DICE_SUBJECTS:
+        lines.append(render("roll_no_bp_dice", lang))
+    if roll.headline != roll.effective_level:              # headed as a failure: the level rolled, underneath
+        lines.append(render("roll_rolled_level", lang, level=level_name(roll.effective_level, lang)))
     if roll.luck_spent:
         lines.append(render("roll_luck_line", lang, cost=roll.luck_spent, natural=f"{roll.natural:02d}",
                             effective=f"{roll.effective:02d}", level=level_name(roll.effective_level, lang)))
@@ -59,6 +63,9 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None) ->
     if roll.luck_spent:
         result += f" → {roll.effective:02d} 🍀{roll.luck_spent}"
     verdict = "✅" if roll.met else "❌"
+    level = level_name(roll.headline, lang)
+    if roll.headline != roll.effective_level:
+        level += f" ({level_name(roll.effective_level, lang)})"
     tags = []
     if roll.private:
         tags.append(render("rolls_private", lang))
@@ -70,7 +77,7 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None) ->
         tags.append(campaign_names[roll.campaign_id])
     tail = f" · {' · '.join(tags)}" if tags else ""
     return (f"`#{roll.id}` {stamp}{who} · {roll.subject_label} {roll.target}{diff} · {result} · "
-            f"{level_name(roll.effective_level, lang)} {verdict}{tail}")
+            f"{level} {verdict}{tail}")
 
 
 def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[LuckStatus], lang: str,
@@ -106,6 +113,10 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
             code = "rt_improvement_talent"
             params = {"tag": tag("auto"), "talent": talent_display(roll.no_improvement_talent)}
             line_lang = data_lang(lang)
+        elif roll.subject_key in NO_IMPROVEMENT_SKILLS:          # KRB p. 94 (rolls.rules decides; this names why)
+            code = "rolls_improvement_never"
+        elif roll.bonus_penalty > 0 and roll.natural_met:
+            code = "rolls_improvement_bonus"
         elif roll.luck_spent and roll.rules.ruleset == PULP:     # docs/PULP.md 2.8: any Luck spent
             code = "pp_improvement_no_luck"
         elif roll.met and roll.luck_spent:

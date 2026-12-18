@@ -25,6 +25,9 @@ Luck spending is an **optional rule** in the 7th-edition Keeper Rulebook (p. 99,
 | A player may only spend Luck on their own dice rolls | same |
 | Luck can upgrade an existing success: Regular → Hard, Hard → Extreme | Chaosium, *The Lightless Beacon*, p. 7 (identified by the project owner; I could not open the scenario from this environment) |
 | A natural success that Luck upgrades still earns its skill improvement check | Chaosium staff ruling (Nick Brooke, Community Ambassador, Chaosium Inc.) on BRP Central, "Pass skill, but use luck to improve… check box or not?": "They'd have got the check for a normal success. So yes." |
+| 100 is always a fumble; 96–99 also fumble when the number the roll had to reach (the target for Regular, half for Hard, a fifth for Extreme) is below 50. `roll_level` decides it for the result, the Luck offer, talents and `/rolls` | Keeper Rulebook pp. 90–91 (checked against the book) |
+| A success earns an improvement check only when the roll used no bonus die (the net dice as rolled, after talents); Credit Rating and Cthulhu Mythos never earn one | Keeper Rulebook p. 94; p. 61 (checked against the book) |
+| Sanity and Luck rolls take no bonus or penalty dice. The bot rolls the dice asked for and adds a line saying so (the books leave rare exceptions to the Keeper) | Keeper Rulebook p. 154; Investigator Handbook p. 220 (checked against the books) |
 
 ### Unresolved rulebook interpretations (check against a licensed Keeper Rulebook before release)
 
@@ -34,10 +37,10 @@ Luck spending is an **optional rule** in the 7th-edition Keeper Rulebook (p. 99,
 | A success can be upgraded by more than one step (Regular → Extreme) in one spend | follows from the 1:1 cost; *The Lightless Beacon* describes one-step upgrades | multi-step not explicitly confirmed |
 | A failure can be bought up to any level at or above the required one | same 1:1 reasoning | not explicitly confirmed |
 | A pushed roll cannot be changed with Luck | Roll20 "Using Luck"; secondary summaries | no primary core text read |
-| Criticals and fumbles cannot be altered by Luck (natural fumbles, including 96–99 below skill 50) | secondary summaries; Roll20 says a natural 100 cannot be avoided on non-combat skills | no primary core text read |
+| Criticals and fumbles cannot be altered by Luck (natural fumbles, including 96–99 when the number to reach is below 50) | secondary summaries; Roll20 says a natural 100 cannot be avoided on non-combat skills | no primary core text read |
 | Luck lowered into the critical range is at most an Extreme success | Roll20 "Using Luck" (Pulp text) | Pulp source only — conservative reading |
 | No improvement check when Luck turns a failure into a success | Keeper Rulebook p. 99 (checked against the book): a roll changed by spending Luck earns no skill improvement check | read literally it would also deny the upgrade case, which the staff ruling above allows — we follow the staff ruling |
-| Only skills earn improvement checks; characteristic, Luck, SAN and numeric rolls never do | the improvement rules apply to skills (the investigator sheet has check boxes only beside skills) | not a quoted source; Cthulhu Mythos and Credit Rating exceptions are not modelled yet |
+| Only skills earn improvement checks; characteristic, Luck, SAN and numeric rolls never do | the improvement rules apply to skills (the investigator sheet has check boxes only beside skills) | not a quoted source (the Credit Rating and Cthulhu Mythos exceptions are in the publisher-confirmed table) |
 | Pushed attempts are not judged for improvement | pushed rolls are not implemented | open |
 | One Luck spend per roll, only on the latest roll, within 30 minutes | project choice ("spent right after the roll") | not a rulebook figure |
 
@@ -54,6 +57,8 @@ Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_opt
 | Skill, natural failure turned into a success with Luck | ✘ (KRB p. 99) |
 | Skill, natural Regular success when Hard was required, raised to Hard with Luck | ✘ (the required level was bought) |
 | Characteristic, Luck, SAN or numeric roll | ✘ (only skills improve through checks) |
+| Skill success made with a bonus die (net, as rolled) | ✘ (KRB p. 94) |
+| Credit Rating or Cthulhu Mythos | ✘ (KRB p. 94; p. 61) |
 | A roll replaced by another (a Pulp talent applied after the roll) | ✘ (the replacement is judged on its own dice) |
 | A Pulp roll made with a talent part that withholds the check (Master of Disguise's die) | ✘ (docs/PULP.md "Talents in play") |
 
@@ -61,7 +66,7 @@ Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_opt
 
 ### Target values
 
-Stored targets range from 0 to 999 (migration 014; databases that applied its first 1–100 version are rebuilt by migration 015, see §4): skills and Luck can be 0, and improved skills can exceed 100. The special results are unchanged by the target: 01 is always a Critical (or 01–N under a campaign's critical range), 100 is always a Fumble, and 96–99 are Fumbles when the target is below 50 under the RAW fumble rule. A target of 0 has no reachable success level, so Luck is never offered for it.
+Stored targets range from 0 to 999 (migration 014; databases that applied its first 1–100 version are rebuilt by migration 015, see §4): skills and Luck can be 0, and improved skills can exceed 100. The special results are unchanged by the target: 01 is always a Critical (or 01–N under a campaign's critical range), 100 is always a Fumble, and 96–99 are Fumbles under the RAW fumble rule when the number the roll had to reach (target, half or fifth, by the required difficulty) is below 50. A target of 0 has no reachable success level, so Luck is never offered for it.
 
 Out of scope here: Luck to halve Sanity loss, Luck in combat (fumble/malfunction ignore), Luck recovery, Luck rolls themselves.
 
@@ -71,7 +76,7 @@ Out of scope here: Luck to halve Sanity loss, Luck in combat (fumble/malfunction
 
 * The rolled level is computed as today (critical/extreme/hard/regular/fail/fumble) under the roll's rule profile.
 * "Met" means the level is at least the required one. A Critical meets every difficulty; a Fumble meets none.
-* The embed shows both: "Hard success — required **Extreme**: not met".
+* The embed's headline, mark and colour say whether the required level was met: a success short of it is headed **FAILURE**, with "Rolled: Hard success" and "Required: **Extreme** — not met" underneath. `/rolls` lists it as "Failure (Hard success) ❌".
 
 ## 4. Data model (migration 014, additive)
 

@@ -53,14 +53,15 @@ class CheckPlan:
         return rules_note(self.campaign.name, self.rules_version, self.rules)
 
 
-def rules_note(campaign_name: str, version: Optional[int], rules: CampaignRules) -> str:
+def rules_note(campaign_name: str, version: Optional[int], rules: CampaignRules, luck: bool = True) -> str:
+    """``luck``: whether the roll this note is for can take Luck ("Luck spending on" is named only then)."""
     parts = [f"{campaign_name} · rules v{version}"]
     extras = ["Pulp Cthulhu"] if rules.ruleset == PULP else []
     if rules.critical_max > 1:
         extras.append(f"critical 01-{rules.critical_max:02d}")
     if rules.fumble == "only_100":
         extras.append("fumble 100 only")
-    if rules.luck_spending:
+    if rules.luck_spending and luck:
         extras.append("Luck spending on")
     if rules.luck_cap:
         extras.append(f"Luck cap {rules.luck_cap}")

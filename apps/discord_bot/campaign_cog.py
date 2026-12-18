@@ -183,7 +183,7 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
             with get_conn(self.db_path) as conn:
                 CampaignService(conn).leave(interaction.user.id, camp.id)
             return render("camp_left", ctx.lang, campaign=camp.name)
-        await _confirm_command(interaction, ctx, render("camp_left", ctx.lang, campaign=camp.name).split(".")[0] + "?",
+        await _confirm_command(interaction, ctx, render("camp_leave_confirm", ctx.lang, campaign=camp.name),
                                action)
 
     leave.autocomplete("campaign")(_Base.any_campaigns)

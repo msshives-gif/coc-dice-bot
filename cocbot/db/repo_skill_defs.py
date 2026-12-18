@@ -73,6 +73,22 @@ def _resolve(conn: sqlite3.Connection, q: str, lang: str, display_lang: str) -> 
     return _row_to_def(row) if row is not None else None
 
 
+# A skill as the books print it under its group, e.g. "Firearms (Handgun)" or "Fighting (Brawl)": the group name ->
+# the category its skills are stored under (the skills themselves are stored by their own names).
+_GROUPS = {"fighting": "combat", "格斗": "combat", "firearms": "shooting", "射击": "shooting",
+           "science": "science", "科学": "science", "art/craft": "craft", "art and craft": "craft", "技艺": "craft"}
+
+
+def _in_group(conn: sqlite3.Connection, q: str, lang: str) -> Optional[SkillDef]:
+    from cocbot.specializations import split_name
+    parts = split_name(q)
+    category = _GROUPS.get(re.sub(r"\s+", " ", parts[0].lower())) if parts else None
+    if category is None or not parts[1].strip():
+        return None
+    found = resolve_skill(parts[1].strip(), lang=lang, conn=conn)
+    return found if found is not None and found.category_key == category else None
+
+
 def resolve_skill(
     query: str,
     lang: Optional[str] = None,
@@ -114,6 +130,8 @@ def resolve_skill(
             if found is not None:
                 row = c.execute(_SELECT + " FROM skill_defs sd LEFT JOIN skill_def_i18n i ON "
                                 "i.skill_id = sd.skill_id AND i.lang = ? WHERE sd.key = ?", (primary, found)).fetchone()
+        if row is None:
+            return _in_group(c, q, primary)
         return _row_to_def(row) if row is not None else None
 
     if conn is not None:

@@ -22,7 +22,7 @@ from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
-from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, luck_kind_reason
 from cocbot.rolls.service import LuckStatus, Roll, RollService
 from cocbot.ui.check_embed_old import CheckEmbedInput, build_check_embed_old
 from cocbot.ui.roll_text import detail_fields, difficulty_name, luck_prompt, recent_line, result_lines
@@ -88,8 +88,9 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         bp_candidates=candidates,
         base_value=roll.base_value,
         rules=roll.rules.to_check_rules(),
-        context_note=rules_note(name, roll.rules_version, roll.rules) if name else None,
-        level_override=roll.effective_level,
+        context_note=(rules_note(name, roll.rules_version, roll.rules, luck=luck_kind_reason(roll.facts()) is None)
+                      if name else None),
+        level_override=roll.headline,             # a missed required level is headed as a failure
         extra_lines=result_lines(roll, lang) + talent_lines + list(extra_lines),
         roll_id=roll.id,
     )

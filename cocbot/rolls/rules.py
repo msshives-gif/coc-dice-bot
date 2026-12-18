@@ -21,6 +21,8 @@ _LEVEL_RANK = {
 }
 _DIFFICULTY_RANK = {REGULAR: 1, HARD: 2, EXTREME: 3}
 _NO_LUCK_SUBJECTS = {"LUCK": "luck_not_on_luck", "SAN": "luck_not_on_san"}
+NO_DICE_SUBJECTS = ("SAN", "LUCK")          # rolled without bonus or penalty dice (KRB p. 154; IH p. 220)
+NO_IMPROVEMENT_SKILLS = ("credit_rating", "cthulhu_mythos")     # never earn a check (KRB p. 94)
 
 
 def level_from_name(name: str) -> SuccessLevel:
@@ -37,9 +39,23 @@ def threshold(target: int, difficulty: str) -> int:
     return {REGULAR: target, HARD: target // 2, EXTREME: target // 5}[difficulty]
 
 
-def luck_adjusted_level(effective: int, target: int, rules: CheckRules) -> SuccessLevel:
+def roll_level(roll: int, target: int, difficulty: str, rules: CheckRules) -> SuccessLevel:
+    """The level of a roll on a check at ``difficulty``: the one decision of the fumble range, which follows the
+    number the roll had to reach, not the full target (KRB pp. 90-91; docs/ROLLS.md §2)."""
+    return success_level(roll, target, rules, required=threshold(int(target), difficulty))
+
+
+def headline_level(level: SuccessLevel, difficulty: str) -> SuccessLevel:
+    """The level a result is headed with: a success short of the required difficulty is headed as a failure (the
+    level actually rolled is shown under it)."""
+    if meets(level, difficulty) or level in (SuccessLevel.FAIL, SuccessLevel.FUMBLE):
+        return level
+    return SuccessLevel.FAIL
+
+
+def luck_adjusted_level(effective: int, target: int, rules: CheckRules, difficulty: str = REGULAR) -> SuccessLevel:
     """A Luck-adjusted result is never a Critical: at most an Extreme success (docs/ROLLS.md §2)."""
-    level = success_level(effective, target, rules)
+    level = roll_level(effective, target, difficulty, rules)
     return SuccessLevel.EXTREME if level == SuccessLevel.CRITICAL else level
 
 
@@ -82,7 +98,8 @@ def upgrade_targets(facts: RollFacts) -> List[str]:
 
 def improvement_check_earned(subject_kind: str, attempt: str, natural_level: SuccessLevel,
                              difficulty: str, luck_spent: int = 0, ruleset: str = "coc7e", *,
-                             talent_withholds: bool = False, replaced: bool = False) -> bool:
+                             talent_withholds: bool = False, replaced: bool = False,
+                             subject_key: Optional[str] = None, bonus_penalty: int = 0) -> bool:
     """Whether a roll earns a skill improvement check (docs/ROLLS.md §2, "Improvement checks").
 
     * Only skills improve through checks: characteristic, Luck, SAN and plain
@@ -92,13 +109,15 @@ def improvement_check_earned(subject_kind: str, attempt: str, natural_level: Suc
     * A natural success that Luck upgrades (e.g. Regular → Hard) keeps its check
       (Chaosium staff ruling on BRP Central) — so the natural result decides.
     * Pushed attempts are not judged yet (pushed rolls are not implemented).
+    * A roll made with a bonus die (the net dice as rolled, after talents) earns nothing; Credit Rating and
+      Cthulhu Mythos never earn one (KRB p. 94).
     * Pulp Cthulhu: a roll with any Luck spent earns no check, even a natural
       success that Luck only upgraded (docs/PULP.md 2.8).
     * Talents (lane T2, from the talent rows): a roll replaced by another (a talent applied after it)
       earns nothing; a roll made with a talent part marked no_improvement (Master of Disguise's die
       bought with Luck) earns nothing (docs/PULP.md "Talents in play").
     """
-    if replaced or talent_withholds:
+    if replaced or talent_withholds or bonus_penalty > 0 or subject_key in NO_IMPROVEMENT_SKILLS:
         return False
     if luck_spent and normalize(ruleset) == PULP:
         return False
@@ -120,8 +139,20 @@ def luck_options(facts: RollFacts, luck_available: Optional[int]) -> List[LuckOp
         cost = facts.natural - th
         if cost <= 0 or (luck_available is not None and cost > luck_available) or _over_cap(facts, cost):
             continue
-        out.append(LuckOption(diff, cost, th, luck_adjusted_level(th, facts.target, facts.rules)))
+        out.append(LuckOption(diff, cost, th, luck_adjusted_level(th, facts.target, facts.rules, facts.difficulty)))
     return out
+
+
+def luck_kind_reason(facts: RollFacts) -> Optional[str]:
+    """Why a roll of this kind never takes Luck (an i18n code), or None: the one decision for the refusal and for the
+    result footer's "Luck spending on"."""
+    if facts.attempt != "original":
+        return "luck_not_on_pushed"
+    if facts.subject_kind == "numeric" or not facts.has_investigator or facts.luck_scope == "none":
+        return "luck_needs_investigator"
+    if facts.subject_kind == "characteristic" and facts.subject_key in _NO_LUCK_SUBJECTS:
+        return _NO_LUCK_SUBJECTS[facts.subject_key]
+    return None
 
 
 def luck_eligibility(facts: RollFacts, *, current_luck: Optional[int], spending_allowed_now: bool,
@@ -130,12 +161,9 @@ def luck_eligibility(facts: RollFacts, *, current_luck: Optional[int], spending_
 
     Reason codes are i18n catalogue entries.
     """
-    if facts.attempt != "original":
-        return "luck_not_on_pushed", []
-    if facts.subject_kind == "numeric" or not facts.has_investigator or facts.luck_scope == "none":
-        return "luck_needs_investigator", []
-    if facts.subject_kind == "characteristic" and facts.subject_key in _NO_LUCK_SUBJECTS:
-        return _NO_LUCK_SUBJECTS[facts.subject_key], []
+    kind = luck_kind_reason(facts)
+    if kind is not None:
+        return kind, []
     if not (facts.rules_allow_luck and spending_allowed_now):
         return "luck_rule_off", []
     if facts.luck_spent:

@@ -69,7 +69,7 @@ Only settings the engine actually supports are offered:
 | Setting | Values | Engine hook |
 |---|---|---|
 | Critical range | 1 (RAW: 01 only) to 5 | `CheckRules.critical_max`; a roll ≤ N is a Critical (as the engine implements it, independent of the skill value) |
-| Fumble rule | `raw` (96–100 when skill < 50, else 100) or `only_100` | `CheckRules.fumble_low_skill_threshold` |
+| Fumble rule | `raw` (96–100 when the number the roll must reach, by difficulty, is < 50; else 100) or `only_100` | `CheckRules.fumble_low_skill_threshold` |
 | Cap on starting skills (`skill_cap`) | 30–200, or 0 for none; 80 unless the Keeper changes it | character creation for investigators made for the campaign (docs/PULP.md, "Making a character for a campaign"); a note when a hero over it joins |
 | Who picks a two-effect talent's effect (`talent_pick`) | `keeper` (the default) or `player` | `/check declare:` for Scary, Shadow and Handy when both effects are possible: `keeper` posts a request a Keeper answers before the roll (docs/PULP.md, "Talents in play"); `player` has the player name it. Under `keeper` a Keeper's or outsider's own hero rolling in the channel names it too: only a participant's roll asks the Keeper |
 

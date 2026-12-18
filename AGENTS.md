@@ -23,10 +23,27 @@ fix rounds): `docs/audit/`.
 - **Local working papers.** The owner's clone may hold a git-excluded `docs/pulp/` folder (plan and
   unscrubbed review papers with local paths). Never commit it; the public copy is `docs/audit/`.
 
+## Pace and tests
+
+The owner (2026-12-18) pointed this project at the charter he wrote for another of his projects:
+"I'm worried that excessive testing and ritual is creeping back in, I want better efficiency", and
+"Your instinct generally should be to cut these kind of records and tests. We're building a game
+quickly, not writing like critical infrastructure". Here that means:
+
+- **Kept:** one review by two reviewers from two model families for each batch of work; no rulebook
+  text; the suite's time budget.
+- **A feature gets a few tests:** the ordinary paths a player and a Keeper take, and one for each
+  real defect found. No table of every combination, no test per refusal, no count that only
+  restates the length of a list, no planted-mistake runs, no statement before editing, no separate
+  review of a test-only change, unless a real defect in the last few rounds calls for it.
+- **The instinct is to cut:** a test, count or record that restates what the bot produces and gets
+  in the way is deleted, not repaired; the commit says what stopped being checked.
+- **Batches:** three or four pieces of work, then one review, one fix run, one push and restart.
 ## Working in the code
 
-- Tests: `python -m pytest -q` from the project's virtual environment. The whole suite passes
-  before any commit, including after docs-only changes (some tests read the docs).
+- Tests: `python -m pytest -q` from the project's virtual environment. A builder runs the test
+  files its change touched; the whole suite runs once per batch of work, before a push (some tests
+  read the docs).
 - Suite time: the run ends with its wall time against a budget (`BUDGET_SECONDS` in
   `tests/conftest.py`) and the slowest test files. Over budget is a defect to fix before adding
   tests: share the set-up or split the slow file. Tests get their database from

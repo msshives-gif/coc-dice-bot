@@ -109,11 +109,10 @@ def consequence(part: data.Part, roll) -> Tuple[bool, Optional[int], int]:
     the roll's result. Only the consequence follows ``versus``: the roll's result, its record and its improvement
     check follow the skill. Lane T5, Y1/Y2: the one decision for the player's message (declared or not) and the
     Keeper's record."""
-    from cocbot.mechanics.checks import success_level
-    from cocbot.rolls.rules import meets
+    from cocbot.rolls.rules import meets, roll_level
     number = int(roll.effective)
     if part.versus:
-        met = meets(success_level(number, int(part.versus), roll.rules.to_check_rules()), roll.difficulty)
+        met = meets(roll_level(number, int(part.versus), roll.difficulty, roll.rules.to_check_rules()), roll.difficulty)
     else:
         met = roll.met
     return bool(part.on_fail) and not met, part.versus, number

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import Optional
 
 
 class SuccessLevel(str, Enum):
@@ -43,21 +44,25 @@ class CheckRules:
 RAW_RULES = CheckRules()
 
 
-def success_level(roll: int, target: int, rules: CheckRules = RAW_RULES) -> SuccessLevel:
+def success_level(roll: int, target: int, rules: CheckRules = RAW_RULES,
+                  required: Optional[int] = None) -> SuccessLevel:
     """Classify a d100 roll against a target using CoC 7e rules.
 
     Hard success is a roll <= target/2, Extreme success <= target/5
     (both rounded down, as in the 7e character sheet's half/fifth values).
+    ``required``: the number the roll had to reach (half or a fifth of the target
+    for a Hard or Extreme check); the low-skill fumble band follows it. Default: the target.
     """
     roll = int(roll)
     target = int(target)
+    basis = target if required is None else int(required)
 
     if roll <= rules.critical_max:
         return SuccessLevel.CRITICAL
 
     if roll == 100:
         return SuccessLevel.FUMBLE
-    if target < rules.fumble_low_skill_threshold and roll >= rules.fumble_low_skill_min:
+    if basis < rules.fumble_low_skill_threshold and roll >= rules.fumble_low_skill_min:
         return SuccessLevel.FUMBLE
 
     if roll > target:

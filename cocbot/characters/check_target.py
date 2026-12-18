@@ -141,7 +141,7 @@ def resolve_check_target(
         if inv is None:
             raise CheckTargetError(
                 f"**{skill.display_name}** is based on {skill.derived_formula}, so it needs an active "
-                f"investigator. Use `/character select`."
+                f"investigator. Use `/character select` (or `/check <number>`)."
             )
         base, base_note = eval_derived_formula(skill.derived_formula or "", inv.characteristics)
         if base is None:

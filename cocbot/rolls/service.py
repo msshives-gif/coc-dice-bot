@@ -28,18 +28,20 @@ from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvalidState, NotFound, ValidationError, check_current, touch
 from cocbot.i18n import Msg
-from cocbot.mechanics.checks import SuccessLevel, success_level
+from cocbot.mechanics.checks import SuccessLevel
 from cocbot.mechanics.dice import D100BPCandidates, roll_d100_bonus_penalty_candidates
 from cocbot.rolls.rules import (
     DIFFICULTIES,
     REGULAR,
     LuckOption,
     RollFacts,
+    headline_level,
     improvement_check_earned,
     level_from_name,
     luck_adjusted_level,
     luck_eligibility,
     meets,
+    roll_level,
     threshold,
 )
 
@@ -95,6 +97,11 @@ class Roll:
         return meets(self.effective_level, self.difficulty)
 
     @property
+    def headline(self) -> SuccessLevel:
+        """The level the result is headed with (``headline_level``): a failure when the required level was missed."""
+        return headline_level(self.effective_level, self.difficulty)
+
+    @property
     def natural_met(self) -> bool:
         return meets(self.natural_level, self.difficulty)
 
@@ -109,7 +116,8 @@ class Roll:
         return improvement_check_earned(self.subject_kind, self.attempt, self.natural_level, self.difficulty,
                                         self.luck_spent, self.rules.ruleset,
                                         talent_withholds=self.no_improvement_talent is not None,
-                                        replaced=self.replaced_by is not None)
+                                        replaced=self.replaced_by is not None,
+                                        subject_key=self.subject_key, bonus_penalty=self.bonus_penalty)
 
     def facts(self) -> RollFacts:
         return RollFacts(self.subject_kind, self.subject_key, self.investigator_id is not None, self.attempt,
@@ -198,7 +206,7 @@ class RollService:
         dice = roll_d100_bonus_penalty_candidates(bp=bonus_penalty)
         target = plan.target
         check_rules = plan.rules.to_check_rules()
-        level = success_level(dice.chosen, target.value, check_rules)
+        level = roll_level(dice.chosen, target.value, difficulty, check_rules)
         inv = target.investigator
         scope = luck_scope(plan)
         dice_json = json.dumps({"candidates": dice.candidates, "tens": dice.tens_candidates, "ones": dice.ones},
@@ -238,7 +246,7 @@ class RollService:
         transaction and records the talent row naming ``old``."""
         if difficulty not in DIFFICULTIES:
             raise ValidationError(Msg("difficulty_invalid", modes=", ".join(DIFFICULTIES)))
-        level = success_level(dice.chosen, old.target, old.rules.to_check_rules())
+        level = roll_level(dice.chosen, old.target, difficulty, old.rules.to_check_rules())
         dice_json = json.dumps({"candidates": dice.candidates, "tens": dice.tens_candidates, "ones": dice.ones},
                                sort_keys=True)
         cur = self.conn.execute(

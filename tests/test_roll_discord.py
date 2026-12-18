@@ -104,7 +104,8 @@ class RollDiscordTests(unittest.TestCase):
         desc = kw["embed"].description
         self.assertIn("Required: **Extreme**", desc)
         self.assertIn("❌ not met", desc)
-        self.assertIn("HARD SUCCESS", kw["embed"].title)
+        self.assertIn("FAILURE", kw["embed"].title)                 # lane W, W4: headed by the required level
+        self.assertIn("Rolled: **Hard success**", desc)               # the level rolled, underneath
         self.assertIn("Roll #1", kw["embed"].footer.text)
         self.assertIn("view", kw)                       # 13 Luck lowers 25 to 12: Extreme reachable
 
