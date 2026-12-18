@@ -144,8 +144,43 @@ OWNED = ("investigators", "investigator_skills", "investigator_skill_points", "i
          "investigator_talents", "active_investigators")
 
 
+class _Image:
+    """Lane Q2: a database as it stood, kept as its bytes (``Connection.serialize``) and compared by its dump.
+
+    A dump is read from those bytes, so two equal byte strings have the same dump: equality is answered by the
+    bytes when they are equal, and otherwise by the two dumps, made then and compared exactly as before. The
+    verdict is the dump's in every case; only the dumps of a database that did not change are skipped. Its repr
+    is the dump, so a failure shows what it showed before."""
+
+    def __init__(self, data):
+        self.data = data
+
+    def dump(self):
+        conn = sqlite3.connect(":memory:")
+        try:
+            conn.deserialize(self.data)
+            return list(conn.iterdump())
+        finally:
+            conn.close()
+
+    def __eq__(self, other):
+        if not isinstance(other, _Image):
+            return NotImplemented
+        return self.data == other.data or self.dump() == other.dump()
+
+    def __ne__(self, other):
+        eq = self.__eq__(other)
+        return eq if eq is NotImplemented else not eq
+
+    __hash__ = None
+
+    def __repr__(self):
+        return repr(self.dump())
+
+
 def dump(conn):
-    return list(conn.iterdump())
+    """The database as this connection reads it (what ``list(conn.iterdump())`` read), as an _Image (lane Q2)."""
+    return _Image(conn.serialize())
 
 
 def rev(conn, inv_id):
@@ -390,6 +425,18 @@ def _module(path):
     return os.path.relpath(path, ROOT)[:-3].replace(os.sep, ".")
 
 
+_CODE_MODULE = {}       # lane Q2: a code object's file name -> its module under _CODE (None: not ours), worked out once
+
+
+def _code_module(filename):
+    """The module chain() records for frames of this file, or None: the same test as chain() made for each frame
+    (abspath, then under _CODE), a function of the file name only, so it is kept."""
+    if filename not in _CODE_MODULE:
+        path = os.path.abspath(filename)
+        _CODE_MODULE[filename] = _module(path) if path.startswith(_CODE) else None
+    return _CODE_MODULE[filename]
+
+
 class WriteRecorder:
     def __init__(self):
         self.writes = []          # (statement, table, chain, after_touch, is_touch, trigger)
@@ -398,9 +445,9 @@ class WriteRecorder:
     def chain():
         out, f = [], sys._getframe(2)
         while f is not None:
-            path = os.path.abspath(f.f_code.co_filename)
-            if path.startswith(_CODE):
-                out.append((_module(path), f.f_code.co_qualname))
+            module = _code_module(f.f_code.co_filename)
+            if module is not None:
+                out.append((module, f.f_code.co_qualname))
             f = f.f_back
         return out
 
@@ -664,9 +711,9 @@ class R3ServiceTests(Recorded, Fixtures, unittest.TestCase):
 _WRITE_SQL = re.compile(r"\b(INSERT(\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(%s)\b" % "|".join(OWNED), re.I)
 
 
-def _functions(path, module):
-    """(qualified name, node) of every function in a module, with its class."""
-    tree = ast.parse(open(path, encoding="utf-8").read())
+def _functions(path, module, source=None):
+    """(qualified name, node) of every function in a module, with its class (``source``: the file's text, read)."""
+    tree = ast.parse(open(path, encoding="utf-8").read() if source is None else source)
     out = []
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -678,6 +725,41 @@ def _functions(path, module):
     return out
 
 
+def _callee_names(node):
+    for n in ast.walk(node):
+        if isinstance(n, ast.Call):
+            if any(k.arg == "write" and isinstance(k.value, ast.Constant) and k.value.value is False
+                   for k in n.keywords):
+                continue                                      # touch's read-only form (check_current)
+            f = n.func
+            if isinstance(f, ast.Attribute):
+                if isinstance(f.value, ast.Name) and f.value.id == "repo":
+                    yield "repo." + f.attr
+                elif f.attr not in ("update", "join"):        # dict.update and str.join are everywhere: repo.update
+                    yield f.attr                              # is above; CampaignService.join is called from apps/
+            elif isinstance(f, ast.Name):
+                yield f.id
+
+
+_FACTS = {}     # lane Q2: (module, its source text) -> {function: (writes by SQL in its own text, the names it calls)}
+
+
+def _facts(path, module):
+    """For each function of one file: whether its own text has the SQL of a write, and the names it calls. Both
+    are read from the file's text alone, so they are kept by (module, text): a file whose text differs (a planted
+    function) is read again."""
+    with open(path, encoding="utf-8") as fh:
+        source = fh.read()
+    key = (module, source)
+    if key not in _FACTS:
+        out = {}
+        for qual, node in _functions(path, module, source):
+            texts = [n.value for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+            out[qual] = (any(_WRITE_SQL.search(t) for t in texts), frozenset(_callee_names(node)))
+        _FACTS[key] = out
+    return _FACTS[key]
+
+
 def scan_service_layer(root=ROOT):
     """Every function of the service layer (cocbot/) that writes an investigator-owned table: by SQL in its
     own text, or by calling such a function (by name; repo_investigators functions as ``repo.<name>``)."""
@@ -687,28 +769,9 @@ def scan_service_layer(root=ROOT):
             if f.endswith(".py"):
                 path = os.path.join(dirpath, f)
                 module = os.path.relpath(path, root)[:-3].replace(os.sep, ".")
-                for qual, node in _functions(path, module):
-                    funcs[(module, qual)] = node
-    direct = set()
-    for key, node in funcs.items():
-        texts = [n.value for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
-        if any(_WRITE_SQL.search(t) for t in texts):
-            direct.add(key)
-
-    def callee_names(node):
-        for n in ast.walk(node):
-            if isinstance(n, ast.Call):
-                if any(k.arg == "write" and isinstance(k.value, ast.Constant) and k.value.value is False
-                       for k in n.keywords):
-                    continue                                      # touch's read-only form (check_current)
-                f = n.func
-                if isinstance(f, ast.Attribute):
-                    if isinstance(f.value, ast.Name) and f.value.id == "repo":
-                        yield "repo." + f.attr
-                    elif f.attr not in ("update", "join"):        # dict.update and str.join are everywhere: repo.update
-                        yield f.attr                              # is above; CampaignService.join is called from apps/
-                elif isinstance(f, ast.Name):
-                    yield f.id
+                for qual, fact in _facts(path, module).items():
+                    funcs[(module, qual)] = fact
+    direct = {key for key, (by_sql, _) in funcs.items() if by_sql}
 
     def call_name(key):
         module, qual = key
@@ -718,7 +781,7 @@ def scan_service_layer(root=ROOT):
     writes = set(direct)
     while True:
         names = {call_name(k) for k in writes}
-        more = {k for k, node in funcs.items() if k not in writes and names & set(callee_names(node))}
+        more = {k for k, (_, called) in funcs.items() if k not in writes and names & called}
         if not more:
             return writes
         writes |= more
@@ -1059,14 +1122,29 @@ class ScreenTests(Recorded, spec_tests.ScreenTests):
     def svc(self):
         return InvestigatorService(self.c())
 
+    # Lane Q2: get, rev and dump read through one connection kept for the test (made by c(), as before), not a new
+    # connection per read. Outside a transaction each read sees what is committed at that moment, as a new
+    # connection would (SQLite checks the file for changes at the start of every read); none of them writes, so it
+    # never holds a transaction. It is dropped when the test puts the database file back (probe_edits), since a
+    # file put back can carry a change counter it has seen before.
+    def reader(self):
+        if getattr(self, "_reader", None) is None:
+            self._reader = self.c()
+        return self._reader
+
+    def drop_reader(self):
+        if getattr(self, "_reader", None) is not None:
+            self._reader.close()
+            self._reader = None
+
     def get(self, a):
-        return self.svc().get(OWNER, a)
+        return InvestigatorService(self.reader()).get(OWNER, a)
 
     def rev(self, a):
-        return rev(self.c(), a)
+        return rev(self.reader(), a)
 
     def dump(self):
-        return dump(self.c())
+        return dump(self.reader())
 
     def editor(self, a, confirm=None):
         return self.build(lambda: self.V.EditorView(self.ctx(), self.get(a), confirm=confirm))
@@ -1954,6 +2032,7 @@ class ScreenTests(Recorded, spec_tests.ScreenTests):
                                    if before_all.get(k, (0, 0)) != after_all.get(k, (0, 0))}
                         self.assertLessEqual(changed, {key}, "the save changed another skill's points")
                 finally:
+                    self.drop_reader()             # lane Q2: the file is put back; the next read opens it afresh
                     dst = sqlite3.connect(self.db)
                     snap.backup(dst)
                     dst.close()

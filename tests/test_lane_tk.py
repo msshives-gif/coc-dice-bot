@@ -367,9 +367,28 @@ class KeeperPickTests(_Helpers):
         self.arun(button.callback(p))
         return p
 
+    # Lane Q2: the test's own reads go through one connection kept for the test (opened as get_conn opens one),
+    # not a new connection per read. Each SELECT runs on its own, outside any transaction, so it reads what is
+    # committed at that moment, as a new connection would (SQLite checks the file for changes at the start of
+    # every read). Every read is fetched whole, so no read is left holding the file. It is dropped before the test
+    # replaces the database file (_screen) and before the base tearDown removes it.
+    def reader(self):
+        if getattr(self, "_reader", None) is None:
+            from cocbot.db.connection import connect
+            self._reader = connect(self.db)
+        return self._reader
+
+    def drop_reader(self):
+        if getattr(self, "_reader", None) is not None:
+            self._reader.close()
+            self._reader = None
+
+    def tearDown(self):
+        self.drop_reader()
+        super().tearDown()
+
     def q(self, sql, *args):
-        with self.conn() as c:
-            return [tuple(r) for r in c.execute(sql, args)]
+        return [tuple(r) for r in self.reader().execute(sql, args).fetchall()]
 
     def state(self):
         """Every table a request could touch, and the investigator's own row."""
@@ -784,10 +803,8 @@ class KeeperPickTests(_Helpers):
 
     def everything(self):
         """The row count of every table in the database."""
-        with self.conn() as c:
-            names = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' "
-                                             "AND name NOT LIKE 'sqlite_%'")]
-            return {n: c.execute(f'SELECT COUNT(*) FROM "{n}"').fetchone()[0] for n in names}
+        names = [r[0] for r in self.q("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+        return {n: self.q(f'SELECT COUNT(*) FROM "{n}"')[0][0] for n in names}
 
     def _unlink(self):
         from cocbot.campaigns.service import CampaignService
@@ -1433,6 +1450,7 @@ class KeeperPickTests(_Helpers):
         Returns (view, the buttons on the screen by name, the board of messages as they landed)."""
         import dataclasses
         from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+        self.drop_reader()                      # lane Q2: the file is replaced; the next read opens it afresh
         with open(self.db, "wb") as fh:
             fh.write(self._snaps[vis])
         i = play.it(ALICE, TABLE, interaction_id=self.REQUEST_ID)
@@ -1470,9 +1488,8 @@ class KeeperPickTests(_Helpers):
         return view, buttons, board
 
     def _rows(self, table):
-        with self.conn() as c:
-            cols = [r[1] for r in c.execute(f"PRAGMA table_info({table})") if not r[1].endswith("_at")]
-            return [tuple(r) for r in c.execute(f"SELECT {', '.join(cols)} FROM {table} ORDER BY rowid")]
+        cols = [r[1] for r in self.q(f"PRAGMA table_info({table})") if not r[1].endswith("_at")]
+        return self.q(f"SELECT {', '.join(cols)} FROM {table} ORDER BY rowid")
 
     @staticmethod
     def _told(p):

@@ -455,12 +455,9 @@ class ScreenTests(unittest.TestCase):
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
         self.env.start()
         from apps.discord_bot.main import CocBot, register_commands
-        from cocbot.db.bootstrap import bootstrap
-        from cocbot.db.connection import get_conn
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
-        with get_conn(self.db) as conn:
-            bootstrap(conn)
+        fresh_db(self.db).close()                       # a copy of one bootstrap (tests/test_helpers_db.py)
         self.loop = asyncio.new_event_loop()
         self.bot = CocBot(db_path=self.db)
         register_commands(self.bot)

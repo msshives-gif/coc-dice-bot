@@ -58,16 +58,16 @@ class PulpDiscordTests(unittest.TestCase):
         from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.pulp_cog import PulpCog
         from cocbot.characters.service import InvestigatorService
-        from cocbot.db.bootstrap import bootstrap
         from cocbot.db.connection import get_conn
         from cocbot.pulp.service import PulpService
+        from tests.helpers import fresh_db
 
         self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": ""})
         self.env.start()
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
+        fresh_db(self.db).close()                       # a copy of one bootstrap (tests/test_helpers_db.py)
         with get_conn(self.db) as conn:
-            bootstrap(conn)
             svc = InvestigatorService(conn)
             ada = svc.create(ALICE, "Ada", ruleset="pulp")
             PulpService(conn).set_archetype(ALICE, ada.id, "beefcake")
