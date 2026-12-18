@@ -1,0 +1,80 @@
+"""Lane Rs2: /pulp sanity, /pulp wound and /pulp heal do their own bookkeeping in a campaign.
+
+Ada (a Pulp hero in Masks at TABLE): HP maximum 24, SAN 45, Luck 50 (tests.test_lane_rs's fixtures). Expected values by
+hand: a Sanity loss of 12 halved costs 24 Luck and leaves 6 (SAN 45 -> 39, the 5-or-more reminder); a 5-point hit from
+24 is "just hurt" (HP 19); First Aid 3 from 20 is 23, then 4 stops at 24, then any roll at 24 changes nothing.
+"""
+import unittest
+
+from tests import test_pulp_discord_play as play
+from tests.test_discord_layer import HAVE_DISCORD
+from tests import test_lane_rs as rs
+from tests.test_lane_rs import ALICE, KEEPER, TABLE, GUILD
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class LaneRs2Tests(rs.RsBase):
+    def events(self, last):
+        return self.q("SELECT actor_user_id, kind, field, old_value, new_value FROM campaign_events "
+                      "WHERE event_id>? ORDER BY event_id", last)
+
+    def test_sanity_applies_the_loss_once_and_the_keeper_can_revert_it(self):
+        self.put(luck=50, san=45)
+        last = self.last_event()
+        call = self.pulp_cmd("sanity", play.it(ALICE, TABLE), 12, 0)
+        self.assertIn("45 → 39", play.text_of(call))
+        press = play.PulpDiscordTests.confirm(self, call, ALICE, channel=TABLE)
+        (args, kw) = press.followup.calls[0]
+        self.assertFalse(kw.get("ephemeral", False))
+        self.assertIn("SAN: 45 → 39", args[0])
+        self.assertIn("6 Sanity lost at once", args[0])
+        self.assertEqual(self.values()[2:], (39, 26))
+        self.assertEqual(self.events(last), [(str(ALICE), "pulp_halve_sanity", "luck", "50", "26"),
+                                             (str(ALICE), "resource", "san", "45", "39")])
+        # a second press of the same confirmation applies nothing twice
+        play.PulpDiscordTests.confirm(self, call, ALICE, channel=TABLE)
+        self.assertEqual(self.values()[2:], (39, 26))
+        self.assertEqual(len(self.events(last)), 2)
+        # the Keeper reverts the Sanity part from the panel; the Luck stays spent
+        from apps.discord_bot.keeper_views import render_history
+        from apps.discord_bot.views import Ctx
+        embed, view = self.arun(rs.NothingLostTests._make(
+            lambda: render_history(Ctx(self.db, KEEPER, GUILD), self.cid, self.ada_id)))
+        option = next(o.value for o in view.revert_select.options if "SAN 45 → 39" in o.label)
+        view.revert_select._values = [option]
+        click = self.it(KEEPER, TABLE)
+        self.arun(view.revert_select.callback(click))
+        self.arun(click.response.calls[0][2]["view"].confirm_button.callback(self.it(KEEPER, TABLE)))
+        self.assertEqual(self.values()[2:], (45, 26))
+
+    def test_wound_applied_in_a_campaign_and_the_lookup(self):
+        self.put(hp=24)
+        last = self.last_event()
+        call = self.pulp_cmd("wound", play.it(ALICE, TABLE), 5)
+        self.assertFalse(call[2].get("ephemeral"))
+        text = play.text_of(call)
+        self.assertIn("HP 24 − 5 → 19", text)
+        self.assertIn("Just hurt", text)
+        self.assertIn("Saved", text)
+        self.assertEqual(self.values()[0], 19)
+        self.assertEqual(self.events(last), [(str(ALICE), "resource", "hp", "24", "19")])
+        call = self.pulp_cmd("wound", play.it(ALICE, TABLE), 5, False)          # apply:False: today's lookup
+        self.assertTrue(call[2].get("ephemeral"))
+        self.assertIn("nothing was changed", play.text_of(call))
+        self.assertEqual(self.values()[0], 19)
+        self.assertEqual(len(self.events(last)), 1)
+
+    def test_heal_in_a_campaign_raises_hp_and_stops_at_the_maximum(self):
+        self.put(hp=20)
+        last = self.last_event()
+        for die, hp in ((3, 23), (4, 24), (2, 24)):
+            play.feed(die)
+            text = play.text_of(self.pulp_cmd("heal", play.it(ALICE, TABLE), play.choice("first_aid")))
+            self.assertEqual(self.values()[0], hp)
+        self.assertIn("already at the maximum", text)
+        self.assertEqual(self.events(last), [(str(ALICE), "pulp_hp", "hp", "20", "23"),
+                                             (str(ALICE), "pulp_hp", "hp", "23", "24")])
+
+
+if __name__ == "__main__":
+    unittest.main()

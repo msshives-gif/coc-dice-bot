@@ -513,7 +513,7 @@ def confirm_text(p, lang: str, talents: Sequence[str] = ()) -> str:
         if p.resilient_points:
             parts.append(render("pp_confirm_resilient", lang, tag=tag("auto"), points=p.resilient_points,
                                 before=p.sanity_half, after=p.sanity_loss_after))
-        who = render("pp_san_keeper" if p.campaign_name else "pp_san_self", lang, tag=tag("manual"))
+        who = render("pp_san_bot", lang, tag=tag("auto"), old=p.san_before, new=p.san_after)    # lane Rs2
         parts.append(render("pp_confirm_sanity_total", lang, luck=luck, cost=cost, after=after, loss=p.sanity_loss,
                             final=p.sanity_loss_after, who=who))
         parts += moment_lines(talents, "sanity_loss", lang, campaign)
@@ -568,7 +568,11 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: S
                                 cost=res.luck_cost - res.resilient_points))
         if res.resilient_points:
             lines.append(render("pp_done_sanity_resilient", lang, tag=tag("auto"), points=res.resilient_points))
-        lines.append(render("pp_san_keeper" if campaign_name else "pp_san_self", lang, tag=tag("manual")))
+        if res.san_before is not None and res.san_after is not None:     # lane Rs2: the bot applied the loss
+            lines.append(render("pp_san_bot", lang, tag=tag("auto"), old=res.san_before, new=res.san_after))
+            from cocbot.ui.quick_adjust_text import SANITY_REMINDER_LOSS
+            if res.san_before - res.san_after >= SANITY_REMINDER_LOSS:      # the reminder /adjust shows
+                lines.append(render("qa_san_insanity", lang, loss=res.san_before - res.san_after))
         lines += moment_lines(talents, "sanity_loss", lang, keeper_applies(context=campaign_name))
         text = "\n".join(lines)
     elif k == "stay_conscious":
@@ -635,20 +639,22 @@ def recovery_table(recovery, campaign_name: str, lang: str) -> str:
 
 # --- wounds (2.16) and healing (2.15) ----------------------------------------------------------------
 
-def wound_text(name: str, w, campaign_name: Optional[str], lang: str, talents: Sequence[str] = ()) -> str:
+def wound_text(name: str, w, campaign_name: Optional[str], lang: str, talents: Sequence[str] = (),
+               applied: bool = False) -> str:
     """T2c: after the arithmetic, a manual line for every held part at the wound moment (damage the
-    player lowers before entering it: Tough Guy, Stout Constitution, Insane constitution)."""
+    player lowers before entering it: Tough Guy, Stout Constitution, Insane constitution). Lane Rs2: ``applied``
+    when the hit points were lowered, else the text is a lookup that changed nothing."""
     lines = [render("pp_wound_head", lang, name=name, hp=w.hp_before, max=w.max_hp, damage=w.damage,
                     after=w.hp_after),
              render(f"pp_wound_{w.outcome}", lang, max=w.max_hp),
              render("pp_wound_rule", lang),
-             render("pp_wound_note_campaign" if campaign_name else "pp_wound_note_personal", lang)]
+             render("pp_wound_note_applied" if applied else "pp_wound_note_lookup", lang)]
     return "\n".join(lines + moment_lines(talents, "wound", lang, keeper_applies(context=campaign_name)))
 
 
 def heal_text(res, lang: str) -> str:
     """A healing result (``PulpService.heal``): the dice or the day's amount, the arithmetic up to the
-    maximum, and whether the sheet changed or the Keeper applies it. Numbers from the result only."""
+    maximum, and that it was saved (lane Rs2: in a campaign too) or changed nothing. Numbers from the result only."""
     name, amount, hp, hp_max, new_hp = res.investigator_name, res.heal_amount, res.hp_before, res.hp_max, res.hp_after
     if res.heal_kind == "natural":
         base = amount - (1 if res.medicine_success else 0)
@@ -665,9 +671,11 @@ def heal_text(res, lang: str) -> str:
                             new=new_hp))
     else:
         lines.append(render("pp_heal_hp", lang, hp=hp, amount=amount, new=new_hp, max=hp_max))
-    # CX2: the Keeper adds what the hero actually gains (capped at the maximum), not the rolled amount
-    lines.append(render("pp_heal_applied", lang) if res.applied
-                 else render("pp_heal_keeper", lang, tag=tag("manual"), amount=res.heal))
+    # lane Rs2: the healing is written in a campaign too (logged in its history)
+    if not res.heal:
+        lines.append(render("pp_heal_at_max", lang))
+    else:
+        lines.append(render("pp_heal_applied_campaign" if res.campaign_id is not None else "pp_heal_applied", lang))
     return "\n".join(lines)
 
 

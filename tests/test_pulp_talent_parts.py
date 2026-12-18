@@ -272,7 +272,7 @@ class TalentCommandTests(_PlayHelpers):
         self.assertIn("🤖 Auto · **Resilient** talent: 2 more Luck removes 2 more points", prompt)
         post = self.public(press)
         self.assertIn("🤖 Auto · **Resilient**: 2 more points removed for 2 Luck.", post)
-        self.assertIn("✋ Manual · The bot does not change SAN", post)
+        self.assertIn("🤖 Auto · The bot subtracts the remaining loss from SAN", post)       # lane Rs2
         self.set_res(luck=4)
         play.feed(36, 3, 7, 6)
         text = play.text_of(self.pulp_cmd("recover", play.it(play.ALICE)))

@@ -504,7 +504,7 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
 - [ ] `/pulp scratch` at full HP is refused ("maximum hit points"); after K lowers HP, it shows "Luck L − 20 = …" and "HP h + 1D6 (at most max)", and **Confirm** posts the result publicly [2.2].
 - [ ] `/pulp cheat_death` spends **every** Luck point; under 30 Luck it is refused [2.3].
 - [ ] `/pulp shrug_fumble`: 10 Luck; the roll still fails [2.4].
-- [ ] `/pulp sanity loss:8`: 16 Luck, the loss becomes 4; SAN is unchanged (the Keeper applies it) [2.5].
+- [ ] `/pulp sanity loss:8`: 16 Luck, the loss becomes 4; SAN drops by 4 (the post says old → new), and K can revert the SAN line from the Keeper Console history [2.5].
 - [ ] `/pulp conscious round:1` → **Confirm** → the private message offers **Next round (2): 2 Luck** → press it → confirm → **Next round (3): 4 Luck** [2.6].
 - [ ] `/pulp talent_luck` offers only talents with a Luck cost (e.g. Tough Guy 10).
 - [ ] Every spend changes A's values (the same on A's sheet anywhere); the Keeper Console history lists it. The same spend in a channel outside C is refused, saying to use C's channel.
@@ -516,8 +516,8 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
    - [ ] One public table, one row per hero: the 1D100 against Luck, 2D10+10 or 1D10+5, and Luck never above 99 [2.9]. Pressing **Confirm** again changes nothing.
 
 ### Other checks
-- [ ] `/pulp wound damage:<n>` names dead / dying / unconscious / CON roll / just hurt and changes nothing; used by K in the campaign channel it says it shows your own hero and changes nothing [2.16].
-- [ ] `/pulp heal kind:First Aid` outside a campaign saves the new HP (never above the maximum); in the campaign channel it gives the number for the Keeper [2.15].
+- [ ] `/pulp wound damage:<n>` names dead / dying / unconscious / CON roll / just hurt and lowers HP (never below 0); by A in the campaign channel it is posted and K's history lists it; with `apply:False` it changes nothing and is private; used by K in the campaign channel it says it shows your own hero and changes nothing [2.16].
+- [ ] `/pulp heal kind:First Aid` saves the new HP (never above the maximum), in the campaign channel too (posted, in the history); at the maximum it says nothing changed [2.15].
 - [ ] `/pulp table` posts each table publicly; "Random talents" rolls the active hero's number of talents and never one it holds.
 - [ ] `/pulp reference` shows each topic in English, 简体中文 and bilingual without being cut off.
 - [ ] Account B gets a polite "standard Call of Cthulhu 7e investigator" refusal for every `/pulp` command except `table` and `reference`.
@@ -533,12 +533,12 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
 4. `/check SAN`.
    - [ ] ✋ Manual lines for Hardened and for Resilient (pointing to `/pulp sanity`).
 5. `/pulp sanity loss:6 resilient:2` → **Confirm**.
-   - [ ] 🤖 Auto line for Resilient's points; ✋ Manual line "The bot does not change SAN".
+   - [ ] 🤖 Auto line for Resilient's points; 🤖 Auto line "The bot subtracts the remaining loss from SAN: old → new".
 6. `/pulp talent_luck talent:Tough Guy`.
    - [ ] The prompt: 🤖 Auto "the bot takes the Luck", then "Then yours to apply:" and a ✋ Manual line (take up to 5 off the damage before `/pulp wound`). The public post has both lines.
    - [ ] `/pulp talent_luck talent:resilient` is refused and names `/pulp sanity`.
 7. `/pulp wound damage:8`.
-   - [ ] A ✋ Manual line for Tough Guy (and for Insane constitution, if held); nothing on the sheet changes.
+   - [ ] A ✋ Manual line for Tough Guy (and for Insane constitution, if held); HP drops by 8 (`apply:False` changes nothing).
 8. `/pulp talents` and `/character view`.
    - [ ] Each talent listed part by part, each part with its tag (or "Creation") and its command; on the sheet each talent shows 🤖 and/or ✋.
 9. Repeat 2 and 6 with `/language` set to 简体中文 and to bilingual.

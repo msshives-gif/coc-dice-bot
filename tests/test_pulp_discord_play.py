@@ -319,7 +319,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("becomes 4", prompt)
         self.assertIn("8 → **4**", self.public(press))
         self.assertEqual(self.inv().luck, 34)
-        self.assertEqual(self.inv().san, 45)                           # SAN itself is not changed
+        self.assertEqual(self.inv().san, 41)                           # lane Rs2: the bot subtracts the 4
         self.give("resilient")
         self.set_res(luck=50)
         prompt, press = self.spend("sanity", 20, 5)                    # 20 -> 10 for 40, Resilient 5 for 5
@@ -361,18 +361,18 @@ class PulpDiscordTests(unittest.TestCase):
         with self.conn() as c:
             InvestigatorService(c).set_characteristics(ALICE, self.ada_id, {**FULL, "SIZ": 55})   # max 22
         self.set_res(hp=8)
-        self.assertIn("**Dying.**", text_of(self.pulp_cmd("wound", it(ALICE), 18)))   # Jack, p. 66
-        self.assertIn("**Dead.**", text_of(self.pulp_cmd("wound", it(ALICE), 22)))
+        self.assertIn("**Dying.**", text_of(self.pulp_cmd("wound", it(ALICE), 18, False)))   # Jack, p. 66
+        self.assertIn("**Dead.**", text_of(self.pulp_cmd("wound", it(ALICE), 22, False)))
         with self.conn() as c:
             InvestigatorService(c).set_characteristics(ALICE, self.ada_id, {**FULL, "CON": 85, "SIZ": 85})  # 34
         self.set_res(hp=17)
-        text = text_of(self.pulp_cmd("wound", it(ALICE), 19))
+        text = text_of(self.pulp_cmd("wound", it(ALICE), 19, False))       # lane Rs2: apply:False is the lookup
         self.assertIn("**Dying.**", text)
         self.assertIn("HP 17 − 19 → 0", text)
-        self.assertIn("nothing on the sheet was changed", text)
+        self.assertIn("nothing was changed", text)
         self.assertEqual(self.inv().hp, 17)
-        self.assertIn("CON roll", text_of(self.pulp_cmd("wound", it(ALICE), 17)))
-        self.assertIn("Just hurt", text_of(self.pulp_cmd("wound", it(ALICE), 3)))
+        self.assertIn("CON roll", text_of(self.pulp_cmd("wound", it(ALICE), 17, False)))
+        self.assertIn("Just hurt", text_of(self.pulp_cmd("wound", it(ALICE), 3, False)))
 
     def test_heal_personal_and_campaign(self):
         self.set_res(hp=10)
@@ -394,8 +394,8 @@ class PulpDiscordTests(unittest.TestCase):
         camp_before = tuple(self.campaign_values(cid))
         feed(2)
         text = text_of(self.pulp_cmd("heal", it(ALICE, TABLE), choice("first_aid")))
-        self.assertIn("ask them to add 0 HP", text)        # CX2: at the maximum (24 of 24) the gain is 0, not the 2 rolled
-        self.assertEqual(tuple(self.campaign_values(cid)), camp_before)       # the Keeper applies it
+        self.assertIn("already at the maximum", text)       # CX2: at the maximum (24 of 24) the gain is 0, not the 2 rolled
+        self.assertEqual(tuple(self.campaign_values(cid)), camp_before)       # nothing to add
         self.assertEqual(self.inv().hp, 24)
 
     def test_tables_are_public(self):

@@ -4,7 +4,7 @@ Presentation only. The hero is resolved by PulpService exactly as its actions re
 campaign participant uses the campaign's values and rule profile; anyone else their active
 personal hero, and not from a campaign channel). Luck spends confirm privately and post the
 outcome publicly; everything else is ephemeral except /pulp table, and, for a campaign participant,
-/pulp heal and talent changes (lane Kv: the Keeper sees them). Rules: docs/PULP.md.
+/pulp heal, an applied /pulp wound and talent changes (lane Kv: the Keeper sees them; lane Rs2: those three write). Rules: docs/PULP.md.
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from discord.ext import commands
 
 from apps.discord_bot.pulp_views import rng, start_spend
 from apps.discord_bot.views import Ctx, reply_error
+from cocbot.campaigns.quick_adjust import player_adjust
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -189,9 +190,11 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         await self._send(interaction, recovery_text(res, ctx.lang))
 
     # --- wounds (2.16) and healing (2.15) ------------------------------------------------------------
-    @app_commands.command(name="wound", description="What would this much damage in one hit mean for your hero?")
-    @app_commands.describe(damage="Damage from one hit")
-    async def wound(self, interaction: discord.Interaction, damage: app_commands.Range[int, 0, 999]) -> None:
+    @app_commands.command(name="wound", description="Take damage from one hit: lowers your hero's HP and says what it means")
+    @app_commands.describe(damage="Damage from one hit",
+                           apply="Lower the HP (default yes). No = only say what the hit would mean")
+    async def wound(self, interaction: discord.Interaction, damage: app_commands.Range[int, 0, 999],
+                    apply: bool = True) -> None:
         ctx = self.ctx(interaction)
         try:
             with get_conn(self.db_path) as conn:
@@ -209,8 +212,27 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        w = R.wound_outcome(hp_max, hp, damage)
-        await self._send(interaction, wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents))
+        if not apply or damage == 0:                    # the lookup: nothing written
+            w = R.wound_outcome(hp_max, hp, damage)
+            await self._send(interaction, wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents))
+            return
+        # lane Rs2: the hit is applied. A participant's through /adjust's writer (logged in the campaign history,
+        # revertible by the Keeper) and posted; a personal hero's sheet privately, as before.
+        try:
+            with get_conn(self.db_path) as conn:
+                if hero.ctx is not None:
+                    res = player_adjust(conn, interaction.user.id, ctx.channel_id, {"hp": f"-{damage}"})
+                    c = res.changes[0]
+                    w, written = R.wound_outcome(c.maximum, c.old, damage), res.written
+                else:
+                    w, new = PulpService(conn).wound_personal(interaction.user.id, damage, interaction.guild_id,
+                                                              ctx.channel_id)
+                    written = new != w.hp_before
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        await self._send(interaction, wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents, applied=written),
+                         public=hero.ctx is not None)
 
     @app_commands.command(name="heal", description="Roll First Aid, Medicine or a day of natural healing")
     @app_commands.describe(kind="How the hero is healed",
@@ -233,7 +255,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        # lane Kv: a participant's healing is posted in the campaign's channel, where the Keeper sees it
+        # lane Kv: a participant's healing is posted in the campaign's channel, where the Keeper sees it (lane Rs2: applied)
         await self._send(interaction, heal_text(res, ctx.lang), public=hero.ctx is not None)
 
     # --- roll tables (3.1-3.3, 4.3, 1.8) -------------------------------------------------------------

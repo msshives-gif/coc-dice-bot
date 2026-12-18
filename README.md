@@ -373,7 +373,8 @@ Pulp Cthulhu:
 /pulp sanity loss:8 resilient:3 halve:False   Resilient talent alone, 1 Luck per point
 /pulp talent_luck talent:Tough Guy        a talent that costs Luck
 /pulp recover                             Luck recovery for your own hero (outside campaigns)
-/pulp wound damage:12 | /pulp heal kind:First Aid
+/pulp wound damage:12                     lowers HP and says what the hit means (apply:False only looks it up)
+/pulp heal kind:First Aid                 rolls the healing and adds it to HP (in a campaign too)
 /pulp table table:Insane talent           also bouts of madness, failed casting, random talents
 /pulp talents | talent_add | talent_remove | reference topic:…
 /keeper rules ruleset:Pulp Cthulhu luck_cap:25 talents:2 certain_death:True halve_sanity:True fumble_cost:10

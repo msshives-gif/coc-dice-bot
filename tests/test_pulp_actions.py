@@ -141,7 +141,7 @@ class PersonalActionTests(Base):
         """p. 61: loss 8 costs 16 and becomes 4; loss 20 costs 40, becomes 10, Resilient 5 more for 5."""
         r = self.svc.halve_sanity(ALICE, 8)
         self.assertEqual((r.luck_cost, r.sanity_loss, r.sanity_loss_after, r.halved), (16, 8, 4, True))
-        self.assertEqual(self.personal(ALICE, self.ada).san, 45)                  # Sanity itself is not changed
+        self.assertEqual(self.personal(ALICE, self.ada).san, 41)                  # lane Rs2: the remaining 4 subtracted
         with self.assertRaises(InvalidState):
             self.svc.halve_sanity(ALICE, 20, use_resilient=5)                     # no Resilient talent
         carol = self.ready(CAROL, "Cora", "pulp", talents=["resilient", "keen_vision"])

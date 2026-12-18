@@ -95,7 +95,9 @@ class PulpActionResult:
     dice: Tuple[int, ...] = ()                # healing dice (scratch 1D6, avoid_death 1D6)
     heal: int = 0                             # hit points actually regained (after the maximum)
     sanity_loss: Optional[int] = None         # halve_sanity: the loss as stated
-    sanity_loss_after: Optional[int] = None   # the loss the Keeper applies
+    sanity_loss_after: Optional[int] = None   # the loss that remains (lane Rs2: the bot subtracts it from SAN)
+    san_before: Optional[int] = None          # halve_sanity (lane Rs2): SAN before and after; None on older events
+    san_after: Optional[int] = None
     halved: bool = False
     resilient_points: int = 0
     round_number: Optional[int] = None
@@ -104,7 +106,7 @@ class PulpActionResult:
     heal_amount: int = 0                      # heal: hit points the healing gives (before the maximum)
     quick_healer: bool = False                # heal: the hero's Quick Healer talent counted
     medicine_success: bool = False            # heal: natural healing with a successful daily Medicine roll
-    applied: Optional[bool] = None            # heal: False in a campaign (the Keeper applies hp_after)
+    applied: Optional[bool] = None            # heal: True when the HP were written (False only on events before lane Rs2)
     talent_key: Optional[str] = None
     recovery_roll: Optional[int] = None       # recover_luck: the 1D100
     recovery_beat_luck: Optional[bool] = None
@@ -173,6 +175,8 @@ class PulpPreview:
     round_costs: Tuple[int, ...] = ()         # stay_conscious: costs of rounds 1..max(round, 3)
     next_round_cost: Optional[int] = None
     talent_key: Optional[str] = None          # talent_spend
+    san_before: Optional[int] = None          # halve_sanity (lane Rs2): SAN now and after the remaining loss
+    san_after: Optional[int] = None
 
     def expected(self) -> PulpExpectation:
         """DX1: the expectation a confirmation of this preview carries to its action."""
@@ -562,6 +566,8 @@ class PulpService:
                   "luck_cost": max(0, luck_before - luck_after) if kind != "recover_luck" else 0, **outcome}
         provisional = PulpActionResult(**{k: v for k, v in fields.items() if k in _DETAIL_FIELDS})
         detail = {k: getattr(provisional, k) for k in _DETAIL_FIELDS}
+        san_before, san_after = outcome.get("san_before"), outcome.get("san_after")
+        san_changes = san_before is not None and san_after is not None and san_after != san_before
         if hero.ctx is None and provisional.applied is not False:
             touch(self.conn, inv.id, expect_rev)  # the sheet changes outside a campaign (campaign writes move no revision)
         cur = self.conn.execute(
@@ -577,11 +583,18 @@ class PulpService:
         elif hero.ctx is not None:
             self.campaigns.pulp_change_in_tx(actor_id, campaign_id, inv.id, kind, luck_before, luck_after,  # type: ignore[arg-type]
                                              hp_before, hp_after, event_id)  # type: ignore[arg-type]
+            if san_changes:       # lane Rs2: the event /adjust writes (player as actor), so the Keeper can revert it
+                self.campaigns._set_value(campaign_id, inv.id, "san", san_after)  # type: ignore[arg-type]
+                self.campaigns._log(campaign_id, actor_id, "resource", inv.id, "san", san_before, san_after,  # type: ignore[arg-type]
+                                    None)
         else:
             sets, args = ["luck=?"], [luck_after]
             if hp_after is not None and hp_after != hp_before:
                 sets.append("hp_current=?")
                 args.append(hp_after)
+            if san_changes:
+                sets.append("san_current=?")
+                args.append(san_after)
             cur = self.conn.execute(
                 f"UPDATE investigators SET {', '.join(sets)}, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                 f"WHERE investigator_id=? AND owner_user_id=? AND luck=? AND status <> 'archived'",
@@ -656,7 +669,11 @@ class PulpService:
             extra, after = R.resilient(after, use_resilient)
             cost += extra
         self._need(luck, cost)
+        san = hero.inv.san
+        if san is None:
+            raise InvalidState(Msg("pulp_san_unknown"))
         return {"cost": cost, "luck_after": luck - cost, "sanity_loss": loss, "sanity_loss_after": after,
+                "san_before": int(san), "san_after": max(0, int(san) - after),
                 "halved": halved, "halve_allowed": allowed, "resilient_points": use_resilient,
                 "halve_cost": halve_cost, "sanity_half": half}
 
@@ -788,14 +805,16 @@ class PulpService:
                      expect_rev: Optional[int] = None) -> PulpActionResult:
         """Spend twice the stated loss to halve it; then, with the Resilient talent,
         ``use_resilient`` more Luck removes that many points. With ``halve`` False, or when the campaign
-        turns halving off, Resilient works alone on the full loss. Sanity is not changed: the Keeper
-        applies the returned loss."""
+        turns halving off, Resilient works alone on the full loss. Lane Rs2: the remaining loss is subtracted
+        from SAN (never below 0) in the same transaction; in a campaign it is logged as a ``resource`` event,
+        as /adjust logs it, so the Keeper can revert the Sanity part."""
         loss = self._positive(loss, "Sanity loss")
         use_resilient = self._resilient_points(use_resilient)
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             t = self._halve_sanity_terms(hero, luck, loss, use_resilient, halve)
-            return self._outcome(t, "sanity_loss", "sanity_loss_after", "halved", "resilient_points")
+            return self._outcome(t, "sanity_loss", "sanity_loss_after", "halved", "resilient_points",
+                                 "san_before", "san_after")
         return self._run(actor_id, guild_id, channel_id, "halve_sanity", request_id, plan, expect, expect_rev)
 
     # --- 2.6 staying conscious --------------------------------------------------------------------
@@ -827,7 +846,7 @@ class PulpService:
         """First Aid, Medicine (1D4; 4 on an Extreme success) or a day of natural healing (2, 3 with Quick
         Healer, +1 after a successful Medicine roll), never above the maximum (docs/PULP.md 2.15). Outside a
         campaign the personal sheet gets the new hit points; inside one nothing changes and the result
-        carries the number for the Keeper (``applied`` False). One pulp_events row, idempotent on
+        lane Rs2: inside one the campaign's investigator gets them too, logged in the campaign history. One pulp_events row, idempotent on
         ``request_id``; no Luck is spent (the hero's Luck must be known, as for every action)."""
         if kind not in R.HEAL_KINDS:
             raise ValidationError(Msg("pulp_number_invalid", field="kind"))
@@ -841,8 +860,36 @@ class PulpService:
             return {"luck_after": luck, "hp_before": hp, "hp_after": after, "hp_max": hp_max, "dice": h.dice,
                     "heal": after - hp, "heal_kind": kind, "heal_amount": h.amount, "quick_healer": quick,
                     "medicine_success": bool(medicine_success) and kind == "natural",
-                    "applied": hero.ctx is None}
+                    "applied": True}
         return self._run(actor_id, guild_id, channel_id, "heal", request_id, plan, expect_rev=expect_rev)
+
+    # --- 2.16 a wound on the personal sheet (lane Rs2) ----------------------------------------------
+    def wound_personal(self, actor_id: object, damage: int, guild_id: Optional[object] = None,
+                       channel_id: Optional[object] = None) -> Tuple[R.WoundOutcome, int]:
+        """`/pulp wound` with apply, outside any campaign: the outcome of one hit (worked out on the HP read under
+        the lock) and the HP now, lowered by ``damage`` (never below 0). Damage 0 writes nothing. A campaign
+        participant's wound goes through /adjust's writer instead (apps/discord_bot/pulp_cog.py)."""
+        if self.conn.in_transaction:
+            self.conn.commit()
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            hero = self._resolve(actor_id, guild_id, channel_id)
+            if hero.ctx is not None:                    # pragma: no cover - the cog sends participants to /adjust's writer
+                raise InvalidState(Msg("pulp_campaign_channel"))
+            refuse_if_playing(self.conn, hero.inv)
+            if hero.rules.ruleset != PULP:
+                raise InvalidState(Msg("pulp_rules_off"))
+            hp, hp_max = self.hit_points(hero.inv)
+            w = R.wound_outcome(hp_max, hp, damage)
+            new = max(0, hp - damage)
+            if new != hp:
+                touch(self.conn, hero.inv.id)
+                repo.update(self.conn, hero.inv.id, {"hp_current": new})
+        except Exception:
+            self.conn.rollback()
+            raise
+        self.conn.commit()
+        return w, new
 
     # --- 2.9 Luck recovery ------------------------------------------------------------------------
     @staticmethod

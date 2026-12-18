@@ -44,10 +44,8 @@ class HealCapTests(Fix2Base):
         self.conn.execute("UPDATE investigators SET hp_current=23 WHERE investigator_id=?", (hero.id,))   # max 24
         self.conn.commit()
         res = self.pulp.heal(ALICE, "first_aid", SeqRandom([3]), guild_id=GUILD, channel_id=CH, request_id="h1")
-        self.assertEqual((res.heal_amount, res.heal, res.hp_after, res.applied), (3, 1, 24, False))
-        for lang in ("en", "zh"):
-            self.assertIn(render("pp_heal_keeper", lang, tag=T.tag("manual"), amount=1), T.heal_text(res, lang))
-        self.assertNotIn("add 3 HP", T.heal_text(res, "en"))
+        self.assertEqual((res.heal_amount, res.heal, res.hp_after, res.applied), (3, 1, 24, True))   # lane Rs2: applied
+        self.assertIn("HP 23 + 3 would be 26", T.heal_text(res, "en"))
 
 
 # --- CX3 the talents note belongs to Pulp campaigns ---------------------------------------------------

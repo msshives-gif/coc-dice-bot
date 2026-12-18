@@ -437,7 +437,7 @@ class IntegrationTests(unittest.TestCase):
     def test_heal_is_the_service_personal_applies_campaign_returns_the_number(self):
         """First Aid 1D4 (die 3): HP 10 + 3 = 13 on the personal sheet, one pulp_events row, replay changes
         nothing. Natural with Quick Healer and Medicine: 3 + 1 = 4, capped at the maximum 24. In a campaign
-        the hit points do not change (the Keeper applies them) and the row keeps the sheet's HP; the result gives the number."""
+        (lane Rs2) the hit points change too and the row keeps the new HP."""
         from cocbot.characters.service import InvestigatorService
         from cocbot.pulp.service import PulpService
         iid = self.hero(archetype="beefcake", finish=True)
@@ -465,13 +465,13 @@ class IntegrationTests(unittest.TestCase):
         feed(2)
         text = text_of(self.pulp_cmd("heal", it(ALICE, TABLE), choice("first_aid")))
         self.assertIn("HP 10 + 2 = 12", text)
-        self.assertIn("ask them to add 2 HP", text)
+        self.assertIn("in the campaign history", text)                   # lane Rs2: applied in a campaign too
         with self.conn() as c:
             self.assertEqual(c.execute("SELECT hp_current FROM investigators WHERE investigator_id=?",
-                                       (iid,)).fetchone()[0], 10)
+                                       (iid,)).fetchone()[0], 12)
             last = c.execute("SELECT campaign_id, hp_before, hp_after FROM pulp_events ORDER BY event_id DESC"
                              ).fetchone()
-        self.assertEqual(tuple(last), (cid, 10, 10))
+        self.assertEqual(tuple(last), (cid, 10, 12))
         # no healing arithmetic left in apps/
         from apps.discord_bot import pulp_cog
         heal_src = inspect.getsource(pulp_cog.PulpCog.heal.callback)

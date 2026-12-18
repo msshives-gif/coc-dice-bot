@@ -293,7 +293,7 @@ holds exactly the rolled numbers under the ruleset and core characteristic they 
 
 ### Table outcomes
 
-Luck spends, the Keeper's Luck recovery, `/pulp table`, `/pulp heal` and talent changes made in a
+Luck spends, the Keeper's Luck recovery, `/pulp table`, `/pulp heal`, an applied `/pulp wound` and talent changes made in a
 campaign channel are posted in that channel, where the Keeper sees them (a participant's `/check` and Pulp actions in a
 campaign's channels are open to the Keeper: docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels"). A campaign
 whose stored rules still say rolls are private (a setting that no longer exists) is treated as public.
@@ -600,7 +600,7 @@ roll; the bot then adds no die, and the table applies it.
 | 2.2 | It's Only a Scratch: 20 Luck for an immediate 1D6 hit points, not above maximum | 61 | assist (refused at maximum hit points) |
 | 2.3 | Avoiding Certain Death: all Luck, needs at least 30; regain 1D6+1 hit points; Luck is 0 afterwards | 61, 67 | assist |
 | 2.4 | Ignore a melee weapon fumble or firearm malfunction: 10 Luck; the roll itself is unchanged and still fails | 61 | assist |
-| 2.5 | Halve a Sanity loss after a failed Sanity roll: Luck equal to twice the loss; Resilient may then reduce the remainder 1 for 1. Resilient can also be used alone on the full loss (`/pulp sanity halve:False`): the talent's own entry (p. 25) asks for no halving first | 61, 25 | assist |
+| 2.5 | Halve a Sanity loss after a failed Sanity roll: Luck equal to twice the loss; Resilient may then reduce the remainder 1 for 1. Resilient can also be used alone on the full loss (`/pulp sanity halve:False`): the talent's own entry (p. 25) asks for no halving first | 61, 25 | assist (the bot subtracts the remaining loss from SAN, never below 0, with the reminder for a loss of 5 or more; in a campaign it is logged as a Sanity change the Keeper can revert, the Luck as before) |
 | 2.6 | Stay conscious: 1 Luck for the current round, doubling each further round (2, 4, 8...) | 61 | assist (the result offers the next round at its cost) |
 | 2.7 | Luck cannot be spent on Luck rolls, damage rolls, pushed rolls, Sanity rolls or experience checks | 62 | auto (existing) |
 | 2.8 | A success made with any Luck spent earns no experience check | 62 | auto (pulp: differs from the 7e staff ruling the bot follows for standard rolls) |
@@ -610,8 +610,8 @@ roll; the bot then adds no die, and the table applies it.
 | 2.12 | NPC Luck (equal to POW for major NPCs), NPC Luck spends, Look Out Master | 62-63 | none |
 | 2.13 | Mooks are out of the fight at half hit points; average mook statistics | 63 | ref |
 | 2.14 | Combat tweaks: escaping melee (Dodge opposed by Fighting), knockout maneuver (1 damage), shooting through cover, prone modifiers, suppressing fire | 63-65 | ref |
-| 2.15 | Natural healing 2 hit points a day (3 with Quick Healer, or after a successful daily Medicine roll); First Aid and Medicine each restore 1D4 (4 on an Extreme success, optional for ordinary First Aid). Our reading, not the book's words: Quick Healer and a Medicine success together give 4 a day | 37-38, 66 | assist (applied to the sheet; in a campaign the Keeper applies the number) |
-| 2.16 | No major wounds for heroes. One hit for the hero's full maximum kills; one hit for half the maximum or more that also takes the hero to 0 means dying; otherwise 0 hit points is unconscious; half or more in one hit while still above 0 needs a CON roll to stay conscious | 66 | assist (damage calculator; the outcome is also shown when `/adjust` or `/keeper adjust` lowers HP by a relative amount in a Pulp campaign, exactly when `/pulp wound` would answer) |
+| 2.15 | Natural healing 2 hit points a day (3 with Quick Healer, or after a successful daily Medicine roll); First Aid and Medicine each restore 1D4 (4 on an Extreme success, optional for ordinary First Aid). Our reading, not the book's words: Quick Healer and a Medicine success together give 4 a day | 37-38, 66 | assist (applied to the sheet; in a campaign too, logged in its history) |
+| 2.16 | No major wounds for heroes. One hit for the hero's full maximum kills; one hit for half the maximum or more that also takes the hero to 0 means dying; otherwise 0 hit points is unconscious; half or more in one hit while still above 0 needs a CON roll to stay conscious | 66 | assist (`/pulp wound` lowers HP by the damage, never below 0, and says what the hit means: in a campaign through `/adjust`'s writer, posted and revertible by the Keeper; `apply:False` only says what it would mean; the outcome is also shown when `/adjust` or `/keeper adjust` lowers HP by a relative amount in a Pulp campaign, exactly when `/pulp wound` would answer) |
 | 2.17 | Dying: CON roll at the end of each round or die; First Aid stabilizes; near-death costs 0/1 SAN | 66 | ref |
 | 2.18 | Blaze of Glory: one final action with a bonus die, then the hero is dead | 69 | ref |
 | 2.19 | Development phase: self-help success +1D10 SAN, failure -1 SAN; key connection gives a bonus die and ends indefinite insanity; rare award of a new talent | 69 | assist (talents are added or removed later with `/pulp talent_add` and `/pulp talent_remove`, on finished heroes only: a draft's talents belong to the Talents step. Each change is written to the history of every active campaign the hero plays in, and announced at the table when made in a campaign channel) |
@@ -685,8 +685,10 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 - an ordinary `/check`, or a request's "Roll without the talent", delivered twice with the same interaction id
   stores two rolls: only a declared part makes a roll safe to repeat (by its request id). Discord delivers an
   interaction once, so this needs a fault outside the bot;
-- a participant's `/pulp heal` in a campaign's channel is posted there but writes no line in the campaign's
-  history;
+- a participant's `/pulp heal` in a campaign is logged in its history as Pulp healing, which the Keeper cannot
+  revert (as Scratch); a wrong heal is corrected with `/keeper adjust`;
+- `/pulp wound` lowers HP by the damage typed: talents that reduce damage (Tough Guy, Stout Constitution, Insane
+  constitution) are taken off by the player before typing it;
 - when a roll was stored but its message could not be shown (the warning that points to `/rolls`), the roll's
   detail in `/rolls` can still say Luck may be spent through the roll's button, though no message carries one;
 - the `declare` list still offers the Keeper's choice for Scary, Shadow and Handy while `hidden:True` is typed
@@ -811,8 +813,7 @@ Other limits:
 - random talent rolls draw only talents the hero does not hold; when fewer remain than asked for,
   fewer are returned and the message says so;
 - `/pulp wound` treats stored hit points above the maximum as the maximum;
-- a campaign heal reports what the hero actually gains (never past the maximum), which the Keeper
-  applies;
+- a campaign heal adds what the hero actually gains (never past the maximum);
 - a hero whose hit point maximum works out to 0 (very low CON and SIZ) gets a polite refusal from
   `/pulp wound`, Scratch, Avoiding Certain Death and `/pulp heal`;
 - a button that has stopped (the next-round button once used, a confirmation the bot refused) can still
