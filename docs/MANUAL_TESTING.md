@@ -131,7 +131,7 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 - [ ] In #table, P's sheet editor shows the HP button disabled, labelled **Use /adjust here**; in #lounge it is disabled too (**Campaign: /adjust**), and the INT-Luck button is **INT-EDU**, with no Luck field.
 - [ ] P's `/check luck` in #table and in #lounge uses the same Luck; the footer names "Masks · rules vN" only in #table, and the #lounge roll offers no Luck spend.
 - [ ] P tries to join a second campaign with the same investigator: refused, saying to leave Masks first.
-- [ ] Join the same investigator to a second campaign in another channel: changes in one campaign never appear in the other.
+- [ ] With Masks still active, a Keeper of a second campaign approves a request from the same investigator: refused, saying it already plays in another campaign (without naming it).
 - [ ] P cannot archive or delete the investigator while it is in a campaign; after `/campaign leave` (with confirmation) they can.
 
 ### Rules
@@ -198,7 +198,7 @@ Needs one finished investigator with Luck ≥ 40 selected in the server (e.g. ST
 - [ ] P opens the prompt; K then lowers P's Luck with **Adjust**; P confirms → the spend uses the *current* Luck (Luck after = new value − cost), or is refused if that is no longer enough.
 - [ ] K turns `luck_spending` off while P has a prompt open → P's confirm is refused.
 - [ ] P leaves the campaign with a prompt open → confirm refused.
-- [ ] Same investigator in two campaigns: spending in one leaves the other's Luck unchanged.
+- [ ] P tries to join a second campaign with the same investigator: refused (one campaign at a time), so its Luck has one value.
 - [ ] In a channel only P and K can see, linked to the campaign (`/keeper channel link:True`): P's result and updated result are seen by P and K there, and the prompt only by P; Q and X, who cannot see the channel, see nothing; K's history shows the Luck spend.
 - [ ] Two clients (P on phone and desktop) press Confirm at the same moment → Luck deducted once.
 - [ ] K (not a participant) rolls in the campaign channel with a personal investigator → no Luck option.

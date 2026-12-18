@@ -18,6 +18,7 @@ from typing import Callable, List, Mapping, Optional, Tuple
 
 from cocbot.campaigns.service import (
     KEEPER_ROLES,
+    QUIET_REF,
     RESOURCES,
     Campaign,
     CampaignService,
@@ -81,7 +82,7 @@ def _relative(text: Optional[str]) -> bool:
 
 
 def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
-                 raw: Mapping[str, Optional[str]], reason: Optional[str] = None) -> QuickResult:
+                 raw: Mapping[str, Optional[str]], reason: Optional[str] = None, quiet: bool = False) -> QuickResult:
     """The writer. ``raw`` maps hp/mp/san/luck to the text typed (None or blank: the field is left alone)."""
     svc = CampaignService(conn)
     if conn.in_transaction:
@@ -117,7 +118,8 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                 continue
             if svc._set_value(camp.id, inv.id, c.field, c.new) != 1:                         # cannot happen under the lock; never write half
                 raise InvalidState(Msg("not_in_campaign"))
-            svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean)
+            svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean,
+                     ref_id=QUIET_REF if quiet else None)                  # lane Un fix, F1
     except Exception:
         conn.rollback()
         raise
@@ -150,12 +152,12 @@ def player_adjust(conn: sqlite3.Connection, user_id: object, channel_id: Optiona
 
 
 def keeper_adjust(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int,
-                  raw: Mapping[str, Optional[str]], reason: Optional[str] = None) -> QuickResult:
+                  raw: Mapping[str, Optional[str]], reason: Optional[str] = None, quiet: bool = False) -> QuickResult:
     """`/keeper adjust`: one active participant of a campaign ``actor_id`` is a Keeper or assistant of."""
     def resolve(svc: CampaignService) -> Tuple[Campaign, Investigator]:
         entry = svc.entry(actor_id, campaign_id, investigator_id)      # Keeper roles; an active participant
         return svc.require_keeper(actor_id, campaign_id), entry.investigator
-    return quick_adjust(conn, actor_id, resolve, raw, reason)
+    return quick_adjust(conn, actor_id, resolve, raw, reason, quiet)
 
 
 def find_investigator(svc: CampaignService, actor_id: object, campaign_id: int, text: object) -> int:

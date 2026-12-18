@@ -60,7 +60,7 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
             camp = resolve_campaign(svc, interaction.user.id, channel, campaign, KEEPER_ROLES)
             iid = find_investigator(svc, interaction.user.id, camp.id, investigator)
             res = keeper_adjust(conn, interaction.user.id, camp.id, iid,
-                                {"hp": hp, "mp": mp, "san": san, "luck": luck}, reason)
+                                {"hp": hp, "mp": mp, "san": san, "luck": luck}, reason, quiet)
             here = svc.campaign_for_channel(channel)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)

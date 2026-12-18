@@ -912,11 +912,13 @@ Other limits:
   it); no code writes one, and a test scans the code to keep it that way;
 - `/adjust` and `/keeper adjust` carry no request id: a command delivered twice would apply twice. Discord delivers
   an interaction once, so this needs a fault outside the bot;
-- the Keeper's revert of a change writes the old value back without checking it against today's maximum (a maximum
-  lowered since leaves the stored value above it until the next change; every read caps it);
 - the outcome of a hit is shown by `/adjust` and `/keeper adjust` only in a campaign that plays Pulp, the same test
   `/pulp wound` makes for a participant, so the two always agree: a standard 7e investigator in a Pulp campaign that
   allows other rulesets gets it (on its own 7e hit point maximum), a Pulp hero in a 7e campaign does not. The bot has
   no wound rules for standard 7e. It uses the loss asked for, not the part applied;
 - the bot does not track Sanity lost over a game day: the reminder covers a single loss of 5 or more (item 3.6), and
-  a fifth of current SAN lost in one day (p. 156) is the Keeper's to watch.
+  a fifth of current SAN lost in one day (p. 156) is the Keeper's to watch;
+- migration 108 keeps a stored Sanity above the cap when a participant has Cthulhu Mythos; every screen caps it;
+- a Luck confirmation left open while its channel is moved to another campaign still applies to the first campaign;
+- lowering a characteristic on the sheet outside the campaign lowers a current value above the new maximum with no
+  post or history line (until sheet edits are logged).

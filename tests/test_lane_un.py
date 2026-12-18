@@ -93,6 +93,31 @@ class OneCampaignTests(Base):
         self.assertEqual(self.camps.join(ALICE, other.id, self.ada.id), "active")
 
 
+class UnFixTests(Base):
+    """Lane Un fix run: F2 and F3."""
+    def test_a_campaign_that_is_not_active_writes_nothing(self):
+        from cocbot.campaigns.quick_adjust import keeper_adjust
+        self.conn.execute("UPDATE campaigns SET status='archived' WHERE campaign_id=?", (self.camp.id,))
+        self.conn.commit()
+        other = self.campaign(KEEPER2, "Other", CH2)                     # Ada joins elsewhere since
+        self.camps.invite(KEEPER2, other.id, ALICE)
+        self.camps.join(ALICE, other.id, self.ada.id)
+        with self.assertRaises(InvalidState):
+            keeper_adjust(self.conn, KEEPER, self.camp.id, self.ada.id, {"hp": "-4"})
+        with self.assertRaises(InvalidState):
+            self.camps.adjust(KEEPER, self.camp.id, self.ada.id, {"hp": 20}, confirmed=True)
+        self.assertEqual(self.values(), (24, 9, 45, 50))
+        self.assertFalse([e for e in self.camps.history(KEEPER, self.camp.id, limit=50) if e.kind == "resource"])
+
+    def test_revert_after_a_lowered_maximum_stores_the_maximum(self):
+        self.camps.adjust(KEEPER, self.camp.id, self.ada.id, {"hp": 10}, confirmed=True)
+        ev = next(e for e in self.camps.history(KEEPER, self.camp.id) if e.kind == "resource")
+        self.inv.set_characteristics(ALICE, self.ada.id, {"CON": 35})     # HP maximum (35+65)/5 = 20
+        back = self.camps.revert(KEEPER, self.camp.id, ev.id)
+        self.assertEqual(self.values()[0], 20)
+        self.assertEqual(back.new_value, "20")
+
+
 class OutsideTheCampaignTests(Base):
     def test_a_participants_numbers_do_not_change_outside_its_campaign(self):
         rolls = RollService(self.conn)
@@ -381,6 +406,30 @@ class UncTests(unittest.TestCase):
         ((args, kw),) = submit.followup.calls
         self.assertEqual(args[0], f"📝 <@{play.KEEPER}> changed **Ada** (Masks): HP: 20 → 22 / 24 — _First \\*aid\\*_")
         self.assertFalse(kw.get("ephemeral"))
+
+
+    def test_a_quiet_change_reverted_posts_nothing(self):
+        from apps.discord_bot.keeper_views import render_history
+        from apps.discord_bot.views import Ctx
+        from cocbot.campaigns.quick_adjust import keeper_adjust
+        cid = self.campaign()
+
+        def change_and_revert(quiet):
+            with self.conn() as c:
+                keeper_adjust(c, play.KEEPER, cid, self.ada_id, {"hp": "-2"}, quiet=quiet)
+            _, view = self.arun(self._make(lambda: render_history(Ctx(self.db, play.KEEPER, play.GUILD), cid, None)))
+            view.revert_select._values = [view.revert_select.options[0].value]
+            click = self.it(play.KEEPER, play.TABLE)
+            self.arun(view._revert(click))
+            press = self.it(play.KEEPER, play.TABLE)
+            self.arun(click.response.calls[0][2]["view"].confirm_button.callback(press))
+            self.assertIn("reverted", str(press.response.calls[0]))
+            return [args[0] for args, kw in press.followup.calls if not kw.get("ephemeral")]
+
+        self.assertEqual(change_and_revert(quiet=True), [])
+        posted = change_and_revert(quiet=False)
+        self.assertEqual(len(posted), 1)
+        self.assertIn("reverted a change to **Ada**", posted[0])
 
 
 for _name in ("arun", "conn", "keeper_cmd", "campaign", "check"):

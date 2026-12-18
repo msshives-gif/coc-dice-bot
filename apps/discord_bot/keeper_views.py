@@ -15,7 +15,7 @@ import discord
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error
 from cocbot.campaigns.quick_adjust import refuse_if_changed
 from cocbot.campaigns.service import RESOURCES, CampaignService, RosterEntry, resource_max, resource_value
-from cocbot.characters.service import CharacterError, NotFound
+from cocbot.characters.service import CharacterError, InvalidState, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.ui.keeper_text import (
@@ -264,13 +264,15 @@ def render_request(ctx: Ctx, campaign_id: int, user_id: str) -> Tuple[discord.Em
             else t(ctx, "kp_request_gone", user=mention(user_id)))
     if notes:          # fix round FX3, FX9: shown before the Keeper approves; they never block
         text += "\n" + notes_text(notes, ctx.lang)
-    return discord.Embed(description=text, color=ROSTER_COLOR), RequestView(ctx, campaign_id, user_id)
+    return (discord.Embed(description=text, color=ROSTER_COLOR),
+            RequestView(ctx, campaign_id, user_id, inv.id if inv is not None else None))
 
 
 class RequestView(OwnedView):
-    def __init__(self, ctx: Ctx, campaign_id: int, user_id: str):
+    def __init__(self, ctx: Ctx, campaign_id: int, user_id: str, investigator_id: Optional[int] = None):
         super().__init__(ctx)
         self.campaign_id, self.user_id = campaign_id, user_id
+        self.investigator_id = investigator_id          # lane Un fix, F6: the investigator this screen showed
         for code, style, cb in (("kp_btn_approve", discord.ButtonStyle.success, self._approve),
                                 ("kp_btn_deny", discord.ButtonStyle.danger, self._deny),
                                 ("kp_btn_back", discord.ButtonStyle.secondary, self._back)):
@@ -286,6 +288,8 @@ class RequestView(OwnedView):
         try:
             with campaigns(self.ctx) as svc:
                 inv = {m.user_id: i for m, i in svc.pending(interaction.user.id, self.campaign_id)}.get(self.user_id)
+                if (inv.id if inv is not None else None) != self.investigator_id:    # lane Un fix, F6
+                    raise InvalidState(Msg("un_request_changed"))
                 svc.approve(interaction.user.id, self.campaign_id, self.user_id)
                 notes = svc.join_warnings(self.campaign_id, inv) if inv is not None else ()
                 camp = svc._campaign(self.campaign_id)
@@ -518,7 +522,10 @@ class HistoryView(OwnedView):
         def action():
             with campaigns(self.ctx) as svc:
                 ev = svc.revert(interaction.user.id, self.campaign_id, event_id)
+                quiet = svc._event(self.campaign_id, event_id).quiet          # lane Un fix, F1
                 camp = svc._campaign(self.campaign_id)
+            if quiet:                   # a quiet change's revert stays private: the Keeper's confirmation only
+                return t(self.ctx, "kp_reverted")
             post = t(self.ctx, "un_post_revert", keeper=mention(interaction.user.id),
                      name=self.names.get(ev.investigator_id, "?"), campaign=camp.name,
                      what={c: _revert_what(ev, c) for c in ("en", "zh")})

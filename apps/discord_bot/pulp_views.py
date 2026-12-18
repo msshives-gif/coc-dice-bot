@@ -13,11 +13,11 @@ changed. Lane Kv: no outcome is private any more (a campaign's stored private ru
 from __future__ import annotations
 
 import logging
-from typing import Callable, Optional
+from typing import Awaitable, Callable, Optional
 
 import discord
 
-from apps.discord_bot.keeper_views import ConfirmView
+from apps.discord_bot.keeper_views import ConfirmView, post_channel
 from apps.discord_bot.views import Ctx, OwnedView, reply_error
 from cocbot.campaigns.service import Campaign, CampaignService
 from cocbot.characters.service import CharacterError
@@ -70,7 +70,8 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
                             run: Callable[[PulpService, discord.Interaction, str], object],
                             outcome: Callable[[object], str],
                             after: Optional[Callable[[object], Optional[discord.ui.View]]] = None, *,
-                            request_key: Optional[str] = None) -> None:
+                            request_key: Optional[str] = None,
+                            poster: Optional[Callable[[discord.Interaction, str], Awaitable[bool]]] = None) -> None:
     """Ephemeral prompt with Confirm/Cancel. Confirm runs ``run`` with the pressing interaction and the
     prompt's key (``request_key``, by default the id of ``interaction``, the one that opens the prompt;
     CX1). Then the private prompt becomes "done" (with the view ``after`` builds from the result, if any)
@@ -97,7 +98,7 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
             return
         nxt = after(result) if after is not None else None
         await it.response.edit_message(content=render("pp_posted", ctx.lang), embed=None, view=nxt)
-        if not await post_public(it, text):
+        if not await (poster or post_public)(it, text):
             parts = split_message(f"{render('pp_post_failed', ctx.lang)}\n{text}")
             await it.edit_original_response(content=parts[0], embed=None, view=nxt)
             for part in parts[1:]:
@@ -205,8 +206,23 @@ async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp:
     def run(svc: PulpService, it: discord.Interaction, request_id: str):
         return svc.recover_luck_campaign(it.user.id, camp.id, rng(), request_id=request_id)
 
+    # lane Un fix, F5: run outside the campaign's channels, the table goes to its channel (post_channel, as the
+    # membership lines go); the Keeper is answered privately either way
+    here = getattr(interaction, "channel_id", None)
+    target = post_channel(ctx.db_path, camp.id, here)
+    poster = None
+    if target is not None and str(here) != target:
+        async def poster(it: discord.Interaction, text: str) -> bool:
+            try:
+                channel = it.client.get_channel(int(target)) or await it.client.fetch_channel(int(target))
+                for part in split_message(text):
+                    await channel.send(part)
+            except discord.HTTPException:
+                log.warning("Could not post the Luck recovery in the campaign's channel")
+                return False
+            return True
     await confirm_then_post(interaction, ctx, render("pp_kp_recover_confirm", ctx.lang, campaign=camp.name), run,
-                            lambda rec: recovery_table(rec, camp.name, ctx.lang))
+                            lambda rec: recovery_table(rec, camp.name, ctx.lang), poster=poster)
 
 
 __all__ = ["NEXT_ROUND_SEP", "NextRoundView", "SPEND_KINDS", "confirm_then_post", "keeper_luck_recovery",

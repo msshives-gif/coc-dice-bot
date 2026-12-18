@@ -38,6 +38,7 @@ ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER = "keeper", "assistant", "player"
 KEEPER_ROLES = (ROLE_KEEPER, ROLE_ASSISTANT)
 RESOURCES = ("hp", "mp", "san", "luck")
 LUCK_MAX = 99
+QUIET_REF = 0       # lane Un fix, F1: ref_id of a `/keeper adjust quiet:` resource event (no real id is 0)
 MAX_CONDITIONS = 10
 CONDITION_MAX_LEN = 40
 REASON_MAX_LEN = 200
@@ -115,6 +116,11 @@ class Event:
     def revertible(self) -> bool:
         return (self.kind in ("resource", "condition_add", "condition_remove")
                 and self.reverted_by_event_id is None and self.reverts_event_id is None)
+
+    @property
+    def quiet(self) -> bool:
+        """A resource change made with `/keeper adjust quiet:` (marked by ref_id QUIET_REF; its revert posts nothing)."""
+        return self.kind == "resource" and self.ref_id == QUIET_REF
 
 
 @dataclass(frozen=True)
@@ -225,12 +231,17 @@ class CampaignService:
 
     def _set_value(self, campaign_id: int, investigator_id: int, field: str, value: Optional[int]) -> int:
         """Write one of the investigator's current values for a campaign writer, only while it is an active
-        participant there; returns the number of rows changed (0 or 1). No revision moves (docs/PULP.md)."""
-        return self.conn.execute(
+        participant of an active campaign there; returns 1, else refuses (nothing written). No revision moves
+        (docs/PULP.md)."""
+        n = self.conn.execute(
             f"UPDATE investigators SET {COLUMNS[field]}=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-            f"WHERE investigator_id=? AND EXISTS (SELECT 1 FROM campaign_investigators WHERE campaign_id=? "
-            f"AND investigator_id=? AND status='active')",
+            f"WHERE investigator_id=? AND EXISTS (SELECT 1 FROM campaign_investigators ci JOIN campaigns c "
+            f"ON c.campaign_id = ci.campaign_id WHERE ci.campaign_id=? AND ci.investigator_id=? "
+            f"AND ci.status='active' AND c.status='active')",
             (value, int(investigator_id), int(campaign_id), int(investigator_id))).rowcount
+        if n != 1:                                  # lane Un fix, F2: an archived campaign writes nothing
+            raise InvalidState(Msg("not_in_campaign"))
+        return n
 
     def playing_elsewhere(self, investigator_id: int, campaign_id: int) -> Optional[Campaign]:
         """Another active campaign the investigator is an active participant of (one campaign at a time)."""
@@ -240,8 +251,10 @@ class CampaignService:
             "ORDER BY ci.updated_at DESC LIMIT 1", (int(investigator_id), int(campaign_id))).fetchone()
         return self._campaign(int(r[0])) if r else None
 
-    def _one_campaign_gate(self, campaign_id: int, inv: Investigator) -> None:
+    def _one_campaign_gate(self, campaign_id: int, inv: Investigator, named: bool = True) -> None:
         other = self.playing_elsewhere(inv.id, campaign_id)
+        if other is not None and not named:     # lane Un fix, F6: a Keeper approving is not told the other's name
+            raise InvalidState(Msg("un_join_other_campaign_unnamed", name=inv.name))
         if other is not None:
             raise InvalidState(Msg("un_join_other_campaign", name=inv.name, campaign=other.name))
 
@@ -448,7 +461,7 @@ class CampaignService:
             raise InvalidState(Msg("request_investigator_unavailable"))
         if self._active_participant_of_user(campaign_id, user_id) is not None:
             raise InvalidState(Msg("already_participating"))
-        self._one_campaign_gate(campaign_id, inv)
+        self._one_campaign_gate(campaign_id, inv, named=False)
         self._ruleset_gate(campaign_id, inv)    # the campaign's ruleset may have changed since the request
         with self._tx():
             touch(self.conn, inv.id, expect_rev)
@@ -740,7 +753,7 @@ class CampaignService:
             raise InvalidState(Msg("already_reverted"))
         if not ev.revertible:
             raise InvalidState(Msg("not_revertible"))
-        self.entry(actor_id, campaign_id, ev.investigator_id)  # participant must still be active
+        entry = self.entry(actor_id, campaign_id, ev.investigator_id)  # participant must still be active
         with self._tx():
             if ev.kind == "resource":
                 p = self._participant(campaign_id, ev.investigator_id)
@@ -749,6 +762,9 @@ class CampaignService:
                     raise InvalidState(Msg("changed_since", field=ev.field.upper(), current=current,
                                            expected=ev.new_value))
                 old = None if ev.old_value in (None, "None") else int(ev.old_value)
+                maximum = resource_max(entry.investigator, ev.field)
+                if old is not None and maximum is not None:     # lane Un fix, F3: never above a lowered maximum
+                    old = min(old, maximum)
                 self._set_value(campaign_id, ev.investigator_id, ev.field, old)
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, ev.field, current, old,
                                    reason, reverts=ev.id)
