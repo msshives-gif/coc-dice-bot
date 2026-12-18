@@ -92,6 +92,7 @@ class Roll:
     no_improvement_talent: Optional[str] = None     # a talent used on this roll (or the rolls it replaces) withholds it
     replaces: Optional[int] = None                  # the roll this one replaced (a talent applied after that roll)
     replaced_by: Optional[int] = None               # the roll that replaced this one
+    pushed_by: Optional[int] = None                 # the pushed roll made from this one (cocbot/rolls/push.py)
 
     @property
     def met(self) -> bool:
@@ -184,7 +185,9 @@ _COLUMNS = ("roll_id, user_id, investigator_id, investigator_name, campaign_id, 
 def _roll(r: sqlite3.Row, conn: Optional[sqlite3.Connection] = None) -> Roll:
     if conn is not None:
         from cocbot.pulp.roll_talents import talent_facts      # the talent rows on and around this roll
-        return dataclasses.replace(_roll(r), **talent_facts(conn, int(r[0])))
+        pushed = conn.execute("SELECT min(roll_id) FROM rolls WHERE parent_roll_id=?", (int(r[0]),)).fetchone()[0]
+        return dataclasses.replace(_roll(r), **talent_facts(conn, int(r[0])),
+                                   pushed_by=None if pushed is None else int(pushed))
     return Roll(int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], int(r[11]), r[12], r[13],
                 int(r[14]), json.loads(r[15]), int(r[16]), level_from_name(r[17]), from_json(r[18]), r[19], r[20],
                 r[21], r[22], int(r[23]), int(r[24]), level_from_name(r[25]), int(r[26]), r[27], r[28])
@@ -239,26 +242,31 @@ class RollService:
             raise
         return self._get(roll_id)  # type: ignore[return-value]
 
-    def insert_replacement(self, old: Roll, dice: D100BPCandidates, bonus_penalty: int, difficulty: str) -> int:
+    def insert_replacement(self, old: Roll, dice: D100BPCandidates, bonus_penalty: int, difficulty: str, *,
+                           pushed_from: Optional[int] = None) -> int:
         """A NEW roll row copied from ``old`` (same roller, hero, subject, target, rules snapshot, visibility,
         campaign and Luck scope) with other dice or another required difficulty: a talent applied after the
         roll (lane T2, U4; the roll row itself never changes). Result and level follow from the dice as for a
         fresh roll. A private campaign roll gets the Keeper record a fresh one gets. The caller owns the
-        transaction and records the talent row naming ``old``."""
+        transaction and records the talent row naming ``old``. Lane Pp: a replacement of a pushed roll is pushed
+        from the same first roll; ``pushed_from`` writes the pushed roll itself (cocbot/rolls/push.py)."""
         if difficulty not in DIFFICULTIES:
             raise ValidationError(Msg("difficulty_invalid", modes=", ".join(DIFFICULTIES)))
         level = roll_level(dice.chosen, old.target, difficulty, old.rules.to_check_rules())
+        parent = pushed_from if pushed_from is not None else old.parent_roll_id
         dice_json = json.dumps({"candidates": dice.candidates, "tens": dice.tens_candidates, "ones": dice.ones},
                                sort_keys=True)
         cur = self.conn.execute(
             "INSERT INTO rolls (user_id, investigator_id, investigator_name, campaign_id, channel_id, guild_id, "
             "luck_scope, subject_kind, subject_key, subject_label, target, base_value, difficulty, "
             "bonus_penalty, dice_json, natural, natural_level, rules_json, rules_version, visibility, "
-            "effective, effective_level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "effective, effective_level, attempt, parent_roll_id) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (old.user_id, old.investigator_id, old.investigator_name, old.campaign_id, old.channel_id,
              old.guild_id, old.luck_scope, old.subject_kind, old.subject_key, old.subject_label, old.target,
              old.base_value, difficulty, int(bonus_penalty), dice_json, dice.chosen, level.name, old.rules.to_json(),
-             old.rules_version, old.visibility, dice.chosen, level.name))
+             old.rules_version, old.visibility, dice.chosen, level.name, "original" if parent is None else "pushed",
+             parent))
         roll_id = int(cur.lastrowid)
         if old.private and old.luck_scope == "campaign" and old.campaign_id is not None:
             # lane T4, W10: the same subject label as the record of the roll it replaces (the talent part and the

@@ -388,7 +388,8 @@ class TalentRollTests(_Helpers):
         i = self.roll("STR", (9, 9))
         view = self.kw(i)["view"]
         self.assertIsNotNone(view.luck_button)
-        self.assertEqual(len(view.children), 2)
+        self.assertIsNotNone(view.push_button)                                  # lane Pp: a failed STR roll
+        self.assertEqual(len(view.children), 3)
         desc = self.kw(i)["embed"].description
         self.assertIn("**Power Lifter**: Bonus die on STR rolls made to lift things or people. Not applied by the bot: "
                       "press its button below if it applies.", desc)

@@ -28,7 +28,7 @@ Remaining:
 
 ## M3B1 — Persistent rolls and Luck spending (draft PR for `feature/roll-interactions`)
 
-Stored check records, required difficulty, optional Luck spending (campaign rule, default off; personal outside campaigns), `/rolls`. Prepared: pushed attempts as linked rows. See `ROLLS.md`; Luck rule rows not marked "verified quote" there need checking against a licensed Keeper Rulebook.
+Stored check records, required difficulty, optional Luck spending (campaign rule, default off; personal outside campaigns), `/rolls`. Pushed rolls: a failed check's **Push** button makes a linked second roll (ROLLS.md section 8). See `ROLLS.md`; Luck rule rows not marked "verified quote" there need checking against a licensed Keeper Rulebook.
 
 ## M3 — Play at the table
 

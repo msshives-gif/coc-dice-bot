@@ -78,7 +78,7 @@ Only settings the engine actually supports are offered:
 
 There is no setting for private rolls any more: see "Rolls are open to the Keeper; private channels" below. A campaign whose stored rules from before still say `roll_visibility: private` reads and plays as public, and setting it to private is refused (the field stays in the stored rules, which upstream's code reads).
 
-Every change creates a new version with author and time. Checks in a campaign channel by a participating player use the current version, and the result shows the campaign name and rules version. Checks anywhere else use RAW rules, as before. Luck spending is a setting too (`/keeper rules luck_spending:`), and Pulp adds its own (docs/PULP.md). No toggle is shown for pushed rolls or combat options, and standard 7e has none for Sanity (Pulp has one, docs/PULP.md); those don't exist yet.
+Every change creates a new version with author and time. Checks in a campaign channel by a participating player use the current version, and the result shows the campaign name and rules version. Checks anywhere else use RAW rules, as before. Luck spending is a setting too (`/keeper rules luck_spending:`), and Pulp adds its own (docs/PULP.md). No toggle is shown for pushed rolls (always offered, docs/ROLLS.md section 8) or combat options, and standard 7e has none for Sanity (Pulp has one, docs/PULP.md); those don't exist yet.
 
 ### Rolls are open to the Keeper; private channels
 
@@ -133,6 +133,6 @@ The bot cannot tell whether a linked channel is private: who can read a channel 
 
 ## 8. Out of scope (later milestones)
 
-* **Rules engine:** combat, damage/Major Wound states, Sanity rolls and insanity, Luck spending, pushed rolls, improvement checks.
+* **Rules engine:** combat, damage/Major Wound states, Sanity rolls and insanity, Luck spending, improvement checks.
 * **Sharing:** sharing homebrew occupations to a campaign.
 * **Interface:** a web dashboard.

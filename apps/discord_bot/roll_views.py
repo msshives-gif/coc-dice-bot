@@ -81,13 +81,15 @@ def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[st
     return render(code, lang, name=roll.investigator_name or display_name, campaign=camp.name)
 
 
-def _talents(conn, roll: Roll):
+def _talents(conn, roll: Roll, push: bool = False):
     """(Luck eligible now, the roll's TalentDisplay): the talent rows of its chain and the parts that get a
-    button. roll_embed and roll_view both ask here, so the lines and the buttons agree (lane T2)."""
-    from cocbot.pulp.roll_talents import RollTalentService
+    button. roll_embed and roll_view both ask here, so the lines and the buttons agree (lane T2). Lane Pp: ``push``
+    keeps a place for the Push button."""
+    from cocbot.pulp.roll_talents import MAX_COMPONENTS, RollTalentService
     svc = RollService(conn)
     eligible = svc.luck_status(roll.user_id, roll.id).eligible
-    return eligible, RollTalentService(conn).display(roll, luck_eligible=eligible)
+    return eligible, RollTalentService(conn).display(roll, luck_eligible=eligible,
+                                                     room=MAX_COMPONENTS - (1 if push else 0))
 
 
 def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
@@ -127,24 +129,33 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
     """The view for a roll message: the Luck button when Luck can be spent, and one button per talent part that
     can be applied to the roll now (lane T2, U5); None when there is neither."""
     from cocbot.campaigns.sanity_loss import can_offer
+    from cocbot.rolls.push import can_push
     with get_conn(db_path) as conn:
-        eligible, display = _talents(conn, roll)
+        push = can_push(RollService(conn), roll)     # lane Pp: a failed skill or characteristic check
+        eligible, display = _talents(conn, roll, push)
         sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
-    if not eligible and not display.buttons and not sanity:
+    if not eligible and not display.buttons and not sanity and not push:
         return None
-    return LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity)
+    return LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
+                          push=push)
 
 
 class LuckButtonView(discord.ui.View):
     """Attached to a check result whose roll can take Luck, or have a talent applied to it (lane T2)."""
 
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
-                 luck: bool = True, applies: Sequence = (), sanity: bool = False):
+                 luck: bool = True, applies: Sequence = (), sanity: bool = False, push: bool = False):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
         self.private = roll.private
         self.luck_button: Optional[discord.ui.Button] = None
+        self.push_button: Optional[discord.ui.Button] = None
+        if push:                    # lane Pp: the roller pushes a failed check (PushModal)
+            self.push_button = discord.ui.Button(label=label("push_button", lang, 80), emoji="💪",
+                                                 style=discord.ButtonStyle.primary)
+            self.push_button.callback = self._push  # type: ignore[assignment]
+            self.add_item(self.push_button)
         if luck:
             self.luck_button = discord.ui.Button(label=label("luck_button", lang, 80), emoji="🍀",
                                                  style=discord.ButtonStyle.secondary)
@@ -165,6 +176,26 @@ class LuckButtonView(discord.ui.View):
                                                    style=discord.ButtonStyle.danger)
             self.sanity_button.callback = self._sanity  # type: ignore[assignment]
             self.add_item(self.sanity_button)
+
+    async def _push(self, interaction: discord.Interaction) -> None:
+        """Lane Pp: the roller's Push opens the form; anyone else, or a roll that can no longer be pushed, is told
+        privately. The form's submission decides again (cocbot/rolls/push.py)."""
+        from cocbot.rolls.push import refusal
+        lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+        try:
+            with get_conn(self.db_path) as conn:
+                svc = RollService(conn)
+                why = refusal(svc, svc.get(interaction.user.id, self.roll_id))
+        except NotFound:
+            await _reply(interaction, f"⚠️ {render('push_not_yours', lang)}")
+            return
+        except CharacterError as e:
+            await _reply(interaction, _err(e, lang))
+            return
+        if why is not None:
+            await _reply(interaction, f"⚠️ {localize(why, lang)}")
+            return
+        await interaction.response.send_modal(PushModal(self, lang, getattr(interaction, "message", None)))
 
     async def _sanity(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sanity_loss_views import press_loss
@@ -226,6 +257,52 @@ class LuckButtonView(discord.ui.View):
             await interaction.response.edit_message(content=None, embed=embed, view=view)
         else:
             await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+
+class PushModal(discord.ui.Modal):
+    """Lane Pp: the one line saying what the investigator does to push the roll. On submit the pushed roll is posted
+    with the line (privately for a private roll), and the first roll's message loses its Push and Luck buttons."""
+
+    def __init__(self, parent: LuckButtonView, lang: str, roll_message=None):
+        from cocbot.rolls.push import PUSH_LINE_MAX
+        super().__init__(title=label("push_modal_title", lang, 45, id=parent.roll_id))
+        self.parent, self.lang, self.roll_message = parent, lang, roll_message
+        self.line = discord.ui.TextInput(label=label("push_field", lang, 45), style=discord.TextStyle.paragraph,
+                                         required=True, max_length=PUSH_LINE_MAX)
+        self.add_item(self.line)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        from cocbot.rolls.push import push
+        p, lang = self.parent, self.lang
+        try:
+            with get_conn(p.db_path) as conn:
+                out = push(RollService(conn), interaction.user.id, p.roll_id, str(self.line.value))
+        except NotFound:
+            await _reply(interaction, f"⚠️ {render('push_not_yours', lang)}")
+            return
+        except CharacterError as e:
+            await _reply(interaction, _err(e, lang))
+            return
+        new, first = out.roll, out.first
+        who = f"{new.investigator_name} · {interaction.user.display_name}" if new.investigator_name \
+            else interaction.user.display_name
+        content = render("push_post", p.lang, who=who, id=first.id, line=" ".join(str(self.line.value).split()))
+        kwargs = {"content": content[:2000], "embed": roll_embed(p.db_path, new, p.display_name, p.lang, p.extra_lines),
+                  "allowed_mentions": discord.AllowedMentions.none()}
+        view = roll_view(p.db_path, new, p.display_name, p.lang)
+        if view is not None:
+            kwargs["view"] = view
+        if new.private:
+            kwargs["ephemeral"] = True
+        await interaction.response.send_message(**kwargs)
+        if self.roll_message is not None and not first.private:
+            p.stop()
+            try:                                    # the first roll's message: no Push, no Luck; says where it went
+                await self.roll_message.edit(content=None,
+                                             embed=roll_embed(p.db_path, first, p.display_name, p.lang, p.extra_lines),
+                                             view=roll_view(p.db_path, first, p.display_name, p.lang))
+            except discord.HTTPException:           # pragma: no cover - message gone
+                log.warning("Could not update roll %s after it was pushed", first.id)
 
 
 class LuckConfirmView(discord.ui.View):

@@ -82,6 +82,11 @@ Built as a personal passion project to support real tabletop play rather than a 
   campaigns it spends the investigator's Luck; in a campaign too, only if the Keeper enabled it
   (`/keeper rules luck_spending:True`), and only in that campaign's channels
 * Targets of 0 and above 100 (untrained Mythos, Luck 0, improved skills) are recorded normally
+* **Push** (Keeper Rulebook pp. 84-85): a failed skill or characteristic check (not Luck, SAN or a fumble, and
+  not one that took Luck) has a **Push** button for the roller for 30 minutes. The roller writes one line saying
+  what the investigator does; the bot rolls again with the same skill, difficulty and dice and posts the pushed
+  roll with that line. A pushed roll takes no Luck and cannot be pushed again; when it fails, a line tells the
+  Keeper the consequence is theirs to make worse. Docs: [docs/ROLLS.md](docs/ROLLS.md) section 8
 * `/rolls` (private) lists your recent checks; `/rolls roll:12` shows one with its dice and changes
 
 ### Campaigns and the Keeper Console
@@ -397,7 +402,7 @@ automatically on the next start or `python scripts/apply_sql.py`.
 
 ## Roadmap
 
-Next: occupations and skill-point allocation, age rules, pushed rolls and Luck
+Next: occupations and skill-point allocation, age rules, Luck
 spending, Sanity rolls, campaigns with Keeper permissions. Details in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 

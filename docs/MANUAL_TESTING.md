@@ -198,6 +198,13 @@ Needs one finished investigator with Luck ≥ 40 selected in the server (e.g. ST
 - [ ] `/language 简体中文` → difficulty line, Luck prompt, confirmation and `/rolls` are Chinese.
 - [ ] Restart the bot → `/rolls` still lists earlier rolls with the same results and Luck changes.
 
+### Pushing a failed check (A the player, B a second account; a channel not linked to a campaign, then a campaign channel)
+- [ ] A: `/check STR` until it fails without a fumble: the result has **💪 Push** beside **🍀 Spend Luck…**. B presses Push: a private "Only the player who rolled it…".
+- [ ] A presses Push: a form with one line. Sending it empty is not possible; write a line and send. A new public message shows A's line and the second roll, marked as pushed after roll #N, with no Luck and no Push button. The first message loses Push and Luck and says which roll is the second attempt.
+- [ ] Press Push on the first message again (if the client still shows it) or `/rolls`: "already been pushed" naming the result; `/rolls` tags the two rolls "pushed from #N" and "pushed as #M".
+- [ ] A failed pushed roll carries the Keeper's line (the consequence is the Keeper's to make worse); a succeeding one does not. A fumble, `/check SAN`, `/check luck`, a success, and a failure after spending Luck show no Push.
+- [ ] In a campaign channel (A playing there): the same, with the roll posted for the Keeper; `/language 简体中文` shows the button, form and lines in Chinese.
+
 ### Multiplayer (later; needs a Keeper K, players P and Q, observer X)
 - [ ] K: `/keeper rules luck_spending:True` → rules v(N+1) and the summary says "Luck spending on"; an assistant Keeper cannot change it.
 - [ ] Before K enables it, P's failed check in the campaign channel shows no Luck button.

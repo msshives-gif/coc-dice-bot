@@ -77,10 +77,15 @@ def replaced_by(conn: sqlite3.Connection, roll_id: int) -> Optional[int]:
 
 
 def chain(conn: sqlite3.Connection, roll_id: int) -> List[int]:
-    """The roll and the rolls it replaces, oldest first."""
+    """The roll and the rolls it replaces, oldest first. Lane Pp: a pushed roll continues the first roll's chain (it is
+    rolled with that roll's dice, talents included, so the talents shown and used there are this roll's too)."""
     ids = [int(roll_id)]
     while True:
         prev = replaces(conn, ids[-1])
+        if prev is None:
+            r = conn.execute("SELECT parent_roll_id FROM rolls WHERE roll_id=? AND attempt='pushed'",
+                             (ids[-1],)).fetchone()
+            prev = None if r is None else int(r[0])
         if prev is None or prev in ids:
             break
         ids.append(prev)

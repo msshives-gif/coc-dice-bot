@@ -31,10 +31,16 @@ def result_lines(roll: Roll, lang: str) -> List[str]:
                             effective=f"{roll.effective:02d}", level=level_name(roll.effective_level, lang)))
         lines.append(render("roll_luck_note", lang, natural=f"{roll.natural:02d}",
                             level=level_name(roll.natural_level, lang)))
+    if roll.attempt == "pushed":                            # lane Pp
+        lines.append(render("push_pushed_line", lang, id=roll.parent_roll_id))
     if roll.difficulty != "regular" or roll.luck_spent:
         verdict = render("roll_met" if roll.met else "roll_not_met", lang)
         lines.append(render("roll_required", lang, difficulty=difficulty_name(roll.difficulty, lang),
                             verdict=verdict))
+    if roll.attempt == "pushed" and not roll.met:
+        lines.append(render("push_failed_keeper", lang))
+    if roll.pushed_by:
+        lines.append(render("push_first_line", lang, id=roll.pushed_by))
     return lines
 
 
@@ -74,6 +80,10 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None) ->
         tags.append(render("rolls_replaces_tag", lang, id=roll.replaces))
     if roll.replaced_by:
         tags.append(render("rolls_replaced_tag", lang, id=roll.replaced_by))
+    if roll.attempt == "pushed":            # lane Pp
+        tags.append(render("rolls_pushed_tag", lang, id=roll.parent_roll_id))
+    if roll.pushed_by:
+        tags.append(render("rolls_pushed_by_tag", lang, id=roll.pushed_by))
     if roll.campaign_id and campaign_names and roll.campaign_id in campaign_names:
         tags.append(campaign_names[roll.campaign_id])
     tail = f" · {' · '.join(tags)}" if tags else ""

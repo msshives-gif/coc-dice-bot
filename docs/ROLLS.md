@@ -41,7 +41,6 @@ Luck spending is an **optional rule** in the 7th-edition Keeper Rulebook (p. 99,
 | Luck lowered into the critical range is at most an Extreme success | Roll20 "Using Luck" (Pulp text) | Pulp source only — conservative reading |
 | No improvement check when Luck turns a failure into a success | Keeper Rulebook p. 99 (checked against the book): a roll changed by spending Luck earns no skill improvement check | read literally it would also deny the upgrade case, which the staff ruling above allows — we follow the staff ruling |
 | Only skills earn improvement checks; characteristic, Luck, SAN and numeric rolls never do | the improvement rules apply to skills (the investigator sheet has check boxes only beside skills) | not a quoted source (the Credit Rating and Cthulhu Mythos exceptions are in the publisher-confirmed table) |
-| Pushed attempts are not judged for improvement | pushed rolls are not implemented | open |
 | One Luck spend per roll, only on the latest roll, within 30 minutes | project choice ("spent right after the roll") | not a rulebook figure |
 
 Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_options`, `luck_eligibility`, `improvement_check_earned`) with a test, so a correction is a small change.
@@ -56,6 +55,7 @@ Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_opt
 | Same, then upgraded with Luck (Regular → Hard) | ✔ (staff ruling) |
 | Skill, natural failure turned into a success with Luck | ✘ (KRB p. 99) |
 | Skill, natural Regular success when Hard was required, raised to Hard with Luck | ✘ (the required level was bought) |
+| Skill, a pushed roll that succeeds | ✔ (judged like any roll) |
 | Characteristic, Luck, SAN or numeric roll | ✘ (only skills improve through checks) |
 | Skill success made with a bonus die (net, as rolled) | ✘ (KRB p. 94) |
 | Credit Rating or Cthulhu Mythos | ✘ (KRB p. 94; p. 61) |
@@ -94,7 +94,7 @@ Out of scope here: Luck to halve Sanity loss, Luck in combat (fumble/malfunction
 | `natural`, `natural_level` | the chosen d100 result and its level — **immutable** |
 | `rules_json`, `rules_version` | the exact rule profile used (campaign version, or RAW outside campaigns) |
 | `visibility` | `public` / `private` |
-| `attempt`, `parent_roll_id` | `original` now; `pushed` later, pointing at the failed original |
+| `attempt`, `parent_roll_id` | `original`, or `pushed` pointing at the failed first roll (section 8) |
 | `luck_spent`, `effective`, `effective_level` | the result after Luck (`effective = natural − luck_spent`) |
 | `state_version` | bumped on every state change (optimistic concurrency) |
 | `created_at`, `updated_at` | timestamps |
@@ -147,13 +147,21 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 * Luck on a campaign roll is deducted inside `CampaignService.spend_luck_in_tx()` — the same column and event log as the Keeper Console, so the panel, sheet and `/check` agree immediately. The roll stores the Luck before/after only as history.
 * A Keeper revert of a later Luck adjustment works as before; `luck_spend` events themselves are not revertible (Keepers correct Luck with **Adjust**, which is logged).
 
-## 8. Pushed rolls (prepared, not implemented)
+## 8. Pushed rolls
 
-`attempt='pushed'` + `parent_roll_id` already exist with triggers: a pushed attempt must reference an original roll. A pushed attempt will be its own row with its own dice; Luck spending refuses it. Keeper approval and consequences are not part of this PR.
+A failed check can be pushed once: a second and last try at the same goal, for which the player says what extra effort or risk the investigator takes (Keeper Rulebook pp. 84-85). Our reading of the book:
+
+* Only skill and characteristic checks: not Luck or Sanity rolls (p. 85), not a fumble, which happens at once (p. 89), not a roll that is itself pushed, and not a roll that took Luck, since Luck cannot change a pushed roll (p. 99). Opposed and combat rolls are not made with `/check`. Ours: a roll whose Luck went to a talent part declared with it counts as one that took Luck.
+* **The button.** A failed check of that kind carries **Push** for 30 minutes, the window of its other buttons, in a campaign's channel and outside one. Anyone may press it; only the roller gets the form, everyone else a private refusal.
+* **The form** asks for one required line: what the investigator does. Nothing waits for the Keeper; the line is posted with the roll, so the Keeper can object at the table.
+* **The pushed roll** is a new `rolls` row, `attempt='pushed'` with `parent_roll_id` the first roll, with the same subject, target, required difficulty and bonus or penalty dice as the first roll stood (after any talent). It is posted with the player's line (privately for a private roll), takes no Luck and cannot be pushed again. Talents follow it: its chain (`cocbot/pulp/roll_talents.py`) continues the first roll's, so a part used there is shown and counted as used here, and a part applied after it writes a replacement that is pushed from the same first roll. A success earns an improvement check as usual. A failure adds a line for the Keeper: the consequence is theirs to make worse (p. 84).
+* **The first roll's message** is redrawn without Push and Luck and says which roll is its second attempt.
+* **Once.** `cocbot/rolls/push.py` decides every refusal in one function, for the button and for the form, and decides it again inside the `BEGIN IMMEDIATE` transaction that writes the pushed roll, from the stored rows: a second press, or the form sent again, is told the roll was already pushed and which roll is the result. No column was added: `attempt` and `parent_roll_id` were made for this in migration 014.
+* `/rolls` tags a pushed roll "pushed from #N" and its first roll "pushed as #M". A campaign roll is in the campaign's records as any roll is.
 
 ## 9. Out of scope
 
-Pushed-roll workflow, Sanity loss beyond the Keeper's **Sanity loss** button on a participant's SAN check (docs/CAMPAIGNS.md section 7), combat, NPCs, opposed/combined rolls, improvement marks (the data needed — `luck_spent` — is recorded).
+Sanity loss beyond the Keeper's **Sanity loss** button on a participant's SAN check (docs/CAMPAIGNS.md section 7), combat, NPCs, opposed/combined rolls, improvement marks (the data needed — `luck_spent` — is recorded).
 
 ## 10. `/roll`: dice that are not checks
 

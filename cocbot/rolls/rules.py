@@ -108,7 +108,7 @@ def improvement_check_earned(subject_kind: str, attempt: str, natural_level: Suc
       Luck earns nothing (Keeper Rulebook p. 99).
     * A natural success that Luck upgrades (e.g. Regular → Hard) keeps its check
       (Chaosium staff ruling on BRP Central) — so the natural result decides.
-    * Pushed attempts are not judged yet (pushed rolls are not implemented).
+    * A pushed roll is judged like any other: its success earns a check as usual (lane Pp; docs/ROLLS.md).
     * A roll made with a bonus die (the net dice as rolled, after talents) earns nothing; Credit Rating and
       Cthulhu Mythos never earn one (KRB p. 94).
     * Pulp Cthulhu: a roll with any Luck spent earns no check, even a natural
@@ -121,7 +121,7 @@ def improvement_check_earned(subject_kind: str, attempt: str, natural_level: Suc
         return False
     if luck_spent and normalize(ruleset) == PULP:
         return False
-    return subject_kind == "skill" and attempt == "original" and meets(natural_level, difficulty)
+    return subject_kind == "skill" and meets(natural_level, difficulty)
 
 
 def _over_cap(facts: RollFacts, cost: int) -> bool:
