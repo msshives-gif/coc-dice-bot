@@ -148,6 +148,12 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 - [ ] P: `/check STR` in #p-private → posted there; K sees it, a third account that cannot see the channel does not. The footer names "Masks · rules vN", as in #table. `hidden:True` there is refused like in #table.
 - [ ] K runs `/keeper channel link:False` in #p-private to undo it (or keeps it for play).
 
+### The Keeper's sheet view and concealed checks (K the Keeper and P a player, two accounts; Masks at #table)
+- [ ] K: `/keeper sheet investigator:` (pick P's investigator) → only K sees P's whole sheet: characteristics, derived values, skills with values, talents, occupation. K: `/keeper panel` → P's investigator → **Sheet** → the same sheet, privately. P runs `/keeper sheet` → refused, only P sees it.
+- [ ] K in #table: `/keeper check investigator:<P's> subject:Psychology difficulty:Hard` → only K sees the result, marked concealed, with **Post it** and no Luck, Push or talent buttons. P sees nothing in #table, and P's `/rolls` does not list it.
+- [ ] K: `/keeper panel` → **Campaign history** → a "concealed check" line names P's investigator, the subject and the result.
+- [ ] K presses **Post it** → the result is posted in #table as rolled by K for P's investigator; the button goes away, and the history adds "concealed check posted". A second concealed check left unposted stays hidden.
+
 ### Quick adjustments: /adjust and /keeper adjust (K the Keeper and P a player, two accounts; X a third)
 Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN and Luck from `/character view` in #table.
 - [ ] P: `/adjust hp:-3 reason:Ghoul` in #table → posted in #table for everyone: P's investigator, "HP h → h−3 of max (-3)" and "_Ghoul_". Under Pulp rules a line on the hit follows (for a small hit, "Just hurt"); under 7e there is none. No confirmation was asked.

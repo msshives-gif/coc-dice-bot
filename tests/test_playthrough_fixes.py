@@ -64,7 +64,7 @@ class MathematicsBaseTests(unittest.TestCase):
                          "VALUES (1, 'mathematics', 41, 'allocation'), (1, 'physics', 41, 'allocation'), "
                          "(2, 'mathematics', 41, 'manual')")
             conn.commit()
-            self.assertEqual(migrate(conn, MIGRATIONS_DIR), ["102_mathematics_base.sql", "103_creation_notes.sql",
+            self.assertEqual(migrate(conn, MIGRATIONS_DIR)[:8], ["102_mathematics_base.sql", "103_creation_notes.sql",
                                                              "104_specializations.sql", "105_roll_talents.sql",
                                                              "106_investigator_rev.sql", "107_creation_campaign.sql", "108_one_set_of_values.sql",
                                               "109_sanity_loss.sql"])

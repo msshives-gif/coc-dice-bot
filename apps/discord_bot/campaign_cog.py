@@ -19,6 +19,7 @@ from cocbot.campaigns.service import KEEPER_ROLES, ROLE_KEEPER, Campaign, Campai
 from cocbot.characters.service import CharacterError, InvestigatorService, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, render
+from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import mention, role_name, rules_summary
 from cocbot.ui.pulp_text import notes_text, ruleset_name
@@ -248,6 +249,9 @@ FUMBLE_COST_CHOICES = [app_commands.Choice(name="10 Luck (book default)", value=
                        app_commands.Choice(name="25 Luck", value=25),
                        app_commands.Choice(name="Not allowed", value=0)]
 # lane Tk, K2: who picks the effect of a talent part with two effects (cocbot.campaigns.rules.TALENT_PICK_MODES)
+CHECK_DIFFICULTIES = [app_commands.Choice(name="Regular", value="regular"),      # lane Ks: as /check's
+                      app_commands.Choice(name="Hard", value="hard"),
+                      app_commands.Choice(name="Extreme", value="extreme")]
 TALENT_PICK_CHOICES = [app_commands.Choice(name="The Keeper picks (asked before the roll)", value="keeper"),
                        app_commands.Choice(name="The player picks (in declare:)", value="player")]
 
@@ -451,7 +455,31 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     async def _adjust_investigators(self, interaction: discord.Interaction, current: str):
         return await investigator_choices(self.db_path, interaction, current)
 
-    for _cmd in (panel, invite, remove, luck_recovery, adjust):
+    # lane Ks: the bodies are apps.discord_bot.keeper_check
+    @app_commands.command(name="sheet", description="See a participant's whole sheet (only you see it)")
+    @app_commands.describe(investigator="Investigator in the campaign", campaign=CAMPAIGN_DESC)
+    async def sheet(self, interaction: discord.Interaction, investigator: str, campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.keeper_check import sheet_command
+        await sheet_command(self.db_path, interaction, investigator, campaign)
+
+    @app_commands.command(name="check", description="Roll a check for a participant that only you see")
+    @app_commands.describe(investigator="Investigator in the campaign", subject="Skill or characteristic",
+                           difficulty="Required difficulty (default Regular)", bonus="Bonus dice",
+                           penalty="Penalty dice", campaign=CAMPAIGN_DESC)
+    @app_commands.choices(difficulty=CHECK_DIFFICULTIES)
+    async def check(self, interaction: discord.Interaction, investigator: str, subject: str,
+                    difficulty: Optional[app_commands.Choice[str]] = None,
+                    bonus: app_commands.Range[int, 0, MAX_BONUS_PENALTY_DICE] = 0,
+                    penalty: app_commands.Range[int, 0, MAX_BONUS_PENALTY_DICE] = 0,
+                    campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.keeper_check import check_command
+        await check_command(self.db_path, interaction, investigator, subject,
+                            difficulty.value if difficulty else "regular", bonus, penalty, campaign)
+
+    sheet.autocomplete("investigator")(_adjust_investigators)
+    check.autocomplete("investigator")(_adjust_investigators)
+
+    for _cmd in (panel, invite, remove, luck_recovery, adjust, sheet, check):
         _cmd.autocomplete("campaign")(_Base.keeper_campaigns)
     for _cmd in (assistant, channel):
         _cmd.autocomplete("campaign")(_Base.primary_campaigns)

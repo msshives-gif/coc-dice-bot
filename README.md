@@ -115,6 +115,9 @@ Built as a personal passion project to support real tabletop play rather than a 
   makes each player a Discord channel only the two of them (and any assistants and the bot) can see and
   links it with `/keeper channel link:True`; the bot cannot tell whether a channel is private, that is
   Discord's permissions (docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels")
+* **/keeper sheet** (or **Sheet** in the panel): a participant's whole sheet, privately. **/keeper check**: a check
+  the Keeper rolls for a participant with their value (Psychology, say; Keeper Rulebook pp. 70, 72, 97), shown only
+  to the Keeper, with no Luck or Push; the player is not told, and **Post it** shows it in the campaign's channel once
 * Every change records who did it, when, the old and new value and the reason
 
 ### Skill System
@@ -359,6 +362,8 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 /keeper rules critical_max:5
 /adjust hp:-3 san:-5 reason:Ghoul      change your own investigator's values (posted here)
 /keeper adjust investigator:Ada hp:+2 quiet:True   change a participant's values (quiet: only you see it)
+/keeper sheet investigator:Ada                     a participant's whole sheet (only you see it)
+/keeper check investigator:Ada subject:Psychology  a concealed check for Ada (only you see it; Post it shows it)
 /campaign info | /campaign leave | /keeper remove | /keeper channel link:True
 ```
 

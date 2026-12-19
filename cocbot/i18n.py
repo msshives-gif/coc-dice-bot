@@ -1968,6 +1968,24 @@ CATALOG: Dict[str, tuple] = {
     "rolls_opposed_by_tag": ("opposed, answered by #{id}", "对抗，由 #{id} 应对"),
     "rolls_opposes_tag": ("opposes #{id}", "对抗 #{id}"),
     # --- END lane Po -----------------------------------------------------------------------------------------------
+    # --- lane Ks: the Keeper sees a participant's sheet and rolls a concealed check ----------------------------------
+    "kp_btn_sheet": ("Sheet", "角色卡"),
+    "ks_sheet_private": ("Only you see this sheet; it cannot be changed from here.",
+                         "只有你能看到这张角色卡；此处不能修改。"),
+    "ks_subject_needed": ("A concealed check uses **{name}**'s values: name a skill or a characteristic, not a number.",
+                          "暗中检定使用 **{name}** 的数值：请填写技能或属性，而非数字。"),
+    "ks_concealed_line": ("🕶️ Concealed check for **{name}**: only you see it, and the player is not told. "
+                          "**Post it** shows it in the campaign's channel.",
+                          "🕶️ 为 **{name}** 进行的暗中检定：只有你能看到，玩家不会收到通知。"
+                          "按 **公开结果** 会在该团的频道中显示。"),
+    "ks_posted_line": ("🕶️ Rolled by the Keeper {keeper} for **{name}**, out of the player's sight until now.",
+                       "🕶️ 守秘人 {keeper} 为 **{name}** 暗中掷出，现在公开。"),
+    "ks_btn_post": ("Post it", "公开结果"),
+    "ks_posted_done": ("Posted in the campaign's channel.", "已在该团的频道中公开。"),
+    "ks_already_posted": ("This concealed check has already been posted.", "这次暗中检定已经公开过了。"),
+    "ev_concealed_roll": ("concealed check: {new}", "暗中检定：{new}"),
+    "ev_concealed_post": ("concealed check posted: {new}", "暗中检定已公开：{new}"),
+    # --- END lane Ks -----------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

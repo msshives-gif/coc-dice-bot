@@ -1,0 +1,92 @@
+"""Lane Ks: a check the Keeper rolls for a participant out of the player's sight (docs/CAMPAIGNS.md, "The Keeper's
+concealed check").
+
+A concealed check is an ordinary ``rolls`` row: the Keeper (or an assistant) is its roller (``user_id``), the
+participant's investigator is its investigator, its visibility is ``private`` and its Luck scope ``none``. What marks it
+concealed is its record in the campaign's history, a ``concealed_roll`` campaign event whose ``ref_id`` is the roll,
+written in the transaction that stores the roll. The player's ``/rolls`` lists the player's own rolls only (by roller),
+so it never lists one. "Post it" writes a ``concealed_post`` event once (decided under the write lock).
+"""
+from __future__ import annotations
+
+import sqlite3
+from typing import Callable, Optional
+
+from cocbot.campaigns.checks import CheckPlan
+from cocbot.campaigns.service import CampaignService
+from cocbot.characters.check_target import resolve_check_target
+from cocbot.characters.service import InvalidState, NotFound, ValidationError
+from cocbot.i18n import Msg
+from cocbot.rolls.service import Roll, RollService
+
+CONCEALED = "concealed_roll"
+POSTED = "concealed_post"
+
+
+def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, raw: str, *,
+                    bonus_penalty: int = 0, difficulty: str = "regular", guild_id: Optional[object] = None,
+                    channel_id: Optional[object] = None,
+                    title: Optional[Callable[[CheckPlan], CheckPlan]] = None) -> Roll:
+    """Roll ``raw`` (a skill, a characteristic or a number) for an active participant of a campaign ``actor_id``
+    keeps, with that investigator's values in the campaign and the campaign's rules. Stored and logged in one
+    transaction; refusals (Keeper roles, active participant, the subject) write nothing. ``title``: the /check label
+    step (a specialization named in the viewer's language)."""
+    svc = CampaignService(conn)
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        entry = svc.entry(actor_id, campaign_id, investigator_id)       # Keeper roles; an active participant
+        camp = svc.require_keeper(actor_id, campaign_id)
+        version, rules = svc.channel_rules(camp.id)
+        inv = entry.investigator
+        target = resolve_check_target(conn, actor_id, guild_id, raw, investigator=inv, ruleset=rules.ruleset)
+        if target.investigator is None:                                 # a plain number is not their value
+            raise ValidationError(Msg("ks_subject_needed", name=inv.name))
+        plan = CheckPlan(target, rules, camp, version, None, hidden=True)
+        if title is not None:
+            plan = title(plan)
+        roll = RollService(conn).roll_check(plan, actor_id, guild_id=guild_id, channel_id=channel_id,
+                                            bonus_penalty=bonus_penalty, difficulty=difficulty, commit=False)
+        svc._log(camp.id, actor_id, CONCEALED, inv.id, "roll", None,
+                 f"#{roll.id} {plan.target.label} {roll.target} ({difficulty}): "
+                 f"{roll.natural:02d} {roll.natural_level.name.lower()}"[:200], ref_id=roll.id)
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return roll
+
+
+def concealed_campaign(conn: sqlite3.Connection, roll_id: int) -> Optional[int]:
+    """The campaign a concealed check was rolled in; None when the roll is not one."""
+    r = conn.execute("SELECT campaign_id FROM campaign_events WHERE kind=? AND ref_id=? ORDER BY event_id LIMIT 1",
+                     (CONCEALED, int(roll_id))).fetchone()
+    return None if r is None else int(r[0])
+
+
+def post_concealed(conn: sqlite3.Connection, actor_id: object, roll_id: int) -> Roll:
+    """"Post it": a Keeper or assistant of its campaign makes a concealed check public, once. Logs ``concealed_post``;
+    a second press is refused (InvalidState) and writes nothing."""
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        campaign_id = concealed_campaign(conn, roll_id)
+        if campaign_id is None:
+            raise NotFound(Msg("roll_not_found"))
+        svc = CampaignService(conn)
+        svc.require_keeper(actor_id, campaign_id)
+        if conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
+                        (POSTED, int(roll_id))).fetchone() is not None:
+            raise InvalidState(Msg("ks_already_posted"))
+        roll = RollService(conn)._get(roll_id)
+        svc._log(campaign_id, actor_id, POSTED, roll.investigator_id, "roll", None, f"#{roll.id}", ref_id=roll.id)
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return roll  # type: ignore[return-value]
+
+
+__all__ = ["CONCEALED", "POSTED", "concealed_campaign", "concealed_check", "post_concealed"]

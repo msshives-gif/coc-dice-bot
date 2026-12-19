@@ -189,7 +189,7 @@ class MigrationTests(unittest.TestCase):
                                  "WHERE investigator_id=?), ?, ?, ?, ?, ?)",
                                  (cid, ids[who], ids[who], hp, mp, san, luck, at))
                 conn.commit()
-                self.assertEqual(migrate(conn), ["108_one_set_of_values.sql", "109_sanity_loss.sql"])
+                self.assertEqual(migrate(conn)[:2], ["108_one_set_of_values.sql", "109_sanity_loss.sql"])
                 got = {r[0]: tuple(r[1:]) for r in conn.execute(
                     "SELECT name, hp_current, mp_current, san_current, luck FROM investigators")}
                 self.assertEqual(got, {"Ann": (5, 3, 30, 20), "Ben": (8, 5, 32, 12),

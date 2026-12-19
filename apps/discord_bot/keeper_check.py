@@ -1,0 +1,146 @@
+"""Lane Ks: `/keeper sheet` and `/keeper check`, and the Keeper Console's Sheet button.
+
+The sheet is the participant's whole sheet as their own sheet view draws it (the campaign's values), shown only to the
+Keeper. The concealed check is cocbot.campaigns.concealed: its result is shown only to the Keeper, with no Luck, Push
+or talent buttons, and a "Post it" button that posts it once in the campaign's channel.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Optional
+
+import discord
+
+from apps.discord_bot.views import PANEL_TIMEOUT, reply_error
+from cocbot.campaigns.concealed import concealed_check, post_concealed
+from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.characters.check_target import CheckTargetError
+from cocbot.characters.service import CharacterError
+from cocbot.db.connection import get_conn
+from cocbot.i18n import label, render
+from cocbot.ui.keeper_text import mention
+
+log = logging.getLogger(__name__)
+
+
+def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id: int, lang: str) -> discord.Embed:
+    """The participant's sheet for a Keeper or assistant of the campaign (an active participant only): what the
+    player's own sheet view shows (the campaign's values; the campaign note that tells the player how to change them is
+    left out, and the panel shows the conditions). Refusals raise as CampaignService.entry's do."""
+    from apps.discord_bot.views import creation_notes_field, made_for_field
+    from cocbot.db.repo_skill_defs import skill_display_names
+    from cocbot.specializations import names_for
+    from cocbot.ui.sheet_embed import build_sheet_embed
+    svc = CampaignService(conn)
+    entry = svc.entry(actor_id, campaign_id, investigator_id)
+    shown = entry.investigator
+    names = skill_display_names(conn, shown.skills.keys())
+    names.update(names_for(conn, list(shown.skills), lang))
+    embed = build_sheet_embed(shown, names, active_here=False, lang=lang)
+    for field in (creation_notes_field(conn, shown, lang), made_for_field(conn, shown, lang)):
+        if field is not None:
+            embed.add_field(name=field[0], value=field[1], inline=False)
+    return embed
+
+
+def _ctx(db_path: str, interaction: discord.Interaction):
+    from apps.discord_bot.campaign_cog import _ctx as campaign_ctx
+    return campaign_ctx(db_path, interaction)
+
+
+def _resolve(conn, interaction: discord.Interaction, investigator: str, campaign: Optional[str]):
+    from apps.discord_bot.campaign_cog import resolve_campaign
+    from cocbot.campaigns.quick_adjust import find_investigator
+    svc = CampaignService(conn)
+    camp = resolve_campaign(svc, interaction.user.id, getattr(interaction, "channel_id", None), campaign,
+                            KEEPER_ROLES)
+    return camp, find_investigator(svc, interaction.user.id, camp.id, investigator)
+
+
+async def sheet_command(db_path: str, interaction: discord.Interaction, investigator: str,
+                        campaign: Optional[str]) -> None:
+    ctx = _ctx(db_path, interaction)
+    try:
+        with get_conn(db_path) as conn:
+            camp, iid = _resolve(conn, interaction, investigator, campaign)
+            embed = keeper_sheet_embed(conn, interaction.user.id, camp.id, iid, ctx.lang)
+    except CharacterError as e:
+        await reply_error(interaction, e, ctx)
+        return
+    await interaction.response.send_message(render("ks_sheet_private", ctx.lang), embed=embed, ephemeral=True)
+
+
+def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: object) -> discord.Embed:
+    from apps.discord_bot.roll_views import roll_embed
+    line = render(code, lang, name=roll.investigator_name or "?", keeper=mention(keeper))
+    return roll_embed(db_path, roll, keeper_name, lang, extra_lines=[line])
+
+
+async def check_command(db_path: str, interaction: discord.Interaction, investigator: str, subject: str,
+                        difficulty: str, bonus: int, penalty: int, campaign: Optional[str]) -> None:
+    from apps.discord_bot.main import specialization_title
+    ctx = _ctx(db_path, interaction)
+    try:
+        with get_conn(db_path) as conn:
+            camp, iid = _resolve(conn, interaction, investigator, campaign)
+            roll = concealed_check(conn, interaction.user.id, camp.id, iid, subject,
+                                   bonus_penalty=int(bonus or 0) - int(penalty or 0), difficulty=difficulty,
+                                   guild_id=interaction.guild_id, channel_id=getattr(interaction, "channel_id", None),
+                                   title=lambda plan: specialization_title(conn, plan, ctx.lang))
+    except CheckTargetError as e:
+        await interaction.response.send_message(f"❌ {e}", ephemeral=True)
+        return
+    except CharacterError as e:
+        await reply_error(interaction, e, ctx)
+        return
+    name = interaction.user.display_name
+    embed = _embed(db_path, roll, name, ctx.lang, "ks_concealed_line", interaction.user.id)
+    view = PostConcealedView(db_path, roll.id, camp.id, name, ctx.lang)
+    await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+
+class PostConcealedView(discord.ui.View):
+    """The Keeper's private result: "Post it" posts it in the campaign's channel, once (post_concealed decides)."""
+
+    def __init__(self, db_path: str, roll_id: int, campaign_id: int, keeper_name: str, lang: str):
+        super().__init__(timeout=PANEL_TIMEOUT)
+        self.db_path, self.roll_id, self.campaign_id = db_path, roll_id, campaign_id
+        self.keeper_name, self.lang = keeper_name, lang
+        self.post_button = discord.ui.Button(label=label("ks_btn_post", lang, 80), style=discord.ButtonStyle.primary,
+                                             emoji="📢")
+        self.post_button.callback = self._post  # type: ignore[assignment]
+        self.add_item(self.post_button)
+
+    async def _post(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.keeper_views import post_channel
+        ctx = _ctx(self.db_path, interaction)
+        try:
+            with get_conn(self.db_path) as conn:
+                roll = post_concealed(conn, interaction.user.id, self.roll_id)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        self.stop()
+        await interaction.response.edit_message(content=render("ks_posted_done", ctx.lang), view=None)
+        embed = _embed(self.db_path, roll, self.keeper_name, self.lang, "ks_posted_line", interaction.user.id)
+        here = getattr(interaction, "channel_id", None)
+        target = post_channel(self.db_path, self.campaign_id, here)
+        try:
+            if target is None:
+                raise LookupError("no linked channel")
+            if here is not None and str(here) == target:
+                await interaction.followup.send(embed=embed)
+            else:
+                client = interaction.client
+                channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
+                await channel.send(embed=embed)
+            return
+        except Exception:                               # noqa: BLE001 - the post is logged; say it was not shown
+            log.info("campaign %s: concealed check not posted", self.campaign_id, exc_info=True)
+        try:
+            await interaction.followup.send(render("un_not_notified", ctx.lang), ephemeral=True)
+        except Exception:                               # noqa: BLE001
+            log.warning("campaign %s: could not tell the Keeper either", self.campaign_id)
+
+
+__all__ = ["PostConcealedView", "check_command", "keeper_sheet_embed", "sheet_command"]

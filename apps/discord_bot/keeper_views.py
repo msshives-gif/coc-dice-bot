@@ -332,8 +332,11 @@ class DetailView(OwnedView):
         adjust.callback = self._adjust  # type: ignore[assignment]
         add = btn(ctx, "kp_btn_add_condition", emoji="🏷️", row=0)
         add.callback = self._add_condition  # type: ignore[assignment]
+        sheet = btn(ctx, "kp_btn_sheet", emoji="📄", row=0)          # lane Ks: the whole sheet, privately
+        sheet.callback = self._sheet  # type: ignore[assignment]
         self.add_item(adjust)
         self.add_item(add)
+        self.add_item(sheet)
         if entry.conditions:
             self.remove_select = discord.ui.Select(
                 placeholder=label("kp_btn_remove_condition", ctx.lang, 150), row=1,
@@ -357,6 +360,17 @@ class DetailView(OwnedView):
             await reply_error(interaction, e, self.ctx)
             return
         await interaction.response.send_modal(AdjustModal(self.ctx, self.campaign_id, entry))
+
+    async def _sheet(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.keeper_check import keeper_sheet_embed
+        try:
+            with campaigns(self.ctx) as svc:
+                embed = keeper_sheet_embed(svc.conn, interaction.user.id, self.campaign_id, self.investigator_id,
+                                           self.ctx.lang)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        await interaction.response.send_message(t(self.ctx, "ks_sheet_private"), embed=embed, ephemeral=True)
 
     async def _add_condition(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(ConditionModal(self.ctx, self.campaign_id, self.investigator_id,

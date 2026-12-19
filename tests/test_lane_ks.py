@@ -1,0 +1,103 @@
+"""Lane Ks: the Keeper sees a participant's sheet and rolls a concealed check (docs/CAMPAIGNS.md, "The Keeper's
+concealed check"). Mocked interactions, a real temporary database. Ada (ALICE) plays in Masks (KEEPER, #table);
+Psychology is set to 60, so 10 is an Extreme success.
+"""
+import unittest
+
+from tests.test_discord_layer import HAVE_DISCORD
+from tests import test_roll_discord as base
+from tests.test_roll_discord import ALICE, BOB, GUILD, KEEPER, TABLE, d100, it
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class LaneKsTests(unittest.TestCase):
+    tearDown = base.RollDiscordTests.tearDown
+    arun = base.RollDiscordTests.arun
+    conn = base.RollDiscordTests.conn
+
+    def setUp(self):
+        base.RollDiscordTests.setUp(self)
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Psychology", 60)
+            svc = CampaignService(c)
+            self.camp = svc.create(KEEPER, "Masks", channel_id=TABLE, guild_id=GUILD)
+            svc.invite(KEEPER, self.camp.id, ALICE)
+            svc.join(ALICE, self.camp.id, self.ada_id)
+            svc.create(BOB, "Other")                       # BOB keeps another campaign
+
+    def keeper(self, name, uid, *args, **kw):
+        interaction = it(uid, TABLE)
+        cmd = self.keeper_cog.app_command.get_command(name)
+        self.arun(cmd.callback(self.keeper_cog, interaction, *args, **kw))
+        return interaction.response.calls[0]
+
+    def concealed(self, natural=10):
+        d100(natural)
+        return self.keeper("check", KEEPER, str(self.ada_id), "Psychology")
+
+    def test_keeper_sees_the_sheet_others_are_refused(self):
+        kind, args, kw = self.keeper("sheet", KEEPER, "Ada")
+        self.assertTrue(kw["ephemeral"])
+        embed = kw["embed"]
+        text = embed.title + (embed.description or "") + "".join(f.name + f.value for f in embed.fields)
+        self.assertIn("Ada", embed.title)
+        self.assertIn("Psychology", text)
+        self.assertIn("60", text)
+        from apps.discord_bot.keeper_views import render_detail
+        from apps.discord_bot.views import Ctx
+        _, view = render_detail(Ctx(self.db, KEEPER, GUILD), self.camp.id, self.ada_id)   # the panel's Sheet button
+        press = it(KEEPER, TABLE)
+        self.arun(view._sheet(press))
+        self.assertEqual(press.response.calls[0][2]["embed"].title, embed.title)
+        for uid in (ALICE, BOB):                           # the player; a Keeper of another campaign
+            kind, args, kw = self.keeper("sheet", uid, str(self.ada_id), campaign=str(self.camp.id))
+            self.assertNotIn("embed", kw)
+            self.assertTrue(kw.get("ephemeral"))
+
+    def test_concealed_check_is_private_stored_logged_and_offers_no_luck_or_push(self):
+        kind, args, kw = self.concealed()
+        self.assertTrue(kw["ephemeral"])
+        self.assertIn("Concealed check for **Ada**", kw["embed"].description)
+        self.assertIn("EXTREME SUCCESS", kw["embed"].title)
+        self.assertEqual([b.label for b in kw["view"].children], ["Post it"])
+        with self.conn() as c:
+            row = c.execute("SELECT roll_id, user_id, investigator_id, visibility, luck_scope, campaign_id "
+                            "FROM rolls").fetchone()
+            self.assertEqual(tuple(row)[1:], (str(KEEPER), self.ada_id, "private", "none", self.camp.id))
+            ev = c.execute("SELECT actor_user_id, investigator_id, ref_id FROM campaign_events "
+                           "WHERE kind='concealed_roll'").fetchone()
+            self.assertEqual(tuple(ev), (str(KEEPER), self.ada_id, row[0]))
+            from cocbot.rolls.push import can_push
+            from cocbot.rolls.service import RollService
+            svc = RollService(c)
+            roll = svc.get(KEEPER, row[0])
+            self.assertFalse(svc.luck_status(KEEPER, roll.id).eligible)
+            self.assertFalse(can_push(svc, roll))
+            from cocbot.campaigns.service import CampaignService
+            self.assertIn("concealed check: #1 Psychology 60",
+                          __import__("cocbot.ui.keeper_text", fromlist=["x"]).event_line(
+                              CampaignService(c).history(KEEPER, self.camp.id, limit=1)[0], "en"))
+        from apps.discord_bot.roll_views import recent_embed
+        self.assertNotIn("Psychology", recent_embed(self.db, ALICE, "en").description or "")
+
+    def test_post_it_posts_once(self):
+        view = self.concealed()[2]["view"]
+        press = it(KEEPER, TABLE)
+        self.arun(view.post_button.callback(press))
+        self.assertIsNone(press.response.calls[0][2]["view"])
+        (posted,) = press.followup.calls
+        self.assertNotIn("ephemeral", posted[1])
+        self.assertIn("Rolled by the Keeper", posted[1]["embed"].description)
+        again = it(KEEPER, TABLE)
+        self.arun(view.post_button.callback(again))
+        self.assertIn("already been posted", str(again.response.calls[0]))
+        self.assertEqual(again.followup.calls, [])
+        with self.conn() as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM campaign_events WHERE kind='concealed_post'")
+                             .fetchone()[0], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
