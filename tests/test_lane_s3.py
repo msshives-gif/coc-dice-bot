@@ -1,0 +1,97 @@
+"""Lane S3: standard 7e wounds in a campaign (cocbot.pulp.states.after_hp_std; Keeper Rulebook pp. 119-121). Bob, a
+standard 7e investigator in Lamp: HP (CON 55 + SIZ 65) / 10 = 12, so half the maximum is 6. By hand: a hit of 5 is
+regular damage; 6 is a Major Wound; 13 (more than 12) is death; 12 on an uninjured Bob is a Major Wound that reaches 0,
+so dying; regular damage to 0 is Unconscious only, and to 0 with a Major Wound already marked is dying.
+"""
+import unittest
+
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests.test_lane_nb import Message
+from tests.test_lane_rs import BOB, KEEPER, LAMP_CH
+
+CY = 888888888888888888
+
+
+class LaneS3Tests(rs.RsBase):
+    def states(self):
+        return sorted(r[0] for r in self.q("SELECT state_key FROM campaign_conditions WHERE investigator_id=? AND "
+                                           "removed_at IS NULL AND state_key IS NOT NULL", self.bob_id))
+
+    def fresh(self, hp):
+        self.reader.execute("UPDATE campaign_conditions SET removed_at='x' WHERE investigator_id=?", (self.bob_id,))
+        self.reader.commit()
+        self.put(iid=self.bob_id, hp=hp)
+
+    def hit(self, typed):
+        return self.kadjust("Bob", channel=LAMP_CH, hp=typed)
+
+    def test_each_kind_of_hit_sets_its_state(self):
+        cases = [(12, ["-5"], []),
+                 (12, ["-6"], ["major_wound"]),
+                 (3, ["-3"], ["unconscious_zero"]),
+                 (12, ["-6", "-6"], ["dying", "major_wound", "unconscious_zero"]),
+                 (12, ["-13"], ["dead"]),
+                 (12, ["-12"], ["dying", "major_wound", "unconscious_zero"]),
+                 (0, ["-6"], ["dying", "major_wound", "unconscious_zero"]),     # a hit on one already at 0 is judged
+                 (0, ["-13"], ["dead"])]
+        for hp, hits, expected in cases:
+            self.fresh(hp)
+            for typed in hits:
+                call = self.hit(typed)
+            with self.subTest(hp=hp, hits=hits):
+                self.assertEqual(self.states(), expected)
+        # the Major Wound above 0 carries Roll CON for Bob; a gain back to half (6) removes it
+        self.fresh(12)
+        self.assertEqual([b.label for b in self.hit("-8")[2]["view"].children], ["Roll CON"])
+        self.assertIn("**Major Wound** is gone", play.text_of(self.hit("+2")))
+        self.assertEqual(self.states(), [])
+
+    def test_dying_stabilised_treated(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        with self.conn() as c:
+            inv = InvestigatorService(c)
+            cy = inv.create(CY, "Cy", ruleset="coc7e")
+            inv.set_characteristics(CY, cy.id, play.FULL)
+            cy_id = inv.finalize(CY, cy.id).id
+            inv.select(CY, cy_id, play.GUILD)
+            inv.set_skill(CY, cy_id, "First Aid", 60)
+            inv.set_skill(CY, cy_id, "Medicine", 60)
+            svc = CampaignService(c)
+            svc.invite(KEEPER, self.lamp, CY)
+            svc.join(CY, self.lamp, cy_id)
+        self.put(iid=self.bob_id, hp=6)
+        self.assertEqual([b.label for b in self.hit("-6")[2]["view"].children], ["Roll CON (dying)"])
+
+        def heal(skill, die=None):
+            play.feed(0, 3)                                         # 30 against 60: a success
+            roll = play.it(CY, LAMP_CH)
+            self.arun(self.bot.tree.get_command("check").callback(roll, skill, 0, None, True, False, None))
+            press = play.it(CY, LAMP_CH, message=Message())
+            self.arun(roll.response.calls[0][2]["view"].heal_button.callback(press))
+            chooser = press.response.calls[0][2]["view"]
+            chooser.select._values = [str(self.bob_id)]
+            if die is not None:
+                play.feed(die)
+            pick = play.it(CY, LAMP_CH)
+            self.arun(chooser.select.callback(pick))
+            return pick
+
+        refused = heal("Medicine", 2)                               # Medicine on the dying: First Aid first
+        self.assertIn("First Aid comes first", play.text_of(refused.response.calls[0]))
+        self.assertEqual(self.values(self.bob_id)[0], 0)
+        (args, kw), = heal("First Aid").followup.calls              # stabilised: 1 hit point, the hourly button
+        self.assertEqual((self.values(self.bob_id)[0], self.states()),
+                         (1, ["major_wound", "stabilised", "unconscious_zero"]))
+        play.feed(0, 9)                                             # 90 against CON 55: the hourly roll fails
+        i = play.it(BOB, LAMP_CH, message=Message())
+        self.arun(kw["view"].con_button.callback(i))
+        self.assertEqual((self.values(self.bob_id)[0], self.states()), (0, ["dying", "major_wound", "unconscious_zero"]))
+        heal("First Aid")
+        heal("Medicine", 2)                                         # 1D3 = 2: treated, no longer stabilised
+        self.assertEqual((self.values(self.bob_id)[0], self.states()), (3, ["major_wound"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

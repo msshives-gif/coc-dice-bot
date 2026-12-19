@@ -423,14 +423,24 @@ async def day_command(db_path: str, interaction: discord.Interaction) -> None:
                 return
             number, rows = SD.begin_day(conn, interaction.user.id, camp.id)
             text = day_text(conn, camp.id, interaction.user.id, number, rows, ctx.lang)
+            day_event = SD.current_day(conn, camp.id)[0]
+            text += "\n" + render("s3_day_rest_line", ctx.lang)          # lane S3: the Keeper's "A day's rest"
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
     from cocbot.ui.pulp_text import split_message
     parts = split_message(text)
+    from apps.discord_bot.pulp_next import hold
+    from apps.discord_bot.wound_views import RestDayView
+    view = RestDayView(db_path, ctx.lang, camp.id, day_event)
+    if len(parts) == 1:
+        hold(view, await interaction.response.send_message(parts[0], view=view,
+                                                           allowed_mentions=discord.AllowedMentions.none()))
+        return
     await interaction.response.send_message(parts[0], allowed_mentions=discord.AllowedMentions.none())
-    for part in parts[1:]:
+    for part in parts[1:-1]:
         await interaction.followup.send(part, allowed_mentions=discord.AllowedMentions.none())
+    hold(view, await interaction.followup.send(parts[-1], view=view, allowed_mentions=discord.AllowedMentions.none()))
 
 
 __all__ = ["SanityButtons", "SanityView", "buttons_for", "day_command", "day_text", "follow", "int_text",

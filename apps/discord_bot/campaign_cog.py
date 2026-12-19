@@ -471,6 +471,11 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         from apps.discord_bot.sanity_day_views import day_command      # lane S2
         await day_command(self.db_path, interaction)
 
+    @app_commands.command(name="recovery", description="Standard 7e: post the week's recovery rolls for Major Wounds (posted here)")
+    async def recovery(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.wound_views import recovery_command      # lane S3
+        await recovery_command(self.db_path, interaction)
+
     # lane Rs1: the body is apps.discord_bot.adjust_commands (the one writer: cocbot.campaigns.quick_adjust)
     @app_commands.command(name="adjust", description="Change an investigator's HP, MP, SAN or Luck (posted in its channel)")
     @app_commands.describe(investigator="Investigator in the campaign", quiet="Show the change only to you",

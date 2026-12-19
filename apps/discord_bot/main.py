@@ -245,6 +245,8 @@ def register_commands(bot: CocBot) -> None:
             kwargs["ephemeral"] = True
         from apps.discord_bot.pulp_next import hold         # its buttons are removed from it when their time is up
         hold(view, await interaction.response.send_message(**kwargs))
+        from apps.discord_bot.wound_views import after_check    # lane S3: a dying or stabilised 7e CON check
+        await after_check(bot.db_path, interaction, roll, lang)
 
     @tree.command(name="rolls", description="Your recent checks (private)")
     @app_commands.describe(roll="Show one roll in detail (its number, e.g. 12)")

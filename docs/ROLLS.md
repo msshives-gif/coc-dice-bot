@@ -197,3 +197,29 @@ before (`hidden:True` is refused for a campaign participant in the campaign's ch
   one without STR or SIZ, nothing is rolled and the reply says why. Half a damage bonus (`db/2`) is not offered:
   nothing here says how half of a dice bonus is rolled.
 * Limits (technical, not rules): at most 100 dice of up to 1000 sides per dice term, at most 10 terms, 100 dice in all (a `db` term's dice not counted), and numbers up to 100000.
+
+## 10. Wounds and healing in a standard 7e campaign (lane S3)
+
+What the bot follows for a standard 7e investigator playing in a campaign (Keeper Rulebook pp. 119-121, checked against the owner's copy; in our words). Code: `cocbot/pulp/states_std.py` (every call of `cocbot/pulp/states.py` in a standard 7e campaign is handed there), `cocbot/campaigns/wounds.py`, `apps/discord_bot/wound_views.py`; the states and the commands: docs/CAMPAIGNS.md section 3 and section 7.
+
+| Rule | Page | What the bot does |
+|---|---|---|
+| One hit of less than half the maximum is regular damage: nothing until 0, then unconscious; regular damage alone never kills | 119-120 | Unconscious at 0, never Dying without a Major Wound |
+| One hit of half the maximum or more is a Major Wound: prone, and a CON roll or unconscious; exactly the maximum on an uninjured investigator is a Major Wound | 119 | Major Wound marked; the post says prone and gives half the maximum as a number, with **Roll CON** for that player (a failure marks Unconscious) |
+| One hit of more than the maximum is death | 119 | Dead |
+| Hit points never below 0; 0 with a Major Wound is dying: unconscious, a CON roll when each round ends, the first failure is death | 120 | Dying and Unconscious; **Roll CON (dying)** for that player, offered again after each success; a failure marks Dead |
+| First Aid: within an hour, 1 hit point, once (a second try is a push); on the dying it only stabilises (1 hit point, a CON roll each hour; a failure loses it and they are dying again); only First Aid stabilises | 120 | **Heal** on a success: 1 hit point; on the dying, Stabilised in place of Dying and **Roll CON (hourly)**; the clock and the once rule are said, not kept |
+| Medicine: at least an hour, 1D3 on top of First Aid, Hard if not the same day; on the stabilised it ends dying and heals 1D3 | 120 | **Heal** on a success: 1D3; on the stabilised, Stabilised and Unconscious end; refused on the dying (First Aid first) |
+| Recovery without a Major Wound: 1 hit point a day | 120 | **A day's rest** on `/keeper day`'s post, once per game day |
+| Recovery with a Major Wound: a CON roll each week (bonus die for complete rest, another for medical care, penalty die for a poor environment or a fumbled Medicine roll): failure nothing, success 1D3, Extreme 2D3 and the Major Wound gone; a fumble is a lasting injury. The Major Wound is also gone once hit points are back to half the maximum or more | 121 | `/keeper recovery`: **Roll recovery** per investigator, the dice chosen in one select, once per post; any gain to half the maximum or more removes the Major Wound |
+
+Our readings, where the book leaves room:
+
+- half of an odd maximum is rounded up (a maximum of 13: a hit of 7 is a Major Wound, and 7 hit points remove one);
+- a gain on a dying investigator other than First Aid (a Keeper's adjust, a day's rest is not given to them) ends Dying, as the table has decided; First Aid on a stabilised investigator is refused (Medicine is next);
+- Stabilised keeps Unconscious; Medicine ends both;
+- a Major Wound's CON roll above 0 is the investigator's own CON check; the Keeper removes the Unconscious it sets;
+- a day's rest skips the dying, the stabilised and the dead as well as those with a Major Wound;
+- a Critical on the week's roll counts as an Extreme success;
+- a hit on an investigator already at 0 is judged as any hit (more than the maximum: Dead; a Major Wound: marked, and dying); regular damage then does nothing more;
+- a plain `/check CON` posted by a dying or stabilised investigator in its campaign counts as the roll the state calls for (the dying roll, or the hourly one); the buttons read the states again at each press and refuse a roll no longer due.

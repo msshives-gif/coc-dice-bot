@@ -133,11 +133,15 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         zero_hit: Optional[int] = None
         for c in changes:
             if not c.applied:
-                if c.field == "hp" and c.old == 0 and c.loss > 0 and ruleset == PULP:     # a hit on a hero at 0
-                    from cocbot.pulp.states import hit_at_zero
-                    zero_hit = c.loss
-                    states, hp_event = hit_at_zero(svc, camp.id, inv.id, c.maximum, c.loss, actor_id, clean,
-                                                   QUIET_REF if quiet else None)
+                if c.field == "hp" and c.old == 0 and c.loss > 0:      # a hit on someone already at 0 is judged
+                    if ruleset == PULP:
+                        from cocbot.pulp.states import hit_at_zero
+                        zero_hit = c.loss
+                        states, hp_event = hit_at_zero(svc, camp.id, inv.id, c.maximum, c.loss, actor_id, clean,
+                                                       QUIET_REF if quiet else None)
+                    else:                                              # lane S3: a standard 7e campaign
+                        from cocbot.pulp.states_std import at_zero
+                        states = at_zero(svc, camp.id, inv.id, c.maximum, actor_id, c.loss) or states
                 continue
             if svc._set_value(camp.id, inv.id, c.field, c.new) != 1:                         # cannot happen under the lock; never write half
                 raise InvalidState(Msg("not_in_campaign"))

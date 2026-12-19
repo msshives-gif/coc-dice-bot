@@ -763,7 +763,8 @@ mention them: offering them to Pulp heroes as well is **ours**.
 
 ### States the bot holds
 
-For a Pulp hero playing in a campaign (pp. 66-67; items 2.16, 2.17, 2.3), wherever an applied hit's outcome is
+For a Pulp hero playing in a Pulp campaign (pp. 66-67; items 2.16, 2.17, 2.3; a standard 7e campaign holds the 7e
+states instead, docs/CAMPAIGNS.md section 3), wherever an applied hit's outcome is
 worked out (`/pulp wound`, Tough Guy's **Enter the damage**, `/adjust`, `/keeper adjust`, the Keeper Console's
 Adjust, a table's **Apply**) the bot keeps what the hit did as conditions it sets on the participant (migration 117
 marks them as the bot's, so a Keeper's own free-text condition is never taken for one; the bot's two kinds of
@@ -957,9 +958,19 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   interaction once, so this needs a fault outside the bot;
 - a participant's `/pulp heal` in a campaign is logged in its history as Pulp healing, which the Keeper cannot
   revert (as Scratch); a wrong heal is corrected with `/keeper adjust`;
-- the states the bot holds (Dead, Dying, Unconscious; "States the bot holds") cover Pulp heroes playing in a
-  campaign only: a standard 7e investigator's wounds are not covered yet (no major wounds, no dying), and a personal
-  hero outside a campaign holds no states (the wound post still says what the hit means);
+- the states the bot holds cover participants of a campaign only, by the campaign's ruleset (a Pulp hero in a
+  standard 7e campaign gets the 7e states, and the reverse); a personal hero outside a campaign holds no states (the
+  wound post still says what the hit means). Standard 7e wounds and healing: docs/CAMPAIGNS.md section 3 and
+  docs/ROLLS.md section 10;
+- standard 7e: reverting a First Aid heal that stabilised removes Stabilised but does not mark Dying again, and
+  reverting a gain that removed a Major Wound (back to half the maximum, or the week's Extreme success) does not mark
+  it again: the Keeper reverts the "removed condition" lines too. Reverting the hit point lost on a failed hourly roll
+  does not mark Stabilised again. A hit on an investigator already at 0 writes no hit-point line, so what it sets has no
+  hit to revert: the Keeper removes it. The hourly and the dying CON rolls are offered on each post, not tied to a clock;
+  First Aid's once and within-an-hour rules and Medicine's hour and Hard roll on a later day are said, not enforced;
+- **A day's rest** in a Pulp campaign gives the Pulp day's natural healing (2, or 3 with Quick Healer), without a
+  daily Medicine roll's extra point; a hero whose day was already healed with `/pulp heal` is healed twice, and the
+  Keeper reverts one (the rest's post says so);
 - the state of a CON roll (to stay conscious, or while dying) is read when the roll is made: Luck spent on that roll
   afterwards does not change it, and the Keeper removes the condition; a dying hero's **Roll CON (dying)** is offered
   on each post again, not tied to rounds, so the table says when the round ends (any CON check the dying hero makes in

@@ -409,9 +409,10 @@ class LineTests(RsBase):
         for run in (lambda: self.adjust(hp="5"), lambda: self.kadjust(hp="5")):
             self.put(hp=10)
             self.assertEqual(play.text_of(run()).split("\n")[2:], [words])
-        # a standard 7e investigator (Bob in Lamp): no line
-        text = play.text_of(self.adjust(BOB, LAMP_CH, hp="-6"))
-        self.assertEqual(text, "📝 **Bob** (Lamp):\n• HP 12 → 6 of 12 (-6)")
+        # a standard 7e investigator (Bob in Lamp): no Pulp line (lane S3: a regular hit, below half of 12, says nothing
+        # more; a Major Wound's lines are lane S3's)
+        text = play.text_of(self.adjust(BOB, LAMP_CH, hp="-5"))
+        self.assertEqual(text, "📝 **Bob** (Lamp):\n• HP 12 → 7 of 12 (-5)")
 
     def test_a_change_stopped_at_a_bound_is_listed(self):
         """lane Un-c: +3 at the maximum is listed (nothing written, shown only to the caller); beside a real change

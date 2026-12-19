@@ -451,7 +451,8 @@ class PersistenceTests(unittest.TestCase):
             ctx = svc2.context(ALICE, CH_A)
             self.assertEqual((ctx.investigator.hp, ctx.investigator.san, ctx.rules.critical_max, ctx.rules_version),
                              (5, 41, 3, 2))
-            self.assertEqual([c.label for c in svc2.conditions(camp.id, ada.id)], ["Shaken"])
+            # lane S3: the hit to 5 is a Major Wound in this standard 7e campaign, a condition the bot set
+            self.assertEqual([c.label for c in svc2.conditions(camp.id, ada.id)], ["Major Wound", "Shaken"])
             self.assertEqual(svc2.role_of(camp.id, ASSIST), "assistant")
             kinds = [e.kind for e in svc2.history(ASSIST, camp.id, limit=50)]
             for kind in ("created", "channel_link", "assistant_add", "invite", "join", "resource",

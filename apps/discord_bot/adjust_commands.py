@@ -45,7 +45,8 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
         await interaction.response.send_message(render("qa_nothing", ctx.lang), ephemeral=True)
         return
     # lane Un-c: a change fully stopped at a bound writes nothing; the result is shown to the caller only
-    await _post(db_path, interaction, res, ctx.lang, public=res.posted)
+    public = (here is not None and here.id == res.campaign.id and not quiet
+              and (res.posted or bool(res.states)))           # a hit at 0 that set a state, both rulesets
 
 
 async def keeper_command(db_path: str, interaction: discord.Interaction, investigator: str, hp: Optional[str],
@@ -68,7 +69,8 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
     if not res.changes:
         await interaction.response.send_message(render("qa_nothing", ctx.lang), ephemeral=True)
         return
-    public = here is not None and here.id == res.campaign.id and not quiet and res.posted
+    public = (here is not None and here.id == res.campaign.id and not quiet
+              and (res.posted or bool(res.states)))           # a hit at 0 that set a state, both rulesets
     await _post(db_path, interaction, res, ctx.lang, public=public)
 
 

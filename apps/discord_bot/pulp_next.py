@@ -3,7 +3,8 @@
 * A fumbled melee or firearms check of a Pulp hero: "Ignore the fumble", the /pulp shrug_fumble action keyed to the roll
   (request id ``nb_fumble:<roll>``), after which the roll's message says it was ignored.
 * A successful First Aid or Medicine check of a Pulp hero: "Heal", the /pulp heal healing for that kind with Extreme
-  taken from the roll (request id ``nb_heal:<roll>``), for the roller's own investigator.
+  taken from the roll (request id ``nb_heal:<roll>``), for the roller's own investigator. Lane S3: a standard 7e
+  participant's success in its campaign offers it too, with the 7e amounts (First Aid 1, Medicine 1D3) and states.
 * An applied /pulp wound that calls for a CON roll: "Roll CON" (an ordinary check) and "Stay conscious (Luck)".
 * Avoiding Certain Death: "Roll Sanity" (an ordinary check; in a campaign the Keeper's "Sanity loss" button follows).
 * Lane Np: a psychic-skill check of a hero with Psychic Power: "Pay the cost" (cocbot.pulp.psychic), the power's magic
@@ -92,9 +93,15 @@ def offer_fumble(conn, roll) -> bool:
             and _melee_or_firearm(conn, roll) and not _done(conn, fumble_chain_key(conn, roll.id)))
 
 
+def _std_campaign_roll(roll) -> bool:
+    """Lane S3: a standard 7e participant's own roll in its campaign (the Heal button's 7e case)."""
+    return (roll.rules.ruleset != PULP and roll.luck_scope == "campaign" and roll.investigator_id is not None
+            and roll.campaign_id is not None and roll.replaced_by is None and roll.opposed_of is None)
+
+
 def offer_heal(conn, roll) -> bool:
-    if not (_ours(conn, roll) and roll.subject_kind == "skill" and roll.subject_key in HEAL_SKILLS and roll.met
-            and not heal_done(conn, roll.id)):
+    if not ((_ours(conn, roll) or _std_campaign_roll(roll)) and roll.subject_kind == "skill"
+            and roll.subject_key in HEAL_SKILLS and roll.met and not heal_done(conn, roll.id)):
         return False
     return roll.luck_scope != "campaign" or bool(heal_candidates(conn, roll))
 
@@ -112,8 +119,9 @@ def heal_candidates(conn, roll):
         hp, top = resource_value(inv, "hp"), resource_max(inv, "hp")
         if hp is not None and top is not None and hp < top:
             out.append(inv)
-    from cocbot.pulp.states import DYING, held
-    dying = {i.id for i in out if DYING in held(conn, roll.campaign_id, i.id)}     # lane S1, H2: the dying first
+    from cocbot.pulp.states import DYING, STABILISED, held
+    # lane S1, H2: the dying first (lane S3: and the stabilised)
+    dying = {i.id for i in out if {DYING, STABILISED} & set(held(conn, roll.campaign_id, i.id))}
     out.sort(key=lambda i: (i.id not in dying, i.id != roll.investigator_id))
     return out
 
@@ -302,7 +310,9 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
     if roll is None or roll.luck_scope != "campaign" or str(roll.user_id) != str(user_id):
         raise NotFound(Msg("roll_not_found"))
     extreme = roll.effective_level in (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
-    h = R.healing(roll.subject_key, rng, extreme=extreme)
+    std = roll.rules.ruleset != PULP            # lane S3: the 7e amounts and states (cocbot.campaigns.wounds)
+    from cocbot.campaigns import wounds
+    h = wounds.std_healing(roll.subject_key, rng) if std else R.healing(roll.subject_key, rng, extreme=extreme)
 
     def resolve(svc):
         if heal_done(svc.conn, roll.id):
@@ -313,12 +323,17 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
         p = svc._participant(roll.campaign_id, int(target_id))
         if p is None or p.status != "active":
             raise NotFound(Msg("not_in_campaign"))
-        return ctx.campaign, svc._view(p)
+        view = svc._view(p)
+        if std:
+            wounds.refuse_heal(svc.conn, roll.campaign_id, view, roll.subject_key)
+        return ctx.campaign, view
 
     def after(svc, camp, inv, changes) -> None:
         svc._log(camp.id, user_id, HEAL_EVENT, inv.id, "heal", None, roll.subject_label, ref_id=roll.id)
 
-    res = quick_adjust(conn, user_id, resolve, {"hp": f"+{h.amount}"}, reason=roll.subject_label, after=after)
+    from cocbot.pulp.states_std import healing
+    with healing(roll.subject_key if std else None):
+        res = quick_adjust(conn, user_id, resolve, {"hp": f"+{h.amount}"}, reason=roll.subject_label, after=after)
     return res, h.dice
 
 
@@ -331,10 +346,15 @@ class HealPickView(OwnedView):
         from cocbot.campaigns.service import resource_max, resource_value
         self.parent, self.roll_id, self.lang, self.roll_message = parent, roll.id, lang, roll_message
         self.healer, self.skill = roll.investigator_name or "?", roll.subject_label
+        self.parent_skill = roll.subject_key            # lane S3: first_aid / medicine
         self.used = False
         with get_conn(parent.db_path) as conn:
             dying = dying_ids(conn, roll.campaign_id, people)
-        options = [discord.SelectOption(label=render("s1_heal_option" if i.id in dying else "nb_heal_option", lang,
+        with get_conn(parent.db_path) as conn:
+            from cocbot.pulp.states import STABILISED, held
+            stab = {i.id for i in people if STABILISED in held(conn, roll.campaign_id, i.id)}     # lane S3
+        options = [discord.SelectOption(label=render("s1_heal_option" if i.id in dying else
+                                                     "s3_heal_option_stab" if i.id in stab else "nb_heal_option", lang,
                                                      name=i.name, hp=resource_value(i, "hp"),
                                                      max=resource_max(i, "hp"))[:100], value=str(i.id))
                    for i in people[:25]]
@@ -362,14 +382,22 @@ class HealPickView(OwnedView):
             return
         self.stop()
         how = " + ".join(str(d) for d in dice) if dice else ""
+        std = res.ruleset != PULP               # lane S3: the 7e amounts, the rules said, the stabilised's button
+        if std:
+            from apps.discord_bot.wound_views import heal_how
+            how = heal_how(dice, self.lang)
         from cocbot.pulp.states import dying_removed
         text = "\n".join([render("nb_healed", self.lang, healer=self.healer, skill=self.skill,
                                  name=res.investigator.name, how=how)]
                          + [render("s1_stabilised", self.lang, name=c.name) for c in dying_removed(res.states)]
-                         + [result_text(res, self.lang)])
+                         + [result_text(res, self.lang)]
+                         + ([render(f"s3_note_{self.parent_skill}", self.lang)] if std else []))
+        view = dying_view(self.parent.db_path, res.states, self.lang, f"heal:{self.roll_id}") if std else None
         await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
         try:
-            await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
+            extra = {"view": view} if view is not None else {}
+            hold(view, await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none(),
+                                                       **extra))
         except discord.HTTPException:
             log.warning("Could not post the healing of roll %s", self.roll_id)
             await interaction.followup.send(f"{render('pp_post_failed', self.lang)}\n{text}"[:2000], ephemeral=True)
@@ -927,6 +955,9 @@ def _avoid_offered(db_path: str, campaign_id: int, investigator_id: int) -> bool
 def dying_view(db_path: str, changes, lang: str, key: str) -> Optional["DyingView"]:
     """Lane S1: the buttons for the hero a change has just marked dying (Roll CON (dying), Avoid death) or dead
     (Avoid death, where it is offered) (None: nobody, or nothing to offer)."""
+    if any(getattr(x, "std", False) for x in changes or ()):     # lane S3: a standard 7e campaign's own buttons
+        from apps.discord_bot.wound_views import std_view
+        return std_view(db_path, changes, lang, key)
     from cocbot.pulp.states import DEAD, DYING, dead_added, dying_added, held
     c = dying_added(changes or ())
     dead = False
