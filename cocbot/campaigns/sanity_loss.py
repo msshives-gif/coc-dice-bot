@@ -336,7 +336,33 @@ def check_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int,
         from cocbot.campaigns.sanity_day import int_rolled
         if int_rolled(conn, rec.campaign_id, rec.investigator_id, rec.event_id):     # the INT roll came first
             raise InvalidState(Msg("rs3_reduce_int_done", name=rec.investigator_name))
+    if later_loss_stands(conn, rec):
+        raise InvalidState(Msg("cs_s_reduce_later_loss", name=rec.investigator_name))
     return rec
+
+
+def later_loss_stands(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
+    """Closing sweep S, S-1 (the bot's own rule, docs/PULP.md): a reduction gives back Sanity to SAN as it stands now,
+    which is only right while no later loss of the investigator's stands: a later loss stopped at 0 (permanent
+    insanity) would otherwise be partly undone. Later: a Sanity line logged after this loss's own that lowered SAN and
+    is not reverted (a Keeper's revert is not a loss), or a loss entered later on another Sanity roll that still
+    stands (one stopped at 0 logs no line)."""
+    if rec.event_id is not None:
+        for old, new in conn.execute(
+                "SELECT old_value, new_value FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND "
+                "kind='resource' AND field='san' AND event_id>? AND reverted_by_event_id IS NULL AND "
+                "reverts_event_id IS NULL", (rec.campaign_id, rec.investigator_id, rec.event_id)):
+            try:
+                if int(new) < int(old):
+                    return True
+            except (TypeError, ValueError):
+                continue
+    for (rid,) in conn.execute("SELECT roll_id FROM rolls WHERE investigator_id=? AND campaign_id=? AND roll_id<>? "
+                               "AND sanity_loss_json IS NOT NULL", (rec.investigator_id, rec.campaign_id, rec.roll_id)):
+        other = stored(conn, rid)
+        if other is not None and other.loss >= 1 and other.at > rec.at and is_standing(conn, other):
+            return True
+    return False
 
 
 def _still_lost(rec: SanityLoss, san) -> int:

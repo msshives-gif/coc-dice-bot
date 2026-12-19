@@ -211,13 +211,14 @@ def heal_refusal(conn, roll) -> Optional[str]:
     return "sw_w_luck_after_heal" if done else None
 
 
-def first_aid_before(conn, campaign_id: int, investigator_id: int) -> Optional[Tuple[int, str]]:
+def first_aid_before(conn, campaign_id: int, investigator_id: int, skill: str = "first_aid") -> Optional[Tuple[int, str]]:
     """Sweep W, W7 (Keeper Rulebook p. 120): (roll, healer) of the First Aid heal the investigator was given since the
-    last hit that still stands, or None: a second First Aid on the same injuries is warned before it is given."""
+    last hit that still stands, or None: a second First Aid on the same injuries is warned before it is given.
+    Closing sweep S, S-2: skill "medicine" finds the Medicine heal the same way (Keeper Rulebook p. 65)."""
     r = conn.execute("SELECT e.event_id, e.ref_id, r.investigator_name FROM campaign_events e JOIN rolls r "
                      "ON r.roll_id = e.ref_id WHERE e.kind='pulp_heal' AND e.campaign_id=? AND e.investigator_id=? "
-                     "AND r.subject_key='first_aid' ORDER BY e.event_id DESC LIMIT 1",
-                     (int(campaign_id), int(investigator_id))).fetchone()
+                     "AND r.subject_key=? ORDER BY e.event_id DESC LIMIT 1",
+                     (int(campaign_id), int(investigator_id), str(skill))).fetchone()
     if r is None:
         return None
     hit = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id > ? AND "

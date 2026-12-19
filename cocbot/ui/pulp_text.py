@@ -702,8 +702,8 @@ def recovery_table(recovery, campaign_name: str, lang: str, standard: bool = Fal
                 row = render("lk_recover_row_gain", lang, name=r.investigator_name, roll=r.recovery_roll,
                              luck=r.luck_before, die=r.recovery_dice[0] if r.recovery_dice else r.luck_gain,
                              gain=r.luck_gain, before=r.luck_before, after=r.luck_after)
-                if r.luck_after < r.luck_before + r.luck_gain:
-                    row += render("lk_recover_row_capped", lang, max=R.LUCK_MAX)
+                if r.luck_after < r.luck_before + r.luck_gain:      # closing sweep S, S-5: the gain received
+                    row += render("cs_s_recover_capped", lang, max=R.LUCK_MAX, real=r.luck_after - r.luck_before)
             else:
                 row = render("lk_recover_row_none", lang, name=r.investigator_name, roll=r.recovery_roll,
                              luck=r.luck_before)
@@ -714,9 +714,12 @@ def recovery_table(recovery, campaign_name: str, lang: str, standard: bool = Fal
         if r.lucky_die is not None:
             terms.append(str(r.lucky_die))
             formula = f"{formula} + 1D{sides}"
-        lines.append("• " + render("pp_recover_row", lang, name=r.investigator_name, roll=r.recovery_roll,
-                                   luck=r.luck_before, formula=formula, dice=" + ".join(terms), gain=r.luck_gain,
-                                   before=r.luck_before, after=r.luck_after))
+        row = render("pp_recover_row", lang, name=r.investigator_name, roll=r.recovery_roll,
+                     luck=r.luck_before, formula=formula, dice=" + ".join(terms), gain=r.luck_gain,
+                     before=r.luck_before, after=r.luck_after)
+        if r.luck_after < r.luck_before + r.luck_gain:          # closing sweep S, S-5: the gain received
+            row += render("cs_s_recover_capped", lang, max=R.LUCK_MAX, real=r.luck_after - r.luck_before)
+        lines.append("• " + row)
         if r.lucky_die is not None:     # T2d: the Lucky die on its own tagged line (the row keeps every term, CX5)
             lines.append(render("pp_recover_row_lucky", lang, tag=tag("auto"), name=r.investigator_name, sides=sides,
                                 die=r.lucky_die))

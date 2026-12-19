@@ -589,6 +589,10 @@ def check_int(conn: sqlite3.Connection, user_id: object, news: News) -> None:
     p = CampaignService(conn)._participant(news.campaign_id, news.investigator_id)
     if p is None or p.status != "active":
         raise InvalidState(Msg("rs3_left", name=news.name))
+    from cocbot.campaigns.service import resource_value      # closing sweep S, S-3: Sanity 0 now: no INT roll
+    san = resource_value(CampaignService(conn)._view(p), "san")
+    if san is not None and int(san) <= 0:
+        raise InvalidState(Msg("cs_s_int_at_zero_now", name=news.name))
 
 
 @dataclass(frozen=True)

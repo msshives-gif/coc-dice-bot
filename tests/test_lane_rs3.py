@@ -222,8 +222,8 @@ class LaneRs3Tests(rs.RsBase):
         self.assertIn("has been reverted", play.text_of(press.response.calls[0]))
 
     def test_fx_y_sanity_0_is_permanent_and_an_earlier_day_is_the_keepers(self):
-        """Fix run Y: SAN 12, losses of 8 (a roll) and 4 (to 0), the 8 halved (SAN 4, Permanent withdrawn), its
-        give-back reverted: SAN 0 again, Permanent held and said (Y2). Day 1's loss of 10 halved, day 2 begun, the
+        """Fix run Y: SAN 8, a loss of 8 (a roll, to 0), halved (SAN 4, Permanent withdrawn), its give-back reverted:
+        SAN 0 again, Permanent held and said (Y2). (Closing sweep S: a later loss to 0 before the halving now refuses it.) Day 1's loss of 10 halved, day 2 begun, the
         give-back reverted: nothing set, and the post says an earlier day is the Keeper's (Y3)."""
         from cocbot.campaigns.service import CampaignService
         from apps.discord_bot.sanity_day_views import withdrawn_lines
@@ -240,9 +240,8 @@ class LaneRs3Tests(rs.RsBase):
             self.arun(kw["view"].reduce_button.callback(press))
             play.PulpDiscordTests.confirm(self, press.response.calls[0], ALICE, channel=TABLE)
 
-        self.put(san=12)
+        self.put(san=8)
         (_, _, kw), posted, _ = self.enter(self.check(80), "8")
-        self.kadjust(san="-4")
         halve(kw, posted)
         self.assertEqual(self.values()[2], 4)
         self.assertNotIn(("permanent",), self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"))

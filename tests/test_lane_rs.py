@@ -41,6 +41,13 @@ INT_LINE = ("🧠 {n} Sanity lost at once (5 or more): **{name}** makes an INT r
             "they do not take in what they saw and stay sane; a success: temporarily insane, for 1D10 hours. Keeper "
             "Rulebook pp. 155-156. Once the button has gone, make the ordinary INT check (`/check INT`): the Keeper "
             "then sets the condition from its result (the bot does not read it).")
+# closing sweep S, S-4: beside an insanity the same post announces, a failure avoids only this shock's temporary insanity
+INT_LINE_INSANE = INT_LINE.replace("and stay sane; a success: temporarily insane,", "and avoid only the temporary "
+                                   "insanity of this shock (the insanity said below stands); a success: temporarily "
+                                   "insane as well,")
+# closing sweep S, S-3: a loss that leaves Sanity at 0 has no INT roll
+INT_AT_ZERO = ("🧠 {n} Sanity lost at once, but Sanity is now 0: **{name}** is permanently insane, so no INT roll for a "
+               "temporary insanity is made (Keeper Rulebook pp. 155-156).")
 
 
 def invalid(field):
@@ -440,8 +447,11 @@ class LineTests(RsBase):
             for san, typed, n in present:
                 self.put(iid=iid, cid=cid, san=san)
                 lines = play.text_of(self.adjust(uid, ch, san=typed)).split("\n")
+                name = "Ada" if uid == ALICE else "Bob"
+                expected = ({INT_AT_ZERO.format(n=n, name=name)} if san + int(typed) <= 0 else
+                            {INT_LINE.format(n=n, name=name), INT_LINE_INSANE.format(n=n, name=name)})
                 with self.subTest(who=uid, san=san, typed=typed):
-                    self.assertIn(INT_LINE.format(n=n, name="Ada" if uid == ALICE else "Bob"), lines)
+                    self.assertTrue(expected & set(lines), lines)
             for san, typed in absent:
                 self.put(iid=iid, cid=cid, san=san)
                 text = play.text_of(self.adjust(uid, ch, san=typed))

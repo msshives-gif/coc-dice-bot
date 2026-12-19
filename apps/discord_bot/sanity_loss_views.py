@@ -440,7 +440,8 @@ class ReduceView(discord.ui.View):
             except Exception:                           # noqa: BLE001 - the reduction stands whatever happens here
                 log.warning("Could not judge the reduced loss again", exc_info=True)
         sb = getattr(self, "sanity_buttons", None)
-        int_live = sb is not None and sb.int_button is not None and news is not None and news.int_roll
+        int_live = (sb is not None and sb.int_button is not None and news is not None and news.int_roll
+                    and news.san > 0)                   # closing sweep S, S-3: none at Sanity 0
         earlier = withdrawn is not None and withdrawn.earlier is not None       # fix FX2: nothing announced for it
         lines = news_lines(news, self.lang, button=int_live, earlier=earlier) if news is not None else []
         lines += withdrawn_lines(withdrawn, self.lang)
@@ -455,7 +456,7 @@ class ReduceView(discord.ui.View):
         sb = getattr(self, "sanity_buttons", None)
         if sb is None:
             return None
-        if sb.int_button is not None and (news is None or not news.int_roll):
+        if sb.int_button is not None and (news is None or not news.int_roll or news.san <= 0):
             self.remove_item(sb.int_button)
         standing = {i.event_id for i in (news.set_now if news is not None else ())}
         if sb.mythos_button is not None and sb.mythos_event not in standing:

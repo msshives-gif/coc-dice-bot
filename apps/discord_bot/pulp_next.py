@@ -496,7 +496,14 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
     from cocbot.campaigns.service import CampaignService
     std = CampaignService(conn).channel_rules(roll.campaign_id)[1].ruleset != PULP
     from cocbot.campaigns import wounds
-    h = wounds.std_healing(roll.subject_key, rng) if std else R.healing(roll.subject_key, rng, extreme=extreme)
+    # closing sweep S, S-2 (Pulp Cthulhu p. 67, Keeper Rulebook p. 65): in Pulp, a Medicine success for a hero who had
+    # Medicine's follow-up since their last hit is that day's +1 to natural healing, not another 1D4
+    day_point = None
+    if not std and roll.subject_key == "medicine":
+        from cocbot.pulp.judged import first_aid_before
+        day_point = first_aid_before(conn, roll.campaign_id, int(target_id), "medicine")
+    h = (wounds.std_healing(roll.subject_key, rng) if std else R.Healing("medicine", (), 1) if day_point is not None
+         else R.healing(roll.subject_key, rng, extreme=extreme))
 
     def resolve(svc):
         if heal_done(svc.conn, roll.id):
@@ -526,7 +533,7 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
     from cocbot.pulp.states_std import healing
     with healing(roll.subject_key if std else None):
         res = quick_adjust(conn, user_id, resolve, {"hp": f"+{h.amount}"}, reason=roll.subject_label, after=after)
-    return res, h.dice
+    return res, h.dice, day_point
 
 
 class HealPickView(OwnedView):
@@ -563,12 +570,20 @@ class HealPickView(OwnedView):
         values = getattr(self.select, "values", None) or []
         if not values:
             return
-        if self.parent_skill == "first_aid":            # sweep W, W7: the same injuries again: warned, not refused
+        std_med = False                                 # closing sweep S, S-2: a 7e Medicine is asked as First Aid is
+        if self.parent_skill == "medicine":
+            from cocbot.campaigns.service import CampaignService
+            from cocbot.rolls.service import RollService
+            with get_conn(self.parent.db_path) as conn:
+                roll = RollService(conn)._get(self.roll_id)
+                std_med = roll is not None and CampaignService(conn).channel_rules(roll.campaign_id)[1].ruleset != PULP
+        if self.parent_skill == "first_aid" or std_med:     # sweep W, W7: the same injuries again: warned, not refused
             from cocbot.pulp.judged import first_aid_before
             from cocbot.rolls.service import RollService
             with get_conn(self.parent.db_path) as conn:
                 roll = RollService(conn)._get(self.roll_id)
-                before = first_aid_before(conn, roll.campaign_id, int(values[0])) if roll is not None else None
+                before = (first_aid_before(conn, roll.campaign_id, int(values[0]), self.parent_skill)
+                          if roll is not None else None)
                 name = next((o.label for o in self.select.options if o.value == values[0]), "?")
                 from cocbot.campaigns.service import CampaignService
                 p = CampaignService(conn)._participant(roll.campaign_id, int(values[0])) if roll else None
@@ -577,7 +592,8 @@ class HealPickView(OwnedView):
             if before is not None:
                 self.used = True
                 await interaction.response.edit_message(
-                    content=render("sw_w_first_aid_again", self.lang, name=name, id=before[0], healer=before[1]),
+                    content=render("cs_s_medicine_again" if std_med else "sw_w_first_aid_again", self.lang, name=name,
+                                   id=before[0], healer=before[1]),
                     view=_AgainView(self, int(values[0])))
                 return
         self.used = True
@@ -588,7 +604,7 @@ class HealPickView(OwnedView):
         from cocbot.ui.quick_adjust_text import result_text
         try:
             with get_conn(self.parent.db_path) as conn:
-                res, dice = heal_other(conn, interaction.user.id, getattr(interaction, "channel_id", None),
+                res, dice, day_point = heal_other(conn, interaction.user.id, getattr(interaction, "channel_id", None),
                                        self.roll_id, target_id, rng())
         except CharacterError as e:
             self.used = False
@@ -596,6 +612,8 @@ class HealPickView(OwnedView):
             return
         self.stop()
         how = " + ".join(str(d) for d in dice) if dice else render("sw_w_how_max", self.lang)    # sweep W: no "()"
+        if day_point is not None:               # closing sweep S, S-2: the day's Medicine point (Pulp Cthulhu p. 67)
+            how = render("cs_s_how_day_point", self.lang)
         std = res.ruleset != PULP               # lane S3: the 7e amounts, the rules said, the stabilised's button
         if std:
             from apps.discord_bot.wound_views import heal_how
@@ -605,7 +623,9 @@ class HealPickView(OwnedView):
                                  name=res.investigator.name, how=how)]
                          + [render("s1_stabilised", self.lang, name=c.name) for c in dying_removed(res.states)]
                          + [result_text(res, self.lang)]
-                         + ([render(f"s3_note_{self.parent_skill}", self.lang)] if std else []))
+                         + ([render(f"s3_note_{self.parent_skill}", self.lang)] if std else [])
+                         + ([render("cs_s_medicine_day_point", self.lang, name=res.investigator.name, id=day_point[0],
+                                    healer=day_point[1])] if day_point is not None else []))
         view = dying_view(self.parent.db_path, res.states, self.lang, f"heal:{self.roll_id}") if std else None
         saved = [] if std else dying_removed(res.states)
         if saved:               # sweep W, W8 (pp. 66-67): back from the edge of death, a Sanity roll (0/1) follows

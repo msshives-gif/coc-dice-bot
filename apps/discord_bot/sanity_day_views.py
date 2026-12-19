@@ -64,10 +64,14 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
     lines = [render(pre + "s2_day_line", lang, day=st.day, lost=st.lost, at=st.threshold, start=st.start_san)
              if st.threshold is not None else render(pre + "s2_day_line_none", lang, day=st.day, lost=st.lost)]
     if news.int_roll:
+        insane = news.insanity(SD.INDEFINITE) is not None or news.insanity(SD.PERMANENT) is not None
         if news.int_rolled:
             lines.append(render("s2_int_line_done", lang, loss=news.loss))
-        elif button:
-            lines.append(render("s2_int_line", lang, loss=news.loss, name=news.name))
+        elif news.san <= 0:                     # closing sweep S, S-3: at Sanity 0 no INT roll is offered
+            lines.append(render("cs_s_int_at_zero", lang, loss=news.loss, name=news.name))
+        elif button:                            # closing sweep S, S-4: beside an insanity, a failure avoids only this
+            lines.append(render("cs_s_int_line_insane" if insane else "s2_int_line", lang, loss=news.loss,
+                                name=news.name))
             if reducible:
                 lines.append(render("s2_int_line_reduce", lang, name=news.name))
         else:
@@ -397,7 +401,7 @@ def buttons_for(db_path: str, news: Optional[SD.News], lang: str, public: bool =
     None: none."""
     if news is None:
         return None
-    int_button = public and news.int_roll and not news.int_rolled
+    int_button = public and news.int_roll and not news.int_rolled and news.san > 0     # closing sweep S, S-3
     key = _mythos_key(news)
     onset = onset_event(news) if news.again is None else None
     # lane IN: once per loss; sweep S, S4: also the bout that begins an indefinite insanity, in either ruleset

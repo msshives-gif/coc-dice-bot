@@ -142,7 +142,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         # a missed required level: a failure (fx12c, R5: a fumble keeps its heading)
         level_override=_FAIL if verdict_note and roll.headline != _Level.FUMBLE else roll.headline,
         extra_lines=([outside] if outside else []) + result_lines(roll, lang) + talent_lines + steps
-        + list(extra_lines),
+        + natural_one_lines(roll, lang) + list(extra_lines),
         roll_id=roll.id,
     )
     return build_check_embed_old(inp)
@@ -606,6 +606,15 @@ def regular_only(target) -> bool:
     Investigator Handbook p. 220): a difficulty asked for it is dropped and the post says so."""
     from cocbot.rolls.rules import NO_DICE_SUBJECTS
     return getattr(target, "kind", None) == "characteristic" and str(getattr(target, "key", "")).upper() in NO_DICE_SUBJECTS
+
+
+def natural_one_lines(roll, lang: str) -> list:
+    """Closing sweep S, S-7: a natural 01 on a Luck or Sanity roll carries one reminder of what the book gives for it
+    (Keeper Rulebook pp. 179 and 419 for Luck, p. 169 for Sanity); the bot does nothing more."""
+    if roll is None or roll.subject_kind != "characteristic" or int(roll.natural or 0) != 1:
+        return []
+    key = str(roll.subject_key).upper()
+    return ([render("cs_s_luck_01", lang)] if key == "LUCK" else [render("cs_s_san_01", lang)] if key == "SAN" else [])
 
 
 def difficulty_dropped_line(args, roll, lang: str) -> list:

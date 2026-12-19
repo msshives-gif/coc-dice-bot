@@ -429,8 +429,10 @@ class TableNextView(discord.ui.View):
             self.used.discard(id(b))
             await reply_error(interaction, e, self._ctx(interaction))
             return
-        await interaction.response.send_message(render("nt_condition_added", self.lang, name=self.target.name,
-                                                       label=text))
+        added = render("nt_condition_added", self.lang, name=self.target.name, label=text)
+        if self.entry.condition.pick in ("phobia", "mania"):     # closing sweep S, S-8: its effect while insane
+            added += "\n" + render(f"cs_s_{self.entry.condition.pick}_note", self.lang, name=self.target.name)
+        await interaction.response.send_message(added)
         await self._done(interaction, b)
 
     # --- T5 -------------------------------------------------------------------------------------------------------
