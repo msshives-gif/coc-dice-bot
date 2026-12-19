@@ -1,0 +1,140 @@
+"""Lane P: `/character pdf` and `/keeper pdf`: the investigator as the official form-fillable sheet, filled in
+(cocbot.export.sheet_pdf), sent privately as a file with a few lines on what the sheet could not take."""
+from __future__ import annotations
+
+import asyncio
+import io
+import logging
+import re
+from typing import Callable, List, Optional, Sequence, Tuple
+
+import discord
+
+from apps.discord_bot.views import reply_error
+from cocbot.characters.models import Investigator
+from cocbot.characters.service import CharacterError
+from cocbot.db.connection import get_conn
+from cocbot.export import sheet_pdf as sp
+from cocbot.i18n import render
+
+log = logging.getLogger(__name__)
+NOTE_LIST_MAX = 12          # skills or weapons named in one line before "and N more"
+
+Loader = Callable[[object], Tuple[Investigator, Sequence[str]]]    # conn -> (the values shown, ticked skills)
+
+
+def _listing(items: List[str], lang: str) -> str:
+    shown = ", ".join(items[:NOTE_LIST_MAX])
+    if len(items) > NOTE_LIST_MAX:
+        shown += " " + render("sp_and_more", lang, n=len(items) - NOTE_LIST_MAX)
+    return shown
+
+
+def _field_label(name: str, kind: str) -> str:
+    if kind == "pulp" and name in ("investigator_birthplace", "investigator_residence"):    # printed the other way round
+        name = "investigator_residence" if name == "investigator_birthplace" else "investigator_birthplace"
+    return re.sub(r"^(skill|investigator|attribute|background|resources|associates)_", "", name).replace("_", " ")
+
+
+def not_ready(kind: str, lang: str, folder=None) -> Optional[str]:
+    """Why the sheet cannot be made here (a library or the blank missing), for the person running the bot; None: ready."""
+    missing = sp.libraries_missing()
+    if missing:
+        return render("sp_no_library", lang, packages=", ".join(missing))
+    path = sp.blank_path(kind, folder)
+    if not path.is_file():
+        return render("sp_no_blank_" + kind, lang, file=sp.SHEET_FILES[kind], folder=str(path.parent))
+    return None
+
+
+def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: str) -> List[str]:
+    """What did not fit or could not be drawn: skills past the slots (with their values), weapons past the rows,
+    the portrait, text cut short, text the sheet's font cannot draw."""
+    from cocbot.i18n import skill_names
+    from cocbot.specializations import names_for
+    out: List[str] = []
+    if values.overflow:
+        keys = [k for k, _ in values.overflow]
+        names = skill_names(conn, lang)
+        names.update(names_for(conn, keys, lang))
+        out.append(render("sp_note_skills", lang, skills=_listing([f"{names.get(k, k)} {v}" + (" 📈" if k in values.overflow_ticked else "")
+                                                       for k, v in values.overflow],
+                                                                  lang)))
+    if values.extra_weapons:
+        out.append(render("sp_note_weapons", lang, n=sp.WEAPON_ROWS, weapons=_listing(values.extra_weapons, lang)))
+    if values.portrait:
+        out.append(render("sp_note_portrait", lang))
+    if result is not None and result.cut:
+        out.append(render("sp_note_cut", lang, fields=_listing([_field_label(f, values.kind) for f in result.cut], lang)))
+    if result is not None and result.unencodable:
+        out.append(render("sp_note_font", lang, fields=_listing([_field_label(f, values.kind) for f in result.unencodable], lang),
+                          file=sp.CJK_FONT_FILE))
+    return out
+
+
+def _filename(name: str) -> str:
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", name or "").strip("._")[:60]
+    return f"{safe or 'investigator'}.pdf"
+
+
+async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, load: Loader, ctx=None) -> None:
+    """Load the values (refusals answer as the sheet commands do), check the blank and the libraries, fill the
+    sheet off the event loop, and send it privately."""
+    try:
+        with get_conn(db_path) as conn:
+            shown, ticks = load(conn)
+            values = sp.sheet_values(conn, shown, ticks)
+    except CharacterError as e:
+        await reply_error(interaction, e, ctx)
+        return
+    problem = not_ready(values.kind, lang)
+    if problem is not None:
+        await interaction.response.send_message(problem, ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    folder = sp.sheets_dir()
+    try:
+        result = await asyncio.to_thread(sp.fill, sp.blank_path(values.kind, folder), values,
+                                         folder / sp.CJK_FONT_FILE)
+    except Exception:            # a damaged or different blank: say so, keep the bot running
+        log.exception("filling the %s sheet failed", values.kind)
+        await interaction.followup.send(render("sp_failed", lang, file=sp.SHEET_FILES[values.kind]), ephemeral=True)
+        return
+    with get_conn(db_path) as conn:
+        lines = [render("sp_ready", lang, name=shown.name)] + [f"- {n}" for n in notes(conn, values, result, lang)]
+    await interaction.followup.send("\n".join(lines)[:2000], ephemeral=True,
+                                    file=discord.File(io.BytesIO(result.data), filename=_filename(shown.name)))
+
+
+async def player_pdf(cog, interaction: discord.Interaction, investigator: Optional[str]) -> None:
+    """`/character pdf`: the values the player's own `/character view` shows (a campaign's, in its channel)."""
+    from apps.discord_bot.views import campaign_context_for, service
+    from cocbot.rolls.improvement import ticked
+    ctx = cog.ctx(interaction)
+    try:
+        inv = cog._resolve(interaction, investigator, include_archived=True)
+    except CharacterError as e:
+        await reply_error(interaction, e, ctx)
+        return
+
+    def load(conn):
+        with service(ctx) as svc:
+            cctx = campaign_context_for(svc, svc.get(ctx.owner_id, inv.id), ctx.channel_id)
+            shown = cctx.investigator if cctx is not None else svc.get(ctx.owner_id, inv.id)
+            return shown, list(ticked(svc.conn, inv.id))
+    await send_pdf(interaction, cog.db_path, ctx.lang, load, ctx)
+
+
+async def keeper_pdf(db_path: str, interaction: discord.Interaction, investigator: str,
+                     campaign: Optional[str]) -> None:
+    """`/keeper pdf`: a participant's sheet, for whoever `/keeper sheet` lets see it (CampaignService.entry decides)."""
+    from apps.discord_bot.keeper_check import _ctx, _resolve
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.rolls.improvement import ticked
+    ctx = _ctx(db_path, interaction)
+
+    def load(conn):
+        camp, iid = _resolve(conn, interaction, investigator, campaign)
+        shown = CampaignService(conn).entry(interaction.user.id, camp.id, iid).investigator
+        return shown, list(ticked(conn, iid))
+    await send_pdf(interaction, db_path, ctx.lang, load, ctx)

@@ -53,5 +53,10 @@ class Settings:
     # services read it at call time through cocbot.rulesets.default_ruleset().
     DEFAULT_RULESET: str = field(default_factory=lambda: os.getenv("COC_DEFAULT_RULESET", "coc7e").strip() or "coc7e")
 
+    # Lane P: the folder holding the blank sheets for /character pdf (standard.pdf, pulp.pdf, optional cjk.ttf).
+    SHEETS_DIR: Path = field(
+        default_factory=lambda: Path(os.getenv("COC_SHEETS_DIR") or (repo_root() / "data" / "sheets"))
+    )
+
 
 settings = Settings()

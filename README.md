@@ -76,6 +76,10 @@ Built as a personal passion project to support real tabletop play rather than a 
   the first three weapons and, in a campaign, the fellow investigators. `/character view` and the Keeper's sheet
   (`/keeper sheet`, the Console's **Sheet**) turn the same pages with buttons. None of it is HP, MP, Sanity or Luck,
   so it can be edited from any channel (details: `docs/PULP.md`, "The rest of the sheet")
+* **The sheet as a PDF** (this fork): `/character pdf` sends the investigator as Chaosium's official form-fillable sheet
+  (standard or Pulp), filled in, privately; `/keeper pdf` sends a participant's to the Keeper. The reply lists what
+  the sheet has no room for (skills past its lines, with their values; weapons past the third) and the portrait, which
+  is not placed. It needs the two blank sheets beside the bot: see "Sheet PDFs" below (limits: `docs/PULP.md` section 7)
 * No spreadsheets: Excel files in `data/seed/` are optional developer resources only
 
 ### Roll records and Luck
@@ -292,6 +296,17 @@ COC_DEFAULT_RULESET=       # optional: coc7e (default) or pulp, for new investig
 
 * **DISCORD_TOKEN**: Bot token from the Discord Developer Portal
 * **DISCORD_GUILD_ID**: if omitted, commands are registered globally (can take a while to appear)
+* **COC_SHEETS_DIR**: optional, the folder of the blank sheets for `/character pdf` (default `data/sheets/`)
+
+#### Sheet PDFs
+
+`/character pdf` and `/keeper pdf` fill in Chaosium's free form-fillable investigator sheets. Those sheets are
+Chaosium's and are **not included** in this repository: download them from Chaosium and save them in `data/sheets/`
+(git-ignored; or the folder named by `COC_SHEETS_DIR`) as `standard.pdf` (the Call of Cthulhu 7th edition
+investigator sheet) and `pulp.pdf` (the Pulp Cthulhu one). Optionally add a TrueType font with Chinese characters
+as `cjk.ttf` in the same folder, for names and text in Chinese. Filling needs the `pypdf` and `fontTools` packages
+(in `requirements.txt`). Without the files or the packages the bot runs as usual, and the two commands say what is
+missing.
 
 ---
 
@@ -352,6 +367,7 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 /character tick skill:Spot Hidden   tick a skill for improvement by hand (ticked:False clears it)
 /character development              roll your ticked skills (outside a campaign; in one: /keeper development)
 /character view public:True         show your sheet to the table
+/character pdf                      your sheet as the official form-fillable PDF, filled in (only you get it)
 /character creation                 occupation → choices → skill points → review (resumable)
 /character occupation occupation:医生   choose an occupation (autocomplete, EN/中文)
 /character allocate skill:Law occupation_points:40   spend creation points on one skill
@@ -378,6 +394,7 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 /adjust hp:-3 san:-5 reason:Ghoul      change your own investigator's values (posted here)
 /keeper adjust investigator:Ada hp:+2 quiet:True   change a participant's values (quiet: only you see it)
 /keeper sheet investigator:Ada                     a participant's whole sheet (only you see it)
+/keeper pdf investigator:Ada                       a participant's sheet as a filled PDF (only you get it)
 /keeper check investigator:Ada subject:Psychology  a concealed check for Ada (only you see it; Post it shows it)
 /campaign info | /campaign leave | /keeper remove | /keeper channel link:True
 ```

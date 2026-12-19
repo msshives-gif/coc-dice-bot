@@ -497,10 +497,17 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         await check_command(self.db_path, interaction, investigator, subject,
                             difficulty.value if difficulty else "regular", bonus, penalty, campaign)
 
+    @app_commands.command(name="pdf", description="Get a participant's sheet as a filled PDF (only you see it)")
+    @app_commands.describe(investigator="Investigator in the campaign", campaign=CAMPAIGN_DESC)
+    async def pdf(self, interaction: discord.Interaction, investigator: str, campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.sheet_pdf_command import keeper_pdf          # lane P
+        await keeper_pdf(self.db_path, interaction, investigator, campaign)
+
     sheet.autocomplete("investigator")(_adjust_investigators)
     check.autocomplete("investigator")(_adjust_investigators)
+    pdf.autocomplete("investigator")(_adjust_investigators)
 
-    for _cmd in (panel, invite, remove, luck_recovery, development, adjust, sheet, check):
+    for _cmd in (panel, invite, remove, luck_recovery, development, adjust, sheet, check, pdf):
         _cmd.autocomplete("campaign")(_Base.keeper_campaigns)
     for _cmd in (assistant, channel):
         _cmd.autocomplete("campaign")(_Base.primary_campaigns)

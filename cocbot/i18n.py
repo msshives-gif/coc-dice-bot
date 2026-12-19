@@ -2396,6 +2396,35 @@ CATALOG: Dict[str, tuple] = {
                                  "创建时克苏鲁神话 {n}；信徒（理智 −{n}）"),
     "xp_rules_off": ("experience packages: not allowed", "经历背景：不允许"),
     # --- END lane X -------------------------------------------------------------------------------------------------
+    # --- lane P: the sheet as a filled PDF (/character pdf, /keeper pdf; cocbot.export.sheet_pdf) -------------------
+    "sp_ready": ("📄 **{name}**: the official sheet, filled in. Open it in a PDF viewer that shows form fields (a quick preview may show it empty).",
+                 "📄 **{name}**：已填好的官方角色卡。请用能显示表单栏位的 PDF 阅读器打开（快速预览可能显示为空白）。"),
+    "sp_note_skills": ("No line left on the sheet for: {skills}", "角色卡上没有空行留给：{skills}"),
+    "sp_note_weapons": ("The sheet has rows for {n} weapons; not on it: {weapons}", "角色卡只有 {n} 行武器栏；未填入：{weapons}"),
+    "sp_note_portrait": ("The portrait is not placed: the bot keeps only its link. Add the picture in your PDF viewer.",
+                         "肖像未放入：机器人只保存其链接。可在 PDF 阅读器中自行添加图片。"),
+    "sp_note_cut": ("Too long to show in full even at the smallest size: {fields}", "即使用最小字号也无法完整显示：{fields}"),
+    "sp_note_font": ("The sheet's font cannot draw some of this text; it is filled in but may show as blanks or boxes: {fields}. "
+                     "The person running the bot can add a TrueType font as {file} beside the blank sheets.",
+                     "角色卡的字体无法显示其中部分文字；内容已填入，但可能显示为空白或方框：{fields}。"
+                     "运行机器人的人可将 TrueType 字体以 {file} 为名放在空白角色卡旁边。"),
+    "sp_and_more": ("and {n} more", "等另外 {n} 项"),
+    "sp_no_blank_standard": ("The blank standard sheet is not installed. The person running the bot puts Chaosium's free "
+                             "form-fillable Call of Cthulhu 7th edition investigator sheet in `{folder}`, named `{file}`.",
+                             "尚未安装空白的标准角色卡。运行机器人的人需将 Chaosium 免费提供的可填写《克苏鲁的呼唤》第七版"
+                             "调查员角色卡放在 `{folder}` 中，并命名为 `{file}`。"),
+    "sp_no_blank_pulp": ("The blank Pulp sheet is not installed. The person running the bot puts Chaosium's free "
+                         "form-fillable Pulp Cthulhu investigator sheet in `{folder}`, named `{file}`.",
+                         "尚未安装空白的 Pulp 角色卡。运行机器人的人需将 Chaosium 免费提供的可填写 Pulp Cthulhu "
+                         "调查员角色卡放在 `{folder}` 中，并命名为 `{file}`。"),
+    "sp_no_library": ("Making the PDF needs the Python packages {packages}, which are not installed. The person running "
+                      "the bot installs them (`pip install -r requirements.txt`).",
+                      "生成 PDF 需要 Python 包 {packages}，但尚未安装。运行机器人的人需安装它们"
+                      "（`pip install -r requirements.txt`）。"),
+    "sp_failed": ("Could not fill the sheet: `{file}` may be damaged or a different sheet. The person running the bot can "
+                  "check the file (the bot's log has the details).",
+                  "无法填写角色卡：`{file}` 可能已损坏或不是这张角色卡。运行机器人的人可检查该文件（详情见机器人的日志）。"),
+    # --- END lane P ------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

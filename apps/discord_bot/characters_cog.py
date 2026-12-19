@@ -173,6 +173,12 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         from apps.discord_bot.pulp_next import hold         # a public sheet loses its page buttons when time is up
         hold(view, await interaction.response.send_message(embed=embed, view=view, ephemeral=not public))
 
+    @app_commands.command(name="pdf", description="Get an investigator's sheet as a filled PDF (only you see it)")
+    @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
+    async def pdf(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
+        from apps.discord_bot.sheet_pdf_command import player_pdf          # lane P
+        await player_pdf(self, interaction, investigator)
+
     @app_commands.command(name="edit", description="Open the sheet editor for an investigator")
     @app_commands.describe(investigator=INVESTIGATOR_DESC)
     async def edit(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
@@ -452,6 +458,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     allocate.autocomplete("investigator")(live_autocomplete)
     allocate.autocomplete("skill")(skill_autocomplete)
     view.autocomplete("investigator")(live_autocomplete)
+    pdf.autocomplete("investigator")(live_autocomplete)           # lane P
     edit.autocomplete("investigator")(live_autocomplete)
     select.autocomplete("investigator")(live_autocomplete)
     skill.autocomplete("investigator")(live_autocomplete)

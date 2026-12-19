@@ -1097,4 +1097,14 @@ Other limits:
   player ticks with `/character tick` or opens the sheet again (a `/keeper development` post says the same of its
   buttons; ticks stay until rolled);
 - a talent's choice answered after the creation message has moved on to another step draws the Talents step again
-  there (the choice is saved; **Next** leads on as before).
+  there (the choice is saved; **Next** leads on as before);
+- the sheet as a PDF (`/character pdf`, `/keeper pdf`; README "Sheet PDFs"): the filled sheet keeps Chaosium's own scripts,
+  so after the player's first edit in a viewer that runs them, the sheet works some values out again its own way: a
+  Pulp hero with the low-pulp hit points option gets the full hit points back, Move becomes 9 when STR or DEX equals
+  SIZ (the bot gives 8), and Sanity's maximum is cleared when the Cthulhu Mythos box is emptied (the bot always writes
+  it, 0 included). A previewer with no form layer (some phone and chat previews) shows the sheet empty. The portrait
+  is not placed (the bot keeps only its link), the Own language line has no name (the bot does not store one), the
+  fellow investigators' player names, starting Luck and the five status boxes are left blank, and skills past the
+  sheet's named and custom lines are listed in the reply instead. Text the sheet's font cannot draw (Chinese) is
+  written but shows as blanks unless the bot's operator adds a font (`cjk.ttf`); a player who later types new
+  Chinese into such a box gets only the characters the bot put in.

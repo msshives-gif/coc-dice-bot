@@ -16,6 +16,9 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
+# Blank character sheets (Chaosium's; never committed: README "Sheet PDFs")
+data/sheets/
+
 # Databases (runtime only)
 data/*.sqlite3
 data/*.db
