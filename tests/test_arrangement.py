@@ -283,8 +283,9 @@ class DiscordTests(unittest.TestCase):
         from cocbot.db.connection import get_conn
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
+        from tests.helpers import fresh_db
+        fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
         with get_conn(self.db) as conn:
-            bootstrap(conn)
             svc = InvestigatorService(conn)
             self.inv_id = svc.create(ALICE, "Ada", "coc7e").id
             svc.roll_characteristics(ALICE, self.inv_id, SeqRandom(DICE_7E))

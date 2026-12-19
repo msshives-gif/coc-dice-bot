@@ -37,8 +37,9 @@ class KeeperDiscordTests(unittest.TestCase):
 
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
+        from tests.helpers import fresh_db
+        fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
         with get_conn(self.db) as conn:
-            bootstrap(conn)
             svc = InvestigatorService(conn)
             ada = svc.create(ALICE, "Ada")
             svc.set_characteristics(ALICE, ada.id, FULL)

@@ -96,8 +96,8 @@ class DiscordLayerTests(unittest.TestCase):
 
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
-        with get_conn(self.db) as conn:
-            bootstrap(conn)
+        from tests.helpers import fresh_db
+        fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
         self.loop = asyncio.new_event_loop()
         self.bot = CocBot(db_path=self.db)
         self.cog = CharacterCog(self.bot, self.db)

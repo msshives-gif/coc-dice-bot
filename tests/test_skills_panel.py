@@ -109,8 +109,9 @@ class PanelScreenTests(unittest.TestCase):
         from cocbot.pulp.service import PulpService
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
+        from tests.helpers import fresh_db
+        fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
         with get_conn(self.db) as conn:
-            bootstrap(conn)
             svc = CreationService(conn)
             hero = svc.investigators.create(ALICE, "Ada Lark", "pulp")
             PulpService(conn).set_archetype(ALICE, hero.id, "adventurer", "DEX")

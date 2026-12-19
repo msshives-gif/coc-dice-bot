@@ -91,8 +91,9 @@ class CreationUXDiscordTests(unittest.TestCase):
         from cocbot.db.connection import get_conn
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "bot.sqlite3")
+        from tests.helpers import fresh_db
+        fresh_db(self.db).close()          # a copy of the suite's one bootstrapped database, not a rebuild
         with get_conn(self.db) as conn:
-            bootstrap(conn)
             svc = CreationService(conn)
             inv = svc.investigators.create(int(ALICE), "Ada")
             svc.investigators.set_characteristics(int(ALICE), inv.id, FULL)
