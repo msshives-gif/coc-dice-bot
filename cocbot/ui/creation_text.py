@@ -83,21 +83,38 @@ def is_catalogue_name(conn, text: str) -> bool:
     return False
 
 
-def slot_text(slot: SlotDef, names: Mapping[str, str], lang: str = "en") -> str:
+def slot_text(slot: SlotDef, names: Mapping[str, str], lang: str = "en", note: bool = True) -> str:
     """In both-languages mode the names already carry both languages, so the line around them is said once, in
-    English (lane U1: not the same names twice)."""
+    English (lane U1: not the same names twice). note False: without the data's note (said on the slot's first pick)."""
     lang = "en" if lang == "both" else lang
-    return _slot_text(slot, names, lang) + _slot_extra(slot, lang)
+    return _slot_text(slot, names, lang) + _slot_extra(slot, lang, note)
 
 
-def _slot_extra(slot: SlotDef, lang: str) -> str:
+def _slot_extra(slot: SlotDef, lang: str, note_too: bool = True) -> str:
     """sweep O: the specialization the occupation names for the slot, and the Occultist's Mythos option."""
     out = ""
     if slot.spec:
         out += render("sw_o_slot_spec", lang, labels=render("sw_o_or", lang).join(slot.spec))
     if slot.mythos_max:
         out += render("sw_o_slot_mythos", lang, max=slot.mythos_max)
+    note = slot_note(slot) if note_too else None
+    if note:
+        out += render("cs_p_slot_note", lang, note=note)
     return out
+
+
+def slot_note(slot: SlotDef) -> Optional[str]:
+    """Closing sweep P, P-8: the data's note on an elective slot (Student/Intern's fields of study, the Yogi's psychic
+    skills): a note for the Keeper, shown with the slot and at Review, never a refusal. Not the Occultist's (its
+    Mythos option is said by sw_o_slot_mythos). The note is English data."""
+    if slot.kind == "any" and slot.note and not slot.mythos_max:
+        return slot.note
+    return None
+
+
+def slot_extras(slot: SlotDef, lang: str) -> str:
+    """What a slot's line adds after it (the specialization named, the Mythos option, the data's note), in lang."""
+    return _slot_extra(slot, lang)
 
 
 def _slot_text(slot: SlotDef, names: Mapping[str, str], lang: str) -> str:
@@ -129,7 +146,8 @@ def occupation_detail(occ: Occupation, names: Mapping[str, str], lang: str = "en
         notes.append(render("note_unverified", lang))
     if occ.is_homebrew:
         notes.append(render("note_homebrew", lang))
-    notes += [f"⚠ {i}" for i in occ.issues[:4] if not i.startswith("homebrew")]
+    on_slots = {f"approximation: {n}" for n in (slot_note(s) for s in occ.slots) if n}    # said on its slot (P-8)
+    notes += [f"⚠ {i}" for i in occ.issues[:4] if not i.startswith("homebrew") and i not in on_slots]
     if occ.keeper_note_zh and lang != "en":        # the note exists in Chinese only
         notes.append(render("note_keeper", lang, text=occ.keeper_note_zh))
     if notes:
@@ -147,7 +165,8 @@ def choices_text(occ: Occupation, picks: Mapping[Tuple[int, int], str], names: M
         for p in range(1 if named_slot(s) else s.count):
             k = picks.get((i, p))
             marker = "👉" if (i, p) == current else ("✔" if k else "○")
-            label = slot_text(s, names, lang) if s.count == 1 or named_slot(s) else f"{slot_text(s, names, lang)} ({p + 1}/{s.count})"
+            label = slot_text(s, names, lang) if s.count == 1 or named_slot(s) else \
+                f"{slot_text(s, names, lang, note=p == 0)} ({p + 1}/{s.count})"
             lines.append(f"{marker} {_n(names, k) if k else '—'}  ·  _{label}_")
     lines.append("✔ " + render("credit_rating_always", lang))
     return _clip("\n".join(lines), 4000)

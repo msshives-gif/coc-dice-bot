@@ -260,12 +260,17 @@ class StoryView(OwnedView):
         box = None if value == "none" else value
         try:
             with get_conn(self.ctx.db_path) as conn:
+                had = sr.load(conn, self.inv.id).key_connection
                 sr.SheetRestService(conn).set_key_connection(self.ctx.owner_id, self.inv.id, box, expect_rev=self.rev)
+                # closing sweep P, P-7: a mark taken off a finished investigator in a campaign may be a loss in play
+                remind = box is None and had is not None and key_loss_reminded(conn, self.inv.id)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
         content = (render("sw_p_key_saved", self.ctx.lang, box=label(f"b1_box_{box}", self.ctx.lang, 100)) if box
                    else render("sw_p_key_cleared", self.ctx.lang))
+        if remind:
+            content += "\n" + render("cs_p_key_lost_play", self.ctx.lang)
         embed, view = render_story(self.ctx, self.inv.id, self.page)
         await interaction.response.edit_message(content=content, embed=embed, view=view)
 
@@ -384,6 +389,14 @@ class WeaponsView(OwnedView):
 
 # --- forms -------------------------------------------------------------------------------------------------------
 
+def key_loss_reminded(conn, investigator_id: int) -> bool:
+    """Closing sweep P, P-7: a cleared key connection gets the reminder of a loss in play (Keeper Rulebook p. 45) on a
+    finished investigator playing in a campaign; a draft's or a personal hero's mark is only an edit."""
+    from cocbot.campaigns.sheet_log import playing_campaign_id
+    r = conn.execute("SELECT status FROM investigators WHERE investigator_id=?", (int(investigator_id),)).fetchone()
+    return r is not None and r[0] == "ready" and playing_campaign_id(conn, investigator_id) is not None
+
+
 class RestModal(OwnedModal):
     """A form of the rest of the sheet: saved through SheetRestService, then the page it was opened from is drawn
     again in place. An out-of-date form is redrawn by OwnedModal.on_error (StaleScreen)."""
@@ -401,6 +414,7 @@ class RestModal(OwnedModal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.compare_first()
+        self.notice: Optional[str] = None
         try:
             with get_conn(self.ctx.db_path) as conn:
                 self.save(sr.SheetRestService(conn))
@@ -408,7 +422,7 @@ class RestModal(OwnedModal):
             await reply_error(interaction, e, self.ctx)
             return
         embed, view = self.redraw()
-        await interaction.response.edit_message(content=None, embed=embed, view=view)
+        await interaction.response.edit_message(content=self.notice, embed=embed, view=view)
 
 
 class BackstoryModal(RestModal):
@@ -428,6 +442,11 @@ class BackstoryModal(RestModal):
     def save(self, svc: sr.SheetRestService) -> None:
         svc.set_backstory(self.ctx.owner_id, self.investigator_id, {k: ti.value for k, ti in self.inputs.items()},
                           expect_rev=self.rev)
+        if svc.key_emptied:                 # closing sweep P, P-6: the emptied box held the mark: it is cleared
+            lines = [render("cs_p_key_emptied", self.ctx.lang, box=label(f"b1_box_{svc.key_emptied}", self.ctx.lang, 100))]
+            if key_loss_reminded(svc.conn, self.investigator_id):        # P-7
+                lines.append(render("cs_p_key_lost_play", self.ctx.lang))
+            self.notice = "\n".join(lines)
 
 
 class TextModal(RestModal):

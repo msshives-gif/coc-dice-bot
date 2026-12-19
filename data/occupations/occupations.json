@@ -1030,9 +1030,7 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": [
-    "approximation: 技艺（技术制图）: specialization '技术制图' not in the skill catalogue; any Art/Craft offered"
-   ]
+   "issues": []
   },
   {
    "key": "artist",
@@ -3021,10 +3019,9 @@
      "options": [
       "charm",
       "fast_talk",
-      "intimidate",
-      "persuade"
+      "intimidate"
      ],
-     "source_zh": "一项社交技能（魅惑、话术、恐吓、说服）"
+     "source_zh": "一项社交技能（魅惑、话术、恐吓）"
     },
     {
      "kind": "choose",
@@ -4812,9 +4809,7 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": [
-    "approximation: 技艺（技术制图）: specialization '技术制图' not in the skill catalogue; any Art/Craft offered"
-   ]
+   "issues": []
   },
   {
    "key": "entertainer",
@@ -5116,9 +5111,7 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": [
-    "approximation: 技艺（耕作）: specialization '耕作' not in the skill catalogue; any Art/Craft offered"
-   ]
+   "issues": []
   },
   {
    "key": "judicial_officer",
@@ -9612,9 +9605,7 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": [
-    "approximation: 技艺（打字或速记）: specialization '打字或速记' not in the skill catalogue; any Art/Craft offered"
-   ]
+   "issues": []
   },
   {
    "key": "shop_owner",

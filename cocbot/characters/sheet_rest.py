@@ -310,6 +310,7 @@ class SheetRestService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
         self.investigators = InvestigatorService(conn)
+        self.key_emptied: Optional[str] = None     # closing sweep P, P-6: the marked box set_backstory emptied
 
     def _write_columns(self, actor_id: object, investigator_id: int, expect_rev: Optional[int],
                        changes: Mapping[str, object]) -> Investigator:
@@ -326,15 +327,25 @@ class SheetRestService:
                 raise ValidationError(f"Unknown backstory box {key!r}.")
             cleaned[key] = clean_paragraph(value, f"b1_box_{key}", BOX_MAX)
         svc = self.investigators
+        self.key_emptied = None
         with svc.writing(actor_id, investigator_id, expect_rev) as inv:
             boxes = dict(load(self.conn, inv.id).backstory)
+            marked = self.conn.execute("SELECT key_connection FROM investigators WHERE investigator_id=?",
+                                       (inv.id,)).fetchone()[0]
+            shown = marked if marked and boxes.get(marked) else None
             for key, text in cleaned.items():
                 if text:
                     boxes[key] = text
                 else:
                     boxes.pop(key, None)
             stored = json.dumps({k: boxes[k] for k in BACKSTORY_KEYS if k in boxes}, ensure_ascii=False) if boxes else None
-            return svc._write(inv, {"backstory": stored})
+            changes: Dict[str, object] = {"backstory": stored}
+            if marked and (shown is None or not boxes.get(marked)):
+                # closing sweep P, P-6: a mark on a box emptied (now, or before: then it was shown nowhere) is cleared,
+                # so new text there is not the key connection until it is chosen again; said when it was shown
+                changes["key_connection"] = None
+                self.key_emptied = shown
+            return svc._write(inv, changes)
 
     def set_key_connection(self, actor_id: object, investigator_id: int, box: Optional[str],
                            expect_rev: Optional[int] = None) -> Investigator:

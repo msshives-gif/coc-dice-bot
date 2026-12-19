@@ -2434,7 +2434,6 @@
    "keeper_note_zh": null,
    "verified": true,
    "issues": [
-    "Art/Craft (Technical Drawing) has no bot skill; mapped to a choice of any Art/Craft",
     "'Operate Heavy Machine' as printed; mapped to operate_heavy_machinery"
    ]
   },
@@ -5751,9 +5750,7 @@
    ],
    "keeper_note_zh": null,
    "verified": true,
-   "issues": [
-    "Art/Craft (Typing or Short Hand) have no bot skill; mapped to a choice of any Art/Craft"
-   ]
+   "issues": []
   },
   {
    "key": "pulp_soldier",

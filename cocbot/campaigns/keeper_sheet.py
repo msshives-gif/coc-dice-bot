@@ -58,6 +58,27 @@ class KeeperChange:
     # (field, history event id); K-2: the change left Sanity at 0 and Permanently insane was set now
     lines: Tuple[Tuple[str, int], ...] = field(default_factory=tuple)
     permanent: bool = False
+    # closing sweep P, P-2: the change left CON at 0 (dead, Keeper Rulebook p. 37); the Dead mark was set now
+    con_zero: bool = False
+    dead_set: bool = False
+
+
+@dataclass(frozen=True)
+class SheetFollow:
+    """Closing sweep P, P-1: what followed one sheet change of an investigator playing in a campaign, whoever made it
+    (the player's own writers, or a Keeper's change): a trained Dodge or Language (Own) raised to its new base, each
+    current HP, MP or SAN the change lowered (with its own history line), Permanently insane at Sanity 0, and Dead at
+    CON 0."""
+    campaign_id: int
+    raised: Tuple[Tuple[str, int, int], ...] = ()       # (skill key, old, new)
+    lowered: Tuple[Tuple[str, int, int, int], ...] = ()  # (hp | mp | san, before, after, history event id)
+    permanent: bool = False
+    con_zero: bool = False
+    dead_set: bool = False
+
+    @property
+    def empty(self) -> bool:
+        return not (self.raised or self.lowered or self.permanent or self.con_zero)
 
 
 def parse_value(text: object) -> Tuple[bool, int]:
@@ -155,21 +176,76 @@ def keeper_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
                          "AND kind=? ORDER BY event_id DESC LIMIT 1",
                          (start, int(campaign_id), inv.id, SKILL_EVENT)).fetchone()
         key = r[0] if r is not None and r[0] else key
+    from cocbot.i18n import render, skill_names
+    what_en = key if kind == "char" else skill_names(conn, "en").get(key, key)
+    with as_keeper(clean):                  # a base raised by the follow-up is the Keeper's line too
+        fol = follow_change(conn, actor_id, campaign_id, writer, before,
+                            render("fx13k_kc_reason", "en", what=what_en, old=old, new=new)[:200])
     after = repo.get(conn, inv.id)
-    raised = []
-    if kind == "char" and key in _BASE_OF and new > old:
-        # fix run FX13K, K-7: a trained Dodge or Language (Own) below the base the higher DEX or EDU gives rises to it,
-        # so the sheet and a check use the same value (ours)
-        skill = _BASE_OF[key]
+    raised = [(f"fx13k_f_{s}", a, b) for s, a, b in fol.raised]
+    if fol.con_zero:                        # closing sweep P, P-2: said in the post's follow lines
+        raised.append(("cs_p_dead_set" if fol.dead_set else "cs_p_dead_held", "—", "💀"))
+    return KeeperChange(campaign_id, camp.name, inv.id, inv.name, kind, key, old, new, n if relative else None,
+                        clean, tuple(_follows(conn, before, after)) + tuple(raised),
+                        tuple((f, ev) for f, _, _, ev in fol.lowered), fol.permanent, fol.con_zero, fol.dead_set)
+
+
+def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, writer: InvestigatorService,
+                  before: Investigator, reason: str) -> SheetFollow:
+    """Closing sweep P, P-1: after a sheet writer changed `before` (a finished investigator playing in campaign_id),
+    write what follows it. FX13K, K-7: a trained Dodge or Language (Own) below the base a higher DEX or EDU gives rises
+    to it, so the sheet and a check use the same value (ours). K-6 and K-2: _write_follows. P-2: CON brought to 0 is
+    death (Keeper Rulebook p. 37): the participant holds the Dead mark the wound rules use (set once; the Keeper
+    removes it on the Console when the change was a mistake, ours)."""
+    from cocbot.campaigns.sheet_log import followed
+    from cocbot.db import repo_investigators as repo
+    from cocbot.occupations.service import skill_bases
+    after = repo.get(conn, before.id)
+    raised: List[Tuple[str, int, int]] = []
+    for char, skill in _BASE_OF.items():
+        was, now = before.characteristics.get(char), after.characteristics.get(char)
+        if was is None or now is None or int(now) <= int(was):
+            continue
         stored, base_now = after.skills.get(skill), skill_bases(conn, after).get(skill)
         if stored is not None and base_now is not None and int(stored) < int(base_now):
-            with as_keeper(clean):
-                writer.set_skill(actor_id, inv.id, skill, int(base_now))
-            raised.append((f"fx13k_f_{skill}", int(stored), int(base_now)))
-            after = repo.get(conn, inv.id)
-    lines, permanent = _write_follows(svc, actor_id, campaign_id, before, after, kind, key, old, new)
-    return KeeperChange(campaign_id, camp.name, inv.id, inv.name, kind, key, old, new, n if relative else None,
-                        clean, tuple(_follows(conn, before, after)) + tuple(raised), lines, permanent)
+            with followed():
+                writer.set_skill(actor_id, before.id, skill, int(base_now))
+            raised.append((skill, int(stored), int(base_now)))
+            after = repo.get(conn, before.id)
+    svc = CampaignService(conn)
+    lines, permanent = _write_follows(svc, actor_id, campaign_id, before, after, reason)
+    lowered = tuple((f, int(getattr(before, f"{f}_current")), int(getattr(after, f"{f}_current")), ev)
+                    for f, ev in lines)
+    con_zero = dead_set = False
+    was, now = before.characteristics.get("CON"), after.characteristics.get("CON")
+    if now is not None and int(now) <= 0 and (was is None or int(was) > 0):
+        from cocbot.pulp import states as S
+        con_zero = True
+        with svc._tx():
+            if S.DEAD not in S.held(conn, campaign_id, before.id):
+                S._add(svc, campaign_id, before.id, S.DEAD, actor_id, None, S._who(conn, campaign_id, before.id))
+                dead_set = True
+    return SheetFollow(int(campaign_id), tuple(raised), lowered, permanent, con_zero, dead_set)
+
+
+def follow_lines(conn: sqlite3.Connection, fol: Optional[SheetFollow], name: str, lang: str) -> List[str]:
+    """Closing sweep P, P-1: the lines a player's own sheet edit adds to its reply (nothing when nothing followed)."""
+    from cocbot.i18n import render
+    if fol is None or fol.empty:
+        return []
+    from cocbot.ui.keeper_text import resource_name
+    out = [render("cs_p_follow_head", lang, name=name)]
+    for skill, a, b in fol.raised:
+        out.append("• " + render("sw_k_kc_follow", lang, what=render(f"fx13k_f_{skill}", lang), old=a, new=b))
+    for f, a, b, ev in fol.lowered:
+        out.append("• " + render("cs_p_follow_lowered", lang, what=resource_name(f, lang), old=a, new=b, ev=ev))
+    if fol.permanent:
+        out.append(render("fx13k_kc_permanent", lang, name=name))
+    if fol.con_zero:
+        out.append(render("cs_p_dead_said" if fol.dead_set else "cs_p_dead_held_said", lang, name=name))
+    if fol.lowered:
+        out.append(render("cs_p_follow_hint", lang))
+    return out
 
 
 _BASE_OF = {"DEX": "dodge", "EDU": "language_own"}
@@ -193,17 +269,13 @@ def _new_spec_base(conn: sqlite3.Connection, what: object, key: str) -> int:
 
 
 def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, before: Investigator,
-                   after: Investigator, kind: str, key: str, old: int, new: int
-                   ) -> Tuple[Tuple[Tuple[str, int], ...], bool]:
+                   after: Investigator, reason: str) -> Tuple[Tuple[Tuple[str, int], ...], bool]:
     """Fix run FX13K, K-6: each stored current HP, MP or SAN the change lowered (to a lower maximum) is an ordinary
-    history line of the campaign with the Keeper's change as its reason, so History reverts it like any other (HP and
+    history line of the campaign with the change as its reason (the Keeper's, or the player's own: closing sweep P), so History reverts it like any other (HP and
     MP: a resource line; SAN: service.SAN_OUTSIDE_DAY, not a loss of the game day: no horror lowered it, ours). K-2:
     Sanity left at 0 holds Permanently insane (Keeper Rulebook p. 156), set here once."""
     from cocbot.campaigns.service import SAN_OUTSIDE_DAY
-    from cocbot.i18n import render, skill_names
-    conn = svc.conn
-    what = key if kind == "char" else skill_names(conn, "en").get(key, key)
-    reason = render("fx13k_kc_reason", "en", what=what, old=old, new=new)[:200]
+    from cocbot.i18n import render
     out: List[Tuple[str, int]] = []
     permanent = False
     with svc._tx():
@@ -222,4 +294,5 @@ def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, bef
     return tuple(out), permanent
 
 
-__all__ = ["CHAR_EVENT", "KeeperChange", "SKILL_EVENT", "keeper_change", "parse_value"]
+__all__ = ["CHAR_EVENT", "KeeperChange", "SKILL_EVENT", "SheetFollow", "follow_change", "follow_lines", "keeper_change",
+           "parse_value"]

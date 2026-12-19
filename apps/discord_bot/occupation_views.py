@@ -52,6 +52,11 @@ def _all(r: R) -> List[Occupation]:
     return catalogue.search(r.svc.conn, r.ctx.owner_id, "", 1000, ruleset=r.inv.ruleset)
 
 
+# closing sweep P, P-11: an archetype's suggestion printed under another name than the Pulp entry's (Steadfast and
+# Swashbuckler suggest "Private Detective", Pulp Cthulhu p. 22; the entry is Private Investigator, p. 32; ours)
+SUGGESTED_AS = {"private detective": "private investigator"}
+
+
 def suggested(r: R) -> Tuple[Optional[str], List[Occupation], List[str]]:
     """A Pulp hero's archetype name, the catalogue entries its suggested occupations name, and the names that match
     no entry. A name matches the entry of that name, else the entries whose name starts with it followed by "," or
@@ -68,6 +73,7 @@ def suggested(r: R) -> Tuple[Optional[str], List[Occupation], List[str]]:
     seen_names, missing = set(), []
     for wanted in arch.suggested_occupations:
         w = wanted.strip().lower()
+        w = SUGGESTED_AS.get(w, w)
         hits = [o for o in occs if o.name_en.lower() == w] or \
             [o for o in occs if o.name_en.lower().startswith((w + ",", w + "/"))]
         if not hits:
@@ -191,16 +197,30 @@ def fixed_text(r: R, occ: Occupation, credit: bool = True) -> str:
 
 
 def choice_line(r: R, slot: SlotDef) -> str:
+    """The slot's line on the occupation card; closing sweep P, P-10: with what Choices and Review say after it (the
+    specialization the occupation names, the Occultist's Mythos option, the data's note for the Keeper)."""
+    from cocbot.ui.creation_text import slot_extras
+    return r.t("cs_p_card_slot", line=_choice_base(r, slot),
+               extra={lang: slot_extras(slot, lang) for lang in ("en", "zh")})
+
+
+def _choice_base(r: R, slot: SlotDef) -> Dict[str, str]:
     if named_slot(slot):
         k = slot.options[0]
-        return r.t("ou_choice_named", skill={lang: r.nbl.get(lang, {}).get(k) or r.names.get(k, k)
-                                             for lang in ("en", "zh")})
+        return each_lang("ou_choice_named", r, skill={lang: r.nbl.get(lang, {}).get(k) or r.names.get(k, k)
+                                                      for lang in ("en", "zh")})
     if slot.kind == "any":
-        return r.t("ou_choice_any_1") if slot.count == 1 else r.t("ou_choice_any", n=_count(slot.count))
+        return each_lang("ou_choice_any_1", r) if slot.count == 1 else each_lang("ou_choice_any", r,
+                                                                                    n=_count(slot.count))
     sep = {"en": ", ", "zh": "、"}
     opts = {lang: sep[lang].join(r.nbl.get(lang, {}).get(k, r.names.get(k, k)) for k in slot.options)
             for lang in ("en", "zh")}
-    return r.t("ou_choice_of", n=_count(slot.count), options=opts)
+    return each_lang("ou_choice_of", r, n=_count(slot.count), options=opts)
+
+
+def each_lang(code: str, r: R, **params) -> Dict[str, str]:
+    """A part in each language (with the step's names), to be put into another line (both: each language its own)."""
+    return {lang: render(code, lang, r.nbl, **params) for lang in ("en", "zh")}
 
 
 def choices_text(r: R, occ: Occupation) -> Optional[str]:
@@ -262,7 +282,11 @@ def occupation_card(r: R, occ: Occupation, back: dict, pending: Optional[tuple] 
     choices = choices_text(r, occ)
     if choices:
         e.add_field(name=r.t("ou_f_choices")[:256], value=choices, inline=False)
-    notes = [v for n, v in occupation_detail(occ, r.names, r.lang) if n == render("f_notes", r.lang)]
+    detail = occupation_detail(occ, r.names, r.lang)
+    aliases = [v for n, v in detail if n == render("sw_o_f_aliases", r.lang)]
+    if aliases:                         # closing sweep P, P-10: the entry's other names, as Choices and Review show
+        e.add_field(name=render("sw_o_f_aliases", r.lang)[:256], value=_clip(aliases[0]), inline=False)
+    notes = [v for n, v in detail if n == render("f_notes", r.lang)]
     if notes:
         e.add_field(name=render("f_notes", r.lang)[:256], value=_clip(notes[0]), inline=False)
     points, picks, text = returned(r, occ)
@@ -290,7 +314,7 @@ def occupation_card(r: R, occ: Occupation, back: dict, pending: Optional[tuple] 
 def occupation_step(r: R, way: Optional[str] = None, query: str = "", browse: Optional[str] = None, page: int = 0,
                     card: Optional[object] = None, pending: Optional[tuple] = None
                     ) -> Tuple[discord.Embed, discord.ui.View]:
-    arch_name, sugg, _ = suggested(r)
+    arch_name, sugg, unmatched = suggested(r)
     if way is None and not query and sugg:
         way = "suggested"
     back = {"way": way, "query": query, "browse": browse, "page": page}
@@ -316,6 +340,8 @@ def occupation_step(r: R, way: Optional[str] = None, query: str = "", browse: Op
     if way == "suggested" and sugg:
         shown = sugg
         lines.append(r.t("ou_status_suggested", n=len(sugg), arch=arch_name))
+        if unmatched:                   # P-11: a suggestion no entry matches is said, not dropped
+            lines.append(once("cs_p_sugg_unmatched", r.lang, which=", ".join(unmatched)))
     elif way == "search":
         shown = catalogue.search(r.svc.conn, r.ctx.owner_id, query, 1000, ruleset=r.inv.ruleset)
         lines.append(r.t("ou_status_search", query=query, n=len(shown)) if shown

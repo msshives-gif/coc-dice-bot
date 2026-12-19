@@ -81,10 +81,15 @@ def used(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, phase
                         ).fetchone() is not None
 
 
+_ANY = object()
+
+
 def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, key: bool,
-              skip: bool = False) -> SelfHelp:
+              skip: bool = False, offered_box: object = _ANY) -> SelfHelp:
     """The roll (or the skip), written in one transaction that takes the write lock first. For the participant's
-    player or a Keeper of the campaign, once per phase."""
+    player or a Keeper of the campaign, once per phase. offered_box (closing sweep P, P-5): the key connection the
+    button offered (a box, or None for none marked then); with the key connection, a different mark now is refused
+    in words, nothing rolled."""
     from cocbot.campaigns.sanity_day import INDEFINITE
     from cocbot.db import repo_investigators as repo
     from cocbot.mechanics.checks import SuccessLevel
@@ -112,6 +117,8 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         if not skip and (permanently_insane(conn, campaign_id, investigator_id) or int(inv.san or 0) <= 0):
             # fix run FX13K, K-3: permanently insane (the mark, or Sanity 0 itself: Keeper Rulebook pp. 156, 164)
             raise InvalidState(Msg("fx13k_sh_permanent", name=inv.name))
+        if key and not skip and offered_box is not _ANY and marked_key(conn, investigator_id) != offered_box:
+            raise InvalidState(Msg("cs_p_sh_key_changed", name=inv.name))
         rules = svc.channel_rules(campaign_id)[1]
         if skip:
             svc._log(campaign_id, actor_id, SKIPPED, investigator_id)

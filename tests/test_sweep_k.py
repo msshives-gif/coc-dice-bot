@@ -154,6 +154,40 @@ class SweepKTests(unittest.TestCase):
         self.assertEqual((self.inv().san, marks()), (1, (0, 1)))
         self.assertEqual([w.key for w in self.camps.last_withdrawn.withdrawn], ["permanent"])
 
+    def test_cs_p_the_players_own_edit_is_followed_as_the_keepers_change(self):
+        """Closing sweep P, P-1 to P-3: the player's writers lowered Sanity to 0 with no line and no permanent
+        insanity, left a trained Dodge below its base, and CON 0 left the hero alive."""
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.pulp.states import DEAD, held
+        svc = InvestigatorService(self.conn)
+        svc.set_skill(ALICE, self.ada, "Cthulhu Mythos", 99)               # maximum 0: SAN 45 -> 0
+        self.assertEqual((svc.sheet_follow.lowered[0][:3], svc.sheet_follow.permanent), (("san", 45, 0), True))
+        self.assertTrue(any(c.bot_key == "permanent" for c in self.camps.conditions(self.camp, self.ada)))
+        svc.set_skill(ALICE, self.ada, "Dodge", 39)
+        svc.set_characteristics(ALICE, self.ada, {"DEX": 90, "CON": 0})
+        self.assertEqual((self.inv().skills["dodge"], svc.sheet_follow.raised), (45, (("dodge", 39, 45),)))
+        self.assertTrue(svc.sheet_follow.dead_set and DEAD in held(self.conn, self.camp, self.ada))
+        lines = [(e.kind, e.field) for e in self.camps.history(KEEPER, self.camp, self.ada, limit=20)]
+        self.assertIn(("fx13k_san", "san"), lines)
+        self.assertIn(("resource", "hp"), lines)                       # CON 0: maximum HP lower, a line of its own
+
+    def test_cs_p_an_old_self_help_button_refuses_another_key_connection(self):
+        """Closing sweep P, P-5: the button named one box and spent time with (and on failure removed) another."""
+        from cocbot.campaigns.sanity_used import development_phase
+        from cocbot.campaigns.self_help import self_help
+        from cocbot.characters.service import CharacterError
+        from cocbot.characters.sheet_rest import SheetRestService, load
+        rest = SheetRestService(self.conn)
+        rest.set_backstory(ALICE, self.ada, {"people": "Anna", "locations": "Arkham"})
+        rest.set_key_connection(ALICE, self.ada, "locations")
+        development_phase(self.conn, KEEPER, self.camp, [self.ada])
+        with self.assertRaises(CharacterError):
+            self_help(self.conn, ALICE, self.camp, self.ada, True, offered_box="people")
+        self.assertEqual(load(self.conn, self.ada).key_connection, "locations")
+        rest.set_backstory(ALICE, self.ada, {"locations": ""})              # P-6: emptying the box clears the mark
+        rest.set_backstory(ALICE, self.ada, {"locations": "Kingsport"})
+        self.assertIsNone(load(self.conn, self.ada).key_connection)
+
 
 if __name__ == "__main__":
     unittest.main()

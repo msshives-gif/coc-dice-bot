@@ -59,7 +59,8 @@ class ExperiencePackageTests(unittest.TestCase):
     def test_sanity_comes_back_exactly_after_a_stored_value(self):
         hero = self.xp.take(ALICE, self.id, "police")
         roll = taken(self.conn, hero).roll["total"]
-        self.inv.set_resources(ALICE, self.id, san="")          # the editor's form, SAN left blank: stored now
+        # the editor's form with SAN typed (closing sweep P, P-4: a draft's blank box stores nothing, it follows)
+        self.inv.set_resources(ALICE, self.id, san=str(45 - roll))
         self.assertEqual(self.inv.get(ALICE, self.id).san_current, 45 - roll)
         self.assertEqual(self.xp.drop(ALICE, self.id).san, 45)
 

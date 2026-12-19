@@ -19,6 +19,25 @@ KEEPER_KINDS = {SHEET_SKILL: "sw_k_keeper_skill", SHEET_CHAR: "sw_k_keeper_char"
 _KEEPER: ContextVar[Optional[tuple]] = ContextVar("sheet_log_keeper", default=None)
 
 
+# closing sweep P, P-1: the caller writes what follows a sheet change itself (keeper_sheet.follow_change), so the
+# characters service does not (a Keeper's change, a base raised by the follow-up)
+_FOLLOWED: ContextVar[bool] = ContextVar("sheet_log_followed", default=False)
+
+
+@contextmanager
+def followed() -> Iterator[None]:
+    token = _FOLLOWED.set(True)
+    try:
+        yield
+    finally:
+        _FOLLOWED.reset(token)
+
+
+def follow_here() -> bool:
+    """Whether the characters service writes what follows its own sheet change (not inside as_keeper or followed)."""
+    return _KEEPER.get() is None and not _FOLLOWED.get()
+
+
 @contextmanager
 def as_keeper(reason: Optional[str]) -> Iterator[None]:
     token = _KEEPER.set((reason,))
@@ -56,5 +75,5 @@ def log_sheet_change(conn: sqlite3.Connection, investigator_id: int, status: str
                   "—" if old is None else str(old), "—" if new is None else str(new), reason))
 
 
-__all__ = ["DEVELOP", "KEEPER_KINDS", "SHEET_CHAR", "SHEET_SKILL", "as_keeper", "log_sheet_change",
-           "playing_campaign_id"]
+__all__ = ["DEVELOP", "KEEPER_KINDS", "SHEET_CHAR", "SHEET_SKILL", "as_keeper", "follow_here", "followed",
+           "log_sheet_change", "playing_campaign_id"]

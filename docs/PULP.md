@@ -298,7 +298,11 @@ Sweep P, both rulesets, a basic sheet too:
 - **CON 0 or a starting Sanity of 0 stops Finish** (Keeper Rulebook p. 37: CON 0 is dead; p. 156 and Pulp Cthulhu
   p. 74: Sanity 0 is permanent insanity). The starting Sanity is the one Finish stores, POW less what the experience
   package takes, whatever current Sanity was typed; a current Sanity of 0 stops it too (fix run FX13P). Review lists it first with a button to the screen that fixes it (the
-  characteristics, or the experience package that took the Sanity), and Finish refuses with the same words. It is
+  characteristics, or the experience package that took the Sanity), and Finish refuses with the same words. In play
+  (closing sweep P): a change that leaves a participant's CON at 0, the Keeper's `/keeper change` or the player's own
+  sheet edit, says CON 0 is death (Keeper Rulebook p. 37) and sets the *Dead* mark the wound rules use (once, the
+  wound rules' mark in both rulesets); a mistaken change is corrected by setting CON back and removing the mark on the
+  Console (**ours**: the bot does not take the mark off when CON rises again). It is
   passed only by changing the numbers (ours: the bot has no Keeper's word to take during a draft; a Keeper who wants
   such a hero sets Sanity after the join with `/keeper adjust`, which marks it). A hero that joins a campaign, or is
   approved into it, at Sanity 0 (one finished before this, or brought to 0 on the personal sheet) gets *Permanently
@@ -785,7 +789,12 @@ The paper investigator sheet's other parts are on the bot's sheet too (migration
   naming it, the PDF's box starts with "* ", and Review notes once while none is marked (a note, never a stop). A box
   emptied later carries no mark. The mark is the box (ours: the book asks for one entry; the bot marks the box that
   holds it, not a part of its text). Self-help uses it (fix run FX13K): its button names the marked box, and a failure with it
-  clears the mark ("Self-help in the development phase").
+  clears the mark ("Self-help in the development phase"). Closing sweep P: emptying the marked box clears the mark (the
+  form's reply says so), so text written there later is not starred until it is chosen again; taking the mark off a
+  finished investigator in a campaign (the menu's "none", or emptying its box) adds one reminder line: if the
+  connection was lost in play, the player first gets a roll to save it and losing it calls for a Sanity roll, 1/1D6
+  (Keeper Rulebook p. 45). Nothing is rolled or charged (**ours**: the bot cannot tell a loss from a correction). A
+  draft gets no reminder.
 - **Weapons.** Any number up to 20, each with a name, the skill it uses (one this investigator's ruleset offers),
   damage as text (`1D8+DB`), range, attacks, ammo and a malfunction number (1-100, and "00" is read as 100, as the
   Pulp table writes it: p. 257); attacks, ammo, malfunction and impales share the form's last box. Sweep P: the parts
@@ -852,7 +861,9 @@ mention them: offering them to Pulp heroes as well is **ours**.
   agreement. Joining (or being approved into) a campaign that does not allow packages is refused with the reason; a
   hero with one that joins is named with its package in the join notes.
 - Changing or dropping a package returns its points and undoes its Sanity change. A change of occupation or ruleset
-  keeps the package (a ruleset switch that drops the occupation takes every point, the package's too). Sweep P
+  keeps the package (a ruleset switch that drops the occupation takes every point, the package's too; closing sweep P:
+  its confirmation lists each pool it clears with the points spent in it now, occupation, personal interest,
+  experience package and archetype, and says the package itself stays taken). Sweep P
   (Investigator Handbook pp. 61-62): with package points spent, choosing another package or none first says what goes
   ("discards the 60 package points already spent: Law 60") with **Discard them and go on** and **Keep the package**;
   a Cthulhu Mythos entered by hand that the Mythos package replaced (a lower one) comes back as it was typed when
@@ -1196,7 +1207,9 @@ and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets
   Rulebook p. 169; applying that to Pulp too is **ours**).
 - **The key connection.** Where the sheet marks one (a filled backstory box, sweep P), the button names it; where none
   is marked, the player says whether the time was spent with one (the button as before). The backstory text is not
-  changed. A Pulp hero in a standard 7e campaign rolls 1D6 (the campaign's rules; **ours**).
+  changed. Closing sweep P: the button acts only for the connection it was offered with; if the sheet marks another
+  one (or none) since, it refuses, rolls nothing and says a Keeper runs `/keeper development` again to offer
+  self-help with the one marked now. A Pulp hero in a standard 7e campaign rolls 1D6 (the campaign's rules; **ours**).
 - **Downtime** (Keeper Rulebook p. 169; fix run FX13K). The Sanity is written as a `fx13k_san` line: posted, in the
   history and revertible like a resource change, but counted toward no game day, so a failure brings no insanity check
   and no bout (the post says so in a line). The one exception: a failure that leaves Sanity at 0 sets *Permanently

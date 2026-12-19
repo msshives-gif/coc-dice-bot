@@ -287,6 +287,7 @@ class SelfHelpView(discord.ui.View):
         super().__init__(timeout=DEVELOPMENT_WINDOW_SECONDS)
         self.db_path, self.campaign_id, self.investigator_id, self.lang = db_path, campaign_id, investigator_id, lang
         self.message = None
+        self.key_box = key_box              # closing sweep P, P-5: the connection the key button names (None: none)
         for code, emoji, style, key, skip in (("sw_k_sh_btn", "🕯️", discord.ButtonStyle.primary, False, False),
                                               ("sw_k_sh_btn_key", "💞", discord.ButtonStyle.primary, True, False),
                                               ("sw_k_sh_btn_skip", None, discord.ButtonStyle.secondary, False, True)):
@@ -308,7 +309,8 @@ class SelfHelpView(discord.ui.View):
             lang = _lang(self.db_path, interaction)
             try:
                 with get_conn(self.db_path) as conn:
-                    res = self_help(conn, interaction.user.id, self.campaign_id, self.investigator_id, key, skip)
+                    res = self_help(conn, interaction.user.id, self.campaign_id, self.investigator_id, key, skip,
+                                    offered_box=self.key_box)
             except CharacterError as e:
                 await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
                 return

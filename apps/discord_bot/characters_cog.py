@@ -245,6 +245,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                 sd = resolve_skill("language_own" if own is not None else skill, conn=svc.conn)
                 before = names_for(svc.conn, [sd.key], lang).get(sd.key) if sd is not None and own is None else None
                 inv = svc.set_skill(interaction.user.id, inv.id, skill, value, base=base)
+                from cocbot.campaigns.keeper_sheet import follow_lines
+                follow = follow_lines(svc.conn, svc.sheet_follow, inv.name, lang)     # closing sweep P, P-1
                 sd = sd or resolve_skill(skill, conn=svc.conn)     # one defined by this save
                 shown = before or (sd.display_name if sd else skill)
                 if sd is not None and before is None:   # a specialization: the family in the viewer's language (G5)
@@ -260,6 +262,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             text = render("skill_cleared", lang, name=inv.name, skill=shown)
         else:
             text = f"📚 **{inv.name}**: {shown} = **{value}**"
+        text = "\n".join([text, *follow])[:2000]
         await interaction.response.send_message(text, ephemeral=True)
 
     @app_commands.command(name="tick", description="Set or clear a skill's improvement tick by hand")

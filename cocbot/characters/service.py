@@ -317,6 +317,9 @@ class InvestigatorService:
         self.conn = conn
         # set by finalize (lane Un-b): the as-created copy it saved, False when saving it failed, None otherwise
         self.finish_copy: object = None
+        # closing sweep P, P-1: what followed the last set_characteristics / set_skill in a campaign (a
+        # keeper_sheet.SheetFollow), None otherwise
+        self.sheet_follow: object = None
 
     # --- reads -----------------------------------------------------------
     def get(self, actor_id: object, investigator_id: int, include_archived: bool = True) -> Investigator:
@@ -577,7 +580,34 @@ class InvestigatorService:
                 if column in changes:
                     log_sheet_change(self.conn, inv.id, inv.status, actor_id, SHEET_CHAR, k,
                                      inv.characteristics.get(k), changes[column])
-            return self._write(inv, changes, sync=True)
+            done = self._write(inv, changes, sync=True)
+        return self._follow(actor_id, inv, done)
+
+    def _follow(self, actor_id: object, before: Investigator, done: Investigator) -> Investigator:
+        """Closing sweep P, P-1: a finished investigator's sheet change while it plays in a campaign is followed as a
+        Keeper's change is (keeper_sheet.follow_change): the bases raised, the current values lowered each with a
+        history line, Permanently insane at Sanity 0, Dead at CON 0; kept in self.sheet_follow for the reply. Not
+        when the caller writes those itself (a Keeper's change)."""
+        self.sheet_follow = None
+        if before.status != STATUS_READY:
+            return done
+        from cocbot.campaigns.sheet_log import follow_here, playing_campaign_id
+        camp = playing_campaign_id(self.conn, before.id) if follow_here() else None
+        if camp is None:
+            return done
+        from cocbot.campaigns.keeper_sheet import follow_change
+        from cocbot.i18n import render
+        changed = [f"{k} {before.characteristics.get(k)} → {done.characteristics.get(k)}" for k in CHAR_COLUMNS
+                   if before.characteristics.get(k) != done.characteristics.get(k)]
+        from cocbot.i18n import skill_names
+        names = skill_names(self.conn, "en")
+        changed += [f"{names.get(k, k)} {before.skills.get(k, '—')} → {done.skills.get(k, '—')}"
+                    for k in sorted(set(before.skills) | set(done.skills)) if before.skills.get(k) != done.skills.get(k)]
+        if not changed:
+            return done
+        self.sheet_follow = follow_change(self.conn, actor_id, camp, self, before,
+                                          render("cs_p_reason", "en", what=", ".join(changed))[:200])
+        return self.get(actor_id, before.id) if not self.sheet_follow.empty else done
 
     def roll_characteristics(
         self, actor_id: object, investigator_id: int, rng: Optional[random.Random] = None,
@@ -880,7 +910,8 @@ class InvestigatorService:
                     self.conn.commit()
                     return self.get(actor_id, inv.id)
                 skill = specs.OWN_LANGUAGE
-            return self._set_skill(inv, actor_id, skill, value, specs, base)
+            done = self._set_skill(inv, actor_id, skill, value, specs, base)
+        return self._follow(actor_id, inv, done)
 
     def _set_skill(self, inv: Investigator, actor_id: object, skill: str, value: object, specs,
                    base: object = None) -> Investigator:
@@ -970,6 +1001,11 @@ class InvestigatorService:
             if maximum is None:
                 raise InvalidState(f"Enter characteristics before tracking {label}.")
             n = parse_int(raw, label, 0, maximum)
+            if n is None and inv.status == STATUS_DRAFT:
+                # closing sweep P, P-4: on a draft a blank box keeps following the starting value (NULL: full HP and
+                # MP, starting Sanity), so a later change of CON, SIZ or POW in creation moves it too
+                changes[column] = None
+                continue
             changes[column] = blank[column] if n is None else n
         return self._write(inv, changes)
 

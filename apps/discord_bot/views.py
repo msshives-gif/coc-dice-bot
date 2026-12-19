@@ -288,11 +288,14 @@ class OwnedModal(discord.ui.Modal):
         try:
             with service(self.ctx) as svc:
                 inv = await self.apply(svc)
+                from cocbot.campaigns.keeper_sheet import follow_lines       # closing sweep P, P-1
+                notice = "\n".join(follow_lines(svc.conn, getattr(svc, "sheet_follow", None), inv.name,
+                                                self.ctx.lang))[:2000] or None
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
         if self.from_panel:
-            await refresh_panel(interaction, self.ctx, inv.id)
+            await refresh_panel(interaction, self.ctx, inv.id, content=notice)
         else:
             embed, view = self.created_screen(inv)
             await interaction.response.send_message(
@@ -439,7 +442,16 @@ class ResourcesModal(OwnedModal):
         mp_label = f"MP (max {d.mp_max}; blank = full)" if d.mp_max is not None else "MP (set POW first)"
         self.hp_input = _text(hp_label, inv.hp_current, max_length=3)
         self.mp_input = _text(mp_label, inv.mp_current, max_length=3)
-        self.san_input = _text(f"SAN (max {d.san_max}; blank = starting POW)", inv.san_current, max_length=3)
+        # closing sweep P, P-4: a draft's blank SAN keeps following starting Sanity; a finished one's blank is POW now
+        # (less an experience package's Sanity), as the writer restores it
+        from cocbot.characters.models import STATUS_DRAFT
+        from cocbot.i18n import label as _label
+        if inv.status == STATUS_DRAFT or d.san_start is None:
+            san_label = _label("cs_p_san_blank_draft", ctx.lang, 45, max=d.san_max)
+        else:
+            san_label = _label("cs_p_san_blank_ready", ctx.lang, 45, max=d.san_max,
+                               value=max(0, min(d.san_start - inv.experience_san, d.san_max)))
+        self.san_input = _text(san_label, inv.san_current, max_length=3)
         self.luck_input = _text("Luck", inv.luck, required=True, max_length=3)
         for item in (self.hp_input, self.mp_input, self.san_input, self.luck_input):
             self.add_item(item)

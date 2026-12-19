@@ -859,6 +859,18 @@ CLEARED_CODES = ("characteristics", "luck", "current_values", "archetype", "low_
                  "archetype_points", "occupation", "ruleset_skills")
 
 
+def switch_pools(conn, investigator_id: int, drops_occupation: bool) -> List[Tuple[str, int]]:
+    """Closing sweep P, P-12: the pools of points a ruleset switch clears, with the points spent in each now
+    ((pool, points), spent ones only): every pool when the occupation goes (InvestigatorService.switch_ruleset deletes
+    every points row then), else the archetype's alone. Points on skills the new ruleset lacks are in "ruleset_skills"."""
+    r = conn.execute("SELECT COALESCE(SUM(occupation_points), 0), COALESCE(SUM(interest_points), 0), "
+                     "COALESCE(SUM(package_points), 0), COALESCE(SUM(archetype_points), 0) "
+                     "FROM investigator_skill_points WHERE investigator_id=?", (int(investigator_id),)).fetchone()
+    spent = dict(zip(("occupation", "interest", "package", "archetype"), (int(x or 0) for x in r)))
+    pools = ("occupation", "interest", "package", "archetype") if drops_occupation else ("archetype",)
+    return [(p, spent[p]) for p in pools if spent[p]]
+
+
 def cleared_text(codes: Sequence[str], lang: str) -> str:
     """The cleared codes as words, one list."""
     return render("pc_list_sep", lang).join(render(f"pc_cleared_{c}", lang) for c in codes)
@@ -874,11 +886,17 @@ def render_ruleset(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "Rule
             raise InvalidState(Msg("ruleset_draft_only"))
         target = COC7E if inv.is_pulp else PULP
         will_clear = svc.preview_switch_ruleset(ctx.owner_id, investigator_id, target)
+        pools = switch_pools(svc.conn, investigator_id, "occupation" in will_clear)
     lang = ctx.lang
     e = discord.Embed(title=f"{inv.name} — {render('pc_btn_rules', lang, rules=rules_name(target, lang))}"[:256],
                       color=discord.Color.dark_gold())
     clears = (render("pc_ruleset_will_clear", lang, list=cleared_text(will_clear, lang)) if will_clear
               else render("pc_ruleset_clears_nothing", lang))
+    if pools:                           # closing sweep P, P-12: every pool of points it clears, with what is spent now
+        clears += "\n" + render("cs_p_switch_pools", lang, list=render("pc_list_sep", lang).join(
+            render(f"cs_p_pool_{p}", lang, n=n) for p, n in pools))
+        if any(p == "package" for p, _ in pools):
+            clears += "\n" + render("cs_p_switch_package_kept", lang)
     e.description = "\n\n".join([
         render("pc_ruleset_to_pulp" if target == PULP else "pc_ruleset_to_coc7e", lang, name=inv.name,
                luck_old=generation.formulas(inv.ruleset)["LUCK"], luck_new=generation.formulas(target)["LUCK"]),

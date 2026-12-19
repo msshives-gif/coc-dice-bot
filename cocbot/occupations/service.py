@@ -316,6 +316,20 @@ def sync_allocated_skills(conn: sqlite3.Connection, inv: Investigator) -> None:
     )
 
 
+def _slot_note_warnings(occ) -> List[Msg]:
+    """Closing sweep P, P-8: the data's note on an elective slot (the Pulp Student/Intern's three fields of study, the
+    Yogi's psychic skills) as a Review note for the Keeper; never an error. Not when the entry's issues already carry
+    it (the standard entries: warn_occ_issues says it)."""
+    from cocbot.ui.creation_text import slot_note
+    out: List[Msg] = []
+    for s in occ.slots:
+        note = slot_note(s)
+        if note and f"approximation: {note}" not in occ.issues:
+            out.append(Msg("cs_p_slot_note_review", occupation={"en": occ.name_en, "zh": occ.name_zh or occ.name_en},
+                           note=note))
+    return out
+
+
 class CreationService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
@@ -721,6 +735,7 @@ class CreationService:
         self._pulp_checks(inv, c, points, arch_points, talents_allowed, names, occ.key)
         c.warnings += self._family_warnings(inv, points, arch_points, manual, names)
         c.warnings += self._spec_warnings(occ, load_picks(self.conn, inv.id), names)           # sweep O
+        c.warnings += _slot_note_warnings(occ)                                                  # closing sweep P, P-8
         c.warnings += self._campaign_warnings(inv)
         c.errors += self._own_twins(inv, points, arch_points, pkg_points, manual)              # sweep P
         return c

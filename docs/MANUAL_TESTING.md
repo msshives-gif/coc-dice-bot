@@ -14,7 +14,7 @@ accounts (A and B), and a fresh database (`COC_DB_PATH=data/test.sqlite3`).
 - [ ] **STR-APP** and **INT-Luck** forms pre-fill current values; saving updates the sheet; HP/MP/SAN/DB/Build/MOV appear once their inputs exist.
 - [ ] **Roll** on a sheet with values asks for a second click, then fills all nine values (multiples of 5, SIZ/INT/EDU ≥ 40).
 - [ ] **Skill**: "Spot Hidden" 70, then "侦查" blank → skill removed.
-- [ ] **HP·MP·SAN**: HP above max is rejected; blank HP resets to max.
+- [ ] **HP·MP·SAN**: HP above max is rejected; blank HP resets to max. On a draft a blank box keeps following the starting value (closing sweep P): save Luck with the other three blank, raise CON and POW, Finish: HP, MP and SAN are full. A finished hero's SAN label names the value a blank gives (POW now, less a package's Sanity).
 - [ ] Set HP below max, then lower CON: HP drops only if it is now above the new max. Raise CON again: HP does not heal. With HP blank (full), HP follows the new max.
 - [ ] **Finish unchecked** is disabled until all characteristics and Luck are set; afterwards the status reads "Basic sheet complete", the message says full CoC 7e creation is not checked, and Roll/Finish buttons disappear.
 - [ ] `/character create` "Harvey" — second investigator; "ada" as a name is rejected as a duplicate.
