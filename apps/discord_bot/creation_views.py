@@ -46,7 +46,6 @@ from cocbot.ui.creation_text import (
     occupation_detail,
     occupation_label,
     slot_text,
-    review_text,
     step_title,
 )
 from cocbot.ui.skill_picker import PickerPage, build_search_index, group_label, picker_page
@@ -1617,43 +1616,9 @@ class SkillEditModal(discord.ui.Modal):
 # --- step: review -------------------------------------------------------------------------
 
 def _review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, discord.ui.View]:
-    occ = r.svc.occupation_of(r.inv)
-    check = r.svc.check_for(r.inv)
-    manual = r.svc.unreconciled(r.inv)
-    bases = skill_bases(r.svc.conn, r.inv)
-    e = _base_embed(r, "review")
-    pulp = r.inv.is_pulp
-    e.description = (f"**{occupation_label(occ, r.lang)}**\n{budget_line(check, r.lang, pulp, _archetype_name(r.inv))}"
-                     f"\n\n{review_text(check, r.lang, r.nbl)}")[:4096]
-    if pulp:
-        from apps.discord_bot.pulp_creation_views import hero_summary_field
-        e.add_field(**hero_summary_field(r))
-    if manual:
-        lines = [r.t("manual_line", skill=r.names.get(k, k), value=v, base=bases.get(k, "?"))
-                 for k, v in sorted(manual.items())]
-        e.add_field(name=r.t("review_manual_title")[:256],
-                    value=(r.t("review_manual_body") + "\n" + "\n".join(lines))[:1024], inline=False)
-    from apps.discord_bot import experience_views              # lane X: the package, its reminders
-    from cocbot.characters import experience
-    e.add_field(**experience_views.summary_field(r))
-    # Every occupation skill and every skill with points (cocbot.ui.skills_panel), ahead of the other
-    # fields; they are in the embed already, so the room left is known.
-    first, more = r.t("review_skills")[:256], r.t("sp_continued")[:256]
-    review_fields = PANEL_FIELDS + 2
-    blocks = _skills_blocks(r, check, occ, False, (), limits=(1024,) * review_fields,
-                            total=EMBED_ROOM - len(e) - len(first) - (review_fields - 1) * len(more))
-    for n, block in enumerate(blocks):
-        e.insert_field_at(n, name=first if n == 0 else more, value=block, inline=False)
-    unspent = check.unspent if check.ok else (0, 0)
-    if pulp and check.ok:
-        unspent = (*check.unspent, check.archetype_unspent)      # three budgets (docs/PULP.md 1.13)
-    if check.ok and check.package_budget is not None:           # lane X: the experience package's points
-        unspent = (*unspent, check.package_unspent)
-    t = experience.taken(r.svc.conn, r.inv)
-    view = ReviewStepView(r.ctx, r.inv.id, check.ok, unspent, confirm,
-                          [(k, r.names.get(k, k), v) for k, v in sorted(manual.items())])
-    view.add_package_buttons(experience.backstory_asks(t) if t is not None else ())
-    return e, view
+    """Review (lane U5: apps/discord_bot/review_views.py): the summary, what stops Finish and a button to each fix."""
+    from apps.discord_bot.review_views import review_step
+    return review_step(r, confirm)
 
 
 def _archetype_name(inv: Investigator) -> Optional[str]:
@@ -1698,32 +1663,6 @@ class ReviewStepView(StepView):
             self.reconcile_select = sel
             self.add_item(sel)
 
-    def add_package_buttons(self, forms) -> None:
-        """lane X: the experience package screen, and the backstory forms its reminder points to (never a block)."""
-        lang = self.ctx.lang
-        b = discord.ui.Button(label=label("xp_btn", lang, 80), emoji="🎖️", row=2, style=discord.ButtonStyle.secondary)
-        b.callback = self._package  # type: ignore[assignment]
-        self.package_button = b
-        self.add_item(b)
-        self.story_buttons = []
-        for form in list(forms)[:3]:
-            s = discord.ui.Button(label=label(f"b1_btn_form_{form}", lang, 80), emoji="📖", row=2,
-                                  style=discord.ButtonStyle.secondary)
-            s.callback = self._story(form)  # type: ignore[assignment]
-            self.story_buttons.append(s)
-            self.add_item(s)
-
-    async def _package(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "allocation", screen="package")
-
-    def _story(self, form: int):
-        async def cb(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.experience_views import BackstoryReminderModal
-            with creation(self.ctx) as (inv_svc, _):
-                inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
-            await interaction.response.send_modal(BackstoryReminderModal.make(self.ctx, inv, form))
-        return cb
-
     async def _on_reconcile(self, interaction: discord.Interaction) -> None:
         await self.apply_reconcile(interaction, self.reconcile_select.values[0])
 
@@ -1767,8 +1706,14 @@ class ReviewStepView(StepView):
 async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
                         step: Optional[str] = None, *, edit: bool = True, content: Optional[str] = None) -> None:
     """Show a creation step, editing the current message (from a button) or as a new ephemeral reply."""
+    state: dict = {}
     try:
-        embed, view = render_step(ctx, investigator_id, step)
+        if step is None:            # lane U5: Review when nothing stops Finish, else the first fix's screen, and why
+            from apps.discord_bot.review_views import resume
+            step, state, why = resume(ctx, investigator_id)
+            if why:
+                content = why if not content else f"{why}\n{content}"
+        embed, view = render_step(ctx, investigator_id, step, **state)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return

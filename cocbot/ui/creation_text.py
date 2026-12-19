@@ -182,21 +182,6 @@ def allocation_pages(check: CreationCheck) -> Tuple[List[List[SkillRow]], List[S
     return pages, other
 
 
-def review_text(check: CreationCheck, lang: str = "en", names_by_lang=None) -> str:
-    parts = []
-    if check.errors:
-        parts.append(render("review_must_fix", lang) + "\n"
-                     + "\n".join(f"❌ {localize(e, lang, names_by_lang)}" for e in check.errors))
-    elif check.warnings:            # passes, but not a plain green tick: there is something for the Keeper
-        parts.append(render("review_ok_notes", lang, n=len(check.warnings)))
-    else:
-        parts.append(render("review_ok", lang))
-    if check.warnings:
-        parts.append(render("review_notes", lang) + "\n"
-                     + "\n".join(f"• {localize(w, lang, names_by_lang)}" for w in check.warnings))
-    return _clip("\n\n".join(parts), 4000)
-
-
 def creation_notes_text(notes: Sequence[object], lang: str = "en", names_by_lang=None) -> Tuple[str, str]:
     """(field name, value) for the notes kept when creation was finished; within one field, the last
     line counting the notes that did not fit."""

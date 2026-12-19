@@ -276,9 +276,9 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("**Archetype:** 100/100 used", it.response.calls[0][1][0])
         embed, review = self.step(inv_id, "review")
         self.assertIsInstance(review, ReviewStepView)
-        self.assertTrue(any(f.name == "Pulp hero" and "Adventurer (DEX)" in f.value and "Keen Vision" in f.value
-                            for f in embed.fields))
-        self.assertIn("Passes the occupation and skill-point rules", embed.description)   # notes: amber (U4)
+        self.assertIn("Archetype: Adventurer (DEX) · Talents: ", embed.description)       # lane U5: the summary
+        self.assertIn("Keen Vision", embed.description.split("\n")[1])
+        self.assertIn("🟠 **Nothing stops Finish.**", embed.description)                 # notes: amber (U4)
         _, _, kw = self.click(review._finish)
         self.assertIn("Click again", kw["content"])
         _, _, kw = self.click(kw["view"]._finish)
@@ -348,7 +348,7 @@ class PulpDiscordTests(unittest.TestCase):
             with self.assertRaises(CharacterError):
                 self.step(inv_id, step)
         embed, review = self.step(inv_id, "review")
-        self.assertFalse(any(f.name == "Pulp hero" for f in embed.fields))
+        self.assertNotIn("Archetype:", embed.description)
         from apps.discord_bot.views import render_panel
         sheet, _ = self.build(lambda: render_panel(self.ctx(), inv_id))
         self.assertNotIn("Pulp", sheet.description)

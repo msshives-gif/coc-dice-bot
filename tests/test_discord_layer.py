@@ -364,8 +364,8 @@ class DiscordLayerTests(unittest.TestCase):
         embed, review = self.build(lambda: render_step(ctx, inv_id, "review"))
         self.assertIsInstance(review, ReviewStepView)
         # passes, with notes (unspent points, age): amber, not the green tick (lane U, item U4)
-        self.assertIn("🟠 Passes the occupation and skill-point rules", embed.description)
-        self.assertNotIn("✅ Meets", embed.description)
+        self.assertIn("🟠 **Nothing stops Finish.**", embed.description)
+        self.assertNotIn("✅", embed.description)
         # unspent points: first click asks for confirmation, second click finishes
         self.assertIn("unspent", review.finish_btn.label)
         it = fake_interaction(ALICE)

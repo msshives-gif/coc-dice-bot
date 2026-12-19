@@ -10,7 +10,6 @@ from cocbot.ui.creation_text import (
     budget_line,
     choices_text,
     occupation_detail,
-    review_text,
     rows_table,
 )
 from cocbot.ui.sheet_text import status_badge
@@ -75,9 +74,6 @@ class CreationTextTests(unittest.TestCase):
         self.assertIn("Accounting", table)
         self.assertIn("   45", table)                                 # 5 base + 40
         self.assertIn("40/300 used · **260 left**", budget_line(check))
-        review = review_text(check)
-        self.assertIn("❌ Credit Rating is 0", review)
-        self.assertLessEqual(len(review), 4000)
 
     def test_status_badges(self):
         self.assertEqual(status_badge(self.inv), "📝 Draft")

@@ -217,28 +217,21 @@ class CreationFlowUITests(unittest.TestCase):
 
 
     # --- U4: no green tick over warnings ---------------------------------------------------------
-    def test_u4_review_line_is_amber_with_notes_green_without_and_errors_unchanged(self):
-        from cocbot.ui.creation_text import review_text
+    def test_u4_review_line_is_amber_with_notes_and_lists_what_stops_finish(self):
         inv_id = self.seven(occupation="accountant", picks=((6, 0, "psychology"), (6, 1, "charm")), credit=40)
         embed, view = self.step(inv_id, "review")
         d = embed.description
-        # 7e notes here: 260 occupation points and 160 interest points unspent, and the age note: 3
-        self.assertIn("🟠 Passes the occupation and skill-point rules checked by the bot. "
-                      "Notes for the Keeper: **3** (below).", d)
+        # 7e notes here: 260 occupation points and 160 interest points unspent, and the age note
+        self.assertIn("🟠 **Nothing stops Finish.** Notes for the Keeper below.", d)
         self.assertNotIn("✅", d)
         zh, _ = self.step(inv_id, "review", lang="zh")
-        self.assertIn("🟠 符合机器人检查的职业与技能点规则。给守秘人的备注：**3** 条（见下）。", zh.description)
+        self.assertIn("🟠 **没有阻止完成的问题。**", zh.description)
         check_embed_limits(self, embed)
-        with self.conn() as conn:
-            from cocbot.occupations.service import CreationService
-            check = CreationService(conn).check_for(self.inv(inv_id))
-        check.warnings = []
-        self.assertEqual(review_text(check), "✅ Meets the occupation and skill-point rules checked by the bot.")
-        check.errors = ["Something to fix."]
-        text = review_text(check)
-        self.assertIn("❌ Something to fix.", text)
-        self.assertNotIn("🟠", text)
-        self.assertNotIn("✅", text)
+        stopped = self.seven(name="Bea", occupation="accountant", picks=((6, 0, "psychology"),), credit=40)
+        embed, view = self.step(stopped, "review")
+        self.assertIn("**1 thing stops Finish:**", embed.description)
+        self.assertNotIn("🟠", embed.description)
+        self.assertTrue(view.finish_btn.disabled)
 
     # --- U5: notes travel with the finished character ---------------------------------------------
     def finish_from_review(self, inv_id):

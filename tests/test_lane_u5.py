@@ -1,0 +1,88 @@
+"""Lane U5: Review lists what stops Finish with a button to the screen that fixes each, and /character creation
+opens where the player has something to do. Mocked interactions against a real temporary database (the helpers of
+tests.test_pulp_discord_creation)."""
+import unittest
+
+from tests.test_discord_layer import HAVE_DISCORD, fake_interaction, set_input
+from tests import test_pulp_discord_creation as base     # the module, so its tests are not collected here too
+from tests.test_pulp_discord_creation import ALICE, FULL, check_embed_limits, check_view_limits
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class ReviewFixTests(unittest.TestCase):
+    # the set-up and helpers of the Pulp creation tests, without their tests
+    setUp, tearDown, arun, build, sub, ctx, svc, click, step = (
+        base.PulpDiscordTests.setUp, base.PulpDiscordTests.tearDown, base.PulpDiscordTests.arun, base.PulpDiscordTests.build,
+        base.PulpDiscordTests.sub, base.PulpDiscordTests.ctx, base.PulpDiscordTests.svc, base.PulpDiscordTests.click, base.PulpDiscordTests.step)
+
+    def seven(self, credit=None, picks=2, name="Alma"):
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+        with self.svc() as conn:
+            inv = InvestigatorService(conn).create(ALICE, name, "coc7e")
+            InvestigatorService(conn).set_characteristics(ALICE, inv.id, FULL)
+            svc = CreationService(conn)
+            svc.set_occupation(ALICE, inv.id, "accountant")
+            for n, k in enumerate(("psychology", "charm")[:picks]):
+                svc.set_pick(ALICE, inv.id, 6, n, k)
+            if credit is not None:
+                svc.allocate(ALICE, inv.id, "credit_rating", occupation_points=credit)
+        return inv.id
+
+    def fix(self, view, start):
+        n = next(i for i, f in enumerate(view.fixes) if f.button.startswith(start))
+        return view.fix_buttons[n].callback
+
+    def test_each_problem_has_a_button_to_its_screen_and_a_form_comes_back(self):
+        from apps.discord_bot.creation_views import AllocationStepView, ChoicesStepView
+        from apps.discord_bot.review_views import ReviewBioModal
+        from cocbot.characters.experience import ExperienceService
+        from cocbot.characters.service import InvestigatorService
+        inv_id = self.seven(picks=1)
+        for lang in ("en", "zh", "both"):
+            embed, view = self.step(inv_id, "review", lang)
+            check_embed_limits(self, embed)
+            check_view_limits(self, view)
+        embed, view = self.step(inv_id, "review")
+        self.assertIn("**2 things stop Finish:**", embed.description)
+        self.assertTrue(view.finish_btn.disabled)
+        _, _, kw = self.click(self.fix(view, "Pick 1 more skills of your choice"))
+        self.assertIsInstance(kw["view"], ChoicesStepView)
+        _, _, kw = self.click(self.fix(view, "Set Credit Rating to 30–70"))
+        self.assertIsInstance(kw["view"], AllocationStepView)
+        # a package's age: the Edit basics form opens from Review and Review is drawn again when it is saved
+        inv_id = self.seven(credit=40, name="Bea")
+        with self.svc() as conn:
+            InvestigatorService(conn).update_bio(ALICE, inv_id, age="35")
+            ExperienceService(conn).take(ALICE, inv_id, "medical")
+            InvestigatorService(conn).update_bio(ALICE, inv_id, age="20")
+        _, view = self.step(inv_id, "review")
+        kind, (modal,), _ = self.click(self.fix(view, "Enter an age of 30 or more (Medical experience)"))
+        self.assertIsInstance(modal, ReviewBioModal)
+        for ti, value in ((modal.name_input, "Bea"), (modal.occupation_input, ""), (modal.age_input, "40"),
+                          (modal.residence_input, ""), (modal.birthplace_input, "")):
+            set_input(ti, value)
+        _, _, kw = self.click(modal.on_submit)
+        self.assertIn("Nothing stops Finish", kw["embed"].description)
+        self.assertFalse(kw["view"].finish_btn.disabled)
+
+    def test_creation_opens_on_review_when_only_optional_things_are_left(self):
+        from apps.discord_bot.creation_views import AllocationStepView, ReviewStepView, open_creation
+        inv_id = self.seven()
+        it = fake_interaction(ALICE)
+        self.arun(open_creation(it, self.ctx(), inv_id, edit=False))
+        kw = it.response.calls[0][2]
+        self.assertIsInstance(kw["view"], AllocationStepView)          # the first thing that stops Finish
+        self.assertEqual(kw["content"], "➡️ Next: Set Credit Rating to 30–70")
+        with self.svc() as conn:
+            from cocbot.occupations.service import CreationService
+            CreationService(conn).allocate(ALICE, inv_id, "credit_rating", occupation_points=40)
+        it = fake_interaction(ALICE)
+        self.arun(open_creation(it, self.ctx(), inv_id, edit=False))
+        kw = it.response.calls[0][2]
+        self.assertIsInstance(kw["view"], ReviewStepView)               # unspent points are optional
+        self.assertIn("Nothing stops Finish", kw["content"])
+
+
+if __name__ == "__main__":
+    unittest.main()
