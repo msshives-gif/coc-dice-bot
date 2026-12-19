@@ -280,9 +280,18 @@ def required_talents(archetype: Optional["data.Archetype"], allowed: Optional[in
     return tuple(archetype.required_talents)
 
 
+# sweep O (book pp. 8, 42): the numbers a campaign may set that the book reads as "up to": low pulp limits talents to
+# one (or none), high pulp lets a hero choose up to four. Mid pulp's two, and the three "apiece" of p. 42, are the
+# hero's number: fewer stops Finish.
+UP_TO_TALENTS = (1, 4)
+
+
 def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.Archetype"],
-                    allowed: Optional[int] = None) -> Tuple[List[Msg], List[Msg]]:
+                    allowed: Optional[int] = None, bound: bool = False) -> Tuple[List[Msg], List[Msg]]:
     """Problems with a hero's creation talents (1.8, 1.9, 1.20): (errors, warnings).
+
+    ``bound`` (sweep O): a draft whose campaign decides the number. More than it is then an error naming the talents
+    to drop, and fewer is only a note where the book's level reads as "up to" (UP_TO_TALENTS).
 
     Errors block finishing: fewer than ``allowed`` talents (None: the archetype's number, else 2),
     or an archetype's required talent missing (Cold Blooded: Hardened) when at least one talent is
@@ -293,7 +302,12 @@ def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.A
     have = len(list(dict.fromkeys(creation_talents)))
     errors: List[Msg] = []
     warnings: List[Msg] = []
-    if have < n:
+    if bound and have > n:          # sweep O: a draft made for a campaign follows its number; say which to drop
+        names = ", ".join(data.talent(k).name if data.talent(k) else k for k in dict.fromkeys(creation_talents))
+        errors.append(Msg("sw_o_talents_over", have=have, n=n, drop=have - n, talents=names))
+    elif bound and have < n and n in UP_TO_TALENTS:
+        warnings.append(Msg("sw_o_talents_fewer", have=have, n=n))
+    elif have < n:
         errors.append(Msg("u1_talents_too_few_1" if n == 1 else "talents_too_few", have=have, n=n))   # lane U1
     elif have > n:
         warnings.append(Msg("ha_warn_talents_over_1" if have == 1 else "warn_talents_over", have=have, n=n))   # Ha3
@@ -387,6 +401,17 @@ class HeldPart:
     part: "data.Part"
 
 
+# sweep O: the catalogue's fixed firearm and melee skills (migrations 002, 113; cocbot.specializations.slot_families).
+# A part on every one of them is a part on any firearm (or melee) skill, so it is on a Firearms or Fighting
+# specialization a player named as well ("Firearms (Air Rifle)", "Fighting (Bayonet)"). tests/test_pulp_talent_parts.py
+# checks these lists against the catalogue.
+FAMILY_MEMBERS: Dict[str, frozenset] = {
+    "firearms": frozenset({"bow", "flamethrower", "handgun", "heavy_weapon", "machine_gun", "rifle_shotgun",
+                           "submachine_gun"}),
+    "fighting": frozenset({"axe", "brawl", "chainsaw", "flail", "garrote", "spear", "sword", "whip"}),
+}
+
+
 def check_parts(talent_keys: Iterable[str], subject_kind: str, subject_key: Optional[str], alias: str = ""
                 ) -> Tuple[Tuple[HeldPart, ...], Tuple[HeldPart, ...]]:
     """(automatic, manual) parts of the held talents, pulp and insane, whose "check:" moments name this
@@ -414,6 +439,7 @@ def check_parts(talent_keys: Iterable[str], subject_kind: str, subject_key: Opti
                     (auto if p.mode == "auto" else manual).append(HeldPart(tk, p))
                 continue
             if key in subjects or (family and family in subjects) or (
+                    family in FAMILY_MEMBERS and FAMILY_MEMBERS[family] <= set(subjects)) or (   # sweep O
                     subject_kind == "skill" and data.ANY_SKILL_CHECK in p.on):   # lane T3, V3: any skill roll
                 (auto if p.mode == "auto" else manual).append(HeldPart(tk, p))
     return tuple(auto), tuple(manual)

@@ -39,7 +39,7 @@ What the code does to keep this resolvable:
 * **113 occupations** imported, **0 unmapped phrases**, every one has **8 occupation skills** plus Credit Rating.
 * **24 need review** (full list printed by the importer). None were guessed silently; each is flagged on the entry and shown to players:
   * **Specializations the skill catalogue does not have** → any Art/Craft is offered: Technical Drawing (Architect, Engineer), Performance types (Entertainer), Farming (Farmer), Instrument (Musician), Typing/Shorthand (Secretary), Carpentry/Welding/Plumbing (Technician).
-  * **Specialization kept generic** because we have one skill for it: Language (Latin) → Language (Other) (Doctor, Forensic Doctor, Pharmacist); Pilot (Aircraft/Boat) → Pilot (6 occupations); Survival (Alpine/Sea) → Survival.
+  * **Specialization kept generic** because we have one skill for it: Language (Latin) → Language (Other) (Doctor, Forensic Doctor, Pharmacist); Pilot (Aircraft/Boat) → Pilot (6 occupations); Survival (Alpine/Sea) → Survival. Since sweep O the hero names the specialization in that slot, and where the occupation names one (see §8) another one is a note for the Keeper.
   * **"Art" in "Art/Craft (Art or Photography)"** approximated as Fine Art (Investigative Reporter).
   * **"Academic"/"study" restrictions** on free choices are not enforced (Doctor, Librarian, Professor, Psychologist, Researcher, Students).
   * **Unspecified "Language"** offered as Own or Other (White Collar Clerk).
@@ -96,7 +96,7 @@ Standard rules (7e, chapter 3):
 2. Occupation points may be spent only on the occupation's 8 skills (as chosen) and Credit Rating.
 3. Personal interest points may be spent on any skill except Cthulhu Mythos.
 4. Credit Rating must end within the occupation's range.
-5. No skill may exceed 99 at creation; Cthulhu Mythos stays 0.
+5. No skill may exceed 99 at creation; Cthulhu Mythos stays 0, except the Occultist's elective (§8).
 6. Dodge and Language (Own) bases come from DEX/2 and EDU and follow characteristic edits.
 
 Decisions (confirmed by the maintainer in the PR #2 review):
@@ -139,3 +139,19 @@ Discord select menus hold at most 25 options, so all 85 skills are never put int
 ### Display language
 
 `/language` stores a per-user preference (`user_preferences`, migration 012): English, 简体中文 or bilingual. Without a stored choice, Chinese Discord clients default to Chinese. Localized: the occupation wizard, skill picker, point forms and the creation-related validation errors (`cocbot/i18n.py`). Skill keys and occupation keys stay language-independent; search accepts both languages regardless of the preference. Not yet localized: Milestone 1 screens (sheet, list, basic editor), `/check` and `/roll`.
+
+## 8. Corrections against the books (sweep O, 2026-12-19)
+
+The committed JSON files carry corrections made by hand against the owner's copies of the books; `scripts/import_occupations.py` does not know them, so re-running it over `data/occupations/occupations.json` would undo them. Occupations are synced by key at start-up, so the corrections reach the bot at its next start (no migration). **A character already finished, or a draft whose points were already spent, keeps its points and its skills**: only the occupation's rules change from 2026-12-19, and a draft whose budget now differs shows it at Review as any change of characteristics does.
+
+Compared by script, every entry, against the Investigator Handbook pp. 70-93 (standard) and Pulp Cthulhu pp. 24-34 (Pulp): skill-point formula and Credit Rating range of all 113 standard entries (the 114th, below, is new) and all 68 Pulp entries. The skill lists were not compared by script; the ones the sweep found were checked on their pages.
+
+* **Formulas:** Cult Leader EDU×2 + APP×2 (I 77; was EDU×4); Seafarers-Warship and Seafarers-Civilian Ship EDU×2 + (DEX or STR)×2 (I 89, the Handbook's naval and commercial sailors; were EDU×4).
+* **Credit Rating:** Trade Union Activist 5-30 (I 93; was 5-50).
+* **Names:** the entry keyed `private_investigator` carries the Handbook's Agency Detective (I 70: Credit Rating 20-45) and is now named so; the entry keyed `private_detective` (I 87: 9-30) is now named Private Investigator. The keys stay, so characters keep their occupation.
+* **Skill lists:** Animal Trainer has Animal Handling where it had Psychology (I 71); Hunter's science may be Zoology too (I 73); Butler/Valet/Maid has two free choices, not a required other language and one (I 74).
+* **New:** Unskilled Laborer (I 83: EDU×2 + (DEX or STR)×2, Credit Rating 9-30, the same skills as the Pulp Laborer).
+* **Book names:** each standard entry whose catalogue name differs from the Handbook's carries the Handbook's name (`aliases`, migration 124), and search and exact lookup find it by that name: Dilettante, Author, Big Game Hunter, Hobo, Drifter, Gun Moll and the rest. The occupation card lists them ("Also known as"). An entry whose name is exactly what was typed comes first.
+* **Source choices kept:** where the Keeper Rulebook and the Handbook differ the entry keeps its existing source: Musician EDU×2 + (DEX or POW)×2 (K 41; the Handbook and Pulp have APP or DEX, and the Pulp entry follows Pulp); Missionary EDU×2 + APP×2 (I 84; K 41 has EDU×4). The Pulp Laborer and Tribe Member keep the owner's recorded readings.
+* **The specialization an occupation names** (slot `spec`): Pilot (Aircraft) for Pilot, Aerobatic Pilot and the Pulp Aviator; Pilot (Boat) for Diver, both Seafarers and the Pulp Sailor; Survival (Sea) for Seafarers-Warship and the Pulp Sailor; Pilot (Aircraft or Boat) for the Smuggler's pilot choice; Language (Latin) for Doctor, Forensic Doctor, Pharmacist and the Pulp Doctor of Medicine; Art/Craft (Technical Drawing) for Architect, Engineer and the Pulp Engineer; Art/Craft (Farming) for Farmer; Art/Craft (Typing or Shorthand) for Secretary and the Pulp Secretary. The occupation card says it on the slot. Another specialization of the same family in that slot is allowed and is a line at Review for the Keeper ("Aviator asks for Pilot (Aircraft); this hero has Pilot (Boat)"), kept on the finished sheet's Keeper notes. **Ours:** informing, not refusing, since the Keeper may agree to it. Not checked: lists the books leave open (Musician's instrument, Entertainer's performance, Mechanic and Technician's trades, Mountaineer's "Alpine or similar"), and the academic fields of Student/Intern, Doctor, Professor and the like, which keep their Review note.
+* **The Occultist's Mythos option** (slot `mythos_max`): the elective "any one other skill" may be Cthulhu Mythos, up to 10 for the standard Occultist (I 85) and 20 for the Pulp one (P 31), the books' advised starting maxima, which the bot holds as limits (**ours**). Only occupation points go there; Review carries a line that it needs the Keeper's agreement (kept on the sheet's notes), and Maximum Sanity falls with it as with any Cthulhu Mythos.

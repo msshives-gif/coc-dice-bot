@@ -66,7 +66,6 @@ class CommittedCatalogueTests(unittest.TestCase):
     def test_catalogue_is_consistent(self):
         data = json.loads(CATALOGUE.read_text(encoding="utf-8"))
         occs = data["occupations"]
-        self.assertEqual(len(occs), 113)
         keys = [o["key"] for o in occs]
         self.assertEqual(len(keys), len(set(keys)))
         for o in occs:

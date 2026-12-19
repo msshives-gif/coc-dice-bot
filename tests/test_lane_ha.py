@@ -175,6 +175,17 @@ class LiveTests(Base):
 
 # --- invariant 8: the campaign's number of talents ---------------------------------------------------------------
 class TalentsTests(Base):
+    def test_sweep_o_fewer_is_a_note_only_where_the_book_says_up_to(self):
+        """sweep O (Pulp pp. 8, 42): at 4 (high pulp, "up to four") two talents are a note; at 2 one stops Finish."""
+        for n, chosen, error in ((4, THREE[:2], False), (2, THREE[:1], True)):
+            with self.subTest(n=n):
+                i = self.hero(self.campaign(ruleset="pulp", pulp_talents=n), "pulp", "pulp_elected_official",
+                              "adventurer")
+                self.pulp.set_creation_talents(ALICE, i, chosen)
+                check = self.review(i)
+                self.assertEqual("sw_o_talents_fewer" in codes(check.warnings), not error)
+                self.assertEqual(bool({"talents_too_few", "u1_talents_too_few_1"} & set(codes(check.errors))), error)
+
     def test_a_pulp_campaigns_number_decides_the_talents(self):
         cid = self.campaign(ruleset="pulp", pulp_talents=3)
         i = self.hero(cid, ruleset="pulp", occupation="pulp_elected_official", archetype="adventurer")
@@ -434,7 +445,7 @@ class DiscordTests(unittest.TestCase):
         self.assertEqual(sorted(held), ["combat", "mental", "physical"])
         for s in held.values():                                   # usable for removal, even at 0
             self.assertFalse(s.disabled)
-        self.assertIn("warn_talents_over", codes(self.review_of(i).warnings))
+        self.assertIn("sw_o_talents_over", codes(self.review_of(i).errors))    # sweep O: the campaign binds a draft
         steps = [("physical", ["hardened", "alert"]), ("mental", ["alert"]), ("combat", [])][:3 - number]
         for table, left in steps:
             kind, _, kw = self.click(self.talents_screen(i).save_table, table, [])
@@ -442,9 +453,9 @@ class DiscordTests(unittest.TestCase):
             with self.conn() as conn:
                 from apps.discord_bot.pulp_creation_views import creation_talents
                 self.assertEqual(creation_talents(conn, i), left)
-            # Ha3: one held over 0 is the singular warning, a code of its own
-            warned = bool({"warn_talents_over", "ha_warn_talents_over_1"} & set(codes(self.review_of(i).warnings)))
-            self.assertEqual(warned, len(left) > number)      # the warning goes when the number is reached
+            # sweep O: over the campaign's number stops Finish, until the number is reached
+            warned = "sw_o_talents_over" in codes(self.review_of(i).errors)
+            self.assertEqual(warned, len(left) > number)      # the error goes when the number is reached
             if len(left) > number:                            # adding while above the number: refused (Ha3: what to do)
                 kind, args, _ = self.click(self.talents_screen(i).save_table, "miscellaneous", ["gadget"])
                 self.assertEqual(kind, "send_message")
@@ -536,7 +547,8 @@ class DiscordTests(unittest.TestCase):
         with self.conn() as conn:
             CampaignService(conn).set_rules(D_KEEPER, cid, pulp_talents=0)
         embed, _ = self.build(lambda: render_step(self.ctx(), i, "talents"))
-        self.assertIn("1 pulp talent chosen; the usual number is 0. Check with your Keeper.", embed.description)
+        self.assertIn("❌ Talents chosen: 1 (Alert); this campaign allows 0: drop 1 on the Talents step.",
+                      embed.description)                  # sweep O: the campaign's number binds the draft
 
 
 # --- lane Ha2: service-level pins (expected values by hand) -------------------------------------------------------

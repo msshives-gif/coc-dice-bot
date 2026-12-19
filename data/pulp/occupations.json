@@ -752,7 +752,10 @@
       "pilot"
      ],
      "source_zh": "",
-     "note": "Pilot (Aircraft): specialization kept as generic pilot"
+     "note": "Pilot (Aircraft): another Pilot is a note for the Keeper at Review",
+     "spec": [
+      "Aircraft"
+     ]
     },
     {
      "kind": "fixed",
@@ -771,9 +774,7 @@
    ],
    "keeper_note_zh": null,
    "verified": true,
-   "issues": [
-    "Pilot (Aircraft) mapped to generic pilot"
-   ]
+   "issues": []
   },
   {
    "key": "pulp_bank_robber",
@@ -2107,7 +2108,10 @@
       "language_foreign"
      ],
      "source_zh": "",
-     "note": "Other Language (Latin): specialization kept as generic language_foreign"
+     "note": "Other Language (Latin): another language is a note for the Keeper at Review",
+     "spec": [
+      "Latin"
+     ]
     },
     {
      "kind": "fixed",
@@ -2143,9 +2147,7 @@
    ],
    "keeper_note_zh": null,
    "verified": true,
-   "issues": [
-    "Other Language (Latin) mapped to generic language_foreign"
-   ]
+   "issues": []
   },
   {
    "key": "pulp_drifter",
@@ -2369,7 +2371,10 @@
       "photography"
      ],
      "source_zh": "",
-     "note": "Art/Craft (Technical Drawing): specialization not in the skill catalogue; any Art/Craft offered"
+     "note": "Art/Craft (Technical Drawing): specialization not in the skill catalogue; any Art/Craft offered",
+     "spec": [
+      "Technical Drawing"
+     ]
     },
     {
      "kind": "fixed",
@@ -4703,7 +4708,8 @@
      "count": 1,
      "options": [],
      "source_zh": "",
-     "note": "with the Keeper's agreement this may be Cthulhu Mythos (advised starting maximum 20%); the bot does not offer Cthulhu Mythos here"
+     "note": "with the Keeper's agreement this may be Cthulhu Mythos (advised starting maximum 20%)",
+     "mythos_max": 20
     }
    ],
    "keeper_note_zh": null,
@@ -5524,7 +5530,10 @@
       "pilot"
      ],
      "source_zh": "",
-     "note": "Pilot (Boat): specialization kept as generic pilot"
+     "note": "Pilot (Boat): another Pilot is a note for the Keeper at Review",
+     "spec": [
+      "Boat"
+     ]
     },
     {
      "kind": "fixed",
@@ -5533,7 +5542,10 @@
       "survival"
      ],
      "source_zh": "",
-     "note": "Survival (Sea): specialization kept as generic survival"
+     "note": "Survival (Sea): another Survival is a note for the Keeper at Review",
+     "spec": [
+      "Sea"
+     ]
     },
     {
      "kind": "fixed",
@@ -5546,10 +5558,7 @@
    ],
    "keeper_note_zh": null,
    "verified": true,
-   "issues": [
-    "Pilot (Boat) mapped to generic pilot",
-    "Survival (Sea) mapped to generic survival"
-   ]
+   "issues": []
   },
   {
    "key": "pulp_scientist",
@@ -5691,7 +5700,11 @@
       "photography"
      ],
      "source_zh": "",
-     "note": "Art/Craft (Typing or Short Hand): specializations not in the skill catalogue; any Art/Craft offered"
+     "note": "Art/Craft (Typing or Short Hand): specializations not in the skill catalogue; any Art/Craft offered",
+     "spec": [
+      "Typing",
+      "Shorthand"
+     ]
     },
     {
      "kind": "choose",

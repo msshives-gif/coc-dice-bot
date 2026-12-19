@@ -30,6 +30,26 @@ def _names(key):
     return (T.talent_display(key),) + ((ZH_NAMES[key],) if key in ZH_NAMES else ())
 
 
+class OwnSpecializationTests(unittest.TestCase):
+    """sweep O (book pp. 24-25): a Firearms or Fighting specialization a player named gets the parts on every firearm
+    (or melee) skill; a part on one firearm only does not reach it."""
+
+    def test_named_firearm_and_melee_skills(self):
+        conn = fresh_db()
+        self.addCleanup(conn.close)
+        from cocbot.specializations import slot_families
+        fams = slot_families(conn)                                  # the lists the rule relies on are the catalogue's
+        self.assertEqual({f: fams[f] for f in R.FAMILY_MEMBERS}, R.FAMILY_MEMBERS)
+
+        def parts(key):
+            return {f"{h.talent}:{h.part.id}" for h in R.check_parts(
+                ["night_vision", "beady_eye", "outmaneuver", "rapid_fire"], "skill", key)[1]}
+        self.assertEqual(parts("firearms__air_rifle"), {"night_vision:shoot", "beady_eye:small", "beady_eye:melee"})
+        self.assertIn("rapid_fire:shots", parts("handgun"))                     # control: on the handgun only
+        self.assertEqual(parts("fighting__bayonet"), {"outmaneuver:build"})
+        self.assertEqual(parts("language_foreign__french"), set())
+
+
 # --- T1: parts are data, the one source --------------------------------------------------------------------
 
 class PartsDataTests(unittest.TestCase):

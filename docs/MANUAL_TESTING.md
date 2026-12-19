@@ -499,8 +499,8 @@ tester with another active investigator gets the stated result.
 3. On Hal: the Talents step lets three talents be chosen (one from each of three lists); with two, Review reports too
    few.
 4. K: `/keeper rules talents:1` in C2. On Hal's Talents step, clear one list, then another: each removal is saved;
-   with two held, picking in the fourth list is refused ("Take talents away first."); Review's note about too many
-   talents goes once one is left.
+   with two held, picking in the fourth list is refused ("Take talents away first."); Review's line about too many
+   talents (it stops Finish and names the talents held and how many to drop) goes once one is left.
    K: `/keeper rules talents:0`; Hal's last talent's list can still be cleared.
 5. K: `/keeper rules talents:3` again; Hal takes three talents, finishes, and `/campaign join` Beta after K's
    invite: no note about talents. K: `/keeper rules talents:1`; with Hal active, `/pulp table table:random talents`
@@ -800,3 +800,24 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] No **Push** on the Throw. The opposed Spot Hidden is rolled without the talent die (its line says talent dice are off).
 10. Sweep C, Tough Guy. B (a hero with Tough Guy) is hit by A's `/check Brawl` and its damage; B pays `/pulp talent_luck` Tough Guy; K **Apply to…** B. Then a second attack, applied the same way.
    - [ ] The chooser does not list Ada. The first applied post says Tough Guy took up to 5 off; the second hit goes in whole. Repeat with B using the receipt's **Enter the damage** first: K's Apply is refused, saying the player already entered the damage.
+### Sweep O: occupation data and creation rules (A the player and K the Keeper, two accounts; Masks a Pulp campaign at #table C, and a channel not linked to one)
+1. A, a standard 7e draft: on the Occupation step search `Dilettante`, then `Author`, `Big Game Hunter`, `Laborer` and `Private Investigator`.
+   - [ ] Each finds its entry (Amateur Art/Craft Enthusiast, Writer, Hunter, Unskilled Laborer); the card shows "Also known as". `Private Investigator` lists Private Investigator (Credit Rating 9–30) first and Agency Detective (20–45) second.
+2. A: take Cult Leader (EDU 75, APP 55), then Seafarers-Warship Seafarers (DEX 65, STR 55).
+   - [ ] Points show EDU×2 + APP×2 = 260; for the sailor EDU×2 + (DEX or STR)×2, 280 with DEX. Trade Union Activist's card shows Credit Rating 5–30.
+3. A: take Pilot; on its Pilot slot name **Boat**; finish the other choices and open Review.
+   - [ ] The card's slot says "the occupation names: Aircraft"; Review shows "Pilot asks for Pilot (Aircraft); this hero has Pilot (Boat). A note for the Keeper." and Finish is not stopped; after Finish the sheet's Keeper notes keep that line.
+4. A: take Occultist; in its "any one skill" group pick **Cthulhu Mythos**; give it 12 occupation points, then 10.
+   - [ ] 12 is refused ("the most it may start at is 10"); 10 is saved; Review says it needs the Keeper's agreement; after Finish the sheet shows Cthulhu Mythos 10 and maximum Sanity 89.
+5. A, a Pulp draft: archetype **Scholar**; on the experience package screen choose **Mythos experience**.
+   - [ ] The form has no believer question ("Scholar: never a believer"); after it, current Sanity equals POW and maximum Sanity is 99 minus the Mythos.
+6. A: preview **Cold Blooded** and **Dreamer** with the hero's talents set to 0, 1 and 4 (Pulp options).
+   - [ ] At 0 it says no talents and names no required or recommended talent; at 1 and 4 Cold Blooded says "Must include: Hardened" and no other talent line.
+7. K: `/keeper rules talents:4` in C. A: `/character create campaign:Masks`, a Pulp draft, two talents, then Review.
+   - [ ] Review notes "2 of up to 4 talents chosen…" and Finish is not stopped. K: `/keeper rules talents:0`: Review now stops Finish naming both talents and "drop 2".
+8. A finishes a hero with two talents and joins Masks; K: `/keeper rules talents:1`.
+   - [ ] The rules reply lists that hero with "(2)"; the hero keeps both talents.
+9. A, a Pulp hero with Night Vision and Beady Eye and a Firearms (Air Rifle) skill: `/check Firearms (Air Rifle)` with one penalty die; with Outmaneuver, `/check Fighting (Bayonet)` for a hero holding it.
+   - [ ] The air rifle roll offers Night Vision's shooting and both Beady Eye buttons, as a Handgun roll does; the bayonet roll shows the Outmaneuver reminder.
+10. A (no points in it) and B: `/check Survival (Sea)`; then B sets Survival (Sea) 50 on their sheet and clears it; A rolls again each time.
+   - [ ] A rolls at base 10 every time ("base"), whatever B's sheet holds; `/check Firearms (Bow Gun)` is still an unknown skill.

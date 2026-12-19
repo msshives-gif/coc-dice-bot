@@ -180,10 +180,25 @@ def slot_options(slot: SlotDef, all_skills: Sequence[str],
                  families: Optional[Mapping[str, frozenset]] = None) -> List[str]:
     """The skills a slot offers. A choose slot listing every fixed member of a family (all the Art/Crafts:
     ``families``, cocbot.specializations.slot_families) offers that family too, as the way to name one."""
-    if slot.kind == "any":
-        return [k for k in all_skills if k not in NOT_SELECTABLE]
+    if slot.kind == "any":          # sweep O: the Occultist's elective may be Cthulhu Mythos (slot.mythos_max)
+        return [k for k in all_skills if k not in NOT_SELECTABLE or (k == CTHULHU_MYTHOS and slot.mythos_max)]
     extra = [f for f in families_listed(slot.options, families or {}) if f in all_skills and f not in slot.options]
     return [k for k in [*slot.options, *extra] if k not in NOT_SELECTABLE]
+
+
+def mythos_allowance(occ: Occupation, picks: Mapping[Tuple[int, int], str]) -> Optional[int]:
+    """sweep O: the most occupation points Cthulhu Mythos may take, when it is the pick of a slot that allows it (the
+    Occultist's elective, with the Keeper's agreement: 10 in the Handbook, 20 in Pulp); None otherwise."""
+    for (i, _), k in picks.items():
+        if k == CTHULHU_MYTHOS and 0 <= i < len(occ.slots) and occ.slots[i].mythos_max:
+            return int(occ.slots[i].mythos_max)
+    return None
+
+
+def _mythos_points_ok(occ: Occupation, picks: Mapping[Tuple[int, int], str], occ_points: int, other: int) -> bool:
+    """sweep O: points on Cthulhu Mythos are allowed only as occupation points within mythos_allowance."""
+    most = mythos_allowance(occ, picks)
+    return most is not None and int(other) == 0 and 0 <= int(occ_points) <= most
 
 
 def pick_positions(occ: Occupation) -> List[Tuple[int, int]]:
@@ -347,7 +362,14 @@ def check_creation(
             c.errors.append(Msg("not_occ_skill_has_points", names, skill=r.key))
         if r.key == CTHULHU_MYTHOS and (r.occupation_points or r.interest_points or r.archetype_points
                                         or r.package_points):
-            c.errors.append(Msg("mythos_no_raise"))
+            most = mythos_allowance(occ, picks)
+            other = r.interest_points + r.archetype_points + r.package_points
+            if most is None or other:
+                c.errors.append(Msg("mythos_no_raise"))
+            elif r.occupation_points > most:              # sweep O: the book's advised starting maximum
+                c.errors.append(Msg("sw_o_mythos_over", n=r.occupation_points, max=most))
+            else:
+                c.warnings.append(Msg("sw_o_mythos_keeper", n=r.occupation_points, max=most))
         if r.total > skill_max:
             c.errors.append(Msg(_over_code("over_max", skill_max), names, skill=r.key, total=r.total, max=skill_max))
         elif over_cap(cap, r.key, r.total, r.total - r.base):
@@ -395,8 +417,9 @@ def allocation_error(
     (converting a hand-entered value: the skill has no points before it, so there is nothing to lower; lane Ha2)."""
     if new_occ < 0 or new_int < 0:
         return Msg("points_negative")
-    if skill_key == CTHULHU_MYTHOS and (new_occ or new_int):
-        return Msg("mythos_no_raise")
+    if skill_key == CTHULHU_MYTHOS and (new_occ or new_int) and not _mythos_points_ok(occ, picks, new_occ, new_int):
+        most = mythos_allowance(occ, picks)
+        return Msg("sw_o_mythos_over", n=new_occ, max=most) if most is not None and not new_int else Msg("mythos_no_raise")
     if is_family(skill_key) and (new_occ or new_int):
         return name_first(skill_key)
     if new_occ and skill_key not in occupation_skills(occ, picks):
@@ -521,8 +544,11 @@ def evaluate_batch(
         if unreconciled and key in unreconciled:
             errors.append(Msg("reconcile_first", names, skill=key, value=unreconciled[key]))
             continue
-        if key == CTHULHU_MYTHOS and (new_o or new_i):
-            errors.append(Msg("batch_mythos"))
+        if key == CTHULHU_MYTHOS and (new_o or new_i) and not _mythos_points_ok(occ, picks, new_o,
+                                                                               new_i + int(arch.get(key, 0))):
+            most = mythos_allowance(occ, picks)        # sweep O: the Occultist's elective, within its limit
+            errors.append(Msg("sw_o_mythos_over", n=new_o, max=most) if most is not None and not new_i
+                          else Msg("batch_mythos"))
         if new_o and key not in occ_skills:
             errors.append(Msg("batch_occ_not_allowed", names, skill=key))
         total = int(base) + new_o + new_i + int(arch.get(key, 0))

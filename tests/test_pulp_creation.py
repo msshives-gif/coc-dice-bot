@@ -3,6 +3,7 @@
 Expected values come from docs/PULP.md (book pages cited per test), data/pulp/*.json for
 the archetype and talent lists, and the existing standard 7e behaviour as the control.
 """
+import json
 import os
 import unittest
 
@@ -25,7 +26,9 @@ from tests.helpers import SeqRandom, fresh_db
 ALICE, BOB = "1001", "1002"
 # Pulp: HP (55+65)/5 = 24; EDU 75 -> Author EDU x4 = 300; INT 80 -> interest 160
 FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
-STANDARD_COUNT, PULP_COUNT = 113, 68      # data/occupations (existing tests); docs/PULP.md section 6
+# the entries of the two bundled files (sweep O: read from them, so a corrected catalogue does not need a new count)
+STANDARD_COUNT, PULP_COUNT = (len(json.loads(p.read_text(encoding="utf-8"))["occupations"])
+                              for p in (catalogue.CATALOGUE_PATH, catalogue.PULP_CATALOGUE_PATH))
 
 
 def codes(msgs):
@@ -115,7 +118,8 @@ class CatalogueTests(Base):
         self.assertNotIn("pulp", [o.era for o in found[PULP_COUNT:]])
         moll = catalogue.find(self.conn, ALICE, "Gun Moll", ruleset="pulp")
         self.assertEqual((moll.key, moll.credit_min, moll.credit_max), ("pulp_gun_moll", 10, 80))     # p. 30
-        self.assertIsNone(catalogue.find(self.conn, ALICE, "Gun Moll"))
+        # sweep O: standard 7e finds the Handbook's own Gun Moll by its book name, not the Pulp entry
+        self.assertEqual(catalogue.find(self.conn, ALICE, "Gun Moll").key, "criminal_female_burglar_classic")
         self.assertIsNone(catalogue.find(self.conn, ALICE, str(moll.id), ruleset="coc7e"))
         self.assertEqual(catalogue.find(self.conn, ALICE, "accountant", ruleset="pulp").key, "accountant")
 

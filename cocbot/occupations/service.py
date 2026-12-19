@@ -25,7 +25,7 @@ from cocbot.characters.service import (
 )
 from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, render
 from cocbot.mechanics import generation
 from cocbot.mechanics.derived import eval_derived_formula
 from cocbot.occupations import catalogue
@@ -667,6 +667,7 @@ class CreationService:
             c.warnings += [Msg("warn_lore_uncommon", names, skill=k) for k, (o, i) in points.items()
                            if (o or i) and (k == "lore" or specs.family_of(k) == "lore")]
             c.warnings += self._family_warnings(inv, points, {}, manual, names)
+            c.warnings += self._spec_warnings(occ, load_picks(self.conn, inv.id), names)       # sweep O
             c.warnings += self._campaign_warnings(inv)
             return c
         arch_points = load_archetype_points(self.conn, inv.id)
@@ -680,8 +681,35 @@ class CreationService:
         c.warnings = [w for w in c.warnings if getattr(w, "code", None) != "warn_age"]   # docs/PULP.md 1.4
         self._pulp_checks(inv, c, points, arch_points, talents_allowed, names, occ.key)
         c.warnings += self._family_warnings(inv, points, arch_points, manual, names)
+        c.warnings += self._spec_warnings(occ, load_picks(self.conn, inv.id), names)           # sweep O
         c.warnings += self._campaign_warnings(inv)
         return c
+
+    def _spec_warnings(self, occ: Occupation, picks: Dict[Tuple[int, int], str], names: Dict[str, str]) -> List[Msg]:
+        """sweep O: a slot for which the occupation names the specialization (the slot's ``spec``: Aviator's Pilot
+        (Aircraft), Doctor's Latin, Engineer's Technical Drawing) holding another one of that family: a note for the
+        Keeper at Review, kept on the finished sheet's notes. Informs only; the Keeper may agree to it."""
+        fams = specs.slot_families(self.conn)
+        out: List[Msg] = []
+        for i, s in enumerate(occ.slots):
+            if not s.spec:
+                continue
+            spec_families = [o for o in s.options if specs.is_family(o)] + specs.families_listed(s.options, fams)
+            for p in range(choice_count(s)):
+                k = picks.get((i, p))
+                fam = next((f for f in spec_families if k and (specs.family_of(k) == f or k in fams.get(f, ()))), None)
+                if fam is None:
+                    continue           # no pick yet, or a pick of the slot's other kind (Smuggler: Drive Auto)
+                wanted = [(specs.existing_skill(self.conn, fam, lab) or (specs.key_for(fam, lab),))[0]
+                          for lab in s.spec]
+                if k in wanted:
+                    continue
+                shown = [specs.display_names(self.conn, fam, lab) for lab in s.spec]
+                want = {lang: render("sw_o_or", lang).join(d[lang] for d in shown) for lang in ("en", "zh")}
+                have = {lang: specs.names_for(self.conn, [k], lang).get(k) or names.get(k, k) for lang in ("en", "zh")}
+                out.append(Msg("sw_o_spec_other", occupation={"en": occ.name_en, "zh": occ.name_zh or occ.name_en},
+                               wanted=want, have=have))
+        return out
 
     def _campaign_warnings(self, inv: Investigator) -> List[Msg]:
         """lane Ha: a draft made for a campaign whose ruleset it does not play (and the campaign allows no other)
@@ -736,7 +764,9 @@ class CreationService:
         rows = repo.load_talents(self.conn, inv.id)
         creation = [k for k, kind, source, _ in rows if kind == "pulp" and source == "creation"]
         allowed_n = talents_allowed if talents_allowed is not None else talents_in_force(self.conn, inv)   # lane Ha
-        errors, warnings = pulp_rules.talent_problems(creation, arch, allowed_n)
+        from cocbot.campaigns.creation import talents_bound          # sweep O: the campaign's number binds a draft
+        bound = talents_allowed is None and talents_bound(self.conn, inv)
+        errors, warnings = pulp_rules.talent_problems(creation, arch, allowed_n, bound)
         c.errors.extend(errors)
         c.warnings.extend(warnings)
         spent = [k for k in dict.fromkeys(list(points) + list(arch_points))

@@ -49,6 +49,20 @@ def slot_text(slot: SlotDef, names: Mapping[str, str], lang: str = "en") -> str:
     """In both-languages mode the names already carry both languages, so the line around them is said once, in
     English (lane U1: not the same names twice)."""
     lang = "en" if lang == "both" else lang
+    return _slot_text(slot, names, lang) + _slot_extra(slot, lang)
+
+
+def _slot_extra(slot: SlotDef, lang: str) -> str:
+    """sweep O: the specialization the occupation names for the slot, and the Occultist's Mythos option."""
+    out = ""
+    if slot.spec:
+        out += render("sw_o_slot_spec", lang, labels=render("sw_o_or", lang).join(slot.spec))
+    if slot.mythos_max:
+        out += render("sw_o_slot_mythos", lang, max=slot.mythos_max)
+    return out
+
+
+def _slot_text(slot: SlotDef, names: Mapping[str, str], lang: str) -> str:
     if named_slot(slot):                         # Other Language and the like: the hero names it
         name = _n(names, slot.options[0])
         return render("spec_slot", lang, skill={"en": name, "zh": name})
@@ -70,6 +84,8 @@ def occupation_detail(occ: Occupation, names: Mapping[str, str], lang: str = "en
         (render("f_skills", lang), _clip("\n".join("• " + slot_text(s, names, lang) for s in occ.slots)
                                          + "\n• " + names.get("credit_rating", "Credit Rating"))),
     ]
+    if occ.aliases:                  # sweep O: the books' other names for it ("Dilettante")
+        fields.append((render("sw_o_f_aliases", lang), _clip(", ".join(occ.aliases))))
     notes = []
     if not occ.verified and not occ.is_homebrew:
         notes.append(render("note_unverified", lang))

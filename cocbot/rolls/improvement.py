@@ -164,6 +164,24 @@ def _begin(conn: sqlite3.Connection) -> None:
     conn.execute("BEGIN IMMEDIATE")
 
 
+def _named_again(conn: sqlite3.Connection, roll: Roll) -> None:
+    """sweep O: a specialization rolled untrained ("/check Survival (Sea)": cocbot.characters.check_target) has a
+    definition only while something uses it, so another writer may have tidied it away since the roll; its tick, the
+    first use, names it again from the roll's own label. No commit (the caller's transaction)."""
+    from cocbot import specializations as specs
+    key = roll.subject_key
+    if roll.subject_kind != "skill" or not specs.family_of(key):
+        return
+    if conn.execute("SELECT 1 FROM skill_defs WHERE key = ?", (key,)).fetchone():
+        return
+    parsed = specs.parse_name(conn, roll.subject_label)
+    if parsed is not None and specs.key_for(*parsed) == key:
+        try:
+            specs.ensure(conn, *parsed)
+        except ValidationError:
+            pass
+
+
 def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
                    now: Optional[datetime] = None) -> Tuple[Roll, bool]:
     """The roller's Tick press: (the roll, whether it set the tick now; False: it was already ticked). Others get
@@ -171,6 +189,7 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
     _begin(conn)
     try:
         roll = RollService(conn).get(user_id, roll_id)
+        _named_again(conn, roll)
         if not qualifies(conn, roll):
             raise InvalidState(Msg("b3_tick_not_earned"))
         if _age(roll, now) > TICK_WINDOW_SECONDS:

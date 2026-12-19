@@ -89,6 +89,24 @@ class CheckTarget:
     alias: str = ""                 # the named roll typed ("idea" for INT, "know" for EDU); "" otherwise
 
 
+def _untrained_specialization(conn: sqlite3.Connection, text: str, lang: str):
+    """sweep O (Keeper Rulebook pp. 54, 66-67): "/check Survival (Sea)" for a specialization no sheet names yet is
+    rolled at its family's base, whoever else has it. Its definition is made here (specializations.ensure, in the
+    caller's transaction: the roll's write commits it) and, with no use, goes again when a writer next tidies
+    definitions; a tick on the roll names it again (cocbot.rolls.improvement). Not for the families whose base is
+    typed by the person naming one (Fighting, Firearms, a custom skill): their base is not known."""
+    from cocbot import specializations as specs
+    from cocbot.characters.service import ValidationError
+    parsed = specs.parse_name(conn, text)
+    if parsed is None or parsed[0] in specs.TYPED_BASE:
+        return None
+    try:
+        key = specs.ensure(conn, *parsed)
+    except ValidationError:
+        return None
+    return resolve_skill(key, lang=lang, conn=conn)
+
+
 def resolve_check_target(
     conn: sqlite3.Connection,
     user_id: object,
@@ -135,7 +153,7 @@ def resolve_check_target(
     if is_own_language_name(inv, text):        # "/check English": the hero's own language, before any skill of
         skill = resolve_skill(OWN_LANGUAGE, lang=lang, conn=conn)   # that name another player has made
     else:
-        skill = resolve_skill(text, lang=lang, conn=conn)
+        skill = resolve_skill(text, lang=lang, conn=conn) or _untrained_specialization(conn, text, lang)
     if skill is None or not skill_offered(conn, in_force, skill.key):
         raise CheckTargetError(Msg("ct_unknown", text=text))
 

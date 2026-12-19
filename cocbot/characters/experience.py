@@ -266,6 +266,8 @@ def check(conn: sqlite3.Connection, inv: Investigator, c, points: Mapping[str, i
     age = age_problem(inv, t.package)
     if age is not None:
         c.errors.append(age)
+    if t.believer and never_believer(inv):         # sweep O: a believer taken before the archetype was the Scholar
+        c.errors.append(Msg("sw_o_scholar_believer_taken"))
     if not t.package.points:
         return
     c.package_budget = t.package.points
@@ -279,6 +281,16 @@ def check(conn: sqlite3.Connection, inv: Investigator, c, points: Mapping[str, i
         c.errors.append(Msg("xp_overspent", n=c.package_spent - c.package_budget))
     elif c.package_unspent:
         c.warnings.append(Msg("xp_warn_unspent", n=c.package_unspent))
+
+
+def never_believer(inv: Investigator) -> bool:
+    """sweep O: a Pulp hero whose archetype always starts as a non-believer (the Scholar, Pulp Cthulhu p. 21): the
+    Mythos package's believer answer is not offered, and current Sanity is not lowered for it."""
+    if not getattr(inv, "is_pulp", False) or not getattr(inv, "archetype_key", None):
+        return False
+    from cocbot.pulp import data as pulp_data
+    a = pulp_data.archetype(inv.archetype_key)
+    return bool(a and a.non_believer)
 
 
 def backstory_asks(t: Taken) -> List[int]:
@@ -420,6 +432,8 @@ class ExperienceService:
                     n = 0
                 if not 1 <= n <= 99:
                     raise ValidationError(Msg("xp_mythos_range", text=text))
+            if believer and never_believer(inv):      # sweep O: the Scholar is never a believer
+                raise ValidationError(Msg("sw_o_scholar_believer"))
             san = self._undo(inv, state)
             loss = n if believer else 0
             state["variant"] = None

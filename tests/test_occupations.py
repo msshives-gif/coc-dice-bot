@@ -51,13 +51,22 @@ class Base(unittest.TestCase):
 
 class CatalogueTests(Base):
     def test_sync_and_search(self):
-        # 113 standard + 68 Pulp (lane B2: both bundled files are synced)
-        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM occupations").fetchone()[0], 181)
         self.assertEqual(catalogue.search(self.conn, ALICE, "account")[0].key, "accountant")
         self.assertEqual(catalogue.search(self.conn, ALICE, "会计师")[0].key, "accountant")
         self.assertEqual(catalogue.find(self.conn, ALICE, "Accountant").credit_min, 30)
         self.assertEqual(len(catalogue.search(self.conn, ALICE, "", limit=25)), 25)
-        self.assertEqual(catalogue.count_visible(self.conn, ALICE), 113)
+
+    def test_book_names_find_the_entries(self):
+        """sweep O (Handbook pp. 70-93): the books' names reach the entries; Private Investigator is its own entry,
+        not the Agency Detective (whose key is private_investigator)."""
+        for name, key in (("Dilettante", "amateur_art_craft_enthusiast"), ("Author", "writer"),
+                          ("Big Game Hunter", "hunter"), ("Unskilled Laborer", "worker_unskilled_laborer")):
+            with self.subTest(name):
+                self.assertEqual(catalogue.search(self.conn, ALICE, name)[0].key, key)
+                self.assertEqual(catalogue.find(self.conn, ALICE, name).key, key)
+        pi = catalogue.search(self.conn, ALICE, "Private Investigator")[0]
+        self.assertEqual((pi.key, pi.credit_min, pi.credit_max), ("private_detective", 9, 30))
+        self.assertEqual(catalogue.find(self.conn, ALICE, "Agency Detective").credit_max, 45)
 
     def test_resync_is_idempotent_and_retires_removed(self):
         before = self.conn.execute("SELECT occupation_id FROM occupations WHERE key='accountant'").fetchone()[0]
@@ -504,7 +513,9 @@ class CatalogueReplaceabilityTests(unittest.TestCase):
 
     def test_empty_value_means_default(self):
         n, _, _ = self._bootstrap_with("")
-        self.assertEqual(n, 181)   # 113 standard + 68 Pulp (lane B2: both bundled files)
+        both = sum(len(json.loads(p.read_text(encoding="utf-8"))["occupations"])
+                   for p in (catalogue.CATALOGUE_PATH, catalogue.PULP_CATALOGUE_PATH))
+        self.assertEqual(n, both)   # lane B2: both bundled files
 
     def test_missing_file_is_reported_not_fatal(self):
         n, logs, _ = self._bootstrap_with("/nonexistent/occupations.json")

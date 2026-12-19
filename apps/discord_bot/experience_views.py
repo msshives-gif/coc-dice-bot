@@ -228,6 +228,8 @@ class PackageView(StepView):
     async def choose(self, interaction: discord.Interaction, value: str) -> None:
         if value == xp.MYTHOS:
             self.compare_first()
+            with creation(self.ctx) as (inv_svc, _):        # sweep O: the Scholar is never asked "believer"
+                self.never_believer = xp.never_believer(inv_svc.get(self.ctx.owner_id, self.investigator_id))
             await interaction.response.send_modal(MythosModal(self))
             return
         try:
@@ -307,11 +309,16 @@ class MythosModal(OwnedModal):
         self.believer = _text(label("xp_believer", lang, 45), None, max_length=5,
                               placeholder=label("xp_believer_ph", lang, 100))
         self.add_item(self.value)
-        self.add_item(self.believer)
+        if getattr(parent, "never_believer", False):     # sweep O: the Scholar is never a believer, so the answer is not asked
+            self.believer = None
+            self.add_item(_text(label("sw_o_scholar_field", lang, 45), None, max_length=1,
+                                placeholder=label("sw_o_scholar_ph", lang, 100)))
+        else:
+            self.add_item(self.believer)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.compare_first()
-        answer = (self.believer.value or "").strip().lower()
+        answer = "" if self.believer is None else (self.believer.value or "").strip().lower()
         if answer not in YES | NO:
             await reply_error(interaction, CharacterError(Msg("xp_believer_bad", text=answer)), self.parent.ctx)
             return

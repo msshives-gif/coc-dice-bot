@@ -445,6 +445,13 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             # Luck spending came on without the Keeper setting it: only the move to Pulp does that (fix round
             # FX6, book p. 60), so say why
             text += "\n" + render("pp_kp_rules_luck_on", ctx.lang)
+        if talents is not None and current.ruleset == PULP:      # sweep O: finished heroes above the new number
+            from cocbot.campaigns.creation import heroes_over_talents
+            with get_conn(self.db_path) as conn:
+                over = heroes_over_talents(conn, camp.id, current.pulp_talents)
+            if over:
+                text += "\n" + render("sw_o_talents_heroes_over", ctx.lang, n=current.pulp_talents) + "".join(
+                    f"\n• {name} ({have})" for name, have in over)
         if removed:             # fix run X: one name a line, so a long roster splits at a line, nothing cut
             both = {n for n, _, _ in unfit} & set(removed)     # fix FX3: then "Unconscious stays" is not said
             if current.ruleset != PULP:                        # sweep W, W10: marks 7e cannot have produced

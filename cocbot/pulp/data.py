@@ -74,6 +74,8 @@ class Archetype:
     suggested_occupations: Tuple[str, ...]
     special: Optional[str]
     issues: Tuple[str, ...]
+    traits: Tuple[str, ...] = ()            # sweep O: the suggested traits, names only (book pp. 15-22)
+    non_believer: bool = False              # sweep O: always starts as a non-believer (Scholar, p. 21)
 
 
 @dataclass(frozen=True)
@@ -231,7 +233,8 @@ def _archetypes() -> Tuple[Archetype, ...]:
             bonus_points=int(a["bonus_points"]), skills=tuple(a["skills"]), talent_count=int(t["count"]),
             required_talents=tuple(t["required"]), recommended_talents=tuple(t["recommended"]),
             suggested_occupations=tuple(a["suggested_occupations"]), special=a.get("special"),
-            issues=tuple(a.get("issues", [])),
+            issues=tuple(a.get("issues", [])), traits=tuple(a.get("traits", [])),
+            non_believer=bool(a.get("non_believer")),
         ))
     return tuple(out)
 

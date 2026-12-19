@@ -264,7 +264,11 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Stage Actor",
+    "Actor"
+   ]
   },
   {
    "key": "actor_film_actor",
@@ -344,11 +348,15 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Film Star",
+    "Film Actor"
+   ]
   },
   {
    "key": "private_investigator",
-   "name_en": "Private Investigator",
+   "name_en": "Agency Detective",
    "name_zh": "中介调查员",
    "era": null,
    "rulebook_variant": false,
@@ -449,7 +457,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Agency Detective"
+   ]
   },
   {
    "key": "psychiatrist_classic",
@@ -538,7 +549,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Alienist"
+   ]
   },
   {
    "key": "animal_trainer",
@@ -595,9 +609,9 @@
      "kind": "fixed",
      "count": 1,
      "options": [
-      "psychology"
+      "animal_handling"
      ],
-     "source_zh": "心理学"
+     "source_zh": "动物驯养"
     },
     {
      "kind": "fixed",
@@ -959,7 +973,10 @@
       "photography"
      ],
      "source_zh": "技艺（技术制图）",
-     "note": "技艺（技术制图）: specialization '技术制图' not in the skill catalogue; any Art/Craft offered"
+     "note": "技艺（技术制图）: specialization '技术制图' not in the skill catalogue; any Art/Craft offered",
+     "spec": [
+      "Technical Drawing"
+     ]
     },
     {
      "kind": "fixed",
@@ -1203,7 +1220,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Asylum Attendant"
+   ]
   },
   {
    "key": "athlete",
@@ -1388,7 +1408,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Author"
+   ]
   },
   {
    "key": "bartender",
@@ -1558,9 +1581,10 @@
      "count": 1,
      "options": [
       "biology",
-      "botany"
+      "botany",
+      "zoology"
      ],
-     "source_zh": "科学（生物学或植物学）"
+     "source_zh": "科学（生物学、植物学或动物学）"
     },
     {
      "kind": "fixed",
@@ -1581,7 +1605,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Big Game Hunter"
+   ]
   },
   {
    "key": "bookseller",
@@ -1673,7 +1700,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Book Dealer"
+   ]
   },
   {
    "key": "bounty_hunter",
@@ -1938,14 +1968,6 @@
      "kind": "fixed",
      "count": 1,
      "options": [
-      "language_foreign"
-     ],
-     "source_zh": "外语"
-    },
-    {
-     "kind": "fixed",
-     "count": 1,
-     "options": [
       "psychology"
      ],
      "source_zh": "心理学"
@@ -1960,9 +1982,9 @@
     },
     {
      "kind": "any",
-     "count": 1,
+     "count": 2,
      "options": [],
-     "source_zh": "任意一项其他个人或时代特长"
+     "source_zh": "任意两项其他个人或时代特长"
     }
    ],
    "keeper_note_zh": null,
@@ -2057,7 +2079,11 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Member of the Clergy",
+    "Clergy, Member of the"
+   ]
   },
   {
    "key": "programmer_electronic_engineer",
@@ -2136,7 +2162,11 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Computer Programmer",
+    "Computer Technician"
+   ]
   },
   {
    "key": "hacker",
@@ -2413,7 +2443,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Craftsperson"
+   ]
   },
   {
    "key": "criminal_assassin",
@@ -2522,7 +2555,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Assassin"
+   ]
   },
   {
    "key": "criminals_bank_robbers",
@@ -2630,7 +2666,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Bank Robber"
+   ]
   },
   {
    "key": "criminals_thugs",
@@ -2733,7 +2772,11 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Bootlegger",
+    "Thug"
+   ]
   },
   {
    "key": "criminal_thief",
@@ -2829,7 +2872,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Burglar"
+   ]
   },
   {
    "key": "criminal_fraudster",
@@ -2920,7 +2966,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Conman"
+   ]
   },
   {
    "key": "criminals_lone_criminals",
@@ -3035,7 +3084,11 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Criminal (freelance/solo)",
+    "Freelance Criminal"
+   ]
   },
   {
    "key": "criminal_female_burglar_classic",
@@ -3131,7 +3184,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Gun Moll"
+   ]
   },
   {
    "key": "criminal_stolen_goods_dealer",
@@ -3227,7 +3283,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Fence"
+   ]
   },
   {
    "key": "criminal_forger",
@@ -3314,7 +3373,11 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Forger",
+    "Counterfeiter"
+   ]
   },
   {
    "key": "criminal_smuggler",
@@ -3392,7 +3455,11 @@
       "pilot"
      ],
      "source_zh": "汽车驾驶或驾驶（飞行器或船）",
-     "note": "驾驶（飞行器或船）: specialization '飞行器或船' kept as generic pilot"
+     "note": "驾驶（飞行器或船）: specialization '飞行器或船' kept as generic pilot",
+     "spec": [
+      "Aircraft",
+      "Boat"
+     ]
     },
     {
      "kind": "fixed",
@@ -3421,7 +3488,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Smuggler"
+   ]
   },
   {
    "key": "criminal_gangster",
@@ -3533,7 +3603,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Street Punk"
+   ]
   },
   {
    "key": "cult_leader",
@@ -3551,7 +3624,13 @@
      "stats": [
       "EDU"
      ],
-     "mult": 4
+     "mult": 2
+    },
+    {
+     "stats": [
+      "APP"
+     ],
+     "mult": 2
     }
    ],
    "slots": [
@@ -3698,7 +3777,10 @@
    ],
    "keeper_note_zh": "经KP允许 可用催眠替换其中一项。",
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Deprogrammer"
+   ]
   },
   {
    "key": "designer",
@@ -3886,7 +3968,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Dilettante"
+   ]
   },
   {
    "key": "diver",
@@ -3945,7 +4030,10 @@
       "pilot"
      ],
      "source_zh": "驾驶（船）",
-     "note": "驾驶（船）: specialization '船' kept as generic pilot"
+     "note": "驾驶（船）: specialization '船' kept as generic pilot",
+     "spec": [
+      "Boat"
+     ]
     },
     {
      "kind": "fixed",
@@ -4025,7 +4113,10 @@
       "language_foreign"
      ],
      "source_zh": "外语（拉丁文）",
-     "note": "外语（拉丁文）: specialization '拉丁文' kept as generic language_foreign"
+     "note": "外语（拉丁文）: specialization '拉丁文' kept as generic language_foreign",
+     "spec": [
+      "Latin"
+     ]
     },
     {
      "kind": "fixed",
@@ -4063,6 +4154,9 @@
    "verified": false,
    "issues": [
     "approximation: restriction to academic/study skills is not enforced; agree with your Keeper"
+   ],
+   "aliases": [
+    "Doctor of Medicine"
    ]
   },
   {
@@ -4153,7 +4247,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Drifter"
+   ]
   },
   {
    "key": "driver_private_driver",
@@ -4241,7 +4338,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Chauffeur"
+   ]
   },
   {
    "key": "driver_driver",
@@ -4431,7 +4531,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Taxi Driver"
+   ]
   },
   {
    "key": "editor",
@@ -4608,7 +4711,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Elected Official"
+   ]
   },
   {
    "key": "engineer",
@@ -4644,7 +4750,10 @@
       "photography"
      ],
      "source_zh": "技艺（技术制图）",
-     "note": "技艺（技术制图）: specialization '技术制图' not in the skill catalogue; any Art/Craft offered"
+     "note": "技艺（技术制图）: specialization '技术制图' not in the skill catalogue; any Art/Craft offered",
+     "spec": [
+      "Technical Drawing"
+     ]
     },
     {
      "kind": "fixed",
@@ -4942,7 +5051,10 @@
       "photography"
      ],
      "source_zh": "技艺（耕作）",
-     "note": "技艺（耕作）: specialization '耕作' not in the skill catalogue; any Art/Craft offered"
+     "note": "技艺（耕作）: specialization '耕作' not in the skill catalogue; any Art/Craft offered",
+     "spec": [
+      "Farming"
+     ]
     },
     {
      "kind": "fixed",
@@ -5099,7 +5211,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Federal Agent"
+   ]
   },
   {
    "key": "firefighter",
@@ -5306,7 +5421,10 @@
       "language_foreign"
      ],
      "source_zh": "外语（拉丁文）",
-     "note": "外语（拉丁文）: specialization '拉丁文' kept as generic language_foreign"
+     "note": "外语（拉丁文）: specialization '拉丁文' kept as generic language_foreign",
+     "spec": [
+      "Latin"
+     ]
     },
     {
      "kind": "fixed",
@@ -5367,7 +5485,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Forensic Surgeon"
+   ]
   },
   {
    "key": "gambler",
@@ -5561,7 +5682,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Gangster Boss"
+   ]
   },
   {
    "key": "gangster_henchman",
@@ -5655,7 +5779,11 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Gangster Underling",
+    "Underling"
+   ]
   },
   {
    "key": "gentlemen_ladies",
@@ -5752,7 +5880,12 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Gentleman/Lady",
+    "Gentleman",
+    "Lady"
+   ]
   },
   {
    "key": "vagrant",
@@ -5854,7 +5987,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Hobo"
+   ]
   },
   {
    "key": "handyman",
@@ -5952,7 +6088,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Hospital Orderly"
+   ]
   },
   {
    "key": "reporter_investigative_reporter",
@@ -6038,6 +6177,10 @@
    "verified": false,
    "issues": [
     "approximation: 技艺（技艺或摄影）: 'Art' approximated as Fine Art"
+   ],
+   "aliases": [
+    "Investigative Journalist",
+    "Journalist"
    ]
   },
   {
@@ -6312,6 +6455,111 @@
    "keeper_note_zh": null,
    "verified": false,
    "issues": []
+  },
+  {
+   "key": "worker_unskilled_laborer",
+   "name_en": "Unskilled Laborer",
+   "name_zh": "工人-非熟练工",
+   "era": null,
+   "rulebook_variant": false,
+   "source_row": null,
+   "credit_rating": [
+    9,
+    30
+   ],
+   "skill_points": [
+    {
+     "stats": [
+      "EDU"
+     ],
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
+    }
+   ],
+   "slots": [
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "drive_auto"
+     ],
+     "source_zh": "汽车驾驶"
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "electrical_repair"
+     ],
+     "source_zh": "电气维修"
+    },
+    {
+     "kind": "choose",
+     "count": 1,
+     "options": [
+      "axe",
+      "brawl",
+      "chainsaw",
+      "flail",
+      "garrote",
+      "spear",
+      "sword",
+      "whip"
+     ],
+     "source_zh": "格斗"
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "first_aid"
+     ],
+     "source_zh": "急救"
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "mechanical_repair"
+     ],
+     "source_zh": "机械维修"
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "operate_heavy_machinery"
+     ],
+     "source_zh": "操作重型机械"
+    },
+    {
+     "kind": "fixed",
+     "count": 1,
+     "options": [
+      "throw"
+     ],
+     "source_zh": "投掷"
+    },
+    {
+     "kind": "any",
+     "count": 1,
+     "options": [],
+     "source_zh": "任意一项其他个人或时代特长"
+    }
+   ],
+   "keeper_note_zh": null,
+   "verified": false,
+   "issues": [],
+   "aliases": [
+    "Laborer",
+    "Unskilled Laborer"
+   ]
   },
   {
    "key": "worker_lumberjack",
@@ -6732,6 +6980,9 @@
    "verified": false,
    "issues": [
     "approximation: 技艺（木工、焊接、管道工等）: specialization '木工、焊接、管道工等' not in the skill catalogue; any Art/Craft offered"
+   ],
+   "aliases": [
+    "Mechanic"
    ]
   },
   {
@@ -6827,7 +7078,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Military Officer"
+   ]
   },
   {
    "key": "missionary",
@@ -7019,7 +7273,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Mountain Climber"
+   ]
   },
   {
    "key": "museum_administrator",
@@ -7108,7 +7365,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Museum Curator"
+   ]
   },
   {
    "key": "musician",
@@ -7369,7 +7629,8 @@
      "kind": "any",
      "count": 1,
      "options": [],
-     "source_zh": "任意一项其他个人或时代特长"
+     "source_zh": "任意一项其他个人或时代特长",
+     "mythos_max": 10
     }
    ],
    "keeper_note_zh": "经KP允许 可以包含克苏鲁神话",
@@ -7476,7 +7737,11 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Outdoorsman",
+    "Outdoorswoman"
+   ]
   },
   {
    "key": "parapsychologist",
@@ -7608,7 +7873,10 @@
       "language_foreign"
      ],
      "source_zh": "外语（拉丁文）",
-     "note": "外语（拉丁文）: specialization '拉丁文' kept as generic language_foreign"
+     "note": "外语（拉丁文）: specialization '拉丁文' kept as generic language_foreign",
+     "spec": [
+      "Latin"
+     ]
     },
     {
      "kind": "fixed",
@@ -7887,7 +8155,10 @@
       "pilot"
      ],
      "source_zh": "驾驶（飞行器）",
-     "note": "驾驶（飞行器）: specialization '飞行器' kept as generic pilot"
+     "note": "驾驶（飞行器）: specialization '飞行器' kept as generic pilot",
+     "spec": [
+      "Aircraft"
+     ]
     },
     {
      "kind": "fixed",
@@ -7975,7 +8246,10 @@
       "pilot"
      ],
      "source_zh": "驾驶（飞行器）",
-     "note": "驾驶（飞行器）: specialization '飞行器' kept as generic pilot"
+     "note": "驾驶（飞行器）: specialization '飞行器' kept as generic pilot",
+     "spec": [
+      "Aircraft"
+     ]
     },
     {
      "kind": "fixed",
@@ -7994,7 +8268,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Aviator"
+   ]
   },
   {
    "key": "police_detective",
@@ -8098,7 +8375,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Police Detective"
+   ]
   },
   {
    "key": "police_patrol",
@@ -8204,11 +8484,15 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Uniformed Police Officer",
+    "Police Officer"
+   ]
   },
   {
    "key": "private_detective",
-   "name_en": "Private Detective",
+   "name_en": "Private Investigator",
    "name_zh": "私家侦探",
    "era": null,
    "rulebook_variant": false,
@@ -8301,7 +8585,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Private Detective"
+   ]
   },
   {
    "key": "professor",
@@ -8461,7 +8748,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Prospector"
+   ]
   },
   {
    "key": "sex_worker",
@@ -8556,7 +8846,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Prostitute"
+   ]
   },
   {
    "key": "psychiatrist",
@@ -8822,7 +9115,14 @@
      "stats": [
       "EDU"
      ],
-     "mult": 4
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
     }
    ],
    "slots": [
@@ -8887,7 +9187,10 @@
       "pilot"
      ],
      "source_zh": "驾驶（船）",
-     "note": "驾驶（船）: specialization '船' kept as generic pilot"
+     "note": "驾驶（船）: specialization '船' kept as generic pilot",
+     "spec": [
+      "Boat"
+     ]
     },
     {
      "kind": "fixed",
@@ -8896,7 +9199,10 @@
       "survival"
      ],
      "source_zh": "生存（海上）",
-     "note": "生存（海上）: specialization '海上' kept as generic survival"
+     "note": "生存（海上）: specialization '海上' kept as generic survival",
+     "spec": [
+      "Sea"
+     ]
     },
     {
      "kind": "fixed",
@@ -8909,7 +9215,11 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Naval Sailor",
+    "Sailor"
+   ]
   },
   {
    "key": "seafarers_civilian_ship_seafarers",
@@ -8927,7 +9237,14 @@
      "stats": [
       "EDU"
      ],
-     "mult": 4
+     "mult": 2
+    },
+    {
+     "stats": [
+      "DEX",
+      "STR"
+     ],
+     "mult": 2
     }
    ],
    "slots": [
@@ -8981,7 +9298,10 @@
       "pilot"
      ],
      "source_zh": "驾驶（船）",
-     "note": "驾驶（船）: specialization '船' kept as generic pilot"
+     "note": "驾驶（船）: specialization '船' kept as generic pilot",
+     "spec": [
+      "Boat"
+     ]
     },
     {
      "kind": "fixed",
@@ -9002,7 +9322,11 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Commercial Sailor",
+    "Sailor"
+   ]
   },
   {
    "key": "salesman",
@@ -9091,7 +9415,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Salesperson"
+   ]
   },
   {
    "key": "scientist",
@@ -9231,7 +9558,11 @@
       "photography"
      ],
      "source_zh": "技艺（打字或速记）",
-     "note": "技艺（打字或速记）: specialization '打字或速记' not in the skill catalogue; any Art/Craft offered"
+     "note": "技艺（打字或速记）: specialization '打字或速记' not in the skill catalogue; any Art/Craft offered",
+     "spec": [
+      "Typing",
+      "Shorthand"
+     ]
     },
     {
      "kind": "choose",
@@ -9371,7 +9702,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Shopkeeper"
+   ]
   },
   {
    "key": "soldiers_marines",
@@ -9475,7 +9809,11 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Soldier",
+    "Marine"
+   ]
   },
   {
    "key": "spy",
@@ -9646,6 +9984,10 @@
    "verified": false,
    "issues": [
     "approximation: restriction to academic/study skills is not enforced; agree with your Keeper"
+   ],
+   "aliases": [
+    "Student",
+    "Intern"
    ]
   },
   {
@@ -9949,7 +10291,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Undertaker"
+   ]
   },
   {
    "key": "trade_union_activist",
@@ -9960,7 +10305,7 @@
    "source_row": 109,
    "credit_rating": [
     5,
-    50
+    30
    ],
    "skill_points": [
     {
@@ -10033,7 +10378,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Union Activist"
+   ]
   },
   {
    "key": "waiter",
@@ -10129,7 +10477,10 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Waitress"
+   ]
   },
   {
    "key": "white_collar_workers_clerks_supervisors",
@@ -10216,6 +10567,10 @@
    "verified": false,
    "issues": [
     "approximation: 语言: unspecified language, offered as Own or Foreign"
+   ],
+   "aliases": [
+    "White-Collar Worker",
+    "Clerk"
    ]
   },
   {
@@ -10290,7 +10645,11 @@
    ],
    "keeper_note_zh": null,
    "verified": false,
-   "issues": []
+   "issues": [],
+   "aliases": [
+    "Middle Manager",
+    "Senior Manager"
+   ]
   },
   {
    "key": "zealot",

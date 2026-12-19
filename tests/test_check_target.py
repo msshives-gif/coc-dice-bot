@@ -82,6 +82,21 @@ class CheckTargetTests(unittest.TestCase):
         # Alice selected only for GUILD; elsewhere she has no active investigator
         self.assertIn("no active investigator", self.r(ALICE, "spot hidden", guild=7).detail)
 
+    def test_untrained_specialization_whoever_else_has_it(self):
+        """sweep O (KRB pp. 54, 66-67): a specialization no sheet names rolls at its family's base (Survival 10,
+        Language 1), the same before, while and after another player holds it."""
+        svc = InvestigatorService(self.conn)
+        bram = svc.active(BOB, GUILD)
+        for step in ("before", "held", "cleared"):
+            if step == "held":
+                svc.set_skill(BOB, bram.id, "Survival (Sea)", 50)
+            elif step == "cleared":
+                svc.set_skill(BOB, bram.id, "Survival (Sea)", None)
+            with self.subTest(step):
+                t = self.r(ALICE, "Survival (Sea)")
+                self.assertEqual((t.value, t.detail, t.label), (10, "base", "Survival (Sea)"))
+                self.assertEqual(self.r(ALICE, "Language (French)").value, 1)
+
     def test_unknown(self):
         with self.assertRaises(CheckTargetError):
             self.r(ALICE, "basket weaving")

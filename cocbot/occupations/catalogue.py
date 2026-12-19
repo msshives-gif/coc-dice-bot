@@ -87,6 +87,8 @@ class SlotDef:
     options: Tuple[str, ...]        # empty for "any"
     source_zh: str = ""
     note: Optional[str] = None
+    spec: Tuple[str, ...] = ()          # sweep O: the specialization(s) the occupation names for this slot
+    mythos_max: Optional[int] = None    # sweep O: Cthulhu Mythos may be this pick, up to this (Keeper's agreement)
 
 
 @dataclass(frozen=True)
@@ -107,6 +109,7 @@ class Occupation:
     verified: bool
     issues: Tuple[str, ...]
     retired: bool
+    aliases: Tuple[str, ...] = ()   # sweep O: the books' other names for it (migration 124)
 
     @property
     def display_name(self) -> str:
@@ -132,7 +135,8 @@ class Occupation:
 
 def _row_to_occupation(r: sqlite3.Row) -> Occupation:
     slots = tuple(
-        SlotDef(s["kind"], int(s["count"]), tuple(s.get("options", [])), s.get("source_zh", ""), s.get("note"))
+        SlotDef(s["kind"], int(s["count"]), tuple(s.get("options", [])), s.get("source_zh", ""), s.get("note"),
+                tuple(s.get("spec", ())), s.get("mythos_max"))
         for s in json.loads(r["slots_json"])
     )
     return Occupation(
@@ -142,6 +146,7 @@ def _row_to_occupation(r: sqlite3.Row) -> Occupation:
         skill_points=tuple(json.loads(r["skill_points_json"])), slots=slots,
         keeper_note_zh=r["keeper_note_zh"], verified=bool(r["verified"]),
         issues=tuple(json.loads(r["issues_json"])), retired=bool(r["retired"]),
+        aliases=tuple(json.loads(r["aliases_json"])) if "aliases_json" in r.keys() else (),
     )
 
 
@@ -218,21 +223,24 @@ def _upsert_file(conn: sqlite3.Connection, path: Path) -> List[str]:
         conn.execute(
             """
             INSERT INTO occupations (key, source, name_en, name_zh, era, rulebook_variant, credit_min, credit_max,
-                                     skill_points_json, slots_json, keeper_note_zh, verified, issues_json, retired)
-            VALUES (?, 'builtin', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                                     skill_points_json, slots_json, keeper_note_zh, verified, issues_json, retired,
+                                     aliases_json)
+            VALUES (?, 'builtin', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
             ON CONFLICT(key) DO UPDATE SET
               name_en=excluded.name_en, name_zh=excluded.name_zh, era=excluded.era,
               rulebook_variant=excluded.rulebook_variant, credit_min=excluded.credit_min,
               credit_max=excluded.credit_max, skill_points_json=excluded.skill_points_json,
               slots_json=excluded.slots_json, keeper_note_zh=excluded.keeper_note_zh,
               verified=excluded.verified, issues_json=excluded.issues_json, retired=0,
+              aliases_json=excluded.aliases_json,
               updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
             WHERE occupations.source = 'builtin'
             """,
             (o["key"], o["name_en"], o.get("name_zh"), o.get("era"), int(bool(o.get("rulebook_variant"))),
              o["credit_rating"][0], o["credit_rating"][1], json.dumps(o["skill_points"]),
              json.dumps(o["slots"], ensure_ascii=False), o.get("keeper_note_zh"), int(bool(o.get("verified"))),
-             json.dumps(o.get("issues", []), ensure_ascii=False)),
+             json.dumps(o.get("issues", []), ensure_ascii=False),
+             json.dumps([str(a) for a in o.get("aliases", [])], ensure_ascii=False)),
         )
     return keys
 
@@ -259,6 +267,12 @@ def offered(occ: Occupation, ruleset: Optional[str] = None) -> bool:
     return occ.era != PULP_ERA or _is_pulp_ruleset(ruleset)
 
 
+def _alias_like(q: str) -> str:
+    """The search text as it reads inside aliases_json (sweep O): JSON escapes a quote and a backslash; LIKE's own
+    wildcards are left as they are, as for the names."""
+    return json.dumps(q, ensure_ascii=False)[1:-1]
+
+
 def search(conn: sqlite3.Connection, user_id: object, query: str = "", limit: int = 25,
            offset: int = 0, ruleset: Optional[str] = None) -> List[Occupation]:
     """Built-in + the user's own homebrew, matching English/Chinese name or key.
@@ -268,18 +282,21 @@ def search(conn: sqlite3.Connection, user_id: object, query: str = "", limit: in
     q = (query or "").strip().lower()
     pulp = _is_pulp_ruleset(ruleset)
     era_filter = "" if pulp else "AND era IS NOT ?"
-    order = "era IS ? DESC, source = 'builtin', lower(name_en)" if pulp else "source = 'builtin', lower(name_en)"
+    # sweep O: an entry whose name is the text typed comes first ("Private Investigator" before the Agency Detective,
+    # whose key is private_investigator)
+    order = ("era IS ? DESC, lower(name_en) = ? DESC, source = 'builtin', lower(name_en)" if pulp
+             else "lower(name_en) = ? DESC, source = 'builtin', lower(name_en)")
     rows = conn.execute(
         f"""
         SELECT * FROM occupations
         WHERE retired = 0 AND (source = 'builtin' OR owner_user_id = ?) {era_filter}
           AND (? = '' OR lower(name_en) LIKE '%' || ? || '%' OR name_zh LIKE '%' || ? || '%'
-               OR key LIKE '%' || ? || '%')
+               OR key LIKE '%' || ? || '%' OR lower(aliases_json) LIKE '%' || ? || '%')
         ORDER BY {order}
         LIMIT ? OFFSET ?
         """,
-        (str(user_id), *(() if pulp else (PULP_ERA,)), q, q, query.strip(), q.replace(" ", "_"),
-         *((PULP_ERA,) if pulp else ()), int(limit), int(offset)),
+        (str(user_id), *(() if pulp else (PULP_ERA,)), q, q, query.strip(), q.replace(" ", "_"), _alias_like(q),
+         *((PULP_ERA,) if pulp else ()), q, int(limit), int(offset)),
     ).fetchall()
     return [_row_to_occupation(r) for r in rows]
 
@@ -293,9 +310,9 @@ def count_visible(conn: sqlite3.Connection, user_id: object, query: str = "", ru
         SELECT COUNT(*) FROM occupations
         WHERE retired = 0 AND (source = 'builtin' OR owner_user_id = ?) {era_filter}
           AND (? = '' OR lower(name_en) LIKE '%' || ? || '%' OR name_zh LIKE '%' || ? || '%'
-               OR key LIKE '%' || ? || '%')
+               OR key LIKE '%' || ? || '%' OR lower(aliases_json) LIKE '%' || ? || '%')
         """,
-        (str(user_id), *(() if pulp else (PULP_ERA,)), q, q, query.strip(), q.replace(" ", "_")),
+        (str(user_id), *(() if pulp else (PULP_ERA,)), q, q, query.strip(), q.replace(" ", "_"), _alias_like(q)),
     ).fetchone()[0])
 
 
@@ -308,6 +325,9 @@ def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[
         return occ if occ and visible_to(occ, user_id) and not occ.retired and offered(occ, ruleset) else None
     for occ in search(conn, user_id, "", limit=1000, ruleset=ruleset):
         if s.lower() in (occ.key, occ.name_en.lower()) or s == (occ.name_zh or ""):
+            return occ
+    for occ in search(conn, user_id, "", limit=1000, ruleset=ruleset):     # sweep O: then the books' other names
+        if s.lower() in (a.lower() for a in occ.aliases):
             return occ
     return None
 

@@ -89,7 +89,9 @@ def pulp_next_step(svc, inv: Investigator) -> str:
     if inv.missing_characteristics:
         return "characteristics"
     arch = pulp_data.archetype(inv.archetype_key)
-    errors, _ = pulp_rules.talent_problems(creation_talents(svc.conn, inv.id), arch, talents_number(inv, svc.conn))
+    from cocbot.campaigns.creation import talents_bound          # sweep O
+    errors, _ = pulp_rules.talent_problems(creation_talents(svc.conn, inv.id), arch, talents_number(inv, svc.conn),
+                                           talents_bound(svc.conn, inv))
     if errors:
         return "talents"
     return svc.next_step(inv)
@@ -176,9 +178,11 @@ def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = 
         required = pulp_rules.required_talents(shown, n)
         if required:            # lane U1: talent names are English-only data, said once
             rule.append(standing.once("pc_talent_required", r.lang, list=_talent_names(required)))
-        if shown.recommended_talents:
+        if shown.recommended_talents and n >= 1:      # sweep O: no recommendation when the hero takes none
             rule.append(standing.once("pc_talent_recommended", r.lang, list=_talent_names(shown.recommended_talents)))
         e.add_field(name=r.t("pc_f_talent_rule"), value=_clip(" ".join(rule), FIELD_LIMIT), inline=False)
+        if shown.traits:                # sweep O: the suggested traits, names only (English data, said once)
+            e.add_field(name=r.t("sw_o_f_traits"), value=_clip(", ".join(shown.traits), FIELD_LIMIT), inline=False)
         if shown.suggested_occupations:
             e.add_field(name=r.t("pc_f_suggested"), value=_clip(", ".join(shown.suggested_occupations), FIELD_LIMIT),
                         inline=False)
@@ -362,7 +366,8 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
     n = talents_number(inv, r.svc.conn)
     chosen = creation_talents(r.svc.conn, inv.id)
-    errors, warnings = pulp_rules.talent_problems(chosen, arch, n)
+    from cocbot.campaigns.creation import talents_bound          # sweep O: the campaign's number binds a draft
+    errors, warnings = pulp_rules.talent_problems(chosen, arch, n, talents_bound(r.svc.conn, inv))
     lines = [r.t("ha_tal_intro_0" if n == 0 else "pc_tal_intro", n=n), "",      # Ha3: at 0, nothing to choose
              r.t("pc_tal_count", have=len(chosen), n=n)]
     if r.svc.occupation_of(inv) is not None:          # lane U1: the balance block, once there are budgets
@@ -370,7 +375,7 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     required = pulp_rules.required_talents(arch, n)          # CX15: the creation check's own rule
     if required:            # lane U1: talent names are English-only data, said once
         lines.append(standing.once("pc_talent_required", r.lang, list=_talent_names(required)))
-    if arch is not None and arch.recommended_talents:
+    if arch is not None and arch.recommended_talents and n >= 1:      # sweep O: none when the hero takes none
         lines.append(standing.once("pc_talent_recommended", r.lang, list=_talent_names(arch.recommended_talents)))
     if chosen:
         lines.append("")

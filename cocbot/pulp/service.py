@@ -331,9 +331,11 @@ class PulpService:
         """
         self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
         inv = self._pulp(actor_id, investigator_id, draft=True)
+        bound = False
         if allowed is None:          # lane Ha: the campaign's number when it decides it, else the hero's own setting
-            from cocbot.campaigns.creation import talents_in_force
+            from cocbot.campaigns.creation import talents_bound, talents_in_force
             allowed = talents_in_force(self.conn, inv)
+            bound = talents_bound(self.conn, inv)          # sweep O
         allowed = int(allowed)
         keys = [str(k).strip().lower() for k in talent_keys]
         known = data.talents()
@@ -370,7 +372,7 @@ class PulpService:
             self.conn.rollback()
             raise
         arch = data.archetype(fresh.archetype_key) if fresh.archetype_key else None
-        problems, warnings = R.talent_problems(keys, arch, allowed)
+        problems, warnings = R.talent_problems(keys, arch, allowed, bound)
         return TalentsResult(fresh, tuple(keys), tuple(problems), tuple(warnings))
 
     def _after_creation(self, actor_id: object, investigator_id: int) -> Investigator:

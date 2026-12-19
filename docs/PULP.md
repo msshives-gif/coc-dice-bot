@@ -18,7 +18,7 @@ form); **none** = not modelled (Keeper handles it).
 | # | Rule | Page | Status |
 |---|---|---|---|
 | 1.1 | Seven steps: archetype, characteristics, talents, occupation, skills, backstory, details | 15 | auto (backstory: the sheet's ten backstory boxes and "My story", see "The rest of the sheet"; details: the bio fields) |
-| 1.2 | 22 archetypes. Each gives a core characteristic (one, or a choice of two), 100 bonus skill points for a fixed skill list, a talent rule and advisory occupations and traits | 15-22 | auto |
+| 1.2 | 22 archetypes. Each gives a core characteristic (one, or a choice of two), 100 bonus skill points for a fixed skill list, a talent rule and advisory occupations and traits | 15-22 | auto (the suggested traits stay in the book and are not copied into the bot; the archetype preview's talent lines follow the number this draft takes, 0-4: the required talent only when at least one is taken, a recommended one only then too) |
 | 1.3 | Core characteristic is rolled (1D6+13)x5, range 70-95; the other seven use the standard dice (3D6x5 for STR CON DEX APP POW, (2D6+6)x5 for SIZ INT EDU) | 15, 23 | auto (an archetype or core chosen over a filled value marks the core as pending; the Archetype step then offers a core-only re-roll or keeping the value, and entering a new value also settles it; full creation cannot finish while it is pending. A core value the core dice cannot give, anything but 70, 75, 80, 85, 90 or 95, is a warning that names the dice and the quick-fire 90, not an error) |
 | 1.4 | Age 15-90, chosen freely; age modifiers are not used (no characteristic changes, no EDU checks, and MOV is not reduced for age) | 23 | auto (an age outside 15-90 is refused, also when a draft switches to Pulp) |
 | 1.5 | Luck is (2D6+6)x5 | 23 | auto |
@@ -26,17 +26,17 @@ form); **none** = not modelled (Keeper handles it).
 | 1.7 | Hit points = (CON+SIZ)/5 rounded down (double the standard) | 23 | auto |
 | 1.8 | Two pulp talents, chosen from four tables of ten (Physical, Mental, Combat, Miscellaneous) or rolled (1D4 for the table, 1D10 for the talent) | 23-26 | auto |
 | 1.9 | Archetype talent rules: Cold Blooded must take Hardened plus one other; recommended only: Dreamer Strong Willed, Femme Fatale Smooth Talker, Grease Monkey Weird Science, Mystic Psychic Power (the Mystic text says "must" in the prose and "recommended" in the list; we treat it as recommended and say so) | 17-20 | auto |
-| 1.10 | Scholar always starts as a non-believer in the Mythos | 21 | ref |
+| 1.10 | Scholar always starts as a non-believer in the Mythos | 21 | auto (the Mythos experience package does not ask a Scholar "believer" and lowers no current Sanity; Maximum Sanity still falls with Cthulhu Mythos. A believer answer given before the archetype became Scholar stops Finish until the package is taken again) |
 | 1.11 | 68 pulp occupations, each with a skill-point formula, Credit Rating range and skill list; any other occupation may be used with the Keeper's agreement | 24-34 | auto |
 | 1.12 | Occupation points: per formula, spent on occupation skills and Credit Rating (within the range) | 34 | auto (existing) |
 | 1.13 | Archetype points: 100, only on the archetype's skills, unspent points are lost | 34 | auto |
-| 1.14 | Personal interest points: INT x 2, any skill, not Cthulhu Mythos unless the Keeper agrees | 34 | auto (creation puts no points into Cthulhu Mythos; a value the Keeper agrees to is set on the finished sheet) |
+| 1.14 | Personal interest points: INT x 2, any skill, not Cthulhu Mythos unless the Keeper agrees | 34 | auto (creation puts no interest points into Cthulhu Mythos; a value the Keeper agrees to is set on the finished sheet. The Occultist's elective may take Cthulhu Mythos as occupation points, up to 20 here, 10 for the standard Occultist, with a Review line that it needs the Keeper's agreement: Handbook p. 85, Pulp p. 31; docs/OCCUPATIONS.md section 8) |
 | 1.15 | No cap on points in one skill at creation; skills above 100% are allowed at the Keeper's discretion | 34, 60 | auto (pulp heroes are not held to the 99 creation cap) |
 | 1.16 | Skill list and bases as on the hero sheet. Differences from the bot's 7e list: Computer Use base 00; five psychic skills at 00 (Clairvoyance, Divination, Medium, Psychometry, Telekinesis). Lore (01, by specialization) is on the hero sheet; the Keeper Rulebook lists it too, as an uncommon skill (p. 56, pp. 68-69), so the bot offers it under both rulesets (see "Specializations") | 35-36, 84, 271 | auto |
 | 1.17 | Psychic skills need the Psychic Power talent, one psychic skill per talent; Lore needs the Lore talent; psychic powers suit the Mystic archetype and the Occultist and Yogi occupations | 25, 86 | auto (warnings, not blocks; the Lore talent covers every Lore specialization) |
 | 1.18 | Quick-fire creation: 90 in the core characteristic and 80, 70, 60, 60, 50, 50, 40 in the others; skill array 80, 70, 70, 60, 60, 50, 50, 50, 40 over eight occupation skills and Credit Rating; five other skills +20; then archetype points | 41 | ref (the characteristic array is shown as a hint on the entry forms; the skill array is not offered) |
 | 1.19 | Optional: hit points (CON+SIZ)/10 for low pulp | 42 | auto (per-hero switch in Pulp options, drafts only) |
-| 1.20 | Optional: number of talents 0, 1, 3 or (high pulp) 4 instead of 2 | 8, 42 | auto (per-hero setting in Pulp options, 0-4, default 2, drafts only; a campaign's talents number is compared at join and shown as a note, not a block) |
+| 1.20 | Optional: number of talents 0, 1, 3 or (high pulp) 4 instead of 2 | 8, 42 | auto (per-hero setting in Pulp options, 0-4, default 2, drafts only; a draft made for a Pulp campaign follows the campaign's number at Review and Finish (see "Making a character for a campaign"); for any other hero the campaign's number is compared at join and shown as a note, not a block) |
 | 1.21 | Cash and assets by Credit Rating; living standards | 35, 42; Keeper Rulebook 47 | auto (the Pulp book's 1930s table, p. 42, and the Keeper Rulebook's 1920s column, p. 47, hold the same figures, so one set serves both rulesets; the Keeper Rulebook's modern-day column is not in the bot; see "The rest of the sheet") |
 | 1.22 | Backstory tables (description, ideology, significant people, possessions, traits) | 38-41 | none |
 
@@ -74,6 +74,15 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   Language(Own) is Own Language, and "Foreign" in any spelling because Language(Foreign) is the
   family's own skill. A name in another script works.
 - **Limit.** A family holds at most 200 specializations in use at once.
+- **Untrained, by `/check`** (sweep O; Keeper Rulebook pp. 54, 66-67). `/check Survival (Sea)` for a specialization
+  no sheet holds rolls at its family's base (Survival 10, Language and Pilot 01, Art/Craft 05, Science 01), the same
+  whether or not another player holds it. The check makes the definition, which nothing uses, so a later save may
+  tidy it away; an improvement tick on that roll names it again. Fighting and Firearms specializations, and custom
+  skills, have no family base (their base is given when one is named), so an unnamed one is still an unknown skill.
+- **Talents on a named Fighting or Firearms specialization** (sweep O; pp. 24-25). A talent part on every firearm
+  skill of the catalogue (Night Vision's shooting, Beady Eye) or on every melee one (Outmaneuver) is on a
+  specialization the player named in that family too ("Firearms (Air Rifle)", "Fighting (Bayonet)"); a part on one
+  firearm only (Rapid Fire's handgun) is not.
 - **Art/Craft, Science, Fighting, Firearms.** The catalogue's own members (Photography, Chemistry, Brawl,
   Handgun and the rest) stay single skills with their own names and bases; a named one ("Art/Craft (Pottery)",
   "Science (Linguistics)", "Fighting (Bayonet)", "Firearms (Crossbow)") joins them. A player may put points in
@@ -261,7 +270,13 @@ as no campaign.
   message after creation and the archetype preview give the number this draft takes. A hero holding more talents than
   the number in force (the Keeper lowered it, even to 0) can remove them on the Talents step: a choice that only
   removes is always accepted; one that adds is judged against the number, and while the hero holds more than the
-  number the refusal says to take talents away first. At 0 the step asks for no choice.
+  number the refusal says to take talents away first. At 0 the step asks for no choice. Since sweep O the campaign's
+  number binds the draft: more talents than it stops Finish, and the line names the talents held and how many to drop.
+  Fewer stop Finish at 2 (mid pulp, p. 8: two talents) and at 3 (p. 42: three apiece); at 1 and 4 fewer are allowed,
+  with a note, because the book reads those as "up to" (low pulp limits talents to one or none, high pulp lets a hero
+  choose up to four; pp. 8, 42; the reading of 3 as exact is **ours**). When the Keeper changes the number,
+  `/keeper rules` names the finished heroes playing in the campaign that hold more creation talents than the new
+  number; the bot removes none.
 
 Every creation step's footer names the campaign and its cap. The skill-point help says the cap in place of "Max 99"
 for a Pulp draft, and for a 7e draft when the cap is below 99 (a 7e cap of 99 or more leaves "Max 99", which is the
@@ -764,6 +779,7 @@ mention them: offering them to Pulp heroes as well is **ours**.
 - **Mythos.** A form takes the Cthulhu Mythos agreed with the Keeper (1-99; blank rolls the book's suggestion,
   1D10+5) and whether the investigator is a believer. The bot sets Cthulhu Mythos (higher than a talent's starting
   value only when it is higher: **ours**), Maximum Sanity falls with it, and a believer loses as much current Sanity.
+  A Pulp Scholar is never a believer (p. 21): the form says so in place of the question (item 1.10).
   Spells are the Keeper's call; the bot only says so.
 - **Backstory and the note.** Review says what the package still asks of the backstory (an injury or scar, or a phobia
   or mania; Medical a phobia or mania; Mythos two of those or an entity met, and how the investigator knows of the
@@ -1222,6 +1238,15 @@ Other limits:
 - two **Choices** panels open at once are not checked against each other: a pick named in an older panel can
   overwrite one saved since in a newer panel, without a warning. Close an old panel before opening another;
 - an own language's name can be changed but not cleared;
+- `/check` of a Fighting or Firearms specialization no sheet holds is an unknown skill, since its base is not known
+  (sweep O): name it with its base and a value first;
+- personal interest points on Cthulhu Mythos with the Keeper's agreement (Keeper Rulebook p. 36, Pulp p. 34) are not
+  offered in creation; the Occultist's elective is (docs/OCCUPATIONS.md section 8), and any other agreed value is set
+  on the finished sheet;
+- an occupation's named specialization (Pilot (Aircraft), Latin) is a Review note only where the data names it
+  (docs/OCCUPATIONS.md section 8);
+- the "up to" reading of 1 and 4 talents applies to drafts made for a campaign; a hero's own number in Pulp options
+  stays the number to take;
 - a specialization in use is shared with every player and is not renamed by the bot; its spelling is
   the first one saved. The naming menu shows at most 25 (the book's suggestions, then the hero's own,
   then others') and **Type another…** reaches the rest. A name that is not plain ASCII letters and

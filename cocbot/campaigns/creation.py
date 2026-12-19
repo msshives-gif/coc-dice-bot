@@ -166,6 +166,24 @@ def talents_in_force(conn: sqlite3.Connection, inv) -> int:
     return int(inv.creation_talents) if decided is None else int(decided)
 
 
+def talents_bound(conn: sqlite3.Connection, inv) -> bool:
+    """sweep O: whether a draft's talents number is its campaign's (creation_rules decides it), so the campaign's
+    number binds it at Review and Finish (cocbot.pulp.rules.talent_problems, ``bound``)."""
+    return inv.status == STATUS_DRAFT and creation_rules(conn, inv).talents is not None
+
+
+def heroes_over_talents(conn: sqlite3.Connection, campaign_id: int, n: int) -> List[Tuple[str, int]]:
+    """sweep O: (name, creation talents held) of each finished Pulp hero playing in the campaign with more creation
+    talents than ``n``, the number just set: the Keeper is told; the bot removes nothing."""
+    rows = conn.execute(
+        "SELECT i.name, COUNT(t.talent_key) FROM campaign_investigators ci JOIN investigators i "
+        "ON i.investigator_id = ci.investigator_id JOIN investigator_talents t ON t.investigator_id = i.investigator_id "
+        "AND t.kind = 'pulp' AND t.source = 'creation' WHERE ci.campaign_id = ? AND ci.status = 'active' "
+        "AND i.status <> ? GROUP BY i.investigator_id HAVING COUNT(t.talent_key) > ? ORDER BY lower(i.name)",
+        (int(campaign_id), STATUS_DRAFT, int(n))).fetchall()
+    return [(str(r[0]), int(r[1])) for r in rows]
+
+
 __all__ = ["CreationCampaign", "CreationPlan", "CreationRules", "NO_CAMPAIGN", "NO_CAMPAIGN_OPTION",
-           "campaign_for_creation", "channel_campaign", "choosable_campaigns", "creation_rules", "latest_rules",
-           "plan_creation", "talents_in_force"]
+           "campaign_for_creation", "channel_campaign", "choosable_campaigns", "creation_rules", "heroes_over_talents",
+           "latest_rules", "plan_creation", "talents_bound", "talents_in_force"]
