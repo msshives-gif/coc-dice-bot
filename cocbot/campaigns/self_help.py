@@ -6,11 +6,14 @@ spend time with a backstory entry: a Sanity roll (1D100 against current Sanity, 
 bonus die when the time is spent with the key connection. A success gives 1D6 Sanity in standard 7e and 1D10 in Pulp,
 never above the maximum (99 less Cthulhu Mythos); a failure costs 1 Sanity, and the table revises that backstory entry.
 With the key connection a success also ends an indefinite insanity, and a failure means the investigator no longer has a
-key connection. The bot stores no key connection (the player says whether the time was spent with it) and changes no
-backstory: those lines are reminders. A skip is logged too, so the offer is gone for that phase.
+key connection. Fix run FX13K, K-5: where the sheet marks a key connection (sweep P: investigators.key_connection, a
+filled backstory box), the offer names it and a failure with it clears the mark; where none is marked the player says
+whether the time was spent with one. The backstory text is not changed. A skip is logged too, so the offer is gone for
+that phase. K-3: a permanently insane investigator is refused (both rulesets).
 
-The Sanity goes through the campaign's resource events (as /keeper adjust writes them: logged, revertible from History),
-a loss counts toward the game day like any other; an ended insanity is a condition removal (revertible too).
+Fix run FX13K, K-4: self-help is downtime (Keeper Rulebook p. 169), so its Sanity is written as service.SAN_OUTSIDE_DAY
+(logged, revertible from History like a resource line) and counts toward no game day: it brings no insanity, except
+that Sanity 0 is Permanently insane (K-2). An ended insanity is a condition removal (revertible too).
 """
 from __future__ import annotations
 
@@ -46,6 +49,9 @@ class SelfHelp:
     maximum: Optional[int] = None
     san_event: Optional[int] = None         # the resource event, when Sanity changed
     insanity_ended: Optional[str] = None    # the indefinite insanity's condition label, when one ended
+    key_box: Optional[str] = None           # FX13K, K-5: the backstory box marked as the key connection, when used
+    key_cleared: bool = False               # its mark was removed (a failure with it)
+    permanent: bool = False                 # FX13K, K-2: Sanity reached 0 and Permanently insane was set
 
 
 def phase_event(conn: sqlite3.Connection, campaign_id: int) -> Optional[int]:
@@ -54,6 +60,14 @@ def phase_event(conn: sqlite3.Connection, campaign_id: int) -> Optional[int]:
     r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND kind=? "
                      "AND reverted_by_event_id IS NULL", (int(campaign_id), DEVELOPMENT_PHASE)).fetchone()
     return None if r is None or r[0] is None else int(r[0])
+
+
+def marked_key(conn: sqlite3.Connection, investigator_id: int) -> Optional[str]:
+    """Fix run FX13K, K-5: the backstory box the sheet marks as the key connection (a filled one), or None."""
+    from cocbot.characters.sheet_rest import load
+    rest = load(conn, int(investigator_id))
+    box = rest.key_connection
+    return box if box and rest.backstory.get(box) else None
 
 
 def used(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, phase: Optional[int] = None) -> bool:
@@ -82,7 +96,9 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
     try:
         camp = svc._campaign(campaign_id)
         p = svc._participant(campaign_id, investigator_id)
-        if camp is None or camp.status != "active" or p is None or p.status != "active":
+        if camp is not None and camp.status != "active":            # fix run FX13K, K-1
+            raise InvalidState(Msg("fx13k_ended", campaign=camp.name))
+        if camp is None or p is None or p.status != "active":
             raise NotFound(Msg("not_in_campaign"))
         if str(actor_id) != str(p.user_id) and svc.role_of(campaign_id, actor_id) not in KEEPER_ROLES:
             raise Forbidden(Msg("sw_k_sh_not_yours"))
@@ -92,6 +108,10 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
             raise InvalidState(Msg("sw_k_sh_no_phase"))
         if used(conn, campaign_id, investigator_id, phase):
             raise InvalidState(Msg("sw_k_sh_used", name=inv.name))
+        from cocbot.pulp.psychoanalysis import permanently_insane
+        if not skip and (permanently_insane(conn, campaign_id, investigator_id) or int(inv.san or 0) <= 0):
+            # fix run FX13K, K-3: permanently insane (the mark, or Sanity 0 itself: Keeper Rulebook pp. 156, 164)
+            raise InvalidState(Msg("fx13k_sh_permanent", name=inv.name))
         rules = svc.channel_rules(campaign_id)[1]
         if skip:
             svc._log(campaign_id, actor_id, SKIPPED, investigator_id)
@@ -105,9 +125,23 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         gained = roll_dice(1, die)[0] if success else None
         new = min(maximum if maximum is not None else 99, san + gained) if success else max(0, san - 1)
         ev = None
+        box = marked_key(conn, investigator_id) if key else None
+        permanent = cleared = False
         if new != san:
+            from cocbot.campaigns.service import SAN_OUTSIDE_DAY
+            from cocbot.i18n import render
             svc._set_value(campaign_id, investigator_id, "san", new)
-            ev = svc._log(campaign_id, actor_id, "resource", investigator_id, "san", san, new)
+            ev = svc._log(campaign_id, actor_id, SAN_OUTSIDE_DAY, investigator_id, "san", san, new,
+                          render("fx13k_sh_reason", "en"))
+            if new <= 0:                    # fix run FX13K, K-2: Sanity 0 is permanent, whoever wrote it
+                from cocbot.campaigns import sanity_day
+                permanent = not sanity_day._set(svc, actor_id, campaign_id, investigator_id, sanity_day.PERMANENT,
+                                                render("s2_cond_permanent", "en"), ev, True).held
+        if key and not success and box is not None:     # fix run FX13K, K-5: the lost key connection's mark goes
+            from cocbot.characters.service import touch
+            touch(conn, int(investigator_id))
+            repo.update(conn, int(investigator_id), {"key_connection": None})
+            cleared = True
         svc._log(campaign_id, actor_id, DONE if success else FAILED, investigator_id, "key" if key else "entry",
                  check.roll, None if gained is None else gained)
         ended = None
@@ -125,7 +159,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         raise
     conn.commit()
     return SelfHelp(camp.name, inv.id, inv.name, rules.ruleset, key, False, check.roll, tuple(candidates or ()),
-                    san, success, die, gained, san, new, maximum, ev, ended)
+                    san, success, die, gained, san, new, maximum, ev, ended, box, cleared, permanent)
 
 
-__all__ = ["DONE", "FAILED", "KINDS", "SKIPPED", "SelfHelp", "phase_event", "self_help", "used"]
+__all__ = ["DONE", "FAILED", "KINDS", "SKIPPED", "SelfHelp", "marked_key", "phase_event", "self_help", "used"]

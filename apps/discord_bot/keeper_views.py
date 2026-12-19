@@ -601,11 +601,18 @@ def keeper_change_text(conn, res, keeper: object, lang: str) -> str:
         lines = [render("sw_k_kc_post", code, keeper=mention(keeper), name=res.name, what=what, old=res.old,
                         new=res.new, diff=f"{diff:+d}", reason=why)]
         for f, a, b in res.follows:
-            lines.append("• " + render("sw_k_kc_follow", code, what=render(f"sw_k_kc_f_{f}", code),
+            name = render(f if f.startswith("fx13k_") else f"sw_k_kc_f_{f}", code)     # FX13K, K-7: a skill raised
+            lines.append("• " + render("sw_k_kc_follow", code, what=name,
                                        old="—" if a is None else a, new="—" if b is None else b))
         if any(f == "san" for f, _, _ in res.follows) and res.key == "cthulhu_mythos":
             lines.append(render("sw_k_kc_san_lowered", code, name=res.name))
+        if getattr(res, "permanent", False):          # fix run FX13K, K-2: Sanity 0 holds Permanently insane
+            lines.append(render("fx13k_kc_permanent", code, name=res.name))
         lines.append(render("sw_k_kc_not_revertible", code, old=res.old))
+        if getattr(res, "lines", ()):                  # fix run FX13K, K-6: what it lowered is reverted from History
+            from cocbot.ui.keeper_text import resource_name
+            lines.append(render("fx13k_kc_follow_hint", code, what=", ".join(
+                f"{resource_name(f, code)} #{ev}" for f, ev in res.lines)))
         return "\n".join(lines)
     if lang == "both":
         en, zh = one("en"), one("zh")

@@ -38,6 +38,9 @@ ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER = "keeper", "assistant", "player"
 KEEPER_ROLES = (ROLE_KEEPER, ROLE_ASSISTANT)
 RESOURCES = ("hp", "mp", "san", "luck")
 RECOVERY_EVENT = "pulp_recover_luck"    # lane Lk: a Luck recovery's gain (Pulp or standard 7e), Keeper-revertible
+# fix run FX13K, K-4 and K-6: a Sanity change outside any game day (self-help's downtime, a Keeper's change lowering the
+# maximum): written and revertible like a resource line, but no game day counts it and it brings no insanity check
+SAN_OUTSIDE_DAY = "fx13k_san"
 LUCK_MAX = 99
 QUIET_REF = 0       # lane Un fix, F1: ref_id of a `/keeper adjust quiet:` resource event (no real id is 0)
 MAX_CONDITIONS = 10
@@ -124,7 +127,8 @@ class Event:
 
     @property
     def revertible(self) -> bool:
-        return (self.kind in ("resource", "condition_add", "condition_remove", "hp_hit", RECOVERY_EVENT)
+        return (self.kind in ("resource", "condition_add", "condition_remove", "hp_hit", RECOVERY_EVENT,
+                              SAN_OUTSIDE_DAY)
                 and self.reverted_by_event_id is None and self.reverts_event_id is None)
 
     @property
@@ -202,9 +206,15 @@ class CampaignService:
         m = self._member(campaign_id, user_id)
         return m.role if m and m.status == "active" else None
 
-    def _require(self, campaign_id: int, actor_id: object, roles: Sequence[str]) -> Tuple[Campaign, Member]:
+    def _require(self, campaign_id: int, actor_id: object, roles: Sequence[str],
+                 read: bool = False) -> Tuple[Campaign, Member]:
+        """The campaign and the actor's active membership in one of the roles. Fix run FX13K, K-1: an ended (archived)
+        campaign refuses in words anyone who was ever a member of it, unless this is a read (its history, its rules,
+        the campaign looked up by number)."""
         camp = self._campaign(campaign_id)
         m = self._member(campaign_id, actor_id) if camp else None
+        if camp is not None and m is not None and camp.status != "active" and not read:
+            raise InvalidState(Msg("fx13k_ended", campaign=camp.name))
         if camp is None or m is None or m.status != "active":
             raise NotFound(Msg("campaign_not_found"))
         if m.role not in roles:
@@ -228,6 +238,9 @@ class CampaignService:
     def _log(self, campaign_id: int, actor_id: object, kind: str, investigator_id: Optional[int] = None,
              field: Optional[str] = None, old: object = None, new: object = None, reason: Optional[str] = None,
              ref_id: Optional[int] = None, reverts: Optional[int] = None) -> int:
+        st = self.conn.execute("SELECT name, status FROM campaigns WHERE campaign_id=?", (int(campaign_id),)).fetchone()
+        if st is not None and st[1] != "active":    # fix run FX13K, K-1: nothing more is written to an ended campaign
+            raise InvalidState(Msg("fx13k_ended", campaign=st[0]))
         cur = self.conn.execute(
             """
             INSERT INTO campaign_events (campaign_id, investigator_id, actor_user_id, kind, field, old_value,
@@ -306,8 +319,8 @@ class CampaignService:
         return self._campaign(cid)  # type: ignore[return-value]
 
     def get(self, actor_id: object, campaign_id: int) -> Tuple[Campaign, Member]:
-        """Campaign + the actor's membership (any active role)."""
-        return self._require(campaign_id, actor_id, (ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER))
+        """Campaign + the actor's membership (any active role); an ended campaign too (a read: FX13K, K-1)."""
+        return self._require(campaign_id, actor_id, (ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER), read=True)
 
     def list_for(self, actor_id: object, roles: Sequence[str] = (ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER)
                  ) -> List[Tuple[Campaign, str]]:
@@ -332,12 +345,17 @@ class CampaignService:
             "SELECT channel_id FROM campaign_channels WHERE campaign_id=? ORDER BY added_at", (int(campaign_id),))]
 
     def _check_channel_free(self, channel_id: object, campaign_id: Optional[int] = None) -> None:
-        r = self.conn.execute("SELECT campaign_id FROM campaign_channels WHERE channel_id=?",
+        # fix run FX13K, K-1: a link an ended campaign still holds (none since the end unlinks them) does not hold the
+        # channel; _link drops it
+        r = self.conn.execute("SELECT ch.campaign_id FROM campaign_channels ch JOIN campaigns c "
+                              "ON c.campaign_id = ch.campaign_id WHERE ch.channel_id=? AND c.status='active'",
                               (str(channel_id),)).fetchone()
         if r and int(r[0]) != campaign_id:
             raise InvalidState(Msg("channel_taken"))
 
     def _link(self, campaign_id: int, actor_id: object, channel_id: object, guild_id: Optional[object]) -> None:
+        self.conn.execute("DELETE FROM campaign_channels WHERE channel_id=? AND campaign_id IN (SELECT campaign_id "
+                          "FROM campaigns WHERE status<>'active')", (str(channel_id),))
         self.conn.execute("INSERT INTO campaign_channels (channel_id, campaign_id, guild_id, added_by) "
                           "VALUES (?, ?, ?, ?)", (str(channel_id), int(campaign_id),
                                                    None if guild_id is None else str(guild_id), str(actor_id)))
@@ -460,7 +478,7 @@ class CampaignService:
         self.last_states = reconcile(self, campaign_id, inv.id, inv.hp, actor_id)
 
     def pending(self, actor_id: object, campaign_id: int) -> List[Tuple[Member, Optional[Investigator]]]:
-        self._require(campaign_id, actor_id, KEEPER_ROLES)
+        self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
         rows = self.conn.execute("SELECT user_id FROM campaign_members WHERE campaign_id=? AND status='requested' "
                                  "ORDER BY updated_at", (int(campaign_id),)).fetchall()
         out = []
@@ -588,7 +606,7 @@ class CampaignService:
             self._leave(campaign_id, user_id, actor_id, "remove", self._clean_reason(reason), expect_rev)
 
     def leave(self, actor_id: object, campaign_id: int, expect_rev: Optional[int] = None) -> None:
-        camp, m = self.get(actor_id, campaign_id)
+        camp, m = self._require(campaign_id, actor_id, (ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER))
         if m.role == ROLE_KEEPER:
             raise InvalidState(Msg("primary_cannot_leave"))
         with self._tx():
@@ -648,7 +666,7 @@ class CampaignService:
         return tuple(Condition(int(r[0]), int(r[1]), int(r[2]), r[3], r[4], r[5], r[6], r[7]) for r in rows)
 
     def roster(self, actor_id: object, campaign_id: int) -> List[RosterEntry]:
-        self._require(campaign_id, actor_id, KEEPER_ROLES)
+        self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
         rows = self.conn.execute(
             "SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND status='active' "
             "ORDER BY joined_at", (int(campaign_id),)).fetchall()
@@ -807,7 +825,7 @@ class CampaignService:
     def history(self, actor_id: object, campaign_id: int, investigator_id: Optional[int] = None,
                 limit: int = 15, offset: int = 0) -> List[Event]:
         """Newest first; ``offset``: how many newer lines to skip (the History screen's pages, fix FX2)."""
-        self._require(campaign_id, actor_id, KEEPER_ROLES)
+        self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
         sql = ("SELECT event_id FROM campaign_events WHERE campaign_id=?"
                + (" AND investigator_id=?" if investigator_id is not None else "")
                + " ORDER BY event_id DESC LIMIT ? OFFSET ?")
@@ -848,7 +866,7 @@ class CampaignService:
             return self.revert(actor_id, campaign_id, cause, reason)
         san_change = None
         with self._tx():
-            if ev.kind in ("resource", RECOVERY_EVENT):      # lane Lk: a Luck recovery's gain is set back the same way
+            if ev.kind in ("resource", RECOVERY_EVENT, SAN_OUTSIDE_DAY):      # lane Lk: a Luck recovery's gain too
                 p = self._participant(campaign_id, ev.investigator_id)
                 current = getattr(p, ev.field)
                 if str(current) != ev.new_value:
@@ -861,11 +879,18 @@ class CampaignService:
                 self._set_value(campaign_id, ev.investigator_id, ev.field, old)
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, ev.field, current, old,
                                    reason, reverts=ev.id)
+                if ev.field == "san" and ev.kind != "resource" and old is not None and old <= 0:
+                    # fix run FX13K, K-2: Sanity 0 holds Permanently insane (p. 156), once (a resource line's revert
+                    # is settled by sanity_day.settle_in_tx below)
+                    from cocbot.campaigns import sanity_day
+                    sanity_day._set(self, actor_id, campaign_id, ev.investigator_id, sanity_day.PERMANENT,
+                                    render("s2_cond_permanent", "en"), new_id, True)
                 if ev.field == "hp":                    # lane S1: the states the reverted change set go with it
                     from cocbot.pulp.states import after_revert
                     self.last_states = after_revert(self, campaign_id, ev.investigator_id, ev.id, current, old,
                                                     actor_id)
-                elif ev.field == "san" and ev.old_value not in (None, "None") and current is not None \
+                elif ev.field == "san" and ev.kind == "resource" and ev.old_value not in (None, "None") \
+                        and current is not None \
                         and int(current) != int(ev.old_value):     # the change as made, whatever the maximum allows now
                     san_change = int(current) > int(ev.old_value)  # lane S2: settled once it is marked reverted (below)
             elif ev.kind == "hp_hit":                   # a hit on a hero at 0: the states it set go

@@ -690,7 +690,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         try:
             camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
             with get_conn(self.db_path) as conn:
-                old, camp = rename_campaign(conn, interaction.user.id, camp.id, name)
+                old, camp = rename_campaign(conn, interaction.user.id, camp.id, name,
+                                            getattr(interaction, "guild_id", None))
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
@@ -717,8 +718,10 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
 
         async def confirm(it: discord.Interaction) -> None:
             target = post_channel(self.db_path, camp.id, getattr(it, "channel_id", None))   # before it is unlinked
+            from cocbot.campaigns.lifecycle import closing
             try:
                 with get_conn(self.db_path) as conn:
+                    closed = closing(conn, camp.id)         # fix run FX13K, K-1: said in the end post
                     done, freed, _ = end_campaign(conn, it.user.id, camp.id)
             except CharacterError as e:
                 await reply_error(it, e, ctx)
@@ -726,6 +729,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             await it.response.edit_message(content=render("sw_k_ended", ctx.lang, campaign=done.name, n=len(freed),
                                                           id=done.id)[:2000], embed=None, view=None)
             post = render("sw_k_ended_post", ctx.lang, keeper=mention(it.user.id), campaign=done.name, n=len(freed))
+            post += "\n" + render("fx13k_ended_post_more", ctx.lang, closed=closed)
             await _post_to(it, target, post, ctx.lang)
 
         async def cancel(it: discord.Interaction) -> None:

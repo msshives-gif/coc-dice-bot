@@ -49,10 +49,15 @@ class SweepKTests(unittest.TestCase):
         with self.assertRaises(CharacterError):                     # a player is not a Keeper
             keeper_change(self.conn, ALICE, self.camp, self.ada, "Occult", "+5")
         line = self.camps.history(KEEPER, self.camp, self.ada, limit=5)
-        self.assertEqual([(e.kind, e.actor_user_id, e.reason) for e in line[:2]],
+        keeper = [e for e in line if e.kind.startswith("sw_k_keeper")]
+        self.assertEqual([(e.kind, e.actor_user_id, e.reason) for e in keeper],
                          [("sw_k_keeper_char", str(KEEPER), None),
                           ("sw_k_keeper_skill", str(KEEPER), "the Necronomicon")])
-        self.assertFalse(any(e.revertible for e in line[:2]))
+        self.assertFalse(any(e.revertible for e in keeper))
+        # fix run FX13K, K-6: what the change lowered is a line of its own, revertible; SAN's counts toward no day
+        self.assertEqual([(e.kind, e.field, e.old_value, e.new_value, e.revertible) for e in line
+                          if e.field in ("hp", "san")],
+                         [("resource", "hp", "12", "9", True), ("fx13k_san", "san", "45", "39", True)])
 
     def test_self_help_once_a_phase_with_the_rulesets_die_and_the_key_connection(self):
         from cocbot.campaigns.quick_adjust import keeper_adjust
@@ -78,9 +83,18 @@ class SweepKTests(unittest.TestCase):
         from cocbot.campaigns.sanity_used import DEVELOPMENT_PHASE
         self.camps._log(self.camp, KEEPER, DEVELOPMENT_PHASE)       # the next phase (development_phase waits 12 hours)
         self.conn.commit()
-        dice.set_rng(SeqRandom([9, 9]))                             # 99: failure, 1 lost
-        res = self_help(self.conn, ALICE, self.camp, self.ada, False)
+        from cocbot.campaigns.sanity_day import day_state
+        from cocbot.characters.sheet_rest import SheetRestService, load
+        rest = SheetRestService(self.conn)                          # fix run FX13K, K-5: a key connection marked
+        rest.set_backstory(ALICE, self.ada, {"people": "My best friend"})
+        rest.set_key_connection(ALICE, self.ada, "people")
+        lost = day_state(self.conn, self.camp, self.ada).lost
+        dice.set_rng(SeqRandom([9, 9, 9]))                          # 99: failure, 1 lost
+        res = self_help(self.conn, ALICE, self.camp, self.ada, True)
         self.assertEqual((res.success, res.die, res.san_before, res.san_after), (False, 10, 41, 40))
+        self.assertEqual((res.key_box, res.key_cleared, load(self.conn, self.ada).key_connection),
+                         ("people", True, None))                    # the failure clears the mark
+        self.assertEqual(day_state(self.conn, self.camp, self.ada).lost, lost)      # K-4: downtime, no day counts it
 
     def test_the_pdf_keeps_starting_sanity_prints_base_ticks_and_the_bots_insanity_number(self):
         from cocbot.campaigns.quick_adjust import keeper_adjust
@@ -108,6 +122,19 @@ class SweepKTests(unittest.TestCase):
         self.camps.join(ALICE, other, self.ada)                     # one campaign at a time: the ended one is not
         with self.assertRaises(CharacterError):
             end(self.conn, KEEPER, self.camp)
+        # fix run FX13K, K-1: the ended campaign is closed; its old Keeper reaches no hero and writes nowhere
+        from cocbot.campaigns.keeper_sheet import keeper_change
+        lines = self.conn.execute("SELECT COUNT(*) FROM campaign_events").fetchone()[0]
+        for write in (lambda: keeper_change(self.conn, KEEPER, self.camp, self.ada, "Cthulhu Mythos", "+20"),
+                      lambda: self.camps._log(self.camp, KEEPER, "sanity_bout"),          # an old button's writer
+                      lambda: self.camps.link_channel(KEEPER, self.camp, TABLE + 1, GUILD)):
+            with self.assertRaises(CharacterError) as caught:
+                write()
+            self.assertIn("has ended", str(caught.exception.args[0]))
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM campaign_events").fetchone()[0], lines)
+        self.assertEqual(self.conn.execute("SELECT status FROM campaign_investigators WHERE campaign_id=?",
+                                           (self.camp,)).fetchone()[0], "left")
+        self.assertTrue(self.camps.history(KEEPER, self.camp))     # its history stays readable
 
 
 if __name__ == "__main__":

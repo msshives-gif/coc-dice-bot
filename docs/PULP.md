@@ -770,7 +770,8 @@ The paper investigator sheet's other parts are on the bot's sheet too (migration
   menu marks one filled box as the investigator's key connection, or none. The page shows it starred with a line
   naming it, the PDF's box starts with "* ", and Review notes once while none is marked (a note, never a stop). A box
   emptied later carries no mark. The mark is the box (ours: the book asks for one entry; the bot marks the box that
-  holds it, not a part of its text). The development phase does not use it yet.
+  holds it, not a part of its text). Self-help uses it (fix run FX13K): its button names the marked box, and a failure with it
+  clears the mark ("Self-help in the development phase").
 - **Weapons.** Any number up to 20, each with a name, the skill it uses (one this investigator's ruleset offers),
   damage as text (`1D8+DB`), range, attacks, ammo and a malfunction number (1-100, and "00" is read as 100, as the
   Pulp table writes it: p. 257); attacks, ammo, malfunction and impales share the form's last box. Sweep P: the parts
@@ -1150,18 +1151,26 @@ and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets
 - **When.** After a participant's skill rolls in `/keeper development` (their button), their post carries
   **Self-help**, **Self-help with the key connection** and **Skip self-help**, for that player (a Keeper may press
   them). Once per phase: a use or a skip is logged, and a second one in the same phase (the latest
-  `/keeper development` run that was logged) is refused, after a restart too.
+  `/keeper development` run that was logged) is refused, after a restart too. Fix run FX13K: `/keeper development` run
+  again in the same phase (its buttons live in memory only) posts the self-help offer again for each participant who
+  has not taken or skipped it; the skill rolls are not offered again by it.
+- **Who.** A permanently insane investigator (the bot's mark, or Sanity 0) is refused in words, in both rulesets
+  (Keeper Rulebook pp. 156, 164; for Pulp, **ours**). Nothing is written to an ended campaign.
 - **The roll.** A Sanity roll, 1D100 against current Sanity with the campaign's check rules; with the key connection
   one bonus die (the book's one exception to no bonus dice on Sanity rolls). Success: 1D6 Sanity (standard 7e) or 1D10
   (Pulp), never above the maximum (99 less Cthulhu Mythos). Failure: 1 Sanity lost, and the post reminds the table to
   revise that backstory entry. With the key connection, a success also ends an indefinite insanity the bot set (the
   mark is removed, an ordinary condition removal) and a failure means the investigator has no key connection any more
-  (said; a new one can come at a later phase). A roll of 01 says a lost key connection may be replaced now (Keeper
+  (said; the sheet's mark is cleared, so the star leaves the Backstory page and the PDF; a new one can be marked at a
+  later phase). A roll of 01 says a lost key connection may be replaced now (Keeper
   Rulebook p. 169; applying that to Pulp too is **ours**).
-- **What the bot does not hold.** No key connection is stored: the player says whether the time was spent with it.
-  The backstory is not changed. A Pulp hero in a standard 7e campaign rolls 1D6 (the campaign's rules; **ours**).
-- The Sanity goes through the campaign's resource events, posted, in the history and revertible; a loss counts toward
-  the game day like any other and its post carries the day's lines.
+- **The key connection.** Where the sheet marks one (a filled backstory box, sweep P), the button names it; where none
+  is marked, the player says whether the time was spent with one (the button as before). The backstory text is not
+  changed. A Pulp hero in a standard 7e campaign rolls 1D6 (the campaign's rules; **ours**).
+- **Downtime** (Keeper Rulebook p. 169; fix run FX13K). The Sanity is written as a `fx13k_san` line: posted, in the
+  history and revertible like a resource change, but counted toward no game day, so a failure brings no insanity check
+  and no bout (the post says so in a line). The one exception: a failure that leaves Sanity at 0 sets *Permanently
+  insane* (p. 156), as every writer of Sanity in a campaign does.
 - **Money** is a reminder only: the phase's opening post says in one line that Credit Rating and cash are reviewed
   between adventures (Keeper Rulebook pp. 95-97); nothing is computed.
 
@@ -1294,8 +1303,9 @@ Other limits:
 
 - sweep K: a Keeper's `/keeper change` is not reverted from History (it is corrected by running the command again with
   the old value, which the post names); an ended campaign (`/keeper end`) cannot be reopened by the bot, and is
-  reached only by its number (`/keeper panel campaign:<id>`), where nothing more can be written; self-help keeps no
-  key connection on the sheet (the player says whether one was used);
+  reached only by its number (`/keeper panel campaign:<id>`), where nothing more can be written; a Keeper's change of
+  DEX or EDU that raised a trained Dodge or Language (Own) to its new base is not undone by running the change again
+  with the old value (fix run FX13K; the skill is changed back with `/keeper change`);
 - combat (docs/ROLLS.md section 13): enemies are not tracked, so damage to them is shown on the post (with the
   armour a Keeper types), not applied; only a campaign's participants can take a damage post through **Apply to…**.
   Splitting automatic fire between targets is the Keeper's call and done by hand (a check per target). A damage post's

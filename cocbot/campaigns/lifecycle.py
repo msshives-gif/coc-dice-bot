@@ -1,21 +1,23 @@
 """Sweep K: a campaign renamed, or ended (archived), by its primary Keeper (docs/CAMPAIGNS.md section 1).
 
 Ending a campaign sets its status to archived (the column migration 013 made): every reader that asks for an active
-campaign then passes it by, so its investigators are free to join another (one campaign at a time counts active
-campaigns only), and nothing more can be written to it. Its channels are unlinked (each logged as an unlink), so a new
-campaign can take them; its members, participants, rules and history stay as they were, readable with
+campaign then passes it by, and nothing more can be written to it (fix run FX13K: CampaignService refuses every write in
+words). Its players' memberships end as a Keeper's remove ends them, so its investigators are free to join another;
+its pending requests and invitations are closed; its channels are unlinked (each logged), so a new campaign can take
+them; its Keepers, rules and history stay, readable with
 `/keeper panel campaign:<id>`. There is no way back from the bot (a known limit, docs/PULP.md section 7).
 """
 from __future__ import annotations
 
 import sqlite3
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
-from cocbot.campaigns.service import NAME_MAX_LEN, ROLE_KEEPER, Campaign, CampaignService
+from cocbot.campaigns.service import NAME_MAX_LEN, ROLE_KEEPER, ROLE_PLAYER, Campaign, CampaignService
 from cocbot.characters.service import InvalidState, ValidationError
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, render
 
 RENAME_EVENT, END_EVENT = "sw_k_rename", "sw_k_end"
+CLOSED_EVENT = "fx13k_closed"       # fix run FX13K, K-1: a request or invitation closed by the end (new: the user)
 
 
 def _open(svc: CampaignService, actor_id: object, campaign_id: int) -> Campaign:
@@ -32,6 +34,12 @@ def released(conn: sqlite3.Connection, campaign_id: int) -> List[str]:
         "WHERE ci.campaign_id=? AND ci.status='active' ORDER BY ci.joined_at", (int(campaign_id),))]
 
 
+def closing(conn: sqlite3.Connection, campaign_id: int) -> int:
+    """Fix run FX13K, K-1: how many pending requests and invitations an end would close."""
+    return int(conn.execute("SELECT COUNT(*) FROM campaign_members WHERE campaign_id=? AND role=? AND status IN "
+                            "('invited', 'requested')", (int(campaign_id), ROLE_PLAYER)).fetchone()[0])
+
+
 def check_end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[Campaign, List[str]]:
     """Before the confirmation: the campaign (primary Keeper, still active) and who it would release."""
     camp = _open(CampaignService(conn), actor_id, campaign_id)
@@ -39,22 +47,52 @@ def check_end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> T
 
 
 def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[Campaign, List[str], List[str]]:
-    """Archive the campaign: (the campaign, the investigators released, the channels unlinked)."""
+    """Archive the campaign: (the campaign, the investigators released, the channels unlinked). Fix run FX13K, K-1:
+    every player's membership ends as a Keeper's remove ends it (logged, the participation left), every pending
+    request and invitation is closed (logged, counted beforehand by closing), and the status is set last: from then on
+    the service writes nothing to it (CampaignService._log)."""
     svc = CampaignService(conn)
     camp = _open(svc, actor_id, campaign_id)
     with svc._tx():
         names = released(conn, campaign_id)
+        reason = render("fx13k_end_reason", "en")
+        for user_id, status in conn.execute(
+                "SELECT user_id, status FROM campaign_members WHERE campaign_id=? AND role=? AND status IN "
+                "('active', 'invited', 'requested') ORDER BY updated_at, user_id", (int(campaign_id), ROLE_PLAYER)
+        ).fetchall():
+            if status == "active":
+                svc._leave(campaign_id, user_id, actor_id, "remove", reason)
+            else:
+                svc._set_member(campaign_id, user_id, ROLE_PLAYER, "removed")
+                svc._log(campaign_id, actor_id, CLOSED_EVENT, field="status", old=status, new=str(user_id))
         channels = [r[0] for r in conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? "
                                                 "ORDER BY added_at, rowid", (int(campaign_id),))]
         for ch in channels:
             conn.execute("DELETE FROM campaign_channels WHERE channel_id=? AND campaign_id=?", (ch, int(campaign_id)))
             svc._log(campaign_id, actor_id, "channel_unlink", old=str(ch))
-        conn.execute("UPDATE campaigns SET status='archived' WHERE campaign_id=?", (int(campaign_id),))
         svc._log(campaign_id, actor_id, END_EVENT, field="status", old="active", new="archived")
+        conn.execute("UPDATE campaigns SET status='archived' WHERE campaign_id=?", (int(campaign_id),))
     return camp, names, channels
 
 
-def rename(conn: sqlite3.Connection, actor_id: object, campaign_id: int, name: object) -> Tuple[str, Campaign]:
+def _name_taken(conn: sqlite3.Connection, campaign_id: int, name: str, guild_id: Optional[object]) -> bool:
+    """Fix run FX13K, K-9: another active campaign of the same server (a channel linked in a server this campaign has a
+    channel in, or the server the command came from) already has this name (letter case aside)."""
+    guilds = {str(r[0]) for r in conn.execute("SELECT DISTINCT guild_id FROM campaign_channels WHERE campaign_id=? AND "
+                                              "guild_id IS NOT NULL", (int(campaign_id),))}
+    if guild_id is not None:
+        guilds.add(str(guild_id))
+    if not guilds:
+        return False
+    marks = ",".join("?" for _ in guilds)
+    return conn.execute(
+        f"SELECT 1 FROM campaigns c JOIN campaign_channels ch ON ch.campaign_id = c.campaign_id WHERE c.status='active' "
+        f"AND c.campaign_id<>? AND lower(c.name)=lower(?) AND ch.guild_id IN ({marks}) LIMIT 1",
+        (int(campaign_id), name, *sorted(guilds))).fetchone() is not None
+
+
+def rename(conn: sqlite3.Connection, actor_id: object, campaign_id: int, name: object,
+           guild_id: Optional[object] = None) -> Tuple[str, Campaign]:
     """A new name, under the rule /campaign create's name follows: (the old name, the campaign as it is now)."""
     svc = CampaignService(conn)
     camp = _open(svc, actor_id, campaign_id)
@@ -63,10 +101,12 @@ def rename(conn: sqlite3.Connection, actor_id: object, campaign_id: int, name: o
         raise ValidationError(Msg("campaign_name_invalid", max=NAME_MAX_LEN))
     if clean == camp.name:
         raise InvalidState(Msg("sw_k_rename_same", campaign=camp.name))
+    if _name_taken(conn, campaign_id, clean, guild_id):
+        raise InvalidState(Msg("fx13k_name_taken", name=clean))
     with svc._tx():
         conn.execute("UPDATE campaigns SET name=? WHERE campaign_id=?", (clean, int(campaign_id)))
         svc._log(campaign_id, actor_id, RENAME_EVENT, field="name", old=camp.name, new=clean)
     return camp.name, svc._campaign(campaign_id)
 
 
-__all__ = ["END_EVENT", "RENAME_EVENT", "check_end", "end", "released", "rename"]
+__all__ = ["CLOSED_EVENT", "END_EVENT", "closing", "RENAME_EVENT", "check_end", "end", "released", "rename"]

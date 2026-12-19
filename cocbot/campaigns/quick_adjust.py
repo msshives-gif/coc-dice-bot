@@ -201,6 +201,7 @@ def find_investigator(svc: CampaignService, actor_id: object, campaign_id: int, 
     """The investigator `/keeper adjust` names: a number is the investigator's id (an autocomplete pick sends it),
     else the name of exactly one active participant, in any letter case. The roster is the Keepers' (Keeper roles)."""
     value = " ".join(str(text or "").split())
+    svc.require_keeper(actor_id, campaign_id)           # fix run FX13K, K-1: an ended campaign says so
     roster = svc.roster(actor_id, campaign_id)
     if value.isascii() and value.isdigit():
         if int(value) >= 2 ** 63:                       # lane Un-c: more than the database holds: not found

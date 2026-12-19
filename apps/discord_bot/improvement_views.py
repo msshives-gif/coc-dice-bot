@@ -237,7 +237,9 @@ def self_help_text(res, lang: str) -> str:
                                                                                          res.candidates),
                      san=res.target)
               if res.key else render("sw_k_sh_rolled", lang, roll=f"{res.roll:02d}", san=res.target))
-    head = render("sw_k_sh_head_key" if res.key else "sw_k_sh_head", lang, name=res.name)
+    box = getattr(res, "key_box", None)
+    head = (render("fx13k_sh_head_key_named", lang, name=res.name, box=label(f"b1_box_{box}", lang, 200)) if box
+            else render("sw_k_sh_head_key" if res.key else "sw_k_sh_head", lang, name=res.name))
     lines = [head, rolled]
     if res.success:
         lines.append(render("sw_k_sh_gain", lang, die=f"1D{res.die}", gained=res.gained))
@@ -246,13 +248,19 @@ def self_help_text(res, lang: str) -> str:
     if res.san_after != res.san_before:
         lines.append("• " + render("qa_line", lang, field=resource_name("san", lang), old=res.san_before,
                                    new=res.san_after, max=res.maximum, diff=f"{res.san_after - res.san_before:+d}"))
+        if res.san_after < res.san_before:      # fix run FX13K, K-4: downtime, not a game day's loss
+            lines.append(render("fx13k_sh_downtime", lang))
     elif res.success:
         lines.append(render("sw_k_sh_at_max", lang, max=res.maximum))
+    if getattr(res, "permanent", False):        # fix run FX13K, K-2
+        lines.append(render("fx13k_sh_permanent_now", lang, name=res.name))
     if res.key and res.success:
         lines.append(render("sw_k_sh_insanity_ended" if res.insanity_ended else "sw_k_sh_no_insanity", lang,
                             name=res.name))
     elif res.key:
         lines.append(render("sw_k_sh_key_lost", lang, name=res.name))
+        if getattr(res, "key_cleared", False):  # fix run FX13K, K-5: the mark leaves the sheet and the PDF
+            lines.append(render("fx13k_sh_key_cleared", lang, box=label(f"b1_box_{box}", lang, 200)))
     elif not res.success:
         lines.append(render("sw_k_sh_revise", lang))
     if res.roll == 1:
@@ -264,14 +272,18 @@ class SelfHelpView(discord.ui.View):
     """Sweep K: on a participant's development post, "Self-help", "Self-help with the key connection" and "Skip"; for
     the player or a Keeper, once (the writer refuses a second time in the same phase, after a restart too)."""
 
-    def __init__(self, db_path: str, campaign_id: int, investigator_id: int, lang: str):
+    def __init__(self, db_path: str, campaign_id: int, investigator_id: int, lang: str, key_box: Optional[str] = None):
         super().__init__(timeout=DEVELOPMENT_WINDOW_SECONDS)
         self.db_path, self.campaign_id, self.investigator_id, self.lang = db_path, campaign_id, investigator_id, lang
         self.message = None
         for code, emoji, style, key, skip in (("sw_k_sh_btn", "🕯️", discord.ButtonStyle.primary, False, False),
                                               ("sw_k_sh_btn_key", "💞", discord.ButtonStyle.primary, True, False),
                                               ("sw_k_sh_btn_skip", None, discord.ButtonStyle.secondary, False, True)):
-            b = discord.ui.Button(label=label(code, lang, 80), emoji=emoji, style=style)
+            if key and key_box:                 # fix run FX13K, K-5: the connection the sheet marks, by name
+                text = label("fx13k_sh_btn_key_named", lang, 80, box=label(f"b1_box_{key_box}", lang, 60))
+            else:
+                text = label(code, lang, 80)
+            b = discord.ui.Button(label=text, emoji=emoji, style=style)
             b.callback = self._press(key, skip)  # type: ignore[assignment]
             self.add_item(b)
 
@@ -290,13 +302,7 @@ class SelfHelpView(discord.ui.View):
                 await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
                 return
             text = self_help_text(res, self.lang)
-            view = None
-            if res.san_event is not None and res.san_after is not None and res.san_before is not None \
-                    and res.san_after < res.san_before:         # a loss: the day's total and any insanity (lane S2)
-                from apps.discord_bot.sanity_day_views import follow, with_lines
-                lines, view, _ = follow(self.db_path, interaction.user.id, self.campaign_id, self.investigator_id,
-                                        res.san_event, self.lang, public=True)
-                text = with_lines(text, lines)
+            view = None                         # fix run FX13K, K-4: downtime: no day's total, no insanity check
             self.stop()
             message = getattr(interaction, "message", None)
             if message is not None:
@@ -314,12 +320,13 @@ def self_help_view(db_path: str, campaign_id: Optional[int], investigator_id: in
     """The offer, when the participant has not had self-help in the campaign's latest phase."""
     if campaign_id is None:
         return None
-    from cocbot.campaigns.self_help import phase_event, used
+    from cocbot.campaigns.self_help import marked_key, phase_event, used
     with get_conn(db_path) as conn:
         phase = phase_event(conn, campaign_id)
         if phase is None or used(conn, campaign_id, investigator_id, phase):
             return None
-    return SelfHelpView(db_path, campaign_id, investigator_id, lang)
+        box = marked_key(conn, investigator_id)
+    return SelfHelpView(db_path, campaign_id, investigator_id, lang, box)
 
 
 def _with_used(text: str, used, lang: str) -> str:
@@ -385,6 +392,17 @@ async def keeper_development(interaction, ctx, camp) -> None:
             sent = await interaction.followup.send(render("b3_dev_more", ctx.lang, campaign=camp.name), view=view,
                                                    allowed_mentions=none)
         hold(view, sent)
+    if used is not None and not used[0]:
+        # fix run FX13K, K-8: the command run again in the same phase (its buttons live in memory only) offers
+        # self-help again to each participant who has not taken or skipped it; the skill rolls are not offered twice
+        # here (each participant's button above rolls only the ticks still standing)
+        for inv_id, name in people:
+            helper = self_help_view(ctx.db_path, camp.id, inv_id, ctx.lang)
+            if helper is None:
+                continue
+            sent = await interaction.followup.send(render("fx13k_sh_again", ctx.lang, name=name), view=helper,
+                                                   allowed_mentions=none)
+            hold(helper, sent)
 
 
 __all__ = ["DevelopmentView", "OpposedTickView", "SelfHelpView", "self_help_text", "self_help_view", "development_text", "keeper_development", "opposed_tick_view",

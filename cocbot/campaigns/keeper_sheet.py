@@ -54,6 +54,10 @@ class KeeperChange:
     asked: Optional[int]            # the signed change typed (+5), None for a value set
     reason: Optional[str]
     follows: Tuple[Tuple[str, object, object], ...] = field(default_factory=tuple)   # (what, before, after)
+    # fix run FX13K, K-6: the current HP, MP and SAN the change lowered, each written as its own history line
+    # (field, history event id); K-2: the change left Sanity at 0 and Permanently insane was set now
+    lines: Tuple[Tuple[str, int], ...] = field(default_factory=tuple)
+    permanent: bool = False
 
 
 def parse_value(text: object) -> Tuple[bool, int]:
@@ -127,7 +131,9 @@ def keeper_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
         shown = key
     else:
         from cocbot.characters.service import SKILL_MAX, SKILL_MIN
-        old = int(inv.skills[key]) if key in inv.skills else int(skill_bases(conn, inv).get(key) or 0)
+        bases = skill_bases(conn, inv)
+        old = int(inv.skills[key]) if key in inv.skills else int(
+            bases[key] if bases.get(key) is not None else _new_spec_base(conn, what, key))
         lo, hi = SKILL_MIN, (MYTHOS_MAX if key == "cthulhu_mythos" else SKILL_MAX)
         shown = key
     new = old + n if relative else n
@@ -150,8 +156,70 @@ def keeper_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
                          (start, int(campaign_id), inv.id, SKILL_EVENT)).fetchone()
         key = r[0] if r is not None and r[0] else key
     after = repo.get(conn, inv.id)
+    raised = []
+    if kind == "char" and key in _BASE_OF and new > old:
+        # fix run FX13K, K-7: a trained Dodge or Language (Own) below the base the higher DEX or EDU gives rises to it,
+        # so the sheet and a check use the same value (ours)
+        skill = _BASE_OF[key]
+        stored, base_now = after.skills.get(skill), skill_bases(conn, after).get(skill)
+        if stored is not None and base_now is not None and int(stored) < int(base_now):
+            with as_keeper(clean):
+                writer.set_skill(actor_id, inv.id, skill, int(base_now))
+            raised.append((f"fx13k_f_{skill}", int(stored), int(base_now)))
+            after = repo.get(conn, inv.id)
+    lines, permanent = _write_follows(svc, actor_id, campaign_id, before, after, kind, key, old, new)
     return KeeperChange(campaign_id, camp.name, inv.id, inv.name, kind, key, old, new, n if relative else None,
-                        clean, tuple(_follows(conn, before, after)))
+                        clean, tuple(_follows(conn, before, after)) + tuple(raised), lines, permanent)
+
+
+_BASE_OF = {"DEX": "dodge", "EDU": "language_own"}
+
+
+def _new_spec_base(conn: sqlite3.Connection, what: object, key: str) -> int:
+    """Fix run FX13K, K-9: the base a specialization not defined yet would get (its family's, or the fixed base of a
+    custom skill), as the writer defines it (specializations.ensure); 0 when it has none."""
+    from cocbot import specializations as specs
+    parsed = specs.parse_name(conn, " ".join(str(what or "").split()))
+    if parsed is None:
+        return 0
+    parent = parsed[0]
+    if parent in specs.TYPED_BASE:
+        return int(specs.TYPED_BASE[parent] or 0)
+    r = conn.execute("SELECT base FROM skill_defs WHERE key=?", (parent,)).fetchone()
+    try:
+        return int(r[0]) if r is not None and r[0] is not None else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, before: Investigator,
+                   after: Investigator, kind: str, key: str, old: int, new: int
+                   ) -> Tuple[Tuple[Tuple[str, int], ...], bool]:
+    """Fix run FX13K, K-6: each stored current HP, MP or SAN the change lowered (to a lower maximum) is an ordinary
+    history line of the campaign with the Keeper's change as its reason, so History reverts it like any other (HP and
+    MP: a resource line; SAN: service.SAN_OUTSIDE_DAY, not a loss of the game day: no horror lowered it, ours). K-2:
+    Sanity left at 0 holds Permanently insane (Keeper Rulebook p. 156), set here once."""
+    from cocbot.campaigns.service import SAN_OUTSIDE_DAY
+    from cocbot.i18n import render, skill_names
+    conn = svc.conn
+    what = key if kind == "char" else skill_names(conn, "en").get(key, key)
+    reason = render("fx13k_kc_reason", "en", what=what, old=old, new=new)[:200]
+    out: List[Tuple[str, int]] = []
+    permanent = False
+    with svc._tx():
+        for fld in ("hp", "mp", "san"):
+            b, a = getattr(before, f"{fld}_current"), getattr(after, f"{fld}_current")
+            if b is None or a is None or int(a) == int(b):
+                continue
+            ev = svc._log(campaign_id, actor_id, SAN_OUTSIDE_DAY if fld == "san" else "resource", after.id, fld,
+                          int(b), int(a), reason)
+            out.append((fld, ev))
+        san_line = next((ev for f, ev in out if f == "san"), None)
+        if san_line is not None and after.san is not None and int(after.san) <= 0:
+            from cocbot.campaigns import sanity_day
+            permanent = not sanity_day._set(svc, actor_id, campaign_id, after.id, sanity_day.PERMANENT,
+                                            render("s2_cond_permanent", "en"), san_line, True).held
+    return tuple(out), permanent
 
 
 __all__ = ["CHAR_EVENT", "KeeperChange", "SKILL_EVENT", "keeper_change", "parse_value"]
