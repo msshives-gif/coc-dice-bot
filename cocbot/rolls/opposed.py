@@ -83,17 +83,21 @@ class TieLuck:
 def tie_luck(svc: RollService, out: Opposed) -> Optional[TieLuck]:
     """Sweep D (Pulp Cthulhu p. 62): in an attack where both sides hold an Extreme success, a Pulp hero on the side the
     tie goes against (the attacker against a dodge, the defender against fighting back) may spend Luck to lower the
-    roll to 01: still an Extreme success, but it beats the other's. None when it is not offered: not that tie, either
-    side already spent Luck, damage was rolled from the result, the side is no Pulp hero with the Luck, the campaign's
+    roll to 01: still an Extreme success, but it beats the other's. None when it is not offered: not that tie, that
+    side already spent Luck (fix run FX15L, L-6: the other side's spend does not count) or the winner is already at
+    01, a later roll by that hero (L-4), damage was rolled from the result, the side is no Pulp hero with the Luck, the campaign's
     Luck rules forbid it, or the roll's Luck window has passed."""
     if out.combat not in ("dodge", "fight_back") or out.attacker_id is None or out.winner is None:
         return None
     first, second = out.first, out.second
     if not (first.effective_level == second.effective_level == SuccessLevel.EXTREME):
         return None
-    if first.luck_spent or second.luck_spent:
-        return None
     loser = second if out.winner.id == first.id else first
+    # fix run FX15L, L-6: each side keeps its own once-per-roll spend: the other side's Luck does not take this one away
+    if loser.luck_spent or _lowered_to_01(out.winner):
+        return None
+    if not svc._is_latest(loser):           # fix run FX15L, L-4: the limits ordinary Luck has
+        return None
     if loser.investigator_id is None or loser.subject_kind != "skill" or loser.rules.ruleset != "pulp" \
             or loser.luck_scope == "none":
         return None

@@ -334,6 +334,12 @@ class CombatTests(rs.RsBase):
         press = play.it(ALICE, TABLE, message=post)
         self.arun(i.response.calls[0][2]["view"].set_luck_button.callback(press))
         chooser = press.response.calls[0][2]["view"]                 # all three can take Luck: which one
+        chooser.select._values = ["1"]                               # fix run FX15L, L-1: opened on a hit, cancelled:
+        opened = play.it(ALICE, TABLE)                               # no Roll damage of its own (it dealt two)
+        self.arun(chooser.select.callback(opened))
+        cancel = play.it(ALICE, TABLE)
+        self.arun(opened.response.calls[0][2]["view"].cancel_button.callback(cancel))
+        self.assertIsNone(cancel.response.calls[0][2]["view"])
         chooser.select._values = ["3"]
         picked = play.it(ALICE, TABLE)
         self.arun(chooser.select.callback(picked))
@@ -401,6 +407,44 @@ class CombatTests(rs.RsBase):
         self.assertIn("Already applied: hit 1 (to Erin)", play.text_of(refused.response.calls[0]))
         self.assertEqual(self.q("SELECT investigator_id, old_value, new_value FROM campaign_events WHERE kind='resource' "
                                 "AND field='hp' ORDER BY event_id"), [(self.erin_id, "24", "19"), (self.erin_id, "19", "12")])
+
+    def test_luck_on_a_set_reaches_an_open_menu_and_survives_a_failed_edit(self):
+        """Fix run FX15L, L-2 and L-3: the Keeper's hit menu was open when Luck turned shot 1's miss into a hit; its
+        "shot 2 for 3" then applied shot 1 for 8. And a failed edit of the post left the bought hit with no Apply."""
+        with self.conn() as c:
+            c.execute("UPDATE investigator_weapons SET attacks='1 (3)', ammo='6' WHERE name='.38 revolver'")
+            c.commit()
+        # shot 1: 90, a miss; shot 2: 35, its 1D10 [3]; shot 3: 21, its 1D10 [4]
+        view = self.check("Handgun", 0, 9, 9, 5, 0, 3, 3, 1, 2, 0, 4, shots=3, weapon=".38 revolver").response.calls[0][2]["view"]
+        press = play.it(KEEPER, TABLE)
+        self.arun(view.apply_button.callback(press))
+        people = press.response.calls[0][2]["view"]
+        people.select._values = [str(self.erin_id)]
+        picked = play.it(KEEPER, TABLE)
+        self.arun(people.select.callback(picked))
+        menu = picked.response.calls[0][2]["view"]                   # Shot 2: 3 and Shot 3: 4
+        post = Message(fail=True)                                    # Discord refuses the edit of the post
+        luck = play.it(ALICE, TABLE, message=post)
+        self.arun(view.set_luck_button.callback(luck))
+        which = luck.response.calls[0][2]["view"]
+        which.select._values = ["1"]
+        opened = play.it(ALICE, TABLE)
+        self.arun(which.select.callback(opened))
+        play.feed(8)
+        spent = play.it(ALICE, TABLE)
+        self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(spent))   # 90 → 60 for 30
+        (text,), kw = spent.followup.calls[-1]                       # posted again below, with Apply
+        self.assertIn("Shot 1: 1D10 [8] = **8**", text)
+        self.assertIn(kw["view"].apply_button, kw["view"].children)
+        menu.select._values = ["1"]                                  # the old menu's "Shot 2: 3 damage"
+        refused = play.it(KEEPER, TABLE)
+        self.arun(menu.select.callback(refused))
+        self.assertIn("Nothing was applied: Luck changed the hits", play.text_of(refused.response.calls[0]))
+        again = refused.response.calls[0][2]["view"]
+        again.select._values = [next(o.value for o in again.select.options if o.label.startswith("Shot 2"))]
+        self.arun(again.select.callback(play.it(KEEPER, TABLE)))
+        self.assertEqual(self.q("SELECT old_value, new_value FROM campaign_events WHERE kind='resource' AND field='hp' "
+                                "AND investigator_id=?", self.erin_id), [("24", "21")])
 
     def test_heavy_hitter_and_insane_brutality_in_the_damage(self):
         """Sweep D (Pulp Cthulhu pp. 25, 78): both were left to /roll by hand. Ada's damage bonus is 1D4."""

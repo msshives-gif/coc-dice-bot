@@ -130,6 +130,8 @@ def rejudge(conn: sqlite3.Connection, roll) -> Optional[dict]:
     if refusal(conn, roll.id) is not None:           # checked again here: the spend's own refusal read it first
         raise InvalidState(Msg("b15l_luck_applied"))
     rolled = (_shot if d.detail.get("shots") else _volley)(conn, d, v, roll)
+    # fix run FX15L, L-2: an Apply menu opened before this names hits that may have moved; it checks this at its press
+    d.detail["luck_version"] = int(d.detail.get("luck_version") or 0) + 1
     v["level"] = roll.effective_level.name
     v["luck"] = {"cost": int(roll.luck_spent), "effective": int(roll.effective)}
     d.detail["hit_count"] = sum(int(x.get("hits") or 0) for x in d.detail.get("volleys") or ())
@@ -138,6 +140,34 @@ def rejudge(conn: sqlite3.Connection, roll) -> Optional[dict]:
     if cur.rowcount != 1:
         raise InvalidState(Msg("b15l_luck_applied"))
     return {"damage_id": d.id, "n": v["n"], "rolled": rolled}
+
+
+def on_a_post(conn: sqlite3.Connection, roll) -> bool:
+    """Fix run FX15L, L-1: a side of an opposed roll or a roll of a set of shots or volleys: its Luck is spent from the
+    post it is in (that post judged or settled again), and its damage comes from that post only."""
+    return roll is not None and (roll.opposed_of is not None or set_of(conn, roll.id) is not None)
+
+
+def special_refusal(conn: sqlite3.Connection, roll) -> Optional[str]:
+    """Fix run FX15L, L-4: why a Pulp Luck spend of its own on a combat roll (the tie of two Extremes bought down to 01,
+    the 10 Luck to ignore a fumble or a jam) is refused now, by the limits ordinary Luck has (a message code; None: it
+    may go ahead): the roll is the hero's latest (or of the newest set), within the window, no hit of its set applied
+    and no damage rolled from its comparison."""
+    from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+    from cocbot.rolls.service import RollService, _parse_ts
+    svc = RollService(conn)
+    if not svc._is_latest(roll):
+        return "luck_not_latest"
+    if (svc.clock() - _parse_ts(roll.created_at)).total_seconds() > LUCK_WINDOW_SECONDS:
+        return "luck_expired"
+    got = set_of(conn, roll.id)
+    if got is not None and (got[0].applied_to is not None or got[0].detail.get("applied_hits")):
+        return "b15l_luck_applied"
+    if roll.opposed_of is not None:
+        sides = [int(r[0]) for r in conn.execute("SELECT roll_id FROM rolls WHERE opposed_of=?", (int(roll.opposed_of),))]
+        if any(C.damage_rolled(conn, rid) for rid in sides):
+            return "cb_luck_after_damage"
+    return None
 
 
 def after_spend(conn: sqlite3.Connection, roll, user_id: object) -> dict:
@@ -153,4 +183,4 @@ def after_spend(conn: sqlite3.Connection, roll, user_id: object) -> dict:
     return out
 
 
-__all__ = ["after_spend", "in_newest_set", "refusal", "rejudge", "set_of"]
+__all__ = ["after_spend", "in_newest_set", "on_a_post", "refusal", "rejudge", "set_of", "special_refusal"]

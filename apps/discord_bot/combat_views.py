@@ -94,6 +94,10 @@ def damage_choices(conn, roll, opposed: bool = False) -> List[Tuple[str, str]]:
     of an opposed roll that no longer wins. A Keeper's number roll made with a weapon (W-5) too."""
     if roll is None or not roll.met:
         return []
+    if not opposed:                                     # fix run FX15L, L-1: a shot or volley of a set: its post's
+        from cocbot.combat_luck import set_of           # damage only, never a Roll damage of its own
+        if set_of(conn, roll.id) is not None:
+            return []
     if opposed or not _number_roll(roll):
         if _combat_roll(conn, roll, opposed) is None:
             return []
@@ -318,8 +322,13 @@ def _not_winner(conn, roll, now=None) -> Msg:
         from cocbot.rolls.opposed import answered
         from cocbot.rolls.service import RollService
         now = answered(RollService(conn), int(roll.opposed_of))
-    if now is not None and any(r.luck_spent for r in (now.first, now.second)):
-        return Msg("sw_d_not_winner")
+    if now is not None and now.winner is not None and now.winner.luck_spent and int(now.winner.effective) == 1 \
+            and now.first.effective_level == now.second.effective_level:
+        return Msg("sw_d_not_winner")                   # the tie of two Extremes bought down to 01
+    spent = [r for r in (now.first, now.second) if r.luck_spent] if now is not None else []
+    if spent:                                           # fix run FX15L, L-7: an ordinary spend judged it again
+        return Msg("fx15l_not_winner_luck", ids=", ".join(f"#{r.id}" for r in spent),
+                   who=", ".join(r.investigator_name or "?" for r in spent))
     if now is not None and C.attacker_swapped(conn, now.first.id):
         return Msg("fx12c_not_winner")
     return Msg("fx13c_not_winner")
@@ -1145,6 +1154,9 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, bonus
         return
     except CharacterError as e:
         await _say(interaction, _err(e, lang))
+        again = getattr(parent, "resync", None)         # fix run FX15L, L-3: an opposed roll's old winner's button
+        if again is not None:
+            await again(interaction)
         return
     text = damage_text(dmg, lang)
     if not new:
@@ -1171,6 +1183,7 @@ def damage_view(db_path: str, d: C.Damage, lang: str, private: bool = False) -> 
     if not keeper and tick is None and more is None:
         return None
     view = DamageView(db_path, d.id, lang, keeper=keeper, tick_roll=tick)
+    view.drawn_version = int(d.detail.get("luck_version") or 0)     # fix run FX15L, L-3: the set as drawn here
     if more is not None:
         more(view)
     return view
@@ -1299,14 +1312,14 @@ class DamageView(discord.ui.View):
         self.remove_item(self.tick_button)
         await self.redraw(getattr(interaction, "message", None), interaction.followup.send)
 
-    async def redraw(self, message, send=None) -> None:
+    async def redraw(self, message, send=None) -> bool:
         """The post drawn again (armour typed, damage applied, a button gone) through redraw_post: every line kept,
         the parts past the messages it has sent as further messages with ``send`` (the buttons on the last)."""
         if message is None:
-            return
+            return False
         d = self._damage()
         if d is None:
-            return
+            return False
         if self.tough is not None:          # batch 15, lane T: the buttons follow what is open now
             self.tough.place(self)
         try:
@@ -1315,6 +1328,8 @@ class DamageView(discord.ui.View):
                 self.lang)
         except discord.HTTPException:
             log.warning("Could not redraw damage post %s", self.damage_id)
+            return False
+        return True
 
 
 async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: str):
@@ -1411,6 +1426,8 @@ class ApplyPickView(discord.ui.View):
     def __init__(self, parent: DamageView, people, lang: str):
         super().__init__(timeout=DAMAGE_WINDOW)
         self.parent, self.lang, self.used, self.people = parent, lang, False, list(people)
+        d = parent._damage()                            # fix run FX15L, L-2: the set as this menu was opened on
+        self.expect = menu_expect(d) if d is not None else None
         opts = [discord.SelectOption(label=_armour_option(name, a, lang) if a else name[:100], value=str(iid))
                 for iid, name, a in people[:25]]
         self.select = discord.ui.Select(placeholder=label("cb_apply_pick", lang, 150), options=opts, row=0)
@@ -1427,10 +1444,14 @@ class ApplyPickView(discord.ui.View):
         left = _hits_left(d) if d is not None and d.detail.get("shots") and not d.detail.get("barrels") else []
         if len(left) > 1:                                # fx13y: both barrels went at one target: all to one                                # fx13c: several shots: which hits go to this participant
             name = next((n for i, n, _ in self.people if str(i) == str(values[0])), "?")
+            if self.expect is not None and menu_expect(d) != self.expect:     # fix run FX15L, L-2
+                await _menu_again(self, interaction, int(values[0]), f"⚠️ {render('fx15l_hits_changed', self.lang)}")
+                return
             await interaction.response.edit_message(content=render("fx13c_pick_hits", self.lang, name=name),
-                                                    view=HitPickView(self.parent, d, left, int(values[0]), self.lang))
+                                                    view=HitPickView(self.parent, d, left, int(values[0]), self.lang,
+                                                                     self.people))
             return
-        await apply_and_post(self, interaction, int(values[0]))
+        await apply_and_post(self, interaction, int(values[0]), expect=self.expect)
 
 
 def _hits_left(d: C.Damage) -> List[int]:
@@ -1439,16 +1460,19 @@ def _hits_left(d: C.Damage) -> List[int]:
 
 
 async def apply_and_post(picker, interaction: discord.Interaction, investigator_id: int,
-                         hit_numbers: Optional[Sequence[int]] = None) -> None:
+                         hit_numbers: Optional[Sequence[int]] = None, expect: Optional[dict] = None) -> None:
     """The Keeper's Apply: the hits applied (all, or hit_numbers), the applied post, the damage post drawn again."""
     from apps.discord_bot.sanity_day_views import send_parts
     parent, lang = picker.parent, picker.lang
     picker.used = True
     try:
         with get_conn(parent.db_path) as conn:
-            outcome = apply_damage(conn, interaction.user.id, parent.damage_id, investigator_id, hit_numbers)
+            outcome = apply_damage(conn, interaction.user.id, parent.damage_id, investigator_id, hit_numbers, expect)
     except CharacterError as e:
         picker.used = False
+        if getattr(e.args[0] if e.args else None, "code", None) == "fx15l_hits_changed":
+            await _menu_again(picker, interaction, investigator_id, _err(e, lang))
+            return
         await _say(interaction, _err(e, lang))
         return
     picker.stop()
@@ -1466,13 +1490,35 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
     await parent.redraw(parent.message, interaction.followup.send)
 
 
+async def _menu_again(picker, interaction: discord.Interaction, investigator_id: int, refusal: str) -> None:
+    """Fix run FX15L, L-2: Luck changed the set after this menu was drawn: nothing was applied; the menu is drawn again
+    from the post as it now stands, with the refusal above it."""
+    parent, lang = picker.parent, picker.lang
+    d = parent._damage()
+    people = list(getattr(picker, "people", ()))
+    left = _hits_left(d) if d is not None and d.detail.get("shots") and not d.detail.get("barrels") else []
+    picker.stop()
+    if d is not None and len(left) > 1:
+        name = next((n for i, n, _ in people if str(i) == str(investigator_id)), "?")
+        content, view = f"{refusal}\n{render('fx13c_pick_hits', lang, name=name)}", \
+            HitPickView(parent, d, left, investigator_id, lang, people)
+    elif d is not None and people:
+        content, view = f"{refusal}\n{render('cb_apply_pick', lang)}", ApplyPickView(parent, people, lang)
+    else:
+        content, view = refusal, None
+    await interaction.response.edit_message(content=content[:2000], view=view)
+
+
 class HitPickView(discord.ui.View):
     """fx13c: several shots, several hits: the Keeper picks which go to the participant chosen (private); the rest
-    stay on the post for another Apply."""
+    stay on the post for another Apply. Fix run FX15L, L-2: each choice names its hit (its shot and its damage), read
+    again at the press."""
 
-    def __init__(self, parent: DamageView, d: C.Damage, left: Sequence[int], investigator_id: int, lang: str):
+    def __init__(self, parent: DamageView, d: C.Damage, left: Sequence[int], investigator_id: int, lang: str,
+                 people: Sequence = ()):
         super().__init__(timeout=DAMAGE_WINDOW)
         self.parent, self.lang, self.used, self.investigator_id = parent, lang, False, investigator_id
+        self.people, self.d = list(people), d
         opts = [discord.SelectOption(label=label("fx13c_hit_option", lang, 100, shot=d.hits[n - 1].get("shot", n),
                                                  total=d.hits[n - 1]["total"]), value=str(n), default=True)
                 for n in left[:25]]
@@ -1487,7 +1533,8 @@ class HitPickView(discord.ui.View):
             if self.used:
                 await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
-        await apply_and_post(self, interaction, self.investigator_id, [int(v) for v in values])
+        chosen = [int(v) for v in values]
+        await apply_and_post(self, interaction, self.investigator_id, chosen, menu_expect(self.d, chosen))
 
 
 # --- applying the damage --------------------------------------------------------------------------------------------
@@ -1521,8 +1568,21 @@ def _paid_soak(conn, d: C.Damage, investigator_id: int) -> Optional[dict]:
     return {"event": p.event, "allowance": p.allowance, "cost": p.cost, "key": p.key, "left": p.left, "payment": p}
 
 
+def _hit_id(d: C.Damage, n: int):
+    """Fix run FX15L, L-2: what names hit n of a post (its shot or volley and its damage), None past the end."""
+    if not 1 <= int(n) <= len(d.hits):
+        return None
+    h = d.hits[int(n) - 1]
+    return [h.get("shot"), h.get("volley"), h.get("total")]
+
+
+def menu_expect(d: C.Damage, hit_numbers: Sequence[int] = ()) -> dict:
+    """Fix run FX15L, L-2: what an Apply menu was drawn for: the set's Luck version and the hits it names."""
+    return {"version": int(d.detail.get("luck_version") or 0), "hits": {int(n): _hit_id(d, n) for n in hit_numbers}}
+
+
 def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
-                 hit_numbers: Optional[Sequence[int]] = None) -> Applied:
+                 hit_numbers: Optional[Sequence[int]] = None, expect: Optional[dict] = None) -> Applied:
     """The damage of a post applied to one active participant by a Keeper of its campaign: each hit, less the armour
     typed on the post and the participant's own armour, one call of the campaign's hit-point writer (quick_adjust, as
     /keeper adjust), in order, so the wound rules judge each hit. Once per damage post; fx13c: hit_numbers (1-based)
@@ -1545,6 +1605,9 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     conn.execute("BEGIN IMMEDIATE")
     try:
         d = C.damage_by_id(conn, d.id) or d
+        if expect is not None and (int(d.detail.get("luck_version") or 0) != int(expect.get("version") or 0) or any(
+                _hit_id(d, n) != want for n, want in (expect.get("hits") or {}).items())):
+            raise InvalidState(Msg("fx15l_hits_changed"))     # fix run FX15L, L-2: Luck changed the set since
         before = dict(d.detail)
         applied = dict(d.detail.get("applied_hits") or {})
         remaining = [n for n in range(1, len(d.hits) + 1) if str(n) not in applied]

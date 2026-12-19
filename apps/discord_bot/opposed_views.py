@@ -216,12 +216,19 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
         sent = await send(content=text[:2000], view=view, allowed_mentions=discord.AllowedMentions.none())
         from apps.discord_bot.pulp_next import hold
         hold(view, sent)
+        _shown(p, out)
         return
     from apps.discord_bot.combat_views import opposed_damage
     with get_conn(p.db_path) as conn:
         extra, damage = opposed_damage(conn, p.db_path, out.winner, p.lang)   # fix Z: the winner's damage buttons
     if damage is not None:                      # fx12b: a swap of the attacker takes these buttons away
         p.__dict__.setdefault("damage_views", {})[out.first.id] = damage
+        first_id = out.first.id
+
+        async def again(interaction: discord.Interaction) -> None:
+            from apps.discord_bot.combat_luck_views import resync
+            await resync(p, interaction, first_id)
+        damage.resync = again                   # fix run FX15L, L-3: a refused press posts a comparison never posted
     tick = opposed_tick_view(p.db_path, out, text, p.lang)     # lane B3: the side that earns a tick
     below = damage is not None and tick is not None             # one view a message: the damage goes just below
     if extra and not below:
@@ -241,7 +248,14 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
         more = await interaction.followup.send(content=extra[:2000], view=damage, wait=True,
                                                allowed_mentions=discord.AllowedMentions.none())
         hold(damage, more)
+    _shown(p, out)
     await _offer_tie_luck(p, interaction, out)
+
+
+def _shown(p: OpposedView, out: Opposed) -> None:
+    """Fix run FX15L, L-3: the comparison as last posted (combat_luck_views.resync posts it again when it differs)."""
+    from apps.discord_bot.combat_luck_views import shown_sig
+    p.__dict__.setdefault("shown", {})[out.first.id] = shown_sig(out)
 
 
 async def _offer_tie_luck(p: OpposedView, interaction: discord.Interaction, out: Opposed) -> None:
@@ -279,12 +293,21 @@ class TieLuckView(discord.ui.View):
         if str(interaction.user.id) != self.user_id:
             await _reply(interaction, f"⚠️ {render('sw_d_tie_not_yours', lang)}")
             return
+        from apps.discord_bot.combat_luck_views import repost, resync
         try:
             with get_conn(self.parent.db_path) as conn:
                 out = spend_tie_luck(RollService(conn), self.first_id, interaction.user.id,
                                      request_id=f"tie:{getattr(interaction, 'id', '')}")
         except CharacterError as e:
             await _reply(interaction, _err(e, lang))
+            await resync(self.parent, interaction, self.first_id)     # fix run FX15L, L-3
+            return
+        # fix run FX15L, L-3: the judged result first; this button goes only once it is up
+        if not await repost(self.parent, interaction, out, interaction.response.send_message):
+            try:
+                await _reply(interaction, f"⚠️ {render('fx15l_post_failed', lang)}")
+            except discord.HTTPException:           # pragma: no cover - Discord down
+                log.warning("Could not say the tie Luck post of opposed roll %s failed", self.first_id)
             return
         self.stop()
         message = getattr(interaction, "message", None)
@@ -293,7 +316,6 @@ class TieLuckView(discord.ui.View):
                 await message.edit(view=None)
             except discord.HTTPException:           # pragma: no cover - message gone
                 log.warning("Could not remove the tie Luck button of opposed roll %s", self.first_id)
-        await post_outcome(self.parent, interaction, out, interaction.response.send_message)
 
     async def on_timeout(self) -> None:
         from apps.discord_bot.pulp_next import drop_buttons

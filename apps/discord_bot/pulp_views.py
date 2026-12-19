@@ -175,7 +175,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         if kind == "avoid_death":
             return svc.avoid_death(uid, rng(), still=still, **where)
         if kind == "ignore_fumble":
-            return svc.ignore_fumble(uid, **where)
+            return svc.ignore_fumble(uid, still=still, **where)
         if kind == "halve_sanity":
             return svc.halve_sanity(uid, loss, resilient, halve=halve, **where)
         if kind == "stay_conscious":

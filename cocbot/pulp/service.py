@@ -952,12 +952,14 @@ class PulpService:
     # --- 2.4 ignore a fumble or malfunction -------------------------------------------------------
     def ignore_fumble(self, actor_id: object, guild_id: Optional[object] = None, channel_id: Optional[object] = None,
                       request_id: Optional[object] = None,
-                      expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None) -> PulpActionResult:
+                      expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None,
+                      still: Optional[Callable[[sqlite3.Connection], object]] = None) -> PulpActionResult:
         """The campaign's pulp_fumble_cost (10 or 25; 0 = not allowed); 10 outside campaigns.
-        The roll itself is not changed and still fails."""
+        The roll itself is not changed and still fails. ``still`` (fix run FX15L, L-4): a combat post's button's limits,
+        read again inside the transaction (a Msg refuses)."""
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             return self._outcome(self._ignore_fumble_terms(hero, luck))
-        return self._run(actor_id, guild_id, channel_id, "ignore_fumble", request_id, plan, expect, expect_rev)
+        return self._run(actor_id, guild_id, channel_id, "ignore_fumble", request_id, plan, expect, expect_rev, still)
 
     # --- 2.5 halving Sanity loss ------------------------------------------------------------------
     def halve_sanity(self, actor_id: object, loss: int, use_resilient: int = 0, guild_id: Optional[object] = None,

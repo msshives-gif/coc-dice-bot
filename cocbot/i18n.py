@@ -4322,8 +4322,8 @@ CATALOG: Dict[str, tuple] = {
         "花费 {cost} 幸运：赢下平局"),
     "sw_d_tie_not_yours": ("Only the roller of the side this Luck would help can spend it.",
         "只有这次花费幸运所帮助的一方的掷骰者才能花费。"),
-    "sw_d_tie_gone": ("This tie can no longer be broken with Luck (Luck already spent, damage rolled, not enough Luck, or the time is up).",
-        "这个平局已不能用幸运打破（已花费幸运、已掷伤害、幸运不足，或时间已过）。"),
+    "sw_d_tie_gone": ("This tie can no longer be broken with Luck (Luck already spent on that side, a later roll by that hero, damage rolled, not enough Luck, or the time is up).",
+        "这个平局已不能用幸运打破（该方已花费幸运、该调查员之后又掷过骰、已掷伤害、幸运不足，或时间已过）。"),
     "sw_d_opp_tie_hit": ("🍀 **{who}** spent {luck} Luck down to 01 and breaks the tie of two Extreme successes: **{attacker}** hits (Pulp Cthulhu p. 62).",
         "🍀 **{who}** 花费 {luck} 点幸运降到 01，打破双方极难成功的平局：**{attacker}** 命中（Pulp 克苏鲁第 62 页）。"),
     "sw_d_opp_tie_dodged": ("🍀 **{who}** spent {luck} Luck down to 01 and breaks the tie of two Extreme successes: **{defender}** dodges, no damage (Pulp Cthulhu p. 62).",
@@ -5223,6 +5223,20 @@ CATALOG: Dict[str, tuple] = {
     "b15l_ignored_jam_auto": ("🍀 The jam of volley {n} was ignored with Luck: the gun did not jam (that volley still misses). The {left} bullets after it were not fired and took no rounds; fire them with a new `/check bullets:` while the round allows (the bot fires nothing by itself).",
         "🍀 第 {n} 组连射的卡壳已用幸运抵消：枪没有卡壳（这组连射仍未命中）。之后的 {left} 发子弹没有射出，也没有扣除弹药；若本轮仍允许，请用新的 `/check bullets:` 射出（机器人不会自行开火）。"),
     # --- END b15l ---------------------------------------------------------------------------------------------------
+    # --- BEGIN fx15l: fix run FX15L (Luck in combat: one damage per hit, menus by hit, a failed post, the limits) ------
+    "fx15l_luck_from_post": ("This roll is part of an opposed roll or of a set of shots: spend its Luck from that post's own Luck button, so the comparison or the set is settled again with it.",
+                             "这次掷骰属于对抗掷骰或一组射击：请用那条消息上的幸运按钮花费幸运，对抗结果或这组射击会随之重新结算。"),
+    "fx15l_hits_changed": ("Nothing was applied: Luck changed the hits of this post after this menu was opened. The menu below is drawn again from the post as it stands now.",
+                           "未施加任何伤害：此菜单打开后，幸运改变了这条消息的命中。下方菜单已按消息当前的样子重新列出。"),
+    "fx15l_not_winner_luck": ("This side no longer wins the opposed roll: Luck was spent on roll {ids} ({who}) and the comparison was judged again (posted below it). There is no damage to roll here.",
+                              "这一方不再赢得对抗掷骰：在掷骰 {ids}（{who}）上花费了幸运，对抗结果已重新判定（发布在下方）。这里没有伤害可掷。"),
+    "fx15l_opp_reposted": ("🍀 Opposed roll #{id} as it now stands (Luck was spent on it; Discord did not show this earlier):",
+                           "🍀 对抗掷骰 #{id} 的当前结果（其上已花费幸运；Discord 之前未能显示）："),
+    "fx15l_set_reposted": ("🍀 This set of shots as it now stands (Luck was spent on it; the earlier post could not be updated, so its buttons are here):",
+                           "🍀 这组射击的当前结果（其上已花费幸运；原消息无法更新，按钮在这里）："),
+    "fx15l_post_failed": ("The Luck was spent and the result judged again, but Discord did not take the post. Press the button again to post it.",
+                          "幸运已花费，结果已重新判定，但 Discord 未能发布消息。再按一次按钮即可发布。"),
+    # --- END fx15l --------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

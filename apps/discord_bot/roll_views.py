@@ -173,6 +173,9 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         n_damage = len(damage)
         eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(fatal)
                                      + int(bool(psychic)) + int(tick) + int(treat) + int(psyf) + n_damage)
+        from cocbot.combat_luck import on_a_post
+        if eligible and on_a_post(conn, roll):      # fix run FX15L, L-1: its Luck is spent from the post it is in
+            eligible = False
         sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
         from apps.discord_bot.pulp_table_next import offer_bout
         bout = offer_bout(conn, roll)           # lane Nt, T6: a declared insane talent failed, a bout due
@@ -388,6 +391,8 @@ class LuckButtonView(discord.ui.View):
             with get_conn(self.db_path) as conn:
                 status = RollService(conn).luck_status(interaction.user.id, self.roll_id)
                 name = campaign_name(conn, status.roll)
+                from cocbot.combat_luck import on_a_post
+                posted = on_a_post(conn, status.roll)       # fix run FX15L, L-1: Luck from the post it is in
                 from apps.discord_bot.combat_views import damage_choices
                 damage = bool(damage_choices(conn, status.roll))     # lane CB: Luck first, then damage
         except NotFound:
@@ -395,6 +400,9 @@ class LuckButtonView(discord.ui.View):
             return
         except CharacterError as e:
             await _reply(interaction, _err(e, lang))
+            return
+        if posted and status.eligible:
+            await _reply(interaction, f"⚠️ {render('fx15l_luck_from_post', lang)}")
             return
         if not status.eligible:
             settled = settled_already(self.db_path, self.roll_id, interaction.user.id, lang) \
@@ -601,7 +609,9 @@ class LuckConfirmView(discord.ui.View):
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
         cancelled = render("kp_cancelled", self.lang)
-        if self.public_message is None:
+        # fix run FX15L, L-1: a roll inside another post (after) is not redrawn here with its own buttons: its post has
+        # them (damage from a set or a comparison comes from that post only)
+        if self.public_message is None and self.after is None:
             with get_conn(self.db_path) as conn:
                 roll = RollService(conn).get(interaction.user.id, self.roll.id)
             embed = roll_embed(self.db_path, roll, self.display_name, self.lang, self.extra_lines)
