@@ -88,7 +88,9 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
         return Msg("push_replaced", id=roll.replaced_by)
     if not svc._is_latest(roll):                # the rule Luck and the after-roll talents follow
         return Msg("push_not_latest")
-    if roll.met:
+    from cocbot.pulp.augment import failed as augmented_failed     # fix FX15C, C-5: an augmented use's own goal
+    aug = augmented_failed(svc.conn, roll)
+    if (roll.met if aug is None else not aug):
         return Msg("push_not_failed")
     if roll.natural_level == SuccessLevel.FUMBLE:
         return Msg("push_not_fumble")

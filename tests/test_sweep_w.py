@@ -299,3 +299,47 @@ class SweepWTests(rs.RsBase):
         self.reader.commit()
         self.assertIn("is insane, so the augmented use costs no Sanity", augmented(0, 7))
         self.assertEqual(self.values()[2], 44)
+
+    def test_fx15c_an_augmented_use_fails_on_neither_number_and_its_sanity_is_written_before_the_post(self):
+        """Fix FX15C (Pulp Cthulhu pp. 78-79). Medicine 60, Mythos 10: 37 meets neither 12 nor 10, so it is a failed
+        use: Push is offered, Luck is priced to 12 (25) and to 10 (27, both), and a push to 38 carries the reminder.
+        At SAN 1 an 09 whose post cannot be sent still leaves SAN 0 with permanent insanity set."""
+        from cocbot.characters.service import InvestigatorService
+        from tests.test_discord_layer import set_input
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Medicine", 60)
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Cthulhu Mythos", 10)
+        self.reader.execute("INSERT INTO investigator_talents (investigator_id, talent_key, kind, source) "
+                            "VALUES (?, 'insane_skill_augmentation', 'insane', 'insanity')", (self.ada_id,))
+        self.reader.commit()
+        self.put(san=45, luck=50)
+
+        def augmented(ones, tens, fail=False):
+            play.feed(ones, tens)
+            i = play.it(ALICE, TABLE)
+            if fail:
+                async def lost(*a, **k):
+                    raise RuntimeError("the send failed")
+                i.response.send_message = lost
+            try:
+                self.arun(self.bot.tree.get_command("check").callback(i, "medicine", 0, None, True, False,
+                                                                      "insane_skill_augmentation:roll:"))
+            except RuntimeError:
+                pass
+            return i
+
+        view = augmented(7, 3).response.calls[0][2]["view"]
+        luck = self.press(view.luck_button).response.calls[0][2]["view"]
+        self.assertEqual([b.label for b in luck.option_buttons],
+                         ["to a fifth of the skill: −25 Luck", "to both numbers: −27 Luck"])
+        modal = self.press(view.push_button).response.calls[0][1][0]
+        set_input(modal.line, "He tries again")
+        play.feed(8, 3)
+        pushed = play.it(ALICE, TABLE)
+        self.arun(modal.on_submit(pushed))
+        self.assertIn("at least 1D6", pushed.response.calls[0][2]["embed"].description)
+        self.put(san=1)
+        augmented(9, 0, fail=True)
+        self.assertEqual(self.values()[2], 0)
+        self.assertIn(("permanent",), self.q("SELECT bot_key FROM campaign_conditions WHERE investigator_id=? AND "
+                                             "removed_at IS NULL", self.ada_id))       # SAN 0, set before the post

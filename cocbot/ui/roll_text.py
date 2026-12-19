@@ -11,6 +11,8 @@ from cocbot.rolls.service import LuckStatus, Roll, RollEvent
 
 
 def difficulty_name(difficulty: str, lang: str) -> str:
+    if difficulty.startswith("aug_"):           # fix FX15C, C-5: a Luck option of an augmented use (cocbot.pulp.augment)
+        return render(f"fx15c_luck_{difficulty}", lang)
     return render(f"diff_{difficulty}", lang)
 
 
@@ -59,6 +61,9 @@ def luck_prompt(status: LuckStatus, lang: str, campaign_name: Optional[str]) -> 
                     target=roll.target if versus is None else versus, luck=status.current_luck)]
     if versus is not None and versus != roll.target:
         lines.append(render("fx14l_luck_versus", lang, versus=versus, target=roll.target))
+    augmented = getattr(status, "augmented", None)      # fix FX15C, C-5
+    if augmented is not None:
+        lines.append(render("fx15c_luck_aug", lang, fifth=augmented[0], mythos=augmented[1]))
     lines += [f"• {option_label(o, status.current_luck or 0, lang)}" for o in status.options]
     lines += luck_prompt_lines(roll, lang)          # Pulp: improvement rule, per-roll cap
     if roll.luck_scope == "campaign" and campaign_name:

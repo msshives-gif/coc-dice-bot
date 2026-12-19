@@ -173,6 +173,48 @@ def luck_kind_reason(facts: RollFacts) -> Optional[str]:
     return None
 
 
+def augmented_luck(facts: RollFacts, numbers: Tuple[int, int], *, current_luck: Optional[int],
+                   spending_allowed_now: bool, is_latest: bool, age_seconds: float
+                   ) -> Tuple[Optional[str], List[LuckOption]]:
+    """Fix FX15C, C-5: luck_eligibility for a declared augmented use (cocbot.pulp.augment): the same refusals, but the
+    options buy the roll down to the two numbers it is compared with, (a fifth of the skill, Cthulhu Mythos), each
+    priced at the roll less that number; one number that meets both is the option for both (the bot's reading)."""
+    from cocbot.pulp.augment import LUCK_BOTH, LUCK_FIFTH, LUCK_MYTHOS
+    kind = luck_kind_reason(facts)
+    if kind is not None:
+        return kind, []
+    if not (facts.rules_allow_luck and spending_allowed_now):
+        return "luck_rule_off", []
+    if facts.luck_spent:
+        return "luck_already_spent", []
+    if facts.natural_level == SuccessLevel.FUMBLE:
+        return "luck_not_on_fumble", []
+    fifth, mythos = (int(n) for n in numbers)
+    found = {}
+    for n in (fifth, mythos):
+        if 1 <= n < facts.natural:
+            both = n <= fifth and 1 <= mythos and n <= mythos
+            found[n] = LUCK_BOTH if both else LUCK_FIFTH if n <= fifth else LUCK_MYTHOS
+    if not found:
+        return "fx15c_luck_aug_none", []
+    if not is_latest:
+        return "luck_not_latest", []
+    if age_seconds > LUCK_WINDOW_SECONDS:
+        return "luck_expired", []
+    if current_luck is None:
+        return "luck_unavailable", []
+    every = [LuckOption(found[n], facts.natural - n, n, luck_adjusted_level(n, facts.target, facts.rules,
+                                                                          facts.difficulty))
+             for n in sorted(found, reverse=True)]
+    capped = [o for o in every if not _over_cap(facts, o.cost)]
+    if not capped:
+        return "luck_over_cap", []
+    options = [o for o in capped if o.cost <= current_luck]
+    if not options:
+        return "luck_not_enough", []
+    return None, options
+
+
 def luck_eligibility(facts: RollFacts, *, current_luck: Optional[int], spending_allowed_now: bool,
                      is_latest: bool, age_seconds: float) -> Tuple[Optional[str], List[LuckOption]]:
     """``(None, options)`` when Luck can be spent, else ``(reason_code, [])``.

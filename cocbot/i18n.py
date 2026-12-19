@@ -5220,8 +5220,6 @@ CATALOG: Dict[str, tuple] = {
                              "{skill}获得 +{n}：速攻英雄给五项其他技能各恰好 +{boost}。"),
     "b15c_err_not_occ": ("{skill} is not one of this occupation's skills: the quick-fire values go to its skills and Credit Rating.",
                          "{skill}不是该职业的技能：速攻数值只给职业技能和信用评级。"),
-    "b15c_err_base": ("{value} would not raise {skill}, which starts at {base}: give it a higher value, or the value to another skill (the bot's reading).",
-                      "{value} 不会提高{skill}（其起始值为 {base}）：请给它更高的数值，或把该数值给另一项技能（本机器人的解读）。"),
     "b15c_occ_by_form": ("This hero's characteristics are the quick-fire array, so the occupation skills take the quick-fire values (Pulp Cthulhu p. 41): set them with **Quick-fire values**, not occupation points.",
                          "该英雄的属性是速攻数组，因此职业技能使用速攻数值（《Pulp Cthulhu》第 41 页）：请用**速攻数值**设置，而不是职业点数。"),
     "b15c_not_quick": ("Only a Pulp draft whose characteristics are the quick-fire array (core 90, the others 80, 70, 60, 60, 50, 50, 40) takes the quick-fire skill values.",
@@ -5347,6 +5345,28 @@ CATALOG: Dict[str, tuple] = {
                          "no name picked, among everyone not left out.",
                          "**团队幸运检定**：在你所选的名字（在场者）中幸运最低者掷骰；未选名字时，在所有未被排除者中取最低。"),
     # --- END fx15p --------------------------------------------------------------------------------------------------
+    # --- fx15c: quick-fire values at a skill's base; drafts holding points; augmented rolls --------------------------
+    "fx15c_err_below": ("{value} is below {skill}, which starts at {base}: give it a value of at least {base}, or this value to another skill (the bot's reading).",
+        "{value} 低于{skill}的初始值 {base}：请给它不低于 {base} 的数值，或把这个数值给另一项技能（本机器人的解读）。"),
+    "fx15c_switch_field": ("Quick-fire characteristics, point budgets",
+        "速攻属性，点数预算"),
+    "fx15c_switch_text": ("This hero's characteristics are the quick-fire array, but it already holds occupation or interest points, so its skills keep the point budgets. **Use the quick-fire values** clears those points (archetype points stay) and sets the skills the quick-fire way instead (Pulp Cthulhu p. 41).",
+        "此英雄的属性是速攻数组，但已分配了本职或兴趣点数，因此技能仍按点数预算。**改用速攻数值**会清除这些点数（原型点数保留），改为按速攻方式设定技能（《Pulp克苏鲁》第41页）。"),
+    "fx15c_btn_switch": ("Use the quick-fire values: clears the points placed",
+        "改用速攻数值：清除已分配点数"),
+    "fx15c_switched": ("Occupation and interest points cleared: this hero now takes the quick-fire values.",
+        "本职与兴趣点数已清除：此英雄现在使用速攻数值。"),
+    "fx15c_luck_aug_fifth": ("to a fifth of the skill",
+        "至技能的五分之一"),
+    "fx15c_luck_aug_mythos": ("to Cthulhu Mythos",
+        "至克苏鲁神话"),
+    "fx15c_luck_aug_both": ("to both numbers",
+        "至两个数值"),
+    "fx15c_luck_aug": ("Augmented use: Luck buys the roll down to a fifth of the skill ({fifth}) or to Cthulhu Mythos ({mythos}), at the roll less that number (the bot's reading); one of them gives a partial result, both the goal.",
+        "增强使用：幸运可将掷骰降至技能的五分之一（{fifth}）或克苏鲁神话（{mythos}），花费为掷骰减去该数值（本机器人的解读）；达到其一为部分成功，两者皆达为达成目标。"),
+    "fx15c_luck_aug_none": ("This augmented roll already meets every number Luck could buy it down to.",
+        "此增强掷骰已达到幸运可降至的所有数值。"),
+    # --- END fx15c --------------------------------------------------------------------------------------------------
 }
 
 # Params holding canonical skill keys, localized at render time.

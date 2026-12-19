@@ -81,9 +81,10 @@ def pool_left(check, pool: str) -> Optional[int]:
 def pool_points(conn, inv, pool: str) -> Dict[str, int]:
     """skill key -> the points it has from this pool (only skills holding some)."""
     if pool == "quick":             # batch fifteen C: the value each skill was given (base + its occupation points)
-        from cocbot.occupations.service import creation_bases
-        bases = creation_bases(conn, inv)
-        return {k: int(bases.get(k) or 0) + o for k, (o, _) in load_points(conn, inv.id).items() if o}
+        from cocbot.occupations import catalogue
+        from cocbot.pulp.quick_skills import values_now
+        occ = catalogue.get(conn, inv.occupation_id) if inv.occupation_id else None
+        return values_now(conn, inv, occ) if occ is not None else {}
     if pool in ("occupation", "interest"):
         i = 0 if pool == "occupation" else 1
         return {k: v[i] for k, v in load_points(conn, inv.id).items() if v[i]}
@@ -643,6 +644,10 @@ def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
         from cocbot.pulp import quick_skills
         e.add_field(name=r.t("b15c_how_field")[:256], inline=False,
                     value=r.t("b15c_how_text", array=", ".join(map(str, quick_skills.VALUES)))[:1024])
+    from cocbot.pulp import quick_skills as _qs
+    switch = getattr(check, "quick", None) is None and _qs.array(r.inv)    # fx15c: points held keep the budgets
+    if switch:
+        e.add_field(name=r.t("fx15c_switch_field")[:256], inline=False, value=r.t("fx15c_switch_text")[:1024])
     alts = alternative_stats(occ) if getattr(check, "quick", None) is None else ()    # b15c: no formula to choose
     stat_options = []
     if alts:
@@ -674,7 +679,8 @@ def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
         r.ctx, r.inv.id, r.names, {row.key: (row.base, row.occupation_points, row.interest_points) for row in check.rows},
         pools_for(r.inv, check), stat_options, [(row.key, row.is_occupation_skill) for row in editable][:25],
         pulp=pulp, archetype_points={row.key: row.archetype_points for row in check.rows},
-        package_points={row.key: row.package_points for row in check.rows}, show_all=full, unknown=unknown)
+        package_points={row.key: row.package_points for row in check.rows}, show_all=full, unknown=unknown,
+        switch=switch)
 
 
 class AllocationStepView(StepView):
@@ -685,7 +691,7 @@ class AllocationStepView(StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, names: dict, values: dict, pools: Sequence[str],
                  stat_options: Optional[list] = None, editable: Optional[List[Tuple[str, bool]]] = None,
                  pulp: bool = False, archetype_points: Optional[dict] = None,
-                 package_points: Optional[dict] = None, show_all: bool = False, unknown=()):
+                 package_points: Optional[dict] = None, show_all: bool = False, unknown=(), switch: bool = False):
         super().__init__(ctx, investigator_id, "allocation")
         lang = ctx.lang
         self.names, self.values, self.mode, self.pools = names, values, MODE_SET, tuple(pools)
@@ -702,6 +708,12 @@ class AllocationStepView(StepView):
             b.callback = self._open(pool)  # type: ignore[assignment]
             self.box_buttons[pool] = b
             self.add_item(b)
+        if switch:                          # fx15c: the quick-fire step, by the player's press only
+            sw = discord.ui.Button(label=label("fx15c_btn_switch", lang, 80), emoji="⚡", row=0,
+                                   style=discord.ButtonStyle.danger)
+            sw.callback = self._switch_quick  # type: ignore[assignment]
+            self.switch_button = sw
+            self.add_item(sw)
         for code, emoji, cb in (("btn_interest_skills", "🎯", self._interest), ("btn_other_skill", "➕", self._other)):
             b = discord.ui.Button(label=label(code, lang, 80), emoji=emoji, row=1, style=discord.ButtonStyle.secondary)
             b.callback = cb  # type: ignore[assignment]
@@ -763,6 +775,15 @@ class AllocationStepView(StepView):
     async def _toggle_all(self, interaction: discord.Interaction) -> None:
         set_show_all_skills(self.ctx, not self.show_all)
         await self.show(interaction, "allocation")
+
+    async def _switch_quick(self, interaction: discord.Interaction) -> None:
+        try:
+            with creation(self.ctx) as (_, svc):
+                svc.switch_to_quick(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        await self.show(interaction, "allocation", content=self.t("fx15c_switched"))
 
     async def _on_stat(self, interaction: discord.Interaction) -> None:
         await self.choose_stat(interaction, self.stat_select.values[0])

@@ -19,7 +19,7 @@ Pure functions: what the screens show and what Review and the writers refuse.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Mapping, Optional, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.i18n import Msg
 
@@ -31,9 +31,15 @@ CREDIT_RATING = "credit_rating"
 PAGE = 41
 
 
-def applies(inv) -> bool:
+def applies(inv, conn) -> bool:
     """Whether the draft takes the quick-fire skill step: a Pulp hero whose eight characteristics are the
-    quick-fire array with its core at 90 (read from the characteristics as they are now)."""
+    quick-fire array with its core at 90, holding no ordinary occupation or interest points (fx15c: a draft that
+    holds them keeps the point budgets, and the step's screen offers the switch). Read from the draft as it is now."""
+    return array(inv) and not ordinary_points(conn, inv)
+
+
+def array(inv) -> bool:
+    """A Pulp draft whose eight characteristics are the quick-fire array with its core at 90."""
     from cocbot.characters.models import STATUS_DRAFT
     from cocbot.mechanics import methods
     from cocbot.mechanics.derived import CHARACTERISTICS
@@ -121,14 +127,64 @@ def other_problems(rows, names: Optional[Mapping[str, str]] = None) -> List[Msg]
 
 
 def assigned_values(points: Mapping[str, Tuple[int, int]], bases: Mapping[str, Optional[int]],
-                    credit_max: int) -> Dict[str, int]:
+                    credit_max: int, occ_keys: Sequence[str] = (), at_base: Sequence[str] = ()) -> Dict[str, int]:
     """skill key -> the value given, read from the occupation points held now (base + points); a low-range
-    Credit Rating is always counted (its value may be 0)."""
+    Credit Rating is always counted (its value may be 0).
+
+    fx15c: a value equal to a skill's base adds no points, so nothing is stored for it. ``at_base``: skills given
+    their base on the screen being judged. Then, read from the present state, an array value still free is counted
+    as given to an occupation skill (``occ_keys``) that holds no value and already starts at it (Language (Own) at
+    EDU): that skill is at the value the step would set (the bot's reading)."""
     out = {k: int(bases.get(k) or 0) + int(o) for k, (o, _) in points.items() if o}
+    for k in at_base:
+        if k not in out and bases.get(k) is not None:
+            out[k] = int(bases[k])
     if low_credit(credit_max) and CREDIT_RATING not in out:
         out[CREDIT_RATING] = int(bases.get(CREDIT_RATING) or 0)
+    if occ_keys:
+        from cocbot import specializations as specs
+        for m in fit(out, credit_max).missing:
+            k = next((k for k in sorted(occ_keys) if k not in out and k != CREDIT_RATING and not specs.is_family(k)
+                      and bases.get(k) is not None and int(bases[k]) == m), None)
+            if k is not None:
+                out[k] = m
     return out
 
 
-__all__ = ["CREDIT_RATING", "Fit", "INTEREST_BUDGET", "OTHER_BOOST", "OTHER_SKILLS", "VALUES", "applies",
-           "assigned_values", "fit", "low_credit", "other_problems", "problems"]
+def ordinary_points(conn, inv) -> bool:
+    """fx15c: the draft holds occupation or interest points the quick-fire step would not have stored (it was made
+    before the step existed, or its player chose the point budgets): an occupation point total that is no free
+    array value (or sits on a skill outside the occupation), or interest other than +OTHER_BOOST, or more than its
+    budget. (+OTHER_BOOST on an occupation skill is not counted: Review refuses it in words, and a change of
+    occupation must not switch the draft's step by itself.)"""
+    from cocbot.occupations import catalogue
+    from cocbot.occupations.rules import occupation_skills
+    from cocbot.occupations.service import creation_bases, load_picks, load_points
+    points = load_points(conn, inv.id)
+    if not any(o or i for o, i in points.values()):
+        return False
+    occ = catalogue.get(conn, inv.occupation_id) if inv.occupation_id else None
+    occ_keys = set(occupation_skills(occ, load_picks(conn, inv.id))) if occ is not None else set()
+    interest = [i for _, i in points.values() if i]
+    if any(i != OTHER_BOOST for i in interest) or sum(interest) > INTEREST_BUDGET:
+        return True
+    held = {k: v for k, v in points.items() if v[0]}
+    if not held:
+        return False
+    if occ is None or any(k not in occ_keys for k in held):
+        return True
+    f = fit(assigned_values(held, creation_bases(conn, inv), occ.credit_max), occ.credit_max)
+    return bool(f.unfit) or (f.spare is not None and f.extra > f.spare)
+
+
+def values_now(conn, inv, occ) -> Dict[str, int]:
+    """skill key -> the quick-fire value each occupation skill holds now (assigned_values, with the skills that
+    already start at a free value)."""
+    from cocbot.occupations.rules import occupation_skills
+    from cocbot.occupations.service import creation_bases, load_picks, load_points
+    return assigned_values(load_points(conn, inv.id), creation_bases(conn, inv), occ.credit_max,
+                           occupation_skills(occ, load_picks(conn, inv.id)))
+
+
+__all__ = ["CREDIT_RATING", "Fit", "INTEREST_BUDGET", "OTHER_BOOST", "OTHER_SKILLS", "VALUES", "applies", "array",
+           "assigned_values", "fit", "low_credit", "ordinary_points", "other_problems", "problems", "values_now"]

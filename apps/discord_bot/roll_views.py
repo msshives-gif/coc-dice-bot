@@ -753,6 +753,16 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
                 settle_augment(conn, out.roll, user_id)
             except CharacterError:                      # the roll stands; its post says no Sanity was written
                 log.warning("Could not write an augmented use's Sanity (roll %s)", out.roll.id, exc_info=True)
+            # fix FX15C, C-4: what the point sets (the day's insanity, permanent insanity at 0) is written now, before
+            # any Discord call, on every path that rolls here; the post's reading later finds it set (assess is once)
+            from cocbot.pulp.augment import san_line
+            ev = san_line(conn, out.roll)
+            if ev is not None:
+                from cocbot.campaigns import sanity_day as SD
+                try:
+                    SD.assess(conn, user_id, out.roll.campaign_id, out.roll.investigator_id, ev, lang)
+                except Exception:                       # noqa: BLE001 - the roll and the point stand; logged
+                    log.warning("Could not judge an augmented use's Sanity (roll %s)", out.roll.id, exc_info=True)
     return plan, out
 
 

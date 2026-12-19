@@ -627,7 +627,7 @@ class CreationService:
                                     skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names,
                                     skill_max=SKILL_MAX, archetype_points=_extra_points(self.conn, inv),
                                     cap=cap)
-            if QS.applies(inv):
+            if QS.applies(inv, self.conn):
                 self._quick_batch(occ, inv, result, names)
             return result
         return evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
@@ -981,7 +981,7 @@ class CreationService:
                        points: Dict[str, Tuple[int, int]]) -> Tuple[Optional[int], Optional[int]]:
         """The (occupation, interest) totals the ordinary writers judge against. A quick-fire hero's occupation points
         are its quick-fire values (as many as it holds now: none to add here) and its interest the five +20s."""
-        if QS.applies(inv):
+        if QS.applies(inv, self.conn):
             return sum(o for o, _ in points.values()), QS.INTEREST_BUDGET
         return (occupation_budget(occ, inv.characteristics, inv.skill_point_stat).total,
                 interest_budget(inv.characteristics).total)
@@ -1001,7 +1001,7 @@ class CreationService:
                      names: Dict[str, str]) -> None:
         """Review and Finish of a quick-fire hero: the values in place of the occupation budget (each once, on the
         occupation's skills and Credit Rating), the five +20s in place of the interest budget."""
-        if not QS.applies(inv):
+        if not QS.applies(inv, self.conn):
             return
         drop = ("occ_overspent", "int_overspent", "warn_occ_unspent", "warn_int_unspent")
         c.errors = [e for e in c.errors if getattr(e, "code", None) not in drop]
@@ -1012,7 +1012,7 @@ class CreationService:
             c.errors.append(Msg("int_overspent", n=c.interest_spent - QS.INTEREST_BUDGET))
         elif c.interest_remaining:
             c.warnings.append(Msg("b15c_warn_others", n=-(-c.interest_remaining // QS.OTHER_BOOST)))
-        f = QS.fit(QS.assigned_values(points, creation_bases(self.conn, inv), occ.credit_max), occ.credit_max)
+        f = QS.fit(QS.values_now(self.conn, inv, occ), occ.credit_max)
         c.errors += QS.problems(f, complete=True)
         c.errors += QS.other_problems(c.rows, names)
         import dataclasses
@@ -1022,7 +1022,7 @@ class CreationService:
         """What saving quick-fire values (skill key -> the value; 0: none) would do, nothing written: changes as
         (key, occupation points before, after) and the refusals."""
         occ = self._require_occupation(inv)
-        if not QS.applies(inv):
+        if not QS.applies(inv, self.conn):
             raise InvalidState(Msg("b15c_not_quick"))
         names = skill_display_names(self.conn, list(values))
         bases = creation_bases(self.conn, inv)
@@ -1031,6 +1031,7 @@ class CreationService:
         manual = self.unreconciled(inv)
         errors: List[Msg] = []
         changes: List[Tuple[str, int, int]] = []
+        at_base: List[str] = []
         final = dict(current)
         for key, value in values.items():
             v = int(value)
@@ -1047,9 +1048,14 @@ class CreationService:
             if base is None:
                 errors.append(Msg("base_unknown", names, skill=key))
                 continue
-            if v and v <= int(base):
-                errors.append(Msg("b15c_err_base", names, skill=key, value=v, base=base))
+            if v and v < int(base):            # fx15c: a value equal to the base is a placement that adds nothing
+                errors.append(Msg("fx15c_err_below", names, skill=key, value=v, base=base))
                 continue
+            if v and key == QS.CREDIT_RATING and not occ.credit_min <= v <= occ.credit_max:
+                errors.append(Msg("credit_range", value=v, min=occ.credit_min, max=occ.credit_max))   # fx15c: as Review
+                continue
+            if v and v == int(base):
+                at_base.append(key)
             if key in manual:
                 errors.append(Msg("reconcile_first", names, skill=key, value=manual[key]))
                 continue
@@ -1058,7 +1064,7 @@ class CreationService:
             if new_o != old_o:
                 changes.append((key, old_o, new_o))
                 final[key] = (new_o, old_i)
-        f = QS.fit(QS.assigned_values(final, bases, occ.credit_max), occ.credit_max)
+        f = QS.fit(QS.assigned_values(final, bases, occ.credit_max, occ_keys, at_base), occ.credit_max)
         errors += QS.problems(f, complete=False)
         return SimpleNamespace(changes=changes, errors=errors, fit=f)
 
@@ -1095,6 +1101,18 @@ class CreationService:
         except Exception:
             self.conn.rollback()
             raise
+
+    def switch_to_quick(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
+        """fx15c: a draft on the quick-fire array that holds ordinary points takes the quick-fire step: its occupation
+        and interest points are cleared (archetype and package points stay), through allocate_batch."""
+        inv = self._draft(actor_id, investigator_id)
+        if not QS.array(inv):
+            raise InvalidState(Msg("b15c_not_quick"))
+        zero = {k: (0, 0) for k, (o, i) in load_points(self.conn, inv.id).items() if o or i}
+        if not zero:
+            return inv
+        inv, _ = self.allocate_batch(actor_id, investigator_id, zero, MODE_SET, expect_rev=expect_rev)
+        return inv
 
     # --- reconciling hand-entered values ------------------------------------------------
     def unreconciled(self, inv: Investigator) -> Dict[str, int]:
@@ -1152,7 +1170,7 @@ class CreationService:
             ob, ib = self._budget_totals(inv, occ, points)
             picks = load_picks(self.conn, inv.id)
             use_o = 0
-            if sd.key in occupation_skills(occ, picks) and ob is not None and not QS.applies(inv):   # b15c: values
+            if sd.key in occupation_skills(occ, picks) and ob is not None and not QS.applies(inv, self.conn):   # b15c: values
                 use_o = max(0, min(needed, ob - spent_o))
             use_i = needed - use_o
             cap = self.creation_cap(inv)

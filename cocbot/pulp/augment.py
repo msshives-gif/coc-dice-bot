@@ -67,6 +67,27 @@ def reading(conn, roll) -> Optional[Reading]:
     return Reading(number, fifth, mythos, number <= fifth, mythos > 0 and number <= mythos)
 
 
+def failed(conn, roll) -> Optional[bool]:
+    """Fix FX15C, C-5 (Pulp Cthulhu pp. 78-79): on a declared augmented use the roll fails when neither number is met
+    (whatever the skill's own result), and succeeds when one or both are; None: no augmented use declared. Push and
+    the pushed failure's reminder follow this; the improvement tick follows the skill's own result (the book is silent
+    on it: the bot's reading)."""
+    r = reading(conn, roll)
+    return None if r is None else r.outcome == "none"
+
+
+# fix FX15C, C-5: Luck on an augmented use buys the roll down to the fifth of the skill, the Cthulhu Mythos, or the lower
+# of the two (both met); the option's key in place of a difficulty
+LUCK_FIFTH, LUCK_MYTHOS, LUCK_BOTH = "aug_fifth", "aug_mythos", "aug_both"
+LUCK_KEYS = (LUCK_FIFTH, LUCK_MYTHOS, LUCK_BOTH)
+
+
+def luck_numbers(conn, roll):
+    """(a fifth of the skill, Cthulhu Mythos) Luck on a declared augmented use is priced against; None: not one."""
+    r = reading(conn, roll)
+    return None if r is None else (r.fifth, r.mythos)
+
+
 def _insane(conn, campaign_id: int, investigator_id: int) -> bool:
     marks = ",".join("?" * len(_INSANITY_KEYS))
     return conn.execute(f"SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND bot_key IN "
@@ -161,10 +182,10 @@ def lines(conn, roll, lang: str) -> List[str]:
         out.append(render("b15j_aug_san_outside", lang, name=name))
     if roll.attempt == "pushed":
         out.append(render("b15j_aug_pushed", lang))
-        if not roll.met:
+        if r.outcome == "none":         # fix FX15C, C-5: neither number met, whatever the skill's own result
             out.append(render("b15j_aug_pushed_failed", lang, name=name))
     return out
 
 
-__all__ = ["INSANE", "LOST", "PART", "Reading", "SAN_EVENT", "TALENT", "declared", "first_id", "lines", "reading",
-           "settle", "settled"]
+__all__ = ["INSANE", "LOST", "LUCK_BOTH", "LUCK_FIFTH", "LUCK_KEYS", "LUCK_MYTHOS", "PART", "Reading", "SAN_EVENT",
+           "TALENT", "declared", "failed", "first_id", "lines", "luck_numbers", "reading", "settle", "settled"]

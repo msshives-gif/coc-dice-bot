@@ -154,6 +154,7 @@ class LuckStatus:
     options: Tuple[LuckOption, ...]
     current_luck: Optional[int]
     versus: Optional[int] = None     # fix run FX14L, FL-7: the number Luck is priced against when not the target
+    augmented: Optional[Tuple[int, int]] = None     # fix FX15C, C-5: (a fifth of the skill, Cthulhu Mythos) priced against
 
     @property
     def eligible(self) -> bool:
@@ -377,9 +378,18 @@ class RollService:
             from cocbot.rolls.rules import roll_level
             facts = dataclasses.replace(facts, target=versus,
                                         natural_level=roll_level(roll.natural, versus, roll.difficulty, facts.rules))
-        reason, options = luck_eligibility(facts, current_luck=luck,
-                                           spending_allowed_now=self._spending_allowed_now(roll),
-                                           is_latest=self._is_latest(roll), age_seconds=age)
+        from cocbot.pulp.augment import luck_numbers    # fix FX15C, C-5: an augmented use prices against its two numbers
+        augmented = luck_numbers(self.conn, roll)
+        if augmented is not None:
+            from cocbot.rolls.rules import augmented_luck
+            versus = None
+            reason, options = augmented_luck(roll.facts(), augmented, current_luck=luck,
+                                             spending_allowed_now=self._spending_allowed_now(roll),
+                                             is_latest=self._is_latest(roll), age_seconds=age)
+        else:
+            reason, options = luck_eligibility(facts, current_luck=luck,
+                                               spending_allowed_now=self._spending_allowed_now(roll),
+                                               is_latest=self._is_latest(roll), age_seconds=age)
         if reason is None and roll.luck_scope == "personal" and playing_campaign(self.conn, roll.investigator_id):
             reason, options = "un_luck_in_campaign", []     # its Luck changes in the campaign's channels only
         if reason is None:                                   # lane CB: damage rolled from it, or a volley
@@ -403,7 +413,7 @@ class RollService:
                 why = "b14l_luck_int_roll"          # B14 L-7(c): Roll INT's post offers none (sweep S, S12), so /rolls agrees
             if why is not None:
                 reason, options = why, []
-        return LuckStatus(roll, reason, tuple(options), luck, versus)
+        return LuckStatus(roll, reason, tuple(options), luck, versus, augmented)
 
     def luck_status(self, user_id: object, roll_id: int) -> LuckStatus:
         return self._status(self.get(user_id, roll_id))

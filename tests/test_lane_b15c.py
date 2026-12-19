@@ -24,8 +24,8 @@ class QuickFireSkillsTests(unittest.TestCase):
         self.addCleanup(self.conn.close)
         self.inv, self.svc = InvestigatorService(self.conn), CreationService(self.conn)
 
-    def hero(self, occupation, chars=QUICK):
-        i = self.inv.create(ALICE, "Ada", "pulp").id
+    def hero(self, occupation, chars=QUICK, name="Ada"):
+        i = self.inv.create(ALICE, name, "pulp").id
         PulpService(self.conn).set_archetype(ALICE, i, "adventurer", "DEX")
         self.inv.set_characteristics(ALICE, i, chars)
         self.inv.update_bio(ALICE, i, age=30)
@@ -60,6 +60,39 @@ class QuickFireSkillsTests(unittest.TestCase):
         self.assertEqual((c.errors, c.unspent), ([], (0, 0)))
         self.svc.set_occupation(ALICE, i, "pulp_hobo", force=True)
         self.assertFalse(any(o for o, _ in load_points(self.conn, i).values()))
+
+    def test_a_value_at_the_base_counts_and_a_draft_holding_points_keeps_the_budgets(self):
+        """Fix FX15C (Pulp Cthulhu p. 41). Professor, EDU 80: Language (Own) already at 80 takes the 80, so the other
+        eight values finish the step; 70 there is refused. Gangster Boss (Credit Rating 60-95): 40 refused at the step.
+        A draft on the array holding formula points keeps the budgets until its player switches."""
+        i = self.inv.create(ALICE, "Prof", "pulp").id
+        PulpService(self.conn).set_archetype(ALICE, i, "adventurer", "DEX")
+        self.inv.set_characteristics(ALICE, i, dict(QUICK, EDU="80", STR="40"))
+        self.svc.set_occupation(ALICE, i, "pulp_professor")
+        self.svc.set_pick(ALICE, i, 1, 0, specs.ensure(self.conn, "language_foreign", "French"))
+        for p, k in enumerate(("accounting", "acting", "anthropology", "appraise")):
+            self.svc.set_pick(ALICE, i, 4, p, k)
+        self.svc.set_quick_skills(ALICE, i, {"library_use": 70, "language_foreign__french": 70, "psychology": 60,
+                                             "accounting": 60, "acting": 50, "anthropology": 50, "appraise": 50,
+                                             "credit_rating": 40})
+        c = self.review(i)
+        self.assertEqual(([x for x in codes(c.errors) if x and x.startswith("b15c")], c.quick.missing), ([], ()))
+        with self.assertRaises(QuickRejected) as refused:
+            self.svc.set_quick_skills(ALICE, i, {"language_own": 70})
+        self.assertEqual(codes(refused.exception.result.errors), ["fx15c_err_below"])
+        g, _ = self.hero("pulp_gangster_boss")
+        with self.assertRaises(QuickRejected) as refused:
+            self.svc.set_quick_skills(ALICE, g, {"credit_rating": 40})
+        self.assertEqual(codes(refused.exception.result.errors), ["credit_range"])
+        a, eight = self.hero("pulp_athlete", name="Bea")
+        self.conn.execute("INSERT INTO investigator_skill_points (investigator_id, skill_key, occupation_points, "
+                          "interest_points) VALUES (?, ?, 35, 0), (?, 'listen', 0, 30)", (a, eight[0], a))
+        self.conn.commit()                                          # a draft from before the step
+        c = self.review(a)
+        self.assertIsNone(c.quick)
+        self.assertFalse([x for x in codes(c.errors) if x and x.startswith("b15c")])
+        self.svc.switch_to_quick(ALICE, a)
+        self.assertEqual((load_points(self.conn, a), self.review(a).quick is not None), ({}, True))
 
     def test_a_credit_rating_below_forty_shares_the_rest(self):
         """Hobo (Credit Rating 0-5): Credit Rating sits in its range and what it leaves of 40 goes on the eight."""

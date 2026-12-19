@@ -158,7 +158,7 @@ def _homebrew_occupation(pending: tuple) -> Occupation:
 
 def quick_fire(r: R) -> bool:
     from cocbot.pulp import quick_skills
-    return quick_skills.applies(r.inv)
+    return quick_skills.applies(r.inv, r.svc.conn)
 
 
 def points_text(r: R, occ: Occupation) -> str:
@@ -256,7 +256,7 @@ def returned(r: R, occ: Occupation) -> Tuple[int, int, Optional[str]]:
         names = {lang: ", ".join(named(k, lang) for _, k in sorted(picks.items())) for lang in ("en", "zh")}
         lines.append(r.t("ou_return_picks", n=len(picks), skills=names))
     from cocbot.pulp import quick_skills
-    if spent and quick_skills.applies(inv):         # batch fifteen C: the quick-fire values go, and it says so
+    if spent and quick_skills.applies(inv, r.svc.conn):         # batch fifteen C: the quick-fire values go, and it says so
         from cocbot.occupations.service import creation_bases
         bases = creation_bases(r.svc.conn, inv)
         given = sorted(((k, int(bases.get(k) or 0) + o) for k, o in spent.items()), key=lambda kv: -kv[1])
