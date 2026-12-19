@@ -283,11 +283,13 @@ class SelfHelpView(discord.ui.View):
     """Sweep K: on a participant's development post, "Self-help", "Self-help with the key connection" and "Skip"; for
     the player or a Keeper, once (the writer refuses a second time in the same phase, after a restart too)."""
 
-    def __init__(self, db_path: str, campaign_id: int, investigator_id: int, lang: str, key_box: Optional[str] = None):
+    def __init__(self, db_path: str, campaign_id: int, investigator_id: int, lang: str, key_box: Optional[str] = None,
+                 key_text: Optional[str] = None):
         super().__init__(timeout=DEVELOPMENT_WINDOW_SECONDS)
         self.db_path, self.campaign_id, self.investigator_id, self.lang = db_path, campaign_id, investigator_id, lang
         self.message = None
         self.key_box = key_box              # closing sweep P, P-5: the connection the key button names (None: none)
+        self.key_text = key_text            # fix run FXCLS, S-3: and that box's text then
         for code, emoji, style, key, skip in (("sw_k_sh_btn", "🕯️", discord.ButtonStyle.primary, False, False),
                                               ("sw_k_sh_btn_key", "💞", discord.ButtonStyle.primary, True, False),
                                               ("sw_k_sh_btn_skip", None, discord.ButtonStyle.secondary, False, True)):
@@ -310,7 +312,7 @@ class SelfHelpView(discord.ui.View):
             try:
                 with get_conn(self.db_path) as conn:
                     res = self_help(conn, interaction.user.id, self.campaign_id, self.investigator_id, key, skip,
-                                    offered_box=self.key_box)
+                                    offered_box=self.key_box, offered_text=self.key_text)
             except CharacterError as e:
                 await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
                 return
@@ -333,13 +335,13 @@ def self_help_view(db_path: str, campaign_id: Optional[int], investigator_id: in
     """The offer, when the participant has not had self-help in the campaign's latest phase."""
     if campaign_id is None:
         return None
-    from cocbot.campaigns.self_help import marked_key, phase_event, used
+    from cocbot.campaigns.self_help import key_text, marked_key, phase_event, used
     with get_conn(db_path) as conn:
         phase = phase_event(conn, campaign_id)
         if phase is None or used(conn, campaign_id, investigator_id, phase):
             return None
-        box = marked_key(conn, investigator_id)
-    return SelfHelpView(db_path, campaign_id, investigator_id, lang, box)
+        box, text = marked_key(conn, investigator_id), key_text(conn, investigator_id)
+    return SelfHelpView(db_path, campaign_id, investigator_id, lang, box, text)
 
 
 def _with_used(text: str, used, lang: str) -> str:

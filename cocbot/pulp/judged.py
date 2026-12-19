@@ -214,18 +214,96 @@ def heal_refusal(conn, roll) -> Optional[str]:
 def first_aid_before(conn, campaign_id: int, investigator_id: int, skill: str = "first_aid") -> Optional[Tuple[int, str]]:
     """Sweep W, W7 (Keeper Rulebook p. 120): (roll, healer) of the First Aid heal the investigator was given since the
     last hit that still stands, or None: a second First Aid on the same injuries is warned before it is given.
-    Closing sweep S, S-2: skill "medicine" finds the Medicine heal the same way (Keeper Rulebook p. 65)."""
-    r = conn.execute("SELECT e.event_id, e.ref_id, r.investigator_name FROM campaign_events e JOIN rolls r "
-                     "ON r.roll_id = e.ref_id WHERE e.kind='pulp_heal' AND e.campaign_id=? AND e.investigator_id=? "
-                     "AND r.subject_key=? ORDER BY e.event_id DESC LIMIT 1",
-                     (int(campaign_id), int(investigator_id), str(skill))).fetchone()
-    if r is None:
+    Closing sweep S, S-2: skill "medicine" finds the Medicine heal the same way (Keeper Rulebook p. 65). Fix run FXCLS,
+    S-2: a heal whose hit points the Keeper reverted is not counted."""
+    for ev, rid, healer in conn.execute(
+            "SELECT e.event_id, e.ref_id, r.investigator_name FROM campaign_events e JOIN rolls r "
+            "ON r.roll_id = e.ref_id WHERE e.kind='pulp_heal' AND e.campaign_id=? AND e.investigator_id=? "
+            "AND r.subject_key=? ORDER BY e.event_id DESC", (int(campaign_id), int(investigator_id), str(skill))):
+        if _hit_since(conn, campaign_id, investigator_id, int(ev)):
+            return None
+        if _button_heal_stands(conn, int(ev), int(investigator_id)):
+            return int(rid), str(healer or "?")
+    return None
+
+
+def _hit_since(conn, campaign_id: int, investigator_id: int, after: int) -> bool:
+    """Whether a hit that stands was logged on the investigator after event "after" (first_aid_before's test)."""
+    return conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id > ? AND "
+                        "field='hp' AND reverted_by_event_id IS NULL AND (kind='hp_hit' OR (kind IN ('resource', "
+                        "'pulp_hp') AND CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER))) LIMIT 1",
+                        (int(campaign_id), int(investigator_id), int(after))).fetchone() is not None
+
+
+def _button_heal_stands(conn, heal_event: int, investigator_id: int) -> bool:
+    """Fix run FXCLS, S-2: whether a Heal button's healing still stands: the hit-point gain written with it (the
+    investigator's latest 'resource' gain before its pulp_heal line, in the same transaction) is not reverted."""
+    r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE investigator_id=? AND event_id < ? AND "
+                     "kind='resource' AND field='hp' AND CAST(new_value AS INTEGER) > CAST(old_value AS INTEGER) "
+                     "ORDER BY event_id DESC LIMIT 1", (int(investigator_id), int(heal_event))).fetchone()
+    return r is not None and r[0] is None
+
+
+@dataclass(frozen=True)
+class MedicineHeal:
+    event_id: int               # its line in the campaign history
+    roll_id: Optional[int]      # the roll whose Heal gave it (None: `/pulp heal medicine`)
+    healer: str
+
+    @property
+    def source(self) -> str:
+        """How it is named in a message: the roll and its roller, or the command."""
+        return f"#{self.roll_id}, {self.healer}" if self.roll_id is not None else "`/pulp heal medicine`"
+
+
+def medicine_heals(conn, campaign_id: int, investigator_id: int) -> Tuple[MedicineHeal, ...]:
+    """Fix run FXCLS, S-2: the Medicine healings the investigator was given since the last hit that stands, oldest
+    first, from both ways in: a Medicine success's Heal button and `/pulp heal medicine` in the campaign. A healing whose
+    hit points were reverted does not count."""
+    cid, iid = int(campaign_id), int(investigator_id)
+    out = []
+    for ev, rid, healer in conn.execute(
+            "SELECT e.event_id, e.ref_id, r.investigator_name FROM campaign_events e JOIN rolls r ON r.roll_id = e.ref_id "
+            "WHERE e.kind='pulp_heal' AND e.campaign_id=? AND e.investigator_id=? AND r.subject_key='medicine'",
+            (cid, iid)):
+        if _button_heal_stands(conn, int(ev), iid):
+            out.append(MedicineHeal(int(ev), int(rid), str(healer or "?")))
+    for ev, detail in conn.execute(
+            "SELECT e.event_id, p.detail_json FROM campaign_events e JOIN pulp_events p ON p.event_id = e.ref_id "
+            "WHERE e.kind='pulp_hp' AND e.campaign_id=? AND e.investigator_id=? AND p.kind='heal' AND "
+            "e.reverted_by_event_id IS NULL AND CAST(e.new_value AS INTEGER) > CAST(e.old_value AS INTEGER)",
+            (cid, iid)):
+        try:
+            kind = json.loads(detail or "{}").get("heal_kind")
+        except ValueError:
+            kind = None
+        if kind == "medicine":
+            out.append(MedicineHeal(int(ev), None, "/pulp heal"))
+    out.sort(key=lambda h: h.event_id)
+    while out and _hit_since(conn, cid, iid, out[0].event_id):
+        out.pop(0)
+    return tuple(out)
+
+
+def medicine_point(conn, campaign_id: int, investigator_id: int, name: str) -> Optional[MedicineHeal]:
+    """Fix run FXCLS, S-2 (Pulp Cthulhu pp. 66-67): what a Pulp Medicine success gives now. None: the treatment, 1D4
+    (no Medicine healing since the last hit). Otherwise the treatment that stands, and the success is that game day's
+    Medicine point (+1 to the day's natural healing). Refused in words (InvalidState): on the treatment's own game
+    day (the bot's reading: the book's daily point follows in the days after the treatment), and a second point in
+    one game day (the campaign's `/keeper day`)."""
+    from cocbot.campaigns.sanity_day import current_day
+    from cocbot.characters.service import InvalidState
+    from cocbot.i18n import Msg
+    heals = medicine_heals(conn, campaign_id, investigator_id)
+    if not heals:
         return None
-    hit = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id > ? AND "
-                       "field='hp' AND reverted_by_event_id IS NULL AND (kind='hp_hit' OR (kind IN ('resource', "
-                       "'pulp_hp') AND CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER))) LIMIT 1",
-                       (int(campaign_id), int(investigator_id), int(r[0]))).fetchone()
-    return None if hit is not None else (int(r[1]), str(r[2] or "?"))
+    day_event, _ = current_day(conn, campaign_id)
+    first = heals[0]
+    if first.event_id > day_event:
+        raise InvalidState(Msg("fxcls_med_treated_today", name=name, source=first.source))
+    if any(h.event_id > day_event for h in heals[1:]):
+        raise InvalidState(Msg("fxcls_med_point_had", name=name))
+    return first
 
 
 # fix run FX12C, R1: the condition lines that can change a wound mark the bot holds (a condition with a state_key)
@@ -284,5 +362,6 @@ def blocked(conn, roll) -> Optional[str]:
     return None
 
 
-__all__ = ["CON", "DYING", "HOURLY", "JUDGED", "Judged", "KINDS", "LUCK", "MAJOR_CON", "PUSH", "TALENT", "UNDONE",
+__all__ = ["CON", "DYING", "HOURLY", "JUDGED", "Judged", "KINDS", "LUCK", "MAJOR_CON", "MedicineHeal", "PUSH", "TALENT",
+           "UNDONE", "medicine_heals", "medicine_point",
            "Undone", "blocked", "judge", "judged", "later_change", "no_push", "record", "root_of", "undo", "undo_now"]

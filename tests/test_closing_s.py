@@ -3,7 +3,7 @@
 By hand: Ada (Pulp, Masks) at SAN 11, Luck 50, loses 2 and then 10 on failed Sanity rolls: 11 -> 9 -> 0, permanently
 insane. Halving the first loss afterwards would give back 1 (0 -> 1); halved first, the same losses end at 0, so the late
 reduction is refused and nothing is spent. Erin's Medicine on Ada (24 HP, hit to 10) heals 4 (Extreme, 01): 14; a second
-Medicine with no hit since is the day's point, +1: 15. Bob (standard 7e, Lamp, 12 HP, hit to 8): Medicine 1D3 rolls 2
+Medicine with no hit since is refused that game day, and after `/keeper day` is the day's point, +1: 15 (fix run FXCLS). Bob (standard 7e, Lamp, 12 HP, hit to 8): Medicine 1D3 rolls 2
 (10); a second asks first. A loss of 5 from SAN 5 leaves 0: no INT roll; a loss of 9 from 45 is indefinitely insane.
 """
 import unittest
@@ -33,6 +33,22 @@ class ClosingSTests(rs.RsBase):
         self.assertIn("A later Sanity loss of **Ada** stands", play.text_of(press.response.calls[0]))
         self.assertEqual(self.values()[2:], (0, 50))
 
+    def test_a_late_reduction_sees_self_help_taking_sanity_to_zero(self):
+        """Fix run FXCLS, S-1: a later lowering of any line kind (here self-help's) stops the reduction."""
+        from apps.discord_bot.improvement_views import self_help_view
+        from cocbot.campaigns.sanity_used import development_phase
+        self.put(san=3, luck=50)
+        first = self.loss(80, "2")
+        with self.conn() as c:
+            development_phase(c, KEEPER, self.cid, [self.ada_id])
+        play.feed(9, 9, 9)                                      # 99: the self-help roll fails, Sanity 1 -> 0
+        self.arun(self_help_view(self.db, self.cid, self.ada_id, "en").children[0].callback(
+            play.it(ALICE, TABLE, message=Message())))
+        press = play.it(ALICE, TABLE, message=Message())
+        self.arun(first.reduce_button.callback(press))
+        self.assertIn("A later Sanity loss of **Ada** stands", play.text_of(press.response.calls[0]))
+        self.assertEqual(self.values()[2:], (0, 50))
+
     def medicine(self, uid, channel, target, *dice):
         play.feed(1, 0, *dice)                                  # 01
         i = play.it(uid, channel)
@@ -46,11 +62,25 @@ class ClosingSTests(rs.RsBase):
         return picked
 
     def test_a_second_medicine_is_the_days_point_in_pulp_and_asks_in_7e(self):
+        """Fix run FXCLS, S-2: the point is once a game day, not on the treatment's day, and `/pulp heal medicine`
+        shares the count."""
+        from cocbot.campaigns.sanity_day import begin_day
         self.put(hp=20)
         self.kadjust("Ada", hp="-10")
         self.medicine(ERIN, TABLE, self.ada_id)
+        same_day = self.medicine(ERIN, TABLE, self.ada_id)
+        self.assertIn("had their Medicine treatment today", play.text_of(same_day.response.calls[0]))
+        self.assertEqual(self.values()[0], 14)
+        i = play.it(ALICE, TABLE)
+        cog = next(c for c in self.bot.cogs.values() if hasattr(c, "heal"))
+        self.arun(cog.heal.callback(cog, i, type("C", (), {"value": "medicine", "name": "Medicine"})(), False, False))
+        self.assertIn("already had a Medicine treatment", play.text_of(i.response.calls[0]))
+        with self.conn() as c:
+            begin_day(c, KEEPER, self.cid)
         again = self.medicine(ERIN, TABLE, self.ada_id)
         self.assertIn("+1, the day's Medicine point", again.followup.calls[0][0][0])
+        third = self.medicine(ERIN, TABLE, self.ada_id)
+        self.assertIn("already had this game day's Medicine point", play.text_of(third.response.calls[0]))
         self.assertEqual(self.values()[0], 15)
         self.put(iid=self.bob_id, hp=12)
         self.kadjust("Bob", channel=LAMP_CH, hp="-4")

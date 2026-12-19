@@ -346,11 +346,15 @@ def later_loss_stands(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
     which is only right while no later loss of the investigator's stands: a later loss stopped at 0 (permanent
     insanity) would otherwise be partly undone. Later: a Sanity line logged after this loss's own that lowered SAN and
     is not reverted (a Keeper's revert is not a loss), or a loss entered later on another Sanity roll that still
-    stands (one stopped at 0 logs no line)."""
+    stands (one stopped at 0 logs no line). Fix run FXCLS, S-1: every writer of a participant's current Sanity logs
+    a campaign line with field 'san' and the old and new values (/adjust and /keeper adjust, a loss post, a Pulp table
+    result and psychoanalysis's fumble: 'resource'; self-help and a sheet change followed by keeper_sheet.follow_change,
+    a Keeper's /keeper change or the player's own edit: service.SAN_OUTSIDE_DAY; a Cthulhu Mythos gain capping Sanity:
+    sanity_day.MYTHOS_SAN), so any line kind with field 'san' that lowered it counts."""
     if rec.event_id is not None:
         for old, new in conn.execute(
                 "SELECT old_value, new_value FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND "
-                "kind='resource' AND field='san' AND event_id>? AND reverted_by_event_id IS NULL AND "
+                "field='san' AND event_id>? AND reverted_by_event_id IS NULL AND "
                 "reverts_event_id IS NULL", (rec.campaign_id, rec.investigator_id, rec.event_id)):
             try:
                 if int(new) < int(old):

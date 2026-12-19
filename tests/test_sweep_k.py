@@ -184,6 +184,10 @@ class SweepKTests(unittest.TestCase):
         with self.assertRaises(CharacterError):
             self_help(self.conn, ALICE, self.camp, self.ada, True, offered_box="people")
         self.assertEqual(load(self.conn, self.ada).key_connection, "locations")
+        rest.set_backstory(ALICE, self.ada, {"locations": "Dunwich"})       # FXCLS, S-3: new text in the same box
+        with self.assertRaises(CharacterError):
+            self_help(self.conn, ALICE, self.camp, self.ada, True, offered_box="locations", offered_text="Arkham")
+        self.assertEqual(load(self.conn, self.ada).key_connection, "locations")
         rest.set_backstory(ALICE, self.ada, {"locations": ""})              # P-6: emptying the box clears the mark
         rest.set_backstory(ALICE, self.ada, {"locations": "Kingsport"})
         self.assertIsNone(load(self.conn, self.ada).key_connection)

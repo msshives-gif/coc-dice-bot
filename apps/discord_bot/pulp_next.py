@@ -497,11 +497,18 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
     std = CampaignService(conn).channel_rules(roll.campaign_id)[1].ruleset != PULP
     from cocbot.campaigns import wounds
     # closing sweep S, S-2 (Pulp Cthulhu p. 67, Keeper Rulebook p. 65): in Pulp, a Medicine success for a hero who had
-    # Medicine's follow-up since their last hit is that day's +1 to natural healing, not another 1D4
+    # Medicine's follow-up since their last hit is that day's +1 to natural healing, not another 1D4. Fix run FXCLS,
+    # S-2: one count with `/pulp heal medicine` (cocbot.pulp.judged.medicine_point): once a game day, reverted heals not
+    # counted; refused in words otherwise
     day_point = None
-    if not std and roll.subject_key == "medicine":
-        from cocbot.pulp.judged import first_aid_before
-        day_point = first_aid_before(conn, roll.campaign_id, int(target_id), "medicine")
+    pulp_med = not std and roll.subject_key == "medicine"
+    if pulp_med:
+        from cocbot.pulp.judged import medicine_point
+        from cocbot.campaigns.service import CampaignService as _CS
+        p0 = _CS(conn)._participant(roll.campaign_id, int(target_id))
+        who = _CS(conn)._view(p0).name if p0 is not None else "?"
+        first = medicine_point(conn, roll.campaign_id, int(target_id), who)
+        day_point = None if first is None else first.source
     h = (wounds.std_healing(roll.subject_key, rng) if std else R.Healing("medicine", (), 1) if day_point is not None
          else R.healing(roll.subject_key, rng, extreme=extreme))
 
@@ -523,6 +530,10 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
             raise InvalidState(Msg("sw_w_heal_dead", name=view.name))
         if not std and roll.subject_key == "medicine" and DYING in marks:
             raise InvalidState(Msg("sw_w_heal_dying_medicine", name=view.name))
+        if pulp_med:                                    # fix run FXCLS, S-2: read again under the write lock
+            from cocbot.pulp.judged import medicine_point
+            if (medicine_point(svc.conn, roll.campaign_id, view.id, view.name) is None) != (day_point is None):
+                raise InvalidState(Msg("fxcls_med_changed", name=view.name))
         if std:
             wounds.refuse_heal(svc.conn, roll.campaign_id, view, roll.subject_key)
         return ctx.campaign, view
@@ -624,8 +635,8 @@ class HealPickView(OwnedView):
                          + [render("s1_stabilised", self.lang, name=c.name) for c in dying_removed(res.states)]
                          + [result_text(res, self.lang)]
                          + ([render(f"s3_note_{self.parent_skill}", self.lang)] if std else [])
-                         + ([render("cs_s_medicine_day_point", self.lang, name=res.investigator.name, id=day_point[0],
-                                    healer=day_point[1])] if day_point is not None else []))
+                         + ([render("fxcls_med_point_note", self.lang, name=res.investigator.name,
+                                    source=day_point)] if day_point is not None else []))
         view = dying_view(self.parent.db_path, res.states, self.lang, f"heal:{self.roll_id}") if std else None
         saved = [] if std else dying_removed(res.states)
         if saved:               # sweep W, W8 (pp. 66-67): back from the edge of death, a Sanity roll (0/1) follows

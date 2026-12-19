@@ -70,6 +70,14 @@ def marked_key(conn: sqlite3.Connection, investigator_id: int) -> Optional[str]:
     return box if box and rest.backstory.get(box) else None
 
 
+def key_text(conn: sqlite3.Connection, investigator_id: int) -> Optional[str]:
+    """Fix run FXCLS, S-3: the text of the box marked as the key connection (None: none marked)."""
+    from cocbot.characters.sheet_rest import load
+    rest = load(conn, int(investigator_id))
+    box = rest.key_connection
+    return rest.backstory.get(box) if box and rest.backstory.get(box) else None
+
+
 def used(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, phase: Optional[int] = None) -> bool:
     """Whether the participant has used (or skipped) self-help in the latest phase."""
     phase = phase if phase is not None else phase_event(conn, campaign_id)
@@ -85,11 +93,12 @@ _ANY = object()
 
 
 def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, key: bool,
-              skip: bool = False, offered_box: object = _ANY) -> SelfHelp:
+              skip: bool = False, offered_box: object = _ANY, offered_text: object = _ANY) -> SelfHelp:
     """The roll (or the skip), written in one transaction that takes the write lock first. For the participant's
     player or a Keeper of the campaign, once per phase. offered_box (closing sweep P, P-5): the key connection the
     button offered (a box, or None for none marked then); with the key connection, a different mark now is refused
-    in words, nothing rolled."""
+    in words, nothing rolled. offered_text (fix run FXCLS, S-3): that box's text when the button was offered; text
+    replaced in the same box since (and starred again) is another connection, refused the same way."""
     from cocbot.campaigns.sanity_day import INDEFINITE
     from cocbot.db import repo_investigators as repo
     from cocbot.mechanics.checks import SuccessLevel
@@ -118,6 +127,8 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
             # fix run FX13K, K-3: permanently insane (the mark, or Sanity 0 itself: Keeper Rulebook pp. 156, 164)
             raise InvalidState(Msg("fx13k_sh_permanent", name=inv.name))
         if key and not skip and offered_box is not _ANY and marked_key(conn, investigator_id) != offered_box:
+            raise InvalidState(Msg("cs_p_sh_key_changed", name=inv.name))
+        if key and not skip and offered_text is not _ANY and key_text(conn, investigator_id) != offered_text:
             raise InvalidState(Msg("cs_p_sh_key_changed", name=inv.name))
         rules = svc.channel_rules(campaign_id)[1]
         if skip:
@@ -169,4 +180,4 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
                     san, success, die, gained, san, new, maximum, ev, ended, box, cleared, permanent)
 
 
-__all__ = ["DONE", "FAILED", "KINDS", "SKIPPED", "SelfHelp", "marked_key", "phase_event", "self_help", "used"]
+__all__ = ["DONE", "FAILED", "KINDS", "SKIPPED", "SelfHelp", "key_text", "marked_key", "phase_event", "self_help", "used"]

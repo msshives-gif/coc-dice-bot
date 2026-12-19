@@ -220,6 +220,12 @@ def refuse_heal_marks(conn, hero, kind: str) -> None:
         raise InvalidState(Msg("sw_w_heal_dead", name=hero.inv.name))
     if DYING in h and kind in ("medicine", "natural"):
         raise InvalidState(Msg(f"sw_w_heal_dying_{kind}", name=hero.inv.name))
+    if kind == "medicine":      # fix run FXCLS, S-2: the treatment is once until the next hit (one count with Heal)
+        from cocbot.pulp.judged import medicine_heals
+        heals = medicine_heals(conn, hero.ctx.campaign.id, hero.inv.id)
+        if heals:
+            first = heals[0]
+            raise InvalidState(Msg("fxcls_med_pulp_heal_treated", name=hero.inv.name, source=first.source))
 
 
 class PulpService:

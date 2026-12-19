@@ -4805,8 +4805,6 @@ CATALOG: Dict[str, tuple] = {
     "cs_s_medicine_again": ("⚠️ **{name}** already had Medicine from {healer} (roll #{id}) and has taken no hit since. An investigator gets one successful Medicine treatment until they are hurt again (Keeper Rulebook p. 65). Heal anyway?",
                             "⚠️ **{name}** 已经接受过 {healer} 的医学治疗（检定 #{id}），之后没有再受伤。在再次受伤之前，调查员只能获得一次成功的医学治疗（守秘人规则书第 65 页）。仍然治疗吗？"),
     "cs_s_how_day_point": ("+1, the day's Medicine point", "+1，当天的医学加成"),
-    "cs_s_medicine_day_point": ("ℹ️ **{name}** already had Medicine's follow-up healing since the last hit (roll #{id}, {healer}). A later Medicine success adds 1 to that day's natural healing (Pulp Cthulhu p. 67): this gave that 1. The day's own natural healing comes from the Keeper's **A day's rest**, or `/pulp heal natural` without its Medicine option (with it, the point is counted twice).",
-                                "ℹ️ **{name}** 自上次受伤后已经接受过医学的后续治疗（检定 #{id}，{healer}）。之后的医学成功只为当天的自然恢复加 1（《Pulp Cthulhu》第 67 页）：这次给的就是这 1 点。当天的自然恢复本身来自守秘人的 **A day's rest**，或不带医学选项的 `/pulp heal natural`（带上该选项会重复计算这一点）。"),
     "cs_s_int_at_zero": ("🧠 {loss} Sanity lost at once, but Sanity is now 0: **{name}** is permanently insane, so no INT roll for a temporary insanity is made (Keeper Rulebook pp. 155-156).",
                          "🧠 一次失去 {loss} 点理智，但理智已降至 0：**{name}** 已永久疯狂，因此不再为临时性疯狂进行智力检定（守秘人规则书第 155-156 页）。"),
     "cs_s_int_at_zero_now": ("**{name}**'s Sanity is 0 now: permanently insane, so this INT roll for a temporary insanity is no longer made (Keeper Rulebook pp. 155-156). Nothing was rolled.",
@@ -4825,6 +4823,18 @@ CATALOG: Dict[str, tuple] = {
     "cs_s_mania_note": ("ℹ️ While **{name}** is sane a mania is only a trait to play. While insane (underlying insanity too), once the Keeper calls for behaviour that fits it: one penalty die on every roll until it is indulged or its subject is left behind. The Keeper applies it (Keeper Rulebook pp. 159, 162).",
                         "ℹ️ **{name}** 清醒时，躁狂症只是一项角色扮演特质。疯狂时（包括潜在疯狂），一旦守秘人要求符合它的行为：所有检定都承受一颗惩罚骰，直到满足了这种冲动或远离其对象。由守秘人执行（守秘人规则书第 159、162 页）。"),
     # --- END cs_s ---------------------------------------------------------------------------------------------------
+    # --- BEGIN fxcls: fix run FXCLS (Sanity and healing) -----------------------------------------------------------
+    "fxcls_med_treated_today": ("**{name}** had their Medicine treatment today ({source}). After the treatment, a Medicine success adds 1 to one game day's natural healing, from the next game day on (Pulp Cthulhu p. 67; the bot's reading: not on the treatment's own day). A Keeper begins the next game day with `/keeper day`. Nothing was healed.",
+                                "**{name}** 今天已接受医学治疗（{source}）。治疗之后，医学成功会为某一游戏日的自然恢复加 1，从下一个游戏日开始（《Pulp Cthulhu》第 67 页；本机器人的解读：治疗当天不算）。守秘人用 `/keeper day` 开始下一个游戏日。没有恢复任何生命值。"),
+    "fxcls_med_point_had": ("**{name}** already had this game day's Medicine point. One a game day (Pulp Cthulhu p. 67); a Keeper begins the next game day with `/keeper day`. Nothing was healed.",
+                            "**{name}** 本游戏日已获得医学加成。每个游戏日一次（《Pulp Cthulhu》第 67 页）；守秘人用 `/keeper day` 开始下一个游戏日。没有恢复任何生命值。"),
+    "fxcls_med_changed": ("**{name}**'s Medicine healing changed while this was open. Nothing was healed: pick again.",
+                          "在此期间 **{name}** 的医学治疗记录已改变。没有恢复任何生命值：请重新选择。"),
+    "fxcls_med_point_note": ("ℹ️ **{name}** had their Medicine treatment since the last hit ({source}), so this success is the game day's Medicine point: +1 to that day's natural healing (Pulp Cthulhu p. 67), once a game day. The day's own natural healing comes from the Keeper's **A day's rest**, or `/pulp heal natural` without its Medicine option (with it, the point is counted twice).",
+                             "ℹ️ **{name}** 自上次受伤后已接受过医学治疗（{source}），所以这次成功是本游戏日的医学加成：为当天的自然恢复加 1（《Pulp Cthulhu》第 67 页），每个游戏日一次。当天的自然恢复本身来自守秘人的 **A day's rest**，或不带医学选项的 `/pulp heal natural`（带上该选项会重复计算这一点）。"),
+    "fxcls_med_pulp_heal_treated": ("**{name}** already had a Medicine treatment since the last hit ({source}): one treatment until they are hurt again (Pulp Cthulhu pp. 66-67). Nothing was healed. A later Medicine success is that game day's +1: use the **Heal** button of that success.",
+                                    "**{name}** 自上次受伤后已接受过医学治疗（{source}）：再次受伤之前只有一次治疗（《Pulp Cthulhu》第 66-67 页）。没有恢复任何生命值。之后的医学成功是当天的 +1：请使用该次成功的 **Heal** 按钮。"),
+    # --- END fxcls --------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),
