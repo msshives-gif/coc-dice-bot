@@ -393,7 +393,8 @@ class ScreenTests(unittest.TestCase):
 
     # D7 (a) a fixed family group on the Choices step
     def test_choices_names_the_fixed_language_and_saves_it(self):
-        from apps.discord_bot.creation_views import ChoiceSpecView, ChoicesStepView
+        from apps.discord_bot.choices_form import ChoicesFormView
+        from apps.discord_bot.creation_views import ChoiceSpecView
         a = self.hero()
         embed, view = self.step(a, "choices", group=1)                    # Antiquarian slot 4: Language (Other)
         self.assertIsInstance(view, ChoiceSpecView)
@@ -408,7 +409,7 @@ class ScreenTests(unittest.TestCase):
         kind, _, kw = self.click(modal.on_submit)
         self.assertEqual(self.picks(a)[(ANTIQUARIAN_LANGUAGE_SLOT, 0)], "language_foreign__french")
         self.assertIn("Saved: Language (french)", kw["content"])      # stored as typed (lane G, G1b)
-        self.assertIsInstance(kw["view"], ChoicesStepView)                 # on to the next open group
+        self.assertIsInstance(kw["view"], ChoicesFormView)                 # back to every group (lane U3)
         # back on the group: the menu offers it first, then nothing else (no list for languages)
         _, view = self.step(a, "choices", group=1)
         self.assertEqual([(o.label, o.value, o.description) for o in view.spec_select.options],

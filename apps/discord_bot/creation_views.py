@@ -107,6 +107,7 @@ UNSAVED = frozenset({
     "named", "confirm_remove",                          # allocation: names carried, a removal awaiting confirmation
     "confirm",                                          # review: finishing with unspent points
     "preview", "reroll", "previous_core",               # archetype: a choice awaiting its button, a write's notes
+    "cf_draft", "cf_refunds",                           # choices form (lane U3): answers sent, a return to confirm
 })
 
 
@@ -417,7 +418,20 @@ def choice_slots(occ) -> List[int]:
     return [i for i, s in enumerate(occ.slots) if is_choice(s)]
 
 
-def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[str]] = None,
+# The panel's state; any of them in a step's state draws the panel, none of them the form step (lane U3).
+PANEL_STATE = ("group", "draft", "pos", "naming", "category", "query", "page", "queue", "before")
+
+
+def _choices_step(r: R, **state) -> Tuple[discord.Embed, discord.ui.View]:
+    """The Choices step: every group in one form (apps/discord_bot/choices_form.py); a group's own panel when the
+    state names one."""
+    if any(k in state for k in PANEL_STATE):
+        return _choices_panel(r, **state)
+    from apps.discord_bot.choices_form import choices_step
+    return choices_step(r, **state)
+
+
+def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[str]] = None,
                   category: Optional[str] = None, query: str = "", page: int = 0,
                   pos: Optional[int] = None, naming: Optional[str] = None, named_specs: Pending = (),
                   queue: Sequence[str] = (), before: Optional[Sequence[str]] = None
@@ -521,6 +535,13 @@ class ChoicesStepView(PickerMixin, StepView):
                                                   style=discord.ButtonStyle.secondary, disabled=not self.draft)
             self.clear_button.callback = self._clear  # type: ignore[assignment]
             self.add_item(self.clear_button)
+            self.all_button = discord.ui.Button(label=label("cf_btn_all", lang, 80), row=3,   # lane U3
+                                                style=discord.ButtonStyle.secondary)
+            self.all_button.callback = self._goto_all  # type: ignore[assignment]
+            self.add_item(self.all_button)
+
+    async def _goto_all(self, interaction: discord.Interaction) -> None:
+        await self.show(interaction, "choices")
 
     def _state(self, **kw):
         pp = getattr(self, "picker", None)
@@ -614,8 +635,7 @@ class ChoicesStepView(PickerMixin, StepView):
         if self.group in open_groups:                # partly filled: stay here
             await self.show(interaction, "choices", content=saved, group=self.group)
             return
-        later = [g for g in open_groups if g > self.group]
-        await self.show(interaction, "choices", content=saved, group=(later or open_groups)[0])
+        await self.show(interaction, "choices", content=saved)      # lane U3: back to every group
 
     async def apply_pick(self, interaction: discord.Interaction, skill_key: str) -> None:
         """Add one skill to this group and save it (used by commands and tests)."""
@@ -789,6 +809,10 @@ class ChoiceSpecView(SpecNameView):
                                              disabled=self.draft == self.saved or back)
         self.save_button.callback = self._save  # type: ignore[assignment]
         self.add_item(self.save_button)
+        self.all_button = discord.ui.Button(label=label("cf_btn_all", lang, 80), row=3,     # lane U3
+                                            style=discord.ButtonStyle.secondary)
+        self.all_button.callback = ChoicesStepView._goto_all.__get__(self)  # type: ignore[assignment]
+        self.add_item(self.all_button)
 
     # the Choices step's own rules for saving a group (the view supplies slots, group, saved, _state)
     compare_first = ChoicesStepView.compare_first

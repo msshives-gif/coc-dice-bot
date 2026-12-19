@@ -173,7 +173,7 @@ class PulpDiscordTests(unittest.TestCase):
         DEX or APP, 100 points); talents.json; occupations.json (Pulp Archaeologist: EDU x 4, Credit 10-40)."""
         from apps.discord_bot import pulp_creation_views as P
         from apps.discord_bot.creation_views import (
-            AllocationStepView, ChoicesStepView, ChoiceSpecView, ReviewStepView,
+            AllocationStepView, ReviewStepView,
         )
         from apps.discord_bot.occupation_views import OccupationCardView, OccupationStepView
         from apps.discord_bot.views import EditorView, render_panel
@@ -241,11 +241,12 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIsInstance(kw["view"], OccupationCardView)
         self.assertIsNone(self.inv(inv_id).occupation_id)
         _, _, kw = self.click(kw["view"].take)
-        # lane S: the occupation's Language (Other) is the first choice group, named (saved at once)
-        self.assertIsInstance(kw["view"], ChoiceSpecView)
-        _, _, kw = self.click(kw["view"].named, "Latin")
-        self.assertIsInstance(kw["view"], ChoicesStepView)
-        _, _, kw = self.click(kw["view"].apply_pick, "astronomy")
+        # lane U3: both groups in one form, the Language (Other) a text box, the science list a menu
+        _, (form,), _ = self.click(kw["view"].form_buttons[0].callback)
+        name, science = form.inputs
+        set_input(name, "Latin")
+        science._values = ["astronomy"]
+        _, _, kw = self.click(form.on_submit)
         alloc = kw["view"]
         self.assertIsInstance(alloc, AllocationStepView)
         desc = kw["embed"].description

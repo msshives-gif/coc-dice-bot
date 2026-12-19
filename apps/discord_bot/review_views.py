@@ -92,7 +92,7 @@ def _pick_fixes(r: R, occ) -> List[Fix]:
                 lang: render("u5_slot_of", lang, n=count,
                              options=_join([r.nbl.get(lang, {}).get(k) or r.names.get(k, k) for k in slot.options]))
                 for lang in ("en", "zh")}}
-        out.append(Fix("❌ " + r.t(code, **kw), _btn(r, code, **kw), _step("choices", group=g), 3))
+        out.append(Fix("❌ " + r.t(code, **kw), _btn(r, code, **kw), _step("choices"), 3))
     return out
 
 

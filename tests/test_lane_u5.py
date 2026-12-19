@@ -34,7 +34,8 @@ class ReviewFixTests(unittest.TestCase):
         return view.fix_buttons[n].callback
 
     def test_each_problem_has_a_button_to_its_screen_and_a_form_comes_back(self):
-        from apps.discord_bot.creation_views import AllocationStepView, ChoicesStepView
+        from apps.discord_bot.choices_form import ChoicesFormView
+        from apps.discord_bot.creation_views import AllocationStepView
         from apps.discord_bot.review_views import ReviewBioModal
         from cocbot.characters.experience import ExperienceService
         from cocbot.characters.service import InvestigatorService
@@ -47,7 +48,7 @@ class ReviewFixTests(unittest.TestCase):
         self.assertIn("**2 things stop Finish:**", embed.description)
         self.assertTrue(view.finish_btn.disabled)
         _, _, kw = self.click(self.fix(view, "Pick 1 more skills of your choice"))
-        self.assertIsInstance(kw["view"], ChoicesStepView)
+        self.assertIsInstance(kw["view"], ChoicesFormView)
         _, _, kw = self.click(self.fix(view, "Set Credit Rating to 30–70"))
         self.assertIsInstance(kw["view"], AllocationStepView)
         # a package's age: the Edit basics form opens from Review and Review is drawn again when it is saved

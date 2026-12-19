@@ -1270,4 +1270,7 @@ Other limits:
   value, with where each is set). Starting Luck is kept from Finish on; for an investigator finished before it was
   kept (migration 119), it is the Luck it had then, which is the best record there is (the owner can correct it). Text the sheet's font cannot draw (Chinese) is
   written but shows as blanks unless the bot's operator adds a font (`cjk.ttf`); a player who later types new
-  Chinese into such a box gets only the characters the bot put in.
+  Chinese into such a box gets only the characters the bot put in;
+- the Choices step's form (lane U3) cannot empty a group: nothing ticked, or a blank name, leaves the group as it is
+  (a group is emptied with **Clear** on its own panel, **One group at a time**). When two groups of one form each
+  have a family ticked (Science, Firearms), the naming screen opens for the first; the other stays open on the step.

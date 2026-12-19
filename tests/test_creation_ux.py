@@ -134,8 +134,8 @@ class CreationUXDiscordTests(unittest.TestCase):
 
     # --- grouped choices -------------------------------------------------------------------
     def test_short_list_group_in_one_panel(self):
-        embed, view = self.step("choices")
-        self.assertEqual(view.group, 0)                       # first open group: two of four
+        from apps.discord_bot.choices_form import ChoicesFormView
+        embed, view = self.step("choices", group=0)           # the panel of a group (lane U3: "One group at a time")
         self.assertFalse(hasattr(view, "category_select"))    # four options: shown directly
         self.assertEqual([o.value for o in view.skill_select.options],
                          ["charm", "fast_talk", "intimidate", "persuade"])
@@ -144,7 +144,7 @@ class CreationUXDiscordTests(unittest.TestCase):
         # two ticks fill the group and return no points: saved at once (lane U, item U3)
         _, _, kw = self.press(lambda it: view.picker_selected_many(it, ["charm", "intimidate"]))
         self.assertIn("Saved: Charm, Intimidate", kw["content"])
-        self.assertEqual(kw["view"].group, 1)                 # moves on to the open "any two" group
+        self.assertIsInstance(kw["view"], ChoicesFormView)    # back to every group (lane U3)
         with self.conn() as conn:
             self.assertEqual(load_picks(conn, self.inv_id), {(3, 0): "charm", (3, 1): "intimidate"})
 
@@ -160,7 +160,7 @@ class CreationUXDiscordTests(unittest.TestCase):
         self.assertEqual(kw2["view"].draft, ("climb",))
 
     def test_unsaved_ticks_are_not_stored_and_switching_group_discards_them(self):
-        _, view = self.step("choices")
+        _, view = self.step("choices", group=0)
         _, _, kw = self.press(lambda it: view.picker_selected_many(it, ["charm"]))
         _, _, kw = self.press(lambda it: kw["view"]._goto_group(1)(it))
         with self.conn() as conn:

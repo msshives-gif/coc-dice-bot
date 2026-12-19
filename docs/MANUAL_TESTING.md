@@ -59,6 +59,9 @@ Use a fresh draft with characteristics entered (account A).
 ### Choices
 - [ ] Each choice shows only allowed skills (e.g. Soldier: Climb or Swim); skills already used elsewhere are not offered; "any skill" choices use the category picker (see the M2 UX section).
 - [ ] After the last choice the Points step opens automatically.
+- [ ] **One form, phone** (Antiquarian): the step lists every group, filled or open, and **Fill in choices** opens one form: Art and Craft as a radio group (its last option "Another Art/Craft (named next)"), Language(Foreign) as a text box with three example names, Social as a radio group. Fill all three and send: "✅ Saved: …"; the step shows them ticked. Open the form again: the three answers are already chosen and typed. Send it again untouched: "Nothing changed" and nothing is cleared. Type `!!!` as the language: it is refused by name, nothing is saved, and the form opens with the other answers still in it.
+- [ ] **One form, desktop** (Film Actor, "two of" Charm, Fast Talk, Intimidate, Persuade): the tick-box group greys out the other boxes once two are ticked. Give Charm 20 occupation points, then swap Charm for Persuade in the form: nothing is written yet, the step says "Dropping Charm returns 20 occupation points" with **Confirm** and **Cancel**; **Cancel** keeps Charm, **Confirm** saves the swap and the 20 are back in the budget. Private Investigator: pick "Another Firearms (named next)": the rest is saved, "Firearms needs naming", and the naming screen opens for it.
+- [ ] **What a form cannot hold**: an Accountant's "any 2 other skills" is a button named for it (**Choose: any 2 other skills**) that opens its panel; **One group at a time** opens the old one-group panels, and **All groups** there returns to the step.
 
 ### Points
 - [ ] Budgets show "used / total / left" for occupation (formula) and personal interest (INT×2) separately.
@@ -256,9 +259,9 @@ Written for a **new player who has never seen the bot**. Give them only: "Type `
 ### Scenario 1 — an occupation with two choice groups (≈5 min)
 1. `/character create` → name the investigator → **Roll** → **Occupation & skills**.
 2. Search `film` and choose **Film Actor**.
-   - [ ] The choices panel says "Group 1/2: choose 2 of Charm, Fast Talk, Intimidate, Persuade" and shows those four in one menu that allows ticking two.
+   - [ ] **One group at a time** opens the panel, which says "Group 1/2: choose 2 of Charm, Fast Talk, Intimidate, Persuade" and shows those four in one menu that allows ticking two.
 3. Tick two skills in the menu.
-   - [ ] They fill the group, so they are saved at once: "✅ Saved: …"; the panel moves to "Group 2/2: any 2 skills" with a category menu. The footer says a complete group is saved at once (it never says changes save immediately on this step).
+   - [ ] They fill the group, so they are saved at once: "✅ Saved: …"; the step lists every group again, and **Choose: any 2 other skills** opens "Group 2/2: any 2 skills" with a category menu. The footer says a complete group is saved at once (it never says changes save immediately on this step).
 4. Pick the **Physical & outdoors** category and tick one skill.
    - [ ] "Selected (1/2): …" and "Not saved yet"; **Save choices** is enabled (it would save the partial group).
 5. Switch to **Knowledge** and try ticking two more.
@@ -304,7 +307,7 @@ basis: docs/PULP.md, "Specializations".
 1. A: **Occupation & skills** → choose **Antiquarian** → on the Choices step go to the group "Language(Foreign) (name one)".
    - [ ] One menu is empty (nobody has named a language yet) and **Type another…** opens a form whose hint is "e.g. French, Arabic, Mandarin".
 2. Type `french` and submit.
-   - [ ] "✅ Saved: Language (french)" (the spelling as typed); the group is ticked and the panel moves to the next open group. Changing it later to German on a skill that holds occupation points warns that they will be returned and waits for **Save choices**.
+   - [ ] "✅ Saved: Language (french)" (the spelling as typed); the group is ticked and the step lists every group again. Changing it later to German on a skill that holds occupation points warns that they will be returned and waits for **Save choices**.
 3. In the "any one skill" group search `pilot` and tick **Pilot**.
    - [ ] The naming screen opens with Aircraft, Boat, Dirigible, Balloon ("Suggested in the rules"); choosing **Aircraft** saves "Pilot (Aircraft)" as the pick.
 4. Skill points: give Language (french) occupation points; then **Other skill** → search `language` → tick **Language(Foreign)** → **Type another…** → name `Arabic` with `20` interest points in the same form.

@@ -318,8 +318,11 @@ class DiscordLayerTests(unittest.TestCase):
         it = fake_interaction(ALICE)
         self.arun(kw["view"].take(it))
         kw = it.response.calls[0][2]
-        self.assertIsInstance(kw["view"], ChoicesStepView)
         self.assertIn("Accountant", kw["content"])
+        it = fake_interaction(ALICE)                   # lane U3: "any 2 skills" is on its group's own panel
+        self.arun(kw["view"].picker_buttons[0].callback(it))
+        kw = it.response.calls[0][2]
+        self.assertIsInstance(kw["view"], ChoicesStepView)
 
         # two "any" picks -> allocation
         it = fake_interaction(ALICE)
@@ -569,6 +572,9 @@ class DiscordLayerTests(unittest.TestCase):
         inv_id = self._draft_with_characteristics()
         it = fake_interaction(ALICE)
         view = self.take_by_command(inv_id, "accountant")["view"]
+        it = fake_interaction(ALICE)                   # lane U3: "any 2 skills" is on its group's own panel
+        self.arun(view.picker_buttons[0].callback(it))
+        view = it.response.calls[0][2]["view"]
         self.assertIsInstance(view, ChoicesStepView)
         # "any 2 skills": too many for one menu -> category select first, no skill menu yet
         self.assertTrue(hasattr(view, "category_select"))
@@ -677,7 +683,7 @@ class DiscordLayerTests(unittest.TestCase):
         kw = self.take_by_command(inv_id, "会计师")
         self.assertIn("职业已设为 **会计师**", kw["content"])
         self.assertIn("第 3/5 步：技能选择", kw["embed"].title)
-        self.assertIn("选择类别", kw["view"].category_select.placeholder)
+        self.assertEqual(kw["view"].picker_buttons[0].label, "选择：任意 2 项其他技能")
         # Chinese errors
         it = fake_interaction(ALICE)
         self.arun(self.sub("allocate").callback(self.cog, it, "climb", 10, None, str(inv_id)))

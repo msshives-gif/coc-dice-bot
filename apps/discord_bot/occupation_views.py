@@ -455,7 +455,7 @@ class OccupationStepView(StepView):
 
 
 def next_line(step: str, lang: str) -> str:
-    return render({"choices": "ou_next_choices", "allocation": "ou_next_points"}.get(step, "ou_next_review"), lang)
+    return render({"choices": "cf_next_choices", "allocation": "ou_next_points"}.get(step, "ou_next_review"), lang)
 
 
 class OccupationCardView(StepView):
