@@ -70,12 +70,22 @@ def data_lang(lang: str) -> str:
 # --- names -----------------------------------------------------------------------------------------
 
 def talent_display(key: str) -> str:
-    """A talent's name: a pulp talent, an insane talent, or the key itself."""
+    """A talent's name: a pulp talent, an insane talent, or the key itself. Lane Hc: a held talent
+    (characters.models.HeldTalent) with its choice made shows it ("Psychic Power: Telekinesis")."""
     t = data.talent(key)
+    shown = getattr(key, "shown", None)
     if t is not None:
-        return t.name
+        return f"{t.name}: {shown}" if shown else t.name
     entry = R.insane_talents().get(key)
     return entry.name if entry is not None else key
+
+
+def choice_missing(key: str, lang: str) -> str:
+    """Lane Hc: " (choice not made yet)" after a held talent that asks for a choice not made, else ''."""
+    t = data.talent(key)
+    if t is None or not t.choice or getattr(key, "note", None) or not hasattr(key, "note"):
+        return ""
+    return f" ({render('hc_missing_mark', lang)})"
 
 
 def talent_summary(key: str) -> str:
@@ -848,7 +858,8 @@ def _talent_groups(inv: Investigator, lang: str, campaign: bool) -> Tuple[List[s
         head.append(render("pp_talents_none", lang))
     line_lang = data_lang(lang)
     groups = [["• " + render("pp_talent_head", line_lang, talent=talent_display(k),
-                             kind=render(f"pp_talent_kind_{talent_kind(k)}", line_lang))] + part_list_lines(k, lang, campaign)
+                             kind=render(f"pp_talent_kind_{talent_kind(k)}", line_lang)) + choice_missing(k, line_lang)]
+              + part_list_lines(k, lang, campaign)
               for k in inv.talents]
     return head, groups
 

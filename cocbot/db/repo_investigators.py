@@ -8,7 +8,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Dict, Iterable, List, Mapping, Optional, Tuple
 
-from cocbot.characters.models import CHAR_COLUMNS, Investigator
+from cocbot.characters.models import CHAR_COLUMNS, HeldTalent, Investigator
 
 NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
 
@@ -79,7 +79,19 @@ def load_talents(conn: sqlite3.Connection, investigator_id: int) -> List[Tuple[s
 
 
 def _talent_keys(conn: sqlite3.Connection, investigator_id: int) -> List[str]:
-    return [t[0] for t in load_talents(conn, investigator_id)]
+    """The keys, each carrying its choice (lane Hc: HeldTalent; a note naming a skill is shown by its English name)."""
+    rows = conn.execute(
+        "SELECT t.talent_key, t.note, (SELECT i.name FROM skill_defs sd JOIN skill_def_i18n i ON i.skill_id = sd.skill_id "
+        "AND i.lang = 'en' WHERE sd.key = t.note) FROM investigator_talents t WHERE t.investigator_id=? ORDER BY t.rowid",
+        (int(investigator_id),)).fetchall()
+    return [HeldTalent(r[0], r[1], r[2]) for r in rows]
+
+
+def set_talent_note(conn: sqlite3.Connection, investigator_id: int, talent_key: str, note: Optional[str]) -> None:
+    """Lane Hc: the choice a held talent was taken with. No commit."""
+    conn.execute("UPDATE investigator_talents SET note=? WHERE investigator_id=? AND talent_key=?",
+                 (note, int(investigator_id), talent_key))
+    conn.execute(f"UPDATE investigators SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
 
 
 def add_talent(conn: sqlite3.Connection, investigator_id: int, talent_key: str, kind: str,

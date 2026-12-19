@@ -2100,6 +2100,28 @@ CATALOG: Dict[str, tuple] = {
     "ev_concealed_roll": ("concealed check: {new}", "暗中检定：{new}"),
     "ev_concealed_post": ("concealed check posted: {new}", "暗中检定已公开：{new}"),
     # --- END lane Ks -----------------------------------------------------------------------------------------------
+    # --- lane Hc: a talent asks for what it needs when it is taken (docs/PULP.md "Talent choices") ------------------
+    "hc_no_choice": ("**{talent}** takes no choice.", "**{talent}** 无需选择。"),
+    "hc_choice_not_offered": ("That is not one of the choices **{talent}** offers.", "这不是 **{talent}** 可选的选项。"),
+    "hc_choice_text_bad": ("Write the choice on one line, at most {n} characters, without backticks.",
+                           "请在一行内写下选择，最多 {n} 个字符，不要使用反引号。"),
+    "ev_pulp_talent_choice": ("talent choice: {old} → {new}", "天赋选择：{old} → {new}"),
+    "hc_prompt": ("**{talent}** needs a choice: {what}", "**{talent}** 需要选择：{what}"),
+    "hc_what_skill": ("pick the skill it is for.", "选择它对应的技能。"),
+    "hc_what_lore": ("name the Lore it knows (pick one, or type another).", "命名其掌握的学识（选择一项，或输入其他）。"),
+    "hc_what_text": ("say what it is, in a few words.", "用几个字说明它是什么。"),
+    "hc_ph_pick": ("Choose…", "选择…"),
+    "hc_btn_type": ("Type it…", "输入…"),
+    "hc_modal_label": ("Your choice", "你的选择"),
+    "hc_text_ph": ("e.g. a pocket ray gun; a dog called Rex", "例如：口袋射线枪；一只叫雷克斯的狗"),
+    "hc_set": ("**{name}**: {talent}.", "**{name}**：{talent}。"),
+    "hc_changed": ("**{name}**: {talent} (was {old}).", "**{name}**：{talent}（原为 {old}）。"),
+    "hc_choose_ph": ("Choose or change a talent's choice…", "选择或更改天赋的选项…"),
+    "hc_opt_missing": ("Not chosen yet", "尚未选择"),
+    "hc_opt_current": ("Now: {value}", "当前：{value}"),
+    "hc_missing_mark": ("choice not made yet", "尚未选择"),
+    "hc_btn_choices": ("Talent choices…", "天赋选项…"),
+    # --- END lane Hc -----------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

@@ -390,10 +390,13 @@ def check_parts(talent_keys: Iterable[str], subject_kind: str, subject_key: Opti
     auto: List[HeldPart] = []
     manual: List[HeldPart] = []
     for tk in dict.fromkeys(talent_keys):
+        chosen = getattr(tk, "note", None)      # lane Hc: the held talent's choice (characters.models.HeldTalent)
         for p in talent_parts(tk):
             subjects = p.subjects
             if alias and alias in p.except_aliases:
                 continue
+            if p.chosen and chosen and key != chosen and family != chosen:
+                continue                        # lane Hc: Fast Load is on the chosen firearm only
             if key in subjects or (family and family in subjects) or (
                     subject_kind == "skill" and data.ANY_SKILL_CHECK in p.on):   # lane T3, V3: any skill roll
                 (auto if p.mode == "auto" else manual).append(HeldPart(tk, p))

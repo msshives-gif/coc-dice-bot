@@ -666,3 +666,10 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Each talent carries **Add <talent> to <name>**; A's press adds it as `/pulp talent_add` would (posted in C), K's press is refused.
 5. A in C, holding Insane recall: `/check EDU declare:` Insane recall, failing.
    - [ ] The roll carries **Roll the bout (real time)** and **(summary)**; A's press is refused; K's press posts the bout about A's hero, takes 1 SAN (in the history) and removes the bout buttons from the roll.
+### Talents that ask for a choice (A, a channel not linked to a campaign, then a campaign channel C)
+1. `/pulp talent_add talent:Psychic Power kind:Pulp talent`.
+   - [ ] A private prompt follows the receipt with a menu of the five psychic skills; picking Telekinesis answers "**<name>**: Psychic Power: Telekinesis." `/pulp talents`, `/character view` and a `/check telekinesis` all show "Psychic Power: Telekinesis"; a `/check medium` shows no Psychic Power line.
+2. `/pulp talent_add talent:Fast Load`, ignore the prompt, then `/pulp talents`.
+   - [ ] Fast Load reads "(choice not made yet)" on the list and the sheet, and its line shows on every firearm `/check`. The menu under `/pulp talents` offers it first ("Not chosen yet"); choosing Handgun leaves its line on `/check handgun` only, not on `/check rifle_shotgun`.
+3. In C: `/pulp talent_add talent:Gadget` and type "a pocket ray gun" in the form; then change it from the `/pulp talents` menu; add **Lore** and pick Dream, or type a name.
+   - [ ] Each choice is posted in C, and the Keeper Console history shows "talent choice: Gadget → Gadget: a pocket ray gun" and the change after it. On a new Pulp draft's Talents step, picking Fast Load asks for the firearm at once and a **Talent choices…** button appears.

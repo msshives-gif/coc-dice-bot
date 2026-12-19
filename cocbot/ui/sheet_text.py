@@ -73,8 +73,10 @@ def _talent_lines(inv: Investigator, lang: str) -> List[str]:
         marks = "".join(tag_mark(m) for m in ("auto", "manual") if m in modes)
         marks = f" {marks}" if marks else ""
         t = pulp_data.talent(key)
-        if t is not None:
-            lines.append(render("pc_sheet_tal_line", lang, name=t.name, marks=marks, summary=t.summary))
+        if t is not None:       # lane Hc: with its choice ("Psychic Power: Telekinesis"), or that it is not made yet
+            from cocbot.ui.pulp_text import choice_missing, talent_display
+            lines.append(render("pc_sheet_tal_line", lang, name=talent_display(key),
+                                marks=marks + choice_missing(key, lang), summary=t.summary))
         elif key in insane:
             lines.append(render("pc_sheet_insane", lang, name=insane[key].name, marks=marks,
                                 summary=insane[key].summary))

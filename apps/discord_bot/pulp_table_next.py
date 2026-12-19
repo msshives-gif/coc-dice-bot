@@ -363,6 +363,9 @@ class TableNextView(discord.ui.View):
             await interaction.response.send_message(talent_change_text(change, self.lang, names)[:2000],
                                                     ephemeral=self.target.campaign_id is None)
             await self._done(interaction, b)
+            from apps.discord_bot.pulp_talent_choice import ask_choice          # lane Hc: its choice, asked now
+            await ask_choice(interaction, self.db_path, self.lang, self.target.inv.id, change.talent_key,
+                             public=self.target.campaign_id is not None)
         return cb
 
 

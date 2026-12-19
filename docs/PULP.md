@@ -337,6 +337,22 @@ who names no one gets a plain result. The result names that investigator. What a
 
 Each button works once.
 
+### Talent choices
+
+Five talents mean nothing until the player says which, and ask for it when they are taken (the creation Talents
+step, `/pulp talent_add`, a table result's **Add** button): Psychic Power the power (a menu of the five psychic
+skills: the skill it names is the one the sheet keeps its points on, as before), Fast Load the firearm (a menu of
+the Firearms skills), Lore the field (a menu of the names the naming screen offers, or typed and checked as that
+screen checks it; nothing is defined until points go on it), Gadget and Animal Companion what it is (a one-line form,
+up to 60 characters). What each talent asks for is data beside it (`"choice"` in `data/pulp/talents.json`); the
+choice is kept in the talent's note, so a copy of the investigator keeps it. The list (`/pulp talents`), the sheet
+and the talent lines show it ("Psychic Power: Telekinesis"), or "choice not made yet". A part marked `"chosen"` in
+the data (Fast Load's reload, Psychic Power's magic-point cost; our reading) shows on a check of the chosen skill
+only; until a choice is made it shows on every skill it names. `/pulp talents` and the Talents step carry a menu
+to make or change a choice; a finished hero's change is written to the history of each active campaign it plays in
+("talent choice") and posted when made there. A creation talent kept while the others change keeps its choice. The
+lines a roll message builds from its recorded talent rows (the automatic die) name the talent without its choice.
+
 ### Talents in play
 
 Every talent, pulp or insane, is a list of parts in the data (`data/pulp/talents.json`, and the insane

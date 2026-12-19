@@ -360,8 +360,12 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         ctx = self.ctx(interaction)
         hero = await self._pulp_hero(interaction, ctx, read_only="/pulp talents")
         if hero is not None:    # lane T3, V9: split only between talents
+            from apps.discord_bot.pulp_talent_choice import choose_view
+            view = choose_view(self.db_path, ctx.lang, interaction.user.id, hero.inv.id, hero.inv.talents,
+                               public=hero.ctx is not None)          # lane Hc: make or change a talent's choice
             await self._send(interaction, "", parts=talents_messages(hero.inv, ctx.lang,
-                                                                     campaign=keeper_applies(context=hero.ctx)))
+                                                                     campaign=keeper_applies(context=hero.ctx)),
+                             view=view)
 
     @app_commands.command(name="talent_add", description="Add an awarded pulp talent or an insane talent")
     @app_commands.describe(talent="The talent", kind="Pulp talent (an award) or insane talent")
@@ -382,6 +386,8 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             await reply_error(interaction, e, ctx)
             return
         await self._talent_changed(interaction, hero, change, ctx, names)
+        from apps.discord_bot.pulp_talent_choice import ask_choice          # lane Hc: its choice, asked now
+        await ask_choice(interaction, self.db_path, ctx.lang, hero.inv.id, change.talent_key, public=hero.ctx is not None)
 
     @talent_add.autocomplete("talent")
     async def _talent_add_choices(self, interaction: discord.Interaction, current: str):

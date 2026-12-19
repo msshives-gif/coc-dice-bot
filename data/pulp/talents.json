@@ -492,6 +492,7 @@
    "roll": 8,
    "page": 25,
    "summary": "Knows a Lore specialization (e.g. Dream Lore); occupation or interest points should be spent on it.",
+   "choice": {"kind": "lore"},
    "luck_cost": null,
    "parts": [
     {
@@ -515,6 +516,7 @@
    "roll": 9,
    "page": 25,
    "summary": "Gains one psychic skill (Clairvoyance, Divination, Medium, Psychometry or Telekinesis); spend skill points on it.",
+   "choice": {"kind": "skill", "from": ["@psychic"]},
    "luck_cost": null,
    "parts": [
     {
@@ -526,6 +528,7 @@
     {
      "id": "mp",
      "mode": "manual",
+     "chosen": true,
      "text": "Each use of the power costs magic points.",
      "on": [
       "check:clairvoyance",
@@ -639,6 +642,7 @@
    "roll": 3,
    "page": 25,
    "summary": "Choose one Firearms specialization: with it the hero can reload and shoot in a single round without taking a penalty die.",
+   "choice": {"kind": "skill", "from": ["bow", "flamethrower", "handgun", "heavy_weapon", "machine_gun", "rifle_shotgun", "submachine_gun"]},
    "luck_cost": null,
    "parts": [
     {
@@ -650,6 +654,7 @@
     {
      "id": "load",
      "mode": "manual",
+     "chosen": true,
      "text": "With that firearm, loading and shooting in one round adds no penalty die.",
      "on": [
       "check:bow",
@@ -904,6 +909,7 @@
    "roll": 2,
    "page": 26,
    "summary": "Starts play with one weird science gadget.",
+   "choice": {"kind": "text"},
    "luck_cost": null,
    "parts": [
     {
@@ -1074,6 +1080,7 @@
    "roll": 8,
    "page": 26,
    "summary": "Starts with a loyal animal companion; bonus die on Animal Handling rolls.",
+   "choice": {"kind": "text"},
    "luck_cost": null,
    "parts": [
     {

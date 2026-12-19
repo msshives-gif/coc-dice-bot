@@ -429,6 +429,19 @@ class TalentsStepView(StepView):
                                   style=discord.ButtonStyle.secondary)
         sheet.callback = self._to_sheet  # type: ignore[assignment]
         self.add_item(sheet)
+        from apps.discord_bot.pulp_talent_choice import choosable
+        if choosable(self.held):                    # lane Hc: make or change a talent's choice
+            ch = discord.ui.Button(label=label("hc_btn_choices", lang, 80), emoji="📝", row=4,
+                                   style=discord.ButtonStyle.secondary)
+            ch.callback = self._choices  # type: ignore[assignment]
+            self.add_item(ch)
+
+    async def _choices(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.pulp_talent_choice import ChooseTalentView
+        await interaction.response.send_message(
+            render("hc_choose_ph", self.ctx.lang),
+            view=ChooseTalentView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id, self.held),
+            ephemeral=True)
 
     def _on_table(self, table: str):
         async def cb(interaction: discord.Interaction) -> None:
@@ -454,6 +467,10 @@ class TalentsStepView(StepView):
                  else render("pc_tal_cleared", lang))
         await self.show(interaction, "talents", content=_clip((content + "\n" if content else "") + saved,
                                                              CONTENT_LIMIT))
+        from apps.discord_bot.pulp_talent_choice import ask_choice      # lane Hc: a new talent's choice, asked now
+        for k in result.talents:
+            if k not in self.chosen:
+                await ask_choice(interaction, self.ctx.db_path, lang, self.investigator_id, k)
 
     async def _random(self, interaction: discord.Interaction) -> None:
         """Roll the talents the hero's setting leaves open, never one the hero already holds; the

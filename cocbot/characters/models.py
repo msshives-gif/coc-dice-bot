@@ -16,6 +16,20 @@ CHAR_COLUMNS: Dict[str, str] = {k: f"char_{k.lower()}" for k in CHARACTERISTICS}
 BIO_FIELDS = ("name", "occupation", "age", "pronouns", "residence", "birthplace", "notes")
 
 
+class HeldTalent(str):
+    """A talent key as the hero holds it (lane Hc): equal to, and used as, the plain key everywhere, and carrying
+    the choice made when it was taken (investigator_talents.note; None: none made) and how that choice is shown
+    (``shown``: a skill's English name for a skill key, else the note itself)."""
+    note: Optional[str]
+    shown: Optional[str]
+
+    def __new__(cls, key: str, note: Optional[str] = None, shown: Optional[str] = None) -> "HeldTalent":
+        obj = super().__new__(cls, key)
+        obj.note = note or None
+        obj.shown = (shown or note) or None
+        return obj
+
+
 @dataclass(frozen=True)
 class Investigator:
     id: int

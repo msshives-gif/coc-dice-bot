@@ -39,6 +39,7 @@ TALENT_KINDS = ("pulp", "insane")
 _SOURCES = {"pulp": ("creation", "award"), "insane": ("insanity",)}
 CAMPAIGN_REQUEST_SEP = "#"     # recover_luck_campaign stores request_id + "#" + investigator id per row
 CAMPAIGN_RECOVERY_KIND = "recover_luck_campaign"   # the campaign-level row of one recovery request
+CHOICE_TEXT_MAX = 60           # lane Hc: a talent's free-text choice (Gadget, Animal Companion)
 
 
 # --- results -------------------------------------------------------------------------------------
@@ -337,10 +338,11 @@ class PulpService:
         try:
             touch(self.conn, inv.id, expect_rev)
             self._clear_base_values(inv, starts)
+            notes = {k: n for k, _, _, n in held}           # lane Hc: a talent kept keeps its choice
             self.conn.execute("DELETE FROM investigator_talents WHERE investigator_id=? AND kind='pulp' "
                               "AND source='creation'", (inv.id,))
             for k in keys:
-                repo.add_talent(self.conn, inv.id, k, "pulp", "creation")
+                repo.add_talent(self.conn, inv.id, k, "pulp", "creation", notes.get(k))
             fresh = self._finish(actor_id, inv)
         except Exception:                     # the revision too: nothing is kept (touch)
             self.conn.rollback()
@@ -431,6 +433,58 @@ class PulpService:
         changes = tuple((k, before.get(k, 0), fresh.skills.get(k, 0)) for k in sorted(set(before) | set(fresh.skills))
                         if before.get(k, 0) != fresh.skills.get(k, 0))
         return TalentChange(fresh, key, row[1], row[2], False, changes, campaigns)
+
+    # --- lane Hc: the choice a talent is taken with (talents.json "choice") ---------------------------
+    def choice_options(self, talent_key: str) -> List[str]:
+        """The skill keys a "skill" choice offers, in order ([] for any other talent)."""
+        t = data.talent(talent_key)
+        if t is None or not t.choice or t.choice.get("kind") != "skill":
+            return []
+        return data.expand_skills(t.choice.get("from", ()), self.conn)
+
+    def set_talent_choice(self, actor_id: object, investigator_id: int, talent_key: str, value: object,
+                          expect_rev: Optional[int] = None) -> Tuple[Investigator, str, Optional[str], str]:
+        """Make or change the choice of a held talent, a draft's or a finished hero's: (hero, talent key, the choice
+        shown before or None, the choice shown now). A "skill" choice is one of ``choice_options``; a "lore" choice
+        a Lore specialization's name (checked as the naming screen checks it, nothing defined); a "text" choice up to
+        CHOICE_TEXT_MAX characters on one line. A finished hero's change is logged in each active campaign it plays
+        in, as talent changes are (CX6)."""
+        self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
+        inv = self._pulp(actor_id, investigator_id, draft=False)
+        held = {str(k): k for k in inv.talents}
+        key = R.talent_key_for(str(talent_key or ""), held) or str(talent_key or "").strip().lower()
+        t = data.talent(key)
+        if key not in held:
+            raise NotFound(Msg("talent_not_held", key=t.name if t else key))
+        if t is None or not t.choice:
+            raise ValidationError(Msg("hc_no_choice", talent=t.name if t else key))
+        kind, text = t.choice["kind"], " ".join(str(value or "").split())
+        if kind == "skill":
+            options = self.choice_options(key)
+            if text not in options:
+                raise ValidationError(Msg("hc_choice_not_offered", talent=t.name))
+        elif kind == "lore":
+            from cocbot.specializations import prepare
+            _, text, _ = prepare(self.conn, "lore", text)
+        elif not text or len(text) > CHOICE_TEXT_MAX or "`" in text:
+            raise ValidationError(Msg("hc_choice_text_bad", n=CHOICE_TEXT_MAX))
+        before = getattr(held[key], "shown", None)
+        try:
+            touch(self.conn, inv.id, expect_rev)
+            repo.set_talent_note(self.conn, inv.id, key, text)
+            fresh = self.investigators.get(actor_id, inv.id)
+            now = next(k for k in fresh.talents if k == key)
+            from cocbot.ui.pulp_text import talent_display
+            if inv.status != STATUS_DRAFT:
+                for camp in self.campaigns.participations(inv.id):
+                    if camp is not None and camp.status == "active":
+                        self.campaigns._log(camp.id, actor_id, "pulp_talent_choice", inv.id, "talent",
+                                            talent_display(held[key]) if before else t.name, talent_display(now))
+            self.conn.commit()
+        except Exception:                     # the revision too: nothing is kept (touch)
+            self.conn.rollback()
+            raise
+        return fresh, key, before, now.shown or text
 
     def _start_gate(self, inv: Investigator, keys: Sequence[str]) -> List[str]:
         """FX4: during creation a talent's starting skill never replaces a hand-entered value. Returns

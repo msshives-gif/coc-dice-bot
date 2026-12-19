@@ -37,7 +37,10 @@ CHECK_PREFIX = "check:"
 CHECK_EXTRA_SUBJECTS = ("SAN", "LUCK")           # besides skill keys and the eight characteristics
 PART_APPLY = ("bonus_die", "easier", "drop_penalty")
 PART_FIELDS = ("id", "mode", "text", "on", "apply", "declare", "luck", "on_fail", "no_improvement", "how", "except",
-               "resource", "label", "versus", "fail_san", "fail_bout")
+               "resource", "label", "versus", "fail_san", "fail_bout", "chosen")
+# Lane Hc: what a talent asks for when it is taken (talents.json "choice"), stored in investigator_talents.note:
+# "skill" one skill key of its "from" tokens; "lore" a Lore specialization's name; "text" a short free text.
+CHOICE_KINDS = ("skill", "lore", "text")
 # A manual part whose "how" has someone change one of the hero's resources names it (lane T3, V7): the line then
 # says who changes it, the Keeper for a hero in a campaign, the player outside one.
 PART_RESOURCES = ("hp", "mp", "san", "luck")
@@ -105,6 +108,7 @@ class Part:
     versus: Optional[int] = None      # lane T4, W2: the number a declared part's roll is judged against by hand
     fail_san: Optional[int] = None    # lane Nt, T6: the fixed Sanity its failure costs (applied with the bout)
     fail_bout: bool = False           # lane Nt, T6: its failure calls for a bout of madness
+    chosen: bool = False              # lane Hc: on a check only of the skill the talent's choice names, once chosen
 
     @property
     def subjects(self) -> Tuple[str, ...]:
@@ -122,7 +126,7 @@ def _parts(raw: Optional[Iterable[dict]]) -> Tuple[Part, ...]:
             luck=p.get("luck"), on_fail=p.get("on_fail"), no_improvement=bool(p.get("no_improvement", False)),
             how=p.get("how"), except_aliases=tuple(p.get("except", ())), resource=p.get("resource"),
             label=p.get("label"), versus=p.get("versus"),
-            fail_san=p.get("fail_san"), fail_bout=bool(p.get("fail_bout", False)),
+            fail_san=p.get("fail_san"), fail_bout=bool(p.get("fail_bout", False)), chosen=bool(p.get("chosen", False)),
         ))
     return tuple(out)
 
@@ -143,6 +147,7 @@ class Talent:
     effects: Dict[str, Any] = field(compare=False, hash=False)
     issues: Tuple[str, ...] = ()
     parts: Tuple[Part, ...] = ()
+    choice: Optional[Dict[str, Any]] = field(default=None, compare=False, hash=False)   # lane Hc (CHOICE_KINDS)
 
     # Derived from the parts (the one source): the check subjects of its automatic parts (the bonus die
     # the bot adds) and of its manual parts (shown, never applied).
@@ -237,7 +242,7 @@ def _talents() -> Tuple[Talent, ...]:
         Talent(
             key=t["key"], name=t["name"], table=t["table"], roll=int(t["roll"]), page=int(t["page"]),
             summary=t["summary"], luck_cost=t["luck_cost"], effects=dict(t.get("effects", {})),
-            issues=tuple(t.get("issues", [])), parts=_parts(t.get("parts")),
+            issues=tuple(t.get("issues", [])), parts=_parts(t.get("parts")), choice=t.get("choice"),
         )
         for t in _raw("talents.json")["talents"]
     )
@@ -427,6 +432,18 @@ def validate(conn: sqlite3.Connection) -> List[str]:
         where = f"talent {t['key']}"
         by_table.setdefault(t["table"], []).append(int(t["roll"]))
         check_parts(where, t.get("parts"))
+        ch = t.get("choice")
+        if ch is not None:                  # lane Hc
+            if not isinstance(ch, dict) or ch.get("kind") not in CHOICE_KINDS:
+                problems.append(f"{where}: bad choice {ch}")
+            elif ch["kind"] == "skill":
+                if not ch.get("from"):
+                    problems.append(f"{where}: a skill choice with no 'from'")
+                for tok in ch.get("from", []):
+                    check_skill(where, tok)
+        for p in t.get("parts", []):
+            if p.get("chosen") and not (ch and ch.get("kind") == "skill" and p.get("on")):
+                problems.append(f"{where} part {p.get('id', '?')}: chosen needs a skill choice and check moments")
         eff = t.get("effects", {})
         for ek in eff:
             if ek not in EFFECT_KEYS:
@@ -488,7 +505,7 @@ def validate(conn: sqlite3.Connection) -> List[str]:
 
 
 __all__ = [
-    "ANY_SKILL_CHECK", "Archetype", "CHARACTERISTICS", "PART_RESOURCES", "NAMED_ROLLS", "CHECK_EXTRA_SUBJECTS", "CHECK_PREFIX", "GROUP_TOKENS", "PART_APPLY",
+    "ANY_SKILL_CHECK", "Archetype", "CHOICE_KINDS", "CHARACTERISTICS", "PART_RESOURCES", "NAMED_ROLLS", "CHECK_EXTRA_SUBJECTS", "CHECK_PREFIX", "GROUP_TOKENS", "PART_APPLY",
     "PART_MODES", "PART_MOMENTS", "Part", "RollTable", "TableEntry", "Talent",
     "archetype", "archetypes", "data_dir", "expand_skills", "occupations_path", "talent", "talents",
     "tables", "validate",
