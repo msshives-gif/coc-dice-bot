@@ -4,9 +4,12 @@ pp. 119-121; docs/CAMPAIGNS.md "Conditions the bot sets").
 * A Major Wound above 0 hit points: "Roll CON" for that player (an ordinary CON check; a failure sets Unconscious).
 * A stabilised investigator: "Roll CON (hourly)" for that player; a success holds for the hour and posts the button
   again, a failure takes the hit point away and they are dying again (the dying buttons follow).
-* /keeper day's post: the Keeper's "A day's rest" (cocbot.campaigns.wounds.day_rest), once per game day.
-* /keeper recovery: one post listing each investigator with a Major Wound, "Roll recovery" for each (its player or a
-  Keeper), which asks for the dice in one select and makes the week's CON roll.
+* /keeper day's post: the Keeper's "A day's rest" (cocbot.campaigns.wounds.day_rest), once per game day; /keeper rest
+  gives the same rest for the latest day (an expired button is no reason to begin a new day).
+* /keeper recovery: one post listing each investigator with a Major Wound who is due the roll (those left out named
+  with why), "Roll recovery" for each (its player or a Keeper), which asks for the dice in one select and makes the
+  week's CON roll; past one message's 25 buttons the rest go on more messages. Posted again within twelve hours, it
+  says when and by whom first and asks "Post it again".
 
 Presentation only: the rules and the writes are in cocbot.pulp.states and cocbot.campaigns.wounds.
 """
@@ -23,7 +26,7 @@ from cocbot.campaigns import wounds as WD
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from cocbot.i18n import label, localize, render
 from cocbot.pulp import states as S
 from cocbot.pulp import states_std as S7
 from cocbot.ui.keeper_text import mention
@@ -33,6 +36,13 @@ log = logging.getLogger(__name__)
 
 def _ctx_for(db_path: str, user_id: object, lang: str) -> Ctx:
     return Ctx(db_path=db_path, owner_id=int(user_id), guild_id=None, lang=lang)
+
+
+def actor_lang(db_path: str, interaction) -> str:
+    """The language of the person pressing (a history reason the bot writes follows it, as the psychic ones do)."""
+    from cocbot.preferences import get_language
+    with get_conn(db_path) as conn:
+        return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
 
 
 def _held(db_path: str, campaign_id: int, investigator_id: int):
@@ -53,7 +63,7 @@ def std_view(db_path: str, changes, lang: str, key: str):
         return StabilisedView(_ctx_for(db_path, stab.user_id, lang), stab.campaign_id, stab.investigator_id,
                               stab.name, key)
     mw = S7.state_added(changes, S.MAJOR_WOUND)
-    if mw is None or not mw.user_id:
+    if mw is None or not mw.user_id or mw.restored:     # a Major Wound put back by a revert: its roll was made
         return None
     h = _held(db_path, mw.campaign_id, mw.investigator_id)
     if not con_due(h):
@@ -77,10 +87,16 @@ class MajorConView(_OnceView):
         self.con_button = self.button("s3_btn_con", "🎲", self._con)
 
     async def _con(self, interaction: discord.Interaction) -> bool:
-        if not con_due(_held(self.ctx.db_path, self.campaign_id, self.investigator_id)):
+        h = _held(self.ctx.db_path, self.campaign_id, self.investigator_id)
+        why = hit_gone(self.ctx.db_path, self.campaign_id, self.investigator_id, self.hit_event, h)
+        if why is not None:
+            await _say(interaction, render(why, self.ctx.lang, name=self.name))
+            return False
+        if not con_due(h):
             await _say(interaction, render("s3_con_not_due", self.ctx.lang, name=self.name))
             return False
-        roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)
+        # never read as the dying or the hourly roll (only a plain CON check or that state's own button is)
+        roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang, dying_roll=False)
         if roll is None:
             return False
         if roll.met:
@@ -93,6 +109,25 @@ class MajorConView(_OnceView):
         if text:
             await post_followup(interaction, text)
         return True
+
+
+def hit_gone(db_path: str, campaign_id: int, investigator_id: int, hit: Optional[int], h) -> Optional[str]:
+    """Why a Major Wound's Roll CON no longer belongs to its hit (a string code; None: it does): the hit was reverted,
+    the Major Wound held now came from another hit, or a later hit has been taken since."""
+    if hit is None:
+        return None
+    with get_conn(db_path) as conn:
+        r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE event_id=?", (int(hit),)).fetchone()
+        if r is None or r[0] is not None:
+            return "s1_hit_reverted"
+        mw = h.get(S.MAJOR_WOUND)
+        if mw is not None and mw.source is not None and int(mw.source) != int(hit):
+            return "s3_con_later_hit"
+        later = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id > ? "
+                             "AND field='hp' AND reverted_by_event_id IS NULL AND (kind='hp_hit' OR (kind IN "
+                             "('resource', 'pulp_hp') AND CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER))) "
+                             "LIMIT 1", (int(campaign_id), int(investigator_id), int(hit))).fetchone()
+    return "s3_con_later_hit" if later is not None else None
 
 
 async def dying_roll(interaction: discord.Interaction, db_path: str, lang: str, campaign_id: int, investigator_id: int,
@@ -117,7 +152,7 @@ async def hourly_roll(interaction: discord.Interaction, db_path: str, lang: str,
         await post_followup(interaction, render("s3_hourly_holds", lang, name=name), nxt)
         return
     from cocbot.ui.pulp_text import state_lines
-    reason = render("s3_hourly_reason", "en")
+    reason = render("s3_hourly_reason", actor_lang(db_path, interaction))[:200]
     changes, old, new = write_states(db_path, lambda svc: S7.stabilised_failed(svc, campaign_id, investigator_id,
                                                                                interaction.user.id, reason))
     text = render("s3_hourly_fails", lang, name=name, old=old, new=new) + state_lines(changes, lang)
@@ -205,8 +240,31 @@ def rest_text(res: WD.RestResult, keeper_id: object, lang: str) -> str:
     return "\n".join(lines) + state_lines(res.states, lang)
 
 
+async def give_rest(db_path: str, interaction: discord.Interaction, lang: str, campaign_id: int,
+                    day_event: Optional[int]) -> bool:
+    """The day's rest, for a Keeper of the campaign (the button's and /keeper rest's one path; day_event None: the
+    latest day). Posted as the answer, split at a line when long. False: refused (said)."""
+    ctx = Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
+              channel_id=getattr(interaction, "channel_id", None))
+    with get_conn(db_path) as conn:
+        keeper = CampaignService(conn).role_of(campaign_id, interaction.user.id) in KEEPER_ROLES
+    if not keeper:
+        await _say(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
+        return False
+    try:
+        with get_conn(db_path) as conn:
+            res = WD.day_rest(conn, interaction.user.id, campaign_id, day_event, actor_lang(db_path, interaction))
+    except CharacterError as e:
+        await reply_error(interaction, e, ctx)
+        return False
+    from apps.discord_bot.sanity_day_views import send_post
+    await send_post(interaction, rest_text(res, interaction.user.id, lang), None,
+                    allowed_mentions=discord.AllowedMentions.none())
+    return True
+
+
 class RestDayView(discord.ui.View):
-    """/keeper day's post: "A day's rest", for the campaign's Keepers, once."""
+    """/keeper day's post: "A day's rest", for the campaign's Keepers, once (/keeper rest gives the same rest)."""
 
     def __init__(self, db_path: str, lang: str, campaign_id: int, day_event: int):
         super().__init__(timeout=PANEL_TIMEOUT)
@@ -222,24 +280,8 @@ class RestDayView(discord.ui.View):
         await drop_buttons(self)
 
     async def _rest(self, interaction: discord.Interaction) -> None:
-        ctx = Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=self.lang,
-                  channel_id=getattr(interaction, "channel_id", None))
-        with get_conn(self.db_path) as conn:
-            keeper = CampaignService(conn).role_of(self.campaign_id, interaction.user.id) in KEEPER_ROLES
-        if not keeper:
-            await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+        if not await give_rest(self.db_path, interaction, self.lang, self.campaign_id, self.day_event):
             return
-        try:
-            with get_conn(self.db_path) as conn:
-                res = WD.day_rest(conn, interaction.user.id, self.campaign_id, self.day_event)
-        except CharacterError as e:
-            await reply_error(interaction, e, ctx)
-            return
-        from cocbot.ui.pulp_text import split_message
-        parts = split_message(rest_text(res, interaction.user.id, self.lang))
-        await interaction.response.send_message(parts[0], allowed_mentions=discord.AllowedMentions.none())
-        for part in parts[1:]:
-            await interaction.followup.send(part, allowed_mentions=discord.AllowedMentions.none())
         self.rest_button.disabled = True
         self.stop()
         message = getattr(interaction, "message", None)
@@ -250,20 +292,49 @@ class RestDayView(discord.ui.View):
                 log.warning("Could not disable A day's rest")
 
 
+async def rest_command(db_path: str, interaction: discord.Interaction) -> None:
+    """/keeper rest: in a campaign channel, a Keeper gives the latest game day's rest (as the button on /keeper day's
+    post does, once per day)."""
+    from apps.discord_bot.campaign_cog import _ctx
+    ctx = _ctx(db_path, interaction)
+    with get_conn(db_path) as conn:
+        camp = CampaignService(conn).campaign_for_channel(getattr(interaction, "channel_id", None))
+    if camp is None:
+        await interaction.response.send_message(render("s3_rest_need_channel", ctx.lang), ephemeral=True)
+        return
+    await give_rest(db_path, interaction, ctx.lang, camp.id, None)
+
+
 # --- a week's recovery ----------------------------------------------------------------------------------------
 
-def recovery_text(campaign_name: str, keeper_id: object, rows: List[WD.Wounded], pulp: bool, lang: str) -> str:
+PER_MESSAGE = 25            # buttons one message holds (5 rows of 5)
+
+
+def recovery_text(campaign_name: str, keeper_id: object, rows, pulp: bool, lang: str, left_out=()) -> str:
+    """The post: each investigator due the week's roll, the rules, those left out and why, and (past one message's
+    buttons) where the rest of the buttons are."""
     lines = [render("s3_rec_head", lang, campaign=campaign_name, keeper=mention(keeper_id))]
     for w in rows:
         lines.append("• " + render("s3_rec_row", lang, name=w.name, user=mention(w.user_id),
                                    hp="—" if w.hp is None else w.hp, max="—" if w.maximum is None else w.maximum))
     if not rows:
-        lines.append(render("s3_rec_none_pulp" if pulp else "s3_rec_none", lang))
+        lines.append(render("s3_rec_none_due" if left_out else "s3_rec_none_pulp" if pulp else "s3_rec_none", lang))
     else:
         lines.append(render("s3_rec_rules", lang))
-    if len(rows) > 25:
-        lines.append(render("s3_rec_more", lang, n=len(rows) - 25))
+    if left_out:
+        if lang == "both":
+            lines += [_left_line(left_out, c) for c in ("en", "zh")]
+        else:
+            lines.append(_left_line(left_out, lang))
+    if len(rows) > PER_MESSAGE:
+        lines.append(render("s3_rec_more", lang, n=len(rows) - PER_MESSAGE))
     return "\n".join(lines)
+
+
+def _left_line(left_out, lang: str) -> str:
+    who = ", ".join(render("s3_rec_left_one", lang, name=name, why=render(f"s3_rec_why_{why}", lang))
+                    for name, why in left_out)
+    return render("s3_rec_left_out", lang, who=who)
 
 
 def result_text(res: WD.Recovery, lang: str) -> str:
@@ -310,29 +381,30 @@ class RecoveryDiceView(discord.ui.View):
         try:
             with get_conn(p.db_path) as conn:
                 res = WD.roll_recovery(conn, interaction.user.id, p.campaign_id, p.post_event, self.investigator_id,
-                                       bp)
+                                       bp, actor_lang(p.db_path, interaction))
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
         self.stop()
         await interaction.response.edit_message(content=render("pp_posted", p.lang), view=None)
+        from apps.discord_bot.sanity_day_views import send_parts
         try:
-            await interaction.followup.send(result_text(res, p.lang)[:2000],
-                                            allowed_mentions=discord.AllowedMentions.none())
+            await send_parts(interaction.followup.send, interaction.followup.send, result_text(res, p.lang), None,
+                             allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:
             log.warning("Could not post a recovery roll")
         await p.spent(self.investigator_id)
 
 
 class RecoveryView(discord.ui.View):
-    """/keeper recovery's post: "Roll recovery: <name>" per investigator with a Major Wound (at most 25)."""
+    """/keeper recovery's post: "Roll recovery: <name>" per investigator due the roll (at most 25 on one message)."""
 
     def __init__(self, db_path: str, lang: str, campaign_id: int, post_event: int, rows: List[WD.Wounded]):
         super().__init__(timeout=PANEL_TIMEOUT)
         self.db_path, self.lang, self.campaign_id, self.post_event = db_path, lang, campaign_id, post_event
         self.message = None
         self.buttons = {}
-        for n, w in enumerate(rows[:25]):
+        for n, w in enumerate(rows[:PER_MESSAGE]):
             b = discord.ui.Button(label=label("s3_btn_rec", lang, 80, name=w.name), emoji="🩹",
                                   style=discord.ButtonStyle.primary, row=n // 5)
             b.callback = self._press(w)  # type: ignore[assignment]
@@ -372,28 +444,83 @@ class RecoveryView(discord.ui.View):
                 log.warning("Could not disable a Roll recovery button")
 
 
+async def _post_recovery(db_path: str, first, rest, keeper_id: object, lang: str, camp) -> None:
+    """Make the post (WD.post_recovery) and send it: the text split at a line when long, the first 25 buttons on its
+    last message, each further 25 on a message of their own."""
+    from apps.discord_bot.sanity_day_views import send_parts
+    with get_conn(db_path) as conn:
+        post = WD.post_recovery(conn, keeper_id, camp.id)
+    rows = list(post.rows)
+    text = recovery_text(camp.name, keeper_id, rows, post.pulp, lang, post.left_out)
+    view = RecoveryView(db_path, lang, camp.id, post.event, rows) if rows else None
+    none = discord.AllowedMentions.none()
+    await send_parts(first, rest, text, view, allowed_mentions=none)
+    chunks = [rows[i:i + PER_MESSAGE] for i in range(PER_MESSAGE, len(rows), PER_MESSAGE)]
+    for n, chunk in enumerate(chunks, start=2):
+        more = RecoveryView(db_path, lang, camp.id, post.event, chunk)
+        await send_parts(rest, rest, render("s3_rec_part", lang, i=n, n=len(chunks) + 1), more, allowed_mentions=none)
+
+
 async def recovery_command(db_path: str, interaction: discord.Interaction) -> None:
-    """/keeper recovery: in a campaign channel, a Keeper posts the week's recovery rolls there."""
+    """/keeper recovery: in a campaign channel, a Keeper posts the week's recovery rolls there. Posted again within
+    twelve hours, it names the last post (when, by whom) and asks "Post it again" first."""
     from apps.discord_bot.campaign_cog import _ctx
     ctx = _ctx(db_path, interaction)
     channel = getattr(interaction, "channel_id", None)
     try:
         with get_conn(db_path) as conn:
-            camp = CampaignService(conn).campaign_for_channel(channel)
+            svc = CampaignService(conn)
+            camp = svc.campaign_for_channel(channel)
             if camp is None:
                 await interaction.response.send_message(render("s3_rec_need_channel", ctx.lang), ephemeral=True)
                 return
-            ev, rows, pulp = WD.post_recovery(conn, interaction.user.id, camp.id)
+            svc.require_keeper(interaction.user.id, camp.id)
+            last = WD.last_recovery_post(conn, camp.id)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
-    text = recovery_text(camp.name, interaction.user.id, rows, pulp, ctx.lang)
-    view = RecoveryView(db_path, ctx.lang, camp.id, ev, rows) if rows else None
-    kw = {"view": view} if view is not None else {}
-    hold(view, await interaction.response.send_message(text[:2000], allowed_mentions=discord.AllowedMentions.none(),
-                                                       **kw))
+    if last is None:
+        try:
+            await _post_recovery(db_path, interaction.response.send_message, interaction.followup.send,
+                                 interaction.user.id, ctx.lang, camp)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+        return
+    from apps.discord_bot.keeper_views import ConfirmView
+    from apps.discord_bot.pulp_views import _close
+    view: ConfirmView
+
+    async def again(it: discord.Interaction) -> None:
+        _close(view)
+        try:
+            await it.response.edit_message(content=render("pp_posted", ctx.lang), embed=None, view=None)
+            await _post_recovery(db_path, it.followup.send, it.followup.send, it.user.id, ctx.lang, camp)
+        except CharacterError as e:
+            await it.followup.send(f"⚠️ {localize(e.args[0] if e.args else e, ctx.lang)}", ephemeral=True)
+
+    async def cancel(it: discord.Interaction) -> None:
+        _close(view)
+        await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
+
+    view = ConfirmView(ctx, again, cancel)
+    view.confirm_button.label = label("s3_btn_rec_again", ctx.lang, 80)
+    await interaction.response.send_message(recent_text(last, camp.name, ctx.lang), view=view, ephemeral=True,
+                                            allowed_mentions=discord.AllowedMentions.none())
 
 
-__all__ = ["MajorConView", "RecoveryDiceView", "RecoveryView", "RestDayView", "StabilisedView", "StdDyingView",
-           "after_check", "con_due", "dying_roll", "heal_how", "hourly_roll", "recovery_command", "recovery_text",
-           "rest_text", "result_text", "std_view"]
+def recent_text(last, campaign: str, lang: str) -> str:
+    """The question before a second recovery post within twelve hours: when (in the reader's own zone) and by whom."""
+    from datetime import datetime, timezone
+    at, who = last
+    try:
+        stamp = int(datetime.strptime(at, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc).timestamp())
+        when, at_text = f"<t:{stamp}:R>", f"<t:{stamp}:f>"
+    except ValueError:
+        when, at_text = at, at
+    return render("s3_rec_recent", lang, campaign=campaign, when=when, at=at_text, who=f"<@{who}>")
+
+
+__all__ = ["MajorConView", "PER_MESSAGE", "RecoveryDiceView", "RecoveryView", "RestDayView", "StabilisedView",
+           "StdDyingView", "actor_lang", "after_check", "con_due", "dying_roll", "give_rest", "heal_how", "hit_gone",
+           "hourly_roll", "recent_text", "recovery_command", "recovery_text", "rest_command", "rest_text",
+           "result_text", "std_view"]

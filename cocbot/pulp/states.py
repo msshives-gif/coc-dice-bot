@@ -151,6 +151,8 @@ def _hit_plan(h: Dict[str, Held], outcome: str) -> Tuple[Tuple[str, ...], Tuple[
         return (), ()
     if outcome in ("dying", "unconscious"):
         wanted = (DYING, UNCONSCIOUS_ZERO) if outcome == "dying" and DEAD not in h else (UNCONSCIOUS_ZERO,)
+        if UNCONSCIOUS_CON in h:        # one Unconscious mark is held, not two
+            wanted = tuple(k for k in wanted if k != UNCONSCIOUS_ZERO)
         return tuple(k for k in wanted if k not in h), ()
     return (), ()
 
@@ -231,14 +233,39 @@ def after_avoid_death(svc, campaign_id: int, investigator_id: int, hp_before: Op
 def reconcile(svc, campaign_id: int, investigator_id: int, hp: Optional[int], actor_id: object
               ) -> Tuple[StateChange, ...]:
     """Hit points that arrived other than through the campaign's writers (a hero returning to the campaign after
-    healing elsewhere): above 0, Dying and the Unconscious from reaching 0 go, as a gain removes them."""
+    healing elsewhere): above 0, Dying and the Unconscious from reaching 0 go, as a gain removes them (in a standard
+    7e campaign also Stabilised, and the Major Wound at half the maximum or more: states_std.reconcile)."""
     if hp is None or int(hp) < 1:
         return ()
+    if not _pulp(svc, campaign_id):                     # lane S3
+        from cocbot.pulp import states_std
+        return states_std.reconcile(svc, campaign_id, investigator_id, hp, actor_id)
     h = held(svc.conn, campaign_id, investigator_id)
     if not any(k in h for k in CLEARED_BY_GAIN):
         return ()
     who = _who(svc.conn, campaign_id, investigator_id)
     return tuple(_remove(svc, campaign_id, investigator_id, h[k], actor_id, who) for k in CLEARED_BY_GAIN if k in h)
+
+
+STD_ONLY = (MAJOR_WOUND, STABILISED)        # marks Pulp has no rules for
+
+
+def ruleset_changed(svc, campaign_id: int, ruleset: str, actor_id: object) -> Tuple[str, ...]:
+    """A campaign's ruleset changed (CampaignService.set_rules, inside its transaction): under Pulp, the marks only
+    standard 7e has (Major Wound, Stabilised) are removed from every participant (each a condition_remove line);
+    Dead, Dying and Unconscious carry over either way. Returns the names of those who lost one."""
+    if ruleset != PULP:
+        return ()
+    rows = svc.conn.execute("SELECT condition_id, investigator_id, state_key, state_source FROM campaign_conditions "
+                            "WHERE campaign_id=? AND removed_at IS NULL AND state_key IN (?, ?) ORDER BY condition_id",
+                            (int(campaign_id), *STD_ONLY)).fetchall()
+    names: List[str] = []
+    for cond, iid, key, source in rows:
+        who = _who(svc.conn, campaign_id, int(iid))
+        _remove(svc, campaign_id, int(iid), Held(key, int(cond), source), actor_id, who)
+        if who[0] not in names:
+            names.append(who[0])
+    return tuple(names)
 
 
 def after_revert(svc, campaign_id: int, investigator_id: int, reverted_event: int, old: Optional[int],
@@ -434,6 +461,6 @@ def dying_removed(changes: Sequence[StateChange]) -> List[StateChange]:
 __all__ = ["CLEARED_BY_GAIN", "DEAD", "DYING", "Held", "KEYS", "LABELS", "StateChange", "UNCONSCIOUS_CON",
            "UNCONSCIOUS_ZERO", "after_hp", "after_revert", "change_lines", "con_failed", "dying_added",
            "DYING_ROLL", "HIT_AT_ZERO", "after_avoid_death", "condition_name", "condition_text", "dying_roll_outcome",
-           "hit_at_zero", "judge_dying_roll", "reconcile", "dead_added",
+           "hit_at_zero", "judge_dying_roll", "reconcile", "ruleset_changed", "dead_added",
            "dying_failed", "dying_removed", "held", "held_keys", "hp_tag", "keys_of", "mark_sheet", "names_text",
            "state_name"]

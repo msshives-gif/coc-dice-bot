@@ -371,7 +371,10 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
     """Lane Ps (p. 83): the CON roll for a cost above the magic points left, read once. A success: magic points to 0
     and the rest of the cost off hit points (one hit), in a campaign through /adjust's writer in one transaction
     (logged, revertible, the wound states set). A failure: magic points to 0, Unconscious (in a Pulp campaign; the
-    Keeper removes it), no hit points lost. Stored on the roll in the same transaction; a second settle refuses."""
+    Keeper removes it), no hit points lost. Stored on the roll in the same transaction; a second settle refuses. Whether
+    the power works is read from the skill roll as it stands at settling (Luck spent on it after the cost was asked
+    counts). A hero already at 0 hit points: nothing more comes off them; the hit-point part is judged as a hit at 0
+    (ours), through the same writer."""
     from cocbot.pulp.service import PulpService
     from cocbot.pulp.states import con_failed
     p = pending_gate(conn, user_id, roll_id)
@@ -379,10 +382,12 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
         raise InvalidState(Msg("ps_not_con"))
     passed = bool(con_roll.met)
     out: List[Settled] = []
+    skill = _roll(conn, roll_id)            # the skill roll as it stands now: Luck spent on it since counts
 
     def settled(old_mp: int, new_mp: int, hp_old, hp_new) -> Payment:
         return dataclasses.replace(p, old=old_mp, new=new_mp, con=PASSED if passed else FAILED,
-                                   con_roll=int(con_roll.id), hp_old=hp_old, hp_new=hp_new)
+                                   con_roll=int(con_roll.id), hp_old=hp_old, hp_new=hp_new,
+                                   power_failed=not skill.met if skill is not None else p.power_failed)
 
     if p.campaign_id is not None:
         def resolve(svc: CampaignService):

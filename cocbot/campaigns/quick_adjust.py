@@ -69,7 +69,7 @@ class QuickResult:
     states: Tuple = ()                  # lane S1: cocbot.pulp.states.StateChange, the states the change set or removed
     hp_event_id: Optional[int] = None   # lane S1: the campaign event of the HP change (the hit), when one was written
     san_event: Optional[int] = None     # lane S2: the SAN change's campaign event (cocbot.campaigns.sanity_day)
-    zero_hit: Optional[int] = None      # a hit on a Pulp hero already at 0 hit points: its size (judged, not written)
+    zero_hit: Optional[int] = None      # a hit on someone already at 0 hit points: its size (judged, not written)
 
     @property
     def written(self) -> bool:
@@ -134,9 +134,9 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         for c in changes:
             if not c.applied:
                 if c.field == "hp" and c.old == 0 and c.loss > 0:      # a hit on someone already at 0 is judged
+                    zero_hit = c.loss
                     if ruleset == PULP:
                         from cocbot.pulp.states import hit_at_zero
-                        zero_hit = c.loss
                         states, hp_event = hit_at_zero(svc, camp.id, inv.id, c.maximum, c.loss, actor_id, clean,
                                                        QUIET_REF if quiet else None)
                     else:                                              # lane S3: a standard 7e campaign

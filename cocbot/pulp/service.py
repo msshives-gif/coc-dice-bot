@@ -1018,10 +1018,14 @@ class PulpService:
 
     def recover_luck(self, actor_id: object, rng, guild_id: Optional[object] = None,
                      channel_id: Optional[object] = None, request_id: Optional[object] = None,
-                     expect_rev: Optional[int] = None) -> PulpActionResult:
+                     expect_rev: Optional[int] = None, investigator: Optional[Tuple[int, str]] = None
+                     ) -> PulpActionResult:
         """Outside a campaign the owner rolls for their own hero. A campaign participant cannot:
-        the Keeper runs ``recover_luck_campaign`` for everyone, so a player cannot re-roll it."""
+        the Keeper runs ``recover_luck_campaign`` for everyone, so a player cannot re-roll it. ``investigator``
+        (id, name): the hero a prompt named ("Run it again"); another hero acted with now is refused, nothing rolled."""
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
+            if investigator is not None and hero.inv.id != investigator[0]:
+                raise InvalidState(Msg("lk_again_other", name=investigator[1], other=hero.inv.name))
             if hero.ctx is not None:
                 raise Forbidden(Msg("pulp_recover_keeper"))
             self._recovery_allowed(hero.rules)

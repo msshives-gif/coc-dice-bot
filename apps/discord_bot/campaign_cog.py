@@ -419,13 +419,14 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             camp = self._resolve(interaction, campaign, (ROLE_KEEPER,) if changing else KEEPER_ROLES)
             with get_conn(self.db_path) as conn:
                 svc = CampaignService(conn)
-                before = None
+                before, removed = None, ()
                 if changing:
                     _, before = svc.rules(interaction.user.id, camp.id)
                     version, current = svc.set_rules(
                         interaction.user.id, camp.id, critical_max=critical_max,
                         fumble=fumble.value if fumble else None,
                         luck_spending=luck_spending, **pulp)
+                    removed = svc.last_marks_removed            # lane S3: marks the new ruleset has no rules for
                 else:
                     version, current = svc.rules(interaction.user.id, camp.id)
         except CharacterError as e:
@@ -440,6 +441,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             # Luck spending came on without the Keeper setting it: only the move to Pulp does that (fix round
             # FX6, book p. 60), so say why
             text += "\n" + render("pp_kp_rules_luck_on", ctx.lang)
+        if removed:
+            text += "\n" + render("s3_rules_marks_removed", ctx.lang, who=", ".join(removed))
         await _send(interaction, text[:2000])
 
     @app_commands.command(name="luck_recovery", description="Roll Luck recovery for every investigator (Pulp: session start; 7e: after a session)")
@@ -470,6 +473,11 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     async def day(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sanity_day_views import day_command      # lane S2
         await day_command(self.db_path, interaction)
+
+    @app_commands.command(name="rest", description="Give the latest game day's rest (natural healing), as the button on /keeper day's post")
+    async def rest(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.wound_views import rest_command          # lane S3
+        await rest_command(self.db_path, interaction)
 
     @app_commands.command(name="recovery", description="Standard 7e: post the week's recovery rolls for Major Wounds (posted here)")
     async def recovery(self, interaction: discord.Interaction) -> None:

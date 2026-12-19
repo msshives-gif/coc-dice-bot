@@ -606,7 +606,10 @@ class HistoryView(OwnedView):
                      what={c: _revert_what(ev, c) for c in ("en", "zh")}) + _state_text(states, self.ctx.lang)
             from apps.discord_bot.sanity_day_views import withdrawn_lines
             post += "".join("\n" + line for line in withdrawn_lines(withdrawn, self.ctx.lang))
-            return t(self.ctx, "kp_reverted"), (self.campaign_id, post)
+            # lane S3: a mark put back carries its buttons (Roll CON (dying), Roll CON (hourly))
+            from apps.discord_bot.pulp_next import dying_view
+            view = dying_view(self.ctx.db_path, states, self.ctx.lang, f"rv:{event_id}")
+            return t(self.ctx, "kp_reverted"), (self.campaign_id, post, view)
         await ask_confirmation(interaction, self.ctx,
                                t(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}")),
                                action, self._self)

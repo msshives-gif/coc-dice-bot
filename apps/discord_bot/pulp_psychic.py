@@ -20,17 +20,21 @@ from cocbot.i18n import label, render
 log = logging.getLogger(__name__)
 
 
-def con_text(p, how: str, lang: str) -> str:
-    """The post for a cost that went to the CON roll: waiting for it, or its outcome."""
+def con_text(p, how: str, lang: str, hp_now: Optional[int] = None) -> str:
+    """The post for a cost that went to the CON roll: waiting for it (hp_now: the hero's hit points now, when known;
+    at 0 the post says nothing more can come off them), or its outcome."""
     from cocbot.pulp.psychic import PASSED, PENDING
     left = p.cost - p.hp_part
     lines = [render("ps_head", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, mp=left)]
     if p.con == PENDING:
-        lines.append(render("ps_pending", lang, name=p.investigator_name, hp=p.hp_part))
+        code = "ps_pending_zero" if hp_now is not None and hp_now <= 0 else "ps_pending"
+        lines.append(render(code, lang, name=p.investigator_name, hp=p.hp_part))
         if p.power_failed:
             lines.append(render("ps_for_nothing_ahead", lang))
     elif p.con == PASSED:
-        lines.append(render("ps_passed", lang, name=p.investigator_name, con=p.con_roll, old=p.old, new=p.new,
+        code = ("ps_passed_at_zero" if p.hp_old is not None and p.hp_old <= 0 else
+                "ps_passed_zero" if p.hp_new is not None and p.hp_new <= 0 else "ps_passed")
+        lines.append(render(code, lang, name=p.investigator_name, con=p.con_roll, old=p.old, new=p.new,
                             hp=p.hp_part, hp_old=p.hp_old, hp_new=p.hp_new))
         lines.append(render("ps_for_nothing" if p.power_failed else "ps_works", lang))
     else:
@@ -46,7 +50,8 @@ def cost_line(p, lang: str) -> str:
     if p.con == PENDING:
         return render("ps_line_pending", lang, cost=p.cost, mp=p.cost - p.hp_part, name=p.investigator_name)
     if p.con == PASSED:
-        return render("ps_line_passed", lang, cost=p.cost, mp=p.spent, old=p.old, new=p.new, hp=p.hp_part,
+        code = "ps_line_passed_zero" if p.hp_old is not None and p.hp_old <= 0 else "ps_line_passed"
+        return render(code, lang, cost=p.cost, mp=p.spent, old=p.old, new=p.new, hp=p.hp_part,
                       hp_old=p.hp_old, hp_new=p.hp_new, con=p.con_roll)
     if p.con:
         return render("ps_line_failed", lang, cost=p.cost, con=p.con_roll, name=p.investigator_name, old=p.old,
@@ -77,21 +82,38 @@ def detail_line(db_path: str, roll_id: int, lang: str) -> Optional[str]:
 
 
 async def _send(interaction: discord.Interaction, text: str, private: bool, view=None) -> None:
-    from apps.discord_bot.pulp_next import hold
-    extra = {"view": view} if view is not None else {}
-    send = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+    """The post, split at a line when long (sanity_day_views.send_parts: nothing cut), the buttons on its last part."""
+    from apps.discord_bot.sanity_day_views import send_parts
+    first = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
     try:
-        sent = await send(text[:2000], ephemeral=private, allowed_mentions=discord.AllowedMentions.none(), **extra)
-        hold(view, sent)
+        await send_parts(first, interaction.followup.send, text, view, ephemeral=private,
+                         allowed_mentions=discord.AllowedMentions.none())
     except discord.HTTPException:
         log.warning("Could not post a psychic cost")
+
+
+def _hp_now(conn, p) -> Optional[int]:
+    """The paying hero's hit points now (in the campaign, or on the personal sheet); None when unknown."""
+    from cocbot.campaigns.service import CampaignService, resource_value
+    try:
+        if p.campaign_id is not None:
+            svc = CampaignService(conn)
+            part = svc._participant(p.campaign_id, p.investigator_id)
+            return None if part is None else resource_value(svc._view(part), "hp")
+        from cocbot.db import repo_investigators as repo
+        inv = repo.get(conn, p.investigator_id)
+        return None if inv is None else inv.hp
+    except Exception:                                   # noqa: BLE001 - only the wording depends on it
+        return None
 
 
 async def show_pending(parent, interaction: discord.Interaction, p, lang: str, private: bool) -> None:
     """The post for a cost above the magic points left, with "Roll CON" for the roller."""
     from apps.discord_bot.pulp_next import parent_message, payment_text
     view = PsychicConView(parent, p, lang, parent_message(parent, interaction))
-    await _send(interaction, payment_text(p, lang), private, view)
+    with get_conn(parent.db_path) as conn:
+        hp = _hp_now(conn, p)
+    await _send(interaction, payment_text(p, lang, hp_now=hp), private, view)
 
 
 def _wound(conn, s, user_id, guild_id, channel_id, lang: str):
@@ -113,6 +135,11 @@ def _wound(conn, s, user_id, guild_id, channel_id, lang: str):
         inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id).inv
         top, camp, states = PulpService.hit_points(inv)[1], None, ()
     w = R.wound_outcome(top, p.hp_old, p.hp_part)
+    if p.hp_old is not None and p.hp_old <= 0:      # nothing came off: the hit at 0 as judged, and what it set
+        lines = state_lines(states, lang)
+        if not lines and res is not None:
+            lines = "\n" + render("s1_zero_nothing", lang, name=p.investigator_name, loss=p.hp_part)
+        return lines, (w, states, res)
     text = ("\n" + wound_text(p.investigator_name, w, camp, lang, getattr(inv, "talents", ()), applied=True)
             if w.outcome != "hurt" else "") + state_lines(states, lang)
     return text, (w, states, res)
@@ -158,7 +185,7 @@ class PsychicConView(OwnedView):
             await reply_error(interaction, e, ctx_for(db, interaction, lang))
             return
         self.busy = True
-        con = await post_check_roll(interaction, db, "CON", lang)
+        con = await post_check_roll(interaction, db, "CON", lang, dying_roll=False)    # never the dying roll
         if con is None:
             self.busy = False
             return
@@ -189,7 +216,7 @@ class PsychicConView(OwnedView):
             w, states, res = hit
             ctx = ctx_for(db, interaction, lang)
             key = f"ps:{self.roll_id}"
-            if w.outcome == "con_roll":
+            if w.outcome == "con_roll" and (s.payment.hp_old or 0) > 0:
                 about = (s.payment.investigator_id, s.payment.investigator_name)
                 event = (res.campaign.id, s.payment.investigator_id, res.hp_event_id) if (
                     res is not None and res.hp_event_id is not None) else None

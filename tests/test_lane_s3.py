@@ -47,6 +47,32 @@ class LaneS3Tests(rs.RsBase):
         self.assertIn("**Major Wound** is gone", play.text_of(self.hit("+2")))
         self.assertEqual(self.states(), [])
 
+    def test_the_consoles_hit_at_0_is_judged_in_7e(self):
+        """The Keeper Console's Adjust judged a hit at 0 in Pulp only: in 7e it said nothing was changed."""
+        from cocbot.campaigns.service import CampaignService
+        self.fresh(0)
+        with self.conn() as c:
+            svc = CampaignService(c)
+            self.assertEqual(svc.zero_hit(KEEPER, self.lamp, self.bob_id, {"hp": 0}, {"hp": 6}), 6)
+            svc.adjust(KEEPER, self.lamp, self.bob_id, {"hp": 0}, confirmed=True, losses={"hp": 6})
+        self.assertEqual(self.states(), ["dying", "major_wound", "unconscious_zero"])
+
+    def test_reverting_the_stabilising_first_aid_leaves_them_dying(self):
+        """Reverting the First Aid that stabilised took Stabilised away and left no Dying: no roll could kill them."""
+        from cocbot.campaigns.quick_adjust import keeper_adjust
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.pulp.states_std import healing
+        self.fresh(6)
+        self.hit("-6")
+        with self.conn() as c:
+            with healing("first_aid"):
+                keeper_adjust(c, KEEPER, self.lamp, self.bob_id, {"hp": "+1"}, None, False)
+        self.assertEqual(self.states(), ["major_wound", "stabilised", "unconscious_zero"])
+        ev = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='hp'")[0][0]
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.lamp, ev)
+        self.assertEqual((self.values(self.bob_id)[0], self.states()), (0, ["dying", "major_wound", "unconscious_zero"]))
+
     def test_dying_stabilised_treated(self):
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvestigatorService

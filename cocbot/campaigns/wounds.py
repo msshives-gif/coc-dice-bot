@@ -5,8 +5,9 @@
   no Major Wound gains 1 hit point (in a Pulp campaign, the Pulp day's amount: cocbot.pulp.rules.healing "natural", 2,
   or 3 with Quick Healer); a dead, dying or stabilised one gets nothing. Once per game day (a "rest_day" event whose
   ref_id is the game_day event). Each gain is a "resource" event, so the Keeper reverts it like any adjustment.
-* A week's recovery (post_recovery, roll_recovery): /keeper recovery lists each participant with a Major Wound (a
-  "wound_recovery_post" event); each may make one CON roll per post (a "wound_recovery" event with ref_id the post):
+* A week's recovery (post_recovery, roll_recovery): /keeper recovery lists each participant with a Major Wound who is
+  not dead, dying or stabilised (those are named as left out, with why; a roll pressed for one who has become so since
+  is refused) (a "wound_recovery_post" event); each may make one CON roll per post (a "wound_recovery" event with ref_id the post):
   failure nothing; success 1D3; Extreme 2D3 and the Major Wound removed; a fumble gains nothing and calls for a lasting
   injury (the Keeper's). Bonus and penalty dice are chosen by whoever presses (one select).
 
@@ -57,22 +58,24 @@ class RestResult:
     states: Tuple = ()
 
 
-def day_rest(conn: sqlite3.Connection, actor_id: object, campaign_id: int, day_event: int) -> RestResult:
+def day_rest(conn: sqlite3.Connection, actor_id: object, campaign_id: int, day_event: Optional[int] = None,
+             lang: str = "en") -> RestResult:
     """The day's rest for every active participant (Keepers only), once per game day; the day must still be the
-    campaign's latest (the button of an older day's post is refused)."""
+    campaign's latest (the button of an older day's post is refused; day_event None: the latest day, as
+    /keeper rest gives it). lang: the history reason's language (the Keeper's)."""
     from cocbot.pulp import rules as R
     svc = CampaignService(conn)
     _begin(conn)
     try:
         svc.require_keeper(actor_id, campaign_id)
         ev_id, number = current_day(conn, campaign_id)
-        if int(ev_id) != int(day_event):
+        if day_event is not None and int(ev_id) != int(day_event):
             raise InvalidState(Msg("s3_rest_old_day", day=number))
         if conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND kind=? AND ref_id=?",
                         (int(campaign_id), REST_DAY, int(ev_id))).fetchone():
             raise InvalidState(Msg("s3_rest_done", day=number))
         pulp = S._pulp(svc, campaign_id)
-        reason = render("s3_rest_reason", "en", day=number)
+        reason = render("s3_rest_reason", lang, day=number)[:200]
         rows: List[RestRow] = []
         states: list = []
         for p in svc.active_participants(campaign_id):
@@ -116,25 +119,61 @@ class Wounded:
     maximum: Optional[int]
 
 
-def post_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[int, List[Wounded], bool]:
-    """/keeper recovery: (the post's event, each active participant with a Major Wound, the campaign plays Pulp)."""
+def not_due(h) -> Optional[str]:
+    """Why a participant with a Major Wound makes no week's roll now (dead | dying | stabilised), else None: First Aid
+    and Medicine come first, and the dead heal no more."""
+    if S.DEAD in h:
+        return "dead"
+    if S.DYING in h:
+        return "dying"
+    if S.STABILISED in h:
+        return "stabilised"
+    return None
+
+
+@dataclass(frozen=True)
+class RecoveryPost:
+    event: int
+    rows: Tuple[Wounded, ...]
+    pulp: bool
+    left_out: Tuple[Tuple[str, str], ...] = ()      # (name, why) of each with a Major Wound who makes no roll now
+
+
+def post_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> RecoveryPost:
+    """/keeper recovery: the post's event, each active participant with a Major Wound who is due the roll, whether the
+    campaign plays Pulp, and those left out with why (not_due)."""
     svc = CampaignService(conn)
     _begin(conn)
     try:
         svc.require_keeper(actor_id, campaign_id)
         out: List[Wounded] = []
+        left: List[Tuple[str, str]] = []
         for p in svc.active_participants(campaign_id):
-            if S.MAJOR_WOUND in S.held(conn, campaign_id, p.investigator_id):
-                inv = svc._view(p)
-                out.append(Wounded(inv.id, inv.name, str(p.user_id), resource_value(inv, "hp"),
-                                   resource_max(inv, "hp")))
+            h = S.held(conn, campaign_id, p.investigator_id)
+            if S.MAJOR_WOUND not in h:
+                continue
+            inv = svc._view(p)
+            why = not_due(h)
+            if why is not None:
+                left.append((inv.name, why))
+                continue
+            out.append(Wounded(inv.id, inv.name, str(p.user_id), resource_value(inv, "hp"), resource_max(inv, "hp")))
         ev = svc._log(campaign_id, actor_id, RECOVERY_POST, new=len(out))
         pulp = S._pulp(svc, campaign_id)
     except Exception:
         conn.rollback()
         raise
     conn.commit()
-    return ev, out, pulp
+    return RecoveryPost(ev, tuple(out), pulp, tuple(left))
+
+
+def last_recovery_post(conn: sqlite3.Connection, campaign_id: int) -> Optional[Tuple[str, str]]:
+    """(created_at, user_id) of the campaign's latest /keeper recovery post in the last twelve hours, else None (as
+    Luck recovery's PulpService.last_recovery: the bot knows no sessions or weeks)."""
+    r = conn.execute("SELECT created_at, actor_user_id FROM campaign_events WHERE campaign_id=? AND kind=? AND "
+                     "created_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-12 hours') ORDER BY event_id DESC LIMIT 1",
+                     (int(campaign_id), RECOVERY_POST)).fetchone()
+    return None if r is None else (str(r[0]), str(r[1]))
 
 
 @dataclass(frozen=True)
@@ -185,13 +224,18 @@ def check_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int,
     may_roll(svc, actor_id, campaign_id, investigator_id)
     if recovery_done(conn, post_event, investigator_id):
         raise InvalidState(Msg("s3_rec_done"))
-    if S.MAJOR_WOUND not in S.held(conn, campaign_id, investigator_id):
+    h = S.held(conn, campaign_id, investigator_id)
+    if S.MAJOR_WOUND not in h:
         raise InvalidState(Msg("s3_rec_no_major"))
+    why = not_due(h)
+    if why is not None:
+        raise InvalidState(Msg(f"s3_rec_refused_{why}"))
 
 
 def roll_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int, post_event: int,
-                  investigator_id: int, bp: int) -> Recovery:
-    """One week's CON roll for one investigator with a Major Wound, once per post."""
+                  investigator_id: int, bp: int, lang: str = "en") -> Recovery:
+    """One week's CON roll for one investigator with a Major Wound, once per post (lang: the history reason's, the
+    presser's)."""
     svc = CampaignService(conn)
     _begin(conn)
     try:
@@ -217,7 +261,7 @@ def roll_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
         states: list = []
         if new != hp:
             ev = svc._log(campaign_id, actor_id, "resource", inv.id, "hp", hp, new,
-                          render("s3_rec_reason", "en"))
+                          render("s3_rec_reason", lang)[:200])
             svc._set_value(campaign_id, inv.id, "hp", new)
             states += S.after_hp(svc, campaign_id, inv.id, hp, new, top, actor_id, ev)
         if level in (SuccessLevel.EXTREME, SuccessLevel.CRITICAL):
@@ -253,5 +297,5 @@ def refuse_heal(conn: sqlite3.Connection, campaign_id: int, target, kind: str) -
         raise InvalidState(Msg("s3_first_aid_stabilised", name=target.name))
 
 
-__all__ = ["RECOVERY_DICE", "RECOVERY_POST", "RECOVERY_ROLL", "REST_DAY", "Recovery", "RestResult", "RestRow",
-           "Wounded", "check_recovery", "day_rest", "refuse_heal", "std_healing", "may_roll", "post_recovery", "recovery_done", "roll_recovery"]
+__all__ = ["RECOVERY_DICE", "RECOVERY_POST", "RECOVERY_ROLL", "REST_DAY", "Recovery", "RecoveryPost", "RestResult",
+           "RestRow", "Wounded", "check_recovery", "last_recovery_post", "not_due", "day_rest", "refuse_heal", "std_healing", "may_roll", "post_recovery", "recovery_done", "roll_recovery"]

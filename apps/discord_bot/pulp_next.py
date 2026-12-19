@@ -140,11 +140,20 @@ def result_lines(conn, roll, lang: str):
     dying = dying_roll_outcome(conn, roll.id) if roll.campaign_id is not None else None
     if dying is not None:       # lane S1: a dying hero's ordinary CON check was the dying roll
         out.append(render(f"s1_dying_roll_{dying}", lang, name=roll.investigator_name or "?"))
-    elif keys:
+    elif keys and not _std_state_roll(roll, keys):
         out.append(render("s1_roll_line", lang, name=roll.investigator_name or "?", states=names_text(keys, lang)))
     from apps.discord_bot.pulp_psychic import roll_lines
     out += roll_lines(conn, roll, lang)     # lane Np, Ps: the cost as it stands (or still owed after a failed roll)
     return out
+
+
+def _std_state_roll(roll, keys) -> bool:
+    """Lane S3: a public CON check by a dying or stabilised 7e investigator in its campaign, which the bot reads as that
+    state's roll (wound_views.after_check, or the state's own button): no "the Keeper's call" line on it."""
+    from cocbot.pulp.states import DYING, STABILISED
+    return (roll.rules.ruleset != PULP and not roll.private and roll.luck_scope == "campaign"
+            and roll.subject_kind == "characteristic" and (roll.subject_key or "").upper() == "CON"
+            and bool({DYING, STABILISED} & set(keys)))
 
 
 def offer_psychic(conn, roll) -> Optional[str]:
@@ -162,7 +171,7 @@ def psychic_label(charge: str, lang: str) -> str:
     return label("np_btn_pay", lang, 80, cost=charge)
 
 
-def payment_text(p, lang: str) -> str:
+def payment_text(p, lang: str, hp_now: Optional[int] = None) -> str:
     """The post: who paid what for which power, the dice, MP old -> new; what is still owed, if any."""
     from cocbot.pulp.psychic import VARIES
     if p.expr == VARIES:
@@ -173,7 +182,7 @@ def payment_text(p, lang: str) -> str:
         how = render("np_how_push", lang)
     if p.con:                           # lane Ps: more than the magic points left: the CON roll
         from apps.discord_bot.pulp_psychic import con_text
-        return con_text(p, how, lang)
+        return con_text(p, how, lang, hp_now)
     lines = [render("np_paid", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, old=p.old,
                     new=p.new)]
     if p.owed:
@@ -310,7 +319,10 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
     if roll is None or roll.luck_scope != "campaign" or str(roll.user_id) != str(user_id):
         raise NotFound(Msg("roll_not_found"))
     extreme = roll.effective_level in (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
-    std = roll.rules.ruleset != PULP            # lane S3: the 7e amounts and states (cocbot.campaigns.wounds)
+    # lane S3: the 7e amounts and states (cocbot.campaigns.wounds), by the campaign's ruleset now, whatever it was when
+    # the skill was rolled
+    from cocbot.campaigns.service import CampaignService
+    std = CampaignService(conn).channel_rules(roll.campaign_id)[1].ruleset != PULP
     from cocbot.campaigns import wounds
     h = wounds.std_healing(roll.subject_key, rng) if std else R.healing(roll.subject_key, rng, extreme=extreme)
 
@@ -324,6 +336,8 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
         if p is None or p.status != "active":
             raise NotFound(Msg("not_in_campaign"))
         view = svc._view(p)
+        if (svc.channel_rules(roll.campaign_id)[1].ruleset != PULP) != std:     # changed in between: press again
+            raise InvalidState(Msg("s3_ruleset_moved"))
         if std:
             wounds.refuse_heal(svc.conn, roll.campaign_id, view, roll.subject_key)
         return ctx.campaign, view

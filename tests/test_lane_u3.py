@@ -86,6 +86,26 @@ class ChoicesFormTests(unittest.TestCase):
         self.assertEqual(([o.value for o in crafts.options if o.default], name.default,
                           [o.value for o in people.options if o.default]), (["forgery"], "!!!", ["persuade"]))
 
+    def test_confirm_keeps_a_ticked_family_and_asks_its_name(self):
+        """Confirm after "this returns N points" saved only the changed groups and dropped a family ticked in the same
+        send, with no naming screen."""
+        from cocbot import specializations as specs
+        from cocbot.occupations.service import CreationService
+        inv_id = self.antiquarian()
+        modal = self.form(inv_id)
+        self.fill(modal, "acting", "French", "charm")
+        self.click(modal.on_submit)
+        with self.svc() as conn:
+            CreationService(conn).allocate(ALICE, inv_id, "charm", 20)
+        modal = self.form(inv_id)
+        family = next(o.value for o in modal.inputs[0].options if specs.is_family(o.value))
+        self.fill(modal, family, "French", "persuade")
+        _, _, kw = self.click(modal.on_submit)                  # returns Charm's points: asked first
+        _, _, kw = self.click(kw["view"]._confirm)
+        self.assertEqual(self.picks(inv_id)[(5, 0)], "persuade")
+        self.assertIn("needs naming", kw["content"])
+        self.assertEqual(type(kw["view"]).__name__, "ChoiceSpecView")
+
 
 if __name__ == "__main__":
     unittest.main()

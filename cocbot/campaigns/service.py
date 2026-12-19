@@ -687,7 +687,8 @@ class CampaignService:
         ``expected`` holds the values the Keeper saw when previewing; if any has
         changed since (another Keeper, a revert), nothing is saved. ``losses`` (the Console's relative input): the
         drop typed for a field, which is the hit for HP (all of it, where it stopped at 0); a hit on a Pulp hero
-        already at 0 is judged (cocbot.pulp.states.hit_at_zero; self.last_zero_hit holds its size).
+        already at 0 is judged in either ruleset (Pulp: cocbot.pulp.states.hit_at_zero; standard 7e:
+        cocbot.pulp.states_std.at_zero; self.last_zero_hit holds its size).
         """
         reason = self._clean_reason(reason)
         if expected:
@@ -715,16 +716,21 @@ class CampaignService:
             if zero:
                 self.last_zero_hit = zero
                 inv = self.entry(actor_id, campaign_id, investigator_id).investigator
-                self.last_states, _ = hit_at_zero(self, campaign_id, investigator_id, resource_max(inv, "hp"), zero,
-                                                  actor_id, reason)
+                if self.channel_rules(campaign_id)[1].ruleset == PULP:
+                    self.last_states, _ = hit_at_zero(self, campaign_id, investigator_id, resource_max(inv, "hp"),
+                                                      zero, actor_id, reason)
+                else:                                   # lane S3: a standard 7e campaign judges it too
+                    from cocbot.pulp.states_std import at_zero
+                    self.last_states = at_zero(self, campaign_id, investigator_id, resource_max(inv, "hp"),
+                                               actor_id, zero)
         return changes
 
     def zero_hit(self, actor_id: object, campaign_id: int, investigator_id: int, values: Dict[str, int],
                  losses: Optional[Dict[str, int]]) -> Optional[int]:
-        """The size of a hit typed for a Pulp hero already at 0 hit points (nothing to write; it is judged), else
-        None."""
+        """The size of a hit typed for an investigator already at 0 hit points (nothing to write; it is judged in
+        either ruleset), else None."""
         loss = (losses or {}).get("hp")
-        if not loss or values.get("hp") != 0 or self.channel_rules(campaign_id)[1].ruleset != PULP:
+        if not loss or values.get("hp") != 0:
             return None
         inv = self.entry(actor_id, campaign_id, investigator_id).investigator
         return int(loss) if resource_value(inv, "hp") == 0 else None
@@ -912,11 +918,17 @@ class CampaignService:
             if others:
                 raise InvalidState(Msg("rules_ruleset_mixed", ruleset=new.ruleset,
                                        who=", ".join(inv.name for inv in others)))
+        self.last_marks_removed = ()
         with self._tx():
             self.conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) "
                               "VALUES (?, ?, ?, ?)", (int(campaign_id), version + 1, new.to_json(), str(actor_id)))
             self._log(campaign_id, actor_id, "rules", field="rules", old=current.to_json(), new=new.to_json())
+            if new.ruleset != current.ruleset:          # lane S3: no mark the new ruleset has no rules for stays
+                from cocbot.pulp.states import ruleset_changed
+                self.last_marks_removed = ruleset_changed(self, campaign_id, new.ruleset, actor_id)
         return version + 1, new
+
+    last_marks_removed: Tuple[str, ...] = ()
 
     # --- campaign context for players ------------------------------------------------------------
     def context(self, user_id: object, channel_id: Optional[object]) -> Optional[CampaignContext]:

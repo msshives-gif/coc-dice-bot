@@ -247,10 +247,11 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             await reply_error(interaction, e, ctx)
             return
 
-        def roll():
+        def roll(named=None):
             with get_conn(self.db_path) as conn:
                 return PulpService(conn).recover_luck(interaction.user.id, rng(), guild_id=interaction.guild_id,
-                                                      channel_id=ctx.channel_id, request_id=interaction.id)
+                                                      channel_id=ctx.channel_id, request_id=interaction.id,
+                                                      investigator=named)
         if last is None:
             try:
                 res = roll()
@@ -266,7 +267,8 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         async def again(it: discord.Interaction) -> None:
             _close(view)
             try:
-                res = roll()            # the prompt's key is the command's id: a second press replays it
+                # the prompt's key is the command's id: a second press replays it; bound to the hero it named
+                res = roll((hero.inv.id, hero.inv.name))
             except CharacterError as e:
                 await reply_error(it, e, ctx)
                 return

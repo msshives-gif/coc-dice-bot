@@ -964,11 +964,14 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   standard 7e campaign gets the 7e states, and the reverse); a personal hero outside a campaign holds no states (the
   wound post still says what the hit means). Standard 7e wounds and healing: docs/CAMPAIGNS.md section 3 and
   docs/ROLLS.md section 10;
-- standard 7e: reverting a First Aid heal that stabilised removes Stabilised but does not mark Dying again, and
-  reverting a gain that removed a Major Wound (back to half the maximum, or the week's Extreme success) does not mark
-  it again: the Keeper reverts the "removed condition" lines too. Reverting the hit point lost on a failed hourly roll
-  does not mark Stabilised again. A hit on an investigator already at 0 writes no hit-point line, so what it sets has no
-  hit to revert: the Keeper removes it. The hourly and the dying CON rolls are offered on each post, not tied to a clock;
+- standard 7e: reverting a hit-point change puts back the marks it removed as well as taking away the ones it set
+  (the First Aid that stabilised: Dying again, with **Roll CON (dying)** on the revert's post; the hit point lost on a
+  failed hourly roll: Stabilised again; a Medicine or a gain to half the maximum: Stabilised, Unconscious or the Major
+  Wound again). A mark the Keeper has put back by hand is not doubled, and nothing comes back beside Dead. A hit on an
+  investigator already at 0 writes no hit-point line, so what it sets has no hit to revert: the Keeper removes it.
+  When a campaign moves to Pulp, Major Wound and Stabilised are removed (the Keeper's reply names whom) and are not
+  marked again if it moves back. The week's recovery knows no weeks: posted again within twelve hours it asks first,
+  and after that it posts without asking. The hourly and the dying CON rolls are offered on each post, not tied to a clock;
   First Aid's once and within-an-hour rules and Medicine's hour and Hard roll on a later day are said, not enforced;
 - **A day's rest** in a Pulp campaign gives the Pulp day's natural healing (2, or 3 with Quick Healer), without a
   daily Medicine roll's extra point; a hero whose day was already healed with `/pulp heal` is healed twice, and the
@@ -976,9 +979,10 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 - the state of a CON roll (to stay conscious, or while dying) is read when the roll is made: Luck spent on that roll
   afterwards does not change it, and the Keeper removes the condition; a dying hero's **Roll CON (dying)** is offered
   on each post again, not tied to rounds, so the table says when the round ends (any CON check the dying hero makes in
-  the campaign is read as the dying roll); a CON check to stay conscious typed with `/check` sets nothing;
-- reverting a heal that ended Dying lowers hit points back but does not mark Dying again: the Keeper reverts the
-  "removed condition" lines in the history too;
+  the campaign is read as the dying roll, except the wound's own **Roll CON** and **Roll CON (psychic cost)**, which are
+  never read as it); a CON check to stay conscious typed with `/check` sets nothing;
+- in a Pulp campaign, reverting a heal that ended Dying lowers hit points back but does not mark Dying again: the Keeper
+  reverts the "removed condition" lines in the history too;
 - `/pulp wound` lowers HP by the damage typed: talents that reduce damage (Stout Constitution, Insane constitution)
   are taken off by the player before typing it (Tough Guy's comes from the receipt of its Luck payment);
 - when a roll was stored but its message could not be shown (the warning that points to `/rolls`), the roll's
@@ -1246,7 +1250,10 @@ Other limits:
   its CON roll when the buttons are gone (the post's after 15 minutes, the roll's **Roll CON (psychic cost)** after 30)
   stays waiting: the CON roll is typed and the Keeper applies the outcome with `/keeper adjust`. The Unconscious a
   failure sets is not tied to the MP change: reverting that change leaves it for the Keeper to remove. Payments made
-  before this rule recorded a part still owed, and still show it;
+  before this rule recorded a part still owed, and still show it. A hero already at 0 hit points (ours): nothing more
+  can come off them; the CON roll is still made, a success and the power works with MP to 0 and the hit-point part
+  judged as a hit at 0, which can mean dying or death. Whether the power worked is read from the skill roll as it
+  stands when the cost is settled, so Luck spent on it after the cost was asked counts;
 - table entries left to the Keeper's judgement (shown as text, nothing applied): the "0/1D3 SAN" style costs of Green
   slime, Exploding animals, Screaming and Translucent skin (whoever sees it rolls SAN; the Keeper's **Sanity
   loss** button on that roll applies it); Hallucination's cost; Sudden aging's characteristic changes (the years are rolled);

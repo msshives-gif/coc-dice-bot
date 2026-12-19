@@ -304,9 +304,19 @@ class ChoicesFormView(StepView):
         await self.show(interaction, "choices", content=self.r.t("cf_cancelled"))
 
     async def _confirm(self, interaction: discord.Interaction) -> None:
+        """Everything the send held: the changed groups saved, then each ticked family's naming screen, as an
+        unconfirmed send does."""
         self.compare_first()
-        changed = {slot: keys for slot, keys, _ in self.draft if keys != self.saved_at_draw.get(slot)}
-        await self.write(interaction, changed, self.named_specs, (), self.refunds)
+        changed: Dict[int, Tuple[str, ...]] = {}
+        naming: List[Tuple[Part, Tuple[str, ...], Tuple[str, ...]]] = []
+        for slot, keys, _ in self.draft:
+            families = tuple(k for k in keys if specs.is_family(k))
+            part = next((p for p in self.plan.parts if p.slot == slot), None)
+            if families and part is not None:
+                naming.append((part, tuple(k for k in keys if not specs.is_family(k)), families))
+            elif keys != self.saved_at_draw.get(slot):
+                changed[slot] = keys
+        await self.write(interaction, changed, self.named_specs, tuple(naming), self.refunds)
 
     # --- the form's answers ---
     def answer(self, part: Part) -> Tuple[Tuple[str, ...], Optional[str]]:
@@ -318,7 +328,14 @@ class ChoicesFormView(StepView):
 
     async def submit(self, interaction: discord.Interaction, parts: Sequence[Part],
                      answers: Sequence[Tuple[Tuple[str, ...], Optional[str]]]) -> None:
-        """One form sent: names checked, then every changed group saved together (or nothing)."""
+        """One form sent: names checked, then every changed group saved together (or nothing). The answers of another
+        form held from an earlier send (a name refused there) go with it, so a second form never drops them."""
+        mine = {part.slot for part in parts}
+        by_slot = {p.slot: p for p in self.plan.parts}
+        held_on = [(by_slot[slot], (keys, text)) for slot, keys, text in self.draft
+                   if slot not in mine and slot in by_slot]
+        parts = list(parts) + [p for p, _ in held_on]
+        answers = list(answers) + [a for _, a in held_on]
         draft: Draft = tuple((part.slot, tuple(keys), text) for part, (keys, text) in zip(parts, answers))
         resolved: Dict[int, Tuple[str, ...]] = {}
         pending: List[Tuple] = []
@@ -411,9 +428,11 @@ class ChoicesFormView(StepView):
             await self.show(interaction, "choices", content=error_text(e, self.ctx) + "\n" + self.r.t("cf_kept"),
                             cf_draft=draft)
             return
-        if hold:                             # the answers as resolved, for Confirm (and the names typed)
+        if hold:                             # the answers as resolved, for Confirm (and the names typed, the families)
             typed = {slot: text for slot, _, text in draft}
-            keep = tuple((slot, changed[slot], typed.get(slot)) for slot in sorted(changed))
+            ticked = {part.slot: kept + families for part, kept, families in naming}
+            keep = tuple((slot, changed[slot], typed.get(slot)) for slot in sorted(changed)) + \
+                tuple((slot, ticked[slot], None) for slot in sorted(ticked) if slot not in changed)
             await self.show(interaction, "choices", cf_draft=keep, cf_refunds=tuple(returned),
                             named_specs=tuple(pending))
             return

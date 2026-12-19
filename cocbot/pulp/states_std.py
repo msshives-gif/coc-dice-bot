@@ -105,6 +105,8 @@ class _Writer:
             self.drop(DYING)
             self.drop(STABILISED)
             return tuple(self.out)
+        if DEAD in self.h:              # a hit short of the maximum adds nothing beside Dead
+            return ()
         major = hit * 2 >= maximum
         if major:
             self.add(MAJOR_WOUND, half=half_of(maximum))
@@ -113,7 +115,8 @@ class _Writer:
                 if DEAD not in self.h:
                     self.add(DYING)
                 self.drop(STABILISED)
-            self.add(UNCONSCIOUS_ZERO)
+            if UNCONSCIOUS_CON not in self.h:       # one Unconscious mark is held, not two
+                self.add(UNCONSCIOUS_ZERO)
         return tuple(self.out)
 
 
@@ -165,15 +168,66 @@ def at_zero(svc, campaign_id: int, investigator_id: int, maximum: Optional[int],
 
 def after_revert(svc, campaign_id: int, investigator_id: int, reverted_event: int, old: Optional[int],
                  new: Optional[int], actor_id: object) -> Tuple[StdChange, ...]:
-    """Reverting an HP change: every state it set goes (Dead and the Major Wound included), then the gain rule
-    applies to the value set back. A revert that lowers hit points sets nothing (docs/PULP.md section 7)."""
+    """Reverting an HP change: every state it set goes (Dead and the Major Wound included), and every state it removed
+    comes back (its removal line marked reverted): the First Aid that stabilised leaves the investigator dying again,
+    the hourly roll's lost hit point stabilised again, a Medicine or a gain to half the maximum their Stabilised,
+    Unconscious or Major Wound again, a killing hit their Dying. The hit points are set back to what the change found,
+    so the marks it found are the right ones; a mark held again now (the Keeper's) is not doubled, and nothing comes
+    back beside Dead."""
     who = S._who(svc.conn, campaign_id, investigator_id)
     out: List[StdChange] = [_remove(svc, campaign_id, investigator_id, h, actor_id, who, reverted=True)
                             for h in held(svc.conn, campaign_id, investigator_id).values()
                             if h.source == int(reverted_event)]
-    if old is not None and new is not None and new > old:
-        out += after_hp(svc, campaign_id, investigator_id, old, new, None, actor_id)
+    out += _put_back(svc, campaign_id, investigator_id, int(reverted_event), actor_id, who)
     return tuple(out)
+
+
+def _put_back(svc, campaign_id: int, investigator_id: int, event: int, actor_id: object,
+              who: Tuple[str, str]) -> List[StdChange]:
+    """The states the change "event" removed (the condition_remove lines written with it, in the same transaction:
+    the lines right after it, up to the next line of another kind), restored while not held now."""
+    conn = svc.conn
+    rows = conn.execute("SELECT event_id, kind, ref_id FROM campaign_events WHERE campaign_id=? AND event_id > ? "
+                        "ORDER BY event_id LIMIT 12", (int(campaign_id), int(event))).fetchall()
+    removed: List[Tuple[int, int]] = []
+    for ev_id, kind, ref in rows:
+        if kind not in ("condition_add", "condition_remove"):
+            break
+        if kind == "condition_remove" and ref is not None:
+            removed.append((int(ev_id), int(ref)))
+    out: List[StdChange] = []
+    for ev_id, cond in removed:
+        r = conn.execute("SELECT c.state_key, c.investigator_id, c.removed_at, e.reverted_by_event_id FROM "
+                         "campaign_conditions c JOIN campaign_events e ON e.event_id=? WHERE c.condition_id=?",
+                         (ev_id, cond)).fetchone()
+        if r is None or r[0] is None or int(r[1]) != int(investigator_id) or r[2] is None or r[3] is not None:
+            continue
+        h = held(conn, campaign_id, investigator_id)
+        key = r[0]
+        if key in h or DEAD in h or (key in (UNCONSCIOUS_ZERO, UNCONSCIOUS_CON)
+                                     and {UNCONSCIOUS_ZERO, UNCONSCIOUS_CON} & set(h)):
+            continue
+        conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?", (cond,))
+        back = svc._log(campaign_id, actor_id, "revert", investigator_id, "condition", None, S.LABELS[key], None,
+                        ref_id=cond, reverts=ev_id)
+        conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, ev_id))
+        out.append(StdChange(key, True, int(campaign_id), int(investigator_id), *who, restored=True))
+    return out
+
+
+def reconcile(svc, campaign_id: int, investigator_id: int, hp: Optional[int], actor_id: object
+              ) -> Tuple[StdChange, ...]:
+    """A returning investigator's hit points (states.reconcile in a standard 7e campaign): above 0, Dying, Stabilised
+    and the Unconscious from reaching 0 go, as a gain removes them; at half the maximum or more, the Major Wound too."""
+    if hp is None or int(hp) < 1:
+        return ()
+    maximum = _max_hp(svc, campaign_id, investigator_id)
+    w = _Writer(svc, campaign_id, investigator_id, actor_id, None)
+    for key in (DYING, STABILISED, UNCONSCIOUS_ZERO):
+        w.drop(key)
+    if maximum is not None and maximum > 0 and int(hp) * 2 >= maximum:
+        w.drop(MAJOR_WOUND, half=half_of(maximum))
+    return tuple(w.out)
 
 
 def con_failed(svc, campaign_id: int, investigator_id: int, actor_id: object,
@@ -244,7 +298,8 @@ def change_lines(changes: Sequence[StateChange], lang: str) -> List[str]:
 
 def _lines(group: Sequence[StateChange], name: str, lang: str) -> List[str]:
     lines: List[str] = []
-    added = [c.key for c in group if c.added]
+    added = [c.key for c in group if c.added and not c.restored]
+    restored = [c.key for c in group if c.restored]
     removed = [c.key for c in group if not c.added and not c.kept and not c.reverted]
     undone = [c.key for c in group if c.reverted]
     if added:
@@ -259,7 +314,7 @@ def _lines(group: Sequence[StateChange], name: str, lang: str) -> List[str]:
         if STABILISED in added:
             lines.append(render("s3_stabilised_hint", lang, name=name))
         if DEAD in added:
-            lines.append(render("s1_dead_hint", lang))
+            lines.append(render("s3_dead_hint", lang))
         if UNCONSCIOUS_CON in added:
             lines.append(render("s3_con_keeper", lang))
         if UNCONSCIOUS_ZERO in added and DYING not in added and DEAD not in added:
@@ -275,9 +330,15 @@ def _lines(group: Sequence[StateChange], name: str, lang: str) -> List[str]:
         half = getattr(gone, "half", None)
         lines.append(render("s3_major_gone" if half is not None else "s3_major_gone_roll", lang, name=name, half=half))
     if undone:
-        lines.append(render("s1_cleared_revert", lang, name=name, states=names_text(undone, lang)))
+        lines.append(render("s3_cleared_revert", lang, name=name, states=names_text(undone, lang)))
+    if restored:
+        lines.append(render("s3_restored", lang, name=name, states=names_text(restored, lang)))
+        if DYING in restored:
+            lines.append(render("s3_dying_hint", lang, name=name))
+        if STABILISED in restored:
+            lines.append(render("s3_stabilised_hint", lang, name=name))
     if any(c.kept for c in group):
-        lines.append(render("s1_dead_stays", lang, name=name))
+        lines.append(render("s3_dead_stays", lang, name=name))
     return lines
 
 
@@ -291,4 +352,4 @@ def is_std(changes: Sequence[StateChange]) -> bool:
 
 
 __all__ = ["FIRST_AID", "MEDICINE", "StdChange", "after_hp", "after_revert", "at_zero", "change_lines", "con_failed",
-           "dying_failed", "half_of", "healing", "is_std", "recovery_extreme", "stabilised_failed", "state_added"]
+           "dying_failed", "half_of", "healing", "is_std", "reconcile", "recovery_extreme", "stabilised_failed", "state_added"]
