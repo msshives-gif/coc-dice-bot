@@ -622,9 +622,11 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        text = render("sw_p_low_hp_done_on" if res.on else "sw_p_low_hp_done_off", ctx.lang, name=res.name,
+        text = render("sw_p_low_hp_done_on" if res.on else "fx13p_low_hp_done_off", ctx.lang, name=res.name,
                       campaign=res.campaign_name, max_before=res.max_before, max_after=res.max_after,
                       hp_before=res.hp_before, hp_after=res.hp_after)
+        if res.clamped is not None:                                 # fx13p: it stopped at 1
+            text += "\n" + render("fx13p_low_hp_clamped", ctx.lang, kept=res.clamped, hp=res.hp_after)
         await interaction.response.send_message(text, ephemeral=not (here is not None and here.id == camp.id))
 
     @app_commands.command(name="sheet", description="See a participant's whole sheet (only you see it)")

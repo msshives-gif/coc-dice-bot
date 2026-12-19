@@ -738,20 +738,29 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
         body += "\n\n" + render("pc_options_finished", lang)
     if in_campaign:
         body += "\n\n" + render("pc_options_campaign", lang)
+    from cocbot.campaigns.creation import low_hp_in_force       # fx13p: the campaign decides it, not this switch
+    with service(ctx) as svc:
+        forced = low_hp_in_force(svc.conn, inv)
+    if forced is not None:
+        from dataclasses import replace as _replace
+        hp = _replace(inv, low_pulp_hp=forced).derived().hp_max
+        body += "\n\n" + render("fx13p_low_hp_campaign_low" if forced else "fx13p_low_hp_campaign_full", lang,
+                                campaign=decided.campaign.name, hp="—" if hp is None else hp)
     e.description = _clip(body, 4096)
-    return e, PulpOptionsView(ctx, inv, in_campaign, campaign_talents=decided.talents, campaign_button=campaign_button)
+    return e, PulpOptionsView(ctx, inv, in_campaign, campaign_talents=decided.talents, campaign_button=campaign_button,
+                              low_decided=forced is not None)
 
 
 class PulpOptionsView(OwnedView):
     def __init__(self, ctx: Ctx, inv: Investigator, in_campaign: bool = False,
-                 campaign_talents: Optional[int] = None, campaign_button: bool = False):
+                 campaign_talents: Optional[int] = None, campaign_button: bool = False, low_decided: bool = False):
         super().__init__(ctx)
         lang = ctx.lang
         self.inv, self.in_campaign = inv, in_campaign
         self.rev = inv.rev
         draft = inv.status == STATUS_DRAFT
         low = discord.ui.Button(label=label("pc_btn_low_off" if inv.low_pulp_hp else "pc_btn_low_on", lang, 80),
-                                emoji="❤️", row=0, style=discord.ButtonStyle.primary, disabled=not draft)
+                                emoji="❤️", row=0, style=discord.ButtonStyle.primary, disabled=not draft or low_decided)
         low.callback = self._toggle_low  # type: ignore[assignment]
         self.low_button = low
         self.add_item(low)

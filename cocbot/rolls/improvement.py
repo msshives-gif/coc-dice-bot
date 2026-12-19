@@ -69,6 +69,9 @@ def holding_refusal(conn: sqlite3.Connection, inv: Investigator, key: str) -> Op
     if is_family(key):
         from cocbot.occupations.rules import name_first
         return name_first(key, skill_display_names(conn, [key]))
+    from cocbot.specializations import own_language_twins, own_twin_msg
+    if own_language_twins(conn, inv, [key]):      # fx13p: Language (English) for an English speaker: one language,
+        return own_twin_msg(conn, inv, key)       # one score (Language (Own) is ticked and developed instead)
     return None
 
 
@@ -214,6 +217,10 @@ def set_tick(conn: sqlite3.Connection, actor_id: object, investigator_id: int, s
     from cocbot.db.repo_skill_defs import resolve_skill
     svc = InvestigatorService(conn)
     with svc.writing(actor_id, investigator_id) as inv:
+        from cocbot.characters.check_target import names_own_language
+        from cocbot.specializations import OWN_LANGUAGE, is_own_language_name
+        if is_own_language_name(inv, skill) or names_own_language(conn, inv, str(skill)):   # fx13p: one language
+            skill = OWN_LANGUAGE
         sd = resolve_skill(skill, conn=conn)
         if sd is None:
             raise ValidationError(Msg("b3_tick_unknown", skill=str(skill)))

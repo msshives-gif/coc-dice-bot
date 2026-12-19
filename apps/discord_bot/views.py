@@ -140,12 +140,16 @@ def made_for_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, st
 
 def creation_notes_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, str]]:
     """The "Keeper notes (from creation)" field in the viewer's language, or None when there are none."""
-    from cocbot.i18n import decode_msgs, localized_names
+    from cocbot.i18n import Msg, decode_msgs, label, localized_names
     from cocbot.ui.creation_text import creation_notes_text
     notes = decode_msgs(inv.creation_notes)
-    if not notes:
+    from cocbot import specializations as specs          # fx13p: read now, from the sheet as it is
+    live = [Msg("fx13p_own_dup", name=specs.display_names(conn, fam, label), own=inv.own_language)
+            for key, fam, label, *_ in specs.carried(conn, specs.own_language_twins(conn, inv, list(inv.skills)))]
+    if not notes and not live:
         return None
-    return creation_notes_text(notes, lang, localized_names(conn))
+    title, text = creation_notes_text([*live, *notes], lang, localized_names(conn))
+    return (label("fx13p_notes_title", lang, 256) if live else title), text
 
 
 def render_panel(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "EditorView"]:

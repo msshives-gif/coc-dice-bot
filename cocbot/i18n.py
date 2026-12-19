@@ -4657,6 +4657,21 @@ CATALOG: Dict[str, tuple] = {
     "fx13s_pick_rolled": ("Keeper: **Add as condition** below records it on **{name}** (named without the bout's length: it outlasts the bout); you may still name another with the bout's own button (Keeper Rulebook pp. 160-161).",
         "守秘人：按下方的 **添加为状态** 即可将其记录到 **{name}** 身上（不带发作时长：它在发作结束后仍然存在）；也仍可用疯狂发作消息上的按钮自行填写另一种（《守秘人规则书》第 160-161 页）。"),
     # --- END fx13s --------------------------------------------------------------------------------------------------
+    # --- BEGIN fx13p: fix run FX13P (creation, the own language, low-pulp hit points) ----------------------------
+    "fx13p_notes_title": ("Keeper notes", "守秘人备注"),
+    "fx13p_own_dup": ("{name} is a second entry for this investigator's own language ({own}). The bot rolls, ticks and develops only Language (Own) for it; this entry is never used. The Keeper may remove it: clear its value with `/character skill`.",
+                      "{name} 是该调查员母语（{own}）的第二个条目。机器人对这门语言只掷骰、勾选和成长“母语”；此条目不会被使用。守秘人可以将其删除：用 `/character skill` 清空它的数值。"),
+    "fx13p_low_hp_done_off": ("🩸 **{name}** now has the usual pulp hit points: maximum HP {max_before} → {max_after}, HP {hp_before} → {hp_after} (the damage taken is kept). Set by the Keeper; logged in **{campaign}**'s history.",
+                              "🩸 **{name}** 现在使用常规 Pulp 生命值：最大生命值 {max_before} → {max_after}，生命值 {hp_before} → {hp_after}（已受的伤害保留）。由守秘人设置；已记入 **{campaign}** 的历史。"),
+    "fx13p_low_hp_clamped": ("Keeping the damage taken would leave {kept} HP; this command never takes hit points below 1, so they are {hp}. Use `/keeper adjust` for anything further.",
+                             "保留已受伤害后生命值将为 {kept}；此命令不会把生命值降到 1 以下，因此为 {hp}。如需进一步调整，请使用 `/keeper adjust`。"),
+    "fx13p_low_hp_campaign_low": ("**Hit points are set by {campaign}:** it uses low-pulp hit points, so Finish sets maximum HP to {hp}, (CON+SIZ)/10, whatever the hero's own switch says. The switch is off for this draft; the campaign's Keeper changes the rule with `/keeper rules`.",
+                                  "**生命值由 {campaign} 决定：**该战役使用低 Pulp 等级的生命值，因此无论英雄自己的开关如何，完成时最大生命值都设为 {hp}，即 (体质+体型)/10。此草稿的开关已关闭；战役的守秘人可用 `/keeper rules` 修改规则。"),
+    "fx13p_low_hp_campaign_full": ("**Hit points are set by {campaign}:** it uses the usual pulp hit points, so Finish sets maximum HP to {hp}, (CON+SIZ)/5, whatever the hero's own switch says. The switch is off for this draft; the campaign's Keeper changes the rule with `/keeper rules`.",
+                                   "**生命值由 {campaign} 决定：**该战役使用常规 Pulp 生命值，因此无论英雄自己的开关如何，完成时最大生命值都设为 {hp}，即 (体质+体型)/5。此草稿的开关已关闭；战役的守秘人可用 `/keeper rules` 修改规则。"),
+    "fx13p_low_hp_decided": ("This draft is made for {campaign}, whose rule sets its hit points at Finish: the hero's own low-pulp switch is not used.",
+                             "此草稿是为 {campaign} 制作的，其规则会在完成时决定生命值：英雄自己的低 Pulp 开关不起作用。"),
+    # --- END fx13p ---------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

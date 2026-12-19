@@ -48,22 +48,39 @@ def occupation_label(occ: Occupation, lang: str = "en") -> str:
 def occupation_title(conn, inv, lang: str = "en", tags: bool = True) -> Optional[str]:
     """sweep P: the occupation the sheet shows. With a catalogue occupation: its name in the reader's language when
     the Bio text is blank or one of its names; else the Bio text with the occupation whose rules were checked,
-    "Pilot (rules: Author [Pulp])". Without one: the Bio text (None when blank)."""
+    "Sky pirate (rules: Author [Pulp])". Without one: the Bio text (None when blank)."""
     from cocbot.i18n import occupation_name
     from cocbot.occupations import catalogue
     text = (getattr(inv, "occupation", None) or "").strip()
     occ = catalogue.get(conn, inv.occupation_id) if getattr(inv, "occupation_id", None) else None
     if occ is None:
         return text or None
-    if not text or text in occupation_names(occ):
+    if not text or text in occupation_names(occ) or is_catalogue_name(conn, text):
         return occupation_label(occ, lang) if tags else occupation_name(occ, lang)
-    return render("sw_p_occ_title", lang, title=text,
-                  rules=occupation_label(occ, lang) if tags else occupation_name(occ, lang))
+    rules = {code: occupation_label(occ, code) if tags else occupation_name(occ, code) for code in ("en", "zh")}
+    return render("sw_p_occ_title", lang, title=text, rules=rules)       # fx13p: "both": each line in its language
 
 
 def occupation_names(occ) -> set:
-    """sweep P: the names a catalogue occupation is known by on a sheet (each language; as set_occupation stores)."""
-    return {n for n in (occ.name_en, occ.name_en[:100], occ.name_zh) if n}
+    """sweep P: the names a catalogue occupation is known by on a sheet (each language; as set_occupation stores),
+    and (fx13p) its aliases."""
+    return {n for n in (occ.name_en, occ.name_en[:100], occ.name_zh, *getattr(occ, "aliases", ())) if n}
+
+
+def is_catalogue_name(conn, text: str) -> bool:
+    """fx13p: whether the text is a name or alias of a built-in catalogue occupation (any entry, either language):
+    such a text was set from the catalogue, never typed as a title (an entry renamed in the data keeps its old name
+    as another entry's name or as an alias). Compared without case or surrounding spaces."""
+    import json
+    t = str(text or "").strip().casefold()
+    if not t:
+        return False
+    for en, zh, aliases in conn.execute("SELECT name_en, name_zh, aliases_json FROM occupations "
+                                        "WHERE source = 'builtin'"):
+        names = [en, (en or "")[:100], zh, *(json.loads(aliases) if aliases else [])]
+        if any(n and str(n).strip().casefold() == t for n in names):
+            return True
+    return False
 
 
 def slot_text(slot: SlotDef, names: Mapping[str, str], lang: str = "en") -> str:

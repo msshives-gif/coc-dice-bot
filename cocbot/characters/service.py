@@ -300,7 +300,16 @@ def zero_stops(inv: Investigator) -> list:
         out.append(Msg("sw_p_con_zero"))
     if inv.is_complete and inv.san is not None and int(inv.san) <= 0:
         out.append(Msg("sw_p_san_zero", san=int(inv.san)))
-    return out
+    elif inv.is_complete and starting_sanity(inv) is not None and int(starting_sanity(inv)) <= 0:
+        out.append(Msg("sw_p_san_zero", san=int(starting_sanity(inv))))     # fx13p: the starting Sanity Finish
+    return out                                                                # stores, whatever Sanity was typed
+
+
+def starting_sanity(inv: Investigator) -> Optional[int]:
+    """The starting Sanity Finish keeps (sweep K): POW less what the experience package's Mythos takes; None
+    without POW."""
+    pow_ = inv.characteristics.get("POW")
+    return None if pow_ is None else max(0, int(pow_) - int(inv.experience_san or 0))
 
 
 class InvestigatorService:
@@ -836,6 +845,9 @@ class InvestigatorService:
                 raise InvalidState(Msg("low_pulp_pulp_only"))
             if inv.status != STATUS_DRAFT:
                 raise InvalidState(Msg("not_draft"))
+            from cocbot.campaigns.creation import creation_rules, low_hp_in_force
+            if low_hp_in_force(self.conn, inv) is not None:     # fx13p: its campaign decides it at Finish
+                raise InvalidState(Msg("fx13p_low_hp_decided", campaign=creation_rules(self.conn, inv).campaign.name))
             changes: Dict[str, object] = {"low_pulp_hp": 1 if enabled else 0}
             changes.update(_clamp_resources_for(inv, changes))
             return self._write(inv, changes)
@@ -1038,9 +1050,8 @@ class InvestigatorService:
                            min(int(inv.hp_current), int(_replace(inv, low_pulp_hp=bool(low)).derived().hp_max or 0)))
         talents: Dict[str, object] = {"hp_current": inv.hp, "mp_current": inv.mp, "san_current": inv.san,
                                       "luck_starting": inv.luck}      # lane P2: kept apart from later changes
-        pow_ = inv.characteristics.get("POW")                   # sweep K: starting Sanity too (migration 127)
-        if pow_ is not None:
-            talents["san_starting"] = max(0, int(pow_) - int(inv.experience_san or 0))
+        if starting_sanity(inv) is not None:                    # sweep K: starting Sanity too (migration 127)
+            talents["san_starting"] = starting_sanity(inv)
         if low is not None:
             talents["low_pulp_hp"] = 1 if low else 0
         if inv.is_pulp:      # lane Ha: the number of talents in force is kept as the hero's own setting

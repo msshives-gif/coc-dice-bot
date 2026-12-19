@@ -1,7 +1,8 @@
 """Sweep P: the rest of character creation. Guards: the weapon form's packed box keeps the tables' notation (1/2
 attacks, 00 malfunction); an experience package changed or dropped gives back a hand-entered Cthulhu Mythos and never
 leaves Sanity above POW; a starting Sanity of 0 stops Finish and a hero joining at 0 is marked permanently insane; a
-typed occupation title survives choosing a catalogue occupation and is shown with the occupation checked."""
+typed occupation title survives choosing a catalogue occupation and is shown with the occupation checked; fix run
+FX13P: one own language whatever it is called; low-pulp hit points keep the damage taken."""
 import random
 import unittest
 
@@ -66,6 +67,50 @@ class SweepPTests(unittest.TestCase):
         keys = [r[0] for r in self.conn.execute("SELECT bot_key FROM campaign_conditions WHERE investigator_id=? "
                                                 "AND removed_at IS NULL", (i,))]
         self.assertEqual(keys, ["permanent"])
+        j = self.draft("Bea", POW=0)                                  # fx13p: the starting Sanity stored, not the typed one
+        self.inv.set_resources(ALICE, j, san="10")
+        with self.assertRaises(InvalidState) as cm:
+            self.inv.finalize(ALICE, j)
+        self.assertEqual(cm.exception.args[0].params["errors"][0].code, "sw_p_san_zero")
+
+    def test_the_own_language_is_one_skill_by_any_name(self):
+        """fx13p: "Language (English)" for an English speaker rolls, ticks and develops Language (Own), never a
+        second entry."""
+        from cocbot import specializations as specs
+        from cocbot.characters.check_target import resolve_check_target
+        from cocbot.rolls.improvement import holding_refusal, set_tick, ticks
+        i = self.draft()
+        self.inv.set_skill(ALICE, i, "Language (Own) (English)", 50)
+        hero = self.inv.finalize(ALICE, i)
+        for text in ("English", "Language (English)", "外语（English）"):
+            t = resolve_check_target(self.conn, ALICE, None, text, investigator=hero)
+            self.assertEqual((t.key, t.value), (specs.OWN_LANGUAGE, 50), text)
+        set_tick(self.conn, ALICE, i, "Language (English)", True)
+        self.assertEqual(list(ticks(self.conn, i)), [specs.OWN_LANGUAGE])
+        twin = specs.ensure(self.conn, "language_foreign", "English")
+        self.assertIsNotNone(holding_refusal(self.conn, hero, twin))
+
+    def test_low_pulp_hit_points_keep_the_damage_taken(self):
+        """fx13p: /keeper low_hp keeps the damage across the change and logs the hit points as a resource change."""
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.pulp.low_hp import keeper_set_low_hp
+        i = self.inv.create(ALICE, "Ada", "pulp").id
+        self.inv.set_characteristics(ALICE, i, FULL)
+        self.inv.finalize(ALICE, i)
+        camps = CampaignService(self.conn)
+        c = camps.create(KEEPER, "Lamp")
+        camps.set_rules(KEEPER, c.id, ruleset="pulp")
+        camps.invite(KEEPER, c.id, ALICE)
+        camps.join(ALICE, c.id, i)
+        self.conn.execute("UPDATE investigators SET hp_current=20 WHERE investigator_id=?", (i,))
+        self.conn.commit()
+        on = keeper_set_low_hp(self.conn, KEEPER, c.id, i, True)
+        self.assertEqual((on.max_before, on.hp_before, on.max_after, on.hp_after), (24, 20, 12, 8))
+        off = keeper_set_low_hp(self.conn, KEEPER, c.id, i, False)
+        self.assertEqual((off.max_after, off.hp_after), (24, 20))
+        lines = self.conn.execute("SELECT old_value, new_value FROM campaign_events WHERE kind='resource' AND "
+                                  "field='hp' AND investigator_id=? ORDER BY event_id", (i,)).fetchall()
+        self.assertEqual([tuple(r) for r in lines], [("20", "8"), ("8", "20")])
 
     def test_a_typed_title_stays_and_is_shown_with_the_occupation_checked(self):
         from cocbot.ui.creation_text import occupation_title

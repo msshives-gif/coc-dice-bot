@@ -865,8 +865,8 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] The screen says it discards "the 60 package points already spent: Law 60" with **Discard them and go on** and **Keep the package**; Keep leaves Law 60, Discard takes Medical.
 5. A, Mythos experience as a believer (POW 45, Mythos 12): type SAN 40 on **HP·MP·SAN**, switch to Police, then drop the package.
    - [ ] Sanity is POW less the Police roll after the switch and 45 after the drop, never 52.
-6. A: choose Author [Pulp] on a Pulp draft, then change the occupation in **Bio** to Pilot; open Review, the sheet and `/character pdf`. Then a draft whose Bio says "Private eye (ex-army)": choose Antiquarian.
-   - [ ] Review, the sheet and the PDF read "Pilot (rules: Author [Pulp])"; the second keeps "Private eye (ex-army)" and the reply says the title stays and the rules are Antiquarian's. With `/language` 简体中文 a draft with no title of its own shows the occupation's Chinese name.
+6. A: choose Author [Pulp] on a Pulp draft, then change the occupation in **Bio** to Sky pirate; open Review, the sheet and `/character pdf`. Then a draft whose Bio says "Private eye (ex-army)": choose Antiquarian.
+   - [ ] Review, the sheet and the PDF read "Sky pirate (rules: Author [Pulp])"; the second keeps "Private eye (ex-army)" and the reply says the title stays and the rules are Antiquarian's. With `/language` 简体中文 a draft with no title of its own shows the occupation's Chinese name.
 7. A: `/character skill skill:Language (Own) (English)`, then `/character skill skill:Language (English) value:55`; then `/check Language (Own)` and `/check Language(Own)`.
    - [ ] The second is refused, pointing to Language (Own); both checks roll the same skill and value.
 8. A: add a Crossbow with the last box `1/2 ; 1 ; 00`, then a Thompson with `1 or Full auto ; 20/30 ; 96`; open each one's edit form; try `1/6/100`.

@@ -107,6 +107,20 @@ def _untrained_specialization(conn: sqlite3.Connection, text: str, lang: str):
     return resolve_skill(key, lang=lang, conn=conn)
 
 
+def names_own_language(conn: sqlite3.Connection, inv: object, text: str) -> bool:
+    """fx13p: "Language (English)" / "外语（English）" / "Language (Own) (English)" when English is the hero's own
+    language: the own-language skill, never a second (foreign) entry for the same language (Keeper Rulebook
+    pp. 66-67)."""
+    if inv is None or not getattr(inv, "own_language", None):
+        return False
+    from cocbot import specializations as specs
+    parsed = specs.parse_name(conn, text)
+    if parsed is not None and parsed[0] == "language_foreign" and specs.is_own_language_name(inv, parsed[1]):
+        return True
+    label = specs.own_language_label(conn, text)
+    return label is not None and specs.is_own_language_name(inv, label)
+
+
 def resolve_check_target(
     conn: sqlite3.Connection,
     user_id: object,
@@ -150,8 +164,8 @@ def resolve_check_target(
     from cocbot.occupations.service import skill_offered
     in_force = inv.ruleset if inv is not None else (ruleset or default_ruleset())
     from cocbot.specializations import OWN_LANGUAGE, is_own_language_name
-    if is_own_language_name(inv, text):        # "/check English": the hero's own language, before any skill of
-        skill = resolve_skill(OWN_LANGUAGE, lang=lang, conn=conn)   # that name another player has made
+    if is_own_language_name(inv, text) or names_own_language(conn, inv, text):   # "/check English", "/check
+        skill = resolve_skill(OWN_LANGUAGE, lang=lang, conn=conn)   # Language (English)": the hero's own language
     else:
         skill = resolve_skill(text, lang=lang, conn=conn) or _untrained_specialization(conn, text, lang)
     if skill is None or not skill_offered(conn, in_force, skill.key):

@@ -388,8 +388,10 @@ class CreationService:
             # or the name of the occupation chosen before, becomes this one's
             typed = (inv.occupation or "").strip()
             before = catalogue.get(self.conn, inv.occupation_id) if inv.occupation_id else None
-            from cocbot.ui.creation_text import occupation_names
-            auto = not typed or (before is not None and typed in occupation_names(before)) or typed in occupation_names(occ)
+            from cocbot.ui.creation_text import is_catalogue_name, occupation_names
+            auto = (not typed or (before is not None and typed in occupation_names(before))
+                    or typed in occupation_names(occ)
+                    or is_catalogue_name(self.conn, typed))       # fx13p: a catalogue name is never a typed title
             self.kept_title = None if auto else typed
             repo.update(self.conn, inv.id, {"occupation_id": occ.id, "skill_point_stat": None,
                                             **({"occupation": occ.name_en[:100]} if auto else {})})
