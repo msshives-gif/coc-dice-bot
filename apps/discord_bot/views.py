@@ -94,6 +94,11 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     made_for = made_for_field(svc.conn, inv, lang)          # lane Ha: in any channel, draft or finished
     if made_for is not None:
         embed.add_field(name=made_for[0], value=made_for[1], inline=False)
+    if inv.imported_sheet:                                  # batch 16, lane I: a draft made from an imported sheet
+        from cocbot.export.sheet_import import sheet_field
+        imported = sheet_field(svc.conn, inv, lang)
+        if imported is not None:
+            embed.add_field(name=imported[0], value=imported[1], inline=False)
     if cctx is not None:
         conditions = CampaignService(svc.conn).conditions(cctx.campaign.id, inv.id)
         names = ({c: ", ".join(x.shown(c) for x in conditions) for c in ("en", "zh")} if lang == "both" and conditions
@@ -729,6 +734,13 @@ class EditorView(OwnedView):
             view = EditorView(self.ctx, fresh, confirm="finish", in_campaign=self._in_campaign())
             code = "pc_basic_finish_warning" if fresh.is_pulp else "basic_finish_warning"
             content = render(code, self.ctx.lang)
+            if fresh.imported_sheet:          # batch 16, lane I: the warnings it finishes with, by their number
+                from cocbot.export.sheet_import import finish_warnings, kind_label
+                from cocbot.i18n import localize
+                with service(self.ctx) as svc:
+                    n = len(finish_warnings(svc.conn, fresh))
+                content = render("b16i_editor_finish", self.ctx.lang, n=n,
+                                 kind={c: localize(kind_label(fresh), c) for c in ("en", "zh")}) + "\n" + content
             if fresh.experience_package:          # lane X: the package's age is checked at Finish
                 from cocbot.characters import experience
                 from cocbot.i18n import localize
@@ -738,8 +750,9 @@ class EditorView(OwnedView):
                     content += "\n❌ " + localize(age, self.ctx.lang)
             await interaction.response.edit_message(content=content[:2000], embed=embed, view=view)
             return
-        with service(self.ctx) as svc:
-            inv = svc.finalize(self.ctx.owner_id, self.inv.id, expect_rev=self.rev)
+        with service(self.ctx) as svc:      # batch 16, lane I: the press after the warning confirms an import's warnings
+            inv = svc.finalize(self.ctx.owner_id, self.inv.id, confirm_unspent=bool(fresh.imported_sheet),
+                               expect_rev=self.rev)
             saved = svc.finish_copy
         if inv.creation_validated:
             from apps.discord_bot.creation_views import CREATION_FINISHED_MESSAGE, creation_finished_text

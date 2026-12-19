@@ -1495,18 +1495,21 @@ def check_bases(svc: CreationService, inv: Investigator, keys) -> dict:
 
 class ReviewStepView(StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, ok: bool, unspent: Tuple[int, int] = (0, 0),
-                 confirm: bool = False, manual: Optional[list] = None):
+                 confirm: bool = False, manual: Optional[list] = None, imported: bool = False):
         super().__init__(ctx, investigator_id, "review")
         self.unspent, self.confirm = unspent, confirm
+        self.imported = imported            # batch 16, lane I: unspent holds the imported draft's warnings
         self.manual_names = {k: n for k, n, _ in (manual or [])}
         lang = ctx.lang
         left = sum(unspent)
         if not left:
             text, style = label("btn_finish", lang, 80), discord.ButtonStyle.success
         elif not confirm:
-            text, style = label("btn_finish_unspent", lang, 80, n=left), discord.ButtonStyle.secondary
+            text, style = label("b16i_btn_finish" if imported else "btn_finish_unspent", lang, 80, n=left), \
+                discord.ButtonStyle.secondary
         else:
-            text, style = label("btn_finish_confirm", lang, 80, n=left), discord.ButtonStyle.danger
+            text, style = label("b16i_btn_finish_confirm" if imported else "btn_finish_confirm", lang, 80, n=left), \
+                discord.ButtonStyle.danger
         b = discord.ui.Button(label=text, emoji="✅", row=0, style=style, disabled=not ok)
         b.callback = self._finish  # type: ignore[assignment]
         self.finish_btn = b
@@ -1541,7 +1544,9 @@ class ReviewStepView(StepView):
     async def _finish(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.views import refresh_panel
         if sum(self.unspent) and not self.confirm:
-            await self.show(interaction, "review", confirm=True, content=self.t("unspent_confirm"))
+            await self.show(interaction, "review", confirm=True,
+                            content=self.t("b16i_finish_confirm", n=sum(self.unspent)) if self.imported
+                            else self.t("unspent_confirm"))
             return
         try:
             with creation(self.ctx) as (inv_svc, _):
@@ -1559,8 +1564,9 @@ class ReviewStepView(StepView):
             await reply_error(interaction, e, self.ctx)
             return
         from apps.discord_bot.views import finish_copy_line, offer_join
-        await refresh_panel(interaction, self.ctx, inv.id, content=creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp)
-                            + finish_copy_line(inv, saved, self.ctx.lang))
+        done = (render("b16i_finished", self.ctx.lang, name=inv.name, n=sum(self.unspent)) if self.imported
+                else creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp))   # batch 16, lane I: not "checked"
+        await refresh_panel(interaction, self.ctx, inv.id, content=done + finish_copy_line(inv, saved, self.ctx.lang))
         await offer_join(interaction, self.ctx, inv.id)
 
 

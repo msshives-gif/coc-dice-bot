@@ -1113,6 +1113,9 @@ class InvestigatorService:
             n = int(talents_allowed) if talents_allowed is not None else talents_in_force(self.conn, inv)
             if n != inv.creation_talents:
                 talents["creation_talents"] = n
+        if inv.imported_sheet:     # batch 16, lane I: an imported sheet finishes with its warnings, once confirmed
+            from cocbot.export.sheet_import import finish_imported
+            return finish_imported(self, inv, talents, confirm_unspent, expect_unspent)
         if not inv.occupation_id and inv.experience_package:
             # lane X: a basic sheet skips the creation checks, but not its experience package's age, which may
             # have changed since the package was taken (the occupation's checks include it)

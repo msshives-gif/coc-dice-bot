@@ -835,6 +835,62 @@ The paper investigator sheet's other parts are on the bot's sheet too (migration
   needs no campaign channel and nothing is written to the campaign's history. A saved copy (`/character copy`, the
   copy kept at Finish) takes all of it. The creation steps do not ask for any of it yet.
 
+### Importing a filled-in sheet
+
+Batch 16, lane I (`/character import`; `cocbot/export/sheet_import.py`, `apps/discord_bot/sheet_import_command.py`,
+migration 133). The player attaches a filled-in copy of one of the two form-fillable sheets the bot fills on export
+(standard 7e or Pulp Cthulhu). The import is the export's field map read backwards (`cocbot/export/sheet_pdf.py`:
+the same fixed lines, named lines, check boxes, backstory boxes and flows), so the two cannot drift.
+
+- **The file.** At most 8 MB (ours); a PDF; not encrypted; with the form fields of one of the two sheets. Anything else
+  (a scan, a printed-to-PDF copy, another layout, a damaged file) is refused in words naming what is accepted. Only the
+  fields' values are read, from memory, with pypdf; nothing is rendered or run, the file is not written to disk and
+  is not kept. At most 1,500 fields and 4,000 characters per field are read; reading stops after 30 seconds (ours).
+  Which sheet it is (and so the ruleset) is decided by the fields only that sheet has, never by the file's name.
+- **What comes across, into a new draft, through the writers the bot's own screens use** (so everything derived is
+  derived by the bot): name and personal details; the characteristics and Luck as typed; current hit points, magic
+  points and Sanity (a value above the bot's maximum is left at the maximum and listed); every skill line's value (a
+  value at the skill's base is left to follow the base) and its improvement tick; the own language's name; the
+  weapons rows; the ten backstory boxes with the starred key connection, My story and gear (less the lines the export
+  itself writes there: the marks line and the experience package line); cash and assets where they are not what
+  Credit Rating gives; for Pulp the archetype and the talents with their choices (every talent as a creation talent, **ours**: the
+  sheet does not say which were awarded later; an insane talent is listed for the Keeper, not imported). A standard 7e sheet's
+  characteristics already hold its age's effects, so the Age step is recorded as skipped (its own Skip).
+- **Not imported, compared.** Maximum hit points and magic points, damage bonus, Build, Move, maximum and starting
+  Sanity: the bot works them out, and a value the sheet prints otherwise is a warning ("the sheet says 15, the bot
+  works out 12"). Halves and fifths that do not follow their value are one line. The Dodge and Language (Own) bases
+  follow DEX and EDU; a value set below them is a warning.
+- **Names typed by hand** go through the name matching the bot already has, English and Chinese: the occupation
+  through the catalogue's (its names and the books' other names; a title the export wrote as "Title (rules:
+  Occupation)" keeps the title), a skill through `/character skill`'s (a name on a family's line, Language, Art/Craft,
+  Science, Pilot, Survival, Fighting, Firearms, is that family's specialization, defined as `/character skill` would
+  define it), a talent through `/pulp talent`'s, the archetype by its name, a weapon's skill from the weapons list (an
+  entry of that name, or every entry the name finds using one skill), else the name read as a skill's. What matches
+  nothing is listed on the reply and on Review with what it was, where it was on the sheet and what to do; nothing is
+  dropped silently and nothing is guessed. An archetype with a choice of core characteristic is not set (the sheet
+  does not say which): the player chooses it. A Fighting or Firearms specialization the bot has never seen cannot be
+  defined without its base, so it is listed.
+- **Improvement ticks** are kept with the import and set at Finish (a draft holds none), on the skills the
+  investigator can hold. The sheet's starting Luck is kept as the investigator's starting Luck at Finish.
+- **Warnings, not refusals** (the owner's decision). A sheet that breaks the creation rules imports as it is. Review
+  says the draft was imported and lists each problem as a warning with a button to the screen that fixes it, read
+  from the values as they stand (**ours**: an imported sheet's values were not bought with points, so the points
+  checks read the values): the points above the skills' bases against the budgets (occupation, personal interest
+  INT x 2 (Keeper Rulebook p. 36; Pulp Cthulhu p. 34) and, for Pulp, the archetype's), a standard skill over 99, a
+  skill over the campaign's cap, Credit Rating outside the occupation's range, Cthulhu Mythos above its starting
+  value; the creation check's own errors (talents, archetype) are warnings too, and the occupation's choices are not
+  asked (they only matter when values are turned into points). The import's notes count as warnings. Without an
+  occupation the points are not checked, and one line says so. The hand-entered values can still be turned into
+  points from Review's menu.
+- **Finish** stays possible with warnings, after one confirmation naming how many remain (Review's Finish button, or
+  the editor's for a draft without an occupation); the warnings left are kept as the creation notes the Keeper sees on
+  the sheet, and the join's note names the import and how many it finished with. What stops every draft's Finish
+  still stops it: a characteristic or Luck missing, CON 0, a starting Sanity of 0. An imported investigator is
+  marked as such (migration 133), on its sheet while a draft and in the join's note.
+- **No overwrite.** An import only ever makes a new draft. A name the player already uses gets " (imported)" after it,
+  and the reply says so. The marks boxes (Major Wound, Unconscious, Dying, the insanities) are a campaign's to hold:
+  they are not imported, and the reply lists those ticked so the Keeper can set them after the join.
+
 ### Experience packages
 
 The optional experienced-investigator packages of the standard game (Investigator Handbook pp. 61-62; data in
@@ -1820,6 +1876,17 @@ Other limits:
   starting Sanity, rounded up (section 3, "Sanity over a day"); elsewhere a fifth of current Sanity, rounded up
   (**ours**: what the day would count if it began now). A skill ticked for improvement at its base value gets a line
   and its tick (or is listed with the others that do not fit). The package and what it spares head My Story;
+- importing a sheet (`/character import`, "Importing a filled-in sheet"): only the two form-fillable sheets the bot
+  fills are read; a scan, a printed-to-PDF copy, an encrypted copy or another layout is refused. Not read: the
+  portrait (an image), the fellow investigators' and players' names (a campaign's), the spending level (it follows
+  Credit Rating), the Insane box (the bot's own number), the experience package (named in the reply when the
+  export's line is in the story), and the marks boxes (listed for the Keeper). An archetype with a choice of core
+  characteristic and a Fighting or Firearms specialization the bot has never seen (its base unknown) are listed for
+  the player instead of set. Text cut by a sheet viewer that does not keep a box's whole value comes across as the
+  viewer kept it. A wrong name typed on the sheet that matches a different real skill is taken as that skill (the
+  matching cannot tell). Reading is limited by size, field count and time, not by inspecting the file's structure in
+  advance: a hostile file that pypdf reads slowly is stopped by the time limit, and its reading thread finishes on
+  its own;
 - the sheet as a PDF (`/character pdf`, `/keeper pdf`; README "Sheet PDFs"): the filled sheet keeps Chaosium's own scripts,
   so after the player's first edit in a viewer that runs them, the sheet works some values out again its own way: a
   Pulp hero with the low-pulp hit points option gets the full hit points back, Move becomes 9 when STR or DEX equals

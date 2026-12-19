@@ -47,6 +47,7 @@ class Findings:
     optional: List[Fix] = field(default_factory=list)    # optional and not done
     keeper_notes: int = 0                                # the check's warnings: notes for the Keeper
     finish_ok: bool = False                              # Finish would accept it now (nothing in stops)
+    imported: Optional[int] = None                       # batch 16, lane I: an imported draft's warnings (None: not one)
 
 
 def _step(step: str, **state) -> tuple:
@@ -253,10 +254,50 @@ def finish_errors(r: R, check) -> list:
     return [*zero_stops(r.inv), *errors]
 
 
+# batch 16, lane I: where an imported draft's warnings are fixed (cocbot.export.sheet_import GO_*): (go, button, returns)
+IMPORT_GO = {"alloc": (ALLOC, "b16i_fix_points", False), "credit": (ALLOC, "b16i_fix_credit", False),
+             "occupation": (_step("occupation"), "b16i_fix_occupation", False),
+             "archetype": (_step("archetype"), "b16i_fix_archetype", False),
+             "talents": (_step("talents"), "b16i_fix_talents", False), "weapons": (("weapons",), "b16i_fix_weapons", False),
+             "bio": (("bio",), "b16i_fix_bio", True), "story": (("page", "backstory"), "b16i_fix_story", False),
+             "package": (PACKAGE, "b16i_fix_package", False)}
+
+
+def _import_fixes(r: R, warned) -> List[Fix]:
+    """batch 16, lane I: an imported draft's warnings (sheet_import.finish_warnings), each with the screen that fixes
+    it, one button per screen; one of Review's own errors keeps its own button, shown as a warning."""
+    out: List[Fix] = []
+    shown = set()
+    for m, go in warned:
+        if go == "check":
+            fx = _error_fix(r, m) or Fix("❌ " + localize(m, r.lang, r.nbl))
+            fx = Fix("⚠️ " + fx.line.removeprefix("❌ "), fx.button, fx.go, fx.order, fx.returns)
+        elif go in IMPORT_GO and not (go in ("archetype", "talents") and not r.inv.is_pulp):
+            where, code, returns = IMPORT_GO[go]
+            fx = Fix("⚠️ " + localize(m, r.lang, r.nbl), _btn(r, code), where, 5, returns)
+        else:
+            fx = Fix("⚠️ " + localize(m, r.lang, r.nbl))
+        seen = (repr(fx.go), fx.button)
+        if fx.button is not None and seen in shown:
+            fx = Fix(fx.line, None, None, fx.order)          # the screen has its button already
+        elif fx.button is not None:
+            shown.add(seen)
+        out.append(fx)
+    return out
+
+
 def findings(r: R, check) -> Findings:
     occ = r.svc.occupation_of(r.inv)
     f = Findings()
     errors = finish_errors(r, check)
+    warned = []
+    if r.inv.imported_sheet:          # batch 16, lane I: only what stops every draft stops it; the rest are warnings
+        from cocbot.export import sheet_import as si
+        warned = si.finish_warnings(r.svc.conn, r.inv)
+        errors = [e for e in errors if getattr(e, "code", None) in si.HARD]
+        f.imported = len(warned)
+        from cocbot.characters.service import UNSPENT_NOTE_CODES      # read from the values instead (finish_warnings)
+        check.warnings = [w for w in check.warnings if getattr(w, "code", None) not in UNSPENT_NOTE_CODES]
     f.finish_ok = not errors
     stops = _pick_fixes(r, occ) if any(getattr(e, "code", None) == "picks_missing" for e in errors) else []
     stops += [x for x in (_error_fix(r, e) for e in errors) if x is not None]
@@ -267,7 +308,8 @@ def findings(r: R, check) -> Findings:
     reminders, f.optional = _story_fixes(r)
     f.notes = [x for x in warnings if x.go] + _choice_fixes(r) + reminders + [x for x in warnings if not x.go]
     f.notes += _low_hp_notes(r)                                     # sweep P
-    f.keeper_notes = len(check.warnings)
+    f.notes = _import_fixes(r, warned) + f.notes                    # batch 16, lane I
+    f.keeper_notes = len(check.warnings) + len(warned)
     return f
 
 
@@ -350,6 +392,11 @@ def review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, "ReviewFixV
     room = min(DESCRIPTION, EMBED_ROOM - len(e) - sum(len(x["name"]) + len(x["value"]) for x in fields)
                - len(first) - SKILLS_ROOM)
     summary = "\n".join(summary_lines(r, check))
+    if f.imported is not None:          # batch 16, lane I: Review says the draft was imported
+        from cocbot.export.sheet_import import kind_label
+        kind = {c: localize(kind_label(r.inv), c) for c in ("en", "zh")}
+        summary = (r.t("b16i_review_line", kind=kind, n=f.imported) if f.imported
+                   else r.t("b16i_review_clean", kind=kind)) + "\n" + summary
     if len(summary) + 2 > room // 2:          # the summary never takes the stopping items' room
         summary = fit(summary.split("\n"), (room // 2,), room // 2)[0][0]
     e.description = summary + "\n\n" + list_text(r, f, room - len(summary) - 2)
@@ -365,8 +412,11 @@ def review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, "ReviewFixV
         unspent = (*check.unspent, check.archetype_unspent)      # three budgets (docs/PULP.md 1.13)
     if f.finish_ok and check.package_budget is not None:           # lane X: the experience package's points
         unspent = (*unspent, check.package_unspent)
+    if f.imported is not None:          # batch 16, lane I: Finish confirms the warnings once, by their number
+        unspent = (f.imported,) if f.finish_ok else (0,)
     view = ReviewFixView(r.ctx, r.inv.id, f.finish_ok, unspent, confirm,
-                         [(k, r.names.get(k, k), v) for k, v in sorted(manual.items())])
+                         [(k, r.names.get(k, k), v) for k, v in sorted(manual.items())],
+                         imported=f.imported is not None)
     view.add_fixes([x for x in (*f.stops, *f.notes, *(() if f.stops else f.optional)) if x.button])
     return e, view
 

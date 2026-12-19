@@ -1,0 +1,127 @@
+"""Batch 16, lane I: /character import. The import reads the export's own field map backwards, so a sheet the bot fills
+comes back as the same investigator (the guard against the two directions drifting); a name that matches nothing is
+listed, never dropped; an imported draft finishes with its warnings only once they are confirmed, and keeps them for the
+Keeper; the PDF layer reads a form's text and check box values."""
+import unittest
+
+from cocbot.characters import sheet_rest as sr
+from cocbot.characters.service import InvestigatorService
+from cocbot.export import sheet_import as si
+from cocbot.export import sheet_pdf as sp
+from cocbot.pulp import data as pulp_data
+from cocbot.pulp.service import PulpService
+from cocbot.rolls.improvement import set_tick, ticked
+from tests.helpers import fresh_db
+
+ALICE = 111
+CHARS = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
+
+
+def as_fields(conn, inv):
+    """What the export writes into the sheet's fields, as a plain mapping (the reader's input), every field of the
+    sheet's own present."""
+    v = sp.sheet_values(conn, inv, list(ticked(conn, inv.id)))
+    fields = dict(v.text)
+    fields.update({box: "/Yes" for box in v.checks})
+    for whole, boxes in v.flows:
+        fields[boxes[0]] = whole
+    for name in si.SIGNATURE[v.kind] + si.COMMON:
+        fields.setdefault(name, "")
+    return fields
+
+
+class ImportTests(unittest.TestCase):
+    def setUp(self):
+        self.conn = fresh_db()
+        self.addCleanup(self.conn.close)
+        self.svc = InvestigatorService(self.conn)
+
+    def pulp_hero(self):
+        arch = next(a for a in pulp_data.archetypes().values() if len(a.core) == 1)
+        inv = self.svc.create(ALICE, "Bea", ruleset="pulp", age=30, residence="Arkham")
+        PulpService(self.conn).set_archetype(ALICE, inv.id, arch.key)
+        self.svc.set_characteristics(ALICE, inv.id, {**CHARS, arch.core[0]: 90})
+        PulpService(self.conn).set_creation_talents(ALICE, inv.id, list(pulp_data.talents())[:2])
+        for skill, value in (("Language (French)", 60), ("Pilot (Boat)", 35), ("Chemistry", 50), ("Sword", 50),
+                             ("Library Use", 70), ("Language (Own) (English)", 80), ("Credit Rating", 40)):
+            self.svc.set_skill(ALICE, inv.id, skill, value)
+        rest = sr.SheetRestService(self.conn)
+        rest.set_backstory(ALICE, inv.id, {"people": "My sister Ada", "traits": "Brave"})
+        rest.set_key_connection(ALICE, inv.id, "people")
+        rest.add_weapon(ALICE, inv.id, name=".38 Revolver", skill="handgun", damage="1D10")
+        self.svc.finalize(ALICE, inv.id)
+        for key in ("library_use", "language_foreign__french"):
+            set_tick(self.conn, ALICE, inv.id, key, True)
+        return self.svc.get(ALICE, inv.id)
+
+    def test_a_filled_sheet_comes_back_as_the_same_investigator_and_what_matches_nothing_is_listed(self):
+        inv = self.pulp_hero()
+        fields = as_fields(self.conn, inv)
+        fields["skill_custom_1_name"], fields["skill_custom_1"] = "Basket weaving", "33"
+        fields["attribute_dying_check"] = "/Yes"
+        result = si.import_sheet(self.conn, ALICE, si.read_fields(fields))
+        new = result.investigator
+        self.assertEqual((new.name, result.taken_name, new.ruleset, new.status), ("Bea (imported)", "Bea", "pulp", "draft"))
+        self.assertEqual((dict(new.characteristics), new.luck), (dict(inv.characteristics), inv.luck))
+        self.assertEqual((new.archetype_key, new.core_characteristic, new.talents),
+                         (inv.archetype_key, inv.core_characteristic, inv.talents))
+        self.assertEqual((dict(new.skills), new.own_language, new.residence), (dict(inv.skills), "English", "Arkham"))
+        rest, before = sr.load(self.conn, new.id), sr.load(self.conn, inv.id)
+        self.assertEqual((dict(rest.backstory), rest.key_connection), (dict(before.backstory), "people"))
+        self.assertEqual([(w.name, w.skill_key, w.damage) for w in rest.weapons], [(".38 Revolver", "handgun", "1D10")])
+        self.assertEqual(sorted(si.record(new)["ticks"]), ["language_foreign__french", "library_use"])
+        codes = [m.code for m in result.notes]
+        self.assertIn("b16i_n_skill", codes)             # listed with what it was and where, never dropped
+        self.assertIn("b16i_n_marks", codes)             # a mark is the campaign's: listed for the Keeper
+
+    def test_an_imported_draft_finishes_only_with_its_warnings_confirmed_and_keeps_them_for_the_keeper(self):
+        inv = self.pulp_hero()
+        fields = as_fields(self.conn, inv)
+        fields["attribute_hit_point_max"] = "99"         # a derived value printed otherwise: a warning, not imported
+        new = si.import_sheet(self.conn, ALICE, si.read_fields(fields)).investigator
+        warnings = si.finish_warnings(self.conn, new)
+        self.assertIn("b16i_w_derived", [m.code for m, _ in warnings])
+        with self.assertRaises(si.ImportWarnings):
+            self.svc.finalize(ALICE, new.id)
+        done = self.svc.finalize(ALICE, new.id, confirm_unspent=True, expect_unspent=(len(warnings),))
+        self.assertEqual(done.status, "ready")
+        self.assertIn("b16i_w_derived", done.creation_notes)
+        self.assertEqual(sorted(ticked(self.conn, done.id)), ["language_foreign__french", "library_use"])
+        con_zero = si.import_sheet(self.conn, ALICE, si.read_fields({**fields, "characteristic_con": "0"})).investigator
+        with self.assertRaises(Exception) as stop:       # CON 0 stops every draft's Finish, confirmed or not
+            self.svc.finalize(ALICE, con_zero.id, confirm_unspent=True)
+        self.assertNotIsInstance(stop.exception, si.ImportWarnings)
+
+    def test_the_pdf_layer_reads_text_and_check_box_values_and_refuses_what_is_not_a_sheet(self):
+        fields = {name: "" for name in si.SIGNATURE["standard"] + si.COMMON}
+        fields.update({"investigator_name": "Rita", "skill_spot_hidden": "45", "skill_spot_hidden_check": "/Yes"})
+        read = si.read_fields(si.fields_from_pdf(_pdf(fields)))
+        self.assertEqual((read.kind, read.name), ("standard", "Rita"))
+        self.assertEqual([(l.value, l.ticked) for l in read.lines if l.part == "spot_hidden"], [(45, True)])
+        for data in (b"not a pdf", _pdf({"some_other_form": "x"})):
+            with self.assertRaises(si.ImportRefused):
+                si.read_fields(si.fields_from_pdf(data))
+
+
+def _pdf(fields):
+    """A minimal PDF whose form holds these fields (a value starting with "/" is a check box's state)."""
+    objs = [None, None, None]
+    for name, value in fields.items():
+        kind, v = ("/Btn", value) if value.startswith("/") else ("/Tx", "(" + value + ")")
+        objs.append(f"<< /FT {kind} /T ({name}) /V {v} /Type /Annot /Subtype /Widget /Rect [0 0 9 9] /P 3 0 R >>")
+    refs = " ".join(f"{i} 0 R" for i in range(4, len(objs) + 1))
+    objs[0] = f"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [{refs}] >> >>"
+    objs[1] = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    objs[2] = f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 99 99] /Annots [{refs}] >>"
+    out, offsets = b"%PDF-1.7\n", []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n".encode()
+    start = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    return out + f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n".encode()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -82,6 +82,10 @@ Built as a personal passion project to support real tabletop play rather than a 
   (standard or Pulp), filled in, privately; `/keeper pdf` sends a participant's to the Keeper. The reply lists what
   the sheet has no room for (skills past its lines, with their values; weapons past the third) and the portrait, which
   is not placed. It needs the two blank sheets beside the bot: see "Sheet PDFs" below (limits: `docs/PULP.md` section 7)
+* **Importing a sheet** (this fork): `/character import` with a filled-in copy of one of those two sheets attached makes
+  a new draft from it (never overwriting one); the reply and Review list what matched nothing and what breaks the
+  creation rules, each with the screen that fixes it, and Finish keeps what is left as notes for the Keeper after one
+  confirmation (details and limits: `docs/PULP.md`, "Importing a filled-in sheet" and section 7)
 * No spreadsheets: Excel files in `data/seed/` are optional developer resources only
 
 ### Roll records and Luck
@@ -370,6 +374,7 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 /character development              roll your ticked skills (outside a campaign; in one: /keeper development)
 /character view public:True         show your sheet to the table
 /character pdf                      your sheet as the official form-fillable PDF, filled in (only you get it)
+/character import sheet:<file>      a new draft from a filled-in form-fillable sheet PDF (standard 7e or Pulp)
 /character creation                 occupation → choices → skill points → review (resumable)
 /character occupation occupation:医生   choose an occupation (autocomplete, EN/中文)
 /character allocate skill:Law occupation_points:40   spend creation points on one skill (previewed before saving)

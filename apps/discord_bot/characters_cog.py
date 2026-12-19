@@ -178,6 +178,12 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         from apps.discord_bot.sheet_pdf_command import player_pdf          # lane P
         await player_pdf(self, interaction, investigator)
 
+    @app_commands.command(name="import", description="Make a new draft from a filled-in sheet PDF (only you see the reply)")
+    @app_commands.describe(sheet="The filled-in fillable sheet as a PDF: standard 7e or Pulp Cthulhu, as /character pdf makes")
+    async def import_(self, interaction: discord.Interaction, sheet: discord.Attachment) -> None:
+        from apps.discord_bot.sheet_import_command import import_command          # batch 16, lane I
+        await import_command(self, interaction, sheet)
+
     @app_commands.command(name="edit", description="Open the sheet editor for an investigator")
     @app_commands.describe(investigator=INVESTIGATOR_DESC)
     async def edit(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:

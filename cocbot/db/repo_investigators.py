@@ -25,6 +25,7 @@ _UPDATABLE = {
     "key_connection",                                                          # migration 126 (sweep P)
     "age_band",                                                                # migration 120 (lane AG)
     "armour",                                                                  # migration 121 (lane CB)
+    "imported_sheet",                                                          # migration 133 (batch 16, lane I)
 }
 
 
@@ -71,6 +72,7 @@ def _row_to_investigator(row: sqlite3.Row, skills: Mapping[str, int],
         luck_starting=row["luck_starting"] if "luck_starting" in row.keys() else None,
         san_starting=row["san_starting"] if "san_starting" in row.keys() else None,
         age_band=row["age_band"] if "age_band" in row.keys() else None,
+        imported_sheet=row["imported_sheet"] if "imported_sheet" in row.keys() else None,
     )
 
 

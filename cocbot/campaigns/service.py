@@ -568,6 +568,11 @@ class CampaignService:
         marks = carried.note(last if done else carried.preview(self, campaign_id, inv.id), done)
         if marks is not None:
             out.append(marks)
+        if inv.imported_sheet:                        # batch 16, lane I: made from an imported sheet, and its warnings
+            from cocbot.export.sheet_import import join_note
+            note = join_note(inv)
+            if note is not None:
+                out.append(note)
         return tuple(out)
 
     def _cap_note(self, campaign_id: int, inv: Investigator) -> Optional[Msg]:

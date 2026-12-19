@@ -72,6 +72,7 @@ class Investigator:
     luck_starting: Optional[int] = None           # lane P2: Luck when creation finished (migration 119); None: unknown
     san_starting: Optional[int] = None            # sweep K: starting Sanity kept at Finish (migration 127); None: unknown
     age_band: Optional[str] = None                # lane AG: what the Age step did (JSON; cocbot.characters.age)
+    imported_sheet: Optional[str] = None          # batch 16, lane I: made by /character import (JSON; migration 133)
 
     # --- derived ---------------------------------------------------------
     @property

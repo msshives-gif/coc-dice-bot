@@ -83,7 +83,7 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
     if replaced is not None:
         post += " " + render("cs_k_post_request_replaces", lang, old=replaced)
     package = [n for n in notes if getattr(n, "code", None) in ("xp_join_note", "sw_p_join_san_zero",
-                                                                "cs_k_join_low_hp", "b14m_join_note")]   # b14m: marks   # lane X, sweep P, cs K: the table hears it too
+                                                                "cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]   # b14m: marks   # lane X, sweep P, cs K: the table hears it too
     if package:
         post += "\n" + notes_text(package, lang)
     return text[:2000], post
@@ -526,7 +526,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         else:
             post = render("un_post_approved", ctx.lang, user=mention(user.id), name=inv.name if inv else "?",
                           campaign=camp.name)
-            low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note")]   # cs K, K-1; b14m
+            low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]   # cs K, K-1; b14m
             if low:
                 post += "\n" + notes_text(low, ctx.lang)
         await announce(interaction, self.db_path, camp.id, post, ctx.lang)
