@@ -104,6 +104,7 @@ class R:
 UNSAVED = frozenset({
     "pending",                                          # occupation: a change awaiting confirmation
     "draft", "naming", "named_specs", "queue", "before",  # choices (and naming on the allocation screens)
+    "follow",                                           # choices: further groups' ticked families to name (fix Z)
     "named", "confirm_remove",                          # allocation: names carried, a removal awaiting confirmation
     "confirm",                                          # review: finishing with unspent points
     "preview", "reroll", "previous_core",               # archetype: a choice awaiting its button, a write's notes
@@ -229,7 +230,7 @@ def _base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.E
     from apps.discord_bot.campaign_choice_views import header_line
     from apps.discord_bot.creation_standing import step_heading      # lane U1: which step of how many
     from cocbot.characters import age as age_rules
-    age_on = r.inv.is_pulp or age_rules.status(r.svc.conn, r.inv) != age_rules.OFF      # B10 fix, T4
+    age_on = r.inv.is_pulp or age_rules.campaign_allows(r.svc.conn, r.inv)      # B10 fix, T4; fix Z: also once done
     e = discord.Embed(title=f"{r.inv.name} — {step_heading(step, r.lang, r.inv.is_pulp, age_on)}"[:256],
                       color=discord.Color.dark_teal())
     footer = r.t(footer_code)
@@ -447,7 +448,7 @@ def choice_slots(occ) -> List[int]:
 
 
 # The panel's state; any of them in a step's state draws the panel, none of them the form step (lane U3).
-PANEL_STATE = ("group", "draft", "pos", "naming", "category", "query", "page", "queue", "before")
+PANEL_STATE = ("group", "draft", "pos", "naming", "category", "query", "page", "queue", "before", "follow")
 
 
 def _choices_step(r: R, **state) -> Tuple[discord.Embed, discord.ui.View]:
@@ -462,11 +463,12 @@ def _choices_step(r: R, **state) -> Tuple[discord.Embed, discord.ui.View]:
 def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[str]] = None,
                   category: Optional[str] = None, query: str = "", page: int = 0,
                   pos: Optional[int] = None, naming: Optional[str] = None, named_specs: Pending = (),
-                  queue: Sequence[str] = (), before: Optional[Sequence[str]] = None
+                  queue: Sequence[str] = (), before: Optional[Sequence[str]] = None, follow: Sequence = ()
                   ) -> Tuple[discord.Embed, discord.ui.View]:
     """``named_specs``: specializations named for the draft and not saved yet; ``queue``: family skills ticked
     together with ``naming``, named next, in order (docs/PULP.md "Specializations"); ``before``: the draft as it
-    was before that tick, which Back on a naming screen returns to (the whole tick is abandoned)."""
+    was before that tick, which Back on a naming screen returns to (the whole tick is abandoned); ``follow``: the
+    other groups of one form send whose ticked families are named next, each (group, other keys, families) (fix Z)."""
     occ = r.svc.occupation_of(r.inv)
     slots = choice_slots(occ)
     picks = load_picks(r.svc.conn, r.inv.id)
@@ -523,13 +525,13 @@ def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[s
         e.description = "\n".join(x for x in lines if x is not None)[:4096]
         return e, ChoiceSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), slots, group, draft, saved,
                                  count, back=not named_slot(slot), named_specs=named_specs, queue=queue, refunds=refunds,
-                                 before=before)
+                                 before=before, follow=follow)
     status = _picker_status(r, pp)
     if status:
         lines += ["", status]
     e.description = "\n".join(x for x in lines if x is not None)[:4096]
     view = ChoicesStepView(r.ctx, r.inv.id, slots, group, pp, draft, saved, r.names,
-                           bases, count, named_specs=named_specs, refunds=refunds)
+                           bases, count, named_specs=named_specs, refunds=refunds, follow=follow)
     if getattr(view, "skill_select", None) is not None:          # lane U1: "Listen 60 (base 20)"
         standing.relabel(view.skill_select, r.names, standing.skill_values(r, extra_bases=bases), r.lang)
     return e, view
@@ -539,8 +541,9 @@ class ChoicesStepView(PickerMixin, StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, slots: List[int], group: int, pp: Optional[PickerPage],
                  draft: Sequence[str], saved: Sequence[str], names: Dict[str, str],
                  bases: Dict[str, Optional[int]], count: int, named_specs: Pending = (),
-                 refunds: Sequence[Tuple[str, int]] = ()):
+                 refunds: Sequence[Tuple[str, int]] = (), follow: Sequence = ()):
         StepView.__init__(self, ctx, investigator_id, "choices")
+        self.follow = tuple(follow)
         self.slots, self.group, self.draft, self.saved, self.count = slots, group, tuple(draft), tuple(saved), count
         self.named_specs, self.refunds = tuple(named_specs), tuple(refunds)    # refunds: as shown for this draft
         lang = ctx.lang
@@ -574,7 +577,8 @@ class ChoicesStepView(PickerMixin, StepView):
     def _state(self, **kw):
         pp = getattr(self, "picker", None)
         state = {"group": self.group, "draft": self.draft, "category": pp.category if pp else None,
-                 "query": pp.query if pp else "", "page": pp.page if pp else 0, "named_specs": self.named_specs}
+                 "query": pp.query if pp else "", "page": pp.page if pp else 0, "named_specs": self.named_specs,
+                 "follow": self.follow}
         state.update(kw)
         return state
 
@@ -655,6 +659,14 @@ class ChoicesStepView(PickerMixin, StepView):
             await reply_error(interaction, e, self.ctx)
             return
         saved = self.t("group_saved_msg", skills=", ".join(names.get(k, k) for k in keys) or "—")
+        follow = tuple(getattr(self, "follow", ()))
+        if follow:                                   # another group of the same form send has a family to name
+            group, kept, families = follow[0]
+            slot_n = self.slots[group]
+            before = tuple(picks[(slot_n, n)] for n in range(choice_count(occ.slots[slot_n])) if (slot_n, n) in picks)
+            await self.show(interaction, "choices", content=saved, rev=None, group=group, draft=tuple(kept),
+                            naming=families[0], queue=tuple(families[1:]), before=before, follow=follow[1:])
+            return
         open_groups = [g for g, i in enumerate(self.slots)
                        if any((i, p) not in picks for p in range(choice_count(occ.slots[i])))]
         if not open_groups:
@@ -817,8 +829,10 @@ class ChoiceSpecView(SpecNameView):
     def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Sequence[Tuple[str, str]],
                  slots: List[int], group: int, draft: Sequence[str], saved: Sequence[str], count: int,
                  back: bool = False, named_specs: Pending = (), queue: Sequence[str] = (),
-                 refunds: Sequence[Tuple[str, int]] = (), before: Optional[Sequence[str]] = None):
+                 refunds: Sequence[Tuple[str, int]] = (), before: Optional[Sequence[str]] = None,
+                 follow: Sequence = ()):
         super().__init__(ctx, investigator_id, "choices", family, options)
+        self.follow = tuple(follow)
         self.slots, self.group, self.draft, self.saved, self.count = slots, group, tuple(draft), tuple(saved), count
         self.named_specs, self.queue, self.refunds = tuple(named_specs), tuple(queue), tuple(refunds)
         self.before = None if before is None else tuple(before)     # the draft before the tick (Back)
@@ -848,7 +862,8 @@ class ChoiceSpecView(SpecNameView):
     save_group = ChoicesStepView.save_group
 
     def _state(self, **kw):
-        state = {"group": self.group, "draft": self.draft, "named_specs": self.named_specs, "before": self.before}
+        state = {"group": self.group, "draft": self.draft, "named_specs": self.named_specs, "before": self.before,
+                 "follow": self.follow}
         state.update(kw)
         return state
 

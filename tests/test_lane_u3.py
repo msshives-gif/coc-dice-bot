@@ -106,6 +106,34 @@ class ChoicesFormTests(unittest.TestCase):
         self.assertIn("needs naming", kw["content"])
         self.assertEqual(type(kw["view"]).__name__, "ChoiceSpecView")
 
+    def test_two_groups_ticking_a_family_each_name_both(self):
+        """Fix Z: Criminal (Gangster), Charm's points to return, Fighting and Firearms ticked in one send: Confirm
+        named Fighting only, declared the choices complete and left the old Bow saved."""
+        from cocbot import specializations as specs
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+        with self.svc() as conn:
+            inv = InvestigatorService(conn).create(ALICE, "Gus", "coc7e")
+            InvestigatorService(conn).set_characteristics(ALICE, inv.id, FULL)
+            svc = CreationService(conn)
+            svc.set_occupation(ALICE, inv.id, "criminal_gangster")
+            for slot, key in ((1, "charm"), (2, "brawl"), (3, "bow")):
+                svc.set_slot_picks(ALICE, inv.id, slot, [key])
+            svc.allocate(ALICE, inv.id, "charm", 20)
+        _, view = self.step(inv.id, "choices")
+        _, (modal,), _ = self.click(view.form_buttons[0].callback)
+        for part, item in zip(modal.parts, modal.inputs):
+            item._value = "fast_talk" if part.slot == 1 else next(k for k in part.options if specs.is_family(k))
+        _, _, kw = self.click(modal.on_submit)                  # returns Charm's points: asked first
+        _, _, kw = self.click(kw["view"]._confirm)
+        asked = []
+        while type(kw["view"]).__name__ == "ChoiceSpecView":
+            asked.append(kw["view"].family)
+            _, _, kw = self.click(kw["view"].named, {"fighting": "Sword", "firearms": "Rifle/Shotgun"}[asked[-1]])
+        self.assertEqual(asked, ["fighting", "firearms"])
+        self.assertEqual(self.picks(inv.id), {(1, 0): "fast_talk", (2, 0): "sword", (3, 0): "rifle_shotgun"})
+        self.assertIn("All occupation skills chosen", kw["content"])
+
 
 if __name__ == "__main__":
     unittest.main()

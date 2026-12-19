@@ -3638,6 +3638,15 @@ CATALOG: Dict[str, tuple] = {
     "fx_y_dev_item_over": ("{name}: {creature} {before} → {after} (more than the latest encounter's most, {cap})",
                            "{name}：{creature} {before} → {after}（超过最近一次遭遇的上限 {cap}）"),
     # --- END fx_y ------------------------------------------------------------------------------------------------
+    # --- BEGIN fx_z: fix run Z (choices form, age, combat damage and automatic fire) ---------------------------------
+    "fx_z_age_blank": ("**Age {age}** (the {band} band): {keys} is blank. Fill in every characteristic on the "
+                       "Characteristics step first; the band is then worked out from those numbers.",
+                       "**年龄 {age}**（{band} 年龄段）：{keys} 为空。请先在属性步骤填好所有属性；之后按这些数值计算年龄段。"),
+    "fx_z_talent_after_damage": ("**{talent}** cannot change this roll now: damage was already rolled for this attack.",
+                                 "**{talent}** 现在不能改变这次检定：这次攻击的伤害已经掷过了。"),
+    "fx_z_opp_damage": ("💥 **{name}** wins: roll the damage with the button below.",
+                        "💥 **{name}** 获胜：请用下方按钮掷伤害。"),
+    # --- END fx_z ---------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

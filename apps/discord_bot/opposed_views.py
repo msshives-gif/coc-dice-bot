@@ -128,15 +128,25 @@ class OpposedModal(discord.ui.Modal):
         p.names[out.second.id] = interaction.user.display_name
         from apps.discord_bot.improvement_views import opposed_tick_view
         text = p.text(out, p.lang)
-        from apps.discord_bot.combat_views import opposed_damage_line
+        from apps.discord_bot.combat_views import opposed_damage
         with get_conn(p.db_path) as conn:
-            extra = opposed_damage_line(conn, out.winner, p.lang)   # lane CB: no damage button on an opposed roll
-        text = (f"{text}\n{extra}" if extra else text)[:2000]
+            extra, damage = opposed_damage(conn, p.db_path, out.winner, p.lang)   # fix Z: the winner's damage buttons
         tick = opposed_tick_view(p.db_path, out, text, p.lang)     # lane B3: the side that earns a tick
+        below = damage is not None and tick is not None             # one view a message: the damage goes just below
+        if extra and not below:
+            text = f"{text}\n{extra}"
+            if tick is not None:
+                tick.text = text[:2000]
+        text = text[:2000]
+        view = tick if tick is not None else damage
         sent = await interaction.response.send_message(content=text, allowed_mentions=discord.AllowedMentions.none(),
-                                                       **({"view": tick} if tick is not None else {}))
+                                                       **({"view": view} if view is not None else {}))
         from apps.discord_bot.pulp_next import hold
-        hold(tick, sent)                            # the Tick buttons are removed when their time is up
+        hold(view, sent)                            # the buttons are removed when their time is up
+        if below:
+            more = await interaction.followup.send(content=extra[:2000], view=damage, wait=True,
+                                                   allowed_mentions=discord.AllowedMentions.none())
+            hold(damage, more)
         p.stop()
         if self.roll_message is not None:
             try:                                    # the first side's message: no button; names its answer

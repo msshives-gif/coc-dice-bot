@@ -597,6 +597,9 @@ class RollTalentService:
             return Msg("rt_apply_expired")
         if roll.luck_spent:
             return Msg("rt_apply_luck_spent")
+        from cocbot.combat import damage_rolled              # fix Z: one attack, one damage roll
+        if damage_rolled(self.conn, roll.id):
+            return Msg("fx_z_talent_after_damage", talent=name)
         held = tuple(talents) if talents is not None else self._talents(roll.investigator_id)
         if talent_key not in held:
             return Msg("talent_not_held", key=name)

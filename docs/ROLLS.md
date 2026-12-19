@@ -261,12 +261,14 @@ What the bot does:
   Characteristics typed (or cleared, or placed anew) after the step was done, changing one it took from (any one, for
   a skip), leave the step to be done again: the step and Review say what was done before, and the player applies the
   band to the new numbers or skips it when they already include age (ours: the bot cannot tell which the typed
-  numbers are). A change only to characteristics the band did not touch leaves the record as it is. An undo never
+  numbers are). A change only to characteristics the band did not touch leaves the record as it is; EDU counts as
+  touched whenever the band made EDU checks, even ones that gained nothing (they were judged against the old EDU). An undo never
   writes into a characteristic that is blank now: it is refused, saying what to enter. An age moved within the band
   is kept on the record and shown.
 - The step can be opened again once done: Review's age line carries a button to it, and the other steps carry
   **Age: applied** (or skipped, or to do) where their screen has room on its fourth row. The step counts ("Step 2 of
-  6") leave Age out where the campaign has switched it off.
+  6") leave Age out where the campaign has switched it off, also once the step was applied or skipped. With a
+  characteristic blank the step says which one to fill in first and offers no band to apply.
 - Characteristics typed by hand (not the numbers the bot rolled) may already include age: the player can skip the
   step; the skip is recorded and Review shows it as a note.
 - MOV is never stored: it is worked out from STR, DEX, SIZ and the age wherever it is shown (the sheet, the Keeper's
@@ -333,7 +335,8 @@ What decides what:
   those of the range asked.
 - **Automatic fire** (pp. 114-116): `/check bullets:` with Submachine Gun, Machine Gun, or a weapon whose attacks
   text holds the word burst, or auto, automatic or full auto as a word of its own: not as part of semi-automatic,
-  semi-auto or autoloading (in Chinese 连发, 点射, 全自动, or 自动 but not 半自动 or 自动装填). Ours. Volleys of the
+  semi-auto or autoloading (in Chinese 连发, 点射, 全自动, or 自动 but not 半自动 or 自动装填; traditional forms too).
+  The text is read with full-width forms made plain, every hyphen or dash as a hyphen and any spaces as one. Ours. Volleys of the
   skill's tens digit (at least 3; 1 to 3 bullets are one burst); the first at the dice and difficulty asked (range first), each further one a penalty die more; past two penalty dice the roll
   keeps two and the difficulty goes up a step; past Extreme the volley cannot hit and is not rolled (its bullets are
   still fired). A success: half the volley hits (rounded down, at least 1); an Extreme success: all, the first half
@@ -348,10 +351,14 @@ What decides what:
   refuses it (`/rolls` says so). The post names the range and the weapon's base range as a ranged check does. The
   improvement tick is offered for the first volley that earns one. A declared talent is refused on automatic fire.
 - **Luck and damage** (ours): damage is worked out from the roll that stands when it is rolled (its level after Luck,
-  its range). Once damage has been rolled from a result, Luck on that roll is refused in words; the Luck prices of a
-  roll that offers damage say to spend Luck first.
-- **Opposed rolls**: the bot offers no damage on an opposed roll (fighting back and dodging have tie rules of their
-  own, not covered); when the winner used a combat skill, the comparison says so in one line, with the dice command
-  and the weapon's damage (`/roll 1D6+DB`).
+  its range). Once damage has been rolled from a result, Luck on that roll is refused in words, and so is a talent
+  applied after the roll that would replace it (one attack, one damage roll); the Luck prices of a roll that offers
+  damage say to spend Luck first. A weapon whose formula the bot cannot read rolls nothing ("roll it by hand"), so it
+  locks neither.
+- **Opposed rolls**: when the winner rolled a combat skill of their own investigator, the comparison carries the same
+  **Roll damage** buttons an ordinary success has (each weapon on the sheet for that skill, unarmed for Brawl with
+  none, a chooser past five; just below the comparison when it carries a Tick), for the winner's player only, judged
+  from the winner's result. The tie rules of fighting back and dodging are not covered: the Keeper decides whether a
+  hit lands. A winner with no weapon for the skill gets one line saying to roll the weapon's damage by hand.
 - **The applied post**: after several hits it carries the buttons of the states held after the last hit only, said
   once at its end; a hit's own line does not point to a button.

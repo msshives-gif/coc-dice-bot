@@ -1325,6 +1325,8 @@ Other limits:
 - a talent applied after a roll cannot be undone: the old roll stays, marked as replaced, and the new one
   stands;
 - Luck spent on a roll ends applying talents to it: spend Luck after applying, not before;
+- damage rolled for an attack ends applying talents to that roll too, as it ends Luck (docs/ROLLS.md "Luck and
+  damage"): one attack, one damage roll; a formula the bot cannot read rolls nothing and ends neither;
 - the new roll written by an applied talent opens its own thirty-minute window for Luck and for further
   talents (a roll applied to at minute 29 can take Luck for 30 more minutes);
 - applying a talent after a roll follows the rules stored with that roll, even if the campaign's rules (its

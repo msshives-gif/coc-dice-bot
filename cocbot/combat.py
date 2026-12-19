@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import unicodedata
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
@@ -38,7 +39,16 @@ IMPALE_WORDS = ("knife", "dagger", "sword", "sabre", "saber", "rapier", "spear",
 # auto as a word of its own, never as part of semi-automatic, semi-auto or autoloading; 连发, 点射, 全自动, or 自动 not
 # as part of 半自动 or 自动装填
 _AUTO_EN = re.compile(r"\bbursts?\b|(?<![\w-])(?<!semi )(?:full[\s-]*)?auto(?:matic)?\b(?![-\s]?load)", re.IGNORECASE)
-_AUTO_ZH = re.compile(r"连发|点射|全自动|(?<!半)自动(?!装填)")
+_AUTO_ZH = re.compile(r"连发|連發|点射|點射|全自[动動]|(?<!半)自[动動](?!装填|裝填)")
+_DASHES = re.compile(r"[\u00ad\u2010-\u2015\u2212\u2043\ufe58\ufe63\uff0d\u2e3a\u2e3b]")
+
+
+def _attacks_normal(text: str) -> str:
+    """Fix Z: the attacks text as the patterns read it: full-width forms made plain (NFKC), every hyphen, dash and minus
+    sign a hyphen, every run of spaces (non-breaking ones too) one space."""
+    t = unicodedata.normalize("NFKC", text or "")
+    t = _DASHES.sub("-", t)
+    return re.sub(r"\s+", " ", t)
 UNARMED = "1D3+DB"
 MAX_ARMOUR = 99
 MAX_BULLETS = 100
@@ -99,8 +109,8 @@ def automatic(skill_key: Optional[str], attacks: Optional[str]) -> bool:
     """A weapon that fires bursts or full auto: the Submachine Gun or Machine Gun skill, or attacks text naming it."""
     if skill_key in AUTO_SKILLS:
         return True
-    text = attacks or ""
-    return bool(_AUTO_EN.search(text) or _AUTO_ZH.search(text))
+    text = _attacks_normal(attacks or "")
+    return bool(_AUTO_EN.search(text) or _AUTO_ZH.search(re.sub(r"[\s-]+", "", text)))
 
 
 # --- formulas -------------------------------------------------------------------------------------------------
@@ -346,11 +356,18 @@ def range_of(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     return None
 
 
+def damage_rolled(conn: sqlite3.Connection, roll_id: int) -> bool:
+    """Fix Z: damage was rolled from this result: a damage row for the roll whose formula the bot could read (a formula
+    it cannot read rolls nothing: the player rolls by hand, so the roll can still change)."""
+    rows = conn.execute("SELECT detail_json FROM combat_damage WHERE roll_id=? AND request_key LIKE 'dmg:%'",
+                        (int(roll_id),)).fetchall()
+    return any(not json.loads(r[0] or "{}").get("unreadable") for r in rows)
+
+
 def luck_refusal(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     """Why Luck cannot change this roll (a message code; None: nothing here stops it): its damage was already rolled
     from this result, or it is a volley of automatic fire (no Luck there: ours)."""
-    if conn.execute("SELECT 1 FROM combat_damage WHERE roll_id=? AND request_key LIKE 'dmg:%' LIMIT 1",
-                    (int(roll_id),)).fetchone():
+    if damage_rolled(conn, roll_id):
         return "cb_luck_after_damage"
     r = conn.execute("SELECT detail_json FROM combat_damage WHERE request_key LIKE 'auto:%' AND roll_id<=? "
                      "ORDER BY roll_id DESC LIMIT 1", (int(roll_id),)).fetchone()
@@ -436,6 +453,6 @@ def clean_armour(value: object) -> Optional[int]:
 
 __all__ = ["AUTO_SKILLS", "BANDS", "Damage", "IMPALE", "IMPALE_WORDS", "MAXIMUM", "NORMAL", "Volley", "automatic",
            "band_formula", "bonus_for", "claim_apply", "clean_armour", "damage_by_id", "damage_by_key", "db_share",
-           "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "parse_formula",
+           "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "parse_formula",
            "plain_ammo", "range_of", "ranged", "record_range", "roll_hit", "set_armour", "store_damage", "through", "volley_hits",
            "volley_size", "volleys"]

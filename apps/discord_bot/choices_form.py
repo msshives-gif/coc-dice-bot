@@ -443,8 +443,9 @@ class ChoicesFormView(StepView):
             said += [self.r.t("cf_needs_naming", skill=f) for _, _, fams in naming for f in fams]
             saved = tuple(picks[(part.slot, n)] for n in range(choice_count(self.plan.occ.slots[part.slot]))
                           if (part.slot, n) in picks)
+            follow = tuple((p.group, k, f) for p, k, f in naming[1:])     # the other groups' families, named next
             await self.show(interaction, "choices", content="\n".join(said), rev=None, group=part.group,
-                            draft=kept, naming=families[0], queue=families[1:], before=saved)
+                            draft=kept, naming=families[0], queue=families[1:], before=saved, follow=follow)
             return
         occ = self.plan.occ
         if all((s, n) in picks for s in self.plan.slots for n in range(choice_count(occ.slots[s]))):

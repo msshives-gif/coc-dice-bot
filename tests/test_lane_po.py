@@ -108,6 +108,40 @@ class LanePoTests(unittest.TestCase):
             self.assertEqual([tuple(r) for r in c.execute("SELECT campaign_id, opposed_of FROM rolls")],
                              [(camp.id, 1), (camp.id, 1)])
 
+    def test_the_winner_of_an_opposed_combat_roll_gets_damage_buttons(self):
+        """Fix Z: the comparison gave `/roll` text without the damage bonus, one a `/roll` could not read, and left out a
+        fourth weapon; it now carries the Roll damage buttons of an ordinary success, below it when a Tick is there."""
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_rest import SheetRestService
+        from tests import test_pulp_discord_play as play
+        with self.conn() as c:
+            iid = c.execute("SELECT investigator_id FROM investigators WHERE owner_user_id=? ORDER BY investigator_id",
+                            (str(ALICE),)).fetchone()[0]
+            InvestigatorService(c).set_skill(ALICE, iid, "Brawl", 60)
+            for name, damage in (("Club", "1D6+DB"), ("Scatter", "2D6/1D6/1D3"), ("Half", "1D6+DB/2"), ("Odd", "x")):
+                SheetRestService(c).add_weapon(ALICE, iid, name=name, skill="Brawl", damage=damage)
+        kw = self.start(ALICE, "Brawl", 41)
+        msg = FakeMessage()
+        press = it(BOB, LOUNGE, message=msg)
+        self.arun(kw["view"].against_button.callback(press))
+        modal = press.response.calls[0][1][0]
+        set_input(modal.subject, "Dodge")
+        set_input(modal.dice, "0")
+        d100(80)
+        submit = it(BOB, LOUNGE)
+        self.arun(modal.on_submit(submit))
+        (_, below), = submit.followup.calls                           # the comparison carries the Tick
+        view = below["view"]
+        self.assertEqual([b.label for b in view.damage_buttons],
+                         ["Roll damage: Club", "Roll damage: Scatter", "Roll damage: Half", "Roll damage: Odd"])
+        other = it(BOB, LOUNGE)
+        self.arun(view.damage_buttons[0].callback(other))
+        self.assertIn("Only the person who rolled", other.response.calls[0][1][0])
+        play.feed(3, 2)
+        mine = it(ALICE, LOUNGE)
+        self.arun(view.damage_buttons[0].callback(mine))
+        self.assertIn("1D6 [3] + DB", play.text_of(mine.response.calls[0]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -72,18 +72,19 @@ def _weapons_for(conn, roll) -> list:
     return [w for w in load_weapons(conn, roll.investigator_id) if w.skill_key == roll.subject_key]
 
 
-def _combat_roll(conn, roll) -> Optional[str]:
-    """The roll's combat family when it is an investigator's own combat check that damage can follow, else None."""
+def _combat_roll(conn, roll, opposed: bool = False) -> Optional[str]:
+    """The roll's combat family when it is an investigator's own combat check that damage can follow, else None.
+    opposed (fix Z): the winning side of an opposed roll, whose comparison offers its damage."""
     if roll.subject_kind != "skill" or roll.investigator_id is None or roll.replaced_by is not None \
-            or roll.opposed_of is not None:
+            or (roll.opposed_of is not None) != opposed:
         return None
     return C.family(conn, roll.subject_key)
 
 
-def damage_choices(conn, roll) -> List[Tuple[str, str]]:
+def damage_choices(conn, roll, opposed: bool = False) -> List[Tuple[str, str]]:
     """(key, weapon name) for each weapon a successful combat check can roll damage for ([] when none):
     the sheet's weapons for the roll's skill; unarmed for a Brawl success with none."""
-    if not roll.met or _combat_roll(conn, roll) is None:
+    if not roll.met or _combat_roll(conn, roll, opposed) is None:
         return []
     weapons = _weapons_for(conn, roll)
     if weapons:
@@ -154,7 +155,7 @@ def add_damage_buttons(view, db_path: str, roll, lang: str, choices: Sequence[Tu
         with get_conn(db_path) as conn:
             from cocbot.rolls.service import RollService
             r = RollService(conn)._get(view.roll_id)
-            current = damage_choices(conn, r) if r is not None else []
+            current = damage_choices(conn, r, getattr(view, "opposed", False)) if r is not None else []
         if r is None or str(interaction.user.id) != str(r.user_id):
             await _say(interaction, f"⚠️ {render('cb_not_roller', plang)}")
             return
@@ -195,7 +196,7 @@ def _investigator(conn, investigator_id: int):
     return repo_investigators.get(conn, investigator_id)
 
 
-def roll_damage(conn, user_id: object, roll_id: int, key: str) -> Tuple[C.Damage, bool]:
+def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = False) -> Tuple[C.Damage, bool]:
     """The damage of a successful combat check with one weapon, rolled once per roll and weapon (key
     "dmg:<roll>:<weapon>"); (the row, whether it was rolled now). Only the roller; the weapon must still be on the
     sheet for that skill."""
@@ -207,7 +208,7 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str) -> Tuple[C.Damage
     done = C.damage_by_key(conn, rkey)
     if done is not None:
         return done, False
-    choices = dict(damage_choices(conn, roll))
+    choices = dict(damage_choices(conn, roll, opposed))
     if key not in choices:
         raise InvalidState(Msg("cb_weapon_gone"))
     fam = C.family(conn, roll.subject_key)
@@ -410,7 +411,9 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         raise InvalidState(Msg("cb_auto_no_declare"))
     weapons = [w for w in load_weapons(conn, inv.id) if w.skill_key == target.key and C.automatic(w.skill_key, w.attacks)]
     if not weapons and target.key not in C.AUTO_SKILLS:
-        raise InvalidState(Msg("cb_auto_not_auto", skill=target.label))
+        from cocbot.i18n import skill_names                   # fix Z: the skill named in each language
+        zh = skill_names(conn, "zh").get(target.key) if target.key else None
+        raise InvalidState(Msg("cb_auto_not_auto", skill={"en": target.label, "zh": zh or target.label}))
     weapon = weapons[0] if weapons else None
     bullets = int(args.bullets)
     ammo = C.plain_ammo(weapon.ammo) if weapon is not None else None
@@ -534,7 +537,7 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, from_
     lang = _lang(parent.db_path, interaction)
     try:
         with get_conn(parent.db_path) as conn:
-            dmg, new = roll_damage(conn, interaction.user.id, parent.roll_id, key)
+            dmg, new = roll_damage(conn, interaction.user.id, parent.roll_id, key, getattr(parent, "opposed", False))
             from cocbot.rolls.service import RollService
             private = RollService(conn)._get(parent.roll_id).private
     except NotFound:
@@ -766,14 +769,25 @@ class ArmourModal(discord.ui.Modal):
         await self.parent.redraw(self.message, interaction.followup.send)
 
 
+def _armour_option(name: str, armour, lang: str, limit: int = 100) -> str:
+    """Fix Z: the chooser's line for a participant with armour on the sheet, within an option's 100 characters: a long
+    name is shortened, never the sentence (in both languages each keeps its own)."""
+    short = name
+    while True:
+        text = render("cb_apply_option_armour", lang, name=short, armour=armour)
+        if len(text) <= limit or len(short) <= 2:
+            return text[:limit]
+        short = short[:max(1, len(short) - max(1, (len(text) - limit + 1) // (2 if lang == "both" else 1)) - 1)] + "…"
+
+
 class ApplyPickView(discord.ui.View):
     """A Keeper picks the participant the damage goes to (private)."""
 
     def __init__(self, parent: DamageView, people, lang: str):
         super().__init__(timeout=DAMAGE_WINDOW)
         self.parent, self.lang, self.used = parent, lang, False
-        opts = [discord.SelectOption(label=(render("cb_apply_option_armour", lang, name=name, armour=a) if a else
-                                            name)[:100], value=str(iid)) for iid, name, a in people[:25]]
+        opts = [discord.SelectOption(label=_armour_option(name, a, lang) if a else name[:100], value=str(iid))
+                for iid, name, a in people[:25]]
         self.select = discord.ui.Select(placeholder=label("cb_apply_pick", lang, 150), options=opts, row=0)
         self.select.callback = self._picked  # type: ignore[assignment]
         self.add_item(self.select)
@@ -994,6 +1008,33 @@ def opposed_damage_line(conn, winner, lang: str) -> Optional[str]:
     return "\n".join(per_lang(lang, lambda l: [one(l)]))
 
 
+class OpposedDamageView(discord.ui.View):
+    """Fix Z: the winner's Roll damage buttons on an opposed roll's comparison (or just below it), as an ordinary combat
+    success has them: one per weapon on the sheet for the winning skill, unarmed for Brawl with none, a chooser past
+    five. Only the winner's player can press them."""
+
+    def __init__(self, db_path: str, roll, lang: str, choices: Sequence[Tuple[str, str]]):
+        super().__init__(timeout=DAMAGE_WINDOW)
+        self.db_path, self.roll_id, self.opposed, self.message = db_path, roll.id, True, None
+        self.damage_buttons: list = []
+        add_damage_buttons(self, db_path, roll, lang, choices)
+
+    async def on_timeout(self) -> None:
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
+
+
+def opposed_damage(conn, db_path: str, winner, lang: str) -> Tuple[Optional[str], Optional[OpposedDamageView]]:
+    """Fix Z: what an opposed roll's comparison offers for its winner's damage: (a line, its buttons). The buttons when
+    the winner rolled a combat skill of their own investigator and has something to roll it with; else the line of
+    opposed_damage_line (None when there is no such winner)."""
+    choices = damage_choices(conn, winner, opposed=True) if winner is not None and winner.met else []
+    if not choices:
+        return opposed_damage_line(conn, winner, lang), None
+    line = "\n".join(per_lang(lang, lambda l: [render("fx_z_opp_damage", l, name=winner.investigator_name or "?")]))
+    return line, OpposedDamageView(db_path, winner, lang, choices)
+
+
 # --- the armour note on the Keeper's other ways of hitting ----------------------------------------------------------
 
 def armour_note(conn, investigator_id: Optional[int], name: str, lang: str) -> Optional[str]:
@@ -1007,6 +1048,6 @@ def armour_note(conn, investigator_id: Optional[int], name: str, lang: str) -> O
     return render("cb_armour_note", lang, name=name, armour=a)
 
 
-__all__ = ["DamageView", "add_damage_buttons", "apply_damage", "applied_post", "armour_note", "auto_fire",
-           "auto_fire_roll", "band_dice", "damage_choices", "damage_text", "opposed_damage_line", "press_damage",
+__all__ = ["DamageView", "OpposedDamageView", "add_damage_buttons", "apply_damage", "applied_post", "armour_note", "auto_fire",
+           "auto_fire_roll", "band_dice", "damage_choices", "damage_text", "opposed_damage", "opposed_damage_line", "press_damage",
            "range_line", "redraw_post", "result_lines", "roll_damage"]

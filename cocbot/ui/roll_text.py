@@ -150,6 +150,7 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
         imp = {c: render(code, c, **params) for c in ("en", "zh")}
         fields.append(("📈", render("rolls_improvement", line_lang, status=imp)))
     if status is not None:
-        state = render("rolls_luck_available", lang) if status.eligible else render(status.reason, lang)
+        code = "rolls_luck_available" if status.eligible else status.reason      # fix Z: each language its own
+        state = {c: render(code, c) for c in ("en", "zh")}
         fields.append(("🍀", render("rolls_luck_status", lang, status=state)))
     return [(n[:256], v[:1024]) for n, v in fields]

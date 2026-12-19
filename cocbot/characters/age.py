@@ -117,9 +117,18 @@ def after_new_numbers(inv, new: Mapping[str, Optional[int]]) -> Optional[str]:
     if rec is None:
         return None
     changed = {k for k, v in new.items() if k in CHARACTERISTICS and v != inv.characteristics.get(k)}
-    if not changed & set(touched(rec)):
+    if not changed & set(relied_on(rec)):
         return None
     return json.dumps({"state": STALE, "was": rec})
+
+
+def relied_on(rec: Mapping[str, object]) -> Tuple[str, ...]:
+    """Fix Z: the characteristics an applied band's record depends on: the ones it changed, and EDU when it made EDU
+    checks, which were judged against the EDU of the time even when they gained nothing."""
+    out = touched(rec)
+    if rec.get("state") == APPLIED and rec.get("edu") and "EDU" not in out:
+        out = (*out, "EDU")
+    return out
 
 
 def blank_for_undo(inv, rec: Mapping[str, object]) -> List[str]:
@@ -349,7 +358,7 @@ def change_question(inv, new_age: Optional[int]) -> Optional[Msg]:
                band=rec.get("band"), undo=undo_lines(inv, rec) or "—", redo=redo)
 
 
-__all__ = ["after_new_numbers", "blank_for_undo", "stale_of", "stale_what", "touched", "STALE",
+__all__ = ["after_new_numbers", "blank_for_undo", "relied_on", "stale_of", "stale_what", "touched", "STALE",
            "APPLIED", "BANDS", "Band", "FLOOR", "SKIPPED", "apply_changes", "band_by_key", "band_for",
            "campaign_allows", "change_question", "even_split", "hand_typed", "parse_split", "record", "review_note",
            "room", "status", "undo_changes", "undo_lines", "what"]

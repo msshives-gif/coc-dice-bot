@@ -152,6 +152,26 @@ class CombatTests(rs.RsBase):
         self.assertIn("1D3 [2] = **2**", shot)
         self.assertIn("impales only on a roll of 01", shot)
 
+    def test_damage_rolled_ends_talents_and_luck_unless_unreadable(self):
+        """Fix Z: Beady Eye replaced a roll whose damage was already rolled, so one attack dealt damage twice; and a
+        formula the bot cannot read locked Luck though nothing was rolled."""
+        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.rolls.service import RollService
+        play.PulpDiscordTests.give(self, "beady_eye")
+        with self.conn() as c:
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Odd pistol", skill="Handgun", damage="special")
+        roll = self.check("Handgun", 1, 4, 2, bonus_penalty=-1)        # 41 and 21: the 41 stands
+        view = roll.response.calls[0][2]["view"]
+        self.damage(roll, "Odd")
+        with self.conn() as c:
+            self.assertIsNone(RollService(c).luck_status(ALICE, view.roll_id).reason)
+        self.damage(roll, ".38", 5)
+        press = play.it(ALICE, TABLE)
+        self.arun(view.apply_buttons[0].callback(press))
+        self.assertIn("damage was already rolled for this attack", play.text_of(press.response.calls[0]))
+        with self.conn() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM rolls").fetchone()[0], 1)
+
     def test_a_semi_automatic_weapon_refuses_bullets(self):
         from cocbot.characters.sheet_rest import SheetRestService, load_weapons
         with self.conn() as c:
