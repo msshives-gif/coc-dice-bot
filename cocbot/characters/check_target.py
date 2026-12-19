@@ -29,6 +29,7 @@ from typing import Dict, Optional
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.db.repo_skill_defs import guess_lang, resolve_skill
+from cocbot.i18n import Msg
 from cocbot.mechanics.derived import eval_derived_formula
 from cocbot.rulesets import base_override, default_ruleset
 
@@ -103,7 +104,7 @@ def resolve_check_target(
     if text.isdigit():
         n = int(text)
         if not NUMERIC_MIN <= n <= NUMERIC_MAX:
-            raise CheckTargetError(f"Target must be between {NUMERIC_MIN} and {NUMERIC_MAX}.")
+            raise CheckTargetError(Msg("ct_target_range", lo=NUMERIC_MIN, hi=NUMERIC_MAX))
         return CheckTarget(value=n, label=f"Target {n}", detail="", kind="numeric")
 
     if investigator is _ACTIVE:
@@ -132,7 +133,7 @@ def resolve_check_target(
     in_force = inv.ruleset if inv is not None else (ruleset or default_ruleset())
     skill = resolve_skill(text, lang=lang, conn=conn)
     if skill is None or not skill_offered(conn, in_force, skill.key):
-        raise CheckTargetError(f"Unknown skill or characteristic: `{text}`.")
+        raise CheckTargetError(Msg("ct_unknown", text=text))
 
     # Base value: plain, or derived from the investigator's characteristics.
     base: Optional[int]

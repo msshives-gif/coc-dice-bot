@@ -151,7 +151,11 @@ def build_sheet_text(
     if inv.skills:
         items = sorted(inv.skills.items(), key=lambda kv: skill_names.get(kv[0], kv[0]).lower())
         lines = [f"{skill_names.get(k, k)} **{v}**" for k, v in items]
-        fields.append((f"Trained skills ({len(lines)})", _chunk(lines, 1000), False))
+        parts = _chunks(lines, 1000)        # every skill reachable: the rest in continuation fields
+        fields.append((f"Trained skills ({len(lines)})", parts[0], False))
+        if len(parts) > 1:
+            from cocbot.i18n import render
+            fields.extend((render("sheet_skills_more", lang), more, False) for more in parts[1:])
     else:
         fields.append(("Trained skills", "None yet — skills use base values. Add with `/character skill`.", False))
 
@@ -173,6 +177,26 @@ def build_sheet_text(
 def _pulp_hp_line(inv: Investigator, lang: str) -> str:
     from cocbot.i18n import render
     return render("pc_sheet_hp_rule", lang, rule=hp_rule_text(inv, lang))
+
+
+def _chunks(lines: Sequence[str], limit: int, most: int = 4) -> List[str]:
+    """``lines`` joined into fields of at most ``limit`` characters each, at most ``most`` of them (the last one
+    ends with "+N more" only past that)."""
+    out: List[str] = []
+    rest = list(lines)
+    while rest:
+        if len(out) == most - 1:
+            out.append(_chunk(rest, limit))
+            break
+        part, size = [], 0
+        for line in rest:
+            if part and size + len(line) + 3 > limit:
+                break
+            part.append(line)
+            size += len(line) + 3
+        out.append(" · ".join(part))
+        rest = rest[len(part):]
+    return out or [""]
 
 
 def _chunk(lines: Sequence[str], limit: int) -> str:

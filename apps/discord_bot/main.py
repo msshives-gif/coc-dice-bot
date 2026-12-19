@@ -214,7 +214,8 @@ def register_commands(bot: CocBot) -> None:
             plan, out = run_check(bot.db_path, interaction.user.id, interaction.guild_id, channel_id, args, lang,
                                   getattr(interaction, "id", None))
         except CheckTargetError as e:
-            await interaction.response.send_message(f"❌ {e}", ephemeral=True)
+            from cocbot.i18n import localize
+            await interaction.response.send_message(f"❌ {localize(e.args[0] if e.args else e, lang)}", ephemeral=True)
             return
         except CharacterError as e:
             # lane T4, W6: every refusal of the declare option follows the viewer's language, as the apply refusals do

@@ -79,6 +79,14 @@ class LanePpTests(unittest.TestCase):
         view = roll_view(self.db, roll, "User", "en")
         self.assertTrue(view is None or view.push_button is None)
 
+    def test_push_is_refused_on_an_older_roll(self):
+        older = self.check(ALICE, "STR", 62)["view"]
+        self.check(ALICE, "STR", 80)                                   # a newer roll with the same investigator
+        press = it(ALICE)
+        self.arun(older.push_button.callback(press))
+        self.assertIn("Only the latest roll", press.response.calls[0][1][0])
+        self.assertEqual(len(self.rows()), 2)
+
     def test_a_failed_pushed_roll_tells_the_keeper(self):
         view = self.check(ALICE, "STR", 70)["view"]
         kw, _, _ = self.push(view, "Tries again, shoulder to the door", 80)

@@ -93,14 +93,17 @@ def _talents(conn, roll: Roll, push: bool = False):
 
 
 def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
-               extra_lines: Sequence[str] = ()) -> discord.Embed:
+               extra_lines: Sequence[str] = (), buttons: bool = True) -> discord.Embed:
     """The check result, built only from the stored roll and its talent rows (so it looks the same before and
-    after Luck). ``extra_lines`` are shown after the talent lines."""
+    after Luck). ``extra_lines`` are shown after the talent lines. ``buttons=False``: a message with no talent
+    buttons (the Keeper's concealed check), so no line says to press one."""
     from cocbot.ui.pulp_text import roll_talent_lines
     with get_conn(db_path) as conn:
         name = campaign_name(conn, roll)
         outside = outsider_line(conn, roll, display_name, lang)
         _, display = _talents(conn, roll)
+    if not buttons:
+        display = dataclasses.replace(display, buttons=(), overflow=frozenset())
     if outside is not None:              # lane Un-c: no campaign label, no Luck footer
         name = None
     talent_lines = roll_talent_lines(display, roll, lang)
@@ -116,7 +119,9 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         bp_candidates=candidates,
         base_value=roll.base_value,
         rules=roll.rules.to_check_rules(),
-        context_note=(rules_note(name, roll.rules_version, roll.rules, luck=luck_kind_reason(roll.facts()) is None)
+        # lane Po: an opposed roll takes no Luck, so its note does not name Luck spending
+        context_note=(rules_note(name, roll.rules_version, roll.rules,
+                                 luck=luck_kind_reason(roll.facts()) is None and roll.opposed_of is None)
                       if name else None),
         level_override=roll.headline,             # a missed required level is headed as a failure
         extra_lines=([outside] if outside else []) + result_lines(roll, lang) + talent_lines + list(extra_lines),
@@ -229,8 +234,11 @@ class LuckButtonView(discord.ui.View):
             new = out.roll
             embed = roll_embed(self.db_path, new, self.display_name, self.lang, self.extra_lines)
             view = roll_view(self.db_path, new, self.display_name, self.lang)
-            # lane T4, W8: every edit of the roll message sets its content too (no text left from an earlier step)
-            await interaction.response.edit_message(content=None, embed=embed, view=view)
+            # lane T4, W8: every edit of the roll message sets its content too (no text left from an earlier step);
+            # a pushed roll's message keeps the player's line saying how it was pushed
+            message = getattr(interaction, "message", None)
+            content = (getattr(message, "content", None) or None) if new.attempt == "pushed" else None
+            await interaction.response.edit_message(content=content, embed=embed, view=view)
             self.stop()
         return cb
 
@@ -286,7 +294,8 @@ class PushModal(discord.ui.Modal):
         new, first = out.roll, out.first
         who = f"{new.investigator_name} · {interaction.user.display_name}" if new.investigator_name \
             else interaction.user.display_name
-        content = render("push_post", p.lang, who=who, id=first.id, line=" ".join(str(self.line.value).split()))
+        # the player's line once, after the heading in every language shown
+        content = f'{render("push_post", p.lang, who=who, id=first.id)} {" ".join(str(self.line.value).split())}'
         kwargs = {"content": content[:2000], "embed": roll_embed(p.db_path, new, p.display_name, p.lang, p.extra_lines),
                   "allowed_mentions": discord.AllowedMentions.none()}
         view = roll_view(p.db_path, new, p.display_name, p.lang)

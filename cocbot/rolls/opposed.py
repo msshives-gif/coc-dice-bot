@@ -2,7 +2,7 @@
 
 The side that starts is a /check with ``opposed:True``: a ``rolls`` row whose ``opposed_of`` is its own id (migration
 110). The answer is another ``rolls`` row, rolled by someone else, whose ``opposed_of`` is the starter's id. Neither
-side takes Luck, talents or a push. "Once" is decided inside the ``BEGIN IMMEDIATE`` transaction that writes the
+side takes Luck, after-roll talents or a push; each side gets /check's automatic talent die. "Once" is decided inside the ``BEGIN IMMEDIATE`` transaction that writes the
 answer, from the stored rows (and the unique index on the answer refuses a second one).
 """
 from __future__ import annotations
@@ -55,16 +55,29 @@ def _begin(conn) -> None:
     conn.execute("BEGIN IMMEDIATE")
 
 
+def _refuse_kind(plan: CheckPlan) -> None:
+    """Not a Sanity or Luck check: neither is opposed (and a Sanity check keeps the Keeper's loss button)."""
+    if plan.target.kind == "characteristic" and plan.target.key in ("SAN", "LUCK"):
+        raise InvalidState(Msg("po_not_kind"))
+
+
+def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonus_penalty: int) -> Roll:
+    """One side, rolled as /check rolls it for that investigator: the automatic talent die included."""
+    from cocbot.pulp.roll_talents import RollTalentService
+    return RollTalentService(svc.conn, clock=svc.clock).roll_auto(plan, user_id, guild_id=guild_id,
+                                                                  channel_id=channel_id, bonus_penalty=bonus_penalty)
+
+
 def start(svc: RollService, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
           channel_id: Optional[object] = None, bonus_penalty: int = 0) -> Roll:
     """Roll and store the first side (regular difficulty, never private), marked as starting an opposed roll."""
     if plan.private:
         raise InvalidState(Msg("po_options"))
+    _refuse_kind(plan)
     conn = svc.conn
     _begin(conn)
     try:
-        roll = svc.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=bonus_penalty,
-                              commit=False)
+        roll = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty)
         conn.execute("UPDATE rolls SET opposed_of=roll_id WHERE roll_id=?", (roll.id,))
     except Exception:
         conn.rollback()
@@ -102,11 +115,13 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
         if (svc.clock() - _parse_ts(first.created_at)).total_seconds() > OPPOSED_WINDOW_SECONDS:
             raise InvalidState(Msg("po_expired"))
         plan = plan_for(conn)
+        _refuse_kind(plan)
+        if plan.target.kind != "numeric" and plan.target.investigator is None:
+            raise InvalidState(Msg("po_needs_investigator"))      # a name is the presser's own investigator's value
         if plan.target.kind == "numeric" and plan.campaign is not None and \
                 svc.campaigns.role_of(plan.campaign.id, user_id) not in KEEPER_ROLES:
             raise InvalidState(Msg("po_number_keeper"))
-        second = svc.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id,
-                                bonus_penalty=bonus_penalty, commit=False)
+        second = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty)
         conn.execute("UPDATE rolls SET opposed_of=? WHERE roll_id=?", (first.id, second.id))
     except Exception:
         conn.rollback()

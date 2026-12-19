@@ -330,6 +330,17 @@ class ApplyOutcome:
     replayed: bool = False
 
 
+def _auto_die(plan: CheckPlan, net: int, talents_on: bool) -> Tuple[int, Tuple[R.HeldPart, ...], bool]:
+    """(net dice, the automatic parts on the subject, whether their one bonus die was added): /check's automatic
+    talent die, for a Pulp hero within the dice limit."""
+    inv = plan.target.investigator
+    auto: Tuple[R.HeldPart, ...] = ()
+    if inv is not None and plan.rules.ruleset == PULP:
+        auto = R.check_parts(inv.talents, plan.target.kind, plan.target.key, plan.target.alias)[0]
+    added = bool(auto) and talents_on and net < R.MAX_DICE
+    return (net + 1 if added else net), auto, added
+
+
 class RollTalentService:
     def __init__(self, conn: sqlite3.Connection, clock=None) -> None:
         from cocbot.rolls.service import RollService, _utcnow
@@ -468,12 +479,7 @@ class RollTalentService:
                                            effect=Msg(f"pp_apply_{effect}")))
                 net, difficulty = R.with_effect(effect, net, difficulty)
         inv = plan.target.investigator
-        auto: Tuple[R.HeldPart, ...] = ()
-        if inv is not None and plan.rules.ruleset == PULP:
-            auto = R.check_parts(inv.talents, plan.target.kind, plan.target.key, plan.target.alias)[0]
-        added = bool(auto) and talents_on and net < R.MAX_DICE
-        if added:
-            net += 1
+        net, auto, added = _auto_die(plan, net, talents_on)
         self._begin()
         try:
             if declared is not None:
@@ -502,6 +508,17 @@ class RollTalentService:
             raise
         self.conn.commit()
         return _after_commit(roll.id, lambda: CheckOutcome(self.rolls._get(roll.id)))       # lane Kv, V8
+
+    def roll_auto(self, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
+                  channel_id: Optional[object] = None, bonus_penalty: int = 0, difficulty: str = "regular"):
+        """The roll /check makes with the automatic talent die and nothing else (no declared part, no Luck), inside
+        the caller's transaction: a concealed check and both sides of an opposed roll."""
+        net, auto, added = _auto_die(plan, int(bonus_penalty), True)
+        roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=net,
+                                     difficulty=difficulty, commit=False)
+        for h in auto:
+            self._insert(roll.id, h.talent, h.part.id, "auto", "bonus_die" if added else None, 0, None, user_id, None)
+        return roll
 
     def _pay(self, user_id, guild_id, channel_id, inv, key: str, request_id, expect_rev: Optional[int] = None) -> int:
         """The declared part's Luck, through the writer /pulp talent_luck uses (pulp_events; personal or campaign

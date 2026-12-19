@@ -35,14 +35,23 @@ def comparison(out: Opposed, names: Dict[int, str], lang: str) -> str:
                             subject=render("po_value", lang) if r.subject_kind == "numeric" else r.subject_label,
                             dice=_dice(r, lang), level=level_name(r.effective_level, lang), id=r.id))
     if out.winner is None:
-        lines.append(render("po_impasse", lang, level=level_name(out.first.effective_level, lang),
-                            value=out.first.target))
+        a, b = out.first.effective_level, out.second.effective_level
+        if a == b:
+            lines.append(render("po_impasse", lang, level=level_name(a, lang), value=out.first.target))
+        else:                       # a fumble and a failure count alike: each named, "both" only when true
+            lines.append(render("po_impasse_mixed", lang, level=level_name(a, lang), other=level_name(b, lang),
+                                value=out.first.target))
     else:
         loser = out.second if out.winner.id == out.first.id else out.first
         if out.by == "level":
             lines.append(render("po_win_level", lang, who=label[out.winner.id],
                                 won=level_name(out.winner.effective_level, lang),
                                 lost=level_name(loser.effective_level, lang)))
+        elif out.winner.effective_level != loser.effective_level:
+            lines.append(render("po_win_value_mixed", lang, who=label[out.winner.id],
+                                wlevel=level_name(out.winner.effective_level, lang),
+                                llevel=level_name(loser.effective_level, lang), won=out.winner.target,
+                                lost=loser.target))
         else:
             lines.append(render("po_win_value", lang, who=label[out.winner.id],
                                 level=level_name(out.winner.effective_level, lang), won=out.winner.target,

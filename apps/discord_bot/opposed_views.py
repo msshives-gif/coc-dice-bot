@@ -13,7 +13,7 @@ from apps.discord_bot.roll_views import CheckArgs, _err, _lang, _reply, roll_emb
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from cocbot.i18n import label, localize, render
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
 from cocbot.rolls.opposed import OPPOSED_WINDOW_SECONDS, Opposed, answer, answered, start
 from cocbot.rolls.service import Roll, RollService
@@ -45,7 +45,7 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
             roll = start(RollService(conn), plan, interaction.user.id, guild_id=interaction.guild_id,
                          channel_id=channel_id, bonus_penalty=args.bonus_penalty)
     except CheckTargetError as e:
-        await _reply(interaction, f"❌ {e}")
+        await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
     except CharacterError as e:
         await _reply(interaction, _err(e, lang))
@@ -117,7 +117,7 @@ class OpposedModal(discord.ui.Modal):
                              _plan(interaction.user.id, interaction.guild_id, channel_id, str(self.subject.value), lang),
                              guild_id=interaction.guild_id, channel_id=channel_id, bonus_penalty=bp)
         except CheckTargetError as e:
-            await _reply(interaction, f"❌ {e}")
+            await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return
         except CharacterError as e:
             await _reply(interaction, _err(e, lang))

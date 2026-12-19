@@ -356,8 +356,10 @@ def roll_talent_lines(display, roll, lang: str) -> List[str]:
                 elif due:
                     lines.append(render("pp_rt_failed_keeper", dl, tag=tag("manual"), talent=name, text=part.on_fail))
         elif t.how == "applied":
-            lines.append(render("pp_rt_applied", dl, tag=tag("auto"), talent=name, effect=effect,
-                                actor=t.actor_user_id, old=t.replaces_roll_id))
+            # a row of an earlier roll in the chain (the roll a pushed roll follows) names that roll, not this one
+            lines.append(render("pp_rt_applied" if t.roll_id == roll.id else "pp_rt_applied_earlier", dl,
+                                tag=tag("auto"), talent=name, effect=effect, actor=t.actor_user_id,
+                                old=t.replaces_roll_id, new=t.roll_id))
     buttons = {(c.talent_key, c.part_id): c.effect for c in display.buttons}
     for h in display.manual:
         state = ("button" if (h.talent, h.part.id) in buttons

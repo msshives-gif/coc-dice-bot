@@ -85,6 +85,14 @@ class LanePoTests(unittest.TestCase):
         text = self.against(view, BOB, "STR", 45)[0]["content"]
         self.assertIn("Impasse: both Regular success with the same value (60)", text)
 
+    def test_a_fumble_against_a_failure_names_each_side_s_level(self):
+        view = self.start(ALICE, "Spot Hidden", 100)["view"]           # 100 on 25: a fumble
+        text = self.against(view, BOB, "DEX", 80)[0]["content"]        # 80 on 70: a failure
+        outcome = text.splitlines()[-1]
+        self.assertIn("**Bob · User** wins: Failure and Fumble count alike, and the higher value wins (70 against 25).",
+                      outcome)
+        self.assertNotIn("both", outcome)
+
     def test_keeper_answers_with_a_number_for_a_non_player_character(self):
         from cocbot.campaigns.service import CampaignService
         with self.conn() as c:

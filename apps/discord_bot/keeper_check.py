@@ -17,7 +17,7 @@ from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from cocbot.i18n import label, localize, render
 from cocbot.ui.keeper_text import mention
 
 log = logging.getLogger(__name__)
@@ -73,7 +73,7 @@ async def sheet_command(db_path: str, interaction: discord.Interaction, investig
 def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: object) -> discord.Embed:
     from apps.discord_bot.roll_views import roll_embed
     line = render(code, lang, name=roll.investigator_name or "?", keeper=mention(keeper))
-    return roll_embed(db_path, roll, keeper_name, lang, extra_lines=[line])
+    return roll_embed(db_path, roll, keeper_name, lang, extra_lines=[line], buttons=False)
 
 
 async def check_command(db_path: str, interaction: discord.Interaction, investigator: str, subject: str,
@@ -88,7 +88,7 @@ async def check_command(db_path: str, interaction: discord.Interaction, investig
                                    guild_id=interaction.guild_id, channel_id=getattr(interaction, "channel_id", None),
                                    title=lambda plan: specialization_title(conn, plan, ctx.lang))
     except CheckTargetError as e:
-        await interaction.response.send_message(f"❌ {e}", ephemeral=True)
+        await interaction.response.send_message(f"❌ {localize(e.args[0] if e.args else e, ctx.lang)}", ephemeral=True)
         return
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
@@ -112,16 +112,17 @@ class PostConcealedView(discord.ui.View):
         self.add_item(self.post_button)
 
     async def _post(self, interaction: discord.Interaction) -> None:
+        """Send first; the reveal is recorded and the button removed only once the post went out. A post that
+        fails records nothing, keeps the button and says so once."""
         from apps.discord_bot.keeper_views import post_channel
         ctx = _ctx(self.db_path, interaction)
         try:
             with get_conn(self.db_path) as conn:
-                roll = post_concealed(conn, interaction.user.id, self.roll_id)
+                roll = post_concealed(conn, interaction.user.id, self.roll_id, record=False)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        self.stop()
-        await interaction.response.edit_message(content=render("ks_posted_done", ctx.lang), view=None)
+        await interaction.response.defer()
         embed = _embed(self.db_path, roll, self.keeper_name, self.lang, "ks_posted_line", interaction.user.id)
         here = getattr(interaction, "channel_id", None)
         target = post_channel(self.db_path, self.campaign_id, here)
@@ -134,13 +135,22 @@ class PostConcealedView(discord.ui.View):
                 client = interaction.client
                 channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
                 await channel.send(embed=embed)
-            return
-        except Exception:                               # noqa: BLE001 - the post is logged; say it was not shown
+        except Exception:                               # noqa: BLE001 - logged; the Keeper is told, and can retry
             log.info("campaign %s: concealed check not posted", self.campaign_id, exc_info=True)
+            try:
+                await interaction.followup.send(render("ks_not_posted", ctx.lang), ephemeral=True)
+            except Exception:                           # noqa: BLE001
+                log.warning("campaign %s: could not tell the Keeper either", self.campaign_id)
+            return
         try:
-            await interaction.followup.send(render("un_not_notified", ctx.lang), ephemeral=True)
-        except Exception:                               # noqa: BLE001
-            log.warning("campaign %s: could not tell the Keeper either", self.campaign_id)
-
+            with get_conn(self.db_path) as conn:
+                post_concealed(conn, interaction.user.id, self.roll_id)
+        except CharacterError:                          # a press racing this one recorded it first
+            log.info("campaign %s: concealed check %s already recorded as posted", self.campaign_id, self.roll_id)
+        self.stop()
+        try:
+            await interaction.edit_original_response(content=render("ks_posted_done", ctx.lang), view=None)
+        except discord.HTTPException:                   # pragma: no cover - the private message is gone
+            log.warning("campaign %s: could not update the Keeper's concealed check", self.campaign_id)
 
 __all__ = ["PostConcealedView", "check_command", "keeper_sheet_embed", "sheet_command"]

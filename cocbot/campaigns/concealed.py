@@ -16,7 +16,7 @@ from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import resolve_check_target
 from cocbot.characters.service import InvalidState, NotFound, ValidationError
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, encode_msgs
 from cocbot.rolls.service import Roll, RollService
 
 CONCEALED = "concealed_roll"
@@ -46,11 +46,13 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
         plan = CheckPlan(target, rules, camp, version, None, hidden=True)
         if title is not None:
             plan = title(plan)
-        roll = RollService(conn).roll_check(plan, actor_id, guild_id=guild_id, channel_id=channel_id,
-                                            bonus_penalty=bonus_penalty, difficulty=difficulty, commit=False)
-        svc._log(camp.id, actor_id, CONCEALED, inv.id, "roll", None,
-                 f"#{roll.id} {plan.target.label} {roll.target} ({difficulty}): "
-                 f"{roll.natural:02d} {roll.natural_level.name.lower()}"[:200], ref_id=roll.id)
+        from cocbot.pulp.roll_talents import RollTalentService       # /check's automatic talent die
+        roll = RollTalentService(conn).roll_auto(plan, actor_id, guild_id=guild_id, channel_id=channel_id,
+                                                 bonus_penalty=bonus_penalty, difficulty=difficulty)
+        line = Msg("ks_history", id=roll.id, what=plan.target.label[:60], target=roll.target,
+                   difficulty=Msg(f"diff_{roll.difficulty}"), natural=f"{roll.natural:02d}",
+                   level=Msg(f"lvl_{roll.headline.name}"))
+        svc._log(camp.id, actor_id, CONCEALED, inv.id, "roll", None, encode_msgs([line]), ref_id=roll.id)
     except Exception:
         conn.rollback()
         raise
@@ -65,9 +67,10 @@ def concealed_campaign(conn: sqlite3.Connection, roll_id: int) -> Optional[int]:
     return None if r is None else int(r[0])
 
 
-def post_concealed(conn: sqlite3.Connection, actor_id: object, roll_id: int) -> Roll:
+def post_concealed(conn: sqlite3.Connection, actor_id: object, roll_id: int, record: bool = True) -> Roll:
     """"Post it": a Keeper or assistant of its campaign makes a concealed check public, once. Logs ``concealed_post``;
-    a second press is refused (InvalidState) and writes nothing."""
+    a second press is refused (InvalidState) and writes nothing. ``record=False``: the same refusals, nothing written
+    (asked before the post is sent; the post is recorded only once it went out)."""
     if conn.in_transaction:
         conn.commit()
     conn.execute("BEGIN IMMEDIATE")
@@ -81,6 +84,9 @@ def post_concealed(conn: sqlite3.Connection, actor_id: object, roll_id: int) -> 
                         (POSTED, int(roll_id))).fetchone() is not None:
             raise InvalidState(Msg("ks_already_posted"))
         roll = RollService(conn)._get(roll_id)
+        if not record:
+            conn.rollback()
+            return roll  # type: ignore[return-value]
         svc._log(campaign_id, actor_id, POSTED, roll.investigator_id, "roll", None, f"#{roll.id}", ref_id=roll.id)
     except Exception:
         conn.rollback()

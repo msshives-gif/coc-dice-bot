@@ -35,21 +35,36 @@ def _luck_paid(conn, roll: Roll) -> bool:
     return any(t.luck_cost for t in chain_rows(conn, roll.id))
 
 
+def _combat(conn, roll: Roll) -> bool:
+    """A Fighting or Firearms skill (any specialization: their categories) or Dodge: never pushed."""
+    if roll.subject_kind != "skill" or not roll.subject_key:
+        return False
+    if roll.subject_key == "dodge":
+        return True
+    r = conn.execute("SELECT category_key FROM skill_defs WHERE key=?", (roll.subject_key,)).fetchone()
+    return r is not None and r[0] in ("combat", "shooting")
+
+
 def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
     """Why ``roll`` cannot be pushed now (None: it can). Skill and characteristic checks only, not Luck or Sanity;
-    not a success, a fumble, a pushed roll, a roll that took Luck, a roll replaced by another; once; within the
-    30 minutes the roll's other buttons work."""
+    not a combat skill (Fighting, Firearms, Dodge), a success, a fumble, a pushed roll, a roll that took Luck, a roll
+    replaced by another, or any roll but the roller's latest with that investigator; once; within the 30 minutes the
+    roll's other buttons work."""
     if roll.subject_kind not in ("skill", "characteristic") or roll.investigator_id is None or (
             roll.subject_kind == "characteristic" and roll.subject_key in NO_PUSH_SUBJECTS):
         return Msg("push_not_kind")
     if roll.opposed_of is not None:             # lane Po: an opposed roll cannot be pushed
         return Msg("po_no_push")
+    if _combat(svc.conn, roll):
+        return Msg("push_not_combat")
     if roll.attempt != "original":
         return Msg("push_not_pushed")
     if roll.pushed_by is not None:
         return Msg("push_already", id=roll.pushed_by)
     if roll.replaced_by is not None:
         return Msg("push_replaced", id=roll.replaced_by)
+    if not svc._is_latest(roll):                # the rule Luck and the after-roll talents follow
+        return Msg("push_not_latest")
     if roll.met:
         return Msg("push_not_failed")
     if roll.natural_level == SuccessLevel.FUMBLE:

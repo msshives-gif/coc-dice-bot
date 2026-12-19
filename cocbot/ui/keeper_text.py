@@ -113,6 +113,11 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None) 
         params["new"] = f"<#{ev.new_value}>"
     if ev.kind in ("channel_unlink",):
         params["old"] = f"<#{ev.old_value}>"
+    if ev.kind == "concealed_roll" and (ev.new_value or "").startswith("["):
+        from cocbot.i18n import decode_msgs, localize
+        stored = decode_msgs(ev.new_value)                 # the line in the reader's language
+        if stored:
+            params["new"] = localize(stored[0], lang)
     code = f"ev_{ev.kind}"
     if ev.kind == "revert" and ev.field in RESOURCES:
         what = render("ev_resource", lang, field=resource_name(ev.field, lang), old=ev.old_value, new=ev.new_value)

@@ -6,7 +6,7 @@ import unittest
 
 from tests.test_discord_layer import HAVE_DISCORD
 from tests import test_roll_discord as base
-from tests.test_roll_discord import ALICE, BOB, GUILD, KEEPER, TABLE, d100, it
+from tests.test_roll_discord import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE, d100, it
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
@@ -82,11 +82,68 @@ class LaneKsTests(unittest.TestCase):
         from apps.discord_bot.roll_views import recent_embed
         self.assertNotIn("Psychology", recent_embed(self.db, ALICE, "en").description or "")
 
+    def press(self, view, channel=TABLE):
+        """Post it; the Keeper's private message as edited after the post, if it was."""
+        press = it(KEEPER, channel)
+        press.edited = []
+
+        async def edit_original_response(**kw):
+            press.edited.append(kw)
+        press.edit_original_response = edit_original_response
+        self.arun(view.post_button.callback(press))
+        return press
+
+    def test_concealed_check_gets_the_automatic_talent_die_check_gives(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.mechanics import dice
+        from cocbot.pulp.service import PulpService
+        from tests.helpers import SeqRandom
+        from tests.test_roll_discord import FULL
+        pulp_channel = 700000000000000077
+        with self.conn() as c:                     # Rex: a Pulp hero with Keen Vision, Spot Hidden 60, in a Pulp campaign
+            inv = InvestigatorService(c)
+            rex = inv.create(BOB, "Rex", ruleset="pulp")
+            PulpService(c).set_archetype(BOB, rex.id, "beefcake")
+            inv.set_characteristics(BOB, rex.id, FULL)
+            rex_id = inv.finalize(BOB, rex.id).id
+            inv.set_skill(BOB, rex_id, "Spot Hidden", 60)
+            PulpService(c).add_talent(BOB, rex_id, "keen_vision", "pulp", "award")
+            svc = CampaignService(c)
+            camp = svc.create(KEEPER, "Pulp", channel_id=pulp_channel, guild_id=GUILD)
+            svc.set_rules(KEEPER, camp.id, ruleset="pulp")
+            svc.invite(KEEPER, camp.id, BOB)
+            svc.join(BOB, camp.id, rex_id)
+        dice.set_rng(SeqRandom([3, 7, 2]))         # ones 3; tens 7 and 2: 73 and 23, the bonus die keeps 23
+        check = it(BOB, pulp_channel)
+        self.arun(self.bot.tree.get_command("check").callback(check, "Spot Hidden", 0, None))
+        self.assertIn("HARD SUCCESS", check.response.calls[0][2]["embed"].title)
+        dice.set_rng(SeqRandom([3, 7, 2]))
+        kw = self.keeper("check", KEEPER, str(rex_id), "Spot Hidden", campaign=str(camp.id))[2]
+        self.assertIn("HARD SUCCESS", kw["embed"].title)
+        self.assertIn("Keen Vision", kw["embed"].description)
+
+    def test_post_it_that_cannot_post_keeps_the_button_and_a_retry_posts(self):
+        view = self.concealed()[2]["view"]
+        failed = self.press(view, LOUNGE)                  # sent from elsewhere: the channel cannot be reached here
+        self.assertEqual(failed.edited, [])
+        (said,) = failed.followup.calls
+        self.assertIn("Could not post it", said[0][0])
+        self.assertFalse(view.is_finished())
+        with self.conn() as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM campaign_events WHERE kind='concealed_post'")
+                             .fetchone()[0], 0)
+        retry = self.press(view)
+        self.assertIsNone(retry.edited[0]["view"])
+        self.assertIn("Rolled by the Keeper", retry.followup.calls[0][1]["embed"].description)
+        with self.conn() as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM campaign_events WHERE kind='concealed_post'")
+                             .fetchone()[0], 1)
+
     def test_post_it_posts_once(self):
         view = self.concealed()[2]["view"]
-        press = it(KEEPER, TABLE)
-        self.arun(view.post_button.callback(press))
-        self.assertIsNone(press.response.calls[0][2]["view"])
+        press = self.press(view)
+        self.assertIsNone(press.edited[0]["view"])
         (posted,) = press.followup.calls
         self.assertNotIn("ephemeral", posted[1])
         self.assertIn("Rolled by the Keeper", posted[1]["embed"].description)
