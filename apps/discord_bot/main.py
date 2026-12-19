@@ -389,6 +389,8 @@ def register_commands(bot: CocBot) -> None:
 
     from apps.discord_bot.adjust_commands import register_adjust
     register_adjust(bot)        # lane Rs1: /adjust
+    from apps.discord_bot.uitest import register_uitest
+    register_uitest(bot)        # lane Ut: TEMPORARY /uitest (remove when the creation rebuild lands)
 
 
 def check_default_ruleset() -> None:
