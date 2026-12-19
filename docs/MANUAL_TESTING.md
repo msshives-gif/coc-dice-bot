@@ -709,6 +709,13 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Each talent carries **Add <talent> to <name>**; A's press adds it as `/pulp talent_add` would (posted in C), K's press is refused.
 5. A in C, holding Insane recall: `/check EDU declare:` Insane recall, failing.
    - [ ] The roll carries **Roll the bout (real time)** and **(summary)**; A's press is refused; K's press posts the bout about A's hero, takes 1 SAN (in the history) and removes the bout buttons from the roll.
+### Talents suspended and Psychoanalysis (A and B players, K the Keeper; Masks a Pulp campaign at #table C; A's hero holding Tough Guy and Keen Vision, B's at SAN 40)
+1. K in C: `/pulp table table:Bout of madness (real time) investigator:<A's hero>` until Amnesia.
+   - [ ] The post says the talents are suspended for n rounds; the Console shows "Talents suspended (n rounds)". A's `/pulp talent_luck talent:tough_guy` is refused naming Amnesia; A's `/check Spot Hidden` adds no talent die and says why. B pressing **Talents return** is refused; A's press brings the talents back and the same two work again.
+2. K in C: `/pulp table table:Bout of madness (summary) investigator:<A's hero>` until Amnesia.
+   - [ ] The post carries **Crisis: Luck roll**; K's press is refused; A's press posts a Luck check: a failure says to try again after a rolled number of rounds and the button stays; a success brings the talents back.
+3. A in C with Psychoanalysis: `/check Psychoanalysis` until a success, **Treat**, pick B's hero (with "Temporarily insane (n hours)" from an INT roll).
+   - [ ] B's SAN rises by 1D3 in the post and in C's history, the condition now reads half the hours rounded up, and a second press says the roll was used. Then until a fumble: A's **Apply the fumble** is refused; K's picks B's hero, who loses 1D6 SAN with the day's total; A's next successful **Treat** of B's hero is refused in words.
 ### States a wound leaves (A and B players, K the Keeper; Masks a Pulp campaign at #table C; A's hero at 10 of 24 HP, 30+ Luck)
 1. A in C: `/pulp wound damage:12`.
    - [ ] The post says the bot marks A's hero **Dying, Unconscious** and carries **Roll CON (dying)** and **Avoid death (all Luck)**; B pressing either is refused. A's `/character view` and K's Console show "🩸 **Dying, Unconscious**" beside HP, and an A `/check Spot Hidden` carries a line saying the hero is marked so (the roll stands). A presses **Roll CON (dying)**: on a success a post says the hero holds on, with the button again; on a failure it says the hero dies and the Console shows **Dead** in place of Dying.

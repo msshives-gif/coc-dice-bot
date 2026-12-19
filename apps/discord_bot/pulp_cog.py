@@ -385,6 +385,12 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             text = table_text(tr, ctx.lang, campaign=in_campaign, rolled=extras, about=about)
             talents = ([(R.insane_talent_key(tr.entry.name), "insane")] if table.value == "insane_talents" else [])
             view = table_view(self.db_path, ctx.lang, target, tr.entry, extras, talents)
+            from apps.discord_bot.pulp_amnesia import post as amnesia_post    # lane Am: talents suspended
+            am_lines, am_view = amnesia_post(self.db_path, interaction.user.id, target, table.value, tr.entry, extras,
+                                             ctx.lang)
+            if am_view is not None:
+                from apps.discord_bot.pulp_next import join_views
+                text, view = "\n".join([text] + am_lines), join_views(view, am_view)
         await self._send(interaction, text, public=True, parts=parts, view=view)
 
     @table.autocomplete("investigator")

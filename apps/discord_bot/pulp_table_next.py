@@ -233,7 +233,9 @@ class TableNextView(discord.ui.View):
         if self.changes and not elsewhere:
             self.apply_button = self._button(label("nt_btn_apply", lang, 80, name=target.name), "📝",
                                              self._apply, discord.ButtonStyle.danger)
-        if entry.condition is not None and target.campaign_id is not None:
+        from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia     # lane Am: the bot sets its own
+        amnesia = any(is_amnesia(k, entry) for k in _BOUTS)
+        if entry.condition is not None and target.campaign_id is not None and not amnesia:
             self.condition_button = self._button(label("nt_btn_condition", lang, 80), "📌", self._condition,
                                                  discord.ButtonStyle.secondary)
         if target.inv.is_pulp and not elsewhere:
@@ -456,6 +458,12 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         from apps.discord_bot.sanity_day_views import follow, with_lines
         extra, view, news = follow(parent.db_path, interaction.user.id, cid, iid, res.san_event, lang, host=view)
         lines.append(with_lines(result_text(res, lang, insanity_line=news is None), extra, res.reason))
+    from apps.discord_bot.pulp_amnesia import post as amnesia_post        # lane Am: talents suspended
+    am_lines, am_view = amnesia_post(parent.db_path, interaction.user.id, target, table_key, tr.entry, rolled, lang)
+    if am_view is not None:
+        from apps.discord_bot.pulp_next import join_views
+        lines[1:1] = am_lines
+        view = join_views(view, am_view)
     from apps.discord_bot.sanity_day_views import send_post       # a long post goes on in more messages
     await send_post(interaction, "\n".join(lines), view)
     await _redraw_roll(parent, getattr(interaction, "message", None))

@@ -280,6 +280,12 @@ class SanityButtons:
             extras = TE.roll_extras(tr.entry, rng())
             text = table_text(tr, self.lang, campaign=True, rolled=extras, about=inv.name)
             view = table_view(self.db_path, self.lang, Target(inv, self.campaign_id), tr.entry, extras)
+            from apps.discord_bot.pulp_amnesia import post as amnesia_post    # lane Am: talents suspended
+            am_lines, am_view = amnesia_post(self.db_path, interaction.user.id, Target(inv, self.campaign_id), key,
+                                             tr.entry, extras, self.lang)
+            if am_view is not None:
+                from apps.discord_bot.pulp_next import join_views
+                text, view = "\n".join([text] + am_lines), join_views(view, am_view)
             hold(view, await interaction.response.send_message(text[:2000], **({"view": view} if view else {})))
             await self._spent(interaction, *self.bout_buttons)
         return cb

@@ -392,6 +392,13 @@ def condition_name(state_key: Optional[str], bot_key: Optional[str], label: str,
         if lang == "both":
             return {c: render(f"s2_cond_{bot_key}", c, **params) for c in ("en", "zh")}
         return render(f"s2_cond_{bot_key}", lang, **params)
+    from cocbot.pulp import amnesia             # lane Am: talents suspended by Amnesia
+    if bot_key == amnesia.KEY:
+        rounds = amnesia.rounds_of(label)
+        code, params = ("am_cond_crisis", {}) if rounds is None else ("am_cond_rounds", {"rounds": rounds})
+        if lang == "both":
+            return {c: render(code, c, **params) for c in ("en", "zh")}
+        return render(code, lang, **params)
     return label
 
 

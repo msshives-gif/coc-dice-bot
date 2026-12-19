@@ -331,13 +331,18 @@ class ApplyOutcome:
     tick_withdrawn: Optional[str] = None    # lane B3: the skill whose tick the replaced roll had set, taken back
 
 
-def _auto_die(plan: CheckPlan, net: int, talents_on: bool) -> Tuple[int, Tuple[R.HeldPart, ...], bool]:
+def _auto_die(plan: CheckPlan, net: int, talents_on: bool, conn=None) -> Tuple[int, Tuple[R.HeldPart, ...], bool]:
     """(net dice, the automatic parts on the subject, whether their one bonus die was added): /check's automatic
-    talent die, for a Pulp hero within the dice limit."""
+    talent die, for a Pulp hero within the dice limit. Lane Am: a hero whose talents are suspended gets none (the
+    roll's message says why: apps/discord_bot/pulp_next.result_lines)."""
     inv = plan.target.investigator
     auto: Tuple[R.HeldPart, ...] = ()
     if inv is not None and plan.rules.ruleset == PULP:
-        auto = R.check_parts(inv.talents, plan.target.kind, plan.target.key, plan.target.alias)[0]
+        talents = inv.talents
+        if conn is not None:
+            from cocbot.pulp.amnesia import in_force
+            talents = in_force(conn, inv.id, talents)
+        auto = R.check_parts(talents, plan.target.kind, plan.target.key, plan.target.alias)[0]
     added = bool(auto) and talents_on and net < R.MAX_DICE
     return (net + 1 if added else net), auto, added
 
@@ -404,6 +409,10 @@ class RollTalentService:
             raise InvalidState(Msg("rt_part_not_here", talent=name, subject=target.label))
         if key not in held_keys:
             raise InvalidState(Msg("talent_not_held", key=name))
+        from cocbot.pulp.amnesia import refusal as suspended         # lane Am: talents suspended by Amnesia
+        why = suspended(self.conn, inv.id, key)
+        if why is not None:
+            raise InvalidState(why)
         held = [h for h in R.check_parts(held_keys, target.kind, target.key, target.alias)[1]
                 if h.talent == key and _declarable(h.part) and (not part_id or h.part.id == part_id)]
         if not held:
@@ -480,7 +489,7 @@ class RollTalentService:
                                            effect=Msg(f"pp_apply_{effect}")))
                 net, difficulty = R.with_effect(effect, net, difficulty)
         inv = plan.target.investigator
-        net, auto, added = _auto_die(plan, net, talents_on)
+        net, auto, added = _auto_die(plan, net, talents_on, self.conn)
         self._begin()
         try:
             if declared is not None:
@@ -519,7 +528,7 @@ class RollTalentService:
                   channel_id: Optional[object] = None, bonus_penalty: int = 0, difficulty: str = "regular"):
         """The roll /check makes with the automatic talent die and nothing else (no declared part, no Luck), inside
         the caller's transaction: a concealed check and both sides of an opposed roll."""
-        net, auto, added = _auto_die(plan, int(bonus_penalty), True)
+        net, auto, added = _auto_die(plan, int(bonus_penalty), True, self.conn)
         roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=net,
                                      difficulty=difficulty, commit=False)
         for h in auto:
@@ -571,6 +580,10 @@ class RollTalentService:
         held = tuple(talents) if talents is not None else self._talents(roll.investigator_id)
         if talent_key not in held:
             return Msg("talent_not_held", key=name)
+        from cocbot.pulp.amnesia import refusal as suspended         # lane Am: talents suspended by Amnesia
+        why = suspended(self.conn, roll.investigator_id, talent_key)
+        if why is not None:
+            return why
         manual = R.check_parts(held, roll.subject_kind, roll.subject_key)[1]
         part = next((h.part for h in manual if h.talent == talent_key and h.part.id == part_id), None)
         if part is None or not part.apply or part.declare or effect not in part.apply:
@@ -625,7 +638,8 @@ class RollTalentService:
         dice_ = {rid: (roll.bonus_penalty if rid == roll.id else self.rolls._get(rid).bonus_penalty) for rid in ch}
         if roll.rules.ruleset != PULP or roll.investigator_id is None or getattr(roll, "opposed_of", None):
             return TalentDisplay(rows_, dice_)          # lane Po: no after-roll talents on an opposed roll
-        held = self._talents(roll.investigator_id)
+        from cocbot.pulp.amnesia import in_force            # lane Am: a suspended hero's pulp talents offer nothing
+        held = in_force(self.conn, roll.investigator_id, self._talents(roll.investigator_id))
         used = {(t.talent_key, t.part_id) for t in rows_}
         manual = tuple(h for h in R.check_parts(held, roll.subject_kind, roll.subject_key)[1]
                        if (h.talent, h.part.id) not in used)

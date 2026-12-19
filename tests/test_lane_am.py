@@ -1,0 +1,76 @@
+"""Lane Am: a bout's Amnesia suspends a hero's talents; Psychoanalysis treats another participant.
+
+Masks (Pulp) at TABLE with Ada and Erin (tests.test_lane_rs). By hand: the real-time bout's roll 1 is Amnesia, its 1D10
+rounds 5; while it is held Ada's Tough Guy (10 Luck) is refused in words that name Amnesia and Keen Vision adds no
+bonus die to Spot Hidden; after Talents return both work. Ada's Psychoanalysis 60 succeeds at 20; Erin at SAN 40 with
+the bot's "Temporarily insane (7 hours)" gains 1D3 = 2 (40 -> 42) and the insanity becomes 4 hours (7 / 2 rounded up).
+"""
+import unittest
+
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests.test_discord_layer import HAVE_DISCORD
+from tests.test_lane_nb import Message
+from tests.test_lane_rs import ALICE, KEEPER, TABLE
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class LaneAmTests(rs.RsBase):
+    give = play.PulpDiscordTests.give
+
+    def press(self, button, uid=ALICE):
+        i = play.it(uid, TABLE, message=Message())
+        self.arun(button.callback(i))
+        return i
+
+    def check(self, subject, natural, uid=ALICE):
+        play.feed(natural % 10, natural // 10, natural // 10)
+        i = play.it(uid, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, subject, 0, None, True, False, None))
+        return i.response.calls[0]
+
+    def test_a_talent_is_refused_while_suspended_and_works_after(self):
+        from cocbot.characters.service import InvestigatorService
+        self.give("tough_guy")
+        self.give("keen_vision")
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Spot Hidden", 50)
+        play.feed(1, 5)
+        i = play.it(KEEPER, TABLE)
+        self.arun(self.pulp.app_command.get_command("table").callback(self.pulp, i, play.choice("bout_real_time"), "Ada"))
+        view = i.response.calls[0][2]["view"]
+        self.assertIn("suspended for 5 rounds", play.text_of(i.response.calls[0]))
+        refused = play.text_of(self.pulp_cmd("talent_luck", play.it(ALICE, TABLE), "tough_guy"))
+        self.assertIn("Tough Guy cannot be used", refused)
+        self.assertIn("Amnesia", refused)
+        self.assertNotIn("Bonus Dice", play.text_of(self.check("Spot Hidden", 30)))
+        self.assertIn("talents return", play.text_of(self.press(view.return_button).response.calls[0]))
+        self.assertNotIn("cannot be used", play.text_of(self.pulp_cmd("talent_luck", play.it(ALICE, TABLE),
+                                                                      "tough_guy")))
+        self.assertIn("Keen Vision", play.text_of(self.check("Spot Hidden", 30)))
+
+    def test_treat_gives_sanity_and_halves_a_temporary_insanity(self):
+        from cocbot.characters.service import InvestigatorService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Psychoanalysis", 60)
+        self.put(iid=self.erin_id, san=40)
+        self.reader.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by, bot_key) "
+                            "VALUES (?, ?, 'Temporarily insane (7 hours)', ?, 'temporary')",
+                            (self.cid, self.erin_id, str(KEEPER)))
+        self.reader.commit()
+        view = self.check("Psychoanalysis", 20)[2]["view"]
+        chooser = self.press(view.treat_button).response.calls[0][2]["view"]
+        self.assertEqual([o.value for o in chooser.select.options], [str(self.erin_id)])      # never oneself
+        chooser.select._values = [str(self.erin_id)]
+        play.feed(2)
+        i = play.it(ALICE, TABLE)
+        self.arun(chooser.select.callback(i))
+        self.assertIn("SAN 40 → 42", i.followup.calls[0][0][0])
+        self.assertEqual(self.values(self.erin_id)[2], 42)
+        self.assertEqual(self.q("SELECT label FROM campaign_conditions WHERE investigator_id=? AND removed_at IS NULL",
+                                self.erin_id), [("Temporarily insane (4 hours)",)])
+        self.assertIn("used already", play.text_of(self.press(view.treat_button).response.calls[0]))
+
+
+if __name__ == "__main__":
+    unittest.main()

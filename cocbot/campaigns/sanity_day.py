@@ -514,8 +514,8 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
                 out.append(_withdraw(svc, actor_id, campaign_id, investigator_id, int(ins), key, label, int(cond)))
     held = []
     for cond, key, label in conn.execute("SELECT condition_id, bot_key, label FROM campaign_conditions WHERE "
-                                         "campaign_id=? AND investigator_id=? AND bot_key IS NOT NULL AND removed_at IS "
-                                         "NULL ORDER BY condition_id", (int(campaign_id), int(investigator_id))):
+                                         "campaign_id=? AND investigator_id=? AND bot_key IN ('indefinite', "
+                                         "'temporary', 'permanent') AND removed_at IS NULL ORDER BY condition_id", (int(campaign_id), int(investigator_id))):
         ev = conn.execute("SELECT MIN(event_id) FROM campaign_events WHERE kind=? AND old_value=?",
                           (INSANITY, str(cond))).fetchone()[0]
         if ev is not None and any(i.event_id == int(ev) for i in set_now):

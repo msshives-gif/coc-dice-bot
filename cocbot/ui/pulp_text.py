@@ -755,6 +755,8 @@ def heal_text(res, lang: str) -> str:
         lines = [render("pp_heal_natural", lang, name=name, base=base, parts=parts, amount=amount)]
         if res.quick_healer:            # T2d: the automatic part on its own tagged line
             lines.append(render("pp_heal_quick", lang, tag=tag("auto"), per_day=base, normal=R.NATURAL_PER_DAY))
+        if getattr(res, "talents_suspended", False):    # lane Am: Quick Healer held, not counted (Amnesia)
+            lines.append(render("am_heal_quick_off", lang, name=name))
     else:
         how = (render("pp_heal_dice", lang, die=res.dice[0], amount=amount) if res.dice
                else render("pp_heal_extreme", lang, amount=amount))

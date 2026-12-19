@@ -143,6 +143,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
     """The view for a roll message: the Luck button when Luck can be spent, and one button per talent part that
     can be applied to the roll now (lane T2, U5); None when there is neither."""
     from apps.discord_bot.pulp_next import fumble_cost, offer_fumble, offer_heal, offer_psychic
+    from apps.discord_bot.pulp_next import offer_psy_fumble, offer_treat
     from cocbot.campaigns.sanity_loss import can_offer
     from cocbot.rolls.push import can_push
     with get_conn(db_path) as conn:
@@ -153,16 +154,18 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         psychic = offer_psychic(conn, roll) or ""     # lane Np: a psychic power's cost, paid once
         from cocbot.rolls.improvement import offer as offer_tick
         tick = offer_tick(conn, roll)                 # lane B3: the improvement tick, for the roller
+        treat, psyf = offer_treat(conn, roll), offer_psy_fumble(conn, roll)     # lane Am: Psychoanalysis
         eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(bool(psychic))
-                                     + int(tick))
+                                     + int(tick) + int(treat) + int(psyf))
         sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
         from apps.discord_bot.pulp_table_next import offer_bout
         bout = offer_bout(conn, roll)           # lane Nt, T6: a declared insane talent failed, a bout due
     if (not eligible and not display.buttons and not sanity and not push and not fumble and not heal and not bout
-            and not psychic and not tick):
+            and not psychic and not tick and not treat and not psyf):
         return None
     return LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
-                          push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick)
+                          push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick, treat=treat,
+                          psy_fumble=psyf)
 
 
 class LuckButtonView(discord.ui.View):
@@ -170,7 +173,8 @@ class LuckButtonView(discord.ui.View):
 
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
                  luck: bool = True, applies: Sequence = (), sanity: bool = False, push: bool = False,
-                 fumble: int = 0, heal: bool = False, bout: bool = False, psychic: str = "", tick: bool = False):
+                 fumble: int = 0, heal: bool = False, bout: bool = False, psychic: str = "", tick: bool = False,
+                 treat: bool = False, psy_fumble: bool = False):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
@@ -228,6 +232,18 @@ class LuckButtonView(discord.ui.View):
             self.tick_button = tick_button(db_path, roll, lang)
             self.tick_button.callback = self._tick  # type: ignore[assignment]
             self.add_item(self.tick_button)
+        self.treat_button: Optional[discord.ui.Button] = None
+        self.psy_fumble_button: Optional[discord.ui.Button] = None
+        if treat:                   # lane Am: a Psychoanalysis success treats another participant
+            self.treat_button = discord.ui.Button(label=label("am_btn_treat", lang, 80), emoji="🛋️",
+                                                  style=discord.ButtonStyle.success)
+            self.treat_button.callback = self._next("treat")  # type: ignore[assignment]
+            self.add_item(self.treat_button)
+        if psy_fumble:              # lane Am: a fumbled Psychoanalysis, for the Keeper
+            self.psy_fumble_button = discord.ui.Button(label=label("am_btn_psy_fumble", lang, 80), emoji="💥",
+                                                       style=discord.ButtonStyle.danger)
+            self.psy_fumble_button.callback = self._next("psy_fumble")  # type: ignore[assignment]
+            self.add_item(self.psy_fumble_button)
         self.bout_buttons = []
         if bout:                    # lane Nt, T6: the Keeper rolls the bout (apps/discord_bot/pulp_table_next.py)
             from apps.discord_bot.pulp_table_next import BOUT_TABLES
@@ -255,9 +271,10 @@ class LuckButtonView(discord.ui.View):
 
     def _next(self, which: str):
         async def cb(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.pulp_next import press_fumble, press_heal, press_psychic
+            from apps.discord_bot.pulp_next import press_fumble, press_heal, press_psy_fumble, press_psychic, press_treat
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
-            press = {"fumble": press_fumble, "heal": press_heal, "psychic": press_psychic}[which]
+            press = {"fumble": press_fumble, "heal": press_heal, "psychic": press_psychic, "treat": press_treat,
+                     "psy_fumble": press_psy_fumble}[which]
             await press(self, interaction, lang)
         return cb
 

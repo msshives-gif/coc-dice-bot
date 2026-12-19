@@ -107,6 +107,7 @@ class PulpActionResult:
     heal_kind: Optional[str] = None           # heal: first_aid, medicine or natural (2.15)
     heal_amount: int = 0                      # heal: hit points the healing gives (before the maximum)
     quick_healer: bool = False                # heal: the hero's Quick Healer talent counted
+    talents_suspended: bool = False           # lane Am, heal: Quick Healer held but not counted (Amnesia)
     medicine_success: bool = False            # heal: natural healing with a successful daily Medicine roll
     applied: Optional[bool] = None            # heal: True when the HP were written (False only on events before lane Rs2)
     talent_key: Optional[str] = None
@@ -740,6 +741,10 @@ class PulpService:
         if use_resilient:
             if "resilient" not in hero.inv.talents:
                 raise InvalidState(Msg("pulp_no_resilient"))
+            from cocbot.pulp.amnesia import refusal as suspended     # lane Am: talents suspended by Amnesia
+            why = suspended(self.conn, hero.inv.id, "resilient")
+            if why is not None:
+                raise InvalidState(why)
             if use_resilient > after:
                 raise ValidationError(Msg("pulp_resilient_range", max=after))
             extra, after = R.resilient(after, use_resilient)
@@ -782,6 +787,10 @@ class PulpService:
                 raise InvalidState(Msg("pulp_talent_no_cost_use", key=t.name,
                                        commands=", ".join(f"`{c}`" for c in commands)))
             raise InvalidState(Msg("pulp_talent_no_cost", key=t.name))
+        from cocbot.pulp.amnesia import refusal as suspended         # lane Am: talents suspended by Amnesia
+        why = suspended(self.conn, hero.inv.id, key)
+        if why is not None:
+            raise InvalidState(why)
         self._need(luck, t.luck_cost)
         return {"cost": t.luck_cost, "luck_after": luck - t.luck_cost, "talent_key": key}
 
@@ -951,11 +960,15 @@ class PulpService:
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             hp, hp_max = self.hit_points(hero.inv)
             quick = "quick_healer" in hero.inv.talents
+            from cocbot.pulp.amnesia import held as suspension      # lane Am: not applied while suspended
+            off = quick and kind == "natural" and suspension(self.conn, hero.inv.id) is not None
+            quick = quick and not off
             h = R.healing(kind, rng, extreme=bool(extreme), quick_healer=quick,
                           medicine_success=bool(medicine_success) and kind == "natural")
             after = max(hp, min(hp_max, hp + h.amount))     # CX2: a gain is never negative, never past the maximum
             return {"luck_after": luck, "hp_before": hp, "hp_after": after, "hp_max": hp_max, "dice": h.dice,
                     "heal": after - hp, "heal_kind": kind, "heal_amount": h.amount, "quick_healer": quick,
+                    "talents_suspended": off,
                     "medicine_success": bool(medicine_success) and kind == "natural",
                     "applied": True}
         return self._run(actor_id, guild_id, channel_id, "heal", request_id, plan, expect_rev=expect_rev)

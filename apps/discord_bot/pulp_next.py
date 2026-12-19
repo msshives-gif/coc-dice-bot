@@ -148,6 +148,9 @@ def result_lines(conn, roll, lang: str):
     if psychic_untalented(conn, roll):      # lane Wn, W4: informs (the campaign history has it too); refuses nothing
         out.append(render("wn_psychic_line_campaign" if roll.campaign_id is not None else "wn_psychic_line", lang,
                           name=roll.investigator_name or "?"))
+    from cocbot.pulp.amnesia import held_at     # lane Am: rolled while the hero's talents were suspended
+    if roll.rules.ruleset == PULP and held_at(conn, roll.investigator_id, roll.created_at) is not None:
+        out.append(render("am_roll_line", lang, name=roll.investigator_name or "?"))
     return out
 
 
@@ -714,6 +717,22 @@ class SoakModal(discord.ui.Modal):
         await self.parent.submit(interaction, str(self.damage.value), str(self.off.value))
 
 
+def _soak_suspended(db_path: str, interaction: discord.Interaction):
+    """Lane Am: the refusal of taking damage off with a talent (Tough Guy) while the presser's hero has its talents
+    suspended (None: allowed, or no hero here: the wound's own reading answers)."""
+    from cocbot.pulp import data
+    from cocbot.pulp.amnesia import refusal as suspended
+    from cocbot.pulp.service import PulpService
+    key = next((k for k, t in data.talents().items() if t.effects.get("damage_reduction")), "tough_guy")
+    try:
+        with get_conn(db_path) as conn:
+            hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
+                                                  getattr(interaction, "channel_id", None))
+            return suspended(conn, hero.inv.id, key)
+    except CharacterError:
+        return None
+
+
 class SoakView(OwnedView):
     """Tough Guy's receipt: "Enter the damage" opens the form; the wound is then applied with the reduced damage
     exactly as /pulp wound applies it. Once."""
@@ -747,6 +766,10 @@ class SoakView(OwnedView):
             await _say(interaction, f"⚠️ {render('nb_used', lang)}")
             return
         damage, off = int(damage), int(off)
+        why = _soak_suspended(self.ctx.db_path, interaction)     # lane Am: talents suspended since the spend
+        if why is not None and off:
+            await _say(interaction, f"⚠️ {localize(why, lang)}")
+            return
         taken = max(0, damage - off)
         ctx = ctx_for(self.ctx.db_path, interaction, lang)
         try:
@@ -1048,6 +1071,153 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
         log.warning("Could not tell the player the Luck correction was not posted")
 
 
+# --- lane Am: Psychoanalysis (cocbot.pulp.psychoanalysis; docs/PULP.md "Psychoanalysis") -----------------------------
+
+def offer_treat(conn, roll) -> bool:
+    from cocbot.pulp.psychoanalysis import offer_treat as offer
+    return offer(conn, roll)
+
+
+def offer_psy_fumble(conn, roll) -> bool:
+    from cocbot.pulp.psychoanalysis import offer_fumble as offer
+    return offer(conn, roll)
+
+
+def _patient_options(conn, roll, people, lang: str):
+    """One option per patient: SAN now of the maximum, marked when temporarily insane or no longer treatable by the
+    roller."""
+    from cocbot.campaigns.service import resource_max, resource_value
+    from cocbot.pulp.psychoanalysis import barred
+    out = []
+    for i in people[:25]:
+        temp = conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND "
+                            "bot_key='temporary' AND removed_at IS NULL", (int(roll.campaign_id), i.id)).fetchone()
+        code = ("am_psy_option_barred" if barred(conn, roll.campaign_id, roll.investigator_id, i.id)
+                else "am_psy_option_temp" if temp else "am_psy_option")
+        out.append(discord.SelectOption(label=render(code, lang, name=i.name, san=resource_value(i, "san"),
+                                                     max=resource_max(i, "san"))[:100], value=str(i.id)))
+    return out
+
+
+async def press_treat(parent, interaction: discord.Interaction, lang: str) -> None:
+    """The roller picks whom the Psychoanalysis success treats (privately); the treatment is posted in the channel."""
+    from cocbot.pulp.psychoanalysis import patients, treat_done
+    from cocbot.rolls.service import RollService
+    with get_conn(parent.db_path) as conn:
+        roll = RollService(conn)._get(parent.roll_id)
+    why = _same_hero(parent.db_path, interaction, roll)
+    if why is not None:
+        await _say(interaction, f"⚠️ {render(why, lang)}")
+        return
+    with get_conn(parent.db_path) as conn:
+        done = treat_done(conn, roll.id)
+        people = [] if done else patients(conn, roll)
+        options = _patient_options(conn, roll, people, lang) if people else []
+    if done or not people:
+        await _say(interaction, f"⚠️ {render('am_psy_done' if done else 'am_psy_nobody', lang)}")
+        return
+    await interaction.response.send_message(render("am_psy_pick", lang), ephemeral=True,
+                                            view=PatientPickView(parent, roll, options, lang, "treat",
+                                                                 getattr(interaction, "message", None)))
+
+
+async def press_psy_fumble(parent, interaction: discord.Interaction, lang: str) -> None:
+    """A Keeper of the roll's campaign picks the patient the fumbled Psychoanalysis harmed (privately)."""
+    from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+    from cocbot.pulp.psychoanalysis import fumble_done, patients
+    from cocbot.rolls.service import RollService
+    with get_conn(parent.db_path) as conn:
+        roll = RollService(conn)._get(parent.roll_id)
+        keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, interaction.user.id) in KEEPER_ROLES
+        done = roll is not None and fumble_done(conn, roll.id)
+        people = patients(conn, roll) if keeper and not done else []
+        options = _patient_options(conn, roll, people, lang) if people else []
+    if not keeper:
+        await _say(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
+        return
+    if done or not people:
+        await _say(interaction, f"⚠️ {render('am_psy_done' if done else 'am_psy_nobody', lang)}")
+        return
+    await interaction.response.send_message(render("am_psy_fumble_pick", lang, healer=roll.investigator_name or "?"),
+                                            ephemeral=True,
+                                            view=PatientPickView(parent, roll, options, lang, "fumble",
+                                                                 getattr(interaction, "message", None),
+                                                                 owner=interaction.user.id))
+
+
+def treat_text(t, lang: str) -> str:
+    """The Treat post: who treated whom, the 1D3, SAN old -> new, the halved insanity; in a standard 7e campaign the
+    month's therapy and what a success can do in play (words only)."""
+    from cocbot.rulesets import PULP as _PULP
+    from cocbot.ui.quick_adjust_text import result_text
+    name = t.result.investigator.name
+    lines = [render("am_psy_treated", lang, healer=t.healer, name=name, roll=t.roll), result_text(t.result, lang)]
+    if t.halved is not None:
+        lines.append(render("am_psy_halved", lang, name=name, old=t.halved.old, new=t.halved.new))
+    if t.ruleset != _PULP:
+        lines += [render("am_psy_std_month", lang), render("am_psy_std_play", lang)]
+    return "\n".join(lines)
+
+
+class PatientPickView(OwnedView):
+    """Lane Am: the patient of a Psychoanalysis roll, picked once: "treat" (the roller) or "fumble" (a Keeper)."""
+
+    def __init__(self, parent, roll, options, lang: str, what: str, roll_message=None, owner=None):
+        super().__init__(Ctx(db_path=parent.db_path, owner_id=int(owner if owner is not None else roll.user_id),
+                             guild_id=roll.guild_id, lang=lang, channel_id=roll.channel_id))
+        self.parent, self.roll_id, self.lang, self.what, self.roll_message = parent, roll.id, lang, what, roll_message
+        self.campaign_id = roll.campaign_id
+        self.used = False
+        self.select = discord.ui.Select(placeholder=label("am_psy_pick_short", lang, 100), options=options, row=0)
+        self.select.callback = self._picked  # type: ignore[assignment]
+        self.add_item(self.select)
+
+    async def _picked(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.pulp_views import rng
+        from cocbot.pulp import psychoanalysis as PA
+        if self.used:
+            await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            return
+        values = getattr(self.select, "values", None) or []
+        if not values:
+            return
+        self.used = True
+        try:
+            with get_conn(self.parent.db_path) as conn:
+                if self.what == "treat":
+                    done = PA.treat(conn, interaction.user.id, getattr(interaction, "channel_id", None),
+                                    self.roll_id, int(values[0]), rng())
+                else:
+                    done = PA.apply_fumble(conn, interaction.user.id, self.roll_id, int(values[0]), rng())
+        except CharacterError as e:
+            self.used = False
+            await reply_error(interaction, e, ctx_for(self.parent.db_path, interaction, self.lang))
+            return
+        self.stop()
+        view = None
+        if self.what == "treat":
+            text = treat_text(done, self.lang)
+        else:
+            from apps.discord_bot.sanity_day_views import follow, with_lines
+            from cocbot.ui.quick_adjust_text import result_text
+            res = done.result
+            extra, view, news = follow(self.parent.db_path, interaction.user.id, self.campaign_id, res.investigator.id,
+                                       res.san_event, self.lang)
+            text = "\n".join([render("am_psy_fumbled", self.lang, healer=done.healer, name=res.investigator.name,
+                                     roll=done.roll),
+                              with_lines(result_text(res, self.lang, insanity_line=news is None), extra, res.reason)])
+        await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
+        from apps.discord_bot.sanity_day_views import send_parts
+        try:
+            await send_parts(interaction.followup.send, interaction.followup.send, text, view,
+                             allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException:
+            log.warning("Could not post the Psychoanalysis result of roll %s", self.roll_id)
+            await interaction.followup.send(f"{render('pp_post_failed', self.lang)}\n{text}"[:2000], ephemeral=True)
+        await _redraw_roll(self.parent, self.roll_message)
+
+
 __all__ = ["DyingView", "JoinedView", "PsychicAmountModal", "SanityRollView", "WoundNextView", "con_view", "dying_view", "join_views", "reason_gone", "reason_gone_in", "shown_view", "write_states", "fumble_cost", "offer_fumble", "offer_heal",
            "offer_psychic", "payment_text", "post_check", "press_fumble", "press_heal", "press_psychic",
-           "psychic_label", "result_lines", "tell_luck_unseen"]
+           "psychic_label", "result_lines", "tell_luck_unseen",
+           "PatientPickView", "offer_psy_fumble", "offer_treat", "press_psy_fumble", "press_treat", "treat_text"]

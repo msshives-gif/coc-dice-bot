@@ -355,7 +355,8 @@ who names no one gets a plain result. The result names that investigator. What a
   outside one the investigator's player presses it and the sheet's writers apply it, shown to them.
 - **Add as condition** (campaign only, the Keepers): a Keeper-panel condition from the entry and the rolled duration
   ("Rage, 5 rounds", "Blinded, 4 rounds"); for a phobia or mania the Keeper types which in a one-line form
-  ("Phobia: spiders, 7 rounds"); the summary bout's Amnesia, Phobia and Mania get no duration.
+  ("Phobia: spiders, 7 rounds"); the summary bout's Phobia and Mania get no duration. Either bout's Amnesia offers
+  no such button: in a campaign the bot sets its own condition ("Talents suspended", below in "Talents in play").
 - **Add <talent> to <name>**: an insane talent from the insane-talent table, or each random talent, added as
   `/pulp talent_add` adds it, pressed by the investigator's player.
 - **Roll the bout** (Insane recall, item 3.3): when a participant's roll with the declared talent fails, the roll
@@ -444,6 +445,37 @@ for one message repeats its heading); the sheet marks each talent with the tags 
   every read caps it at the new maximum (section 7).
 - The numbers a part's text states that the data also holds (Quick Healer's hit points a day, Lucky's die,
   Mythos Knowledge's 10, each fixed Luck cost) are checked against the data by the tests, as is the table below.
+
+#### Talents suspended (Amnesia)
+
+A bout of madness whose result is Amnesia (roll 1 on either table, pp. 75-76) about a hero playing in a campaign sets
+a condition of the bot's own on that hero, **Talents suspended (N rounds)** or **Talents suspended (until a crisis)**
+(`cocbot/pulp/amnesia.py`; a `bot_key` of migration 118, no new schema). It is set by every route that rolls a bout
+about a participant: `/pulp table` (the Keeper naming a participant, or a participant about their own hero), **Roll the
+bout** on an Insane recall roll, and the bout buttons of an INT roll's success. The post says what it means and how
+it ends:
+
+- real time (p. 75): for the rolled 1D10 rounds. The bot keeps no round clock: **Talents return** (a Keeper or the
+  hero's player) removes the condition;
+- summary (p. 76): until a crisis. **Crisis: Luck roll** (the hero's player) makes an ordinary Luck check, read once:
+  a success removes the condition; a failure posts "try again after 1D10 = n rounds" (rolled and shown) and leaves
+  the button.
+
+The Keeper removes it by hand like any other condition (the Console's **Remove condition…**). It is shown on the
+sheets and the Console with the other conditions, by its key in the reader's language. A later Amnesia replaces one
+held (ours: the later bout's duration counts). While it is held:
+
+- refused, in words naming Amnesia and how it ends: a talent declared on a roll (`/check declare:`), a talent
+  applied after a roll (its button is not offered and a press is refused), `/pulp talent_luck` and a part with a
+  Luck cost declared on a roll, Resilient's points at `/pulp sanity` and at a Sanity roll's **Reduce with Luck**,
+  and Tough Guy's **Enter the damage** taking damage off (a receipt paid before the bout);
+- not applied, and the post says why: the automatic talent die on `/check`, a concealed check and an opposed roll (a
+  roll made while it was held says so on its message), and Quick Healer's third hit point at `/pulp heal natural`.
+- Our reading: Amnesia takes the **pulp** talents (p. 75 names them); insane talents still act. Creation effects
+  already on the sheet (a skill a talent raised, Mythos Knowledge's Cthulhu Mythos) stay.
+- Not reached (section 7): Lucky's die at Luck recovery and Quick Healer at a campaign rest (both written by files
+  this lane left alone), a psychic power's **Pay the cost** (the power's skill check itself is not refused), and the
+  reminder lines of manual parts on `/pulp wound`.
 
 #### Declaring a talent before the roll, applying one after it
 
@@ -824,6 +856,7 @@ condition, these and the insanities of "Sanity over a day", are described togeth
 | 3.3 | Insane talents: 1D20 table, gained at the Keeper's discretion when a hero goes insane, kept afterwards | 75-78 | assist (table roll; can be added to the sheet) |
 | 3.4 | Augmented skills: one roll compared with a fifth of the skill and with Cthulhu Mythos; a sane user loses 1 SAN each use | 76-80 | ref |
 | 3.5 | Permanent insanity at 0 SAN | 74 | assist (in a campaign the bot posts it and sets the condition: "Sanity over a day" below) |
+| 3.7 | Psychoanalysis: anyone may use it on a hero; a success gives 1D3 SAN and halves a temporary insanity's duration; a fumble costs 1D6 SAN and that healer may never treat that patient again; never above 99 minus Cthulhu Mythos. Standard 7e: formal therapy once a game month with the same results; in play a success can let an insane investigator ignore a phobia or mania, or see through a delusion, briefly | 38; Keeper Rulebook 72, 164-167 | assist in a campaign, both rulesets ("Psychoanalysis" below) |
 | 3.6 | Temporary insanity, a rule of the *Keeper Rulebook* (chapter 8) that Pulp does not change: losing 5 or more SAN from a single source calls for an INT roll; on a success the investigator is temporarily insane, for 1D10 hours; on a failure they are not. The book's other threshold: a fifth of SAN lost in one game day makes the investigator indefinitely insane (p. 156); the first insanity the Mythos causes adds 5 to Cthulhu Mythos, each later one 1 (p. 164) | Keeper Rulebook 155-156, 164 | assist in a campaign, both rulesets: the day's total, **Roll INT** and its reading, the conditions, **The Mythos caused it** ("Sanity over a day" below); outside a campaign the reminder line only |
 
 ### Sanity over a day
@@ -928,6 +961,23 @@ and buttons); migration 118.
   (the sheets, the Console's roster and detail, the history), whatever language it was set in.
 - **Long posts.** A post that would pass Discord's 2,000 characters goes out as more than one message, split at a line
   end, the buttons on the last.
+
+### Psychoanalysis
+
+Item 3.7 (`cocbot/pulp/psychoanalysis.py`), for a participant's own roll in its campaign, both rulesets:
+
+- A success carries **Treat**, as First Aid carries **Heal**: the roller picks the patient from the campaign's other
+  active participants (never oneself: ours; the chooser marks a temporary insanity and a patient this healer can no
+  longer treat). The patient gains 1D3 Sanity through the campaign's writer (posted, in the history under the roller,
+  revertible, never above the maximum: one at the maximum is posted as already there). A temporary insanity the bot
+  holds on the patient has its hours halved, rounded up (ours: 7 becomes 4, 1 stays 1), its condition's text updated
+  and a history line saying so. Once per roll. In a standard 7e campaign the post adds that formal therapy is once a
+  game month (said, not counted) and what a success can do in play (words only).
+- A fumble carries **Apply the fumble** for the Keepers: the Keeper picks the patient, who loses 1D6 Sanity through
+  the same writer (so the day's total, the insanity checks and **Roll INT** follow), and a history line records that
+  this healer can no longer treat this patient; a later **Treat** of that patient by that healer is refused in words
+  (ours: within the campaign). Once per roll.
+- A plain failure offers nothing and says nothing new.
 
 ## 4. Magic, psychic powers, weird science (chapter 6)
 
@@ -1186,9 +1236,13 @@ Other limits:
 - the Review notes kept with a finished hero are those of the moment it was finished; nothing updates
   them afterwards. A standard 7e investigator always carries the age-adjustment note, since the bot
   does not apply age adjustments;
-- a table result that suspends a hero's talents for a while (the Amnesia results of the bout tables,
-  pp. 75-76) is not enforced: the bot keeps adding talent dice and accepting talent Luck spends. The Keeper
-  asks the player to roll with `talents:false` and to skip the talent's other uses while it lasts;
+- talents suspended by Amnesia ("Talents in play", "Talents suspended"): the condition is set only for a hero
+  playing in a campaign (a bout rolled outside one changes nothing); Lucky's die at Luck recovery, Quick Healer at a
+  campaign rest, a psychic power's cost and skill check, and the wound text's reminder lines still act or show while
+  it is held; its buttons live until the bot restarts, after which the Keeper removes the condition by hand;
+- Psychoanalysis: reverting a **Treat**'s Sanity line in the history leaves the halved insanity as it is (the Keeper
+  edits it), and the "can no longer treat" line of a fumble is not undone by reverting the fumble's Sanity loss; the
+  standard 7e month between therapies is said, not counted;
 - the Keeper-approved option of a psychic attack in place of a hero's talents (p. 86) is not offered: it
   cannot be chosen on the Talents step, and the bot does not run psychic combat;
 - the talent buttons under a roll, like its Luck button, work for 30 minutes after the roll. After that a press
@@ -1284,7 +1338,7 @@ Other limits:
 - table entries left to the Keeper's judgement (shown as text, nothing applied): the "0/1D3 SAN" style costs of Green
   slime, Exploding animals, Screaming and Translucent skin (whoever sees it rolls SAN; the Keeper's **Sanity
   loss** button on that roll applies it); Hallucination's cost; Sudden aging's characteristic changes (the years are rolled);
-  Withered hand's penalty die or -20; the summary Amnesia's 1D10-round retry; the insane talents' failure dice (1D3
+  Withered hand's penalty die or -20; the insane talents' failure dice (1D3
   plus damage bonus, 1D3 rounds, 1D6 days, 1D10 rounds or minutes): they are rolled when the talent fails, by hand;
 - the table next-step buttons are held in memory (15 minutes at most, gone after a restart); **Apply** in a campaign
   writes current values and POW in two steps (a refusal of the second leaves the first); **Roll the bout** is offered

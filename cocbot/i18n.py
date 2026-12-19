@@ -3292,6 +3292,81 @@ CATALOG: Dict[str, tuple] = {
     "wn_talent_history_n": ("ℹ️ Written to the history of the {n} campaigns the hero plays in, for the Keepers.",
                             "ℹ️ 已写入该英雄参与的 {n} 个团的记录，供守秘人查看。"),
     # --- END lane Wn ------------------------------------------------------------------------------
+    # --- BEGIN lane Am: Amnesia suspends a hero's talents; Psychoanalysis in a campaign (docs/PULP.md) -----------
+    "am_cond_rounds": ("Talents suspended ({rounds} rounds)", "天赋暂失（{rounds} 轮）"),
+    "am_cond_crisis": ("Talents suspended (until a crisis)", "天赋暂失（直到危机）"),
+    "am_ends_rounds": ("They return after the {rounds} rounds the bout rolled (**Talents return** on the bout's post, "
+                       "or the Keeper removes the condition)",
+                       "天赋将在发作掷出的 {rounds} 轮后恢复（发作帖上的 **天赋恢复**，或由守密人移除该状态）"),
+    "am_ends_crisis": ("They return in a crisis on a successful Luck roll (**Crisis: Luck roll** on the bout's post), "
+                       "or when the Keeper removes the condition",
+                       "天赋将在危机中幸运检定成功时恢复（发作帖上的 **危机：幸运检定**），或由守密人移除该状态"),
+    "am_refused": ("{talent} cannot be used: this hero's talents are suspended by Amnesia (bout of madness). {ends}.",
+                   "无法使用 {talent}：该英雄的天赋因失忆（疯狂发作）而暂失。{ends}。"),
+    "am_heal_quick_off": ("Quick Healer is not counted: **{name}**'s talents are suspended by Amnesia.",
+                          "未计入快速痊愈：**{name}** 的天赋因失忆而暂失。"),
+    "am_roll_line": ("🧠 **{name}**'s pulp talents were suspended by Amnesia when this was rolled: none of them added "
+                     "a die, and none can be used on it (an insane talent still can).",
+                     "🧠 本次检定时 **{name}** 的通俗天赋因失忆而暂失：它们都没有加入奖励骰，也不能对其使用（疯狂天赋仍可使用）。"),
+    "am_set_rounds": ("🧠 **{name}**'s pulp talents are suspended for {rounds} rounds (Amnesia; Pulp Cthulhu p. 75): "
+                      "no talent can be used, and none the bot applies by itself counts, until then. The bot keeps no "
+                      "round clock: when the rounds are up, the Keeper or {name}'s player presses **Talents return**.",
+                      "🧠 **{name}** 的通俗天赋暂失 {rounds} 轮（失忆；《通俗克苏鲁》第 75 页）：在此之前不能使用任何天赋，"
+                      "机器人自动应用的天赋效果也不计入。机器人不计轮数：轮数到了，由守密人或 {name} 的玩家按 **天赋恢复**。"),
+    "am_set_crisis": ("🧠 **{name}** has no pulp talents until a crisis (Amnesia; Pulp Cthulhu p. 76): no talent can be "
+                      "used, and none the bot applies by itself counts. When someone's life is in danger, {name}'s "
+                      "player presses **Crisis: Luck roll**: a success brings the talents back; a failure, try again "
+                      "after 1D10 rounds. The Keeper can also remove the condition.",
+                      "🧠 **{name}** 在危机到来前没有通俗天赋（失忆；《通俗克苏鲁》第 76 页）：不能使用任何天赋，机器人自动"
+                      "应用的天赋效果也不计入。当有人生命危在旦夕时，由 {name} 的玩家按 **危机：幸运检定**：成功则天赋恢复；"
+                      "失败则 1D10 轮后再试。守密人也可以移除该状态。"),
+    "am_btn_return": ("Talents return", "天赋恢复"),
+    "am_btn_crisis": ("Crisis: Luck roll", "危机：幸运检定"),
+    "am_return_who": ("Only a Keeper or {name}'s player can press this.", "只有守密人或 {name} 的玩家可以按此按钮。"),
+    "am_crisis_who": ("Only {name}'s player can make this Luck roll.", "只有 {name} 的玩家可以进行这次幸运检定。"),
+    "am_gone": ("**{name}**'s talents are no longer suspended (the condition was removed).",
+                "**{name}** 的天赋已不再暂失（该状态已被移除）。"),
+    "am_returned": ("✨ **{name}**'s talents return: they can be used again.", "✨ **{name}** 的天赋恢复了：可以再次使用。"),
+    "am_crisis_success": ("✨ Luck roll #{roll} succeeded: **{name}**'s talents return.",
+                          "✨ 幸运检定 #{roll} 成功：**{name}** 的天赋恢复了。"),
+    "am_crisis_fail": ("🧠 Luck roll #{roll} failed: **{name}**'s talents stay suspended. Try again after 1D10 = "
+                       "**{rounds}** rounds (the button stays).",
+                       "🧠 幸运检定 #{roll} 失败：**{name}** 的天赋仍然暂失。1D10 = **{rounds}** 轮后再试（按钮保留）。"),
+    "ev_amnesia_luck": ("crisis Luck roll (talents suspended): {new}", "危机幸运检定（天赋暂失）：{new}"),
+    "am_btn_treat": ("Treat", "治疗"),
+    "am_btn_psy_fumble": ("Apply the fumble", "应用大失败"),
+    "am_psy_pick": ("🛋️ Whom does this Psychoanalysis treat?", "🛋️ 这次精神分析要治疗谁？"),
+    "am_psy_pick_short": ("Pick the patient", "选择病人"),
+    "am_psy_fumble_pick": ("💥 **{healer}**'s Psychoanalysis fumbled: whom did it harm?",
+                           "💥 **{healer}** 的精神分析大失败：伤害了谁？"),
+    "am_psy_option": ("{name} (SAN {san}/{max})", "{name}（理智 {san}/{max}）"),
+    "am_psy_option_temp": ("{name} (SAN {san}/{max}, temporarily insane)", "{name}（理智 {san}/{max}，临时性疯狂）"),
+    "am_psy_option_barred": ("{name} (SAN {san}/{max}, cannot be treated by this healer)",
+                             "{name}（理智 {san}/{max}，此治疗者不能再治疗）"),
+    "am_psy_treated": ("🛋️ **{healer}** treats **{name}** with Psychoanalysis: 1D3 = **{roll}** Sanity.",
+                       "🛋️ **{healer}** 用精神分析治疗 **{name}**：1D3 = **{roll}** 点理智。"),
+    "am_psy_halved": ("🛋️ **{name}**'s temporary insanity is halved: {old} → {new} hours (rounded up).",
+                      "🛋️ **{name}** 的临时性疯狂时长减半：{old} → {new} 小时（向上取整）。"),
+    "am_psy_std_month": ("Standard 7e: formal therapy is rolled once a game month (Keeper Rulebook pp. 164-167); the "
+                         "bot does not count the months.",
+                         "标准第七版：正式治疗每游戏月掷一次（《守秘人规则书》第 164-167 页）；机器人不计月份。"),
+    "am_psy_std_play": ("In play, a success can also let an insane investigator ignore a phobia or mania, or see "
+                        "through a delusion, for a short while: the Keeper's call (Keeper Rulebook p. 72).",
+                        "游戏中，成功还可让疯狂的调查员短时间无视恐惧症或躁狂症，或看穿幻觉：由守密人裁定（《守秘人规则书》第 72 页）。"),
+    "am_psy_fumbled": ("💥 **{healer}**'s Psychoanalysis fumbled: **{name}** loses 1D6 = **{roll}** Sanity, and "
+                       "{healer} can no longer treat {name}.",
+                       "💥 **{healer}** 的精神分析大失败：**{name}** 失去 1D6 = **{roll}** 点理智，且 {healer} 再也不能治疗 {name}。"),
+    "am_psy_done": ("This Psychoanalysis roll has been used already.", "这次精神分析检定已被使用过。"),
+    "am_psy_nobody": ("There is nobody else in the campaign to treat.", "本团中没有其他可治疗的人。"),
+    "am_psy_self": ("Psychoanalysis treats someone else, not the healer.", "精神分析用于治疗他人，而非治疗者自己。"),
+    "am_psy_barred": ("**{healer}** fumbled a treatment of **{name}** before and can no longer treat them.",
+                      "**{healer}** 此前治疗 **{name}** 时大失败，再也不能治疗其。"),
+    "am_psy_not_success": ("Only a successful Psychoanalysis roll treats.", "只有成功的精神分析检定才能治疗。"),
+    "ev_psy_treat": ("treated with {new}", "以{new}治疗"),
+    "ev_psy_fumble": ("{new} fumbled", "{new}大失败"),
+    "ev_psy_barred": ("can no longer be treated by {old}", "再也不能由 {old} 治疗"),
+    "ev_psy_halved": ("temporary insanity halved: {old} → {new} hours", "临时性疯狂减半：{old} → {new} 小时"),
+    # --- END lane Am ----------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),
