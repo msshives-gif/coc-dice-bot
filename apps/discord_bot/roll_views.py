@@ -106,6 +106,10 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         steps = next_lines(conn, roll, lang)                  # lane Nb: a next step taken on the roll
         from cocbot.pulp.table_effects import bout_done
         bout = roll.campaign_id is not None and bout_done(conn, roll.id)
+        from apps.discord_bot.improvement_views import tick_line
+        ticked = tick_line(conn, roll, lang)                  # lane B3: the skill is ticked for improvement
+        if ticked:
+            steps = steps + [ticked]
     if not buttons:
         display = dataclasses.replace(display, buttons=(), overflow=frozenset())
     if outside is not None:              # lane Un-c: no campaign label, no Luck footer
@@ -147,15 +151,18 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         fumble = fumble_cost(roll) if offer_fumble(conn, roll) else 0
         heal = offer_heal(conn, roll)
         psychic = offer_psychic(conn, roll) or ""     # lane Np: a psychic power's cost, paid once
-        eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(bool(psychic)))
+        from cocbot.rolls.improvement import offer as offer_tick
+        tick = offer_tick(conn, roll)                 # lane B3: the improvement tick, for the roller
+        eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(bool(psychic))
+                                     + int(tick))
         sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
         from apps.discord_bot.pulp_table_next import offer_bout
         bout = offer_bout(conn, roll)           # lane Nt, T6: a declared insane talent failed, a bout due
     if (not eligible and not display.buttons and not sanity and not push and not fumble and not heal and not bout
-            and not psychic):
+            and not psychic and not tick):
         return None
     return LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
-                          push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic)
+                          push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick)
 
 
 class LuckButtonView(discord.ui.View):
@@ -163,7 +170,7 @@ class LuckButtonView(discord.ui.View):
 
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
                  luck: bool = True, applies: Sequence = (), sanity: bool = False, push: bool = False,
-                 fumble: int = 0, heal: bool = False, bout: bool = False, psychic: str = ""):
+                 fumble: int = 0, heal: bool = False, bout: bool = False, psychic: str = "", tick: bool = False):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
@@ -214,6 +221,12 @@ class LuckButtonView(discord.ui.View):
                                                     style=discord.ButtonStyle.primary)
             self.psychic_button.callback = self._next("psychic")  # type: ignore[assignment]
             self.add_item(self.psychic_button)
+        self.tick_button: Optional[discord.ui.Button] = None
+        if tick:                    # lane B3: the roller ticks the skill (apps/discord_bot/improvement_views.py)
+            from apps.discord_bot.improvement_views import tick_button
+            self.tick_button = tick_button(db_path, roll, lang)
+            self.tick_button.callback = self._tick  # type: ignore[assignment]
+            self.add_item(self.tick_button)
         self.bout_buttons = []
         if bout:                    # lane Nt, T6: the Keeper rolls the bout (apps/discord_bot/pulp_table_next.py)
             from apps.discord_bot.pulp_table_next import BOUT_TABLES
@@ -223,6 +236,10 @@ class LuckButtonView(discord.ui.View):
                 b.callback = self._bout(key)  # type: ignore[assignment]
                 self.bout_buttons.append(b)
                 self.add_item(b)
+
+    async def _tick(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.improvement_views import press_tick
+        await press_tick(self, interaction)
 
     def _bout(self, key: str):
         async def cb(interaction: discord.Interaction) -> None:

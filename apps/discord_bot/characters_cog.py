@@ -249,6 +249,41 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             text = f"📚 **{inv.name}**: {shown} = **{value}**"
         await interaction.response.send_message(text, ephemeral=True)
 
+    @app_commands.command(name="tick", description="Set or clear a skill's improvement tick by hand")
+    @app_commands.describe(skill="Skill name", ticked="True to tick it, False to clear the tick",
+                           investigator=INVESTIGATOR_DESC + " — defaults to your active one")
+    async def tick(self, interaction: discord.Interaction, skill: str, ticked: bool = True,
+                   investigator: Optional[str] = None) -> None:
+        from cocbot.rolls.improvement import set_tick          # lane B3, K3
+        ctx = self.ctx(interaction)
+        try:
+            inv = self._resolve(interaction, investigator)
+            with service(ctx) as svc:
+                inv, key, changed = set_tick(svc.conn, interaction.user.id, inv.id, skill, ticked)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        code = ("b3_tick_set" if ticked else "b3_tick_cleared") if changed else \
+            ("b3_tick_unchanged_on" if ticked else "b3_tick_unchanged_off")
+        from cocbot.i18n import localized_names
+        with get_conn(self.db_path) as conn:
+            names = localized_names(conn)
+        await interaction.response.send_message(render(code, ctx.lang, names, name=inv.name, skill=key),
+                                                ephemeral=True)
+
+    @app_commands.command(name="development", description="Roll your investigator's ticked skills (outside a campaign)")
+    @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
+    async def development(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
+        from apps.discord_bot.improvement_views import run_development     # lane B3, K4
+        ctx = self.ctx(interaction)
+        try:
+            inv = self._resolve(interaction, investigator)
+            text = run_development(self.db_path, interaction.user.id, inv.id, None, ctx.lang)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        await interaction.response.send_message(text[:2000])
+
     @app_commands.command(name="archive", description="Archive an investigator (reversible)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC)
     async def archive(self, interaction: discord.Interaction, investigator: str) -> None:
@@ -412,6 +447,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     select.autocomplete("investigator")(live_autocomplete)
     skill.autocomplete("investigator")(live_autocomplete)
     skill.autocomplete("skill")(skill_autocomplete)
+    tick.autocomplete("investigator")(live_autocomplete)          # lane B3
+    tick.autocomplete("skill")(skill_autocomplete)
+    development.autocomplete("investigator")(live_autocomplete)
     archive.autocomplete("investigator")(live_autocomplete)
     restore.autocomplete("investigator")(archived_autocomplete)
     delete.autocomplete("investigator")(archived_autocomplete)

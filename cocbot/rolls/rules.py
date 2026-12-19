@@ -99,7 +99,7 @@ def upgrade_targets(facts: RollFacts) -> List[str]:
 def improvement_check_earned(subject_kind: str, attempt: str, natural_level: SuccessLevel,
                              difficulty: str, luck_spent: int = 0, ruleset: str = "coc7e", *,
                              talent_withholds: bool = False, replaced: bool = False,
-                             subject_key: Optional[str] = None, bonus_penalty: int = 0) -> bool:
+                             subject_key: Optional[str] = None, bonus_penalty: int = 0, on: str = "success") -> bool:
     """Whether a roll earns a skill improvement check (docs/ROLLS.md §2, "Improvement checks").
 
     * Only skills improve through checks: characteristic, Luck, SAN and plain
@@ -116,9 +116,14 @@ def improvement_check_earned(subject_kind: str, attempt: str, natural_level: Suc
     * Talents (lane T2, from the talent rows): a roll replaced by another (a talent applied after it)
       earns nothing; a roll made with a talent part marked no_improvement (Master of Disguise's die
       bought with Luck) earns nothing (docs/PULP.md "Talents in play").
+    * Lane B3, the campaign's house rule (``on="failure"``, CampaignRules.improvement_on): a FAILED skill roll earns
+      it instead of a success, with the same exclusions; a fumble and a roll with any Luck spent earn nothing (ours).
     """
     if replaced or talent_withholds or bonus_penalty > 0 or subject_key in NO_IMPROVEMENT_SKILLS:
         return False
+    if on == "failure":
+        return (subject_kind == "skill" and not luck_spent and natural_level != SuccessLevel.FUMBLE
+                and not meets(natural_level, difficulty))
     if luck_spent and normalize(ruleset) == PULP:
         return False
     return subject_kind == "skill" and meets(natural_level, difficulty)

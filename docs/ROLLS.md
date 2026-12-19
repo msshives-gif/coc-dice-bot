@@ -62,7 +62,15 @@ Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_opt
 | A roll replaced by another (a Pulp talent applied after the roll) | ✘ (the replacement is judged on its own dice) |
 | A Pulp roll made with a talent part that withholds the check (Master of Disguise's die) | ✘ (docs/PULP.md "Talents in play") |
 
-`/rolls roll:N` shows the result for skill rolls ("Improvement check: earned / not earned"). Ticking the sheet and the development phase are not implemented yet.
+`/rolls roll:N` shows the result for skill rolls ("Improvement check: earned / not earned").
+
+### Improvement: ticks and the development phase (lane B3, `cocbot/rolls/improvement.py`)
+
+* **The tick.** A roll that earns a check offers its roller a **Tick <skill>** button for 30 minutes (once: a ticked skill offers nothing and the message says it is ticked). It is never set without the press. It is stored in `investigator_skills.improvement_mark`; a skill still at its base gets a row at its base value to hold it, so it then shows in the trained list. Only for the roller's own finished investigator. On an opposed roll the comparison message carries it, for the winning side only (no side on an impasse).
+* **The campaign's rule** (`/keeper rules improvement:`, `CampaignRules.improvement_on`): `success` (the default and the book's rule, KRB p. 94) or `failure`, a house rule: a FAILED skill roll offers the tick and a success does not, with the same exclusions (no bonus die, never Credit Rating or Cthulhu Mythos) and, our reading, never on a fumble or a roll that took any Luck; on an opposed roll the losing side gets it. The rule is part of the roll's stored rules snapshot, so `/rolls roll:N` reads the rule the roll was made under. Outside a campaign the book's rule.
+* **By hand.** `/character tick skill: ticked:` sets or clears a tick on a finished investigator (not Credit Rating or Cthulhu Mythos); the sheet marks ticked skills with 📈.
+* **The development phase.** `/keeper development` (Keeper or assistant) posts one public message with a **Roll my improvements** button per active participant, for its player or a Keeper. Outside a campaign the player runs `/character development` (refused while the investigator plays in a campaign: its Keeper runs the phase there). For each ticked skill 1D100: over the value, or over 95, adds 1D10 (a skill may pass 100); then every tick is cleared. A skill that reaches 90 or more this way gives 2D6 Sanity, up to the maximum (KRB p. 94). The post lists skill, roll and old → new. One transaction; a second press finds no ticks and says so.
+* **Accepted limit.** A tick is not taken back when something after the press withdraws the check (Luck spent on a Pulp roll, a talent applied after the roll): the player clears it with `/character tick ticked:False`.
 
 ### Target values
 
@@ -173,7 +181,7 @@ Two sides each roll their own skill or characteristic (not necessarily the same 
 
 ## 10. Out of scope
 
-Sanity loss beyond the Keeper's **Sanity loss** button on a participant's SAN check (docs/CAMPAIGNS.md section 7), combat, combined rolls, improvement marks (the data needed — `luck_spent` — is recorded).
+Sanity loss beyond the Keeper's **Sanity loss** button on a participant's SAN check (docs/CAMPAIGNS.md section 7), combat, combined rolls.
 
 ## 11. `/roll`: dice that are not checks
 

@@ -100,6 +100,10 @@ Built as a personal passion project to support real tabletop play rather than a 
   characteristic, or (a Keeper) a number for a non-player character, with bonus or penalty dice. One message shows
   both sides and who wins: the better level, then the higher value, else an impasse. No difficulty, Luck, talents
   or push on either side. Docs: [docs/ROLLS.md](docs/ROLLS.md) section 9
+* **Improvement ticks**: a skill roll that earns an improvement check has a **Tick** button for the roller
+  (the Keeper's `/keeper rules improvement:` can give it to failed rolls instead, a house rule);
+  `/character tick` sets or clears one by hand, the sheet marks them with 📈, and `/keeper development` (a campaign)
+  or `/character development` (outside one) rolls them. Docs: [docs/ROLLS.md](docs/ROLLS.md), "Improvement"
 * `/rolls` (private) lists your recent checks; `/rolls roll:12` shows one with its dice and changes
 
 ### Campaigns and the Keeper Console
@@ -126,7 +130,8 @@ Built as a personal passion project to support real tabletop play rather than a 
 * **/keeper sheet** (or **Sheet** in the panel): a participant's whole sheet, privately. **/keeper check**: a check
   the Keeper rolls for a participant with their value (Psychology, say; Keeper Rulebook pp. 70, 72, 97), shown only
   to the Keeper, with no Luck or Push; the player is not told, and **Post it** shows it in the campaign's channel once
-* Every change records who did it, when, the old and new value and the reason
+* Every change records who did it, when, the old and new value and the reason; a player's edits to a finished
+  investigator's skills or characteristics while it plays are listed in the campaign's history too
 
 ### Skill System
 
@@ -344,6 +349,8 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 /character select Ada everywhere:True   make Ada your default (servers with their own choice keep it)
 /character unselect                 clear this server's choice so your default applies here
 /character skill skill:Spot Hidden value:70   set a trained skill (active investigator)
+/character tick skill:Spot Hidden   tick a skill for improvement by hand (ticked:False clears it)
+/character development              roll your ticked skills (outside a campaign; in one: /keeper development)
 /character view public:True         show your sheet to the table
 /character creation                 occupation → choices → skill points → review (resumable)
 /character occupation occupation:医生   choose an occupation (autocomplete, EN/中文)

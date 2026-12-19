@@ -218,6 +218,18 @@ Needs one finished investigator with Luck ≥ 40 selected in the server (e.g. ST
 - [ ] In the campaign channel (A and B playing there): A starts one; B answers with `60` → refused (only a Keeper types a number there); K answers with `60` → the side is "K (non-player character)", Value 60.
 - [ ] `/language 简体中文` → the button, the form and the comparison are Chinese.
 
+### Improvement ticks and the development phase (A the player, K the Keeper; Masks at #table C, and a channel not linked to one)
+1. A, in the channel not linked to a campaign: `/check spot hidden` until it succeeds.
+   - [ ] The result carries **Tick Spot Hidden**; K pressing it is told privately only the roller can. A's press redraws the message with "📈 Spot Hidden is ticked for improvement" and no Tick button; a second success on Spot Hidden says the same and offers no Tick. `/check credit rating` and a success with a bonus die offer none.
+2. A: `/character view`.
+   - [ ] Spot Hidden carries 📈 in the trained list and a "📈 Improvement ticks" field counts it. `/character tick skill:Stealth` adds Stealth; `ticked:False` clears it; `skill:Credit Rating` is refused.
+3. A: `/character development`.
+   - [ ] One post: each ticked skill with its 1D100 and old → new (or "no improvement"), then "All ticks are cleared"; run again: "no ticked skills". With A's hero in Masks, the command is refused, pointing to `/keeper development`.
+4. K in C: `/keeper rules improvement:Failed skill rolls (house rule)`, then A in C: `/check listen` once failing, once succeeding.
+   - [ ] The rules reply names the house rule; the failure carries **Tick Listen** next to **Push**, the success no Tick, and `/rolls roll:N` on the success says the campaign ticks failed rolls. K sets `improvement:Successful skill rolls (the book)` again.
+5. A ticks a skill in C; A changes a skill with `/character skill` and STR in the sheet editor; K runs `/keeper development` in C.
+   - [ ] One public message with **Roll my improvements: <A's hero>**; a third account's press is refused privately; A's press posts the list and disables the button. The Keeper Console's History lists "sheet edit: <skill> old → new", "sheet edit: STR old → new", "development: <skill> old → new" (and SAN old → new when a skill reached 90); nothing about the sheet edits was posted in C.
+
 ### Multiplayer (later; needs a Keeper K, players P and Q, observer X)
 - [ ] K: `/keeper rules luck_spending:True` → rules v(N+1) and the summary says "Luck spending on"; an assistant Keeper cannot change it.
 - [ ] Before K enables it, P's failed check in the campaign channel shows no Luck button.

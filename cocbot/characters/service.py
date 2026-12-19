@@ -442,6 +442,11 @@ class InvestigatorService:
             if core and CHAR_COLUMNS[core] in changes and changes[CHAR_COLUMNS[core]] != inv.characteristics.get(core):
                 changes["core_pending"] = 0       # CX12: the core value written by entry (docs/PULP.md 1.3)
             changes.update(_clamp_resources_for(inv, changes))
+            from cocbot.campaigns.sheet_log import SHEET_CHAR, log_sheet_change     # lane B3, K5: in the history
+            for k, column in CHAR_COLUMNS.items():
+                if column in changes:
+                    log_sheet_change(self.conn, inv.id, inv.status, actor_id, SHEET_CHAR, k,
+                                     inv.characteristics.get(k), changes[column])
             return self._write(inv, changes, sync=True)
 
     def roll_characteristics(
@@ -758,6 +763,8 @@ class InvestigatorService:
         if sd.key == "cthulhu_mythos" and n is not None and n > 99:
             from cocbot.i18n import Msg
             raise ValidationError(Msg("skill_mythos_max", names, skill=sd.key))
+        from cocbot.campaigns.sheet_log import SHEET_SKILL, log_sheet_change     # lane B3, K5: in the history
+        log_sheet_change(self.conn, inv.id, inv.status, actor_id, SHEET_SKILL, sd.key, inv.skills.get(sd.key), n)
         if n is None:
             repo.remove_skill(self.conn, inv.id, sd.key)
         else:

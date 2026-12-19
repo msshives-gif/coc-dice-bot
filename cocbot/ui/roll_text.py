@@ -134,6 +134,8 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
             code = "rolls_improvement_never"
         elif roll.bonus_penalty > 0 and roll.natural_met:
             code = "rolls_improvement_bonus"
+        elif roll.rules.improvement_on == "failure" and roll.natural_met:     # lane B3: the house rule
+            code = "b3_improvement_house"
         elif roll.luck_spent and roll.rules.ruleset == PULP:     # docs/PULP.md 2.8: any Luck spent
             code = "pp_improvement_no_luck"
         elif roll.met and roll.luck_spent:

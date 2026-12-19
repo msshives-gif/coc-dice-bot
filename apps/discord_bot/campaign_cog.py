@@ -252,6 +252,8 @@ FUMBLE_COST_CHOICES = [app_commands.Choice(name="10 Luck (book default)", value=
 CHECK_DIFFICULTIES = [app_commands.Choice(name="Regular", value="regular"),      # lane Ks: as /check's
                       app_commands.Choice(name="Hard", value="hard"),
                       app_commands.Choice(name="Extreme", value="extreme")]
+IMPROVEMENT_CHOICES = [app_commands.Choice(name="Successful skill rolls (the book)", value="success"),
+                       app_commands.Choice(name="Failed skill rolls (house rule)", value="failure")]
 TALENT_PICK_CHOICES = [app_commands.Choice(name="The Keeper picks (asked before the roll)", value="keeper"),
                        app_commands.Choice(name="The player picks (in declare:)", value="player")]
 
@@ -378,9 +380,11 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                            fumble_cost="Pulp option: Luck to ignore a fumble or malfunction",
                            other_rulesets="Let investigators of another ruleset join (their sheet, this campaign's rolls)",
                            skill_cap="Highest starting skill value at creation (30-200; 0 = no cap; default 80)",
-                           talent_pick="Pulp: who picks the effect of Scary, Shadow and Handy (default the Keeper)")
+                           talent_pick="Pulp: who picks the effect of Scary, Shadow and Handy (default the Keeper)",
+                           improvement="Which skill rolls offer an improvement tick (default: successes, the book's rule)")
     @app_commands.choices(fumble=FUMBLE_CHOICES, ruleset=RULESET_CHOICES,
-                          luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES, talent_pick=TALENT_PICK_CHOICES)
+                          luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES, talent_pick=TALENT_PICK_CHOICES,
+                          improvement=IMPROVEMENT_CHOICES)
     async def rules(self, interaction: discord.Interaction,
                     critical_max: Optional[app_commands.Range[int, 1, 5]] = None,
                     fumble: Optional[app_commands.Choice[str]] = None,
@@ -394,13 +398,15 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                     fumble_cost: Optional[app_commands.Choice[int]] = None,
                     other_rulesets: Optional[bool] = None,
                     skill_cap: Optional[app_commands.Range[int, 0, 200]] = None,
-                    talent_pick: Optional[app_commands.Choice[str]] = None) -> None:
+                    talent_pick: Optional[app_commands.Choice[str]] = None,
+                    improvement: Optional[app_commands.Choice[str]] = None) -> None:
         ctx = self.ctx(interaction)
         pulp = {"ruleset": ruleset.value if ruleset else None, "luck_cap": luck_cap.value if luck_cap else None,
                 "pulp_talents": talents, "pulp_avoid_death": certain_death, "pulp_halve_san": halve_sanity,
                 "pulp_fumble_cost": fumble_cost.value if fumble_cost else None,
                 "allow_other_ruleset": other_rulesets, "skill_cap": skill_cap,     # skill_cap: lane Ha
-                "talent_pick": talent_pick.value if talent_pick else None}         # lane Tk, K2
+                "talent_pick": talent_pick.value if talent_pick else None,         # lane Tk, K2
+                "improvement_on": improvement.value if improvement else None}      # lane B3, K2
         changing = (critical_max is not None or fumble is not None
                     or luck_spending is not None or any(v is not None for v in pulp.values()))
         try:
@@ -442,6 +448,18 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             return
         await keeper_luck_recovery(interaction, ctx, camp)
 
+    @app_commands.command(name="development", description="Open the development phase: each player rolls their ticked skills")
+    @app_commands.describe(campaign=CAMPAIGN_DESC)
+    async def development(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.improvement_views import keeper_development     # lane B3, K4
+        ctx = self.ctx(interaction)
+        try:
+            camp = self._resolve(interaction, campaign)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        await keeper_development(interaction, ctx, camp)
+
     # lane Rs1: the body is apps.discord_bot.adjust_commands (the one writer: cocbot.campaigns.quick_adjust)
     @app_commands.command(name="adjust", description="Change an investigator's HP, MP, SAN or Luck (posted in its channel)")
     @app_commands.describe(investigator="Investigator in the campaign", quiet="Show the change only to you",
@@ -479,7 +497,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     sheet.autocomplete("investigator")(_adjust_investigators)
     check.autocomplete("investigator")(_adjust_investigators)
 
-    for _cmd in (panel, invite, remove, luck_recovery, adjust, sheet, check):
+    for _cmd in (panel, invite, remove, luck_recovery, development, adjust, sheet, check):
         _cmd.autocomplete("campaign")(_Base.keeper_campaigns)
     for _cmd in (assistant, channel):
         _cmd.autocomplete("campaign")(_Base.primary_campaigns)

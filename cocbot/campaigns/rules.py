@@ -25,8 +25,11 @@ PULP_FUMBLE_COSTS = (0, 10, 25)         # 0 = not allowed
 SKILL_CAP_RANGE = (30, 200)             # or 0 = no cap
 # lane Tk: who picks the effect of a part with two effects (Scary, Shadow, Handy) declared before a roll
 TALENT_PICK_MODES = ("keeper", "player")
+# lane B3: which skill rolls offer an improvement tick: successes (the book, KRB p. 94) or failures (a house rule)
+IMPROVEMENT_MODES = ("success", "failure")
 _FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending", "ruleset", "luck_cap", "pulp_talents",
-           "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost", "allow_other_ruleset", "skill_cap", "talent_pick")
+           "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost", "allow_other_ruleset", "skill_cap", "talent_pick",
+           "improvement_on")
 # The four fields upstream's profile has (28dc1fe). The fork's fields are left out of the stored JSON
 # while they hold their defaults, so a standard 7e profile stays readable by upstream code.
 _UPSTREAM_FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending")
@@ -52,6 +55,7 @@ class CampaignRules:
                                         # the hero; roll and Luck rules follow the campaign)
     skill_cap: int = 80            # lane Ha: highest starting skill value at creation (0 = no cap; docs/PULP.md)
     talent_pick: str = "keeper"    # lane Tk: "keeper" or "player" picks a two-effect part's effect (docs/PULP.md)
+    improvement_on: str = "success"   # lane B3: "success" (the book) or "failure" (house rule) rolls offer a tick
 
     def to_check_rules(self) -> CheckRules:
         return CheckRules(
@@ -114,6 +118,8 @@ def validate(values: Mapping[str, Any]) -> CampaignRules:
         raise RulesError(Msg("ha_rules_skill_cap", lo=lo, hi=hi))
     if not isinstance(rules.talent_pick, str) or rules.talent_pick not in TALENT_PICK_MODES:
         raise RulesError(Msg("tk_rules_talent_pick", modes=", ".join(TALENT_PICK_MODES)))
+    if not isinstance(rules.improvement_on, str) or rules.improvement_on not in IMPROVEMENT_MODES:
+        raise RulesError(Msg("b3_rules_improvement", modes=", ".join(IMPROVEMENT_MODES)))
     return rules
 
 

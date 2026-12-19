@@ -28,7 +28,10 @@ def rules_summary(rules: CampaignRules, lang: str) -> str:
     if not pulp and rules.luck_cap:              # the per-roll cap as a house rule in a 7e campaign (docs/PULP.md 2.20)
         pulp = render("pp_rules_cap_house", lang, cap=rules.luck_cap)
     core = f"{_rules_core(rules, lang)} · {pulp}" if pulp else _rules_core(rules, lang)
-    return f"{core} · {skill_cap_text(rules.skill_cap, lang)}"      # lane Ha: either ruleset
+    text = f"{core} · {skill_cap_text(rules.skill_cap, lang)}"      # lane Ha: either ruleset
+    if rules.improvement_on == "failure":                            # lane B3: the house rule, when it is on
+        text += " · " + render("b3_rules_failure", lang)
+    return text
 
 
 def skill_cap_text(cap: int, lang: str) -> str:
@@ -104,7 +107,7 @@ def roster_screen(campaign_name: str, entries: Sequence[RosterEntry], pending_co
 def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None) -> str:
     """One history line: '#12 · 2026-10-21 18:04 · @actor · Ada · HP 12 → 7 — reason'."""
     params = {"old": ev.old_value or "", "new": ev.new_value or "", "ref": ev.reverts_event_id or "",
-              "kind": ev.kind}
+              "kind": ev.kind, "skill": ev.field or "", "field": ev.field or ""}      # lane B3: a sheet line's field
     if ev.kind in ("invite", "deny", "assistant_add"):
         params["new"] = mention(ev.new_value)
     if ev.kind in ("remove", "assistant_remove"):

@@ -121,7 +121,8 @@ class Roll:
                                         self.luck_spent, self.rules.ruleset,
                                         talent_withholds=self.no_improvement_talent is not None,
                                         replaced=self.replaced_by is not None,
-                                        subject_key=self.subject_key, bonus_penalty=self.bonus_penalty)
+                                        subject_key=self.subject_key, bonus_penalty=self.bonus_penalty,
+                                        on=self.rules.improvement_on)       # lane B3: the campaign's tick rule
 
     def facts(self) -> RollFacts:
         return RollFacts(self.subject_kind, self.subject_key, self.investigator_id is not None, self.attempt,

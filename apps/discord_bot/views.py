@@ -69,8 +69,16 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     names = skill_display_names(svc.conn, shown.skills.keys())
     from cocbot.specializations import names_for         # a specialization: the family in the viewer's language
     names.update(names_for(svc.conn, list(shown.skills), lang))
+    from cocbot.rolls.improvement import ticked              # lane B3, K3: ticked skills marked in the list
+    ticks = ticked(svc.conn, inv.id)
+    for key in ticks:
+        names[key] = f"{names.get(key, key)} 📈"
     active = svc.active(inv.owner_user_id, guild_id)
     embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id), lang=lang)
+    if ticks:
+        from cocbot.i18n import label as _label, render as _render
+        embed.add_field(name=_label("b3_sheet_ticks_title", lang, 256),
+                        value=_render("b3_sheet_ticks", lang, n=len(ticks)), inline=False)
     notes = creation_notes_field(svc.conn, shown, lang)      # stored when creation was finished from Review
     if notes is not None:
         embed.add_field(name=notes[0], value=notes[1], inline=False)

@@ -82,7 +82,7 @@ class LaneNbTests(rs.RsBase):
         events = self.events_since(last)
         self.assertIn((self.erin_id, str(ALICE), "resource", "hp", "10", "14", "First Aid (base)"), events)
         self.assertIn("pulp_heal", [e[2] for e in events])
-        self.assertIsNone(msg.edits[-1]["view"])                     # no Heal left on the roll
+        self.assertIsNone(getattr(msg.edits[-1]["view"], "heal_button", None))     # no Heal left (the Tick may stay)
         again = self.press(view.heal_button).response.calls[0]
         self.assertIn("given already", play.text_of(again))
         self.assertEqual(self.values(self.erin_id)[0], 14)
