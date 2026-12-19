@@ -77,9 +77,10 @@ def _latest_roll(db_path: str, user_id: object) -> int:
     return int(r[0] or 0)
 
 
-async def picking(db_path: str, interaction, args, lang: str, go: Go) -> None:
+async def picking(db_path: str, interaction, args, lang: str, go: Go) -> Optional["PickView"]:
     """W-1: go(interaction, args) makes and posts the roll; a weapon-skill roll with no weapon picked or named raises
-    PickNeeded there (nothing rolled), and the question is asked first, go running again with the pick. Then W-4."""
+    PickNeeded there (nothing rolled), and the question is asked first, go running again with the pick. Then W-4.
+    Returns the question when one was asked (fix FX15P: a party prompt holds it), else None."""
     from apps.discord_bot.roll_views import PickNeeded
     before = _latest_roll(db_path, interaction.user.id)
     try:
@@ -87,8 +88,9 @@ async def picking(db_path: str, interaction, args, lang: str, go: Go) -> None:
     except PickNeeded as need:
         view = PickView(db_path, interaction, need.plan, args, lang, go, before)
         await interaction.response.send_message(view.text(), view=view, ephemeral=True)
-        return
+        return view
     await offer_add(db_path, interaction, before, lang)
+    return None
 
 
 def _skill_name(conn, key: str, lang: str) -> str:

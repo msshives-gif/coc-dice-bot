@@ -8,7 +8,8 @@ the Keeper needs beside each name. Nothing here writes: the roll prompt is the p
 
 Left out: a participant marked Unconscious, Dying or Dead (cocbot.pulp.states) is left out of "everyone" and of the group
 Luck roll; the lowest Luck is read among the others (Keeper Rulebook p. 90; the bot does not know who is in the scene,
-so it reads every active participant who is not left out: the bot's own reading).
+so it reads every active participant who is not left out, or (fix FX15P) the names the Keeper picked: the bot's own
+reading).
 """
 from __future__ import annotations
 
@@ -35,6 +36,7 @@ class Row:
     value: Optional[int]                 # None: /check could not resolve the subject for this participant
     down: Tuple[str, ...]                # the Unconscious / Dying / Dead keys held, worst first
     marks: Tuple[tuple, ...]             # (state_key, bot_key, label) of the marks shown beside the name
+    label: str = ""                      # fix FX15P: what /check names the subject for this participant
 
     def marks_text(self, lang: str) -> str:
         return ", ".join(dict.fromkeys(condition_text(s, b, l, lang) for s, b, l in self.marks))
@@ -63,12 +65,19 @@ class Readout:
     def luck(self) -> bool:
         return self.kind == "characteristic" and str(self.key).upper() == "LUCK"
 
-    def lowest(self) -> Optional[Row]:
+    @property
+    def mixed(self) -> bool:
+        """Fix FX15P: the subject is not the same skill for everyone (one's own language is another's learned one):
+        each participant is then labelled with their own."""
+        return len({r.label for r in self.rows if r.value is not None}) > 1
+
+    def lowest(self, among=None) -> Optional[Row]:
         """The group Luck roller: the lowest Luck among the participants not left out (Keeper Rulebook p. 90); a tie
-        goes to the first in the readout's order (the bot's reading). None when this is not Luck or nobody is left."""
+        goes to the first in the readout's order (the bot's reading). None when this is not Luck or nobody is left.
+        among (fix FX15P): only those rows (the names the Keeper picked as present)."""
         if not self.luck:
             return None
-        able = [r for r in self.rows if not r.down and r.value is not None]
+        able = [r for r in (self.rows if among is None else among) if not r.down and r.value is not None]
         return min(able, key=lambda r: r.value) if able else None
 
 
@@ -108,7 +117,7 @@ def readout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, what: 
         keys = keys_of(entry.conditions)
         rows.append(Row(inv.id, inv.name, str(entry.participant.user_id),
                         None if target is None else int(target.value), tuple(k for k in keys if k in DOWN),
-                        _marks(entry.conditions)))
+                        _marks(entry.conditions), "" if target is None else str(target.label)))
     if first is None:
         if error is not None:
             raise error
@@ -116,7 +125,8 @@ def readout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, what: 
     if conn.in_transaction:          # resolving an untrained specialization may define it; nothing is kept
         conn.rollback()
     rows.sort(key=lambda r: (r.value is None, -(r.value or 0), r.name.casefold()))
-    return Readout(camp.id, camp.name, raw, first.label, first.kind, str(first.key or ""), tuple(rows))
+    shown = first.label if len({r.label for r in rows if r.value is not None}) <= 1 else raw   # fix FX15P: as typed
+    return Readout(camp.id, camp.name, raw, shown, first.kind, str(first.key or ""), tuple(rows))
 
 
 __all__ = ["DOWN", "Readout", "Row", "readout"]

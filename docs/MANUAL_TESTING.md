@@ -992,6 +992,10 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] No difficulty or dice selects; the post states the loss; after P's roll, the loss is posted as the Sanity loss form posts it (SAN old → new, the day's total, Reduce with Luck after a failure) and the roll's **Sanity loss** button is gone.
 6. K: `/keeper party what:Luck` (Erin healed: `/keeper adjust investigator:Erin hp:24`), **Group Luck roll**.
    - [ ] The readout marks the lowest Luck; the post names that one as rolling for the group (Keeper Rulebook p. 90); the roll has no Spend Luck and no Push.
+7. (Fix FX15P) K: `/keeper party what:Luck`, picks only the one with the higher Luck: the button reads **Group Luck: lowest of those picked**; press it.
+   - [ ] The post prompts the picked one, saying "among those picked as present".
+8. (Fix FX15P) K: `/keeper party what:Fighting (Brawl)`, **Prompt everyone**; P presses **Roll** (the weapon question opens), presses **Roll** again, then answers Unarmed.
+   - [ ] The second press says the weapon question is open and opens none; after the answer the post shows Ada rolled (#roll); P's next press says already rolled; K's **Roll** does not offer Ada.
 
 ### Batch fifteen, lane T: Tough Guy on the hit's own post (A the player and K the Keeper, two accounts; Masks a Pulp campaign at #table C with A's Ada (24 HP, Luck 50, Tough Guy) and Erin)
 1. K, in C: `/keeper adjust investigator:Ada hp:-3`.

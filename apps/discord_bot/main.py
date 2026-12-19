@@ -278,7 +278,9 @@ def register_commands(bot: CocBot) -> None:
             await plain_check(interaction, args)
         await picking(bot.db_path, interaction, args, lang, go)
 
-    async def plain_check(interaction, args) -> None:
+    async def plain_check(interaction, args, stored=None) -> None:
+        """stored (fix FX15P): called with the roll once it is written, before any Discord call (a party prompt counts
+        it and enters its Sanity loss there)."""
         from apps.discord_bot.views import Ctx
         from cocbot.i18n import render
         from cocbot.preferences import get_language
@@ -319,6 +321,8 @@ def register_commands(bot: CocBot) -> None:
             request.sent()                      # lane Tk3, Y3: its window counts from the posting
             return
         roll = out.roll
+        if stored is not None:
+            stored(roll)
 
         from apps.discord_bot.wound_views import after_check, judge_check   # lane S3; sweep W: judged before drawn
         from apps.discord_bot.roll_views import difficulty_dropped_line     # sweep S, S9
@@ -336,6 +340,8 @@ def register_commands(bot: CocBot) -> None:
         await after_check(bot.db_path, interaction, roll, lang, judged_now)
         from apps.discord_bot.pulp_next import after_augment     # batch 15 J-3: an augmented use's Sanity
         await after_augment(bot.db_path, interaction, roll, lang)
+
+    check.extras["plain_check"] = plain_check      # fix FX15P: a party prompt's roll (party_views.PromptView)
 
     @tree.command(name="rolls", description="Your recent checks (private)")
     @app_commands.describe(roll="Show one roll in detail (its number, e.g. 12)")

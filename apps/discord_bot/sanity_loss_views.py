@@ -155,29 +155,15 @@ class SanityLossModal(discord.ui.Modal):
         lang = self.lang
         who = interaction.user.id if actor is None else actor
         try:
-            with get_conn(self.db_path) as conn:
-                from cocbot.campaigns.sanity_used import near_names
-                typed = getattr(self.creature, "value", None) or None
-                roll = SL._roll(conn, self.roll_id)
-                near = near_names(conn, roll.campaign_id, typed) if typed and roll is not None and roll.campaign_id else []
-                rec = SL.apply_loss(conn, who, self.roll_id, self.loss.value, creature=typed)
-                pulp = CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset == PULP
-                reducible = pulp and SL.offers_reduce(conn, rec)        # sweep S, S1: not after a success
+            text, view = write_loss(self.db_path, who, self.roll_id, self.loss.value,
+                                    getattr(self.creature, "value", None) or None, lang)
         except SL.AlreadyApplied as e:
             await _private(interaction, _already(e.loss, lang, self.db_path))
             return
         except CharacterError as e:
             await reply_error(interaction, e, _ctx(self.db_path, interaction, lang))
             return
-        view = ReduceView(self.db_path, rec, lang) if reducible else None
-        # lane S2: the day's total, any insanity, and Roll INT for the player (sanity_day_views)
-        from apps.discord_bot.sanity_day_views import follow, send_parts, send_post, with_lines
-        lines, view, news = follow(self.db_path, who, rec.campaign_id, rec.investigator_id,
-                                   rec.event_id, lang, host=view, reducible=view is not None)
-        if near:                                    # lane IN: a new creature name close to one already used
-            lines = [render("in_near" if rec.event_id is not None else "in_near_zero", lang, typed=rec.creature,
-                            known=", ".join(near)), *lines]     # B10 fix, T5: a loss of 0 has nothing to revert
-        text = with_lines(loss_text(rec, lang, insanity_line=news is None), lines)
+        from apps.discord_bot.sanity_day_views import send_parts, send_post
         if said is None and actor is None:
             await send_post(interaction, text, view)
         elif said is None:
@@ -192,6 +178,28 @@ class SanityLossModal(discord.ui.Modal):
                 hold(view, self.roll_message)
             except discord.HTTPException:           # pragma: no cover - message gone
                 log.warning("Could not update the roll message after its Sanity loss")
+
+
+def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creature: Optional[str], lang: str):
+    """The form's writer without its post (fix FX15P): the loss written once, and what it brings (the day's total, an
+    insanity: sanity_day_views.follow) judged and written too, before any Discord call. (the post's text, its view).
+    Raises SL.AlreadyApplied or the refusal (CharacterError); nothing is written then."""
+    from cocbot.campaigns.sanity_used import near_names
+    with get_conn(db_path) as conn:
+        roll = SL._roll(conn, roll_id)
+        near = near_names(conn, roll.campaign_id, creature) if creature and roll is not None and roll.campaign_id else []
+        rec = SL.apply_loss(conn, actor, roll_id, typed, creature=creature)
+        pulp = CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset == PULP
+        reducible = pulp and SL.offers_reduce(conn, rec)        # sweep S, S1: not after a success
+    view = ReduceView(db_path, rec, lang) if reducible else None
+    # lane S2: the day's total, any insanity, and Roll INT for the player (sanity_day_views)
+    from apps.discord_bot.sanity_day_views import follow, with_lines
+    lines, view, news = follow(db_path, actor, rec.campaign_id, rec.investigator_id,
+                               rec.event_id, lang, host=view, reducible=view is not None)
+    if near:                                    # lane IN: a new creature name close to one already used
+        lines = [render("in_near" if rec.event_id is not None else "in_near_zero", lang, typed=rec.creature,
+                        known=", ".join(near)), *lines]     # B10 fix, T5: a loss of 0 has nothing to revert
+    return with_lines(loss_text(rec, lang, insanity_line=news is None), lines), view
 
 
 def bout_running(db_path: str, keeper_id: object, roll_id: int, typed: object):
@@ -593,4 +601,4 @@ class ResilientModal(discord.ui.Modal):
         await self.parent.prompt(interaction, self.rec, self.lang, int(text), self.message, halve)
 
 
-__all__ = ["BoutQuestionView", "ReduceView", "ResilientModal", "SanityLossModal", "ask_bout", "press_loss"]
+__all__ = ["BoutQuestionView", "ReduceView", "ResilientModal", "SanityLossModal", "ask_bout", "press_loss", "write_loss"]

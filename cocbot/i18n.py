@@ -5332,6 +5332,21 @@ CATALOG: Dict[str, tuple] = {
     "b15j_k_already": ("**{name}** has rolled already (#{roll}).",
         "**{name}** 已经掷过了（#{roll}）。"),
     # --- END b15j ---------------------------------------------------------------------------------------------------
+    # --- BEGIN fx15p: fix run FX15P (the party readout and its prompts) -----------------------------------------------
+    "fx15p_pick_open": ("The weapon question for **{name}**'s roll on this prompt is open: answer it there (it closes "
+                        "after 10 minutes unanswered). This press opens no second one.",
+                        "本提示中 **{name}** 的检定的武器问题仍未回答：请在那里回答（10 分钟无人回答即关闭）。此次按下不会再打开一个。"),
+    "fx15p_not_keeper": ("You are not a Keeper of **{campaign}** now, so this does nothing.",
+                         "你现在不是 **{campaign}** 的守密人，因此此操作无效。"),
+    "fx15p_btn_group_picked": ("Group Luck: lowest of those picked", "团队幸运：所选者中最低"),
+    "fx15p_prompt_group_picked": ("🍀 {keeper} calls for a **group Luck roll** (Keeper Rulebook p. 90): {who} has the "
+                                  "lowest Luck among those picked as present, and rolls for the group. Press **Roll**.",
+                                  "🍀 {keeper} 要求进行 **团队幸运检定**（守秘人规则书第 90 页）：{who} 是所选在场者中幸运最低的，"
+                                  "代表全队掷骰。请按 **掷骰**。"),
+    "fx15p_help_group": ("**Group Luck roll**: the lowest Luck among the names you picked (those in the scene); with "
+                         "no name picked, among everyone not left out.",
+                         "**团队幸运检定**：在你所选的名字（在场者）中幸运最低者掷骰；未选名字时，在所有未被排除者中取最低。"),
+    # --- END fx15p --------------------------------------------------------------------------------------------------
 }
 
 # Params holding canonical skill keys, localized at render time.

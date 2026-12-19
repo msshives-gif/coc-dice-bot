@@ -2,8 +2,10 @@
 
 The readout (cocbot.campaigns.party) is private to the Keeper. From it the Keeper prompts one name, several or everyone
 (or the lowest Luck for a group Luck roll, Keeper Rulebook p. 90): ONE public post in the campaign's channel names and
-pings them, with a Roll button. A prompted player's press runs /check itself (the registered command's own callback,
-with the prompt's subject, difficulty and dice), so the roll is the player's ordinary /check with all it carries.
+pings them, with a Roll button. A prompted player's press runs /check itself (the registered command's own roll path,
+main.plain_check, through the weapon question where there is one, with the prompt's subject, difficulty and dice), so
+the roll is the player's ordinary /check with all it carries. Fix FX15P: the roll counts, and the prompt's Sanity loss
+is written, when the roll is written and before anything is posted.
 Batch 15 J-4: a Keeper's press makes the roll of a prompted player who has not rolled (several: the Keeper picks
 which, privately), in the open, as the investigator's own roll (pulp_next.keeper_con_roll, the route of a
 Keeper-pressed CON roll: the post names the Keeper; Luck and Push stay the player's); it counts as that player's roll. A
@@ -82,6 +84,8 @@ def readout_text(ro: Readout, lang: str) -> str:
     for r in ro.rows:
         value = "—" if r.value is None else str(r.value)
         line = f"`{value:>3}` **{r.name}** <@{r.user_id}>"
+        if ro.mixed and r.value is not None:        # fix FX15P: this participant's own skill for the subject
+            line += f" · {r.label}"
         if r.marks:
             line += f" · {r.marks_text(lang)}"
         if r.value is None:
@@ -92,6 +96,8 @@ def readout_text(ro: Readout, lang: str) -> str:
             line += f" · 🍀 {render('b15r_tag_lowest', lang)}"
         lines.append(line)
     help_lines = [render("b15r_help", lang)]
+    if ro.luck:
+        help_lines.append(render("fx15p_help_group", lang))
     if ro.sanity:
         help_lines.append(render("b15r_help_san", lang))
     if ro.no_dice:
@@ -163,6 +169,8 @@ class LossModal(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         from cocbot.campaigns.sanity_loss import parse_loss
         lang = self.panel.ctx.lang
+        if not await self.panel._gate(interaction):
+            return
         try:
             parse_loss(self.loss.value)
         except CharacterError as e:
@@ -215,17 +223,37 @@ class ReadoutView(OwnedView):
         self.add_item(b)
         return b
 
+    async def _gate(self, interaction) -> bool:
+        """Fix FX15P: every control of the readout acts only for a Keeper or assistant of the campaign as they are now
+        (refused in words otherwise)."""
+        with get_conn(self.ctx.db_path) as conn:
+            ok = CampaignService(conn).role_of(self.ro.campaign_id, interaction.user.id) in KEEPER_ROLES
+        if not ok:
+            await _private(interaction, f"⚠️ {render('fx15p_not_keeper', self.ctx.lang, campaign=self.ro.campaign_name)}")
+        return ok
+
     # --- the settings ---
     async def _picked(self, interaction: discord.Interaction) -> None:
+        if not await self._gate(interaction):
+            return
         self.picked = [int(v) for v in self.pick.values]
+        if self.group_button is not None:           # fix FX15P: the group Luck roll is among those picked
+            self.group_button.label = label("fx15p_btn_group_picked" if self.picked else "b15r_btn_group",
+                                            self.ctx.lang, 80)
+            await interaction.response.edit_message(view=self)
+            return
         await interaction.response.defer()
 
     async def _diff(self, interaction: discord.Interaction) -> None:
+        if not await self._gate(interaction):
+            return
         value = self.diff_select.values[0] if self.diff_select.values else "regular"
         self.difficulty = value if value in DIFFICULTIES else "regular"
         await interaction.response.defer()
 
     async def _bp(self, interaction: discord.Interaction) -> None:
+        if not await self._gate(interaction):
+            return
         try:
             self.bp = max(-MAX_BONUS_PENALTY_DICE, min(MAX_BONUS_PENALTY_DICE, int(self.bp_select.values[0])))
         except (IndexError, ValueError):
@@ -233,6 +261,8 @@ class ReadoutView(OwnedView):
         await interaction.response.defer()
 
     async def _set_loss(self, interaction: discord.Interaction) -> None:
+        if not await self._gate(interaction):
+            return
         await interaction.response.send_modal(LossModal(self))
 
     # --- the actions ---
@@ -303,19 +333,25 @@ class ReadoutView(OwnedView):
         await self._post(interaction, ro, able, down, cannot)
 
     async def _group(self, interaction: discord.Interaction) -> None:
+        """The group Luck roll (Keeper Rulebook p. 90: the lowest Luck among those in the scene). Fix FX15P: with names
+        picked, those are the scene, and the lowest among them who are not left out rolls; with none picked, among
+        everyone not left out (the bot's reading: it does not know who is in the scene)."""
         ro = await self._fresh(interaction)
         if ro is None:
             return
-        lowest = ro.lowest()
+        among = self._chosen(ro) if self.picked else list(ro.rows)
+        lowest = ro.lowest(among)
+        down = [r for r in among if r.down]
         if lowest is None:
-            down = [r for r in ro.rows if r.down]
             await _private(interaction, f"⚠️ {render('b15r_none_able', self.ctx.lang, people=_names(down, self.ctx.lang, marks=True) or '—')}")
             return
-        await self._post(interaction, ro, [lowest], [r for r in ro.rows if r.down], [], group=True)
+        await self._post(interaction, ro, [lowest], down, [], group="picked" if self.picked else True)
 
     async def _hidden(self, interaction: discord.Interaction) -> None:
         """R-3: the concealed check (`/keeper check`) for one picked participant, with the prompt's options."""
         from apps.discord_bot.keeper_check import check_command
+        if not await self._gate(interaction):
+            return
         if len(self.picked) != 1:
             await _private(interaction, f"⚠️ {render('b15r_hidden_one', self.ctx.lang)}")
             return
@@ -355,6 +391,7 @@ class PromptView(discord.ui.View):
         self.prompted: Dict[str, Row] = {r.user_id: r for r in rows}
         self.down, self.cannot = down, cannot
         self.rolled: Dict[str, Optional[int]] = {}      # user id -> the roll (None: being rolled now)
+        self.asking: Dict[str, discord.ui.View] = {}    # fix FX15P: user id -> the weapon question open for their roll
         self.message = None
         self._channel = None
         self.roll_button = discord.ui.Button(label=label("b15r_btn_roll", lang, 80), emoji="🎲",
@@ -368,9 +405,11 @@ class PromptView(discord.ui.View):
 
     def text(self) -> str:
         lang, ro = self.lang, self.ro
-        who = ", ".join(f"<@{r.user_id}> (**{r.name}**)" for r in self.prompted.values())
+        who = ", ".join(f"<@{r.user_id}> (**{r.name}**{', ' + r.label if ro.mixed else ''})"
+                        for r in self.prompted.values())
         if self.group:
-            lines = [render("b15r_prompt_group", lang, keeper=mention(self.keeper_id), who=who)]
+            code = "fx15p_prompt_group_picked" if self.group == "picked" else "b15r_prompt_group"
+            lines = [render(code, lang, keeper=mention(self.keeper_id), who=who)]
         else:
             lines = [render("b15r_prompt", lang, keeper=mention(self.keeper_id), what=ro.label,
                             how=_how(lang, self.difficulty, self.bp), who=who)]
@@ -390,28 +429,45 @@ class PromptView(discord.ui.View):
             lines.append(render("b15r_all_rolled", lang))
         return "\n".join(lines)[:TEXT_MAX]
 
-    def _refusal(self, uid: str) -> Optional[str]:
-        """Why this press rolls nothing (in the presser's language), or None."""
-        lang = self.lang
+    def _refusal(self, uid: str, lang: Optional[str] = None) -> Optional[str]:
+        """Why this press (or this weapon answer) rolls nothing for prompted player uid (in the presser's language), or
+        None: already rolled or being rolled, the weapon question for that roll open, or that player's investigator no
+        longer the one the prompt named (fix FX15P: read again when the weapon question is answered)."""
         with get_conn(self.db_path) as conn:
             from cocbot.preferences import get_language
-            lang = get_language(conn, uid, None)
+            lang = lang or get_language(conn, uid, None)
             svc = CampaignService(conn)
             if uid not in self.prompted:
                 return render("b15r_not_prompted", lang, people=_names(self.prompted.values(), lang))
+            row = self.prompted[uid]
             if uid in self.rolled:
                 r = self.rolled[uid]
                 return render("b15r_rolling", lang) if r is None else render("b15r_already", lang, roll=r)
-            row = self.prompted[uid]
+            if self._asking(uid):
+                return render("fx15p_pick_open", lang, name=row.name)
             here = svc.campaign_for_channel(self._channel)
             ctx = svc.context(uid, self._channel) if here is not None and here.id == self.ro.campaign_id else None
             if ctx is None or ctx.participant.investigator_id != row.investigator_id:
                 return render("b15r_not_playing", lang, name=row.name)
         return None
 
+    def _asking(self, uid: str) -> bool:
+        """Fix FX15P: a weapon question for uid's roll on this prompt is open (asked at their press or a Keeper's)."""
+        q = self.asking.get(uid)
+        return q is not None and not q.is_finished()
+
     def _is_keeper(self, uid: str) -> bool:
         with get_conn(self.db_path) as conn:
             return CampaignService(conn).role_of(self.ro.campaign_id, uid) in KEEPER_ROLES
+
+    def _stored(self, uid: str, row: Row, roll, interaction, notes: list) -> None:
+        """Fix FX15P: the prompt's roll is written: counted as uid's one roll, and the loss set on the prompt entered
+        for it with what it brings, all before any Discord call (what to post is kept in notes)."""
+        if roll is None or int(roll.investigator_id or 0) != int(row.investigator_id):
+            return
+        self.rolled[uid] = int(roll.id)
+        if self.loss:
+            notes.append(self._write_loss(interaction, int(roll.id), row))
 
     async def _roll(self, interaction: discord.Interaction) -> None:
         uid = str(interaction.user.id)
@@ -423,30 +479,32 @@ class PromptView(discord.ui.View):
         if why is not None:
             await _private(interaction, f"⚠️ {why}")
             return
-        self.rolled[uid] = None                         # a second press while this one runs is refused
+        from apps.discord_bot.roll_views import CheckArgs
+        from apps.discord_bot.weapon_pick_views import picking
         row = self.prompted[uid]
-        with get_conn(self.db_path) as conn:
-            before = conn.execute("SELECT COALESCE(MAX(roll_id), 0) FROM rolls").fetchone()[0]
-        from discord import app_commands
-        check = self.bot.tree.get_command("check")
-        difficulty = app_commands.Choice(name=self.difficulty.title(), value=self.difficulty)
-        try:
-            await check.callback(interaction, self.ro.what, self.bp, difficulty)
-        finally:
-            with get_conn(self.db_path) as conn:
-                found = conn.execute(
-                    "SELECT roll_id FROM rolls WHERE roll_id>? AND user_id=? AND campaign_id=? AND investigator_id=? "
-                    "ORDER BY roll_id LIMIT 1", (int(before), uid, int(self.ro.campaign_id),
-                                                 int(row.investigator_id))).fetchone()
-            if found is None:
-                del self.rolled[uid]                    # /check refused it and said why: the player may press again
-            else:
-                self.rolled[uid] = int(found[0])
-        if found is None:
-            return
-        await self._redraw(interaction)
-        if self.loss:
-            await self._enter_loss(interaction, int(found[0]), row)
+        plain = self.bot.tree.get_command("check").extras["plain_check"]
+        lang = _lang(self.db_path, interaction)
+        notes: list = []
+
+        async def go(it, a) -> None:
+            """The player's own /check (main.plain_check), at the press or at the weapon question's answer."""
+            again = self._refusal(uid)
+            if again is not None:
+                await _private(it, f"⚠️ {again}")
+                return
+            self.rolled[uid] = None                     # a second press while this one runs is refused
+            try:
+                await plain(it, a, stored=lambda roll: self._stored(uid, row, roll, it, notes))
+            finally:
+                if self.rolled.get(uid, 0) is None:     # /check refused it and said why: the player may press again
+                    del self.rolled[uid]
+            if self.rolled.get(uid) is None:
+                return
+            await self._redraw(SimpleNamespace(message=getattr(interaction, "message", None) or self.message))
+            await self._say_loss(it, notes)
+        asked = await picking(self.db_path, interaction, CheckArgs(self.ro.what, self.bp, self.difficulty), lang, go)
+        if asked is not None:
+            self.asking[uid] = asked
 
     # --- batch 15 J-4: a Keeper's press rolls for an absent player ---
     async def _keeper_press(self, interaction: discord.Interaction) -> None:
@@ -466,6 +524,25 @@ class PromptView(discord.ui.View):
         await interaction.response.send_message(render("b15j_k_which", lang), ephemeral=True,
                                                 view=KeeperWhichView(self, waiting, prompt, lang))
 
+    def _keeper_refusal(self, keeper: object, uid: str, lang: str) -> Optional[str]:
+        """Fix FX15P: why a Keeper's roll for uid is not made now: the presser no longer a Keeper of the campaign
+        (read at each step: the press, the choice of whose roll, the weapon answer), or the player's own refusal."""
+        if not self._is_keeper(str(keeper)):
+            return render("fx15p_not_keeper", lang, campaign=self.ro.campaign_name)
+        row = self.prompted[uid]
+        if uid in self.rolled:                          # rolled (or being rolled) since the Keeper pressed
+            r = self.rolled[uid]
+            return render("b15r_rolling", lang) if r is None else render("b15j_k_already", lang, name=row.name, roll=r)
+        if self._asking(uid):
+            return render("fx15p_pick_open", lang, name=row.name)
+        with get_conn(self.db_path) as conn:            # the player's investigator still plays here, as for their press
+            svc = CampaignService(conn)
+            here = svc.campaign_for_channel(self._channel)
+            ctx = svc.context(uid, self._channel) if here is not None and here.id == self.ro.campaign_id else None
+        if ctx is None or ctx.participant.investigator_id != row.investigator_id:
+            return render("b15r_not_playing", lang, name=row.name)
+        return None
+
     async def _keeper_roll(self, interaction, uid: str, prompt, lang: str) -> None:
         """The roll for prompted player uid, at a Keeper's press (a weapon skill: the weapon question goes to that
         Keeper, weapon_pick_views.picking)."""
@@ -474,40 +551,40 @@ class PromptView(discord.ui.View):
         from apps.discord_bot.weapon_pick_views import picking
         from apps.discord_bot.wound_views import after_check, judge_check
         row = self.prompted[uid]
-        with get_conn(self.db_path) as conn:            # the player's investigator still plays here, as for their press
-            svc = CampaignService(conn)
-            here = svc.campaign_for_channel(self._channel)
-            ctx = svc.context(uid, self._channel) if here is not None and here.id == self.ro.campaign_id else None
-        if ctx is None or ctx.participant.investigator_id != row.investigator_id:
-            await _private(interaction, f"⚠️ {render('b15r_not_playing', lang, name=row.name)}")
+        why = self._keeper_refusal(interaction.user.id, uid, lang)
+        if why is not None:
+            await _private(interaction, f"⚠️ {why}")
             return
         args = CheckArgs(self.ro.what, self.bp, self.difficulty)
         keeper = interaction.user.id
+        notes: list = []
 
         async def go(it, a) -> None:
-            if uid in self.rolled:                  # rolled (or being rolled) since the Keeper pressed
-                r = self.rolled[uid]
-                await _private(it, f"⚠️ {render('b15r_rolling', lang) if r is None else render('b15j_k_already', lang, name=row.name, roll=r)}")
+            again = self._keeper_refusal(it.user.id, uid, lang)
+            if again is not None:
+                await _private(it, f"⚠️ {again}")
                 return
             self.rolled[uid] = None
             box: dict = {}
+
+            def judged(rl) -> None:                     # before the roll is posted: judged, counted, its loss entered
+                box.update(j=judge_check(self.db_path, rl, keeper, lang))
+                self._stored(uid, row, rl, it, notes)
             roll = None
             try:
                 roll = await keeper_con_roll(it, self.db_path, int(self.ro.campaign_id), int(row.investigator_id), lang,
-                                             judge=lambda rl: box.update(j=judge_check(self.db_path, rl, keeper, lang)),
-                                             dying_roll=True, args=a)
+                                             judge=judged, dying_roll=True, args=a)
             finally:
-                if roll is None:
+                if self.rolled.get(uid, 0) is None:
                     del self.rolled[uid]
-                else:
-                    self.rolled[uid] = int(roll.id)
             if roll is None:
                 return
             await after_check(self.db_path, it, roll, lang, box.get("j"))
             await self._redraw(prompt)
-            if self.loss:
-                await self._enter_loss(it, int(roll.id), row)
-        await picking(self.db_path, interaction, args, lang, go)
+            await self._say_loss(it, notes)
+        asked = await picking(self.db_path, interaction, args, lang, go)
+        if asked is not None:
+            self.asking[uid] = asked
 
     async def _redraw(self, interaction) -> None:
         everyone = all(self.rolled.get(u) is not None for u in self.prompted)
@@ -524,42 +601,36 @@ class PromptView(discord.ui.View):
         except discord.HTTPException:
             log.warning("campaign %s: could not update the roll prompt", self.ro.campaign_id)
 
-    async def _enter_loss(self, interaction, roll_id: int, row: Row) -> None:
-        """The loss set on the prompt, entered for this roll by the Sanity loss form's writer, the Keeper as actor.
-        A bout that may still be running, or a refusal, leaves it to the roll's own Sanity loss button (said)."""
-        from apps.discord_bot.sanity_loss_views import SanityLossModal, bout_running
+    def _write_loss(self, interaction, roll_id: int, row: Row):
+        """The loss set on the prompt, entered for this roll by the Sanity loss form's writer (write_loss), the Keeper
+        as actor, before the roll is posted (fix FX15P). A bout that may still be running, or a refusal, leaves it to
+        the roll's own Sanity loss button. (text, view) to post, or None."""
+        from apps.discord_bot.sanity_loss_views import bout_running, write_loss
         from apps.discord_bot.views import error_text
         from cocbot.campaigns import sanity_loss as SL
         lang = self.lang
         try:
-            found = bout_running(self.db_path, self.keeper_id, roll_id, self.loss)
+            if bout_running(self.db_path, self.keeper_id, roll_id, self.loss) is not None:
+                return render("b15r_loss_bout", lang, name=row.name), None
+            return write_loss(self.db_path, self.keeper_id, roll_id, self.loss, None, lang)
         except SL.AlreadyApplied:
-            return
+            return None
         except CharacterError as e:
             ctx = Ctx(self.db_path, self.keeper_id, getattr(interaction, "guild_id", None), lang, self._channel)
-            await interaction.followup.send(render("b15r_loss_refused", lang, name=row.name,
-                                                   reason=error_text(e, ctx))[:TEXT_MAX])
-            return
-        if found is not None:
-            await interaction.followup.send(render("b15r_loss_bout", lang, name=row.name)[:TEXT_MAX])
-            return
-        player_lang = _lang(self.db_path, interaction)
-        roll_message = None
-        try:
-            roll_message = await interaction.original_response()
-        except (AttributeError, discord.HTTPException):
-            roll_message = None
+            return render("b15r_loss_refused", lang, name=row.name, reason=error_text(e, ctx)), None
 
-        def refresh():
-            from apps.discord_bot.roll_views import roll_view
-            from cocbot.rolls.service import RollService
-            with get_conn(self.db_path) as conn:
-                roll = RollService(conn)._get(roll_id)
-            return roll_view(self.db_path, roll, interaction.user.display_name, player_lang)
-
-        modal = SanityLossModal(self.db_path, roll_id, row.name, lang, roll_message=roll_message, refresh=refresh)
-        modal.loss, modal.creature = _Typed(self.loss), _Typed(None)
-        await modal.enter(interaction, actor=self.keeper_id)
+    async def _say_loss(self, interaction, notes: list) -> None:
+        """The loss entered for the roll, posted under it (send_parts: the Sanity loss form's post). The loss is
+        written already: a failed send loses only this message."""
+        from apps.discord_bot.sanity_day_views import send_parts
+        for note in notes:
+            if note is None:
+                continue
+            text, view = note
+            try:
+                await send_parts(interaction.followup.send, interaction.followup.send, text, view)
+            except discord.HTTPException:
+                log.warning("campaign %s: could not post a prompt's Sanity loss", self.ro.campaign_id)
 
 
 class KeeperWhichView(discord.ui.View):

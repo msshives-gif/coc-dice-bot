@@ -2009,8 +2009,10 @@ Other limits:
   phobia or mania only by a condition name beginning "Phobia" or "Mania".
 - the party readout (batch 15 R; docs/CAMPAIGNS.md "The party readout and roll prompts"): a prompt lives in memory
   as its buttons do, so a restart of the bot, or 30 minutes, ends it (its rolls stand; anyone not yet rolled uses
-  `/check`); the bot does not know who is in the scene, so the group Luck roll is the lowest among every active
-  participant not marked Unconscious, Dying or Dead, a tie going to the first by name; a hidden roll from the readout
+  `/check`); the bot does not know who is in the scene, so with no name picked the group Luck roll is the lowest among
+  every active participant not marked Unconscious, Dying or Dead (with names picked, among those: fix FX15P), a tie
+  going to the first by name; a weapon question opened from a prompt holds that player's roll until it is answered or
+  closes (10 minutes), the Keeper's press for that player included; a hidden roll from the readout
   takes no Sanity loss (the Keeper enters it with `/keeper adjust`); only the first 25 participants can be picked by
   name; a Sanity loss set on a prompt is not entered while a bout may still be running, nor where the writer refuses
   (one line says so and the roll's **Sanity loss** button stays).
