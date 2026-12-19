@@ -198,6 +198,18 @@ class ClosingCTests(rs.RsBase):
         self.assertEqual(self.values()[0], 22)
         apply(seven)
         self.assertEqual(self.values()[0], 20)
+        # fix run FX15Y, Y-3: Ada opens a payment on a pending hit that is then applied whole to someone else (Erin,
+        # straight to the service): Confirm refuses and takes no Luck
+        from apps.discord_bot.combat_views import apply_damage
+        other = brawl(1, 1)
+        asked = press(other, "Tough Guy (10 Luck)")
+        with self.conn() as c:
+            apply_damage(c, KEEPER, other.damage_id, self.erin_id)
+        confirm = play.it(ALICE, TABLE)
+        self.arun(asked.response.calls[0][2]["view"].confirm_button.callback(confirm))
+        said = " ".join(play.text_of(c) for c in confirm.response.calls) + " ".join(a[0] for a, _ in confirm.followup.calls if a)
+        self.assertIn("it was applied to someone else", said)
+        self.assertEqual((self.values()[0], self.values()[3]), (20, 40))
         self.put(hp=6)
         volley = post("Handgun", 3, 3, 3, 4, 3, 3, 3, 3, 3, 3, 3, 2, shots=3, weapon=".38 revolver")   # 33s: 4, 3, 2
         apply(volley)

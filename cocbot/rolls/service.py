@@ -279,6 +279,9 @@ class RollService:
         level = roll_level(dice.chosen, old.target, difficulty, old.rules.to_check_rules())
         from cocbot.combat import chainsaw_level        # closing sweep C, C-9
         from cocbot.combat_pick import of_roll          # batch 15, lane W: the chain's weapon
+        if pushed_from is None:                         # fix run FX15Y, Y-2: the pick's weapon edited or gone
+            from cocbot.combat_pick import check_replaced
+            check_replaced(self.conn, old.investigator_id, of_roll(self.conn, old.id))
         level = chainsaw_level(of_roll(self.conn, old.id), dice.chosen, threshold(int(old.target), difficulty),
                                old.rules.to_check_rules(), level)
         parent = pushed_from if pushed_from is not None else old.parent_roll_id

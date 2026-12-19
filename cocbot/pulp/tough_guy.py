@@ -309,6 +309,10 @@ def draw(conn, actor_id: object, campaign_id: int, investigator_id: int, *, play
         if hits is None:
             if damage_id is None:
                 raise InvalidState(Msg("fx15t_changed", name=name))
+            from cocbot import combat as C
+            d = C.damage_by_id(tx, damage_id)
+            if d is None or d.applied_to is not None:   # fix run FX15Y, Y-3: applied, none of it to this hero
+                raise InvalidState(Msg("fx15y_went_elsewhere", name=name))
             if not held_for(tx, p, investigator_id, damage_id):
                 record(tx, HOLD, p, investigator_id, actor_id, damage_id=damage_id)
             return p, None, 0

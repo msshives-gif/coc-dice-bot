@@ -282,15 +282,19 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
             spent = [st.roll.id for _, st in stats if st.roll.luck_spent]
             stale = int(d.detail.get("luck_version") or 0) != int(getattr(view, "drawn_version", 0) or 0)
     message = getattr(interaction, "message", None)
-    if not ok:
+    if not ok or stale:
         from apps.discord_bot.roll_views import settled_already
         # fix run FX15L, L-3: Luck already spent on this set: what was settled, and the post drawn again with the
         # buttons that follow from it when Discord did not show it
         settled = next((s for s in (settled_already(view.db_path, rid, interaction.user.id, lang) for rid in spent)
                         if s), None)
-        await _reply(interaction, settled or f"⚠️ {render(why, lang)}")
-        if stale:
+        if stale:       # fix run FX15Y, Y-4: the post is behind the set (its edit and its repost failed): what stands
+            from apps.discord_bot.combat_views import damage_text       # now, then the post drawn again with its Apply
+            now = f"{render('fx15y_set_now', lang)}\n{damage_text(d, lang)}"
+            await _reply(interaction, (f"{settled}\n{now}" if settled else now)[:2000])
             await redraw_fresh(view, message, interaction.followup.send)
+            return
+        await _reply(interaction, settled or f"⚠️ {render(why, lang)}")
         return
 
     async def after(it, _roll, _follow) -> None:
@@ -331,6 +335,9 @@ async def redraw_fresh(view, message, send) -> None:
     if fresh is None:
         from apps.discord_bot.combat_views import DamageView
         fresh = DamageView(view.db_path, d.id, view.lang, keeper=False)
+    if d.applied_to is not None and fresh.apply_button is not None:     # fix run FX15Y, Y-1: nothing left to apply
+        fresh.remove_item(fresh.apply_button)
+        fresh.apply_button = None
     fresh.earlier_messages = list(getattr(view, "earlier_messages", []))
     fresh.drawn_version = version
     # fix run FX15L, L-3: the old buttons go only once the new ones are up: on this post, else on a new one below it

@@ -653,6 +653,17 @@ class CombatTests(rs.RsBase):
         self.arun(form.on_submit(play.it(ALICE, TABLE)))
         self.assertEqual(self.q("SELECT ammo, weapon_range FROM investigator_weapons WHERE name='.38 revolver'"),
                          [("5", "15 yd")])
+        # fix run FX15Y, Y-2: the jammed .38 is edited into a rifle before the talent: the replacement is refused
+        jam = self.check("Handgun", 7, 2, 9, weapon=".38 revolver", bonus_penalty=-1)
+        with self.conn() as c:
+            c.execute("UPDATE investigator_weapons SET name='Rifle' WHERE name='.38 revolver'")
+            c.commit()
+        rolls = self.q("SELECT COUNT(*) FROM rolls")
+        press = play.it(ALICE, TABLE, message=Message())
+        self.arun(jam.response.calls[0][2]["view"].apply_buttons[0].callback(press))
+        self.assertIn("cannot replace the roll", play.text_of(press.response.calls[0]))
+        self.assertEqual((self.q("SELECT COUNT(*) FROM rolls"), self.q("SELECT ammo FROM investigator_weapons "
+                                                                         "WHERE name='Rifle'")), (rolls, [("5",)]))
 
     def test_a_keepers_number_roll_with_a_list_weapon(self):
         """Batch 15, lane W, W-5: a Keeper's non-player character had no damage button. /check 50 weapon: carries one;

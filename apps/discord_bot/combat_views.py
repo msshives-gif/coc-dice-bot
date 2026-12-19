@@ -1317,6 +1317,10 @@ class DamageView(discord.ui.View):
         the parts past the messages it has sent as further messages with ``send`` (the buttons on the last)."""
         if message is None:
             return False
+        if self.is_finished():              # fix run FX15Y, Y-1: a stopped view is never put back on the post: a live
+            from apps.discord_bot.combat_luck_views import redraw_fresh     # one is built from the post as it stands
+            await redraw_fresh(self, message, send)
+            return True
         d = self._damage()
         if d is None:
             return False

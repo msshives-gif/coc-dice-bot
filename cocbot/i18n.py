@@ -5426,6 +5426,14 @@ CATALOG: Dict[str, tuple] = {
     "fx15w_old_roll": ("This roll was made before weapons were picked at the roll, so the bot does not know which weapon it used: no damage and no Luck from it, and nothing was spent. Roll the attack again with `/check`.",
         "这次检定是在机器人于掷骰时询问武器之前做出的，机器人不知道它用了哪件武器：不能由此造成伤害或花费幸运，也未花费任何东西。请用 `/check` 重新进行攻击检定。"),
     # --- END fx15w ---------------------------------------------------------------------------------------------------
+    # --- BEGIN fx15y: fix run FX15Y (combat: the last small fix) -----------------------------------------------------
+    "fx15y_weapon_changed": ("The **{weapon}** this roll was made with was edited or removed from the sheet since, so the talent cannot replace the roll: nothing was rolled or written.",
+        "这次检定所用的 **{weapon}** 之后已在角色卡上被修改或移除，因此天赋不能替换这次检定：未掷骰，也未写入任何内容。"),
+    "fx15y_went_elsewhere": ("None of this post's hits went to **{name}**: it was applied to someone else, so Tough Guy has nothing to reduce here. Nothing was done and no Luck was taken.",
+        "这条伤害帖子的命中都没有落在 **{name}** 身上：已结算给了其他人，因此硬汉在这里没有可减免的伤害。什么也没做，也没有扣除幸运。"),
+    "fx15y_set_now": ("🍀 This post was behind what happened to the set. As it stands now (the Keeper's **Apply** is on the post):",
+        "🍀 这条帖子落后于这组射击的实际情况。当前结果如下（守秘人的**结算**按钮在帖子上）："),
+    # --- END fx15y ---------------------------------------------------------------------------------------------------
 }
 
 # Params holding canonical skill keys, localized at render time.

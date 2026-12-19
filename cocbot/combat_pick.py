@@ -213,6 +213,17 @@ def check_live(conn: sqlite3.Connection, investigator_id: Optional[int], pick: O
         raise InvalidState(Msg("fx15w_weapon_changed", weapon=pick.name))
 
 
+def check_replaced(conn: sqlite3.Connection, investigator_id: Optional[int], pick: Optional[Pick]) -> None:
+    """Fix run FX15Y, Y-2: before a talent's replacement of a roll made with a sheet pick, the pick's row is read again:
+    gone, or no longer the weapon the pick stored (its name and skill), the replacement is refused in words
+    (InvalidState) and nothing is written."""
+    if pick is None or pick.source != SHEET or investigator_id is None or pick.weapon_id is None:
+        return
+    live = live_weapon(conn, investigator_id, pick)
+    if live is None or (live.name, live.skill_key) != (pick.name, pick.skill):
+        raise InvalidState(Msg("fx15y_weapon_changed", weapon=pick.name))
+
+
 def on_sheet(conn: sqlite3.Connection, investigator_id: int, pick: Pick) -> bool:
     """W-4: a weapon of that name for that skill is on the sheet."""
     low = (pick.name or "").strip().casefold()
@@ -224,6 +235,6 @@ def list_for_skill(skill_key: str, ruleset: Optional[str]) -> List[dict]:
     return [w for w in WL.weapons() if list_skill(w, ruleset) == skill_key]
 
 
-__all__ = ["LIST", "NONE", "Pick", "SHEET", "UNARMED", "check_list_skill", "check_live", "same_weapon", "from_list", "from_sheet", "list_entry",
+__all__ = ["LIST", "NONE", "Pick", "SHEET", "UNARMED", "check_list_skill", "check_live", "check_replaced", "same_weapon", "from_list", "from_sheet", "list_entry",
            "list_for_skill", "live_weapon", "needs", "of_roll", "on_sheet", "resolve", "sheet_weapons", "store",
            "unarmed_allowed"]

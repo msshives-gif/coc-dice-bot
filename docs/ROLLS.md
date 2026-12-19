@@ -394,7 +394,9 @@ What decides what:
   malfunction did not fire and takes none (ours, as a jammed shot of several). A talent's replacement roll, a Luck
   spend and **Roll damage** take nothing more: one attack, one round. Fix run FX15W: a talent's replacement of a
   malfunction by a roll that is not one (Beady Eye taking away a penalty die) means the shot was fired, so its round
-  comes off with the replacement, once, and that post says so. The weapon form writes back the count and the
+  comes off with the replacement, once, and that post says so. Fix run FX15Y: the replacement first reads the picked
+  sheet weapon again: deleted, or no longer the weapon the roll stored (its name and skill), the talent is refused in
+  words and nothing is rolled or written (ours). The weapon form writes back the count and the
   magazine's size only when the player changed them, so a form opened before a shot or a reload does not undo it. At 0 rounds the attack is refused before
   anything is rolled, privately, with one **Reload** button: it sets the count to the magazine's size, asking the size
   once in a small form when it is not known yet (kept with the weapon); the player then rolls again. The sheet's
@@ -599,7 +601,10 @@ What decides what:
   its shot and damage: at the press it refuses in words, applies nothing and is drawn again from the post as it now
   stands. If Discord refuses the edit of the post, it is posted again below with its buttons; when that fails too, the
   next **Spend Luck on a roll…** press shows what was settled and draws the post again (the same holds for automatic
-  fire).
+  fire); fix run FX15Y: that press, even with Luck still to buy on another shot, answers with the set as it now
+  stands (its Apply on the post drawn again) and opens no purchase. Fix run FX15Y: an Apply, armour or Tough Guy
+  press from a menu or confirmation opened before Luck drew the post again draws the post with live buttons built
+  from the set as it now stands, never the ones the Luck spend replaced.
 - **Heavy Hitter and Insane brutality** (sweep D, fx13c; Pulp Cthulhu pp. 25, 78): a Heavy Hitter payment
   (`/pulp talent_luck`) belongs to one attack: the roller's newest combat roll with that hero in the Luck window,
   named in the confirmation and on the receipt. It must be a melee hit (the winning side of an opposed attack counts)

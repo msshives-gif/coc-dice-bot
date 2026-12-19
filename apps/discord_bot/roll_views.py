@@ -405,9 +405,11 @@ class LuckButtonView(discord.ui.View):
             await _reply(interaction, f"⚠️ {render('fx15l_luck_from_post', lang)}")
             return
         if not status.eligible:
-            settled = settled_already(self.db_path, self.roll_id, interaction.user.id, lang) \
-                if status.reason == "luck_already_spent" else None      # fix run FX14L, FL-1
-            await _reply(interaction, settled or f"⚠️ {render(status.reason, lang)}")
+            if status.reason == "luck_already_spent":                   # fix run FX14L, FL-1; FX15Y, Y-4
+                await settled_reply(interaction, self.db_path, self.roll_id, lang, self.display_name,
+                                    f"⚠️ {render(status.reason, lang)}")
+                return
+            await _reply(interaction, f"⚠️ {render(status.reason, lang)}")
             return
         view = LuckConfirmView(self.db_path, status, self.display_name, lang,
                                public_message=None if self.private else getattr(interaction, "message", None),
@@ -505,6 +507,25 @@ def settled_already(db_path: str, roll_id: int, user_id: object, lang: str) -> O
                   before=ev[0], after=ev[1])
 
 
+async def settled_reply(interaction: discord.Interaction, db_path: str, roll_id: int, lang: str,
+                        display_name: str, fallback: str) -> None:
+    """Fix run FX15Y, Y-4: the already-spent reply (settled_already) carries the buttons that follow from the settled
+    result (Roll damage, ...), so a failed edit of the roll's post strands nothing; else the fallback words."""
+    settled = settled_already(db_path, roll_id, interaction.user.id, lang)
+    if settled is None:
+        await _reply(interaction, fallback)
+        return
+    with get_conn(db_path) as conn:
+        roll = RollService(conn)._get(int(roll_id))
+    view = roll_view(db_path, roll, display_name, lang) if roll is not None else None
+    if view is None:
+        await _reply(interaction, settled)
+    elif interaction.response.is_done():
+        await interaction.followup.send(settled, view=view, ephemeral=True)
+    else:
+        await interaction.response.send_message(settled, view=view, ephemeral=True)
+
+
 class LuckConfirmView(discord.ui.View):
     """Private confirmation: one button per reachable difficulty, plus Cancel."""
 
@@ -566,6 +587,10 @@ class LuckConfirmView(discord.ui.View):
                     from cocbot.combat_luck import after_spend      # batch 15, lane L: an opposed side, a set's roll
                     follow = after_spend(tx, r, user)
             except CharacterError as e:
+                if self.after is None:                  # fix run FX15Y, Y-4: with the buttons the result earns
+                    await settled_reply(interaction, self.db_path, self.roll.id, self.lang, self.display_name,
+                                        _err(e, self.lang))
+                    return
                 await _reply(interaction, settled_already(self.db_path, self.roll.id, user, self.lang) or _err(e, self.lang))
                 return
             done = render("luck_spent_done", self.lang, cost=r.luck_spent, natural=f"{r.natural:02d}",
