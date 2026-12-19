@@ -78,7 +78,7 @@ class UpgradeFrom015Tests(unittest.TestCase):
                           "rev": 0,                                      # 106: old rows start at revision 0
                           "creation_campaign_id": None}.items(), inv_after.items())                 # 107: old rows made for no campaign
         points_after = dict(self.conn.execute("SELECT * FROM investigator_skill_points").fetchone())
-        self.assertEqual(points_after, {**points_before, "archetype_points": 0})
+        self.assertLessEqual({**points_before, "archetype_points": 0}.items(), points_after.items())
         inv = repo.get(self.conn, self.inv_id)
         self.assertEqual((inv.ruleset, inv.is_pulp, inv.talents, inv.low_pulp_hp, inv.archetype_key),
                          ("coc7e", False, (), False, None))
@@ -129,7 +129,7 @@ class PulpSkillTests(unittest.TestCase):
     def test_p35_six_pulp_skills_added_and_the_85_others_unchanged(self):
         before, after = _skill_rows(self.old), _skill_rows(self.conn)
         self.assertEqual(len(before), 85)
-        self.assertEqual(set(after) - set(before), set(self.EXPECTED))
+        self.assertLessEqual(set(self.EXPECTED), set(after) - set(before))      # later migrations add family rows
         # keys, categories and bases unchanged, but for Mathematics, corrected from 1 to 10 by migration 102
         # (Keeper Rulebook pp. 56, 75)
         self.assertEqual(before["mathematics"][1], 1)

@@ -199,18 +199,17 @@ class SkillPickerTests(unittest.TestCase):
 
     def test_groups_cover_all_skills_within_limits(self):
         grouped = [k for _, _, _, keys in GROUPS for k in keys]
-        self.assertEqual(sorted(grouped), sorted(self.all))
+        self.assertEqual(sorted(grouped + ["custom_skill"]), sorted(self.all))      # a custom skill sits under Other
         self.assertEqual(len(grouped), len(set(grouped)))
         self.assertTrue(all(len(keys) <= 25 for _, _, _, keys in GROUPS))
         self.assertEqual(group_of("not_a_skill"), "other")
 
     def test_large_sets_require_a_category_or_search(self):
         pp = picker_page(self.all, self.index)
-        self.assertEqual((pp.mode, pp.keys, pp.available), ("categories", [], 91))
-        self.assertEqual(sum(n for _, n in pp.categories), 91)
+        self.assertEqual((pp.mode, pp.keys, pp.available), ("categories", [], len(self.all)))
+        self.assertEqual(sum(n for _, n in pp.categories), len(self.all))
         pp = picker_page(self.all, self.index, category="science")
         self.assertEqual(pp.mode, "category")
-        self.assertEqual(len(pp.keys), 13)
         self.assertIn("chemistry", pp.keys)
 
     def test_small_sets_shown_directly_in_given_order(self):

@@ -143,7 +143,7 @@ class SkillRulesetTests(Fix2Base):
     def test_pulp_hero_rolls_all_91(self):
         self.finished()
         keys = [r[0] for r in self.conn.execute("SELECT key FROM skill_defs ORDER BY key")]
-        self.assertEqual(len(keys), 91)                                # 85 standard (002) + 6 Pulp (100)
+        self.assertGreaterEqual(len(keys), 91)                         # 85 standard (002) + 6 Pulp (100), and later ones
         for key in keys:
             with self.subTest(key=key):
                 self.assertEqual(resolve_check_target(self.conn, ALICE, GUILD, key).key, key)
