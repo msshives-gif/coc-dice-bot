@@ -59,6 +59,14 @@ STEP_NAV = {"occupation": "nav_occupation", "choices": "nav_choices", "allocatio
 CREATION_FINISHED_MESSAGE = CATALOG["creation_finished"][0]
 
 
+def __getattr__(name: str):
+    """The Skill points overview's view lives in apps.discord_bot.points_views (lane U4); kept importable here."""
+    if name == "AllocationStepView":
+        from apps.discord_bot import points_views
+        return points_views.AllocationStepView
+    raise AttributeError(name)
+
+
 def creation_finished_text(name: str, lang: str = "en", pulp: bool = False) -> str:
     """The message after Finish. Pulp heroes take no age adjustments (docs/PULP.md 1.4), so theirs does
     not send them to the Keeper for any."""
@@ -938,71 +946,12 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
         return e, InterestSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), page, mode, left,
                                    load_points(r.svc.conn, r.inv.id), r.names, origin, last,
                                    {"category": category, "query": query, "ppage": ppage, "named_specs": named_specs})
-    if picking:
-        return _interest_picker_step(r, check, mode, page, category, query, ppage, origin, last, named_specs)
+    if picking:                               # lane U4: these points are typed as the number they should be
+        return _interest_picker_step(r, check, MODE_SET, page, category, query, ppage, origin, last, named_specs)
     if screen == "interest":
-        return _interest_screen(r, check, mode, page, selected, last, confirm_remove, named_specs)
-    pages, _ = allocation_pages(check)
-    page = min(max(0, page), len(pages) - 1)
-    e = _base_embed(r, "allocation")
-    pulp = r.inv.is_pulp
-    occ = r.svc.occupation_of(r.inv)
-    # Pulp heroes have no 99 cap at creation (docs/PULP.md 1.15), so their help text does not state one
-    cap = r.svc.creation_cap(r.inv)          # lane Ha: the campaign's cap in force says itself (7e: within 99)
-    common = (r.t("ha_alloc_how_common_cap", cap=cap.value, campaign=cap.campaign)
-              if cap is not None and (pulp or cap.value < 99)
-              else r.t("alloc_how_common_pulp" if pulp else "alloc_how_common"))
-    how = (r.t("alloc_how_set" if mode == MODE_SET else "alloc_how_add") + " " + r.t("alloc_how_together") + "\n"
-           + common)[:1024]
-    form_mark, occ_mark, _ = skills_panel.marks(r.lang)
-    key = r.t("sp_legend_marks", occ=occ_mark, form=form_mark, p=page + 1, pages=len(pages))
-    if r.lang == "en":                        # the letters and the short Credit name belong to the English table
-        key += "\n" + r.t("sp_legend_points_pulp" if pulp else "sp_legend_points")
-        if occ is not None:
-            key += " " + r.t("sp_legend_credit", lo=occ.credit_min, hi=occ.credit_max)
-    key = key[:1024]
-    budgets = budget_line(check, r.lang, pulp, _archetype_name(r.inv))
-    full = show_all_skills(r.ctx)
-    e.add_field(name=r.t("sp_key_field")[:256], value=key, inline=False)
-    e.add_field(name=r.t("alloc_how_field")[:256], value=how, inline=False)
-    alts = alternative_stats(occ)
-    stat_options = []
-    if alts:
-        suggested = suggested_stat(occ, r.inv.characteristics)
-        chosen = r.inv.skill_point_stat if r.inv.skill_point_stat in alts else None
-        mult = next(t["mult"] for t in occ.skill_points if len(t["stats"]) > 1)
-        for s in alts:
-            v = r.inv.characteristics.get(s)
-            text = r.t("stat_option", stat=s, mult=mult, value=v * mult if v is not None else "?")
-            if s == suggested:
-                text += render("stat_suggested", r.lang if r.lang != "both" else "en")
-            stat_options.append((s, text, s == (chosen or suggested)))
-        e.add_field(name=r.t("formula_field")[:256], value=(
-            r.t("formula_choose", formula=occ.formula_text())
-            + (r.t("formula_chosen", stat=chosen) if chosen else r.t("formula_suggested", stat=suggested)))[:1024],
-            inline=False)
-    # One list of skills, as on a paper sheet (cocbot.ui.skills_panel): under the budgets, running on into
-    # fields placed before the others when it is long. Everything else is in the embed already, so the
-    # room left is known (PANEL_FIELDS continuation names are allowed for).
-    more = r.t("sp_continued")[:256]
-    blocks = _skills_blocks(r, check, occ, full, [row.key for row in pages[page]],
-                            limits=(4096 - len(budgets) - 2,) + (1024,) * PANEL_FIELDS,
-                            total=EMBED_ROOM - len(e) - len(budgets) - 2 - PANEL_FIELDS * len(more))
-    e.description = (budgets + "\n\n" + blocks[0])[:4096]
-    for n, extra in enumerate(blocks[1:]):
-        e.insert_field_at(n, name=more, value=extra, inline=False)
-    editable = sorted((row for row in check.rows if row.is_occupation_skill or row.interest_points),
-                      key=lambda row: (not row.is_occupation_skill, r.names.get(row.key, row.key)))
-    return e, AllocationStepView(r.ctx, r.inv.id, [row.key for row in pages[page]], page, len(pages), r.names,
-                                 {row.key: (row.base, row.occupation_points, row.interest_points)
-                                  for row in check.rows},
-                                 stat_options, mode, left,
-                                 [(row.key, row.is_occupation_skill) for row in editable][:25], pulp=pulp,
-                                 archetype_points={row.key: row.archetype_points for row in check.rows},
-                                 package_points={row.key: row.package_points for row in check.rows},
-                                 show_all=full,
-                                 unknown={k for k, v in skill_bases(r.svc.conn, r.inv).items() if v is None})
-
+        return _interest_screen(r, check, MODE_SET, page, selected, last, confirm_remove, named_specs)
+    from apps.discord_bot.points_views import overview      # lane U4: one box per pool, a preview before saving
+    return overview(r, check)
 
 EMBED_ROOM = 5900                       # Discord allows 6000 characters in one embed
 PANEL_FIELDS = 3                        # fields the skills list may run on into
@@ -1089,135 +1038,6 @@ def points_field_label(lang: str, name: str, total: Optional[int], budget: str, 
     return (shown + tail)[:limit]
 
 
-class AllocationStepView(StepView):
-    def __init__(self, ctx: Ctx, investigator_id: int, keys: List[str], page: int, pages: int, names: dict,
-                 values: dict, stat_options: Optional[list] = None, mode: str = MODE_SET,
-                 left: Tuple[Optional[int], Optional[int]] = (None, None),
-                 editable: Optional[List[Tuple[str, bool]]] = None, pulp: bool = False,
-                 archetype_points: Optional[dict] = None, show_all: bool = False, unknown=(),
-                 package_points: Optional[dict] = None):
-        super().__init__(ctx, investigator_id, "allocation")
-        self.unknown = set(unknown)                 # skills whose base cannot be worked out: value shown as ?
-        self.keys, self.page, self.names, self.values, self.mode, self.left = keys, page, names, values, mode, left
-        self.show_all = show_all
-        self.archetype_points = dict(archetype_points or {}) if pulp else {}
-        self.package_points = dict(package_points or {})          # lane X: counted in every total shown here
-        self.occupation_keys = {k for k, occ in (editable or []) if occ}
-        lang = ctx.lang
-        if editable:
-            opts = []
-            for key, _ in editable:
-                base, o, i = values.get(key, (0, 0, 0))
-                a = (archetype_points or {}).get(key, 0) if pulp else 0
-                p = self.package_points.get(key, 0)
-                total = "?" if key in self.unknown else (base or 0) + o + i + a + p
-                code = ("edit_one_desc_pulp" if pulp else "edit_one_desc") + ("_xp" if p else "")
-                text = label(code, lang, 100, occ=o, interest=i, arch=a, pkg=p, total=total)
-                opts.append(discord.SelectOption(label=names.get(key, key)[:100], value=key, description=text))
-            self.edit_select = discord.ui.Select(placeholder=label("edit_one_ph", lang, 150), row=3, options=opts)
-            self.edit_select.callback = self._on_edit_one  # type: ignore[assignment]
-            self.add_item(self.edit_select)
-        interest = discord.ui.Button(label=label("btn_interest_skills", lang, 80), emoji="🎯", row=0,
-                                     style=discord.ButtonStyle.secondary)
-        interest.callback = self._interest  # type: ignore[assignment]
-        self.add_item(interest)
-        if stat_options:
-            sel = discord.ui.Select(placeholder=label("stat_placeholder", lang, 150), row=2, options=[
-                discord.SelectOption(label=text[:100], value=stat, default=default)
-                for stat, text, default in stat_options])
-            sel.callback = self._on_stat  # type: ignore[assignment]
-            self.stat_select = sel
-            self.add_item(sel)
-        for code, budget, style in (("btn_occ_points", "occupation", discord.ButtonStyle.primary),
-                                    ("btn_int_points", "interest", discord.ButtonStyle.secondary)):
-            b = discord.ui.Button(label=label(code, lang, 80), row=0, style=style, disabled=not keys)
-            b.callback = self._open(budget)  # type: ignore[assignment]
-            self.add_item(b)
-        other = discord.ui.Button(label=label("btn_other_skill", lang, 80), emoji="➕", row=0,
-                                  style=discord.ButtonStyle.secondary)
-        other.callback = self._other  # type: ignore[assignment]
-        self.add_item(other)
-        if pulp:
-            arch = discord.ui.Button(label=label("pc_btn_arch_points", lang, 80), emoji="🦸", row=0,
-                                     style=discord.ButtonStyle.primary)
-            arch.callback = self._archetype_points  # type: ignore[assignment]
-            self.add_item(arch)
-        toggle = discord.ui.Button(
-            label=label("btn_mode_set" if mode == MODE_SET else "btn_mode_add", lang, 80),
-            emoji="✏️" if mode == MODE_SET else "➕", row=1, style=discord.ButtonStyle.success)
-        toggle.callback = self._toggle_mode  # type: ignore[assignment]
-        self.mode_button = toggle
-        self.add_item(toggle)
-        for code, delta in (("btn_prev_page", -1), ("btn_next_page", 1)):
-            b = discord.ui.Button(label=label(code, lang, 80), row=1, style=discord.ButtonStyle.secondary,
-                                  disabled=not (0 <= page + delta < pages))
-            b.callback = self._page(delta)  # type: ignore[assignment]
-            self.add_item(b)
-        self.all_button = discord.ui.Button(label=label("sp_show_fewer" if show_all else "sp_show_all", lang, 80),
-                                            emoji="📋", row=1, style=discord.ButtonStyle.secondary)
-        self.all_button.callback = self._toggle_all  # type: ignore[assignment]
-        self.add_item(self.all_button)
-        package = discord.ui.Button(label=label("xp_btn", lang, 80), emoji="🎖️", row=1,      # lane X
-                                    style=discord.ButtonStyle.secondary)
-        package.callback = self._package  # type: ignore[assignment]
-        self.add_item(package)
-
-    async def _package(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "allocation", page=self.page, mode=self.mode, screen="package")
-
-    async def _toggle_all(self, interaction: discord.Interaction) -> None:
-        set_show_all_skills(self.ctx, not self.show_all)
-        await self.show(interaction, "allocation", page=self.page, mode=self.mode)
-
-    def _page(self, delta: int):
-        async def cb(interaction: discord.Interaction) -> None:
-            await self.show(interaction, "allocation", page=self.page + delta, mode=self.mode)
-        return cb
-
-    async def _toggle_mode(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "allocation", page=self.page, mode=MODE_ADD if self.mode == MODE_SET else MODE_SET)
-
-    async def _on_stat(self, interaction: discord.Interaction) -> None:
-        await self.choose_stat(interaction, self.stat_select.values[0])
-
-    async def choose_stat(self, interaction: discord.Interaction, stat: str) -> None:
-        try:
-            with creation(self.ctx) as (_, svc):
-                svc.set_formula_stat(self.ctx.owner_id, self.investigator_id, stat, expect_rev=self.rev)
-        except CharacterError as e:
-            await reply_error(interaction, e, self.ctx)
-            return
-        await self.show(interaction, "allocation", content=self.t("stat_set", stat=stat), page=self.page,
-                        mode=self.mode)
-
-    def _open(self, budget: str):
-        async def cb(interaction: discord.Interaction) -> None:
-            await interaction.response.send_modal(PointsModal(self, budget))
-        return cb
-
-    async def _other(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "allocation", page=self.page, mode=self.mode, picking=True)
-
-    async def _interest(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "allocation", page=self.page, mode=self.mode, screen="interest")
-
-    async def _archetype_points(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "allocation", page=self.page, mode=self.mode, screen="archetype")
-
-    def extra(self, key: str) -> int:
-        """Points on a skill besides occupation and interest: archetype (Pulp) and experience package (lane X)."""
-        return self.archetype_points.get(key, 0) + self.package_points.get(key, 0)
-
-    async def _on_edit_one(self, interaction: discord.Interaction) -> None:
-        key = self.edit_select.values[0]
-        await interaction.response.send_modal(SkillEditModal(self, key, key in self.occupation_keys))
-
-    async def submit_batch(self, interaction: discord.Interaction,
-                           proposals: Dict[str, Tuple[Optional[int], Optional[int]]],
-                           parse_errors: List[Msg]) -> None:
-        await submit_batch(self, interaction, proposals, parse_errors, self.page, self.mode)
-
-
 def _carry(conn, keys: Sequence[str], named_specs: Sequence[Tuple[str, str, str]] = ()) -> Pending:
     """(key, family, label) of the specializations among ``keys``: defined now, or carried from the screen
     (named, or defined before a save removed them). Read before a save, so that the receipt and the next
@@ -1266,56 +1086,6 @@ async def submit_batch(view: StepView, interaction: discord.Interaction,
             read = {"rev": None}
     await view.show(interaction, "allocation", page=page, mode=mode, named_specs=carry,
                     content=batch_result_text(result, names, view.ctx.lang, nbl), **state, **read)
-
-
-class PointsModal(discord.ui.Modal):
-    """Up to 5 skills of the current page for one budget, submitted as one atomic batch."""
-
-    def __init__(self, parent: AllocationStepView, budget: str):
-        lang = parent.ctx.lang
-        left = parent.left[0] if budget == "occupation" else parent.left[1]
-        code = f"modal_{'set' if parent.mode == MODE_SET else 'add'}_{'occ' if budget == 'occupation' else 'int'}"
-        super().__init__(title=label(code, lang, 45, left="—" if left is None else left), timeout=PANEL_TIMEOUT)
-        self.parent, self.budget = parent, budget
-        self.inputs = {}
-        for key in parent.keys:
-            base, o, i = parent.values.get(key, (0, 0, 0))
-            current = o if budget == "occupation" else i
-            name = parent.names.get(key, key)
-            total = None if key in parent.unknown else (base or 0) + o + i + parent.extra(key)
-            field = points_field_label(lang, name, total, budget, current)
-            if parent.mode == MODE_SET:
-                ti = _text(field, current, max_length=3, placeholder=label("field_ph_set", lang, 100))
-            else:
-                ti = _text(field, None, max_length=4, placeholder=label("field_ph_add", lang, 100))
-            self.inputs[key] = (ti, current)
-            self.add_item(ti)
-
-    def proposals(self) -> Tuple[Dict[str, Tuple[Optional[int], Optional[int]]], List[Msg]]:
-        proposals: Dict[str, Tuple[Optional[int], Optional[int]]] = {}
-        errors: List[Msg] = []
-        names_en = {}
-        for key, (ti, current) in self.inputs.items():
-            if signed_in_set(ti.value, self.parent.mode):
-                errors.append(Msg("batch_signed_in_set", names_en, skill=key, text=ti.value.strip()))
-                continue
-            try:
-                value = parse_points(ti.value, self.parent.mode, current)
-            except ValueError as e:
-                errors.append(Msg("batch_bad_number", names_en, skill=key, text=str(e)))
-                continue
-            if value is None:
-                continue
-            proposals[key] = (value, None) if self.budget == "occupation" else (None, value)
-        return proposals, errors
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        self.parent.compare_first()                       # Z2: out of date before what was typed is judged
-        proposals, errors = self.proposals()
-        await self.parent.submit_batch(interaction, proposals, errors)
-
-    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
-        await self.parent.on_error(interaction, error, None)
 
 
 # --- allocation: personal interest skill picker -------------------------------------------------
@@ -1505,10 +1275,6 @@ class InterestScreenView(StepView):
                 style=discord.ButtonStyle.secondary)
             self.previous_button.callback = self._edit_previous  # type: ignore[assignment]
             self.add_item(self.previous_button)
-        toggle = discord.ui.Button(label=label("btn_mode_set" if mode == MODE_SET else "btn_mode_add", lang, 80),
-                                   emoji="✏️" if mode == MODE_SET else "➕", row=2, style=discord.ButtonStyle.success)
-        toggle.callback = self._toggle_mode  # type: ignore[assignment]
-        self.add_item(toggle)
         self.overview_button = discord.ui.Button(label=label("btn_overview", lang, 80), emoji="📊", row=2,
                                                  style=discord.ButtonStyle.secondary)
         self.overview_button.callback = self._overview  # type: ignore[assignment]
@@ -1540,9 +1306,6 @@ class InterestScreenView(StepView):
     async def _add(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "allocation", page=self.alloc_page, mode=self.mode, picking=True,
                         origin="interest", last=self.last or self.selected, named_specs=self.named_specs)
-
-    async def _toggle_mode(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "allocation", **self._here(mode=MODE_ADD if self.mode == MODE_SET else MODE_SET))
 
     async def _overview(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "allocation", page=self.alloc_page, mode=self.mode)

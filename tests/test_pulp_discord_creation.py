@@ -273,7 +273,8 @@ class PulpDiscordTests(unittest.TestCase):
         # Credit Rating, then review: three budgets, warnings, two-click finish with unspent points
         it = fake_interaction(ALICE)
         self.arun(self.sub("allocate").callback(self.cog, it, "credit_rating", 20, None, str(inv_id)))
-        self.assertIn("**Archetype** 100 of 100", it.response.calls[0][1][0])
+        _, _, kw = self.click(it.response.calls[0][2]["view"].save_button.callback)     # the preview (lane U4)
+        self.assertIn("**Archetype** 100 of 100", kw["content"])
         embed, review = self.step(inv_id, "review")
         self.assertIsInstance(review, ReviewStepView)
         self.assertIn("Archetype: Adventurer (DEX) · Talents: ", embed.description)       # lane U5: the summary

@@ -62,7 +62,7 @@ Use a fresh draft with characteristics entered (account A).
 
 ### Points
 - [ ] Budgets show "used / total / left" for occupation (formula) and personal interest (INT×2) separately.
-- [ ] **Occupation points** opens a form for the 5 skills on the page; page 2 holds the rest and Credit Rating.
+- [ ] **Type occupation points** opens one box with every occupation skill and Credit Rating, one a line with its points.
 - [ ] Occupation points on a non-occupation skill (via **Other skill** is interest only; `/character allocate skill:Climb occupation_points:10`) are refused.
 - [ ] A skill above 99, Cthulhu Mythos, overspending either budget, or Credit Rating above the range are refused with a clear reason, and **nothing in that form is saved** (see the M2 UX section).
 - [ ] `/check accounting` uses base + points immediately.
@@ -81,11 +81,11 @@ Use a fresh draft with characteristics entered (account A).
 ## Milestone 2 UX polish — point forms, skill picker, language
 
 ### Point forms (atomic)
-- [ ] **Occupation points** form: title shows the points left; each field is labelled with the skill's present value and its points from that budget (`Accounting = 75 · occupation 70`), pre-filled with the current allocation.
-- [ ] Spend the occupation budget to exactly 0 left. In one form, lower one skill by 30 and raise another by 30: saved; the reply lists both changes (old → new, ±) and "Left: occupation 0".
-- [ ] In one form, make one field valid and another over the limit (e.g. 200): the reply starts "Nothing was saved", names the problem field, and the valid field is **not** saved either.
-- [ ] Over-budget form: the reply says exactly how many points it exceeds the budget by.
-- [ ] **Forms set points · switch to add/remove** ↔ **Forms add/remove points · switch to set** toggle (the button names what the forms do now, then what pressing it does): in add mode fields are empty and accept `10`, `+10` / `-5`; removing more points than a skill has is refused with the number it has. Text such as `abc` is refused without saving. A number typed with a sign while the forms set points is refused with an explanation. The mode is kept when you go to another step and come back.
+- [ ] **Type occupation points** box: the title shows the points left; the box is filled in with each occupation skill and its current occupation points (`Accounting: 70`).
+- [ ] Spend the occupation budget to exactly 0 left. In one box, lower one skill by 30 and raise another by 30: the preview lists both changes (`Accounting 75 → 45 (-30 occupation)`) and the balance; **Save these points** saves them.
+- [ ] In one box, make one line valid and another over the limit (e.g. 200): the preview names the refusal, **Save these points** is off, and nothing is saved; **Edit again** shows what was typed.
+- [ ] Lines it cannot read (`Lisen 10`, `Spot Hidden +5`, a skill twice, `abc`) are listed with their line numbers and reasons; spellings such as `listen=40`, `Listen 40`, `图书馆使用：40` and `Art/Craft (Pottery) 20` are read.
+- [ ] Over-budget box: the preview says exactly how many points it exceeds the budget by.
 - [ ] **Other skill** opens the skill picker for personal interest; choosing a skill opens a one-field form titled with the skill's present value (`Archaeology = 51`) and showing its current interest points and the interest points left.
 
 ### Skill picker
@@ -276,12 +276,12 @@ Written for a **new player who has never seen the bot**. Give them only: "Type `
    - [ ] An **Edit Climb again** button appears; it opens Climb's form directly.
 6. Choose **Occult** → **Remove** → the button turns into **Confirm remove** with a warning → press it.
    - [ ] Occult disappears and its 15 points are back in the budget.
-7. Switch the forms to add/remove (**Forms set points · switch to add/remove**), edit Climb with `+5` → 30. Type `abc` once → "Nothing was saved".
-8. **Overview** returns to the points page you came from.
+7. Edit Climb with `abc` once → "Nothing was saved".
+8. **Overview** returns to the skill-points overview.
 
 ### Scenario 3 — one quick edit without paging (≈2 min)
 1. On the skill-points overview, use **Edit one skill…** and choose an occupation skill.
-   - [ ] One form with occupation points and personal interest for that skill; saving returns to the same page.
+   - [ ] One form with occupation points and personal interest for that skill; saving returns to the overview.
 2. Choose an interest-only skill there.
    - [ ] The form has only the personal-interest field.
 3. Enter more points than the budget allows.
@@ -401,9 +401,9 @@ is now, and a second press there saves.
     - [ ] The same with Raft at 10: A opens **Edit** on Raft and leaves the form; B sets Raft to 0; A submits
       `12`: out of date, and no **Edit … again** button for Raft.
 12. A form with bad input after a change elsewhere: an Antiquarian draft. A: **Skill points** → the
-    occupation points form, and leave it. B: give Appraise 15 occupation points. A: type `abc` for Appraise
-    and submit.
-    - [ ] Out of date (not "is not a whole number"); nothing saved; A's screen is drawn again as it is now.
+    occupation points box, and leave it. B: give Appraise 15 occupation points. A: type `Appraise: abc` and
+    submit.
+    - [ ] Out of date (not a preview); nothing saved; A's screen is drawn again as it is now.
       The same for the one-skill **Edit** form, the interest forms (screen, picker, naming with points `abc`),
       the archetype points form, a specialization name of only spaces, and the sheet's **Bio** (age `abc`),
       **STR-APP**, **Skill** and **HP·MP·SAN** forms.

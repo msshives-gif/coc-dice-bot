@@ -295,7 +295,7 @@ class DiscordLayerTests(unittest.TestCase):
 
     def test_full_occupation_creation_flow(self):
         from apps.discord_bot.creation_views import (
-            AllocationStepView, ChoicesStepView, PointsModal, ReviewStepView, render_step,
+            AllocationStepView, ChoicesStepView, ReviewStepView, render_step,
         )
         from apps.discord_bot.occupation_views import OccupationStepView
         from apps.discord_bot.views import Ctx, EditorView, render_panel
@@ -330,37 +330,25 @@ class DiscordLayerTests(unittest.TestCase):
         kw = it.response.calls[0][2]
         alloc = kw["view"]
         self.assertIsInstance(alloc, AllocationStepView)
-        self.assertEqual(alloc.keys, ["accounting", "law", "library_use", "listen", "persuade"])
 
-        # occupation points through the page modal: one bad field -> the whole form is refused
-        modal = self.build(lambda: PointsModal(alloc, "occupation"))
+        # occupation points through the one box (lane U4): a refused line -> a preview that cannot be saved
+        kw, modal = self._box(alloc, "occupation", lambda t: t.replace("Accounting: 0", "Accounting: 60")
+                              .replace("Law: 0", "Law: 200"))
         self.assertIn("300 left", modal.title)
-        set_input(modal.inputs["accounting"][0], "60")
-        set_input(modal.inputs["law"][0], "200")
-        for k in ("library_use", "listen", "persuade"):
-            set_input(modal.inputs[k][0], "")
-        it = fake_interaction(ALICE)
-        self.arun(modal.on_submit(it))
-        kw = it.response.calls[0][2]
-        self.assertIn("Nothing was saved", kw["content"])
-        self.assertIn("Law would be 205", kw["content"])
-        # corrected form: saved as one batch, with changes and remaining points listed
-        modal = self.build(lambda: PointsModal(kw["view"], "occupation"))
-        set_input(modal.inputs["accounting"][0], "60")
-        set_input(modal.inputs["law"][0], "20")
-        for k in ("library_use", "listen", "persuade"):
-            set_input(modal.inputs[k][0], "")
-        it = fake_interaction(ALICE)
-        self.arun(modal.on_submit(it))
-        content = it.response.calls[0][2]["content"]
-        self.assertIn("Saved.", content)
-        self.assertIn("Accounting: Occupation 0 → 60 (+60)", content)
-        self.assertIn("Left: occupation 220", content)
+        self.assertIn("Law would be 205", kw["embed"].description)
+        self.assertTrue(kw["view"].save_button.disabled)
+        # edited again and saved as one batch, with the changes and the balance listed
+        kw, _ = self._box(kw["view"], "occupation", lambda t: t.replace("Law: 200", "Law: 20"), edit=True)
+        self.assertIn("Accounting 5 → 65 (+60 occupation)", kw["embed"].description)
+        kw = self._press(kw["view"].save_button)
+        self.assertIn("**Saved.**", kw["content"])
+        self.assertIn("**Occupation:** 80/300 used · **220 left**", kw["content"])
 
-        # Credit Rating via the slash command, then review and finish
+        # Credit Rating via the slash command (the same preview), then review and finish
         it = fake_interaction(ALICE)
         self.arun(self.sub("allocate").callback(self.cog, it, "credit_rating", 40, None, str(inv_id)))
-        self.assertIn("Credit Rating = **40**", it.response.calls[0][1][0])
+        kw = self._press(it.response.calls[0][2]["view"].save_button)
+        self.assertIn("Credit Rating 0 → 40 (+40 occupation)", kw["content"])
         embed, review = self.build(lambda: render_step(ctx, inv_id, "review"))
         self.assertIsInstance(review, ReviewStepView)
         # passes, with notes (unspent points, age): amber, not the green tick (lane U, item U4)
@@ -394,6 +382,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.take_by_command(inv_id, "accountant")          # lane U2: the command shows the card; Take sets it
         it = fake_interaction(ALICE)
         self.arun(self.sub("allocate").callback(self.cog, it, "law", 30, None, str(inv_id)))
+        self._press(it.response.calls[0][2]["view"].save_button)
         # changing now: the card says what goes back, and its Take button says so too
         it = fake_interaction(ALICE)
         self.arun(self.sub("occupation").callback(self.cog, it, "antiquarian", str(inv_id)))
@@ -493,6 +482,25 @@ class DiscordLayerTests(unittest.TestCase):
         from apps.discord_bot.views import Ctx
         return self.build(lambda: render_step(ctx or Ctx(self.db, ALICE, GUILD), inv_id, "allocation", **state))
 
+    def _box(self, view, pool, change, edit=False):
+        """Open a pool's box (lane U4; from a preview: Edit again), change its text, submit it: (reply, form)."""
+        from apps.discord_bot.points_views import PointsBoxModal
+        if edit:
+            it = fake_interaction(ALICE)
+            self.arun(view.edit_button.callback(it))
+            modal = it.response.calls[0][1][0]
+        else:
+            modal = self.build(lambda: PointsBoxModal(view, pool))
+        set_input(modal.box, change(modal.box.default))
+        it = fake_interaction(ALICE)
+        self.arun(modal.on_submit(it))
+        return it.response.calls[0][2], modal
+
+    def _press(self, button):
+        it = fake_interaction(ALICE)
+        self.arun(button.callback(it))
+        return it.response.calls[0][2]
+
     def _submit(self, modal, values):
         for key, (ti, _) in modal.inputs.items():
             set_input(ti, values.get(key, ""))
@@ -500,46 +508,57 @@ class DiscordLayerTests(unittest.TestCase):
         self.arun(modal.on_submit(it))
         return it.response.calls[0][2]
 
-    def test_points_form_refund_in_one_submission(self):
-        from apps.discord_bot.creation_views import PointsModal
-        inv_id = self._draft_with_characteristics()
-        self._accountant_ready_but_for(inv_id)          # Credit Rating 40 occupation points
-        # spend the rest: 300 - 40 = 260 on page 1
-        _, view = self._alloc_view(inv_id)
-        kw = self._submit(self.build(lambda: PointsModal(view, "occupation")),
-                          {"accounting": "70", "law": "70", "library_use": "70", "listen": "50", "persuade": ""})
-        self.assertIn("Left: occupation 0", kw["content"])
-        # fully spent: move 30 from Accounting to Persuade in one form
-        modal = self.build(lambda: PointsModal(kw["view"], "occupation"))
-        self.assertEqual(modal.inputs["accounting"][0].default, "70")       # current allocation shown
-        self.assertEqual(modal.inputs["accounting"][0].label, "Accounting = 75 · occupation 70")   # base 5 + 70
-        self.assertIn("0 left", modal.title)
-        kw = self._submit(modal, {"accounting": "40", "law": "70", "library_use": "70", "listen": "50",
-                                  "persuade": "30"})
-        self.assertIn("Saved.", kw["content"])
-        self.assertIn("Accounting: Occupation 70 → 40 (-30)", kw["content"])
-        self.assertIn("Persuade: Occupation 0 → 30 (+30)", kw["content"])
-        self.assertIn("Left: occupation 0", kw["content"])
-
-    def test_points_form_add_mode_and_overflow(self):
-        from apps.discord_bot.creation_views import PointsModal
+    def test_points_box_reads_generously_and_saves_nothing_until_asked(self):
+        """Lane U4: a box line is a skill and a number in any of the usual spellings, a specialization named in
+        full is defined by the save; a line it cannot read is listed, not guessed at; submitting saves nothing."""
+        from cocbot.db.connection import get_conn
+        from cocbot.occupations.service import load_points
         inv_id = self._draft_with_characteristics()
         self._accountant_ready_but_for(inv_id)
         _, view = self._alloc_view(inv_id)
-        it = fake_interaction(ALICE)
-        self.arun(view._toggle_mode(it))
-        view = it.response.calls[0][2]["view"]
-        self.assertEqual(view.mode, "add")
-        modal = self.build(lambda: PointsModal(view, "occupation"))
-        self.assertIn("Add occupation points", modal.title)
-        self.assertIsNone(modal.inputs["accounting"][0].default)
-        kw = self._submit(modal, {"accounting": "+99", "law": "+99", "library_use": "+79", "listen": "+79"})
-        self.assertIn("Nothing was saved", kw["content"])
-        self.assertIn("exceed the budget by 96", kw["content"])         # 40 + 356 - 300
-        kw = self._submit(self.build(lambda: PointsModal(kw["view"], "occupation")), {"accounting": "abc"})
-        self.assertIn("is not a whole number", kw["content"])
-        kw = self._submit(self.build(lambda: PointsModal(kw["view"], "occupation")), {"accounting": "+25"})
-        self.assertIn("Accounting: Occupation 0 → 25 (+25)", kw["content"])
+        typed = "listen=40\n图书馆使用：30\nArt/Craft (Pottery) 20\nLisen 5\n# a note\n\nSpot Hidden +5"
+        kw, _ = self._box(view, "interest", lambda t: typed)
+        desc = kw["embed"].description
+        for line in ("Listen 20 → 60 (+40 interest)", "Library Use 20 → 50 (+30 interest)",
+                     "Art/Craft (Pottery) 5 → 25 (+20 interest)", "Line 4 “Lisen 5”: no skill has that name.",
+                     "Line 7 “Spot Hidden +5”: write the points"):
+            self.assertIn(line, desc)
+        self.assertTrue(kw["view"].save_button.disabled)
+        with get_conn(self.db) as conn:
+            self.assertEqual(load_points(conn, inv_id), {"credit_rating": (40, 0)})      # nothing saved
+            self.assertIsNone(conn.execute("SELECT 1 FROM skill_defs WHERE key = 'art_craft__pottery'").fetchone())
+        kw, modal = self._box(kw["view"], "interest", lambda t: t.replace("\nLisen 5", "").replace("\nSpot Hidden +5", ""),
+                              edit=True)
+        self.assertEqual(modal.box.default, typed)                        # Edit again: what was typed
+        kw = self._press(kw["view"].save_button)
+        self.assertIn("**Personal interest:** 90/160 used", kw["content"])
+        with get_conn(self.db) as conn:
+            self.assertEqual(load_points(conn, inv_id)["art_craft__pottery"], (0, 20))
+
+    def test_points_box_moves_points_when_the_pool_is_spent(self):
+        """One box is checked as a whole (lane U4): with the pool spent, points move from one skill to another."""
+        inv_id = self._draft_with_characteristics()
+        self._accountant_ready_but_for(inv_id)          # Credit Rating 40 occupation points
+        _, view = self._alloc_view(inv_id)
+        spend = {"Accounting: 0": "Accounting: 70", "Law: 0": "Law: 70", "Library Use: 0": "Library Use: 70",
+                 "Listen: 0": "Listen: 50"}
+
+        def spend_all(text):
+            for old, new in spend.items():
+                text = text.replace(old, new)
+            return text
+        kw, _ = self._box(view, "occupation", spend_all)
+        kw = self._press(kw["view"].save_button)
+        self.assertIn("**Occupation:** 300/300 used · **0 left**", kw["content"])
+        kw, modal = self._box(kw["view"], "occupation", lambda t: t.replace("Accounting: 70", "Accounting: 40")
+                              .replace("Persuade: 0", "persuade=30"))
+        self.assertIn("Accounting: 70", modal.box.default)               # the box opens with what is saved
+        self.assertIn("0 left", modal.title)
+        self.assertIn("Accounting 75 → 45 (-30 occupation)", kw["embed"].description)
+        self.assertIn("Persuade 10 → 40 (+30 occupation)", kw["embed"].description)
+        kw = self._press(kw["view"].save_button)
+        self.assertIn("**Saved.**", kw["content"])
+        self.assertIn("**Occupation:** 300/300 used · **0 left**", kw["content"])
 
     def test_choice_picker_categories_search_and_navigation(self):
         """Grouped choices: tick skills across categories and search, then save the group once."""
@@ -662,7 +681,9 @@ class DiscordLayerTests(unittest.TestCase):
         # Chinese errors
         it = fake_interaction(ALICE)
         self.arun(self.sub("allocate").callback(self.cog, it, "climb", 10, None, str(inv_id)))
-        self.assertIn("职业点数只能分配给本职技能和信誉", it.response.calls[0][1][0])
+        kw = it.response.calls[0][2]                       # the preview, with the refusal (lane U4)
+        self.assertIn("职业点数只能分配给本职技能和信誉", kw["embed"].description)
+        self.assertTrue(kw["view"].save_button.disabled)
         # bilingual
         it = fake_interaction(ALICE)
         self.arun(cmd.callback(it, SimpleNamespace(value="both")))

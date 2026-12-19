@@ -401,40 +401,18 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                        occupation_points: Optional[app_commands.Range[int, 0, 99]] = None,
                        interest_points: Optional[app_commands.Range[int, 0, 99]] = None,
                        investigator: Optional[str] = None) -> None:
-        from apps.discord_bot.creation_views import _archetype_name, creation
-        from cocbot.i18n import skill_names
-        from cocbot.occupations.service import BatchRejected
-        from cocbot.ui.creation_text import budget_line
+        from apps.discord_bot.points_views import command_preview
         ctx = self.ctx(interaction)
         if occupation_points is None and interest_points is None:
             await interaction.response.send_message("Give occupation_points and/or interest_points.", ephemeral=True)
             return
         try:
             inv = self._resolve(interaction, investigator)
-            with creation(ctx) as (_, svc):
-                # the skill and its name, read before the save: it may remove a definition (G5)
-                sd = resolve_skill(skill, conn=svc.conn)
-                names = skill_names(svc.conn, ctx.lang)
-                inv = svc.allocate(ctx.owner_id, inv.id, skill, occupation_points, interest_points)
-                check = svc.check_for(inv)
-        except BatchRejected as e:
-            if len(e.result.errors) > 1:      # lane Ha2: several errors, each in the reader's language
-                from cocbot.i18n import localize, localized_names
-                with get_conn(self.db_path) as conn:
-                    names = localized_names(conn)
-                text = "\n".join(localize(m, ctx.lang, names) for m in e.result.errors)
-                await interaction.response.send_message(f"⚠️ {text}"[:2000], ephemeral=True)
-                return
-            await reply_error(interaction, e, ctx)
-            return
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        value = inv.skills.get(sd.key) if sd else None
-        shown = value if value is not None else render("value_base", ctx.lang)
-        await interaction.response.send_message(
-            render("alloc_reply", ctx.lang, inv=inv.name, skill=names.get(sd.key, skill) if sd else skill, value=shown)
-            + "\n" + budget_line(check, ctx.lang, inv.is_pulp, _archetype_name(inv)), ephemeral=True)
+        # lane U4: the same preview as the points boxes; nothing is saved until Save these points
+        await command_preview(interaction, ctx, inv.id, skill, occupation_points, interest_points)
 
     # autocomplete wiring
     create.autocomplete("campaign")(campaign_autocomplete)

@@ -527,11 +527,11 @@ class ScreenTests(unittest.TestCase):
             svc.set_pick(ALICE, a, ANTIQUARIAN_LANGUAGE_SLOT, 0, mandarin)
             svc.allocate_batch(ALICE, a, {mandarin: (40, None)})
         embed, _ = self.step(a, "allocation")
-        self.assertIn("Lang (Mandarin)     41  1+40o", embed.description)
+        self.assertIn("Language (Mandarin) **41** · base 1 + 40 occupation", embed.description)
         creation_views.set_show_all_skills(self.ctx(), True)
         embed, _ = self.step(a, "allocation")
         text = embed.description + "".join(f.value for f in embed.fields)
-        self.assertEqual(text.count("Lang (Mandarin)"), 1)
+        self.assertEqual(text.count("Language (Mandarin)"), 1)
         self.assertNotIn("Basque", text)
         self.assertIn("Language(Foreign)", text)                          # the family: its "name one" entry
         creation_views.set_show_all_skills(self.ctx(), False)

@@ -268,31 +268,20 @@ class CreationUXDiscordTests(unittest.TestCase):
         from apps.discord_bot.creation_views import AllocationStepView
         self.finish_choices()
         self.give_interest({"climb": 20})
-        _, view = self.interest_screen(selected="climb", page=1)
+        _, view = self.interest_screen(selected="climb")
         kind, (modal,), _ = self.press(lambda it: view.edit_button.callback(it))
         set_input(modal.points_input, "abc")
         _, _, kw = self.press(lambda it: modal.on_submit(it))
         self.assertIn("Nothing was saved", kw["content"])
         _, _, kw = self.press(lambda it: kw["view"].overview_button.callback(it))
         self.assertIsInstance(kw["view"], AllocationStepView)
-        self.assertEqual(kw["view"].page, 1)                            # the page the player came from
-
-    def test_add_points_mode_on_interest_screen(self):
-        self.finish_choices()
-        self.give_interest({"climb": 20})
-        _, view = self.interest_screen(selected="climb", mode="add")
-        kind, (modal,), _ = self.press(lambda it: view.edit_button.callback(it))
-        set_input(modal.points_input, "+5")
-        _, _, kw = self.press(lambda it: modal.on_submit(it))
-        self.assertIn("20 → 25", kw["content"])
-        self.assertEqual(kw["view"].mode, "add")
 
     # --- one-skill edits from the overview -----------------------------------------------------
     def test_edit_one_skill_from_overview(self):
         from apps.discord_bot.creation_views import AllocationStepView, SkillEditModal
         self.finish_choices()
         self.give_interest({"occult": 15})
-        _, view = self.step("allocation", page=1)
+        _, view = self.step("allocation")
         values = [o.value for o in view.edit_select.options]
         self.assertIn("acting", values)                                 # occupation skills
         self.assertIn("occult", values)                                 # interest skills
@@ -306,7 +295,6 @@ class CreationUXDiscordTests(unittest.TestCase):
         _, _, kw = self.press(lambda it: modal.on_submit(it))
         self.assertIn("Acting: Occupation 0 → 40 (+40)", kw["content"])
         self.assertIsInstance(kw["view"], AllocationStepView)
-        self.assertEqual(kw["view"].page, 1)                            # stays on the same page
         view = kw["view"]
         view.edit_select._values = ["occult"]
         kind, (modal,), _ = self.press(lambda it: view.edit_select.callback(it))

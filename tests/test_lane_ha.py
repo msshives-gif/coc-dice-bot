@@ -487,7 +487,10 @@ class DiscordTests(unittest.TestCase):
             with self.subTest(investigator=i):
                 it = interaction(D_ALICE)
                 self.arun(self.chars.allocate.callback(self.chars, it, "Library Use", points, None, str(i)))
-                self.assertEqual(it.response.calls[0][1][0], text)
+                kw = it.response.calls[0][2]            # lane U4: the preview lists each refusal; nothing to save
+                for line in text.split(" ", 1)[1].split("\n"):
+                    self.assertIn("❌ " + line, kw["embed"].description)
+                self.assertTrue(kw["view"].save_button.disabled)
 
 
     # =================================================================================================================

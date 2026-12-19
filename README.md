@@ -49,7 +49,8 @@ Built as a personal passion project to support real tabletop play rather than a 
   (details: `docs/PULP.md`, "Specializations")
 * Choose from 113 occupations (searchable in English and Chinese) or a
   custom one, make the occupation's skill choices, then spend occupation points (from the
-  occupation's formula) and personal interest points (INT×2) with both budgets tracked. The bot
+  occupation's formula) and personal interest points (INT×2) with both budgets tracked, each pool typed
+  in one box and previewed before it is saved. The bot
   enforces occupation-only spending, the Credit Rating range and the 99 cap, and saves every step
   so creation can be resumed later. Age adjustments are not automated yet
 * **Rearrange** (rolls; this fork): after the bot rolls a draft's characteristics, the eight numbers can
@@ -370,7 +371,7 @@ and are skipped otherwise. Manual checks: [docs/MANUAL_TESTING.md](docs/MANUAL_T
 /character pdf                      your sheet as the official form-fillable PDF, filled in (only you get it)
 /character creation                 occupation → choices → skill points → review (resumable)
 /character occupation occupation:医生   choose an occupation (autocomplete, EN/中文)
-/character allocate skill:Law occupation_points:40   spend creation points on one skill
+/character allocate skill:Law occupation_points:40   spend creation points on one skill (previewed before saving)
 /language language:Chinese          display language for the creation steps and lists (English / Chinese / both)
 /character copy Ada name:Ada two      a separate copy (default name "Ada (copy)"); Finish also keeps "Ada (as created)" archived
 /character edit | archive | restore | delete

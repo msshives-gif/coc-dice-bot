@@ -152,36 +152,35 @@ class PanelScreenTests(unittest.TestCase):
         return [x for x in embed.description.split("```")[1].strip("\n").split("\n")]
 
     def test_whole_occupation_and_every_skill_with_points_on_one_list(self):
+        """The overview (lane U4): occupation skills first, each with its base and what each pool gave it, then
+        the skills with interest points, then the others holding points; nothing else unless Show all is on."""
         embed, view = self.step()
-        self.assertEqual(self.panel(embed), [
-            "  SKILL              NOW",
-            "» Appraise             5",
-            "» Archaeology         51  1+50o",
-            "  Climb               60  20+10i+30a",            # interest and archetype points
-            "• Credit (10-40)      25  0+25o",                 # the occupation's range (occupations.json)
-            "  Dodge               60  40+20i",                # DEX 80 / 2
-            "» History              5",
-            "  Jump                40  20+20a",                # archetype points only
-            "» Language (Latin)     1",                       # named (lane S): base 1 as Language (Other)
-            "» Library Use         20",
-            "• Mechanical Repair   10",
-            "• Navigate            10",
-            "• Spot Hidden         65  25+30o+10i",
+        lines = embed.description.split("\n\n", 1)[1].split("\n")
+        self.assertEqual(lines, [
+            "**Occupation skills**",
+            "Appraise **5** · base 5",
+            "Archaeology **51** · base 1 + 50 occupation",
+            "History **5** · base 5",
+            "Language (Latin) **1** · base 1",            # named (lane S): base 1 as Language (Other)
+            "Library Use **20** · base 20",
+            "Spot Hidden **65** · base 25 + 30 occupation + 10 interest",
+            "Mechanical Repair **10** · base 10",           # the occupation's own order (occupations.json)
+            "Navigate **10** · base 10",
+            "Credit Rating **25** · base 0 + 25 occupation · range 10–40",     # occupations.json
+            "**Skills with interest points**",
+            "Climb **60** · base 20 + 10 interest + 30 archetype",
+            "Dodge **60** · base 40 + 20 interest",       # DEX 80 / 2
+            "**Other skills with points**",
+            "Jump **40** · base 20 + 20 archetype",       # archetype points only
         ])
         self.assertTrue(embed.description.startswith("**Occupation** 105 of 300"))
-        names = [f.name for f in embed.fields]
-        self.assertEqual(names, ["Key", "How"])
-        key = embed.fields[0].value
-        self.assertIn("`•` occupation skill · `»` occupation skill on the current form (page 1/2)", key)
-        self.assertIn("`a` archetype", key)
-        self.assertIn("`Credit (10-40)` is Credit Rating", key)
-        self.assertNotIn("99", embed.fields[1].value)          # no creation cap for a Pulp hero (docs/PULP.md 1.15)
+        self.assertEqual([f.name for f in embed.fields], ["How"])
+        self.assertNotIn("99", embed.fields[0].value)          # no creation cap for a Pulp hero (docs/PULP.md 1.15)
+        self.assertEqual(list(view.box_buttons), ["occupation", "interest", "archetype"])
         seven, _ = self.step(self.plain, BOB)
         self.assertIn("Max 99 per skill", seven.fields[[f.name for f in seven.fields].index("How")].value)
         zh, _ = self.step(lang="zh")
-        self.assertIn("`■` 本职技能 · `▶`", zh.fields[0].value)
-        self.assertIn("▶ **", zh.description)
-        self.assertIn("■ **", zh.description)
+        self.assertIn("考古学 **51** · 基础 1 + 50 职业", zh.description)
         check_embed_limits(self, embed)
         check_view_limits(self, view)
 
@@ -198,34 +197,28 @@ class PanelScreenTests(unittest.TestCase):
         self.assertEqual(kind, "edit_message")
         self.assertEqual(kw["view"].all_button.label, "Show fewer skills")
         check_embed_limits(self, kw["embed"])
-        text = "\n".join(f.value for f in kw["embed"].fields if f.name == "Skills (continued)")
-        lines = self.panel(kw["embed"]) + [x for x in text.split("\n") if x and x != "```"]
+        text = "\n".join([kw["embed"].description.split("\n\n", 1)[1]]
+                         + [f.value for f in kw["embed"].fields if f.name == "Skills (continued)"])
+        shown = [x.split(" **")[0] for x in text.split("\n") if " **" in x and not x.startswith("**")]
         with get_conn(self.db) as conn:
             # lane S: and the hero's own specialization (Language (Latin)), which general lists leave out
             names, keys = skill_names(conn, "en"), all_skill_keys(conn, "pulp") + ["language_foreign__latin"]
-        shown = [x[2:20].rstrip() for x in lines[1:]]
-        names["credit_rating"] = "Credit (10-40)"
-        expected = sorted((n if len(n) <= 18 else n[:17] + "…") for n in (names[k] for k in keys))
-        self.assertEqual(sorted(shown), expected)                  # each skill once, nothing else
-        shown[shown.index("Credit (10-40)")] = "Credit Rating"     # listed where Credit Rating belongs
-        self.assertEqual(shown, sorted(shown, key=str.casefold))   # alphabetical
-        self.assertIn("  Telekinesis          0", lines)            # a Pulp-only skill (docs/PULP.md 1.16)
-        self.assertNotIn("more skills not shown", kw["embed"].description + text)
-        # the other player still gets the short list, and no Pulp-only skill or archetype letter
+        self.assertEqual(sorted(shown), sorted(names[k] for k in keys))        # each skill once, nothing else
+        self.assertIn("Telekinesis **0** · base 0", text)                    # a Pulp-only skill (docs/PULP.md 1.16)
+        self.assertNotIn("more", text.split("\n")[-1])
+        # the other player still gets the short list, and no Pulp-only skill
         embed, view = self.step(self.plain, BOB)
         self.assertEqual(view.all_button.label, "Show all skills")
         self.assertNotIn("Accounting", embed.description)
         from apps.discord_bot import creation_views
         creation_views.set_show_all_skills(self.ctx(BOB), True)
         embed, view = self.step(self.plain, BOB)
-        self.assertIn("  Accounting           5", embed.description)
+        self.assertIn("Accounting **5** · base 5", embed.description)
         self.assertNotIn("Telekinesis", embed.description + "".join(f.value for f in embed.fields))
-        self.assertNotIn("archetype", embed.fields[[f.name for f in embed.fields].index("Key")].value)
         # toggling back
         it = fake_interaction(ALICE)
         self.loop.run_until_complete(kw["view"].all_button.callback(it))
         self.assertEqual(it.response.calls[0][2]["view"].all_button.label, "Show all skills")
-
 
     # --- the point forms: labels and modes -------------------------------------------------------
     def labels(self, modal):
@@ -246,29 +239,14 @@ class PanelScreenTests(unittest.TestCase):
             return load_points(conn, self.hero), load_archetype_points(conn, self.hero)
 
     def test_form_fields_show_the_skill_value_and_that_budgets_points(self):
-        """Archaeology is 51 (base 1 + 50 occupation) and holds no interest points: the Interest form must
-        not read as if the skill were at 0."""
-        from apps.discord_bot.creation_views import PointsModal, SkillEditModal, points_field_label
+        """A one-skill form shows the skill's value with every pool's points (Climb: 20 + 10 + 30 archetype);
+        a field label's long name gives way, the numbers stay."""
+        from apps.discord_bot.creation_views import SkillEditModal, points_field_label
         _, view = self.step()
-        occ = self.labels(PointsModal(view, "occupation"))
-        interest = self.labels(PointsModal(view, "interest"))
-        self.assertEqual(occ["archaeology"], ("Archaeology = 51 · occupation 50", "50",
-                                              "Points from this budget (blank = 0)"))
-        self.assertEqual(interest["archaeology"], ("Archaeology = 51 · interest 0", "0",
-                                                   "Points from this budget (blank = 0)"))
-        _, page2 = self.step(page=1)
-        self.assertEqual(self.labels(PointsModal(page2, "interest"))["spot_hidden"][0],
-                         "Spot Hidden = 65 · interest 10")
         self.assertEqual(SkillEditModal(view, "climb", False).title, "Climb 60 (base 20)")     # 20 + 10 + 30 archetype
-        # a long name gives way; the numbers stay
         long = points_field_label("en", "Operate Heavy Machinery (Experimental)", 100, "occupation", 99)
         self.assertEqual(long, "Operate Heavy Machiner… = 100 · occupation 99")
         self.assertEqual(len(long), 45)
-        for lang in ("zh", "both"):
-            _, v = self.step(lang=lang)
-            for text, _, _ in self.labels(PointsModal(v, "interest")).values():
-                self.assertLessEqual(len(text), 45)
-                self.assertRegex(text, r" = \d+ · \S+ \d+$")
 
 
     def test_archetype_form_follows_the_mode(self):
@@ -306,37 +284,12 @@ class PanelScreenTests(unittest.TestCase):
         self.submit(modal, {"climb": "10"})
         self.assertEqual(self.points()[1]["climb"], 10)
 
-    def test_mode_is_remembered_when_the_screen_is_reached_from_another_step(self):
-        """Step navigation (Review and back, the step menu) carries no mode. The forms used to fall back to
-        setting points there, so +10 typed on the Archetype form after a visit to Review became a total."""
-        from apps.discord_bot.pulp_creation_views import ArchetypePointsModal
-        from cocbot.occupations.rules import MODE_ADD, MODE_SET
-        _, view = self.step()
-        self.assertEqual(view.mode, MODE_SET)                                          # the default
-        it = fake_interaction(ALICE)
-        self.loop.run_until_complete(view._toggle_mode(it))
-        self.step(step="review")
-        _, back = self.step()                                                          # as the step menu does
-        self.assertEqual(back.mode, MODE_ADD)
-        self.assertEqual(back.mode_button.label, "Forms add/remove points · switch to set")
-        _, arch = self.step(screen="archetype")
-        modal = ArchetypePointsModal(arch)
-        self.assertEqual(modal.title, "Add archetype points (50 left)")
-        self.submit(modal, {"climb": "+10"})
-        self.assertEqual(self.points()[1]["climb"], 40)                                # 30 + 10, not 10
-        _, other = self.step(self.plain, BOB)
-        self.assertEqual(other.mode, MODE_SET)                                         # another player
-
     def test_a_signed_number_is_refused_while_the_forms_set_points(self):
         """+10 in a form that sets points would silently become a total of 10. Each form says so instead."""
-        from apps.discord_bot.creation_views import InterestPointsModal, PointsModal, SkillEditModal
+        from apps.discord_bot.creation_views import InterestPointsModal, SkillEditModal
         from apps.discord_bot.pulp_creation_views import ArchetypePointsModal
         from tests.test_discord_layer import set_input
         before = self.points()
-        _, view = self.step()
-        kw = self.submit(PointsModal(view, "occupation"), {"archaeology": "+10", "history": "20"})
-        self.assertIn("Nothing was saved", kw["content"])
-        self.assertIn("Archaeology: “+10” has a + or - sign, but the forms are set to **set points**", kw["content"])
         from apps.discord_bot.creation_views import signed_in_set
         signs = [chr(0xFF0B) + "10", chr(0xFF0D) + "5", chr(0x2212) + "5", " +10", "-0"]     # full-width and minus too
         self.assertTrue(all(signed_in_set(s, "set") for s in signs))
