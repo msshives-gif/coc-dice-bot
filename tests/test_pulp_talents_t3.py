@@ -121,8 +121,8 @@ class PartTextTests(unittest.TestCase):
         self.assertIn(part.how, line)
 
     def test_v7_who_changes_a_resource(self):
-        census = {("psychic_power", "mp"): "mp", ("insane_skill_augmentation", "cost"): "san",
-                  ("resilient", "use"): "san"}
+        # lane Np: Psychic Power's magic points are taken by the check's Pay the cost button, so it names no resource
+        census = {("insane_skill_augmentation", "cost"): "san", ("resilient", "use"): "san"}
         found = {(k, p.id): p.resource for k in ALL_TALENTS for p in R.talent_parts(k) if p.resource}
         self.assertEqual(found, census)
         # tripwire: a how that has someone change a resource names it

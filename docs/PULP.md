@@ -359,8 +359,8 @@ for one message repeats its heading); the sheet marks each talent with the tags 
   Liver's drink, Resourceful's find...) says its cost and `/pulp talent_luck` wherever it is shown (the wound
   lines, the check lines, the list), so a benefit is never shown as free; the receipt of the payment itself
   does not repeat it.
-- A manual part whose instruction changes one of the hero's resources (Psychic Power's magic points, Insane
-  skill augmentation's SAN, Resilient's SAN after the roll) says who changes it, as the Sanity and healing lines
+- A manual part whose instruction changes one of the hero's resources (Insane skill augmentation's SAN,
+  Resilient's SAN after the roll) says who changes it, as the Sanity and healing lines
   do: the Keeper when the hero is a participant of the campaign here (a roll whose Luck is the campaign's, or a
   `/pulp` command that resolved that campaign), the player otherwise, a Keeper's or an outsider's own hero rolling
   in a campaign channel included. Every surface takes this from one decision.
@@ -559,7 +559,7 @@ roll; the bot then adds no die, and the table applies it.
 | Photographic Memory (p. 25) | Bonus die on Know rolls (the bot counts every EDU roll as a Know roll). | automatic | `/check` (EDU) | The bot applies it |
 | Lore (p. 25) | Knows one Lore specialization (for example Dream Lore); occupation or interest points go into it. | creation | - | Applied when the hero is made |
 | Psychic Power (p. 25) | Gains one psychic skill (Clairvoyance, Divination, Medium, Psychometry or Telekinesis); skill points go into it. | creation | - | Applied when the hero is made |
-| Psychic Power (p. 25) | Each use of the power costs magic points. | manual | `/check` (each psychic skill) | Shown, not applied |
+| Psychic Power (p. 25) | Each use of the power costs magic points. | manual | `/check` (each psychic skill) | The check's **Pay the cost** button rolls the cost and lowers MP (item 4.4) |
 | Sharp Witted (p. 25) | Puts facts together quickly. | manual | - | Shown, not applied |
 | Sharp Witted (p. 25) | Bonus die on INT rolls, but not on Idea rolls. | automatic | `/check` (INT) | The bot applies it (not on Idea rolls) |
 | Alert (p. 25) | Cannot be caught by surprise in a fight. | manual | - | Shown, not applied |
@@ -665,7 +665,7 @@ roll; the bot then adds no die, and the table applies it.
 | 4.1 | Faster reading and spell learning (1D6 hours from a book, 1D4 from a teacher) | 81-83 | ref |
 | 4.2 | Casting roll is a Hard POW roll, needed only until the spell has been cast once; failed pushed casting multiplies the cost by 1D6 | 83 | ref |
 | 4.3 | Failed casting effects: 1D20 table | 82 | assist (table roll; dice rolled, HP/POW/SAN applied, a condition) |
-| 4.4 | Psychic skill costs in magic points: Clairvoyance 1D6+1 (5 more to push), Divination 1D6, Medium 1D10, Psychometry 1D6+4, Telekinesis 1 per object or per point of armour | 84-85 | ref (skills are rollable with /check) |
+| 4.4 | Psychic skill costs in magic points: Clairvoyance 1D6+1 (5 more to push), Divination 1D6, Medium 1D10, Psychometry 1D6+4, Telekinesis 1 per object or per point of armour | 84-85 | assist (the costs are data beside the talent, `data/pulp/talents.json` `psychic_costs`; a psychic-skill check by a hero with Psychic Power, success or failure, carries **Pay the cost** for its roller, 30 minutes, once: the bot rolls the cost in the open, lowers MP (in a campaign through `/adjust`'s writer, posted and in the history; otherwise on the sheet) and posts the cost and MP old → new. Telekinesis's cost depends on the task, so the button asks for the amount. A cost above the MP left spends what there is and says how much is still owed; what follows is the Keeper's. A pushed Clairvoyance roll's button charges the 5 for pushing; a pushed roll of a power with no push cost has no button, the use being paid from the first roll: ours) |
 | 4.5 | Psychic attacks (POW against POW, 1D10 magic points), possession | 85-86 | ref |
 | 4.6 | Weird science gadgets: build difficulty tiers and sample gadgets | 86-88 | none |
 
@@ -954,8 +954,10 @@ Other limits:
 - lowering a characteristic on the sheet outside the campaign lowers a current value above the new maximum with no
   post or history line (until sheet edits are logged);
 - the next-step buttons (**Roll CON**, **Stay conscious (Luck)**, **Roll Sanity**) are held in memory: after a restart, or
-  30 minutes, they no longer answer and the player types the check. **Ignore the fumble** and **Heal** are keyed to their
-  roll and act at most once whatever is pressed;
+  30 minutes, they no longer answer and the player types the check. **Ignore the fumble**, **Heal** and **Pay the cost**
+  are keyed to their roll and act at most once whatever is pressed;
+- a psychic power's cost the hero cannot cover is only reported as owed: the bot takes nothing else (HP or anything
+  the Keeper rules) for it; past the button's 30 minutes the cost is taken with `/adjust` or on the sheet;
 - table entries left to the Keeper's judgement (shown as text, nothing applied): the "0/1D3 SAN" style costs of Green
   slime, Exploding animals, Screaming and Translucent skin (whoever sees it rolls SAN; the Keeper's **Sanity
   loss** button on that roll applies it); Hallucination's cost; Sudden aging's characteristic changes (the years are rolled);

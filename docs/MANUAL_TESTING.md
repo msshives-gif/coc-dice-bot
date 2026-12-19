@@ -540,6 +540,9 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
 - [ ] `/pulp wound` for half A's maximum HP or more, staying above 0: the post carries **Roll CON** and **Stay conscious (Luck)**; **Roll CON** posts an ordinary CON check and both buttons then stop working [2.16, 2.6].
 - [ ] After that wound, `/pulp wound` again the same way and press **Stay conscious (Luck)**: the round 1 confirmation (1 Luck) opens [2.6].
 - [ ] `/pulp cheat_death` → **Confirm**: the post says a Sanity roll follows and carries **Roll Sanity**; it posts a SAN check, which carries K's **Sanity loss** button [2.3].
+- [ ] Give A **Psychic Power** and points in Divination; `/check divination` (success or failure): the result carries **Pay the cost (1D6 MP)**; press it: the dice and MP old → new are posted, the roll's message says the cost was paid, the button is gone, and K's history lists the MP change [4.4].
+- [ ] With A's MP at 2, pay a Divination cost that rolls more than 2: MP goes to 0 and the post says how much is still owed and that the Keeper rules on it [4.4].
+- [ ] `/check telekinesis` (with Telekinesis instead): **Pay the cost (enter MP)** opens a one-line form; `abc` is refused, `3` lowers MP by 3. A failed Clairvoyance check pushed: the pushed roll carries **Pay the cost (5 MP)** [4.4].
 - [ ] Spend Luck on a check, delete the check's message before pressing the level: a correction naming the roll and its new result is posted in the channel.
 - [ ] Every spend changes A's values (the same on A's sheet anywhere); the Keeper Console history lists it. The same spend in a channel outside C is refused, saying to use C's channel.
 

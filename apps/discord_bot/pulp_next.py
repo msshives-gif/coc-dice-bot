@@ -6,6 +6,8 @@
   taken from the roll (request id ``nb_heal:<roll>``), for the roller's own investigator.
 * An applied /pulp wound that calls for a CON roll: "Roll CON" (an ordinary check) and "Stay conscious (Luck)".
 * Avoiding Certain Death: "Roll Sanity" (an ordinary check; in a campaign the Keeper's "Sanity loss" button follows).
+* Lane Np: a psychic-skill check of a hero with Psychic Power: "Pay the cost" (cocbot.pulp.psychic), the power's magic
+  points rolled and taken once, posted with MP old -> new; a cost that varies asks for the amount in a one-line form.
 
 Presentation only: every rule and number comes from PulpService and the roll services. Rules: docs/PULP.md.
 """
@@ -73,7 +75,41 @@ def offer_heal(conn, roll) -> bool:
 
 def result_lines(conn, roll, lang: str):
     """Lines the roll's message adds once a next step was taken on it."""
-    return [render("nb_fumble_ignored", lang)] if _done(conn, fumble_key(roll.id)) else []
+    from cocbot.pulp.psychic import stored
+    out = [render("nb_fumble_ignored", lang)] if _done(conn, fumble_key(roll.id)) else []
+    p = stored(conn, roll.id)
+    if p is not None:           # lane Np: the cost paid on this roll
+        out.append(render("np_line_paid", lang, cost=p.cost, old=p.old, new=p.new))
+    return out
+
+
+def offer_psychic(conn, roll) -> Optional[str]:
+    """Lane Np: what the roll's "Pay the cost" button charges now ("1D6+1", "5", "varies"), or None."""
+    from cocbot.pulp.psychic import offer
+    return offer(conn, roll)
+
+
+def psychic_label(charge: str, lang: str) -> str:
+    from cocbot.pulp.psychic import VARIES
+    if charge == VARIES:
+        return label("np_btn_pay_varies", lang, 80)
+    return label("np_btn_pay", lang, 80, cost=charge)
+
+
+def payment_text(p, lang: str) -> str:
+    """The post: who paid what for which power, the dice, MP old -> new; what is still owed, if any."""
+    from cocbot.pulp.psychic import VARIES
+    if p.expr == VARIES:
+        how = render("np_how_entered", lang)
+    elif p.dice:
+        how = f"{p.expr}: " + " + ".join(str(d) for d in p.dice) + (f" + {p.mod}" if p.mod else "")
+    else:
+        how = render("np_how_push", lang)
+    lines = [render("np_paid", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, old=p.old,
+                    new=p.new)]
+    if p.owed:
+        lines.append(render("np_owed", lang, spent=p.spent, owed=p.owed))
+    return "\n".join(lines)
 
 
 def ctx_for(db_path: str, interaction: discord.Interaction, lang: str) -> Ctx:
@@ -171,6 +207,65 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
     for part in parts[1:]:
         await interaction.followup.send(part, ephemeral=not public)
     await _redraw_roll(parent, getattr(interaction, "message", None))
+
+
+async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amount: object = None) -> None:
+    from cocbot.pulp.psychic import AlreadyPaid, pay
+    from cocbot.rolls.service import RollService
+    try:
+        with get_conn(parent.db_path) as conn:
+            roll = RollService(conn)._get(parent.roll_id)
+            p = pay(conn, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
+                    parent.roll_id, amount, reason=render("np_reason", lang, skill=roll.subject_label if roll else "?",
+                                                          id=parent.roll_id))
+    except AlreadyPaid as e:
+        await _say(interaction, f"{render('np_already', lang)}\n{payment_text(e.payment, lang)}")
+        return
+    except CharacterError as e:
+        await reply_error(interaction, e, ctx_for(parent.db_path, interaction, lang))
+        return
+    await interaction.response.send_message(payment_text(p, lang)[:2000], ephemeral=bool(roll.private),
+                                            allowed_mentions=discord.AllowedMentions.none())
+    await _redraw_roll(parent, parent_message(parent, interaction))
+
+
+def parent_message(parent, interaction: discord.Interaction):
+    """The roll's message: the one pressed, or, from the amount form, the one its button was on."""
+    return getattr(parent, "psychic_message", None) or getattr(interaction, "message", None)
+
+
+class PsychicAmountModal(discord.ui.Modal):
+    """Lane Np: the amount of a cost that varies (Telekinesis), in one line."""
+
+    def __init__(self, parent, lang: str):
+        from cocbot.pulp.psychic import AMOUNT_MAX
+        super().__init__(title=label("np_modal_title", lang, 45))
+        self.parent, self.lang = parent, lang
+        self.amount = discord.ui.TextInput(label=label("np_modal_field", lang, 45, max=AMOUNT_MAX), required=True,
+                                           max_length=2)
+        self.add_item(self.amount)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await _psychic_pay(self.parent, interaction, self.lang, str(self.amount.value))
+
+
+async def press_psychic(parent, interaction: discord.Interaction, lang: str) -> None:
+    """Lane Np: the roller pays the power's cost: rolled now, or, for a cost that varies, the amount the form asks."""
+    from cocbot.pulp.psychic import AlreadyPaid, needs_amount
+    try:
+        with get_conn(parent.db_path) as conn:
+            ask = needs_amount(conn, interaction.user.id, parent.roll_id)
+    except AlreadyPaid as e:
+        await _say(interaction, f"{render('np_already', lang)}\n{payment_text(e.payment, lang)}")
+        return
+    except CharacterError as e:
+        await reply_error(interaction, e, ctx_for(parent.db_path, interaction, lang))
+        return
+    if ask:
+        parent.psychic_message = getattr(interaction, "message", None)
+        await interaction.response.send_modal(PsychicAmountModal(parent, lang))
+        return
+    await _psychic_pay(parent, interaction, lang)
 
 
 async def post_check(interaction: discord.Interaction, db_path: str, subject: str, lang: str) -> None:
@@ -274,5 +369,6 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
         log.warning("Could not tell the player the Luck correction was not posted")
 
 
-__all__ = ["SanityRollView", "WoundNextView", "fumble_cost", "offer_fumble", "offer_heal", "post_check",
-           "press_fumble", "press_heal", "result_lines", "tell_luck_unseen"]
+__all__ = ["PsychicAmountModal", "SanityRollView", "WoundNextView", "fumble_cost", "offer_fumble", "offer_heal",
+           "offer_psychic", "payment_text", "post_check", "press_fumble", "press_heal", "press_psychic",
+           "psychic_label", "result_lines", "tell_luck_unseen"]

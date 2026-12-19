@@ -71,7 +71,7 @@ class Shape(unittest.TestCase):
                     self.assertTrue(0 < len(e.summary) <= 200)
 
     def test_talent_effect_keys(self):
-        allowed = {"healing_per_day", "luck_recovery_bonus", "starting_skill", "unlocks", "sanity_luck"}
+        allowed = {"healing_per_day", "luck_recovery_bonus", "starting_skill", "unlocks", "sanity_luck", "psychic_costs"}
         for t in data.talents().values():
             with self.subTest(talent=t.key):
                 self.assertLessEqual(set(t.effects), allowed)

@@ -532,14 +532,20 @@
       "check:psychometry",
       "check:telekinesis"
      ],
-     "how": "Take the magic points the power costs off the sheet (see /pulp reference psychic).",
-     "resource": "mp"
+     "how": "The check's result carries a Pay the cost button that rolls the power's cost and lowers MP (costs: /pulp reference psychic)."
     }
    ],
    "effects": {
     "unlocks": [
      "@psychic"
-    ]
+    ],
+    "psychic_costs": {
+     "clairvoyance": {"cost": "1D6+1", "push": 5},
+     "divination": {"cost": "1D6"},
+     "medium": {"cost": "1D10"},
+     "psychometry": {"cost": "1D6+4"},
+     "telekinesis": {"cost": "varies"}
+    }
    },
    "issues": []
   },

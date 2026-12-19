@@ -24,7 +24,10 @@ GROUP_TOKENS: Dict[str, str] = {
     "@science": "science",
     "@psychic": "psychic",
 }
-EFFECT_KEYS = ("healing_per_day", "luck_recovery_bonus", "starting_skill", "unlocks")
+EFFECT_KEYS = ("healing_per_day", "luck_recovery_bonus", "starting_skill", "unlocks", "psychic_costs")
+# lane Np: a psychic power's magic-point cost (Psychic Power's "psychic_costs"): dice like 1D6+1, a number, or "varies"
+# (the amount depends on the task: the player enters it); "push": the extra cost of a pushed roll, when one is given.
+PSYCHIC_COST_RE = r"^(?:[1-9]D[1-9][0-9]*(?:\+[1-9][0-9]?)?|[1-9][0-9]?|varies)$"
 # Talent parts (docs/PULP.md "Talents in play"): one object per separately taggable effect.
 PART_MODES = ("auto", "manual", "creation")       # the bot applies it / the table applies it / acts at creation
 PART_MOMENTS = ("talent_luck", "wound", "sanity_loss", "heal", "luck_recovery", "talent_add",
@@ -432,6 +435,12 @@ def validate(conn: sqlite3.Connection) -> List[str]:
             check_skill(where, tok)
         if "starting_skill" in eff:
             check_skill(where, eff["starting_skill"]["skill"])
+        for skill, c in eff.get("psychic_costs", {}).items():       # lane Np
+            check_skill(where, skill)
+            push = c.get("push")
+            if (not re.match(PSYCHIC_COST_RE, str(c.get("cost", ""))) or set(c) - {"cost", "push"}
+                    or (push is not None and (isinstance(push, bool) or not isinstance(push, int) or push < 1))):
+                problems.append(f"{where}: bad psychic cost for '{skill}'")
     for name, rolls in by_table.items():
         if not _tiles(((r, r) for r in rolls), 10):
             problems.append(f"talent table {name}: rolls do not tile 1-10")

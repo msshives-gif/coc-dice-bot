@@ -81,15 +81,15 @@ def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[st
     return render(code, lang, name=roll.investigator_name or display_name, campaign=camp.name)
 
 
-def _talents(conn, roll: Roll, push: bool = False):
+def _talents(conn, roll: Roll, push: int = 0):
     """(Luck eligible now, the roll's TalentDisplay): the talent rows of its chain and the parts that get a
     button. roll_embed and roll_view both ask here, so the lines and the buttons agree (lane T2). Lane Pp: ``push``
-    keeps a place for the Push button."""
+    keeps places for the Push and next-step buttons (lane Np: a count)."""
     from cocbot.pulp.roll_talents import MAX_COMPONENTS, RollTalentService
     svc = RollService(conn)
     eligible = svc.luck_status(roll.user_id, roll.id).eligible
     return eligible, RollTalentService(conn).display(roll, luck_eligible=eligible,
-                                                     room=MAX_COMPONENTS - (1 if push else 0))
+                                                     room=MAX_COMPONENTS - int(push))
 
 
 def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
@@ -136,7 +136,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
 def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optional["LuckButtonView"]:
     """The view for a roll message: the Luck button when Luck can be spent, and one button per talent part that
     can be applied to the roll now (lane T2, U5); None when there is neither."""
-    from apps.discord_bot.pulp_next import fumble_cost, offer_fumble, offer_heal
+    from apps.discord_bot.pulp_next import fumble_cost, offer_fumble, offer_heal, offer_psychic
     from cocbot.campaigns.sanity_loss import can_offer
     from cocbot.rolls.push import can_push
     with get_conn(db_path) as conn:
@@ -144,14 +144,16 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         # lane Nb: the next step on a Pulp hero's fumbled melee/firearms check, or a successful First Aid / Medicine
         fumble = fumble_cost(roll) if offer_fumble(conn, roll) else 0
         heal = offer_heal(conn, roll)
-        eligible, display = _talents(conn, roll, push or bool(fumble) or heal)
+        psychic = offer_psychic(conn, roll) or ""     # lane Np: a psychic power's cost, paid once
+        eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(bool(psychic)))
         sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
         from apps.discord_bot.pulp_table_next import offer_bout
         bout = offer_bout(conn, roll)           # lane Nt, T6: a declared insane talent failed, a bout due
-    if not eligible and not display.buttons and not sanity and not push and not fumble and not heal and not bout:
+    if (not eligible and not display.buttons and not sanity and not push and not fumble and not heal and not bout
+            and not psychic):
         return None
     return LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
-                          push=push, fumble=fumble, heal=heal, bout=bout)
+                          push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic)
 
 
 class LuckButtonView(discord.ui.View):
@@ -159,7 +161,7 @@ class LuckButtonView(discord.ui.View):
 
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
                  luck: bool = True, applies: Sequence = (), sanity: bool = False, push: bool = False,
-                 fumble: int = 0, heal: bool = False, bout: bool = False):
+                 fumble: int = 0, heal: bool = False, bout: bool = False, psychic: str = ""):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
@@ -203,6 +205,13 @@ class LuckButtonView(discord.ui.View):
                                                  style=discord.ButtonStyle.success)
             self.heal_button.callback = self._next("heal")  # type: ignore[assignment]
             self.add_item(self.heal_button)
+        self.psychic_button: Optional[discord.ui.Button] = None
+        if psychic:                 # lane Np: the power's magic-point cost (apps/discord_bot/pulp_next.py)
+            from apps.discord_bot.pulp_next import psychic_label
+            self.psychic_button = discord.ui.Button(label=psychic_label(psychic, lang), emoji="🔮",
+                                                    style=discord.ButtonStyle.primary)
+            self.psychic_button.callback = self._next("psychic")  # type: ignore[assignment]
+            self.add_item(self.psychic_button)
         self.bout_buttons = []
         if bout:                    # lane Nt, T6: the Keeper rolls the bout (apps/discord_bot/pulp_table_next.py)
             from apps.discord_bot.pulp_table_next import BOUT_TABLES
@@ -222,9 +231,10 @@ class LuckButtonView(discord.ui.View):
 
     def _next(self, which: str):
         async def cb(interaction: discord.Interaction) -> None:
-            from apps.discord_bot.pulp_next import press_fumble, press_heal
+            from apps.discord_bot.pulp_next import press_fumble, press_heal, press_psychic
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
-            await (press_fumble if which == "fumble" else press_heal)(self, interaction, lang)
+            press = {"fumble": press_fumble, "heal": press_heal, "psychic": press_psychic}[which]
+            await press(self, interaction, lang)
         return cb
 
     async def _push(self, interaction: discord.Interaction) -> None:
