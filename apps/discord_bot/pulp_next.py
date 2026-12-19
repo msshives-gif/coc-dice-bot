@@ -1083,7 +1083,9 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
         await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return None
     except CharacterError as e:
-        await reply_error(interaction, e, ctx_for(db_path, interaction, lang))
+        from apps.discord_bot.ammo_views import empty_reply     # fix run FX15W, W-6: Reload for the Keeper too
+        if not await empty_reply(db_path, interaction, e, lang, player=r[0], campaign_id=int(campaign_id)):
+            await reply_error(interaction, e, ctx_for(db_path, interaction, lang))
         return None
     roll = out.roll
     if judge is not None:
@@ -1096,6 +1098,9 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
     if view is not None:
         kwargs["view"] = view
     hold(view, await interaction.response.send_message(**kwargs))     # public, as before: the table sees it
+    if args is not None:            # fix run FX15W, W-6: a list weapon not on the player's sheet: asked of the Keeper
+        from apps.discord_bot.weapon_pick_views import offer_add_for
+        await offer_add_for(db_path, interaction, roll, lang, player=r[0], campaign_id=int(campaign_id))
     return roll
 
 

@@ -5390,6 +5390,16 @@ CATALOG: Dict[str, tuple] = {
     "fx15c_luck_aug_none": ("This augmented roll already meets every number Luck could buy it down to.",
         "此增强掷骰已达到幸运可降至的所有数值。"),
     # --- END fx15c --------------------------------------------------------------------------------------------------
+    # --- BEGIN fx15w: fix run FX15W (the weapon pick and ammunition) ---------------------------------------------------
+    "fx15w_opposed_shot": ("🔫 A {skill} roll is never one side of an opposed roll (Keeper Rulebook p. 113): nothing was rolled and no round was taken. The shooter rolls an ordinary `/check {skill}`; a target that dives for cover rolls Dodge, and its success gives the shot a penalty die.",
+        "🔫 {skill} 检定不能作为对抗检定的任何一方（《守秘人规则书》第 113 页）：未掷骰，也未消耗弹药。射击者请进行普通的 `/check {skill}`；目标若扑向掩护则掷闪避，成功时该次射击获得一个惩罚骰。"),
+    "fx15w_weapon_changed": ("The **{weapon}** was edited or removed from the sheet since it was offered: nothing was rolled. Pick the weapon again.",
+        "自提供选择以来，**{weapon}** 已在角色卡上被修改或移除：未掷骰。请重新选择武器。"),
+    "fx15w_answer_weapon": ("**{who}** answered with:",
+        "**{who}** 的应对："),
+    "fx15w_old_roll": ("This roll was made before weapons were picked at the roll, so the bot does not know which weapon it used: no damage and no Luck from it, and nothing was spent. Roll the attack again with `/check`.",
+        "这次检定是在机器人于掷骰时询问武器之前做出的，机器人不知道它用了哪件武器：不能由此造成伤害或花费幸运，也未花费任何东西。请用 `/check` 重新进行攻击检定。"),
+    # --- END fx15w ---------------------------------------------------------------------------------------------------
 }
 
 # Params holding canonical skill keys, localized at render time.

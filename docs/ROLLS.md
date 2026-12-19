@@ -324,7 +324,7 @@ What decides what:
   one more press. Nothing is rolled before the answer, and a question left unanswered (10 minutes) rolls nothing. It is
   asked every time, also with one weapon on the sheet (a weapon picked up in a fight need not be on the sheet). It
   is asked at `/check`, at an opposed roll's start and at its answer when the answering skill is a weapon skill
-  (fighting back; a Dodge asks nothing), at `shots:` and `bullets:`; a Keeper's request for a declared talent's effect
+  (fighting back; a Dodge asks nothing; a Firearms or Bow skill is refused there before anything is asked, below), at `shots:` and `bullets:`; a Keeper's request for a declared talent's effect
   rolls with the weapon picked at its `/check`. `/check weapon:` answers it up front (its suggestions: the sheet's
   weapons for the skill, then the list), and nothing is asked. The pick is stored with the roll (migration 130,
   `combat_picks`, keyed by the roll chain's first roll), so a talent's replacement roll, a push and a Luck spend keep
@@ -333,7 +333,15 @@ What decides what:
   below reads the weapon picked: the malfunction number, the chainsaw's fumble, what impales, the damage bonus share,
   the base range, Push, and the one **Roll damage** button. After a roll made with a list weapon that is not on the
   roller's sheet (no weapon of that name for that skill), the roller is asked once, privately, whether to add it: the
-  list's own **Add to sheet** writer, every field filled. A Keeper's number roll (`/check 50 weapon:…`, no
+  list's own **Add to sheet** writer, every field filled. Fix run FX15W: a sheet weapon chosen in the question is read
+  again at the answer: edited since the question was drawn (any value but its round count) or removed, the answer is
+  refused in words, nothing is rolled, and the question is drawn again from the sheet as it is; any roll made with a
+  sheet pick is refused the same way if its row changed meanwhile. A Keeper's roll for an absent player (a party
+  prompt) gets the same follow-ups as the player's own: an empty gun's refusal carries **Reload** for that Keeper
+  (the player's sheet reloaded, the Keeper's role read again at the press), and the add-to-sheet question goes to
+  that Keeper for the player's sheet (ours). A weapon-skill roll by an investigator made before this question existed
+  (no weapon stored, older than migration 130) offers no damage and no Luck: its damage press and its Luck say so and
+  that the attack is rolled again with `/check`; nothing is spent (ours). A Keeper's number roll (`/check 50 weapon:…`, no
   investigator) asks nothing; with `weapon:` naming a list weapon its success carries **Roll damage**, which asks the
   attacker's damage bonus in a small form (blank: none) and rolls; in a campaign's channel by a Keeper there the damage
   post is the campaign's, with Armour and **Apply to…**; elsewhere it is shown without them. Without `weapon:` a
@@ -380,10 +388,14 @@ What decides what:
   (`/pulp shrug_fumble`) stops the jam's trouble and leaves the shot a miss; since batch 15, lane L, a Pulp hero's post of
   that roll carries it as **Ignore the fumble** (section 13, "The Pulp 10 Luck on a fumble or a jam").
 - **Ammunition** (batch 15, lane A; `cocbot/combat_ammo.py`): a single attack (a `/check`, either side of an opposed
-  roll) with a gun or bow picked from the sheet takes one round off the weapon's count at the roll, hit or miss, in the
+  roll before fix run FX15W; a firearm is no longer a side of one) with a gun or bow picked from the sheet takes one
+  round off the weapon's count at the roll, hit or miss, in the
   roll's own transaction, and the roll's post says so ("Ammo 6 → 5 on the sheet"). A roll that is its weapon's
   malfunction did not fire and takes none (ours, as a jammed shot of several). A talent's replacement roll, a Luck
-  spend and **Roll damage** take nothing more: one attack, one round. At 0 rounds the attack is refused before
+  spend and **Roll damage** take nothing more: one attack, one round. Fix run FX15W: a talent's replacement of a
+  malfunction by a roll that is not one (Beady Eye taking away a penalty die) means the shot was fired, so its round
+  comes off with the replacement, once, and that post says so. The weapon form writes back the count and the
+  magazine's size only when the player changed them, so a form opened before a shot or a reload does not undo it. At 0 rounds the attack is refused before
   anything is rolled, privately, with one **Reload** button: it sets the count to the magazine's size, asking the size
   once in a small form when it is not known yet (kept with the weapon); the player then rolls again. The sheet's
   weapons page has **Reload** for the selected weapon too. A weapon whose magazine holds 1 keeps no count and is never
@@ -470,11 +482,12 @@ What decides what:
   value attacks and is fought back), the old buttons go, and the new outcome is posted below with its own damage and
   Tick buttons; a tick the old judgement let a side set and the new one does not is taken back (fixes FX12B; stored
   as a `combat_damage` row keyed `side:<first roll>`, so no migration). A Firearms or Bow skill on either side
-  (pp. 108, 113): not an opposed roll. A shot cannot be dodged or fought back, so the comparison names no winner,
-  offers no damage, and says that the shooter rolls their own `/check` at the range's difficulty (its damage follows
-  that roll) and that a target diving for cover rolls Dodge: a success gives the shot one penalty die, and the diver
-  loses their next attack. A Dodge on the other side is read as that dive and the line says what it gives (fixes
-  FX12B). Judged by the book: two failures hit no one;
+  (pp. 108, 113): not an opposed roll. Since fix run FX15W it is refused at the door, starting the roll or answering
+  it, before the weapon question and before any dice, so no round is taken: the refusal says the shooter rolls an
+  ordinary `/check` and a target diving for cover rolls Dodge, whose success gives the shot a penalty die. (An
+  opposed roll stored before then with a firearm side still shows the FX12B comparison: no winner, no damage.) An
+  answer made with a weapon shows on the comparison, under the two sides, the lines that weapon's own attack post
+  would carry: the weapon, a malfunction, a chainsaw's fumble and what it does (fix run FX15W). Judged by the book: two failures hit no one;
   against a dodge the attacker hits only with the better level and a tie dodges (no damage); against fighting back the
   attacker hits with the same level or better, and the defender's better level hits the attacker. Any other opposed
   roll is judged as before (section 9). The side that hits gets the same **Roll damage** button an ordinary success

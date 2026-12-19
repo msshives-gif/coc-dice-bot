@@ -868,6 +868,21 @@ def combat_verdict(conn: sqlite3.Connection, roll) -> Optional[str]:
     return None
 
 
+def before_picks(conn: sqlite3.Connection, roll) -> bool:
+    """Fix run FX15W, W-5: a weapon-skill roll by an investigator with no weapon stored that was made before weapons were
+    picked at the roll (its chain's first roll is older than migration 130): no damage or Luck follows from it; it is
+    rolled again with /check (the bot's reading)."""
+    if roll is None or roll.subject_kind != "skill" or roll.investigator_id is None or family(conn, roll.subject_key) is None:
+        return False
+    from cocbot.combat_pick import of_roll
+    if of_roll(conn, roll.id) is not None:
+        return False
+    from cocbot.pulp.roll_talents import chain
+    first = conn.execute("SELECT created_at FROM rolls WHERE roll_id=?", (chain(conn, int(roll.id))[0],)).fetchone()
+    mig = conn.execute("SELECT applied_at FROM schema_migrations WHERE version=130").fetchone()
+    return first is not None and mig is not None and str(first[0]) < str(mig[0])
+
+
 def luck_refusal(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     """Why Luck cannot change this roll (a message code; None: nothing here stops it): a firearm's malfunction (sweep
     C: Keeper Rulebook p. 99), its damage was already rolled from this result (batch 15, lane L: on an opposed roll,
@@ -876,6 +891,8 @@ def luck_refusal(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     roll = RollService(conn)._get(int(roll_id))
     if roll_malfunction(conn, roll) is not None:
         return "sw_c_luck_malf"
+    if before_picks(conn, roll):                     # fix run FX15W, W-5
+        return "fx15w_old_roll"
     sides = [int(roll_id)] if roll is None or roll.opposed_of is None else [int(r[0]) for r in conn.execute(
         "SELECT roll_id FROM rolls WHERE opposed_of=?", (int(roll.opposed_of),))]
     if any(damage_rolled(conn, rid) for rid in sides):
@@ -976,7 +993,7 @@ def clean_armour(value: object) -> Optional[int]:
 __all__ = ["AUTO_SKILLS", "BANDS", "Damage", "IMPALE", "IMPALE_WORDS", "MAXIMUM", "NORMAL", "Volley", "automatic",
            "brutal_hit", "formula_extras", "heavy_hitter_die", "max_shots", "barrels", "shotgun", "talent_off",
            "band_formula", "bonus_for", "claim_apply", "clean_armour", "damage_by_id", "damage_by_key", "db_share",
-           "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "parse_formula", "combat_verdict",
+           "before_picks", "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "parse_formula", "combat_verdict",
            "assumed_attacker", "attacker_swapped", "swap_attacker",
            "plain_ammo", "range_of", "ranged", "record_range", "roll_hit", "set_armour", "store_damage", "through", "volley_hits",
            "volley_size", "volleys"]

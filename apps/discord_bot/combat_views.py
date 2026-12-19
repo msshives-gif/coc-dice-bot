@@ -282,6 +282,8 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
             now = answered(RollService(conn), int(roll.opposed_of))
             if now is None or now.winner is None or int(now.winner.id) != int(roll.id):
                 raise InvalidState(_not_winner(conn, roll, now))
+        if C.before_picks(conn, roll):                  # fix run FX15W, W-5: posted before weapons were picked
+            raise InvalidState(Msg("fx15w_old_roll"))
         if key not in dict(damage_choices(conn, roll, opposed)):
             if opposed and not _still_winner(conn, roll):  # sweep D: the tie was broken with Luck
                 raise InvalidState(_not_winner(conn, roll))

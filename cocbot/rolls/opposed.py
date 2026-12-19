@@ -226,6 +226,18 @@ def _refuse_kind(plan: CheckPlan) -> None:
         raise InvalidState(Msg("po_not_kind"))
 
 
+def refuse_shot(conn, plan: CheckPlan) -> None:
+    """Fix run FX15W, W-1 (Keeper Rulebook p. 113: a firearm roll is not opposed): a firearm or bow roll is never a side
+    of an opposed roll, starting or answering. Refused in words pointing to /check, before the weapon question and
+    before anything is rolled, so no round is taken."""
+    t = plan.target
+    if t.kind != "skill":
+        return
+    from cocbot import combat as C
+    if C.family(conn, t.key) in (C.FIREARM, C.BOW):
+        raise InvalidState(Msg("fx15w_opposed_shot", skill=t.label))
+
+
 def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonus_penalty: int,
           talents: bool = True, pick=None) -> Roll:
     """One side, rolled as /check rolls it for that investigator: the automatic talent die included unless the
@@ -243,6 +255,7 @@ def start(svc: RollService, plan: CheckPlan, user_id: object, *, guild_id: Optio
     if plan.private:
         raise InvalidState(Msg("po_options"))
     _refuse_kind(plan)
+    refuse_shot(svc.conn, plan)                     # fix run FX15W, W-1
     conn = svc.conn
     _begin(conn)
     try:
@@ -288,6 +301,7 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
         require_roll(conn, first)
         plan = plan_for(conn)
         _refuse_kind(plan)
+        refuse_shot(conn, plan)                     # fix run FX15W, W-1
         if plan.target.kind != "numeric" and plan.target.investigator is None:
             raise InvalidState(Msg("po_needs_investigator"))      # a name is the presser's own investigator's value
         if plan.target.kind == "numeric" and plan.campaign is not None and \

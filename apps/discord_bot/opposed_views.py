@@ -42,6 +42,8 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
     try:
         with get_conn(db_path) as conn:
             plan = _plan(interaction.user.id, interaction.guild_id, channel_id, args.target_or_skill, lang)(conn)
+            from cocbot.rolls.opposed import refuse_shot
+            refuse_shot(conn, plan)             # fix run FX15W, W-1: before the weapon question, nothing rolled
             if plan.target.kind == "numeric" and (args.weapon or args.pick):
                 from cocbot.characters.service import InvalidState
                 from cocbot.i18n import Msg
@@ -100,7 +102,12 @@ class OpposedView(discord.ui.View):
     def text(self, out: Opposed, lang: str) -> str:
         names = dict(self.names)
         names.setdefault(out.second.id, f"<@{out.second.user_id}>")
-        return comparison(out, names, lang)
+        # fix run FX15W, W-4: the answer's weapon lines, as an attack roll's own post shows them (the weapon, the round
+        # taken, a malfunction or a chainsaw's fumble and what it does)
+        from apps.discord_bot.combat_views import result_lines
+        with get_conn(self.db_path) as conn:
+            extra = result_lines(conn, out.second, lang)
+        return comparison(out, names, lang, extra)
 
     async def _press(self, interaction: discord.Interaction) -> None:
         lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
@@ -161,6 +168,8 @@ class OpposedModal(discord.ui.Modal):
                     try:
                         from cocbot import combat_pick as CP
                         first_plan = plan(conn)
+                        from cocbot.rolls.opposed import refuse_shot
+                        refuse_shot(conn, first_plan)   # fix run FX15W, W-1: answer() below says it, no question
                         if CP.needs(conn, first_plan) and str(interaction.user.id) != p.starter \
                                 and answered(RollService(conn), p.roll_id) is None:
                             from apps.discord_bot.roll_views import PickNeeded

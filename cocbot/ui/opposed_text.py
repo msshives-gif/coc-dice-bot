@@ -1,7 +1,7 @@
 """Lane Po: the one comparison message of an opposed roll (cocbot/rolls/opposed.py)."""
 from __future__ import annotations
 
-from typing import Dict
+from typing import Dict, Sequence
 
 from cocbot.i18n import render
 from cocbot.rolls.opposed import Opposed
@@ -27,8 +27,9 @@ def _dice(roll: Roll, lang: str) -> str:
                   n=abs(roll.bonus_penalty), all=shown)
 
 
-def comparison(out: Opposed, names: Dict[int, str], lang: str) -> str:
-    """Both sides (name, subject, value, dice, level) and the outcome. ``names``: display name by roll id."""
+def comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence[str] = ()) -> str:
+    """Both sides (name, subject, value, dice, level) and the outcome. ``names``: display name by roll id. Fix run
+    FX15W, W-4: ``answer``, the answering side's weapon lines (as its own post would show them), under the sides."""
     sides = (out.first, out.second)
     label = {r.id: who(r, names.get(r.id, "?"), lang) for r in sides}
     lines = [render("po_header", lang, a=out.first.id, b=out.second.id)]
@@ -36,6 +37,9 @@ def comparison(out: Opposed, names: Dict[int, str], lang: str) -> str:
         lines.append(render("po_side", lang, who=label[r.id], value=r.target,
                             subject=render("po_value", lang) if r.subject_kind == "numeric" else r.subject_label,
                             dice=_dice(r, lang), level=level_name(r.effective_level, lang), id=r.id))
+    if answer:
+        lines.append(render("fx15w_answer_weapon", lang, who=label[out.second.id]))
+        lines.extend(answer)
     if out.combat is not None:                  # sweep C: an attack, judged by the book's tie rules
         lines.append(_attack_line(out, label, lang))
         if out.assumed:                         # fx12b: who attacks, when the bot took it without being told

@@ -574,6 +574,42 @@ class CombatTests(rs.RsBase):
         self.assertFalse(getattr(post.get("view"), "damage_buttons", None))
         self.assertIn("embed", self.check("Dodge", 1, 4).response.calls[0][2])
 
+    def test_a_gun_edited_while_asked_and_a_jam_replaced_by_a_hit(self):
+        """Fix run FX15W, W-2 and W-3: a gun edited while the weapon question was open fired with its old values and took
+        a round from the edited row; a weapon form opened before a shot put the count back; a talent replacing a
+        malfunction (no round) with a hit fired a free shot."""
+        from apps.discord_bot.sheet_rest_views import WeaponModal
+        from apps.discord_bot.views import Ctx
+        from cocbot.characters.sheet_rest import load_weapons
+        with self.conn() as c:
+            c.execute("UPDATE investigator_weapons SET malfunction=96, ammo='6' WHERE name='.38 revolver'")
+            c.commit()
+        pick = self.check("Handgun").response.calls[0][2]["view"]
+        with self.conn() as c:
+            c.execute("UPDATE investigator_weapons SET damage='1D8' WHERE name='.38 revolver'")
+            c.commit()
+        pick.select._values = [pick.select.options[0].value]
+        asked = play.it(ALICE, TABLE)
+        self.arun(pick.select.callback(asked))
+        self.assertIn("was edited or removed from the sheet", play.text_of(asked.response.calls[0]))
+        self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(0,)])
+        from cocbot.db import repo_investigators
+        with self.conn() as c:
+            gun = next(w for w in load_weapons(c, self.ada_id) if w.name == ".38 revolver")
+        play.PulpDiscordTests.give(self, "beady_eye")
+        with self.conn() as c:
+            inv = repo_investigators.get(c, self.ada_id)
+        form = WeaponModal(Ctx(self.db, ALICE, rs.GUILD), inv, gun)        # opened at 6 rounds
+        jam = self.check("Handgun", 7, 2, 9, weapon=".38 revolver", bonus_penalty=-1)   # 27 / 97: the jam, no round
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.38 revolver'"), [("6",)])
+        press = play.it(ALICE, TABLE, message=Message())
+        self.arun(jam.response.calls[0][2]["view"].apply_buttons[0].callback(press))   # one penalty die fewer: 27
+        self.assertIn("Ammo 6 → 5 on the sheet", play.text_of(press.response.calls[0]))
+        set_input(form.range_input, "15 yd")
+        self.arun(form.on_submit(play.it(ALICE, TABLE)))
+        self.assertEqual(self.q("SELECT ammo, weapon_range FROM investigator_weapons WHERE name='.38 revolver'"),
+                         [("5", "15 yd")])
+
     def test_a_keepers_number_roll_with_a_list_weapon(self):
         """Batch 15, lane W, W-5: a Keeper's non-player character had no damage button. /check 50 weapon: carries one;
         it asks the attacker's damage bonus, and in the campaign's channel the post applies to a participant. Without

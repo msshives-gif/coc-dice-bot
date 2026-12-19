@@ -426,7 +426,8 @@ class SheetRestService:
                 "damage": _short(damage, "b1_w_damage_what", WEAPON_TEXT_MAX),
                 "attacks": _short(attacks, "b1_w_attacks_what", WEAPON_TEXT_MAX),
                 "weapon_range": _short(weapon_range, "b1_w_range_what", WEAPON_TEXT_MAX),
-                "ammo": _short(ammo, "b1_w_ammo_what", WEAPON_TEXT_MAX), "malfunction": malf,
+                **({} if ammo is KEEP else {"ammo": _short(ammo, "b1_w_ammo_what", WEAPON_TEXT_MAX)}),
+                "malfunction": malf,
                 **({} if impales is KEEP else {"impales": clean_impales(impales)}),
                 **({} if ammo_capacity is KEEP else {"ammo_capacity": clean_capacity(ammo_capacity)})}
 

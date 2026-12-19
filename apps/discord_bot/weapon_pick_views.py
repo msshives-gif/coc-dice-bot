@@ -222,6 +222,16 @@ class PickView(discord.ui.View):
         if self.used:
             await interaction.response.send_message(render("nb_used", self.lang), ephemeral=True)
             return
+        if pick.source == P.SHEET:                      # fix run FX15W, W-2: the row as it is now, before anything
+            with get_conn(self.db_path) as conn:
+                self.sheet = P.sheet_weapons(conn, self.investigator_id, self.skill)
+            live = next((w for w in self.sheet if w.id == pick.weapon_id), None)
+            if not P.same_weapon(pick, live):           # edited or gone since the question was drawn: asked again
+                self.mode, self.query = "main", None
+                self._draw()
+                await interaction.response.edit_message(
+                    content=f"⚠️ {render('fx15w_weapon_changed', self.lang, weapon=pick.name)}\n{self.text()}", view=self)
+                return
         self.used = True
         self.stop()
         proxy = PickedInteraction(interaction, self.original, self.lang)
@@ -249,26 +259,38 @@ async def offer_add(db_path: str, interaction, before: int, lang: str) -> None:
     """After the roll is posted: when the roller's first roll since ``before`` was made with a list weapon for an
     investigator of theirs that has no weapon of that name for that skill, the private question whether to add it
     (once per roll). Nothing otherwise."""
-    from cocbot.db import repo_investigators
     from cocbot.rolls.service import RollService
     try:
         with get_conn(db_path) as conn:
             r = conn.execute("SELECT min(roll_id) FROM rolls WHERE user_id=? AND roll_id>?",
                              (str(interaction.user.id), int(before))).fetchone()
             roll = RollService(conn)._get(int(r[0])) if r and r[0] is not None else None
-            if roll is None or roll.investigator_id is None:
-                return
+    except Exception:                                   # noqa: BLE001 - the roll stands whatever happens here
+        log.warning("Could not read a roll for the add-to-sheet question", exc_info=True)
+        return
+    await offer_add_for(db_path, interaction, roll, lang)
+
+
+async def offer_add_for(db_path: str, interaction, roll, lang: str, *, player: object = None,
+                        campaign_id: Optional[int] = None) -> None:
+    """W-4's question for one roll. Fix run FX15W, W-6: with player and campaign_id, a Keeper's roll for that player's
+    investigator: asked of the Keeper, whose Add writes to the player's sheet (the Keeper's role read again)."""
+    from cocbot.db import repo_investigators
+    owner = str(player) if player is not None else str(interaction.user.id)
+    try:
+        if roll is None or roll.investigator_id is None:
+            return
+        with get_conn(db_path) as conn:
             pick = P.of_roll(conn, roll.id)
             if pick is None or pick.source != P.LIST or WL.get(pick.list_id or "") is None:
                 return
             inv = repo_investigators.get(conn, int(roll.investigator_id))
-            if inv is None or str(inv.owner_user_id) != str(interaction.user.id) or \
-                    P.on_sheet(conn, inv.id, pick):
+            if inv is None or str(inv.owner_user_id) != owner or P.on_sheet(conn, inv.id, pick):
                 return
     except Exception:                                   # noqa: BLE001 - the roll stands whatever happens here
         log.warning("Could not read a roll for the add-to-sheet question", exc_info=True)
         return
-    view = AddView(db_path, interaction.user.id, inv.id, inv.name, pick, lang)
+    view = AddView(db_path, interaction.user.id, inv.id, inv.name, pick, lang, player=player, campaign_id=campaign_id)
     try:
         await interaction.followup.send(render("b15w_add_ask", lang, weapon=pick.name, hero=inv.name), view=view,
                                         ephemeral=True)
@@ -280,10 +302,12 @@ class AddView(discord.ui.View):
     """W-4: Add to the sheet (the weapons list's own writer: SheetRestService.add_weapon with weapon_list.sheet_fields)
     or Not now; answered once."""
 
-    def __init__(self, db_path: str, user_id: object, investigator_id: int, hero: str, pick: P.Pick, lang: str):
+    def __init__(self, db_path: str, user_id: object, investigator_id: int, hero: str, pick: P.Pick, lang: str, *,
+                 player: object = None, campaign_id: Optional[int] = None):
         super().__init__(timeout=PICK_WINDOW)
         self.db_path, self.owner, self.investigator_id, self.hero, self.pick, self.lang = \
             db_path, str(user_id), investigator_id, hero, pick, lang
+        self.player, self.campaign_id = player, campaign_id       # fix run FX15W, W-6: a Keeper's Add
         self.used = False
         self.yes_button = discord.ui.Button(label=label("b15w_btn_add", lang, 80), emoji="✅",
                                             style=discord.ButtonStyle.success)
@@ -311,7 +335,12 @@ class AddView(discord.ui.View):
         try:
             with get_conn(self.db_path) as conn:
                 inv = repo_investigators.get(conn, self.investigator_id)
-                SheetRestService(conn).add_weapon(interaction.user.id, self.investigator_id,
+                actor = interaction.user.id
+                if self.player is not None and self.campaign_id is not None:     # fix run FX15W, W-6
+                    from cocbot.campaigns.service import CampaignService
+                    CampaignService(conn).require_keeper(interaction.user.id, int(self.campaign_id))
+                    actor = self.player
+                SheetRestService(conn).add_weapon(actor, self.investigator_id,
                                                   **WL.sheet_fields(entry, getattr(inv, "ruleset", None), self.lang))
         except CharacterError as e:
             self.used = False
@@ -332,4 +361,4 @@ class AddView(discord.ui.View):
                                                 view=None)
 
 
-__all__ = ["AddView", "PickView", "PickedInteraction", "offer_add", "picking"]
+__all__ = ["AddView", "PickView", "PickedInteraction", "offer_add", "offer_add_for", "picking"]

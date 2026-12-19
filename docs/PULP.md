@@ -2052,3 +2052,10 @@ Other limits:
   campaign the bot holds no insanity marks, so it writes no Sanity and the post says what a sane hero loses; the further
   loss of a failed pushed augmented roll is entered by the Keeper. A Keeper's press on a party prompt rolls for one
   waiting player per press, in memory as the prompt is.
+- fix run FX15W (the weapon pick and ammunition; docs/ROLLS.md section 13): a firearm or bow is refused as either side
+  of an opposed roll, so shooting at someone who dodges is a `/check` and the target's own Dodge, judged by the
+  table. A sheet weapon edited while its question is open is refused at the answer whatever value changed (its round
+  count excepted), so a harmless edit asks again too. A roll counts as made before weapons were picked when its weapon
+  skill roll has no weapon stored and is older than migration 130's run on that database (ours). The weapon form keeps
+  a newer count or magazine size only when the player left that part as the form showed it; one typed again to the
+  same number it showed is read as unchanged.

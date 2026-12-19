@@ -583,6 +583,14 @@ class WeaponModal(RestModal):
         if self.weapon is None:
             svc.add_weapon(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev, **fields)
         else:
+            # fix run FX15W, W-2: the count and the magazine the player left as the form showed them are not written
+            # back over what play wrote since (a shot, a reload)
+            def same(a, b) -> bool:
+                return str(a if a is not None else "").strip() == str(b if b is not None else "").strip()
+            if same(ammo, self.weapon.ammo):
+                fields["ammo"] = sr.KEEP
+            if same(size, self.weapon.ammo_capacity):
+                fields["ammo_capacity"] = sr.KEEP
             svc.update_weapon(self.ctx.owner_id, self.investigator_id, self.weapon.id, expect_rev=self.rev, **fields)
 
 

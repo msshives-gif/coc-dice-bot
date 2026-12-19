@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+from typing import Optional
 
 import discord
 
@@ -31,12 +32,16 @@ async def _send(interaction, text: str, view=None) -> None:
         await interaction.response.send_message(text[:2000], **kw)
 
 
-async def empty_reply(db_path: str, interaction, e: Exception, lang: str) -> bool:
-    """When ``e`` is an empty gun's refusal: the refusal in words with Reload, privately; True. False otherwise."""
+async def empty_reply(db_path: str, interaction, e: Exception, lang: str, *, player: object = None,
+                      campaign_id: Optional[int] = None) -> bool:
+    """When ``e`` is an empty gun's refusal: the refusal in words with Reload, privately; True. False otherwise. Fix run
+    FX15W, W-6: ``player`` and ``campaign_id``, a Keeper's roll for that player's investigator: the Keeper's Reload
+    reloads it (the sheet's writer acting for the player, the Keeper's role read again at the press)."""
     from cocbot.combat_ammo import EmptyGun
     if not isinstance(e, EmptyGun):
         return False
-    view = ReloadView(db_path, interaction.user.id, e.investigator_id, e.weapon_id, e.name, lang)
+    view = ReloadView(db_path, interaction.user.id, e.investigator_id, e.weapon_id, e.name, lang, player=player,
+                      campaign_id=campaign_id)
     await _send(interaction, f"⚠️ {render('b15a_empty_ask', lang, weapon=e.name)}", view)
     return True
 
@@ -57,10 +62,12 @@ def reload(db_path: str, user_id: object, investigator_id: int, weapon_id: int, 
 class ReloadView(discord.ui.View):
     """Reload: the count set to the magazine's size, or the size asked first when it is not known."""
 
-    def __init__(self, db_path: str, owner: object, investigator_id: int, weapon_id: int, name: str, lang: str):
+    def __init__(self, db_path: str, owner: object, investigator_id: int, weapon_id: int, name: str, lang: str, *,
+                 player: object = None, campaign_id: Optional[int] = None):
         super().__init__(timeout=WINDOW)
         self.db_path, self.owner, self.investigator_id, self.weapon_id, self.name, self.lang = \
             db_path, str(owner), int(investigator_id), int(weapon_id), name, lang
+        self.player, self.campaign_id = player, campaign_id       # fix run FX15W, W-6: a Keeper's Reload
         self.reload_button = discord.ui.Button(label=label("b15a_btn_reload", lang, 80, weapon=name[:50]), emoji="🔄",
                                                style=discord.ButtonStyle.primary)
         self.reload_button.callback = self._press  # type: ignore[assignment]
@@ -80,7 +87,13 @@ class ReloadView(discord.ui.View):
 
     async def done(self, interaction, size) -> None:
         try:
-            w = reload(self.db_path, interaction.user.id, self.investigator_id, self.weapon_id, size)
+            actor = interaction.user.id
+            if self.player is not None and self.campaign_id is not None:     # fix run FX15W, W-6
+                from cocbot.campaigns.service import CampaignService
+                with get_conn(self.db_path) as conn:
+                    CampaignService(conn).require_keeper(interaction.user.id, int(self.campaign_id))
+                actor = self.player
+            w = reload(self.db_path, actor, self.investigator_id, self.weapon_id, size)
         except CharacterError as e:
             await _send(interaction, f"⚠️ {localize(e.args[0] if e.args else e, self.lang)}")
             return

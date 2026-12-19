@@ -72,6 +72,41 @@ def take_round(conn: sqlite3.Connection, roll_id: int, investigator_id: Optional
     return count, count - 1
 
 
+def replaced_round(conn: sqlite3.Connection, old, natural: int) -> Optional[Tuple[int, int]]:
+    """Fix run FX15W, W-3: inside a replacement's transaction (a talent applied after the roll, RollService.
+    insert_replacement): when the chain's first roll was the gun's malfunction (no round taken) and the replacement
+    ``natural`` is not, the shot was fired after all, so its round comes off now, once (recorded on the first roll's
+    pick, as take_round records it). None otherwise; EmptyGun at 0 refuses the replacement."""
+    from cocbot import combat as C
+    from cocbot.combat_pick import of_roll
+    from cocbot.pulp.roll_talents import chain
+    root = chain(conn, int(old.id))[0]
+    r = conn.execute("SELECT ammo_before FROM combat_picks WHERE roll_id=?", (int(root),)).fetchone()
+    if r is None or r[0] is not None or not _shot_alone(conn, int(root)):
+        return None
+    pick = of_roll(conn, root)
+    first = conn.execute("SELECT natural, investigator_id, subject_key FROM rolls WHERE roll_id=?",
+                         (int(root),)).fetchone()
+    if pick is None or first is None or not C.malfunctioned(int(first[0]), pick.malfunction) \
+            or C.malfunctioned(int(natural), pick.malfunction):
+        return None
+    return take_round(conn, int(root), first[1], pick, first[2], int(natural))
+
+
+def _taker(conn: sqlite3.Connection, roll_id: int) -> int:
+    """The roll of the chain whose shot took the round: the first that is not the gun's malfunction (W-3)."""
+    from cocbot import combat as C
+    from cocbot.combat_pick import of_roll
+    from cocbot.pulp.roll_talents import chain
+    ids = chain(conn, int(roll_id))
+    pick = of_roll(conn, ids[0])
+    for rid in ids:
+        n = conn.execute("SELECT natural FROM rolls WHERE roll_id=?", (int(rid),)).fetchone()
+        if pick is None or n is None or not C.malfunctioned(int(n[0]), pick.malfunction):
+            return int(rid)
+    return int(ids[0])
+
+
 def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
     """The roll's post: the round its attack took ("Ammo 6 → 5 on the sheet."), or that a gun from the list keeps no
     count. Only on the roll that took it (the first of its chain)."""
@@ -80,14 +115,15 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
     from cocbot.pulp.roll_talents import chain
     if roll is None or getattr(roll, "id", None) is None or roll.subject_kind != "skill":
         return []
-    if chain(conn, int(roll.id))[0] != int(roll.id):
-        return []
+    root = chain(conn, int(roll.id))[0]
     r = conn.execute("SELECT source, name, ammo_before, ammo_after FROM combat_picks WHERE roll_id=?",
-                     (int(roll.id),)).fetchone()
+                     (int(root),)).fetchone()
     if r is None:
         return []
-    if r[2] is not None:
-        return [render("cb_ammo_left", lang, before=r[2], after=r[3])]
+    if r[2] is not None:                    # fix run FX15W, W-3: on the roll that fired (a malfunction's replacement)
+        return [render("cb_ammo_left", lang, before=r[2], after=r[3])] if _taker(conn, roll.id) == int(roll.id) else []
+    if root != int(roll.id):
+        return []
     if r[0] == "list" and C.family(conn, roll.subject_key) in (C.FIREARM, C.BOW) and _shot_alone(conn, roll.id):
         return [render("b15a_list_no_count", lang, weapon=r[1])]
     return []
@@ -104,4 +140,4 @@ def _volley(conn, roll_id: int):
     return C._volley_of(conn, roll_id)
 
 
-__all__ = ["EmptyGun", "counted", "lines", "refuse_empty", "take_round"]
+__all__ = ["EmptyGun", "counted", "lines", "refuse_empty", "replaced_round", "take_round"]

@@ -248,7 +248,8 @@ class RollService:
                 "effective, effective_level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", values)
             roll_id = int(cur.lastrowid)
             if pick is not None:                        # batch 15, lane W: the weapon, with the roll
-                from cocbot.combat_pick import store
+                from cocbot.combat_pick import check_live, store
+                check_live(self.conn, inv.id if inv else None, pick)    # fix run FX15W, W-2: edited or gone: refused
                 store(self.conn, roll_id, pick)
                 if rounds:                              # batch 15, lane A: the round, hit or miss, at the roll
                     from cocbot.combat_ammo import take_round
@@ -295,6 +296,8 @@ class RollService:
              old.rules_version, old.visibility, dice.chosen, level.name, "original" if parent is None else "pushed",
              parent))
         roll_id = int(cur.lastrowid)
+        from cocbot.combat_ammo import replaced_round   # fix run FX15W, W-3: a malfunction replaced by a shot fired
+        replaced_round(self.conn, old, dice.chosen)
         if old.private and old.luck_scope == "campaign" and old.campaign_id is not None:
             # lane T4, W10: the same subject label as the record of the roll it replaces (the talent part and the
             # roll it replaces are shown from roll_talents when the Keeper reads the history)

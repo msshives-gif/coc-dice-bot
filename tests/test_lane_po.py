@@ -208,11 +208,15 @@ class LanePoTests(unittest.TestCase):
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Brawl", 60)
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Club", skill="Brawl", damage="1D6+DB")
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name=".38", skill="Handgun", damage="1D10")
-        reply, _ = self.against(self.start(ALICE, "Handgun", 10, weapon=".38")["view"], BOB, "Dodge", 10)
-        self.assertIn("not an opposed roll", reply["content"])
-        self.assertIn("counts as diving for cover: the shot gets one penalty die", reply["content"])
-        self.assertNotIn("🏆", reply["content"])
-        self.assertEqual(reply["view"].children, reply["view"].side_luck_buttons)     # lane L: Luck only, no damage
+        # fix run FX15W, W-1: a firearm is refused at the door, starting or answering: nothing rolled, no round taken
+        d100(10)
+        shot = it(ALICE, LOUNGE)
+        self.arun(self.bot.tree.get_command("check").callback(shot, "Handgun", 0, None, opposed=True, weapon=".38"))
+        self.assertIn("never one side of an opposed roll", shot.response.calls[0][1][0])
+        self.against(self.start(ALICE, "Brawl", 42, weapon="Club")["view"], BOB, "Handgun", 10)
+        self.assertIn("never one side of an opposed roll", self.submitted.response.calls[0][1][0])
+        with self.conn() as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM rolls").fetchone()[0], 1)    # the Brawl start only
         # 42 on Brawl 60 against 20 on Brawl 25: both Regular; Ada assumed the attacker, then Bob
         reply, _ = self.against(self.start(ALICE, "Brawl", 42, weapon="Club")["view"], BOB, "Brawl", 20)
         self.assertIn("Assumed: **Ada · User** attacks", reply["content"])
