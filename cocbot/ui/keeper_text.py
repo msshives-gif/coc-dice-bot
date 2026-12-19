@@ -186,7 +186,7 @@ def history_text(events: Sequence[Event], lang: str, names: Optional[Mapping[int
 
 def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str,
                   notes: Optional[Tuple[str, str]] = None,
-                  skills: Optional[Mapping[str, Mapping[str, str]]] = None) -> Screen:
+                  skills: Optional[Mapping[str, Mapping[str, str]]] = None, day: Optional[str] = None) -> Screen:
     """``notes``: the "Keeper notes (from creation)" field stored when creation was finished from Review
     (apps.discord_bot.views.creation_notes_field: within the field limits, in the viewer's language)."""
     inv = entry.investigator
@@ -201,7 +201,7 @@ def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str,
     title = inv.name + (f" — {inv.occupation}" if inv.occupation else "")
     pulp = keeper_pulp_field(inv, lang)          # Pulp heroes: archetype and talents, built to fit (DX6)
     fields = (
-        (render("kp_detail_resources", lang), "\n".join(resources)),
+        (render("kp_detail_resources", lang), "\n".join(resources + ([day] if day else []))),   # lane S2: the day
         *([pulp] if pulp is not None else []),
         (render("kp_detail_conditions", lang), conditions[:1024]),
         *([(notes[0][:256], notes[1][:1024])] if notes is not None else []),

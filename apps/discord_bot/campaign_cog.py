@@ -466,6 +466,11 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             return
         await keeper_development(interaction, ctx, camp)
 
+    @app_commands.command(name="day", description="Begin a new game day: Sanity lost today starts again (posted here)")
+    async def day(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.sanity_day_views import day_command      # lane S2
+        await day_command(self.db_path, interaction)
+
     # lane Rs1: the body is apps.discord_bot.adjust_commands (the one writer: cocbot.campaigns.quick_adjust)
     @app_commands.command(name="adjust", description="Change an investigator's HP, MP, SAN or Luck (posted in its channel)")
     @app_commands.describe(investigator="Investigator in the campaign", quiet="Show the change only to you",

@@ -76,7 +76,9 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int) -> Tuple[dis
         recent = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=5)
         notes = creation_notes_field(svc.conn, entry.investigator, ctx.lang)   # the Keeper's language
         skills = localized_names(svc.conn)                  # a sheet line's skill in the Keeper's language
-    return to_embed(detail_screen(entry, recent, ctx.lang, notes, skills)), DetailView(ctx, campaign_id, entry)
+        from cocbot.campaigns.sanity_day import day_line   # lane S2: Sanity lost today
+        day = day_line(svc.conn, campaign_id, investigator_id, ctx.lang)
+    return to_embed(detail_screen(entry, recent, ctx.lang, notes, skills, day)), DetailView(ctx, campaign_id, entry)
 
 
 def render_history(ctx: Ctx, campaign_id: int, investigator_id: Optional[int]) -> Tuple[discord.Embed, "HistoryView"]:
@@ -123,7 +125,7 @@ def post_channel(db_path: str, campaign_id: int, here: Optional[object]) -> Opti
 
 
 async def announce(interaction: discord.Interaction, db_path: str, campaign_id: int, text: str, lang: str,
-                   view=None) -> bool:
+                   view: Optional[discord.ui.View] = None) -> bool:
     """Post one public line in the campaign's channel after the action has answered (lane Un-c, C2 and C3). The action
     stands whatever happens here: when the line cannot be posted (no channel, no permission, the channel gone), the
     person who acted is told privately that the other side was not notified. Returns whether it was posted."""
@@ -133,7 +135,7 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
     try:
         if target is None:
             raise LookupError("no linked channel")
-        extra = {"view": view} if view is not None else {}     # lane S1: a dying hero's buttons
+        extra = {"view": view} if view is not None else {}  # lanes S1, S2: a dying hero's or a Sanity loss's buttons
         if here is not None and str(here) == target:
             sent = await interaction.followup.send(text[:2000], **extra)
         else:
@@ -193,7 +195,7 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
         done, post = done if isinstance(done, tuple) else (done, None)
         await show(it, ctx, back, content=done)
         if post is not None:
-            await announce(it, ctx.db_path, post[0], post[1], ctx.lang, post[2] if len(post) > 2 else None)
+            await announce(it, ctx.db_path, post[0], post[1], ctx.lang, *post[2:])
 
     async def cancel(it: discord.Interaction) -> None:
         await show(it, ctx, back, content=t(ctx, "kp_cancelled"))
@@ -460,9 +462,9 @@ class AdjustModal(KeeperModal):
                     return
                 if not any(c.consequential for c in changes):
                     done = svc.adjust(actor, self.campaign_id, self.investigator_id, values, reason, expected=expected)
-                    post = self._post(svc, actor, done, reason) + _state_text(svc.last_states, self.ctx.lang)
+                    post, view = self._post(svc, actor, done, reason, f"kp:{getattr(interaction, 'id', '')}")
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "kp_applied"))
-                    await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang)
+                    await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang, view)
                     return
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
@@ -472,10 +474,7 @@ class AdjustModal(KeeperModal):
             with campaigns(self.ctx) as svc:
                 done = svc.adjust(self.ctx.owner_id, self.campaign_id, self.investigator_id, values, reason,
                                   confirmed=True, expected=expected)
-                post = self._post(svc, self.ctx.owner_id, done, reason) + _state_text(svc.last_states, self.ctx.lang)
-                states = svc.last_states
-            from apps.discord_bot.pulp_next import dying_view          # lane S1, H2
-            view = dying_view(self.ctx.db_path, states, self.ctx.lang, f"kp:{getattr(interaction, 'id', '')}")
+                post, view = self._post(svc, self.ctx.owner_id, done, reason, f"kp:{getattr(interaction, 'id', '')}")
             return t(self.ctx, "kp_applied"), (self.campaign_id, post, view)
         lines = [t(self.ctx, "kp_confirm_changes", name=self.name), *change_lines(changes, self.ctx.lang)]
         if reason:
@@ -483,14 +482,26 @@ class AdjustModal(KeeperModal):
         await ask_confirmation(interaction, self.ctx, "\n".join(lines), action, detail)
 
 
-    def _post(self, svc: CampaignService, actor: object, changes, reason: Optional[str]) -> str:
-        """lane Un-c, C3: the panel's change as one public line, as `/keeper adjust` posts it."""
+    def _post(self, svc: CampaignService, actor: object, changes, reason: Optional[str], key: str = ""):
+        """lane Un-c, C3: the panel's change as one public line, as `/keeper adjust` posts it, with the states it set or
+        removed (lane S1) and what a Sanity loss brings (lane S2); the view: the dying hero's buttons, the Sanity
+        loss's, or both joined (pulp_next.join_views). ``key``: the dying buttons' request key."""
         from cocbot.ui.quick_adjust_text import escape_markdown
         camp = svc._campaign(self.campaign_id)
         text = {c: "; ".join(line[2:] for line in change_lines(changes, c)) for c in ("en", "zh")}
         why = f" — _{escape_markdown(svc._clean_reason(reason))}_" if svc._clean_reason(reason) else ""
-        return t(self.ctx, "un_post_adjust", keeper=mention(actor), name=self.name, campaign=camp.name, changes=text,
-                 reason=why)
+        post = t(self.ctx, "un_post_adjust", keeper=mention(actor), name=self.name, campaign=camp.name, changes=text,
+                 reason=why) + _state_text(svc.last_states, self.ctx.lang)
+        from apps.discord_bot.pulp_next import dying_view, join_views          # lane S1, H2
+        dying = dying_view(self.ctx.db_path, svc.last_states, self.ctx.lang, key)
+        # lane S2: a Sanity loss's post carries the day's total, any insanity, and Roll INT (sanity_day_views)
+        from apps.discord_bot.sanity_day_views import follow
+        from cocbot.campaigns.sanity_day import latest_san_event
+        if not any(c.field == "san" and c.old is not None and c.new < c.old for c in changes):
+            return post, dying
+        lines, view, _ = follow(self.ctx.db_path, actor, self.campaign_id, self.investigator_id,
+                                latest_san_event(svc.conn, self.campaign_id, self.investigator_id), self.ctx.lang)
+        return "\n".join([post, *lines]), join_views(dying, view)
 
 
 class ConditionModal(KeeperModal):

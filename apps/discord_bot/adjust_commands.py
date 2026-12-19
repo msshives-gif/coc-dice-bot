@@ -45,7 +45,7 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
         await interaction.response.send_message(render("qa_nothing", ctx.lang), ephemeral=True)
         return
     # lane Un-c: a change fully stopped at a bound writes nothing; the result is shown to the caller only
-    await _send(db_path, interaction, res, ctx.lang, public=res.written)
+    await _post(db_path, interaction, res, ctx.lang, public=res.written)
 
 
 async def keeper_command(db_path: str, interaction: discord.Interaction, investigator: str, hp: Optional[str],
@@ -69,15 +69,20 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
         await interaction.response.send_message(render("qa_nothing", ctx.lang), ephemeral=True)
         return
     public = here is not None and here.id == res.campaign.id and not quiet and res.written
-    await _send(db_path, interaction, res, ctx.lang, public=public)
+    await _post(db_path, interaction, res, ctx.lang, public=public)
 
 
-async def _send(db_path: str, interaction: discord.Interaction, res, lang: str, public: bool) -> None:
-    """The result; lane S1: a public post that marks a hero dying carries that player's buttons."""
-    from apps.discord_bot.pulp_next import dying_view, hold
-    view = dying_view(db_path, res.states, lang, str(interaction.id)) if public else None
-    extra = {"view": view} if view is not None else {}
-    hold(view, await interaction.response.send_message(result_text(res, lang), ephemeral=not public, **extra))
+async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, public: bool) -> None:
+    """The result. Lane S1: a public post that marks a hero dying carries that player's buttons. Lane S2: what a Sanity
+    loss brings (the day's total, insanity, Roll INT on a public post). One change that does both carries both
+    (pulp_next.join_views)."""
+    from apps.discord_bot.pulp_next import dying_view, join_views
+    from apps.discord_bot.sanity_day_views import follow, send_post, with_lines
+    lines, view, news = follow(db_path, interaction.user.id, res.campaign.id, res.investigator.id, res.san_event,
+                               lang, public=public)
+    dying = dying_view(db_path, res.states, lang, str(interaction.id)) if public else None
+    text = with_lines(result_text(res, lang, insanity_line=news is None), lines, res.reason)
+    await send_post(interaction, text, join_views(dying, view), ephemeral=not public)
 
 
 async def investigator_choices(db_path: str, interaction: discord.Interaction,

@@ -1,0 +1,113 @@
+"""Lane S2: Sanity over a game day (docs/PULP.md "Sanity over a day"; Keeper Rulebook pp. 155-156, 164).
+
+Ada (Pulp, in Masks at TABLE) starts the day at SAN 45: a fifth of it is 9. By hand: losses of 6 and 3 make 9, the
+second one is the one that makes her indefinitely insane, once (a later loss that day does not repeat it); a loss the
+Keeper reverted and a gain do not count; /keeper day starts the total again from SAN now. Roll INT on a loss of 5 or
+more: INT 80, a d100 of 23 succeeds, the 1D10 hours die gives 7: "Temporarily insane (7 hours)". The Mythos: +5 Cthulhu
+Mythos the first time (Maximum Sanity 99 -> 94), +1 the next (94 -> 93).
+"""
+import unittest
+
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests.test_discord_layer import HAVE_DISCORD
+from tests.test_lane_nb import Message
+from tests.test_lane_rs import ALICE, ERIN, KEEPER, TABLE
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class LaneS2Tests(rs.RsBase):
+    def setUp(self):
+        super().setUp()
+        self.put(san=45)
+
+    def conditions(self):
+        return self.q("SELECT label, bot_key FROM campaign_conditions WHERE investigator_id=? AND removed_at IS NULL "
+                      "ORDER BY condition_id", self.ada_id)
+
+    def lost_today(self):
+        from cocbot.campaigns.sanity_day import day_state
+        with self.conn() as c:
+            st = day_state(c, self.cid, self.ada_id)
+        return st.lost, st.threshold
+
+    def press(self, button, uid):
+        i = play.it(uid, TABLE, message=Message())
+        self.arun(button.callback(i))
+        return i
+
+    def test_the_days_total_and_indefinite_insanity_once(self):
+        from cocbot.campaigns.sanity_day import latest_san_event
+        from cocbot.campaigns.service import CampaignService
+        self.kadjust(san="-6")
+        self.assertEqual(self.lost_today(), (6, 9))
+        self.assertEqual(self.conditions(), [])
+        self.kadjust(san="+2")                                   # a gain does not lower it
+        self.kadjust(san="-1")
+        with self.conn() as c:                                   # a reverted loss does not count
+            CampaignService(c).revert(KEEPER, self.cid, latest_san_event(c, self.cid, self.ada_id))
+        self.assertEqual(self.lost_today(), (6, 9))
+        text = play.text_of(self.kadjust(san="-3"))
+        self.assertIn("**Ada is indefinitely insane**: 9 Sanity lost today, and a fifth of the 45", text)
+        self.assertEqual(self.conditions(), [("Indefinitely insane", "indefinite")])
+        text = play.text_of(self.kadjust(san="-2"))              # once a day
+        self.assertNotIn("indefinitely insane", text)
+        self.assertEqual(self.lost_today(), (11, 9))
+        self.assertEqual(self.conditions(), [("Indefinitely insane", "indefinite")])
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))           # SAN now 36: a fifth is 8 (36 / 5 = 7.2)
+        self.assertEqual(self.lost_today(), (0, 8))
+        self.assertEqual(self.conditions(), [("Indefinitely insane", "indefinite")])    # the Keeper removes it
+
+    def test_roll_int_once_then_the_mythos(self):
+        call = self.adjust(san="-6")
+        buttons = call[2]["view"].buttons
+        self.assertIn("Only the player of Ada", play.text_of(self.press(buttons.int_button, ERIN).response.calls[0]))
+        play.feed(3, 2, 7)                                       # INT roll 23 of 80; 1D10 hours: 7
+        i = self.press(buttons.int_button, ALICE)
+        args, kw = i.followup.calls[-1]
+        self.assertIn("**Ada is temporarily insane** for 7 hours", args[0])
+        self.assertEqual(self.conditions(), [("Temporarily insane (7 hours)", "temporary")])
+        self.assertIn("used already", play.text_of(self.press(buttons.int_button, ALICE).response.calls[0]))
+        nxt = kw["view"].buttons
+        self.assertEqual(len(nxt.bout_buttons), 2)               # a Pulp campaign: the bout of madness
+        self.assertIn("Keepers", play.text_of(self.press(nxt.mythos_button, ALICE).response.calls[0]))
+        self.assertIn("Cthulhu Mythos 0 → 5", play.text_of(self.press(nxt.mythos_button, KEEPER).response.calls[0]))
+        self.assertEqual((self.inv().skills.get("cthulhu_mythos"), self.inv().derived().san_max), (5, 94))
+        call = self.kadjust(san="-3")                            # 9 lost today: indefinitely insane, a second insanity
+        mythos = call[2]["view"].buttons.mythos_button
+        self.assertIn("Cthulhu Mythos 5 → 6", play.text_of(self.press(mythos, KEEPER).response.calls[0]))
+        self.assertEqual(self.inv().derived().san_max, 93)
+
+    def test_one_change_carries_the_dying_buttons_and_roll_int(self):
+        """Lane MS: one /adjust that leaves Ada dying (a hit of 12 from 10, half of 24 or more, to 0) and loses 6 Sanity
+        is one post with both sets of buttons, each still for Ada's player only; using one leaves the other live; a
+        gain later clears the wound states and leaves the insanity."""
+        from tests.test_pulp_discord_creation import check_view_limits
+        self.put(hp=10, luck=50)
+        call = self.adjust(hp="-12", san="-6")
+        text, view = play.text_of(call), call[2]["view"]
+        self.assertIn("marks **Ada**: **Dying, Unconscious**", text)
+        self.assertIn("**Ada** makes an INT roll with **Roll INT** below", text)
+        self.assertEqual([(b.label, b.row) for b in view.children],
+                         [("Roll CON (dying)", 0), ("Avoid death (all Luck)", 0), ("Roll INT: Ada", 1)])
+        check_view_limits(self, view)
+        dying, sanity = view.parts
+        self.assertIn("belongs to someone else", play.text_of(self.press(dying.con_button, ERIN).response.calls[0]))
+        self.assertIn("Only the player of Ada",
+                      play.text_of(self.press(sanity.buttons.int_button, ERIN).response.calls[0]))
+        posted = Message()
+        play.feed(0, 3)                                          # CON 30 of 55: holds on
+        i = play.it(ALICE, TABLE, message=posted)
+        self.arun(dying.con_button.callback(i))
+        self.assertIn("holds on this round", i.followup.calls[-1][0][0])
+        self.assertEqual([b.disabled for b in posted.edits[-1]["view"].children], [True, True, False])
+        play.feed(3, 2, 7)                                       # INT 23 of 80; 1D10 hours: 7
+        i = play.it(ALICE, TABLE, message=posted)
+        self.arun(sanity.buttons.int_button.callback(i))
+        self.assertIn("**Ada is temporarily insane** for 7 hours", i.followup.calls[-1][0][0])
+        self.adjust(hp="+5")
+        self.assertEqual(self.conditions(), [("Temporarily insane (7 hours)", "temporary")])
+
+
+if __name__ == "__main__":
+    unittest.main()

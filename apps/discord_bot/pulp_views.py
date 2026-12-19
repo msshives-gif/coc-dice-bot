@@ -180,6 +180,22 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
 
         async def poster(it: discord.Interaction, text: str) -> bool:
             return await post_public(it, text, view=SanityRollView(ctx, (hero.inv.id, hero.inv.name)))
+    if kind == "halve_sanity" and hero.ctx is not None:
+        # lane S2: in a campaign, the loss's post carries the day's total, any insanity and Roll INT (sanity_day_views)
+        from apps.discord_bot.sanity_day_views import follow, with_lines
+        from cocbot.campaigns.sanity_day import pulp_san_event
+        box: dict = {}
+
+        def outcome(res) -> str:          # noqa: F811 - the campaign's form of the outcome above
+            with get_conn(ctx.db_path) as c:
+                ev = pulp_san_event(c, getattr(res, "event_id", None))
+            lines, view, news = follow(ctx.db_path, interaction.user.id, res.campaign_id, res.investigator_id, ev,
+                                       ctx.lang)
+            box["view"] = view
+            return with_lines(outcome_text(res, ctx.lang, camp, held, insanity_line=news is None), lines)
+
+        async def poster(it: discord.Interaction, text: str) -> bool:
+            return await post_public(it, text, view=box.get("view"))
     await confirm_then_post(interaction, ctx, prompt, run, outcome, after, request_key=key, poster=poster, then=then)
     return True
 

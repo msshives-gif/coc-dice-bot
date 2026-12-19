@@ -93,6 +93,8 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     if cctx is not None:
         conditions = CampaignService(svc.conn).conditions(cctx.campaign.id, inv.id)
         title, text = campaign_sheet_note(cctx.campaign.name, [c.label for c in conditions], lang)
+        from cocbot.campaigns.sanity_day import day_line     # lane S2: Sanity lost today, for the player too
+        text = f"{text}\n{day_line(svc.conn, cctx.campaign.id, inv.id, lang)}"[:1024]
         embed.add_field(name=title, value=text, inline=False)
         from cocbot.pulp.states import keys_of, mark_sheet      # lane S1, H4: the states beside HP
         mark_sheet(embed, keys_of(conditions), lang)

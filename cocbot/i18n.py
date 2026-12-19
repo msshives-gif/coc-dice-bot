@@ -2682,6 +2682,72 @@ CATALOG: Dict[str, tuple] = {
     "s1_avoid_not_dying": ("⚠️ **{name}** is not dying and not dead. Confirming spends all their Luck for no effect on their state.",
                            "⚠️ **{name}** 既没有濒死也没有死亡。确认会花光其全部幸运，而对其状态没有任何作用。"),
     # --- END lane S1 ----------------------------------------------------------------------------------------------
+    # --- BEGIN lane S2: Sanity over a game day (cocbot/campaigns/sanity_day.py; docs/PULP.md "Sanity over a day") ----
+    "s2_day_line": ("🧠 Day {day}: Sanity lost today {lost} · indefinite insanity at {at} (a fifth of {start})",
+                    "🧠 第 {day} 天：今日已失去理智 {lost} · 达到 {at} 即陷入不定期疯狂（{start} 的五分之一）"),
+    "s2_day_line_none": ("🧠 Day {day}: Sanity lost today {lost}", "🧠 第 {day} 天：今日已失去理智 {lost}"),
+    "s2_field_today": ("🧠 Sanity today", "🧠 今日理智"),
+    "s2_cond_indefinite": ("Indefinitely insane", "不定期疯狂"),
+    "s2_cond_permanent": ("Permanently insane", "永久疯狂"),
+    "s2_cond_temporary": ("Temporarily insane ({hours} hours)", "临时性疯狂（{hours} 小时）"),
+    "s2_int_line": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. "
+                    "A failure: they do not take in what they saw and stay sane; a success: temporarily insane, for "
+                    "1D10 hours. Keeper Rulebook pp. 155-156.",
+                    "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）"
+                    "检定。失败：未能理解所见之物，保持清醒；成功：陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。"),
+    "s2_int_line_done": ("🧠 {loss} Sanity lost at once (5 or more): the INT roll for this loss has been made.",
+                         "🧠 一次失去 {loss} 点理智（5 点或以上）：此次损失的智力检定已经进行过了。"),
+    "s2_indefinite": ("🌀 **{name} is indefinitely insane**: {lost} Sanity lost today, and a fifth of the {start} they "
+                      "began the day with is {at}. The bot set the condition *{label}*; the Keeper removes it when the "
+                      "table says {name} has recovered. Keeper Rulebook p. 156.",
+                      "🌀 **{name} 陷入不定期疯狂**：今日已失去 {lost} 点理智，而当天开始时的 {start} 点的五分之一是 {at}。"
+                      "机器人已设置状态 *{label}*；当团里认定 {name} 已康复时，由守秘人移除。守秘人规则书第 156 页。"),
+    "s2_permanent": ("💀 **{name} is permanently insane**: Sanity has reached 0. The bot set the condition *{label}*. "
+                     "Keeper Rulebook p. 156.",
+                     "💀 **{name} 陷入永久疯狂**：理智已降至 0。机器人已设置状态 *{label}*。守秘人规则书第 156 页。"),
+    "s2_btn_int": ("Roll INT: {name}", "进行智力检定：{name}"),
+    "s2_btn_mythos": ("The Mythos caused it", "由神话导致"),
+    "s2_int_not_yours": ("Only the player of {name} makes this INT roll.", "只有 {name} 的玩家才能进行这次智力检定。"),
+    "s2_int_done": ("The INT roll for this loss of {name}'s has been made already.",
+                    "{name} 此次损失的智力检定已经进行过了。"),
+    "s2_int_fail": ("🧠 **{name} holds together**: the INT roll (#{roll}) failed, so they do not take in what they "
+                    "saw. No insanity.",
+                    "🧠 **{name} 撑住了**：智力检定（#{roll}）失败，未能理解所见之物。没有陷入疯狂。"),
+    "s2_int_success": ("🌀 **{name} is temporarily insane** for {hours} hours (1D10: {hours}): the INT roll (#{roll}) "
+                       "succeeded, so they take in what they saw. The bot set the condition *{label}*. Keeper "
+                       "Rulebook pp. 155-156.",
+                       "🌀 **{name} 陷入临时性疯狂**，持续 {hours} 小时（1D10：{hours}）：智力检定（#{roll}）成功，"
+                       "理解了所见之物。机器人已设置状态 *{label}*。守秘人规则书第 155-156 页。"),
+    "s2_bout_offer": ("Keeper: the bout of madness that follows is a button below (Pulp Cthulhu pp. 74-76).",
+                      "守秘人：随后的疯狂发作可用下方按钮掷出（《Pulp 克苏鲁》第 74-76 页）。"),
+    "s2_mythos_offer": ("Keeper: if the Mythos caused this insanity, press **The Mythos caused it** (Cthulhu Mythos "
+                        "rises; Keeper Rulebook p. 164).",
+                        "守秘人：若这次疯狂由神话导致，请按 **由神话导致**（克苏鲁神话技能提升；守秘人规则书第 164 页）。"),
+    "s2_mythos_done": ("The Mythos has been counted for this insanity of {name}'s already.",
+                       "{name} 的这次疯狂已经计入过神话了。"),
+    "s2_mythos_why_first": ("the first insanity the Mythos caused", "首次由神话导致的疯狂"),
+    "s2_mythos_why_later": ("a later insanity the Mythos caused", "之后由神话导致的疯狂"),
+    "s2_mythos_post": ("🐙 **The Mythos caused it** ({keeper}): {name}'s Cthulhu Mythos {old} → {new} (+{gain}, {why}). "
+                       "Maximum Sanity {max_old} → {max_new}. Keeper Rulebook p. 164.",
+                       "🐙 **由神话导致**（{keeper}）：{name} 的克苏鲁神话 {old} → {new}（+{gain}，{why}）。"
+                       "理智上限 {max_old} → {max_new}。守秘人规则书第 164 页。"),
+    "s2_mythos_san": (" SAN {old} → {new} (no higher than the maximum).", " 理智 {old} → {new}（不超过上限）。"),
+    "s2_day_begin": ("🌅 **Day {day}** begins in {campaign} ({keeper}). Each investigator's Sanity lost today starts "
+                     "again from 0, counted from their Sanity now:",
+                     "🌅 {campaign} 的 **第 {day} 天** 开始了（{keeper}）。每位调查员今日失去的理智重新从 0 计起，"
+                     "以其当前理智为准："),
+    "s2_day_row": ("• **{name}** ({user}): SAN {san}/{max} · indefinite insanity at {at} lost today",
+                   "• **{name}**（{user}）：理智 {san}/{max} · 今日失去 {at} 点即陷入不定期疯狂"),
+    "s2_day_row_none": ("• **{name}** ({user}): SAN {san}/{max}", "• **{name}**（{user}）：理智 {san}/{max}"),
+    "s2_day_empty": ("No investigator plays in it yet.", "目前还没有调查员参与。"),
+    "s2_day_need_channel": ("Run `/keeper day` in one of the campaign's channels: the new day is posted there.",
+                            "请在团的某个频道中使用 `/keeper day`：新的一天会公布在那里。"),
+    "ev_game_day": ("Day {new} began", "第 {new} 天开始"),
+    "ev_sanity_insanity": ("Insanity: {new}", "疯狂：{new}"),
+    "ev_sanity_int": ("INT roll {new}", "智力检定 {new}"),
+    "ev_sanity_mythos": ("The Mythos caused it: Cthulhu Mythos {old} → {new}", "由神话导致：克苏鲁神话 {old} → {new}"),
+    "ev_sanity_mythos_san": ("SAN {old} → {new} (Maximum Sanity fell)", "理智 {old} → {new}（理智上限降低）"),
+    # --- END lane S2 ------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

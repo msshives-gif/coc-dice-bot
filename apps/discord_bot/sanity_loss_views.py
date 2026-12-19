@@ -81,8 +81,11 @@ class SanityLossModal(discord.ui.Modal):
             await reply_error(interaction, e, _ctx(self.db_path, interaction, lang))
             return
         view = ReduceView(self.db_path, rec, lang) if pulp and rec.lost > 0 else None
-        kwargs = {"view": view} if view is not None else {}
-        await interaction.response.send_message(loss_text(rec, lang), **kwargs)
+        # lane S2: the day's total, any insanity, and Roll INT for the player (sanity_day_views)
+        from apps.discord_bot.sanity_day_views import follow, send_post, with_lines
+        lines, view, news = follow(self.db_path, interaction.user.id, rec.campaign_id, rec.investigator_id,
+                                   rec.event_id, lang, host=view)
+        await send_post(interaction, with_lines(loss_text(rec, lang, insanity_line=news is None), lines), view)
         if self.roll_message is not None and self.refresh is not None:
             try:                                    # the roll's message loses its "Sanity loss" button
                 view = self.refresh()
@@ -103,6 +106,12 @@ class ReduceView(discord.ui.View):
                                                style=discord.ButtonStyle.success)
         self.reduce_button.callback = self._press  # type: ignore[assignment]
         self.add_item(self.reduce_button)
+        self.message = None
+
+    async def on_timeout(self) -> None:
+        """lane S2: the Sanity buttons it may carry (and its own, expired too) leave the post when time is up."""
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
 
     async def _press(self, interaction: discord.Interaction) -> None:
         lang = _lang(self.db_path, interaction)
@@ -158,10 +167,12 @@ class ReduceView(discord.ui.View):
                                                embed=None, view=None)
                 return
             await it.response.edit_message(content=render("rs3_reduce_done", lang), embed=None, view=None)
-            self.stop()
+            keep = self._after_reduce(rec, res)
+            if keep is None:
+                self.stop()
             if message is not None:
                 try:
-                    await message.edit(content=text, view=None)
+                    await message.edit(content=text, view=keep)
                 except discord.HTTPException:       # pragma: no cover - message gone
                     log.warning("Could not edit the Sanity loss message after a reduction")
                     await it.followup.send(text)
@@ -173,6 +184,23 @@ class ReduceView(discord.ui.View):
         view = ConfirmView(ctx, confirm, cancel)
         embed = discord.Embed(description=confirm_text(plan, lang, held), color=discord.Color.gold())
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+    def _after_reduce(self, rec: SL.SanityLoss, res) -> Optional[discord.ui.View]:
+        """lane S2: after the reduction, the post keeps its Sanity buttons (sanity_day_views) that still apply: Roll INT
+        while what is left of the loss is still 5 or more, the Mythos; the spent Reduce button shown disabled. None:
+        nothing left to press."""
+        from cocbot.ui.quick_adjust_text import SANITY_REMINDER_LOSS
+        self.reduce_button.disabled = True
+        sb = getattr(self, "sanity_buttons", None)
+        if sb is None:
+            return None
+        left = rec.lost
+        if getattr(res, "san_before", None) is not None and getattr(res, "san_after", None) is not None:
+            left = max(0, rec.lost - (int(res.san_after) - int(res.san_before)))
+        if sb.int_button is not None and left < SANITY_REMINDER_LOSS:
+            self.remove_item(sb.int_button)
+        live = [i for i in self.children if not getattr(i, "disabled", False)]
+        return self if live else None
 
 
 class ResilientModal(discord.ui.Modal):

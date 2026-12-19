@@ -60,7 +60,7 @@ def change_line(c: QuickChange, lang: str) -> str:
     return f"• {line}"
 
 
-def _lines(res: QuickResult, lang: str) -> List[str]:
+def _lines(res: QuickResult, lang: str, insanity_line: bool = True) -> List[str]:
     inv = res.investigator
     lines: List[str] = [render("qa_head", lang, name=inv.name, campaign=res.campaign.name)]
     lines += [change_line(c, lang) for c in res.changes]
@@ -69,7 +69,7 @@ def _lines(res: QuickResult, lang: str) -> List[str]:
         if w is not None:
             lines.append(render(f"pp_wound_{w.outcome}", lang, max=w.max_hp))
         loss = sanity_loss(c)
-        if loss:
+        if loss and insanity_line:          # lane S2: False when the post carries Roll INT (sanity_day_views)
             lines.append(render("qa_san_insanity", lang, loss=loss))
     if res.states:                          # lane S1: the states the change set or removed
         from cocbot.pulp.states import change_lines
@@ -77,12 +77,12 @@ def _lines(res: QuickResult, lang: str) -> List[str]:
     return lines
 
 
-def result_text(res: QuickResult, lang: str) -> str:
+def result_text(res: QuickResult, lang: str, insanity_line: bool = True) -> str:
     if lang == "both":
-        en, zh = "\n".join(_lines(res, "en")), "\n".join(_lines(res, "zh"))
+        en, zh = "\n".join(_lines(res, "en", insanity_line)), "\n".join(_lines(res, "zh", insanity_line))
         lines = [en] if en == zh else [en, zh]
     else:
-        lines = _lines(res, lang)
+        lines = _lines(res, lang, insanity_line)
     if res.reason:
         lines.append(f"_{escape_markdown(res.reason)}_")
     return "\n".join(lines)

@@ -1,0 +1,348 @@
+"""Lane S2: what a Sanity loss in a campaign brings, on the loss's post (cocbot.campaigns.sanity_day).
+
+Every writer of a participant's Sanity (the Keeper's "Sanity loss" button, /pulp sanity, /adjust, /keeper adjust, the
+Keeper Console's Adjust, a table's Apply, a bout's fixed loss) hands its SAN event to follow(): the day's total line,
+indefinite or permanent insanity when the loss brings it (set by the bot), and the buttons:
+
+* "Roll INT: <name>" (a loss of 5 or more; the loss's player): an ordinary INT check posted as /check posts it, its
+  result read for them once per loss: a failure holds together, a success is temporarily insane for 1D10 hours (the
+  condition set) and, in a Pulp campaign, the Keeper gets the bout-of-madness buttons.
+* "The Mythos caused it" (where the bot has just set an insanity; Keepers): Cthulhu Mythos +5 the first time, +1
+  after that, once per insanity.
+
+Buttons are held in memory and removed from a public message when their time is up (pulp_next.hold/drop_buttons).
+"""
+from __future__ import annotations
+
+import logging
+from typing import List, Optional, Tuple
+
+import discord
+
+from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
+from cocbot.campaigns import sanity_day as SD
+from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.characters.service import CharacterError
+from cocbot.db.connection import get_conn
+from cocbot.i18n import label, render
+from cocbot.rulesets import PULP
+from cocbot.ui.keeper_text import mention
+
+log = logging.getLogger(__name__)
+
+
+def news_for(db_path: str, actor_id: object, campaign_id: Optional[int], investigator_id: Optional[int],
+             event_id: Optional[int], lang: str) -> Optional[SD.News]:
+    """sanity_day.assess for a change already made; None when it is no loss (or the reading failed: the change
+    stands and its post goes out without these lines)."""
+    if campaign_id is None or investigator_id is None or event_id is None:
+        return None
+    try:
+        with get_conn(db_path) as conn:
+            return SD.assess(conn, actor_id, campaign_id, investigator_id, event_id, lang)
+    except Exception:                                   # noqa: BLE001 - the loss stands whatever happens here
+        log.warning("Could not read the day's Sanity for event %s", event_id, exc_info=True)
+        return None
+
+
+def news_lines(news: SD.News, lang: str, button: bool) -> List[str]:
+    """The lines a loss's post carries. button: the post carries Roll INT (else the old reminder line)."""
+    st = news.state
+    lines = [render("s2_day_line", lang, day=st.day, lost=st.lost, at=st.threshold, start=st.start_san)
+             if st.threshold is not None else render("s2_day_line_none", lang, day=st.day, lost=st.lost)]
+    if news.int_roll:
+        if news.int_rolled:
+            lines.append(render("s2_int_line_done", lang, loss=news.loss))
+        elif button:
+            lines.append(render("s2_int_line", lang, loss=news.loss, name=news.name))
+        else:
+            lines.append(render("qa_san_insanity", lang, loss=news.loss))
+    ind = news.insanity(SD.INDEFINITE)
+    if ind is not None:
+        lines.append(render("s2_indefinite", lang, name=news.name, lost=st.lost, start=st.start_san, at=st.threshold,
+                            label=ind.label))
+    perm = news.insanity(SD.PERMANENT)
+    if perm is not None:
+        lines.append(render("s2_permanent", lang, name=news.name, label=perm.label))
+    if ind is not None or perm is not None:
+        lines.append(render("s2_mythos_offer", lang))
+    return lines
+
+
+def _mythos_key(news: SD.News) -> Optional[int]:
+    """The insanity "The Mythos caused it" counts for (one button per post): the first one the loss brought."""
+    found = [i for i in news.set_now if i.key in (SD.INDEFINITE, SD.PERMANENT)]
+    return found[0].event_id if found else None
+
+
+async def _say(interaction: discord.Interaction, text: str) -> None:
+    if interaction.response.is_done():
+        await interaction.followup.send(text[:2000], ephemeral=True)
+    else:
+        await interaction.response.send_message(text[:2000], ephemeral=True)
+
+
+class SanityButtons:
+    """The buttons of one post, put on a view of their own or on the post's view (host)."""
+
+    def __init__(self, db_path: str, lang: str, campaign_id: int, investigator_id: int, name: str,
+                 news: Optional[SD.News] = None, int_button: bool = False, mythos_event: Optional[int] = None,
+                 bouts: bool = False):
+        self.db_path, self.lang = db_path, lang
+        self.campaign_id, self.investigator_id, self.name = campaign_id, investigator_id, name
+        self.news = news
+        self.mythos_event = mythos_event
+        self.used: set = set()
+        self.host: Optional[discord.ui.View] = None
+        self.int_button = self.mythos_button = None
+        self.bout_buttons: List[discord.ui.Button] = []
+        self.items: List[discord.ui.Button] = []
+        if int_button and news is not None:
+            self.int_button = self._button(label("s2_btn_int", lang, 80, name=name), "🎲", self._int,
+                                           discord.ButtonStyle.primary)
+        if mythos_event is not None:
+            self.mythos_button = self._button(label("s2_btn_mythos", lang, 80), "🐙", self._mythos,
+                                              discord.ButtonStyle.secondary)
+        if bouts:
+            from apps.discord_bot.pulp_table_next import BOUT_TABLES
+            for key in BOUT_TABLES:
+                self.bout_buttons.append(self._button(label(f"nt_btn_{key}", lang, 80), "🌀", self._bout(key),
+                                                      discord.ButtonStyle.danger))
+
+    def _button(self, text: str, emoji: str, cb, style) -> discord.ui.Button:
+        b = discord.ui.Button(label=text, emoji=emoji, style=style)
+
+        async def run(interaction: discord.Interaction) -> None:
+            if id(b) in self.used:
+                await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
+                return
+            await cb(interaction, b)
+        b.callback = run  # type: ignore[assignment]
+        self.items.append(b)
+        return b
+
+    def attach(self, view: discord.ui.View) -> discord.ui.View:
+        self.host = view
+        for b in self.items:
+            view.add_item(b)
+        return view
+
+    async def _spent(self, interaction: discord.Interaction, *buttons: discord.ui.Button) -> None:
+        for b in buttons:
+            self.used.add(id(b))
+            b.disabled = True
+        message = getattr(interaction, "message", None)
+        if message is not None and self.host is not None:
+            from apps.discord_bot.pulp_next import shown_view
+            try:
+                await message.edit(view=shown_view(self.host))     # lane MS: with a dying hero's buttons, if joined
+            except discord.HTTPException:
+                log.warning("Could not disable a Sanity next-step button")
+
+    def _ctx(self, interaction: discord.Interaction) -> Ctx:
+        return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=self.lang,
+                   channel_id=getattr(interaction, "channel_id", None))
+
+    def _keeper(self, interaction: discord.Interaction) -> bool:
+        with get_conn(self.db_path) as conn:
+            return CampaignService(conn).role_of(self.campaign_id, interaction.user.id) in KEEPER_ROLES
+
+    # --- Roll INT ----------------------------------------------------------------------------------------------
+    async def _int(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
+        from apps.discord_bot.pulp_next import hold, post_check_roll
+        from cocbot.pulp.service import PulpService
+        news = self.news
+        try:
+            with get_conn(self.db_path) as conn:
+                SD.check_int(conn, interaction.user.id, news)
+                hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
+                                                     getattr(interaction, "channel_id", None))
+        except CharacterError as e:
+            await reply_error(interaction, e, self._ctx(interaction))
+            return
+        if hero.inv.id != news.investigator_id:
+            await _say(interaction, f"⚠️ {render('nb_switched', self.lang, name=news.name)}")
+            return
+        self.used.add(id(b))                    # taken now: a second press while this one rolls is refused
+        roll = await post_check_roll(interaction, self.db_path, "INT", self.lang)
+        if roll is None:
+            self.used.discard(id(b))
+            return
+        try:
+            with get_conn(self.db_path) as conn:
+                res = SD.int_result(conn, interaction.user.id, news, roll.id, roll.met, self.lang)
+        except CharacterError as e:
+            await reply_error(interaction, e, self._ctx(interaction))
+            return
+        await self._spent(interaction, b)
+        text, view = int_text(self.db_path, news, res, self.lang)
+        try:
+            hold(view, await interaction.followup.send(text[:2000], **({"view": view} if view is not None else {})))
+        except discord.HTTPException:
+            log.warning("Could not post the INT roll's reading")
+
+    # --- The Mythos caused it -------------------------------------------------------------------------------------
+    async def _mythos(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
+        try:
+            with get_conn(self.db_path) as conn:
+                res = SD.mythos(conn, interaction.user.id, self.campaign_id, self.mythos_event)
+        except CharacterError as e:
+            await reply_error(interaction, e, self._ctx(interaction))
+            return
+        await interaction.response.send_message(mythos_text(res, interaction.user.id, self.lang)[:2000])
+        await self._spent(interaction, b)
+
+    # --- the bout of madness (Pulp) -------------------------------------------------------------------------------
+    def _bout(self, key: str):
+        async def cb(interaction: discord.Interaction, b: discord.ui.Button) -> None:
+            from apps.discord_bot.pulp_next import hold
+            from apps.discord_bot.pulp_table_next import Target, table_view
+            from apps.discord_bot.pulp_views import rng
+            from cocbot.pulp import rules as R
+            from cocbot.pulp import table_effects as TE
+            from cocbot.ui.pulp_text import table_text
+            if not self._keeper(interaction):
+                await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+                return
+            try:
+                with get_conn(self.db_path) as conn:
+                    inv = CampaignService(conn).entry(interaction.user.id, self.campaign_id,
+                                                      self.investigator_id).investigator
+            except CharacterError as e:
+                await reply_error(interaction, e, self._ctx(interaction))
+                return
+            self.used.update(id(x) for x in self.bout_buttons)      # one bout per insanity
+            tr = R.roll_table(key, rng())
+            extras = TE.roll_extras(tr.entry, rng())
+            text = table_text(tr, self.lang, campaign=True, rolled=extras, about=inv.name)
+            view = table_view(self.db_path, self.lang, Target(inv, self.campaign_id), tr.entry, extras)
+            hold(view, await interaction.response.send_message(text[:2000], **({"view": view} if view else {})))
+            await self._spent(interaction, *self.bout_buttons)
+        return cb
+
+
+class SanityView(discord.ui.View):
+    """A post's Sanity buttons on a view of their own."""
+
+    def __init__(self, buttons: SanityButtons):
+        super().__init__(timeout=PANEL_TIMEOUT)
+        self.message = None
+        self.buttons = buttons
+        buttons.attach(self)
+
+    async def on_timeout(self) -> None:
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
+
+
+def buttons_for(db_path: str, news: Optional[SD.News], lang: str, public: bool = True) -> Optional[SanityButtons]:
+    """The loss's buttons: Roll INT on a public post of a loss of 5 or more not rolled yet, the Mythos where the bot
+    has just set an insanity. None: none."""
+    if news is None:
+        return None
+    int_button = public and news.int_roll and not news.int_rolled
+    key = _mythos_key(news)
+    if not int_button and key is None:
+        return None
+    return SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news, int_button, key)
+
+
+def follow(db_path: str, actor_id: object, campaign_id: Optional[int], investigator_id: Optional[int],
+           event_id: Optional[int], lang: str, public: bool = True,
+           host: Optional[discord.ui.View] = None) -> Tuple[List[str], Optional[discord.ui.View], Optional[SD.News]]:
+    """(lines to add to the post, the view to send it with, the news). host: the post's own view, which gets the
+    buttons (returned as the view); else a SanityView when there are buttons. With no news: ([], host, None)."""
+    news = news_for(db_path, actor_id, campaign_id, investigator_id, event_id, lang)
+    if news is None:
+        return [], host, None
+    buttons = buttons_for(db_path, news, lang, public)
+    lines = news_lines(news, lang, button=buttons is not None and buttons.int_button is not None)
+    if buttons is None:
+        return lines, host, news
+    if host is not None:
+        host.sanity_buttons = buttons           # the host may change them later (sanity_loss_views.ReduceView)
+        return lines, buttons.attach(host), news
+    return lines, SanityView(buttons), news
+
+
+def with_lines(text: str, lines: List[str], reason: Optional[str] = None) -> str:
+    """The post's text with the lines added, before its last line when that is the reason (/adjust shows it last)."""
+    if not lines:
+        return text
+    if reason:
+        head, _, last = text.rpartition("\n")
+        return "\n".join([head, *lines, last]) if head else "\n".join([*lines, last])
+    return "\n".join([text, *lines])
+
+
+async def send_post(interaction: discord.Interaction, text: str, view: Optional[discord.ui.View], **kw) -> None:
+    """interaction.response.send_message with the view held (its buttons removed when their time is up)."""
+    from apps.discord_bot.pulp_next import hold
+    if view is not None:
+        kw["view"] = view
+    hold(view, await interaction.response.send_message(text[:2000], **kw))
+
+
+def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple[str, Optional[discord.ui.View]]:
+    """The INT roll's reading, with the Keeper's buttons after a success (the Mythos; the bout in a Pulp campaign)."""
+    if not res.success:
+        return render("s2_int_fail", lang, name=news.name, roll=res.roll_id), None
+    lines = [render("s2_int_success", lang, name=news.name, hours=res.hours, roll=res.roll_id,
+                    label=res.insanity.label if res.insanity else "")]
+    pulp = news.ruleset == PULP
+    if pulp:
+        lines.append(render("s2_bout_offer", lang))
+    lines.append(render("s2_mythos_offer", lang))
+    buttons = SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news,
+                            mythos_event=res.insanity.event_id if res.insanity else None, bouts=pulp)
+    return "\n".join(lines), (SanityView(buttons) if buttons.items else None)
+
+
+def mythos_text(res: SD.MythosResult, keeper_id: object, lang: str) -> str:
+    text = render("s2_mythos_post", lang, keeper=mention(keeper_id), name=res.name, old=res.cm_old, new=res.cm_new,
+                  gain=res.gain, why=render("s2_mythos_why_first" if res.first else "s2_mythos_why_later", lang),
+                  max_old=res.max_old, max_new=res.max_new)
+    if res.san_old is not None and res.san_new is not None and res.san_new != res.san_old:
+        text += render("s2_mythos_san", lang, old=res.san_old, new=res.san_new)
+    return text
+
+
+def day_text(conn, campaign_id: int, keeper_id: object, number: int, rows, lang: str) -> str:
+    """/keeper day's post."""
+    camp = CampaignService(conn)._campaign(campaign_id)
+    lines = [render("s2_day_begin", lang, day=number, campaign=camp.name if camp else "?", keeper=mention(keeper_id))]
+    for r in rows:
+        at = (int(r.san) + 4) // 5 if r.san else None
+        code = "s2_day_row" if at else "s2_day_row_none"
+        lines.append(render(code, lang, name=r.name, user=mention(r.user_id), san="—" if r.san is None else r.san,
+                            max="—" if r.maximum is None else r.maximum, at=at))
+    if not rows:
+        lines.append(render("s2_day_empty", lang))
+    return "\n".join(lines)
+
+
+async def day_command(db_path: str, interaction: discord.Interaction) -> None:
+    """/keeper day: in a campaign channel, a Keeper or assistant begins a new game day, posted there."""
+    from apps.discord_bot.campaign_cog import _ctx
+    ctx = _ctx(db_path, interaction)
+    channel = getattr(interaction, "channel_id", None)
+    try:
+        with get_conn(db_path) as conn:
+            camp = CampaignService(conn).campaign_for_channel(channel)
+            if camp is None:
+                await interaction.response.send_message(render("s2_day_need_channel", ctx.lang), ephemeral=True)
+                return
+            number, rows = SD.begin_day(conn, interaction.user.id, camp.id)
+            text = day_text(conn, camp.id, interaction.user.id, number, rows, ctx.lang)
+    except CharacterError as e:
+        await reply_error(interaction, e, ctx)
+        return
+    from cocbot.ui.pulp_text import split_message
+    parts = split_message(text)
+    await interaction.response.send_message(parts[0], allowed_mentions=discord.AllowedMentions.none())
+    for part in parts[1:]:
+        await interaction.followup.send(part, allowed_mentions=discord.AllowedMentions.none())
+
+
+__all__ = ["SanityButtons", "SanityView", "buttons_for", "day_command", "day_text", "follow", "int_text",
+           "mythos_text", "news_for", "news_lines"]

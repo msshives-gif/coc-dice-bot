@@ -159,7 +159,7 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN and Luck from `/character view` in #table.
 - [ ] P: `/adjust hp:-3 reason:Ghoul` in #table → posted in #table for everyone: P's investigator, "HP h → h−3 of max (-3)" and "_Ghoul_". Under Pulp rules a line on the hit follows (for a small hit, "Just hurt"); under 7e there is none. No confirmation was asked.
 - [ ] P: `/adjust hp:-999` → "stopped at 0" with what was asked, the "reaches 0" mark; then `/adjust hp:+999` → stops at the maximum. `/adjust hp:999` (a set value over the maximum) → only P sees a refusal and HP is unchanged. `/adjust hp:abc` and `/adjust` with nothing → only P sees why; nothing changes.
-- [ ] P: `/adjust san:-5` → the post adds the reminder to roll INT (temporary insanity on a success, for 1D10 hours; p. 155). `/adjust san:-4` → no reminder. `/adjust san:+5` and a set value (`san:40`) → no reminder.
+- [ ] P: `/adjust san:-5` → the post adds the day's total and carries **Roll INT** for P (temporary insanity on a success, for 1D10 hours; p. 155). `/adjust san:-4` → the day's total, no INT roll. `/adjust san:+5` → neither.
 - [ ] P: `/adjust mp:-1 luck:+2 reason:Spell` → one post with both lines.
 - [ ] K: `/keeper panel` → P's investigator → **History**: every change above is listed under P, with its reason. **Revert a change…** on the newest one → Confirm restores it. Reverting an older HP change after a newer one → refused, nothing overwritten.
 - [ ] K: `/keeper adjust investigator:` → the list shows the campaign's investigators by name; pick P's and give `hp:-4` in #table (a gain from full HP would change nothing), then `hp:+2` → posted in #table. Again `hp:+1` with `quiet:True` → only K sees it. Typing the name in another letter case works; a name nobody has is refused.
@@ -171,10 +171,15 @@ Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN a
 ### A Sanity roll's loss (K the Keeper and P a player, two accounts; Masks a Pulp campaign at #table)
 - [ ] P: `/check SAN` in #table → the result carries **Sanity loss**. P presses it → only P sees that it is for the Keepers.
 - [ ] K presses it and types `0/1D6` → one post: the die, the loss, "SAN s → s−loss of max", on a failure the involuntary-action line (on a success, 0 lost and nothing changed); the roll's message loses its button. K presses again → only K sees "already been entered" with the result.
-- [ ] P: a new `/check SAN`; K types `1/1D6` on a fumble (96-100 under 50) → no die rolled, 6 lost, the 5-or-more reminder. Typing `lots` is refused with an example.
+- [ ] P: a new `/check SAN`; K types `1/1D6` on a fumble (96-100 under 50) → no die rolled, 6 lost, **Roll INT** for P. Typing `lots` is refused with an example.
 - [ ] K: `/keeper panel` → P's investigator → **History** lists the SAN change under K; **Revert** restores it.
 - [ ] In Masks: after a loss of 8, the post carries **Reduce with Luck**; K pressing it is refused; P presses → the prompt shows 16 Luck and SAN rising by 4 → **Confirm** → the post is edited (loss 4, SAN, no reminder); a second press says it was already reduced. A hero with Resilient is first asked for the extra points.
 - [ ] After 30 minutes the Sanity loss button says it has expired; a participant who left the campaign is refused; nothing changes in either case.
+
+### Sanity over a day (K the Keeper, P and Q two players; Masks a Pulp campaign at #table; P's investigator at SAN 45)
+- [ ] K: `/keeper day` in #table → posted there: "Day N begins", each investigator with SAN and the total that reaches a fifth (P: 9). P: `/adjust san:-6` → the post shows "Sanity lost today 6 · indefinite insanity at 9" and **Roll INT: <P's>**; Q pressing it is told it is not theirs; P presses → an INT check is posted, then its reading (a failure: "holds together"; a success: temporarily insane for N hours, the condition on the panel, and K's bout buttons and **The Mythos caused it**). Pressing again → "used already". K's panel → P's investigator shows "Sanity lost today 6".
+- [ ] K: `/keeper adjust investigator:<P's> san:-3` → "indefinitely insane" (9 lost today, a fifth of 45), the condition *Indefinitely insane* on the panel and on P's `/character view` in #table; `san:-1` after it → no second notice. K: **History** → **Revert** the -1 → the panel's day line goes back to 9. K presses **The Mythos caused it** → Cthulhu Mythos +5 and Maximum Sanity 5 lower on P's sheet; a second press → "used already"; a later insanity's button → +1.
+- [ ] K: `/keeper day` → P's total is 0 again; the conditions stay until K removes them (**Remove condition…**). K: `/keeper adjust investigator:<Q's> san:0` → "permanently insane" and its condition. Q in a standard 7e campaign: a successful INT roll offers no bout buttons. With `/language` 简体中文 the posts read in Chinese. Q: `/keeper day` → "Only this campaign's Keepers".
 
 ### Language and persistence
 - [ ] With `/language` 简体中文, the console, confirmations and errors are Chinese; Bilingual shows both.

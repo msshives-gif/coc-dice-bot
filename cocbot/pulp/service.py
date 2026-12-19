@@ -653,7 +653,7 @@ class PulpService:
             if san_changes:       # lane Rs2: the event /adjust writes (player as actor), so the Keeper can revert it
                 self.campaigns._set_value(campaign_id, inv.id, "san", san_after)  # type: ignore[arg-type]
                 self.campaigns._log(campaign_id, actor_id, "resource", inv.id, "san", san_before, san_after,  # type: ignore[arg-type]
-                                    None)
+                                    None, ref_id=event_id)      # lane S2: its pulp_events row (sanity_day)
         else:
             sets, args = ["luck=?"], [luck_after]
             if hp_after is not None and hp_after != hp_before:

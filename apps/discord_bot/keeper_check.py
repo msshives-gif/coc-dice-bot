@@ -38,7 +38,10 @@ def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id
     names.update(names_for(conn, list(shown.skills), lang, investigator=shown))
     ticks = mark_ticks(conn, shown.id, names, lang)          # lane B3: as the player's own sheet shows them
     embed = build_sheet_embed(shown, names, active_here=False, lang=lang)
-    for field in (ticks, creation_notes_field(conn, shown, lang), made_for_field(conn, shown, lang)):
+    from cocbot.campaigns.sanity_day import day_line             # lane S2: Sanity lost today
+    from cocbot.i18n import label as _label
+    today = (_label("s2_field_today", lang, 256), day_line(conn, campaign_id, investigator_id, lang)[:1024])
+    for field in (ticks, creation_notes_field(conn, shown, lang), made_for_field(conn, shown, lang), today):
         if field is not None:
             embed.add_field(name=field[0], value=field[1], inline=False)
     from cocbot.pulp.states import keys_of, mark_sheet          # lane S1, H4: the states beside HP

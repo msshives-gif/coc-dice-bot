@@ -131,10 +131,12 @@ def _pow_line(old: int, new: int, lang: str) -> str:
 
 
 def apply_changes(db_path: str, actor_id: object, target: Target, changes: Sequence[TE.Change], reason: str,
-                  lang: str) -> str:
+                  lang: str, views: Optional[list] = None) -> str:
     """T3: write the changes and return the text to post. In a campaign: current values through `keeper_adjust` (the
     actor must be one of its Keepers; logged in its history), POW through the sheet's writer and a history line.
-    Outside one: the actor must own the investigator; the sheet's writers. Raises the writers' refusals."""
+    Outside one: the actor must own the investigator; the sheet's writers. Raises the writers' refusals. Lanes S1, S2:
+    ``views`` gets the views the post carries: a dying hero's buttons (pulp_next.dying_view) and a Sanity loss's
+    (sanity_day_views.follow), when there are any."""
     from cocbot.characters.service import InvestigatorService
     from cocbot.ui.quick_adjust_text import change_line, result_text
     lines: List[str] = []
@@ -155,11 +157,18 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                     raw[c.field] = f"{c.delta:+d}"
             if raw:
                 res = keeper_adjust(conn, actor_id, target.campaign_id, inv.id, raw, reason[:200])
-                text = result_text(res, lang)
+                from apps.discord_bot.sanity_day_views import follow
+                news_lines, view, news = follow(db_path, actor_id, target.campaign_id, inv.id, res.san_event, lang)
+                if views is not None:           # lane MS: a dying hero's buttons too (joined in _apply)
+                    from apps.discord_bot.pulp_next import dying_view
+                    views += [v for v in (dying_view(db_path, res.states, lang, f"nt:{res.hp_event_id}"), view)
+                              if v is not None]
+                text = result_text(res, lang, insanity_line=news is None)
                 if res.reason:
                     text, _, last = text.rpartition("\n")
                     reason_line = [last]
                 lines.append(text)
+                lines += news_lines
             else:
                 lines.append(render("nt_applied_head", lang, name=inv.name))
         else:
@@ -298,14 +307,17 @@ class TableNextView(discord.ui.View):
                       else self._owner_only(interaction)):
             return
         self.used.add(id(b))                     # taken now: a second press while this one writes is refused
+        views: list = []
         try:
             text = apply_changes(self.db_path, interaction.user.id, self.target, self.changes, self.entry.name,
-                                 self.lang)
+                                 self.lang, views)
         except CharacterError as e:
             self.used.discard(id(b))
             await reply_error(interaction, e, self._ctx(interaction))
             return
-        await interaction.response.send_message(text[:2000], ephemeral=self.target.campaign_id is None)
+        from apps.discord_bot.pulp_next import join_views
+        from apps.discord_bot.sanity_day_views import send_post
+        await send_post(interaction, text, join_views(*views), ephemeral=self.target.campaign_id is None)
         await self._done(interaction, b)
 
     # --- T4 -------------------------------------------------------------------------------------------------------
@@ -437,9 +449,11 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         return
     target = Target(res.investigator, cid)
     lines = [table_text(tr, lang, campaign=True, rolled=rolled, about=target.name)]
-    if res.changes:
-        lines.append(result_text(res, lang))
     view = table_view(parent.db_path, lang, target, tr.entry, rolled)
+    if res.changes:       # lane S2: the fixed loss's day total, insanity and Roll INT (sanity_day_views)
+        from apps.discord_bot.sanity_day_views import follow, with_lines
+        extra, view, news = follow(parent.db_path, interaction.user.id, cid, iid, res.san_event, lang, host=view)
+        lines.append(with_lines(result_text(res, lang, insanity_line=news is None), extra, res.reason))
     kwargs = {"view": view} if view is not None else {}
     sent = await interaction.response.send_message("\n".join(lines)[:2000], **kwargs)
     if view is not None:

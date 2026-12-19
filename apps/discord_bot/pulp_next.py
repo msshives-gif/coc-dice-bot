@@ -438,7 +438,8 @@ async def post_check(interaction: discord.Interaction, db_path: str, subject: st
 
 
 async def post_check_roll(interaction: discord.Interaction, db_path: str, subject: str, lang: str):
-    """post_check, returning the roll made (None: refused, nothing rolled). Lane S1: the CON rolls read its result."""
+    """post_check, returning the roll posted (None: refused, nothing rolled). Lane S1's CON rolls and lane S2's Roll
+    INT read its result."""
     from apps.discord_bot.roll_views import CheckArgs, roll_embed, roll_view, run_check
     try:
         _, out = run_check(db_path, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
@@ -483,6 +484,63 @@ async def drop_buttons(view) -> None:
         await message.edit(view=None)
     except discord.HTTPException:
         log.warning("Could not remove expired next-step buttons")
+
+
+def shown_view(view):
+    """Lane MS: the view a message shows for ``view``: the JoinedView it is part of, else itself (a press that
+    disables its own buttons redraws the message with this, so the other part's buttons stay)."""
+    return getattr(view, "joined", None) or view
+
+
+class JoinedView(discord.ui.View):
+    """Lane MS: two views' buttons on one message (a change that marks a hero dying and loses Sanity at once). Each
+    button keeps its own view's interaction_check (run before its callback), callback and on_error, and a press that
+    closes its own view redraws the message with this whole view (shown_view). The message loses its buttons when
+    the longest of the parts' timeouts is up. Each part's buttons go on a row of their own, in the order given."""
+
+    def __init__(self, parts):
+        timeouts = [p.timeout for p in parts if p.timeout is not None]
+        super().__init__(timeout=max(timeouts) if timeouts else None)
+        self.message = None
+        self.parts = tuple(parts)
+        self._part_of = {}
+        for n, part in enumerate(self.parts):
+            part.joined = self
+            for item in list(part.children):
+                if item.row is None:
+                    item.row = n                # each part on its own row (the first part first)
+                self._part_of[id(item)] = part
+                inner = item.callback
+
+                async def run(interaction: discord.Interaction, _part=part, _inner=inner) -> None:
+                    if await _part.interaction_check(interaction):
+                        await _inner(interaction)
+                item.callback = run  # type: ignore[assignment]
+                self.add_item(item)
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:  # type: ignore[override]
+        part = self._part_of.get(id(item))
+        if part is not None:
+            await part.on_error(interaction, error, item)
+        else:
+            await super().on_error(interaction, error, item)
+
+    async def on_timeout(self) -> None:
+        await drop_buttons(self)
+
+
+def join_views(*views):
+    """Lane MS: one view for one post from the views given (None ones left out): None when there is none, the view
+    itself when there is one, else a JoinedView of them, in the order given. Raises ValueError when their buttons
+    cannot fit one message (25 items, five rows): never one view silently in place of the other."""
+    parts = [v for v in views if v is not None]
+    if not parts:
+        return None
+    if len(parts) == 1:
+        return parts[0]
+    if sum(len(p.children) for p in parts) > 25:
+        raise ValueError("the joined buttons do not fit one message")
+    return JoinedView(parts)
 
 
 class _OnceView(OwnedView):
@@ -538,7 +596,7 @@ class _OnceView(OwnedView):
             self.stop()
             if message is not None:
                 try:
-                    await message.edit(view=self)
+                    await message.edit(view=shown_view(self))      # lane MS: the whole joined view, if any
                 except discord.HTTPException:
                     log.warning("Could not disable a next-step button")
         b.callback = run  # type: ignore[assignment]
@@ -778,6 +836,6 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
         log.warning("Could not tell the player the Luck correction was not posted")
 
 
-__all__ = ["DyingView", "PsychicAmountModal", "SanityRollView", "WoundNextView", "dying_view", "write_states", "fumble_cost", "offer_fumble", "offer_heal",
+__all__ = ["DyingView", "JoinedView", "PsychicAmountModal", "SanityRollView", "WoundNextView", "dying_view", "join_views", "shown_view", "write_states", "fumble_cost", "offer_fumble", "offer_heal",
            "offer_psychic", "payment_text", "post_check", "press_fumble", "press_heal", "press_psychic",
            "psychic_label", "result_lines", "tell_luck_unseen"]

@@ -67,6 +67,7 @@ class QuickResult:
     ruleset: str = ""
     states: Tuple = ()                  # lane S1: cocbot.pulp.states.StateChange, the states the change set or removed
     hp_event_id: Optional[int] = None   # lane S1: the campaign event of the HP change (the hit), when one was written
+    san_event: Optional[int] = None     # lane S2: the SAN change's campaign event (cocbot.campaigns.sanity_day)
 
     @property
     def written(self) -> bool:
@@ -103,6 +104,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         changes: List[QuickChange] = []
         states: tuple = ()
         hp_event: Optional[int] = None
+        san_event: Optional[int] = None
         for field, target in targets.items():
             maximum = resource_max(inv, field)
             if maximum is None:
@@ -131,13 +133,15 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                 from cocbot.pulp.states import after_hp
                 hp_event = ev
                 states = after_hp(svc, camp.id, inv.id, c.old, c.new, c.maximum, actor_id, ev, c.loss or None)
+            elif c.field == "san":              # lane S2
+                san_event = ev
         if after is not None:
             after(svc, camp, inv, tuple(changes))
     except Exception:
         conn.rollback()
         raise
     conn.commit()
-    return QuickResult(camp, inv, tuple(changes), clean, ruleset, states, hp_event)
+    return QuickResult(camp, inv, tuple(changes), clean, ruleset, states, hp_event, san_event)
 
 
 # --- who may act --------------------------------------------------------------------------------------------------

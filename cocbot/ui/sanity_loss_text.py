@@ -27,7 +27,7 @@ def _dice_line(rec: SanityLoss, lang: str) -> str:
     return render("rs3_fixed", lang, loss=rec.loss)
 
 
-def _lines(rec: SanityLoss, lang: str, reduced=None) -> List[str]:
+def _lines(rec: SanityLoss, lang: str, reduced=None, insanity_line: bool = True) -> List[str]:
     result = "fumble" if rec.fumble else "failure" if rec.failed else "success"
     lines = [render("rs3_head", lang, name=rec.investigator_name, campaign=rec.campaign_name, roll=rec.roll_id,
                     result=render(f"rs3_result_{result}", lang)),
@@ -49,19 +49,20 @@ def _lines(rec: SanityLoss, lang: str, reduced=None) -> List[str]:
         if new == 0:
             line += render("kp_reaches_zero", lang)
         lines.append(f"• {line}")
-    if lost >= SANITY_REMINDER_LOSS:
+    if lost >= SANITY_REMINDER_LOSS and insanity_line:     # lane S2: False when the post carries Roll INT
         lines.append(render("qa_san_insanity", lang, loss=lost))
     if rec.failed:
         lines.append(render("rs3_involuntary", lang))
     return lines
 
 
-def loss_text(rec: SanityLoss, lang: str, reduced: Optional[object] = None) -> str:
+def loss_text(rec: SanityLoss, lang: str, reduced: Optional[object] = None, insanity_line: bool = True) -> str:
     """reduced: the PulpActionResult of the player's reduction with Luck, once made."""
     if lang == "both":
-        en, zh = "\n".join(_lines(rec, "en", reduced)), "\n".join(_lines(rec, "zh", reduced))
+        en = "\n".join(_lines(rec, "en", reduced, insanity_line))
+        zh = "\n".join(_lines(rec, "zh", reduced, insanity_line))
         return en if en == zh else f"{en}\n{zh}"
-    return "\n".join(_lines(rec, lang, reduced))
+    return "\n".join(_lines(rec, lang, reduced, insanity_line))
 
 
 __all__ = ["loss_text"]

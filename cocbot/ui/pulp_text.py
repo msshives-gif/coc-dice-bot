@@ -569,7 +569,8 @@ def talent_luck_lines(key: str, lang: str, campaign: bool = False) -> List[str]:
 
 # --- outcomes (numbers from the service result) ----------------------------------------------------
 
-def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: Sequence[str] = ()) -> str:
+def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: Sequence[str] = (),
+                 insanity_line: bool = True) -> str:
     """Public text for a PulpActionResult of the six Luck actions; a Sanity receipt ends with the held talents'
     manual parts at the sanity_loss moment (lane T3, V3: Hardened)."""
     k = res.kind
@@ -594,7 +595,7 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: S
         if res.san_before is not None and res.san_after is not None:     # lane Rs2: the bot applied the loss
             lines.append(render("pp_san_bot", lang, tag=tag("auto"), old=res.san_before, new=res.san_after))
             from cocbot.ui.quick_adjust_text import SANITY_REMINDER_LOSS
-            if res.san_before - res.san_after >= SANITY_REMINDER_LOSS:      # the reminder /adjust shows
+            if res.san_before - res.san_after >= SANITY_REMINDER_LOSS and insanity_line:   # lane S2: not with Roll INT
                 lines.append(render("qa_san_insanity", lang, loss=res.san_before - res.san_after))
         lines += moment_lines(talents, "sanity_loss", lang, keeper_applies(context=campaign_name))
         text = "\n".join(lines)

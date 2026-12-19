@@ -35,9 +35,11 @@ KEEPER_ONLY = "⚠️ Only this campaign's Keepers can do that."
 NOT_FOUND = "⚠️ Campaign not found, or you are not a member of it."
 NO_CAMPAIGNS = "⚠️ You are not a Keeper of any campaign. Create one with `/campaign create`."
 CHOOSE = "⚠️ You keep several campaigns; name one with the `campaign` option."
-SAN_LINE = ("🧠 {n} Sanity lost at once (5 or more): the investigator makes an INT roll. On a success they are temporarily "
-            "insane, for 1D10 hours; on a failure they are not. Keeper Rulebook p. 155.")
 HURT = "**Just hurt.** Below half the maximum (24 ÷ 2) and still above 0: no other effect."
+# lane S2: where the post carries Roll INT, the reminder becomes this line (and the day's total comes before it)
+INT_LINE = ("🧠 {n} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. A failure: "
+            "they do not take in what they saw and stay sane; a success: temporarily insane, for 1D10 hours. Keeper "
+            "Rulebook pp. 155-156.")
 
 
 def invalid(field):
@@ -228,7 +230,9 @@ class InputTests(RsBase):
         call = self.adjust(hp="-3", san="-6", luck="+5", mp="", reason="  Ghoul   in the crypt ")
         self.assertEqual(play.text_of(call),
                          "📝 **Ada** (Masks):\n• HP 10 → 7 of 24 (-3)\n• SAN 40 → 34 of 99 (-6)\n"
-                         "• Luck 50 → 55 of 99 (+5)\n" + HURT + "\n" + SAN_LINE.format(n=6) + "\n_Ghoul in the crypt_")
+                         "• Luck 50 → 55 of 99 (+5)\n" + HURT + "\n"
+                         "🧠 Day 1: Sanity lost today 6 · indefinite insanity at 8 (a fifth of 40)\n"
+                         + INT_LINE.format(n=6, name="Ada") + "\n_Ghoul in the crypt_")
         self.assertEqual(self.values(), (7, 5, 34, 55))
         r = "Ghoul in the crypt"
         self.assertEqual(self.events_since(last), [(self.ada_id, str(ALICE), "resource", "hp", "10", "7", r),
@@ -426,7 +430,8 @@ class LineTests(RsBase):
 
     def test_the_sanity_line(self):
         """Invariant 5: present at a loss of 5, 6 and a loss stopped at 0 that applied 5; absent at 4, a gain, a set
-        value, and a larger loss of which fewer than 5 points were left; in both rulesets."""
+        value, and a larger loss of which fewer than 5 points were left; in both rulesets. Lane S2: the reminder is the
+        Roll INT line of a public post."""
         present = [(40, "-5", 5), (40, "-6", 6), (5, "-8", 5), (40, "30", 10)]      # lane Un-c: a typed total too
         absent = [(40, "-4"), (40, "+6"), (40, "36"), (3, "-8")]
         for (iid, cid, uid, ch) in ((self.ada_id, self.cid, ALICE, TABLE), (self.bob_id, self.lamp, BOB, LAMP_CH)):
@@ -434,13 +439,12 @@ class LineTests(RsBase):
                 self.put(iid=iid, cid=cid, san=san)
                 lines = play.text_of(self.adjust(uid, ch, san=typed)).split("\n")
                 with self.subTest(who=uid, san=san, typed=typed):
-                    self.assertEqual(lines[2:], [SAN_LINE.format(n=n)])
+                    self.assertIn(INT_LINE.format(n=n, name="Ada" if uid == ALICE else "Bob"), lines)
             for san, typed in absent:
                 self.put(iid=iid, cid=cid, san=san)
                 text = play.text_of(self.adjust(uid, ch, san=typed))
                 with self.subTest(who=uid, san=san, typed=typed):
-                    self.assertNotIn("🧠", text)
-                    self.assertEqual(len(text.split("\n")), 2)
+                    self.assertNotIn("5 or more", text)
 
 
 if __name__ == "__main__":

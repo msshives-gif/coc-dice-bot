@@ -291,6 +291,7 @@ class CampaignService:
             self.conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) "
                               "VALUES (?, 1, ?, ?)", (cid, first.to_json(), str(actor_id)))
             self._log(cid, actor_id, "created", new=clean)
+            self._log(cid, actor_id, "game_day", new=1)     # lane S2: starting the campaign begins day 1 (sanity_day)
             if channel_id is not None:
                 self._link(cid, actor_id, channel_id, guild_id)
         return self._campaign(cid)  # type: ignore[return-value]

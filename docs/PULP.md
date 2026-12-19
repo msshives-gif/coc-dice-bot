@@ -766,7 +766,9 @@ mention them: offering them to Pulp heroes as well is **ours**.
 For a Pulp hero playing in a campaign (pp. 66-67; items 2.16, 2.17, 2.3), wherever an applied hit's outcome is
 worked out (`/pulp wound`, Tough Guy's **Enter the damage**, `/adjust`, `/keeper adjust`, the Keeper Console's
 Adjust, a table's **Apply**) the bot keeps what the hit did as conditions it sets on the participant (migration 117
-marks them as the bot's, so a Keeper's own free-text condition is never taken for one):
+marks them as the bot's, so a Keeper's own free-text condition is never taken for one; the bot's two kinds of
+condition, these and the insanities of "Sanity over a day", are described together in docs/CAMPAIGNS.md section 3,
+"Conditions the bot sets"):
 
 | State | Set when | Removed when |
 |---|---|---|
@@ -797,8 +799,54 @@ marks them as the bot's, so a Keeper's own free-text condition is never taken fo
 | 3.2 | Bout of madness, summary: 1D10 table | 75-76 | assist (table roll; hours rolled, Battered applied, a condition) |
 | 3.3 | Insane talents: 1D20 table, gained at the Keeper's discretion when a hero goes insane, kept afterwards | 75-78 | assist (table roll; can be added to the sheet) |
 | 3.4 | Augmented skills: one roll compared with a fifth of the skill and with Cthulhu Mythos; a sane user loses 1 SAN each use | 76-80 | ref |
-| 3.5 | Permanent insanity at 0 SAN | 74 | ref |
-| 3.6 | Temporary insanity, a rule of the *Keeper Rulebook* (chapter 8) that Pulp does not change: losing 5 or more SAN from a single source calls for an INT roll; on a success the investigator is temporarily insane, for 1D10 hours; on a failure they are not. The book's other threshold, a fifth of current SAN lost in one game day (p. 156), is the Keeper's to watch | Keeper Rulebook 155-156 | assist (a reminder line in the result of `/adjust` and `/keeper adjust` when a relative change lowers SAN by 5 or more, in both rulesets; nothing is rolled or applied) |
+| 3.5 | Permanent insanity at 0 SAN | 74 | assist (in a campaign the bot posts it and sets the condition: "Sanity over a day" below) |
+| 3.6 | Temporary insanity, a rule of the *Keeper Rulebook* (chapter 8) that Pulp does not change: losing 5 or more SAN from a single source calls for an INT roll; on a success the investigator is temporarily insane, for 1D10 hours; on a failure they are not. The book's other threshold: a fifth of SAN lost in one game day makes the investigator indefinitely insane (p. 156); the first insanity the Mythos causes adds 5 to Cthulhu Mythos, each later one 1 (p. 164) | Keeper Rulebook 155-156, 164 | assist in a campaign, both rulesets: the day's total, **Roll INT** and its reading, the conditions, **The Mythos caused it** ("Sanity over a day" below); outside a campaign the reminder line only |
+
+### Sanity over a day
+
+Keeper Rulebook pp. 155-156 and 164; the Pulp book uses the same rules. For investigators playing in a campaign, in
+both rulesets. Code: `cocbot/campaigns/sanity_day.py` (the record), `apps/discord_bot/sanity_day_views.py` (the posts
+and buttons); migration 118.
+
+- **The game day.** A campaign has a current game day. `/keeper day` (a Keeper or assistant, in one of the campaign's
+  channels) begins the next one and posts it, with each participant's SAN now and the total that would reach a fifth
+  of it. Creating a campaign begins day 1 (migration 118 gave every older campaign its day 1). What a day is, is the
+  Keeper's call (the book: usually until the investigators reach a place of safety and rest). The day is a
+  `game_day` line in the campaign's history.
+- **The day's total.** The Sanity a participant has lost since the day began, read from the campaign's own record of
+  Sanity changes, which every writer leaves: the Keeper's **Sanity loss** button, `/pulp sanity`, `/adjust`,
+  `/keeper adjust`, the Console's Adjust, a table's **Apply** and a bout's fixed loss. It is on every loss's post, on
+  the Console's participant view, on the Keeper's sheet and on the player's own sheet in the campaign: "Sanity lost
+  today 7 · indefinite insanity at 9 (a fifth of 45)".
+- **Indefinite insanity** (p. 156): the loss that takes the day's total to a fifth or more of the Sanity at the day's
+  start says so on its post (the total and the threshold) and the bot sets the condition *Indefinitely insane*.
+  Once a day: later losses that day do not repeat it. The Keeper removes it when the table says the investigator has
+  recovered; a new day does not.
+- **The INT roll** (pp. 155-156): a loss of 5 or more from one change carries **Roll INT: <name>** for that player, an
+  ordinary INT check posted as `/check` posts it. The bot reads its result for them: a failure holds together (no
+  insanity); a success is temporarily insane, for 1D10 hours that the bot rolls and posts, with the condition
+  *Temporarily insane (N hours)*; in a Pulp campaign the Keeper is offered the bout-of-madness buttons (items 3.1 and
+  3.2). Once per loss.
+- **Zero** (p. 156): a loss that takes Sanity to 0 says the investigator is permanently insane and sets *Permanently
+  insane*.
+- **The Mythos** (p. 164): where the bot has just set an insanity, the post carries **The Mythos caused it** for the
+  Keepers: the first time for an investigator it adds 5 to Cthulhu Mythos, after that 1; Maximum Sanity falls with it
+  (and a current Sanity above the new maximum comes down to it); posted and in the history. Once per insanity.
+- **They inform, they never lock.** Nothing is refused because of these states: the Keeper decides what happens, and
+  removes a condition from the Console as any other. The conditions the bot sets carry a key
+  (`campaign_conditions.bot_key`; the wound states of "States the bot holds" have their own, `state_key`); the
+  Keeper's own have neither (docs/CAMPAIGNS.md section 3, "Conditions the bot sets").
+- **With a wound.** One change that lowers hit points and Sanity together (`/adjust`, `/keeper adjust`, the
+  Console's Adjust, a table's **Apply**) is one post: the hit's outcome and states, then the day's lines, and one row
+  of buttons holding the dying hero's (that player's) and the loss's (**Roll INT** for that player, **The Mythos caused
+  it** for the Keepers), each refusing the wrong presser as on its own.
+- **Ours:** the fifth is taken of the Sanity the investigator had when the day began (SAN before the first change of
+  SAN since then, else SAN now), rounded up as "a fifth or more" reads (a total of 9 reaches a fifth of 45, 8 a fifth
+  of 36); the total counts losses only (a gain during the day does not lower it) and not a loss the Keeper reverted;
+  a loss reduced with Luck afterwards (**Reduce with Luck** on a Sanity roll's loss) counts as what is left of it; a
+  new participant's day begins when they join (a returning one too); "the first time" counts this button's own
+  record for the investigator, across campaigns, not Cthulhu Mythos gained another way; Roll INT is offered on a loss
+  of 5 or more even when it also takes Sanity to 0.
 
 ## 4. Magic, psychic powers, weird science (chapter 6)
 
@@ -867,8 +915,6 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   sets nothing;
 - reverting a heal that ended Dying lowers hit points back but does not mark Dying again: the Keeper reverts the
   "removed condition" lines in the history too;
-- a table's **Apply** that leaves a hero dying says so but carries no dying buttons; the player uses
-  `/pulp cheat_death` and `/check CON`;
 - `/pulp wound` lowers HP by the damage typed: talents that reduce damage (Stout Constitution, Insane constitution)
   are taken off by the player before typing it (Tough Guy's comes from the receipt of its Luck payment);
 - when a roll was stored but its message could not be shown (the warning that points to `/rolls`), the roll's
@@ -1110,8 +1156,13 @@ Other limits:
   `/pulp wound` makes for a participant, so the two always agree: a standard 7e investigator in a Pulp campaign that
   allows other rulesets gets it (on its own 7e hit point maximum), a Pulp hero in a 7e campaign does not. The bot has
   no wound rules for standard 7e. It uses the loss asked for, not the part applied;
-- the bot does not track Sanity lost over a game day: the reminder covers a single loss of 5 or more (item 3.6), and
-  a fifth of current SAN lost in one day (p. 156) is the Keeper's to watch;
+- Sanity over a day ("Sanity over a day", section 3): the INT roll's result is read when it is posted, so Luck spent on
+  it afterwards does not change the reading (the Keeper corrects the conditions by hand); an insanity set before a
+  **Reduce with Luck** stays when the reduction takes the day's total back under the fifth, and the reduced post
+  drops the day's lines (its **Roll INT** stays while 5 or more is left); a `/keeper adjust quiet:` loss shows the
+  old reminder line instead of **Roll INT** (only the Keeper sees it); a SAN change no campaign writer made is not in
+  the day's total; **Roll INT**, **The Mythos caused it** and the bout buttons are held in memory (15 minutes, gone
+  after a restart): then the player types `/check INT` and the Keeper sets the condition and Cthulhu Mythos by hand;
 - migration 108 keeps a stored Sanity above the cap when a participant has Cthulhu Mythos; every screen caps it;
 - a Luck confirmation left open while its channel is moved to another campaign still applies to the first campaign;
 - lowering a characteristic on the sheet outside the campaign lowers a current value above the new maximum with no
