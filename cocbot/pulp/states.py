@@ -229,13 +229,16 @@ def hit_at_zero(svc, campaign_id: int, investigator_id: int, maximum: Optional[i
     """A hit of "loss" on a hero already at 0 hit points (nothing to write on hit points), in a Pulp campaign: one of
     at least the maximum marks Dead in place of Dying; one of at least half the maximum marks Dying (with the
     Unconscious from 0); a smaller one changes nothing. A change is logged first as a history line of its own
-    (HIT_AT_ZERO), which the states are keyed to, so reverting it takes them away. Returns (the changes, that line's
-    event; None when nothing changed)."""
+    (HIT_AT_ZERO), which the states are keyed to, so reverting it takes them away; a hit that changes nothing is
+    logged too (fix run FX12A). Returns (the changes, that line's event; None when nothing changed)."""
     if not _pulp(svc, campaign_id) or maximum is None or maximum < 1 or loss < 1:
         return (), None
     h = held(svc.conn, campaign_id, investigator_id)
     plan = _hit_plan(h, R.wound_outcome(maximum, 0, int(loss)).outcome)
     if not plan[0] and not plan[1]:
+        # fix run FX12A, A-1: a hit that changes nothing (a hero already Dead, or a small one) still leaves its line, so
+        # a judged roll's Luck or push sees that something later stands
+        svc._log(campaign_id, actor_id, HIT_AT_ZERO, investigator_id, "hp", "0", str(int(loss)), reason, ref_id=ref_id)
         return (), None
     ev = svc._log(campaign_id, actor_id, HIT_AT_ZERO, investigator_id, "hp", "0", str(int(loss)), reason,
                   ref_id=ref_id)

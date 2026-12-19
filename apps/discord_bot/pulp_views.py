@@ -175,13 +175,22 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
             return svc.stay_conscious(uid, round_number, still=still, **where)
         return svc.talent_spend(uid, talent_key, **where)
 
-    after = (lambda res: NextRoundView(ctx, res, key)) if kind == "stay_conscious" else None
+    after = None
+    poster = None
+    if kind == "stay_conscious":    # fix run FX12A, A-3: the next round and Falls unconscious go on the public post
+        rounds: dict = {}
+
+        def after(res):            # noqa: F811 - nothing on the private reply; the view goes with the post
+            rounds["view"] = NextRoundView(ctx, res, key)
+            return None
+
+        async def poster(it: discord.Interaction, text: str) -> bool:
+            return await post_public(it, text, view=rounds.get("view"))
     from apps.discord_bot.pulp_next import SoakView, damage_allowance
     soak = damage_allowance(talent_key) if kind == "talent_spend" else 0
     if soak:                        # Tough Guy: the receipt carries "Enter the damage"
-        after = lambda res: SoakView(ctx, soak, key)  # noqa: E731
+        after = lambda res: SoakView(ctx, soak, key, getattr(res, "event_id", None))  # noqa: E731
     outcome = lambda res: outcome_text(res, ctx.lang, camp, held)  # noqa: E731
-    poster = None
     if kind == "avoid_death":       # lane Nb, N4: a Sanity roll follows; the post carries "Roll Sanity"
         from apps.discord_bot.pulp_next import SanityRollView
         outcome = lambda res: f"{outcome_text(res, ctx.lang, camp, held)}\n{render('nb_cheat_death_san', ctx.lang)}"  # noqa: E731
@@ -220,7 +229,9 @@ class NextRoundView(OwnedView):
         self.hero = (getattr(result, "campaign_id", None), getattr(result, "investigator_id", None),
                      getattr(result, "investigator_name", None) or "?")
         self.next_round = int(result.round_number) + 1
+        self.cost = getattr(result, "next_round_cost", None)
         self.request_key = f"{parent_key}{NEXT_ROUND_SEP}{self.next_round}"
+        self.message = None             # the public post it is on (post_public holds it)
         b = discord.ui.Button(label=label("pp_btn_next_round", ctx.lang, 80, round=self.next_round,
                                           cost=result.next_round_cost),
                               emoji="💪", style=discord.ButtonStyle.primary)
@@ -256,16 +267,29 @@ class NextRoundView(OwnedView):
             await interaction.response.send_message(f"⚠️ {render('sw_w_not_yours_keeper', self.ctx.lang)}",
                                                     ephemeral=True)
             return
-        from apps.discord_bot.pulp_next import write_states
-        from cocbot.pulp.conscious import fall
-        cid, iid, name = self.hero
-        changes, back = write_states(self.ctx.db_path, lambda svc: fall(svc, cid, iid, interaction.user.id))
+        text = self._fall_text(interaction.user.id)
         _close(self)
-        text = render("sw_w_fell" if back else "sw_w_fell_gone", self.ctx.lang, name=name)
         await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none())
-        if getattr(interaction, "message", None) is not None:
+        await self._drop(getattr(interaction, "message", None))
+
+    def _fall_text(self, actor_id) -> str:
+        """Put the lifted mark back (cocbot.pulp.conscious.fall) and say what happened; fix run FX12A, A-3: a mark an
+        earlier press already put back is said so."""
+        from apps.discord_bot.pulp_next import write_states
+        from cocbot.pulp.conscious import already_back, fall
+        cid, iid, name = self.hero
+        with get_conn(self.ctx.db_path) as conn:
+            again = already_back(conn, cid, iid)
+        if again:
+            return render("fx12a_fell_already", self.ctx.lang, name=name)
+        changes, back = write_states(self.ctx.db_path, lambda svc: fall(svc, cid, iid, actor_id))
+        return render("sw_w_fell" if back else "sw_w_fell_gone", self.ctx.lang, name=name)
+
+    async def _drop(self, message) -> None:
+        """This post's buttons removed (the round was paid on, or the hero fell)."""
+        for m in {id(x): x for x in (message, self.message) if x is not None}.values():
             try:
-                await interaction.message.edit(view=None)
+                await m.edit(view=None)
             except discord.HTTPException:
                 log.warning("Could not remove the next-round buttons")
 
@@ -282,9 +306,31 @@ class NextRoundView(OwnedView):
         if why is not None:             # fix run X: unconscious, dying, dead or at 0 now: refused, no Luck spent
             await interaction.response.send_message(f"⚠️ {localize(why, self.ctx.lang)}", ephemeral=True)
             return
-        _close(self)
+        short = self._short()
+        if short is not None:           # fix run FX12A, A-3: the round cannot be paid: said, and the mark goes back
+            cid, iid, name = self.hero
+            text = render("fx12a_cannot_pay", self.ctx.lang, name=name, round=self.next_round, cost=self.cost,
+                          luck=short) + "\n" + self._fall_text(interaction.user.id)
+            _close(self)
+            await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none())
+            await self._drop(getattr(interaction, "message", None))
+            return
+
+        async def paid(_res) -> None:   # fix run FX12A, A-3: only a round paid closes this post (Cancel leaves it)
+            _close(self)
+            await self._drop(self.message)
         await start_spend(interaction, self.ctx, "stay_conscious", round_number=self.next_round,
-                          request_key=self.request_key, still=self._still)
+                          request_key=self.request_key, still=self._still, then=paid)
+
+    def _short(self) -> Optional[int]:
+        """Fix run FX12A, A-3: in a campaign, the hero's Luck when it is less than the next round's cost (None: it
+        can be paid, or this is not known here and the spend decides)."""
+        cid, iid, _name = self.hero
+        if cid is None or iid is None or self.cost is None:
+            return None
+        with get_conn(self.ctx.db_path) as conn:
+            luck = CampaignService(conn).participant_luck(cid, iid, self.ctx.owner_id)
+        return int(luck) if luck is not None and int(luck) < int(self.cost) else None
 
 
 async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp: Campaign) -> None:

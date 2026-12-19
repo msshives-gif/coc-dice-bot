@@ -802,7 +802,7 @@ mention them: offering them to Pulp heroes as well is **ours**.
 | 2.3 | Avoiding Certain Death: all Luck, needs at least 30; regain 1D6+1 hit points; Luck is 0 afterwards | 61, 67 | assist (the post says a Sanity roll follows and carries **Roll Sanity**, an ordinary SAN check; in a campaign the Keeper's **Sanity loss** follows as on any SAN check. Our reading: the near-death Sanity roll of 2.17 applies) |
 | 2.4 | Ignore a melee weapon fumble or firearm malfunction: 10 Luck; the roll itself is unchanged and still fails | 61 | assist (a Pulp hero's fumbled Fighting or Firearms check carries **Ignore the fumble**, once, where the campaign allows it; the roll's message then says it was ignored. Lane Wn: `/pulp shrug_fumble` typed when the hero's latest roll in the last 30 minutes is not a fumble, or there is none, or its fumble was already ignored, says so on the confirmation and is still allowed; a Firearms roll that is not a fumble says nothing, the bot not knowing the weapon's malfunction number (section 7). Sweep C: a malfunction number on the sheet is judged on the roll or at its damage button, which say the shot does not fire, that Luck cannot buy it and that this spend stops the jam (docs/ROLLS.md section 13) |
 | 2.5 | Halve a Sanity loss after a failed Sanity roll: Luck equal to twice the loss; Resilient may then reduce the remainder 1 for 1. Resilient can also be used alone on the full loss (`/pulp sanity halve:False`): the talent's own entry (p. 25) asks for no halving first | 61, 25 | assist (the bot subtracts the remaining loss from SAN, never below 0, with the reminder for a loss of 5 or more; in a campaign it is logged as a Sanity change the Keeper can revert, the Luck as before. Lane Wn: with no Sanity roll by the hero in the last 30 minutes, after a successful one (halving only), after a reduction already made since it, or (in a campaign) when the Keeper's **Sanity loss** already took it, the confirmation says so first and the spend is still allowed) |
-| 2.6 | Stay conscious: 1 Luck for the current round, doubling each further round (2, 4, 8...) | 61 | assist (the spend answers a failed CON roll to stay conscious, or being knocked out: 0 hit points, dying included (ours). A failed wound **Roll CON**'s post, and a post that knocks a Pulp hero out at 0 without dying, carry **Stay conscious (Luck)** for round 1, for that player, once; `/pulp conscious` does the same. In a campaign the round paid lifts the Unconscious mark the bot holds; the receipt offers the next round at its cost and **Falls unconscious**: the bot does not follow rounds, so the player or a Keeper presses it when the hero stops paying, and the mark comes back where it still fits. Nothing is offered before the CON roll is made. A paid round keeps the hero awake only while the wound it answers stands: once the hit that set the mark, the mark or its lifting is reverted, or the mark no longer fits the sheet, the next round's button and Confirm spend nothing and say so. The confirmation says first when the hero holds no Unconscious mark and no paid round keeps them awake, or is marked Dead, or when the round typed is not the one the bot believes (one more than the last round paid since the mark was lifted, else 1), naming that round and why; on the personal sheet the bot keeps no marks: the confirmation says so (the Luck is taken and nothing else changes) and names the round, after a round paid in the last 30 minutes. Still allowed) |
+| 2.6 | Stay conscious: 1 Luck for the current round, doubling each further round (2, 4, 8...) | 61 | assist (the spend answers a failed CON roll to stay conscious, or being knocked out: 0 hit points, dying included (ours). A failed wound **Roll CON**'s post, and a post that knocks a Pulp hero out at 0 without dying, carry **Stay conscious (Luck)** for round 1, for that player, once; `/pulp conscious` does the same. In a campaign the round paid lifts the Unconscious mark the bot holds; the public post of the round paid offers the next round at its cost (for the player) and **Falls unconscious** (for the player or a Keeper): the bot does not follow rounds, so one of them presses it when the hero stops paying, and the mark comes back where it still fits; pressed again, it says the mark is already back. Cancelling the next round's confirmation leaves that post's buttons working; a next round the hero has not the Luck for is said, and the bot puts the mark back itself. Nothing is offered before the CON roll is made. A paid round keeps the hero awake only while the wound it answers stands: once the hit that set the mark, the mark or its lifting is reverted, or the mark no longer fits the sheet, the next round's button and Confirm spend nothing and say so. The confirmation says first when the hero holds no Unconscious mark and no paid round keeps them awake, or is marked Dead, or when the round typed is not the one the bot believes (one more than the last round paid since the mark was lifted, else 1), naming that round and why; on the personal sheet the bot keeps no marks: the confirmation says so (the Luck is taken and nothing else changes) and names the round, after a round paid in the last 30 minutes. Still allowed) |
 | 2.7 | Luck cannot be spent on Luck rolls, damage rolls, pushed rolls, Sanity rolls or experience checks | 62 | auto (existing) |
 | 2.8 | A success made with any Luck spent earns no experience check | 62 | auto (pulp: differs from the 7e staff ruling the bot follows for standard rolls) |
 | 2.9 | Luck recovery at the start of each session: roll 1D100; above current Luck gain 2D10+10, otherwise gain 1D10+5; Luck never exceeds 99 | 62 | assist |
@@ -843,7 +843,8 @@ condition, these and the insanities of "Sanity over a day", are described togeth
   states beside hit points.
 - A hit on a hero already at 0 hit points writes no hit points but is judged, by every route that applies a hit: at
   least the maximum marks Dead in place of Dying, at least half the maximum marks Dying, a smaller one changes nothing
-  and the public post says so (it never adds Unconscious to a dead hero, nor calls a dying one "not dying"). A change
+  and the public post says so (it never adds Unconscious to a dead hero, nor calls a dying one "not dying"); it still
+  leaves its history line, with nothing tied to it (ours: so a judged roll's Luck sees that a later hit stands). A change
   is logged as a history line of its own ("a hit of N at 0 HP"), which the Keeper can revert to take the state away
   again; reverting one that put Dead in place of Dying puts Dying back (the hero is at 0 as before), and the revert's
   post says so.
@@ -895,14 +896,23 @@ one answer.
   in the history, under the player) and says so in public and on the roll: Dead goes and Dying returns, with **Roll
   CON (dying)** again; Unconscious goes; the hourly roll's hit point and Stabilised come back. What the sheet changed
   since can no longer be taken back (a mark held again or no longer fitting, hit points changed): that part is left
-  and the post asks the Keeper to look. A failed push says the first failure stands. Pushing a dying roll is the
-  table's call (Keeper Rulebook p. 85: characteristic rolls can be pushed); the bot offers it as on any failed check.
+  and the post asks the Keeper to look. This is offered only while nothing later stands (ours, the idea of History's
+  newest first): once any later line changes that investigator's hit points or wound marks (a hit, a hit on a hero
+  already Dead or at 0 that changes nothing, which still leaves its history line, a heal, an adjust, a revert, a mark
+  set or removed by anyone, a round of staying conscious), or a line the failure wrote was reverted, Luck, a push and
+  an after-roll talent on the roll are refused in words before anything is spent, and the failure stands for the
+  Keeper to correct.
+- No Push on these rolls, in either ruleset (ours, from Keeper Rulebook p. 85, a push is a second, justified try after
+  time passes, and p. 120 and Pulp Cthulhu p. 66, a failed dying roll is death at once): the roll's post says so in a
+  line and offers Luck only, where the campaign allows it. A push pressed on an older message is refused, saying why.
 - The psychic cost's CON roll (4.4) is not judged again: its success would take hit points through the wound writer
   and change the payment. Luck and Push are not offered on it, and its post says why.
 - A Keeper or assistant may press a participant's **Roll CON (dying)**, **Roll CON (hourly)**, the 7e Major Wound's
   **Roll CON** and the Pulp wound's **Roll CON** for them (as `/keeper recovery` allows): an open CON check rolled by
   the Keeper with the participant's values, posted at once, read as the player's would be, with no Luck, Push or
-  talent buttons (it is not the player's own roll). Anyone else is told who may press it.
+  talent buttons (it is not the player's own roll). Where the campaign allows Luck, the Keeper's first press asks
+  first (ours): it says privately that the player then cannot spend Luck on the roll, and the same Keeper's next press
+  on that post rolls. Anyone else is told who may press it.
 - Standard 7e, Keeper Rulebook p. 120: a later hit does not cancel a Major Wound's CON roll that is still owed. The
   later hit's post offers it again while the investigator is above 0 and not unconscious, dying or dead; once made on
   either post, the other refuses.
@@ -1138,7 +1148,9 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   back by hand is not doubled, nothing comes back beside Dead, one Unconscious mark at most is held, and nothing comes
   back that would not fit the sheet (below). Reverting a mark's own removal line by hand is refused when the mark
   would not fit now: Major Wound or Stabilised in a Pulp campaign, Dying (or the Unconscious from 0) above 0 hit
-  points;
+  points; except (fix run FX12A) when the removal was written by a hit-point change that still stands and could be
+  reverted now (a 7e First Aid's 1 hit point that ended Dying): then that change is reverted, the hit points first,
+  and the mark comes back with it;
 - a wound mark is never judged stale (ours, fix run X): where a mark is about to cost something (the dying roll, from
   its button or a plain `/check CON`; Avoid death from a dying hero's post; the standard 7e hourly roll), the bot
   first checks that the mark still fits the sheet as it is now. Dying means 0 hit points, in both rulesets; so does the
@@ -1155,8 +1167,8 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 - **A day's rest** in a Pulp campaign gives the Pulp day's natural healing (2, or 3 with Quick Healer), without a
   daily Medicine roll's extra point; a hero whose day was already healed with `/pulp heal` is healed twice, and the
   Keeper reverts one (the rest's post says so);
-- a judged CON roll follows its final result ("Rolls the bot judges"), except the psychic cost's, which takes no Luck
-  or Push; a dying hero's **Roll CON (dying)** is offered
+- a judged CON roll follows its final result ("Rolls the bot judges") while nothing later stands, except the psychic
+  cost's, which takes no Luck or Push; no judged roll is pushed; a dying hero's **Roll CON (dying)** is offered
   on each post again, not tied to rounds, so the table says when the round ends (any CON check the dying hero makes in
   the campaign is read as the dying roll, except the wound's own **Roll CON** and **Roll CON (psychic cost)**, which are
   never read as it); a CON check to stay conscious typed with `/check` sets nothing;

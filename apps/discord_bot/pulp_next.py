@@ -188,11 +188,13 @@ def judged_lines(conn, roll, lang: str):
         return out
     if rid != roll.id:                  # a push or a replacement that did not make it a success
         return [render("sw_w_push_failed", lang, name=name)] if j.failed and not roll.met else None
+    # fix run FX12A, A-2: a failed judged roll says in a few words why it offers no Push
+    tail = [render("fx12a_no_push_line", lang)] if j.failed and roll.luck_scope == "campaign" else []
     if j.kind == J.DYING:
         if roll.rules.ruleset == PULP:
-            return None
-        return [render("s1_dying_roll_held" if not j.failed else "sw_w_failed_dying", lang, name=name)]
-    return [render(f"sw_w_{'failed' if j.failed else 'held'}_{j.kind}", lang, name=name)]
+            return [render("s1_dying_roll_died", lang, name=name)] + tail if j.failed else None
+        return [render("s1_dying_roll_held" if not j.failed else "sw_w_failed_dying", lang, name=name)] + tail
+    return [render(f"sw_w_{'failed' if j.failed else 'held'}_{j.kind}", lang, name=name)] + tail
 
 
 def _std_state_roll(roll, keys) -> bool:
@@ -980,11 +982,35 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
     return roll
 
 
+def _keeper_luck_warning(view, interaction: discord.Interaction, campaign_id: int, investigator_id: int
+                         ) -> Optional[str]:
+    """Fix run FX12A, A-4: a Keeper's first press of a participant's CON button, in a campaign where Luck may be spent,
+    says first that the roll will be the Keeper's, so the player cannot spend Luck on it; the same Keeper's next press
+    on that post rolls. None: roll now (pressed again, or Luck is not spent in this campaign)."""
+    warned = getattr(view, "fx12a_warned", None)
+    if warned is None:
+        warned = view.fx12a_warned = set()
+    if str(interaction.user.id) in warned:
+        return None
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.pulp.states import _who
+    with get_conn(view.ctx.db_path) as conn:
+        if not CampaignService(conn).channel_rules(campaign_id)[1].luck_spending:
+            return None
+        name = _who(conn, campaign_id, investigator_id)[0]
+    warned.add(str(interaction.user.id))
+    return f"⚠️ {render('fx12a_keeper_luck_warn', view.ctx.lang, name=name)}"
+
+
 async def con_roll_for(view, interaction: discord.Interaction, campaign_id: Optional[int],
                        investigator_id: Optional[int], judge=None, dying_roll: bool = False):
     """Sweep W, W4: a state's CON button: the player's ordinary check (post_check_roll), or, pressed by a Keeper of the
     campaign, the Keeper's open roll for them (keeper_con_roll)."""
     if campaign_id is not None and investigator_id is not None and view.by_keeper(interaction):
+        warn = _keeper_luck_warning(view, interaction, campaign_id, investigator_id)
+        if warn is not None:            # fix run FX12A, A-4: asked first; nothing rolled, the button still works
+            await _say(interaction, warn)
+            return None
         return await keeper_con_roll(interaction, view.ctx.db_path, campaign_id, investigator_id, view.ctx.lang, judge)
     return await post_check_roll(interaction, view.ctx.db_path, "CON", view.ctx.lang, dying_roll=dying_roll,
                                  judge=judge)
@@ -1034,9 +1060,10 @@ class SoakView(OwnedView):
     """Tough Guy's receipt: "Enter the damage" opens the form; the wound is then applied with the reduced damage
     exactly as /pulp wound applies it. Once."""
 
-    def __init__(self, ctx: Ctx, allowance: int, key: str):
+    def __init__(self, ctx: Ctx, allowance: int, key: str, event_id: Optional[int] = None):
         super().__init__(ctx)
         self.allowance, self.key, self.used = int(allowance), key, False
+        self.event_id = event_id            # sweep D: the spend, so a Keeper's Apply that took it off is seen
         self.message = None
         self.soak_button = discord.ui.Button(label=label("tg_btn_damage", ctx.lang, 80), emoji="🛡️",
                                              style=discord.ButtonStyle.primary)
@@ -1063,6 +1090,12 @@ class SoakView(OwnedView):
             await _say(interaction, f"⚠️ {render('nb_used', lang)}")
             return
         damage, off = int(damage), int(off)
+        if self.event_id is not None:   # sweep D: a Keeper's Apply already took this payment off a hit
+            with get_conn(self.ctx.db_path) as conn:
+                taken = conn.execute("SELECT 1 FROM combat_soak WHERE pulp_event_id=?", (int(self.event_id),)).fetchone()
+            if taken is not None:
+                await _say(interaction, f"⚠️ {render('sw_d_soak_used', lang)}")
+                return
         why = _soak_suspended(self.ctx.db_path, interaction)     # lane Am: talents suspended since the spend
         if why is not None and off:
             await _say(interaction, f"⚠️ {localize(why, lang)}")
@@ -1325,6 +1358,10 @@ class DyingView(_OnceView):
             with get_conn(self.ctx.db_path) as conn:
                 judge_dying_roll(conn, r, force=True)
         if self.by_keeper(interaction):
+            warn = _keeper_luck_warning(self, interaction, self.campaign_id, self.investigator_id)
+            if warn is not None:        # fix run FX12A, A-4: asked first; nothing rolled, the button still works
+                await _say(interaction, warn)
+                return False
             roll = await keeper_con_roll(interaction, self.ctx.db_path, self.campaign_id, self.investigator_id,
                                          self.ctx.lang, keeper_judge)
         else:

@@ -364,6 +364,9 @@ class RollService:
             if why is None:                                  # sweep W, W7: its Heal was given from this result
                 from cocbot.pulp.judged import heal_refusal
                 why = heal_refusal(self.conn, roll)
+            if why is None:                                  # fix run FX12A, A-1: a judged roll, something later stands
+                from cocbot.pulp.judged import later_change
+                why = later_change(self.conn, roll)
             if why is not None:
                 reason, options = why, []
         return LuckStatus(roll, reason, tuple(options), luck)

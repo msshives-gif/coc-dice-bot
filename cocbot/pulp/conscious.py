@@ -90,6 +90,17 @@ def lift(svc, campaign_id: int, investigator_id: int, actor_id: object, round_nu
     return (change,)
 
 
+def already_back(conn, campaign_id: Optional[int], investigator_id: Optional[int]) -> bool:
+    """Fix run FX12A, A-3: nothing is lifted now, and the newest Falls unconscious put its mark back and that mark is
+    still held: a second press has nothing to do but say so."""
+    if campaign_id is None or investigator_id is None or live_lift(conn, campaign_id, investigator_id) is not None:
+        return False
+    r = conn.execute("SELECT e.new_value, c.removed_at FROM campaign_events e JOIN campaign_conditions c ON "
+                     "c.condition_id = e.ref_id WHERE e.kind=? AND e.campaign_id=? AND e.investigator_id=? "
+                     "ORDER BY e.event_id DESC LIMIT 1", (FALL, int(campaign_id), int(investigator_id))).fetchone()
+    return r is not None and r[0] == "back" and r[1] is None
+
+
 def fall(svc, campaign_id: int, investigator_id: int, actor_id: object):
     """The hero stops paying: the lifted mark is put back (its removal line marked reverted), when it still fits and no
     Unconscious or Dead is held. Returns (changes, put back: bool); nothing lifted: ((), False)."""
@@ -116,4 +127,4 @@ def fall(svc, campaign_id: int, investigator_id: int, actor_id: object):
     return (S.StateChange(key, True, int(campaign_id), int(investigator_id), *who, restored=True),), True
 
 
-__all__ = ["FALL", "LIFT", "fall", "lift", "live_lift", "why_not"]
+__all__ = ["FALL", "LIFT", "already_back", "fall", "lift", "live_lift", "why_not"]

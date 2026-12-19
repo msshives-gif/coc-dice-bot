@@ -835,6 +835,9 @@ class CampaignService:
             later = later_lines(self.conn, campaign_id, ev.investigator_id, ev.id)
             if later:
                 raise InvalidState(self._newest_first(campaign_id, entry.investigator.name, later))
+        cause = self._unfit_removal_cause(campaign_id, ev)
+        if cause is not None:       # fix run FX12A, A-6: the hit points go back first, and the mark with them
+            return self.revert(actor_id, campaign_id, cause, reason)
         san_change = None
         with self._tx():
             if ev.kind in ("resource", RECOVERY_EVENT):      # lane Lk: a Luck recovery's gain is set back the same way
@@ -895,6 +898,25 @@ class CampaignService:
                 self.last_withdrawn = settle_in_tx(self, actor_id, campaign_id, ev.investigator_id, ev.id,
                                                    raised=san_change)
         return self._event(campaign_id, new_id)  # type: ignore[return-value]
+
+    def _unfit_removal_cause(self, campaign_id: int, ev: Event) -> Optional[int]:
+        """Fix run FX12A, A-6: a wound mark's removal that cannot be reverted alone because the mark would not fit the
+        hit points now (a 7e First Aid's Dying removed at 1 hit point), written by a hit-point change that still stands
+        and could be reverted now: that change's line (reverting it sets the hit points back and puts the mark back
+        with it). None otherwise (the removal is reverted, or refused, as before)."""
+        if ev.kind != "condition_remove" or ev.ref_id is None or not str(ev.new_value or "").isdigit():
+            return None
+        from cocbot.pulp.states import later_lines, mark_back_refusal
+        k = self.conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=?", (ev.ref_id,)).fetchone()
+        if k is None or k[0] is None or mark_back_refusal(self, campaign_id, ev.investigator_id, k[0]) is None:
+            return None
+        cause = self._event(campaign_id, int(ev.new_value))
+        if (cause is None or cause.investigator_id != ev.investigator_id or cause.kind != "resource"
+                or cause.field != "hp" or cause.reverted_by_event_id is not None or not cause.revertible):
+            return None
+        if later_lines(self.conn, campaign_id, ev.investigator_id, cause.id):
+            return None
+        return int(cause.id)
 
     def _mythos_way(self, refusal: Msg, ev: Event) -> Msg:
         """Fix FX3: a refusal on a line before (or of) a Mythos gain that set Permanently insane says the way out."""

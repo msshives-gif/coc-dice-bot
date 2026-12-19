@@ -599,6 +599,10 @@ class RollTalentService:
             return Msg("rt_apply_expired")
         if roll.luck_spent:
             return Msg("rt_apply_luck_spent")
+        from cocbot.pulp.judged import later_change     # fix run FX12A, A-1: a judged roll, something later stands
+        later = later_change(self.conn, roll)
+        if later is not None:
+            return Msg(later)
         from cocbot.combat import damage_rolled              # fix Z: one attack, one damage roll
         if damage_rolled(self.conn, roll.id):
             return Msg("fx_z_talent_after_damage", talent=name)

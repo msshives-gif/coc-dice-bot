@@ -326,8 +326,7 @@ class IntegrationTests(unittest.TestCase):
         call = self.pulp_cmd("conscious", it(ALICE), 1)
         press = it(ALICE)
         self.arun(call[2]["view"].confirm_button.callback(press))
-        kw = press.response.calls[0][2]
-        nxt = kw["view"]
+        nxt = press.followup.calls[-1][1]["view"]               # fix run FX12A: on the public post, not the reply
         self.assertEqual(nxt.next_button.label, "Next round (2): 2 Luck")           # 1, 2, 4: book p. 61
         other = it(BOB)
         self.arun(nxt.interaction_check(other))                                       # another user: refused
@@ -340,7 +339,7 @@ class IntegrationTests(unittest.TestCase):
         confirm = it(ALICE)
         self.arun(prompt["view"].confirm_button.callback(confirm))
         self.assertEqual(self.inv_luck(), 47)
-        self.assertEqual(confirm.response.calls[0][2]["view"].next_button.label, "Next round (3): 4 Luck")
+        self.assertEqual(confirm.followup.calls[-1][1]["view"].next_button.label, "Next round (3): 4 Luck")
         replay = it(ALICE, interaction_id=confirm.id)                                 # the same press again
         self.arun(prompt["view"].confirm_button.callback(replay))
         self.assertEqual(self.inv_luck(), 47)

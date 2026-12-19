@@ -69,6 +69,9 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
         return Msg("push_not_kind")
     if roll.opposed_of is not None:             # lane Po: an opposed roll cannot be pushed
         return Msg("po_no_push")
+    from cocbot.pulp.judged import no_push      # fix run FX12A, A-2: a roll the bot judges is never pushed
+    if no_push(svc.conn, roll):
+        return Msg("fx12a_no_push_judged")
     if _combat(svc.conn, roll):
         return Msg("push_not_combat")
     if _attack(svc.conn, roll):                 # sweep C: a Throw made as an attack (Keeper Rulebook p. 85)

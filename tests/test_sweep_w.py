@@ -11,7 +11,7 @@ import unittest
 
 from tests import test_lane_rs as rs
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD, set_input
+from tests.test_discord_layer import HAVE_DISCORD
 from tests.test_lane_nb import Message
 from tests.test_lane_rs import ALICE, BOB, ERIN, KEEPER, LAMP_CH, TABLE
 
@@ -37,21 +37,22 @@ class SweepWTests(rs.RsBase):
         self.assertEqual(self.marks(), ["dead", "unconscious_zero"])
         return roll_view
 
-    def test_luck_or_a_push_that_saves_the_dying_roll_undoes_the_death(self):
+    def test_luck_that_saves_the_dying_roll_undoes_the_death_only_while_nothing_later_stands(self):
+        """Fix run FX12A, A-1/A-2: no Push on a judged roll; Luck undoes the death, but once a later hit stands (here
+        one on the hero already Dead, which still leaves its line) the Luck is refused and nothing is spent."""
         roll_view = self.failed_dying_roll()
+        self.assertIsNone(roll_view.push_button)
         opened = self.press(roll_view.luck_button)
         spend = play.it(ALICE, TABLE)
         self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(spend))      # Regular: 5 Luck
         self.assertEqual(self.marks(), ["dying", "unconscious_zero"])
         self.assertIn("the dying roll is now a success", spend.followup.calls[0][0][0])
         self.assertEqual(self.values()[3], 45)
-        roll_view = self.failed_dying_roll()                    # again, from a fresh death: pushed this time
-        opened = self.press(roll_view.push_button)
-        modal = opened.response.calls[0][1][0]
-        set_input(modal.line, "I hold on")
-        play.feed(0, 2)                                         # 20: a success
-        self.arun(modal.on_submit(play.it(ALICE, TABLE)))
-        self.assertEqual(self.marks(), ["dying", "unconscious_zero"])
+        roll_view = self.failed_dying_roll()                    # again, from a fresh death: then hit for 30
+        self.kadjust("Ada", hp="-30")
+        opened = self.press(roll_view.luck_button)
+        self.assertIn("can no longer change this roll", play.text_of(opened.response.calls[0]))
+        self.assertEqual((self.marks(), self.values()[3]), (["dead", "unconscious_zero"], 50))
 
     def test_staying_conscious_answers_the_failed_roll_and_lifts_the_mark(self):
         self.put(hp=20, luck=50)
@@ -67,6 +68,22 @@ class SweepWTests(rs.RsBase):
         nxt = next(v for v in posted if hasattr(v, "fall_button"))
         self.press(nxt.fall_button, KEEPER)                     # a Keeper may say they stop paying
         self.assertEqual(self.marks(), ["unconscious_con"])
+
+    def test_the_next_round_survives_cancel_and_a_round_not_paid_puts_the_mark_back(self):
+        """Fix run FX12A, A-3: the next round is on the public post; Cancel on its confirmation leaves the post's
+        buttons working; a round the hero cannot pay is said, and the mark goes back."""
+        self.put(hp=5, luck=50)
+        view = self.kadjust("Ada", hp="-5")[2]["view"]                  # 0 HP from a small hit: Unconscious
+        paid = play.PulpDiscordTests.confirm(self, self.press(view.conscious_button).response.calls[0], channel=TABLE)
+        nxt = next(k["view"] for _, k in paid.followup.calls if not k.get("ephemeral") and k.get("view"))
+        self.assertEqual(self.marks(), [])
+        opened = self.press(nxt.next_button)
+        self.press(opened.response.calls[0][2]["view"].cancel_button)
+        self.assertIn("Confirm", [b.label for b in self.press(nxt.next_button).response.calls[0][2]["view"].children])
+        self.put(luck=1)
+        said = play.text_of(self.press(nxt.next_button).response.calls[0])
+        self.assertIn("cannot pay round 2", said)
+        self.assertEqual((self.marks(), self.values()[3]), (["unconscious_zero"], 1))
 
     def test_the_next_round_needs_the_wound_to_stand(self):
         """Review of sweep W: round 1 paid, then the Keeper reverts the hit (its later lines first, newest first):

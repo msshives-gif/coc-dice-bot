@@ -177,7 +177,7 @@ def hit_at_zero(svc, campaign_id: int, investigator_id: int, maximum: Optional[i
     """A hit on an investigator already at 0 in a standard 7e campaign, logged as Pulp's is (states.hit_at_zero): when
     it changes a state, a history line of its own (states.HIT_AT_ZERO) comes first and the states are keyed to it, so
     reverting it takes them away and puts back what it removed (the Dying a killing hit replaced). Returns (the
-    changes, that line's event; None when nothing changed, and then no line is written). () outside 7e."""
+    changes, that line's event; None when nothing changed, though the line is written: fix run FX12A). () outside 7e."""
     if S._pulp(svc, campaign_id) or not loss or int(loss) < 1:
         return (), None
     conn = svc.conn
@@ -185,8 +185,7 @@ def hit_at_zero(svc, campaign_id: int, investigator_id: int, maximum: Optional[i
     ev = svc._log(campaign_id, actor_id, S.HIT_AT_ZERO, investigator_id, "hp", "0", str(int(loss)), reason,
                   ref_id=ref_id)
     out = after_hp(svc, campaign_id, investigator_id, 0, 0, maximum, actor_id, ev, int(loss))
-    if not out:
-        conn.execute("ROLLBACK TO s3_hit_at_zero")
+    # fix run FX12A, A-1: a hit that changes nothing keeps its line (a judged roll's Luck or push sees it)
     conn.execute("RELEASE s3_hit_at_zero")
     return (out, ev) if out else ((), None)
 
