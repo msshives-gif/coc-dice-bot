@@ -2071,3 +2071,12 @@ Other limits:
   skill roll has no weapon stored and is older than migration 130's run on that database (ours). The weapon form keeps
   a newer count or magazine size only when the player left that part as the form showed it; one typed again to the
   same number it showed is read as unchanged.
+- after the last review of batch fifteen (accepted, not built): a talent's replacement roll uses the weapon's values as
+  they were picked when only its damage or other numbers were edited since (a changed name or skill, or a deleted
+  weapon, is refused); a Pulp draft made before the quick-fire skill step whose player then takes a new occupation can
+  be moved to that step (the switch back clears the points placed); Review can still say a re-imported quick-fire hero
+  has values left to give, though Finish keeps its skills and the Keeper's note is the neutral one; an imported skill
+  the player re-entered keeps its tick, but its import note still says it was unknown; a damage post applied in full
+  can show Apply again after overlapping presses (it refuses a second application); after repeated Discord failures a
+  reply can say Apply is on the post when it is not (press the Luck button again); a storage failure in the middle of
+  an augmented roll's Sanity loss, or of the quick-fire switch, can leave half of it written.
