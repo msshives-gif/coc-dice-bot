@@ -358,7 +358,14 @@ class RollService:
     def _status(self, roll: Roll) -> LuckStatus:
         luck = self._current_luck(roll)
         age = (self.clock() - _parse_ts(roll.created_at)).total_seconds()
-        reason, options = luck_eligibility(roll.facts(), current_luck=luck,
+        facts = roll.facts()
+        from cocbot.pulp.roll_talents import luck_versus     # B14 L-6: a declared part's own number (Insane language)
+        versus = luck_versus(self.conn, roll.id)
+        if versus is not None:
+            from cocbot.rolls.rules import roll_level
+            facts = dataclasses.replace(facts, target=versus,
+                                        natural_level=roll_level(roll.natural, versus, roll.difficulty, facts.rules))
+        reason, options = luck_eligibility(facts, current_luck=luck,
                                            spending_allowed_now=self._spending_allowed_now(roll),
                                            is_latest=self._is_latest(roll), age_seconds=age)
         if reason is None and roll.luck_scope == "personal" and playing_campaign(self.conn, roll.investigator_id):
@@ -374,6 +381,13 @@ class RollService:
             if why is None:                                  # fix run FX12A, A-1: a judged roll, something later stands
                 from cocbot.pulp.judged import later_change
                 why = later_change(self.conn, roll)
+            if why is None and roll.campaign_id is not None:     # B14 L-2: a week's recovery roll, something later stands
+                from cocbot.campaigns.wounds import luck_refusal as recovery_refusal
+                why = recovery_refusal(self.conn, roll)
+            if why is None and roll.campaign_id is not None and roll.subject_key == "INT" and self.conn.execute(
+                    "SELECT 1 FROM campaign_events WHERE kind='sanity_int' AND new_value LIKE ? LIMIT 1",
+                    (f"#{int(roll.id)} %",)).fetchone() is not None:
+                why = "b14l_luck_int_roll"          # B14 L-7(c): Roll INT's post offers none (sweep S, S12), so /rolls agrees
             if why is not None:
                 reason, options = why, []
         return LuckStatus(roll, reason, tuple(options), luck)

@@ -764,6 +764,10 @@ class PulpService:
         cost = hero.rules.pulp_fumble_cost if hero.ctx is not None else R.FUMBLE_COST
         if not cost:
             raise InvalidState(Msg("pulp_fumble_off"))
+        from cocbot.pulp.spend_warnings import fumble_refusal      # B14 L-7(a), pp. 61-62: a weapon's fumble only
+        why = fumble_refusal(self.conn, hero)
+        if why is not None:
+            raise InvalidState(why)
         self._need(luck, cost)
         return {"cost": cost, "luck_after": luck - cost}
 
@@ -775,6 +779,11 @@ class PulpService:
         halved = allowed and bool(halve)
         if not halved and not use_resilient:
             raise InvalidState(Msg("pulp_halve_off")) if not allowed else ValidationError(Msg("pulp_sanity_nothing"))
+        if halved and already_lost is None:     # B14 L-7(b), p. 61: halving answers a failed Sanity roll only
+            from cocbot.pulp.spend_warnings import halving_refusal
+            why = halving_refusal(self.conn, hero)
+            if why is not None:
+                raise InvalidState(why)
         halve_cost, half = R.halve_sanity_loss(loss) if halved else (0, loss)
         cost, after = halve_cost, half
         if use_resilient:
@@ -868,7 +877,9 @@ class PulpService:
         hero = self._resolve(actor_id, guild_id, channel_id)
         if hero.ctx is None:
             refuse_if_playing(self.conn, hero.inv)
-        if hero.rules.ruleset != PULP:
+        if kind == "stay_conscious":
+            self._conscious_allowed(hero)           # B14 L-1: standard 7e too, with Luck spending on
+        elif hero.rules.ruleset != PULP:
             raise InvalidState(Msg("pulp_rules_off"))
         if hero.inv.luck is None:
             raise InvalidState(Msg("pulp_luck_unknown"))
@@ -977,8 +988,18 @@ class PulpService:
         n = self._positive(round_number, "Round")
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
+            self._conscious_allowed(hero)
             return self._outcome(self._stay_conscious_terms(hero, luck, n), "round_number", "next_round_cost")
-        return self._run(actor_id, guild_id, channel_id, "stay_conscious", request_id, plan, expect, expect_rev, still)
+        return self._run(actor_id, guild_id, channel_id, "stay_conscious", request_id, plan, expect, expect_rev, still,
+                         any_ruleset=True)
+
+    @staticmethod
+    def _conscious_allowed(hero: _Hero) -> None:
+        """B14 L-1: staying conscious with Luck is a Pulp rule (p. 61) and an optional standard 7e rule that comes with
+        the optional rule for spending Luck (Keeper Rulebook p. 125), so in 7e it follows the Luck spending switch (a
+        personal sheet's is always on)."""
+        if hero.rules.ruleset != PULP and not hero.rules.luck_spending:
+            raise InvalidState(Msg("b14l_conscious_off", campaign=hero.ctx.campaign.name if hero.ctx else ""))
 
     # --- talents with a fixed Luck cost (1.8) -----------------------------------------------------
     def talent_spend(self, actor_id: object, talent_key: str, guild_id: Optional[object] = None,

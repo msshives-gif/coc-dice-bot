@@ -358,13 +358,14 @@ def _hold_pending(conn: sqlite3.Connection, context, cost: int, record) -> bool:
     return True
 
 
-def _replace(conn: sqlite3.Connection, p: Payment) -> None:
-    """Lane Ps: the settled payment in place of the one waiting for its CON roll (only that one)."""
+def _replace(conn: sqlite3.Connection, p: Payment, was: str = PENDING) -> None:
+    """Lane Ps: the settled payment in place of the one waiting for its CON roll (only that one). B14 L-3: was FAILED,
+    a failure Luck has made a success."""
     d = dict(p.__dict__)
     d.pop("replayed")
     d["dice"] = list(p.dice)
     cur = conn.execute("UPDATE rolls SET psychic_cost_json=? WHERE roll_id=? AND json_extract(psychic_cost_json, "
-                       "'$.con')=?", (json.dumps(d, ensure_ascii=False, sort_keys=True), p.roll_id, PENDING))
+                       "'$.con')=?", (json.dumps(d, ensure_ascii=False, sort_keys=True), p.roll_id, was))
     if cur.rowcount != 1:
         raise InvalidState(Msg("ps_settled"))
 
@@ -439,7 +440,10 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
             hp = next((c for c in changes if c.field == "hp"), None)
             new_mp = next((c.new for c in changes if c.field == "mp"), mp)
             q = settled(mp, new_mp, hp.old if hp else None, hp.new if hp else None)
+            from cocbot.pulp import judged as J      # B14 L-3: judged, so Luck can take the failure back
+            start = J._top(svc.conn)
             states = () if passed else con_failed(svc, camp.id, inv.id, user_id, None)
+            J.record(svc, con_roll, J.PSYCHIC, camp.id, inv.id, start)
             _replace(svc.conn, q)
             out.append(Settled(q, None, states))
 
@@ -476,6 +480,81 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
     return Settled(q)
 
 
+def _paid_by_con(conn: sqlite3.Connection, con_roll_id: int) -> Optional[Payment]:
+    r = conn.execute("SELECT roll_id FROM rolls WHERE json_extract(psychic_cost_json, '$.con_roll')=?",
+                     (int(con_roll_id),)).fetchone()
+    return None if r is None else stored(conn, int(r[0]))
+
+
+def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id: object, con_roll,
+                  reason: str = "") -> Optional[Settled]:
+    """B14 L-3 (Pulp Cthulhu p. 83): Luck made a failed cost CON roll a success: the cost is settled from the final
+    result. In a campaign the failure's Unconscious has been taken back first (cocbot.pulp.judged.undo; refused while
+    anything later stands on the hero's hit points or marks); the rest of the cost then comes off hit points through
+    /adjust's writer (one hit, its wound states), and the stored payment says passed. On a personal sheet the hit points
+    are lowered on the sheet. None: not such a roll, not a success now, already settled again, or (in a campaign) the
+    failure was not taken back."""
+    from cocbot.pulp import judged as J
+    from cocbot.pulp.service import PulpService
+    if con_roll is None or not con_roll.met:
+        return None
+    p = _paid_by_con(conn, con_roll.id)
+    if p is None or p.con != FAILED or not is_con_roll(con_roll, p) or str(user_id) != p.user_id:
+        return None
+    if p.campaign_id is not None:
+        j = J.judged(conn, con_roll.id)
+        if j is None or j.undone_how is None:
+            return None
+    skill = _roll(conn, p.roll_id)
+    out: List[Settled] = []
+
+    def settled(hp_old, hp_new) -> Payment:
+        return dataclasses.replace(p, con=PASSED, hp_old=hp_old, hp_new=hp_new,
+                                   power_failed=not skill.met if skill is not None else p.power_failed)
+
+    if p.campaign_id is not None:
+        def resolve(svc: CampaignService):
+            q = stored(svc.conn, p.roll_id)                             # again, under the write lock
+            if q is None or q.con != FAILED:
+                raise InvalidState(Msg("ps_settled"))
+            ctx = svc.context(user_id, channel_id)
+            if ctx is None or ctx.campaign.id != p.campaign_id or ctx.investigator.id != p.investigator_id:
+                raise InvalidState(Msg("nb_other_hero"))
+            return ctx.campaign, ctx.investigator
+
+        def after(svc: CampaignService, camp, inv, changes) -> None:
+            hp = next((c for c in changes if c.field == "hp"), None)
+            q = settled(hp.old if hp else None, hp.new if hp else None)
+            _replace(svc.conn, q, FAILED)
+            out.append(Settled(q, None, ()))
+
+        res = quick_adjust(conn, user_id, resolve, {"hp": f"-{p.hp_part}"}, reason=reason or None, after=after)
+        return dataclasses.replace(out[0], result=res)
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        q0 = stored(conn, p.roll_id)
+        if q0 is None or q0.con != FAILED:
+            conn.rollback()
+            return None
+        inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id).inv
+        if inv.id != p.investigator_id:
+            raise InvalidState(Msg("nb_other_hero"))
+        refuse_if_playing(conn, inv)
+        hp_old, _top = PulpService.hit_points(inv)
+        hp_new = max(0, hp_old - p.hp_part)
+        touch(conn, inv.id)
+        repo.update(conn, inv.id, {"hp_current": hp_new})
+        q = settled(hp_old, hp_new)
+        _replace(conn, q, FAILED)
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return Settled(q)
+
+
 __all__ = ["AlreadyPaid", "CON", "FAILED", "PASSED", "PENDING", "Payment", "PowerCost", "Settled", "VARIES", "charge",
-           "costs", "is_con_roll", "needs_amount", "offer", "paid", "pay", "pending_gate", "roll_cost", "settle",
-           "stored"]
+           "costs", "is_con_roll", "luck_resettle", "needs_amount", "offer", "paid", "pay", "pending_gate", "roll_cost",
+           "settle", "stored"]

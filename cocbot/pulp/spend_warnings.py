@@ -1,7 +1,8 @@
 """Lane Wn: say so before Luck or a heal is spent for nothing (docs/PULP.md section 7, "Luck or a heal spent for
 nothing").
 
-The bot informs and refuses nothing here. Each function reads only what the bot records and answers a list of Msg lines
+The bot informs here; the two refusals (fumble_refusal, halving_refusal: B14 L-7) are raised by the actions themselves.
+Each function reads only what the bot records and answers a list of Msg lines
 (empty: nothing to say); where the bot does not record what a case needs, it says nothing rather than guess:
 
 * ignoring a fumble: the hero's latest roll in the Luck window (30 minutes). No roll, a roll that is not a fumble, or a
@@ -107,6 +108,30 @@ def ignore_fumble(conn: sqlite3.Connection, hero, cost: int) -> List[Msg]:
                 natural=f"{roll.natural:02d}", level=_level(roll), cost=cost)]
 
 
+def fumble_refusal(conn: sqlite3.Connection, hero) -> Optional[Msg]:
+    """B14 L-7(a) (Pulp Cthulhu pp. 61-62): the 10 Luck buys off a melee weapon's fumble or a firearm's malfunction; a
+    natural fumble of any other roll cannot be avoided. The hero's latest roll in the window is such a fumble: refused
+    in words (the rule reads the present state: a weapon's fumble rolled before it is not looked for). None: allowed
+    (the warnings above say the rest)."""
+    inv, cid = hero.inv, hero.ctx.campaign.id if hero.ctx is not None else None
+    roll = latest_roll(conn, inv.id, cid)
+    if roll is None or roll.natural_level != SuccessLevel.FUMBLE or _category(conn, roll) in (MELEE, FIREARMS):
+        return None
+    return Msg("b14l_fumble_not_weapon", name=inv.name, id=roll.id, subject=roll.subject_label,
+               natural=f"{roll.natural:02d}")
+
+
+def halving_refusal(conn: sqlite3.Connection, hero) -> Optional[Msg]:
+    """B14 L-7(b) (Pulp Cthulhu p. 61): halving a Sanity loss answers a failed Sanity roll. The hero's latest Sanity roll
+    in the window succeeded: halving is refused in words (Resilient alone stays open). None: allowed (no Sanity roll in
+    the window is warned about, not refused)."""
+    inv, cid = hero.inv, hero.ctx.campaign.id if hero.ctx is not None else None
+    roll = latest_roll(conn, inv.id, cid, subject="SAN")
+    if roll is None or not roll.met:
+        return None
+    return Msg("b14l_san_passed", name=inv.name, id=roll.id, natural=f"{roll.natural:02d}")
+
+
 # --- 2.6 staying conscious ----------------------------------------------------------------------------------------
 
 def _last_round(conn: sqlite3.Connection, investigator_id: int, campaign_id: Optional[int], after: str):
@@ -134,9 +159,11 @@ def stay_conscious(conn: sqlite3.Connection, hero, round_number: int, cost: int)
     # sweep W, W2 (p. 61): the spend answers a failed CON roll or being knocked out: it lifts an Unconscious mark, or
     # keeps going a round already paid; anything else buys nothing the bot can see
     from cocbot.pulp.conscious import live_lift, why_not
+    from cocbot.rulesets import PULP
     why = why_not(conn, cid, inv.id)
     if why is not None:
-        return [Msg(f"sw_w_wn_conscious_{why}", name=inv.name, cost=cost)]
+        std = why == "awake" and hero.rules.ruleset != PULP      # B14 L-1: the 7e rule's own page
+        return [Msg("b14l_wn_conscious_awake" if std else f"sw_w_wn_conscious_{why}", name=inv.name, cost=cost)]
     lifted = live_lift(conn, cid, inv.id)
     last = _last_round(conn, inv.id, cid, lifted[3]) if lifted is not None else None
     believed = 1 if last is None else last[0] + 1
@@ -161,9 +188,8 @@ def halve_sanity(conn: sqlite3.Connection, hero, cost: int, halved: bool) -> Lis
             out.append(Msg("wn_san_taken", name=inv.name, id=taken.roll_id, loss=taken.lost) if taken.lost > 0 else
                        Msg("wn_san_taken_none", name=inv.name, id=taken.roll_id))
     if roll.met:
-        # halving answers a failed roll; Resilient alone cancels any loss, a success's too
-        if halved:
-            out.insert(0, Msg("wn_san_passed", name=inv.name, id=roll.id, natural=f"{roll.natural:02d}", cost=cost))
+        # halving answers a failed roll (after a success it is refused: halving_refusal, B14 L-7(b)); Resilient
+        # alone cancels any loss, a success's too
         return out
     done = conn.execute("SELECT 1 FROM pulp_events WHERE kind='halve_sanity' AND investigator_id=? AND campaign_id IS ? "
                         "AND created_at >= ? LIMIT 1", (inv.id, cid, roll.created_at)).fetchone()

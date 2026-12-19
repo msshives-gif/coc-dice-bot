@@ -77,12 +77,28 @@ def std_view(db_path: str, changes, lang: str, key: str):
                               stab.name, key)
     mw = S7.state_added(changes, S.MAJOR_WOUND)
     if mw is None or not mw.user_id or mw.restored:     # a Major Wound put back by a revert: its roll was made
-        return None
+        z = next((x for x in changes or () if x.added and x.key == S.UNCONSCIOUS_ZERO and x.user_id
+                  and not getattr(x, "restored", False)), None)
+        if z is None:                                   # B14 L-1: knocked out at 0: Stay conscious (Luck), K p. 125
+            return None
+        return conscious_view(db_path, z.user_id, z.campaign_id, z.investigator_id, z.name, f"nb_conscious:{key}", lang)
     h = _held(db_path, mw.campaign_id, mw.investigator_id)
     if not con_due(h):
         return None
     return MajorConView(_ctx_for(db_path, mw.user_id, lang), mw.campaign_id, mw.investigator_id, mw.name,
                         h[S.MAJOR_WOUND].source)
+
+
+def conscious_view(db_path: str, user_id, campaign_id: int, investigator_id: int, name: str, key: str, lang: str):
+    """B14 L-1 (Keeper Rulebook p. 125): in a standard 7e campaign with Luck spending on, a failed Major Wound CON roll
+    or being knocked out at 0 carries Stay conscious (Luck) for that player, as in Pulp (pulp_next.ConsciousView).
+    None while the campaign's Luck spending is off."""
+    from apps.discord_bot.pulp_next import ConsciousView
+    from cocbot.campaigns.service import CampaignService
+    with get_conn(db_path) as conn:
+        if not CampaignService(conn).channel_rules(campaign_id)[1].luck_spending:
+            return None
+    return ConsciousView(_ctx_for(db_path, user_id, lang), key, campaign_id, investigator_id, name)
 
 
 def _above_zero(db_path: str, campaign_id: int, investigator_id: int) -> bool:
@@ -134,7 +150,11 @@ class MajorConView(_OnceView):
         from cocbot.ui.pulp_text import state_lines
         text = state_lines(box.get("changes") or (), self.ctx.lang).lstrip("\n")
         if text:
-            await post_followup(interaction, text)
+            view = conscious_view(self.ctx.db_path, self.ctx.owner_id, self.campaign_id, self.investigator_id, self.name,
+                                  f"b14l_major:{getattr(interaction, 'id', '')}", self.ctx.lang)
+            if view is not None:                        # fx12c, R5: the two Luck answers are either/or
+                text += "\n" + render("fx12c_conscious_or_luck", self.ctx.lang)
+            await post_followup(interaction, text, view)
         return True
 
 
@@ -484,6 +504,23 @@ def _left_line(left_out, lang: str) -> str:
     return render("s3_rec_left_out", lang, who=who)
 
 
+async def post_recovery_luck(interaction: discord.Interaction, db_path: str, roll, lang: str) -> None:
+    """B14 L-2: after Luck on a roll, a week's recovery roll it was settles again from its final result (the dice the
+    better result earns beyond the first); the public line says what changed. Nothing for any other roll."""
+    from cocbot.ui.pulp_text import state_lines
+    with get_conn(db_path) as conn:
+        rec = WD.luck_resettle(conn, roll, interaction.user.id, actor_lang(db_path, interaction))
+    if rec is None:
+        return
+    text = render("b14l_rec_luck", lang, name=rec.name, level=render(f"lvl_{rec.after.name}", lang),
+                  dice=" + ".join(str(d) for d in rec.dice) or "0", gain=sum(rec.dice), old=rec.old, new=rec.new,
+                  max=rec.maximum) + state_lines(rec.states, lang)
+    try:
+        await interaction.followup.send(text, allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException:
+        log.warning("Could not post a recovery's Luck line")
+
+
 def result_text(res: WD.Recovery, lang: str) -> str:
     from cocbot.ui.pulp_text import state_lines
     dice_ = render(f"s3_rec_dice_{dict((b, k) for k, b in WD.RECOVERY_DICE)[res.bp]}", lang)
@@ -525,17 +562,37 @@ class RecoveryDiceView(discord.ui.View):
         p = self.parent
         ctx = Ctx(db_path=p.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=p.lang,
                   channel_id=getattr(interaction, "channel_id", None))
+        # B14 L-2 (Keeper Rulebook p. 121): the week's CON roll is the investigator's own CON check, stored and posted
+        # with its Luck button (for its player, even when a Keeper pressed: L-4); what it heals follows its final result
+        from apps.discord_bot.roll_views import CheckArgs, RequestGone, roll_embed, roll_view, run_check
+        from cocbot.characters.check_target import CheckTargetError
         try:
             with get_conn(p.db_path) as conn:
+                WD.check_recovery(conn, interaction.user.id, p.campaign_id, p.post_event, self.investigator_id)
+            player = _player(p.db_path, p.campaign_id, self.investigator_id, interaction.user.id)
+            _, out = run_check(p.db_path, player, interaction.guild_id, getattr(interaction, "channel_id", None),
+                               CheckArgs("CON", bonus_penalty=bp, talents=False), p.lang, None,
+                               pin=(p.campaign_id, self.investigator_id), judge_dying=False)
+            with get_conn(p.db_path) as conn:
                 res = WD.roll_recovery(conn, interaction.user.id, p.campaign_id, p.post_event, self.investigator_id,
-                                       bp, actor_lang(p.db_path, interaction))
-        except CharacterError as e:
-            await reply_error(interaction, e, ctx)
+                                       bp, actor_lang(p.db_path, interaction), roll=out.roll)
+        except (CharacterError, CheckTargetError, RequestGone) as e:
+            if isinstance(e, CharacterError):
+                await reply_error(interaction, e, ctx)
+            else:
+                await interaction.response.send_message(render("b14l_rec_channel", p.lang), ephemeral=True)
             return
         self.stop()
         await interaction.response.edit_message(content=render("pp_posted", p.lang), view=None)
         from apps.discord_bot.sanity_day_views import send_parts
+        roll = out.roll
+        name = interaction.user.display_name
+        view = roll_view(p.db_path, roll, name, p.lang)
         try:
+            kwargs = {"embed": roll_embed(p.db_path, roll, name, p.lang), "allowed_mentions": discord.AllowedMentions.none()}
+            if view is not None:
+                kwargs["view"] = view
+            hold(view, await interaction.followup.send(**kwargs))
             await send_parts(interaction.followup.send, interaction.followup.send, result_text(res, p.lang), None,
                              allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:

@@ -157,8 +157,8 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
     from cocbot.rolls.push import can_push
     with get_conn(db_path) as conn:
         from cocbot.pulp.judged import blocked
-        no_luck = blocked(conn, roll) is not None    # sweep W, W1: a judged roll that cannot be judged again
-        push = can_push(RollService(conn), roll) and not no_luck     # lane Pp: a failed skill or characteristic check
+        no_push = blocked(conn, roll) is not None    # B14 L-3: the psychic cost's CON roll takes Luck, never a push
+        push = can_push(RollService(conn), roll) and not no_push     # lane Pp: a failed skill or characteristic check
         # lane Nb: the next step on a Pulp hero's fumbled melee/firearms check, or a successful First Aid / Medicine
         fumble = fumble_cost(roll) if offer_fumble(conn, roll) else 0
         heal = offer_heal(conn, roll)
@@ -176,8 +176,6 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
         from apps.discord_bot.pulp_table_next import offer_bout
         bout = offer_bout(conn, roll)           # lane Nt, T6: a declared insane talent failed, a bout due
-    if no_luck:
-        eligible = False
     if (not eligible and not display.buttons and not sanity and not push and not fumble and not heal and not bout
             and not psychic and not tick and not treat and not psyf and not damage and not fatal):
         return None
@@ -406,12 +404,6 @@ class LuckButtonView(discord.ui.View):
         if not status.eligible:
             await _reply(interaction, f"⚠️ {render(status.reason, lang)}")
             return
-        with get_conn(self.db_path) as conn:
-            from cocbot.pulp.judged import blocked          # sweep W, W1: a judged roll that is not judged again
-            code = blocked(conn, status.roll)
-        if code is not None:
-            await _reply(interaction, f"⚠️ {render(code, lang, name=status.roll.investigator_name or '?')}")
-            return
         view = LuckConfirmView(self.db_path, status, self.display_name, lang,
                                public_message=None if self.private else getattr(interaction, "message", None),
                                extra_lines=self.extra_lines)
@@ -542,12 +534,18 @@ class LuckConfirmView(discord.ui.View):
             # the roll redrawn with the next-step buttons its new result earns (Heal, Pay the cost, ...)
             view = roll_view(self.db_path, r, self.display_name, self.lang)
             from apps.discord_bot.pulp_next import post_undone
+            from apps.discord_bot.pulp_psychic import post_psychic_luck
+            from apps.discord_bot.wound_views import post_recovery_luck
             if self.public_message is None:
                 await interaction.response.edit_message(content=done, embed=embed, view=view)
                 await post_undone(interaction, self.db_path, undone, self.lang, private=True)
+                await post_recovery_luck(interaction, self.db_path, r, self.lang)     # B14 L-2: a week's recovery roll
+                await post_psychic_luck(interaction, self.db_path, r, self.lang)      # B14 L-3: a psychic cost's CON
                 return
             await interaction.response.edit_message(content=done, embed=None, view=None)
             await post_undone(interaction, self.db_path, undone, self.lang)
+            await post_recovery_luck(interaction, self.db_path, r, self.lang)
+            await post_psychic_luck(interaction, self.db_path, r, self.lang)
             try:
                 await self.public_message.edit(content=None, embed=embed, view=view)
                 from apps.discord_bot.pulp_next import hold

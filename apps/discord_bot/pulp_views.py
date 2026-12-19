@@ -146,11 +146,10 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
             svc = PulpService(conn)
             hero = svc.acting_hero(interaction.user.id, guild, channel)
             camp = hero.ctx.campaign.name if hero.ctx is not None else None
-            if hero.rules.ruleset != PULP:
-                # closing sweep S, S-6: staying conscious with Luck is an optional 7e rule too (Keeper Rulebook p. 125)
-                text = (render("cs_s_conscious_pulp_only", ctx.lang) if kind == "stay_conscious"
-                        else needs_pulp_text(hero.inv, camp, ctx.lang))
-                await interaction.response.send_message(text, ephemeral=True)
+            if hero.rules.ruleset != PULP and kind != "stay_conscious":
+                # B14 L-1: staying conscious with Luck is an optional 7e rule too (Keeper Rulebook p. 125): the preview
+                # below allows it, or refuses it while the campaign's Luck spending is off
+                await interaction.response.send_message(needs_pulp_text(hero.inv, camp, ctx.lang), ephemeral=True)
                 return False
             # lane Wn: a prompt keyed by a button (request_key) is opened at its moment: no warning lines
             plan = svc.preview(interaction.user.id, kind, guild, channel, loss=loss, use_resilient=resilient,

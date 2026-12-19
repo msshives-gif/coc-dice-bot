@@ -164,6 +164,70 @@ class SweepWTests(rs.RsBase):
         self.press(later.con_button, BOB, LAMP_CH)
         self.assertEqual(self.marks(self.bob_id), ["major_wound", "unconscious_con"])
 
+    def test_b14l_a_keepers_press_is_the_players_roll_and_7e_stays_conscious_with_luck(self):
+        """B14 L-4: K presses Bob's Major Wound Roll CON (60 against CON 55: fails); the roll is Bob's player's, K cannot
+        spend its Luck, the player can (5 Luck to 55) and Unconscious goes. L-1 (Keeper Rulebook p. 125): with Luck
+        spending off, /pulp conscious is refused in words; on, the failure's post carries Stay conscious (Luck)."""
+        from tests.helpers import store_rules
+
+        def failed_major(presser):
+            self.reader.execute("UPDATE campaign_conditions SET removed_at='cleared by the test'")
+            self.reader.commit()
+            self.put(iid=self.bob_id, hp=12, luck=50)
+            view = self.kadjust("Bob", channel=LAMP_CH, hp="-6")[2]["view"]
+            play.feed(0, 6)
+            return self.press(view.con_button, presser, LAMP_CH)
+
+        failed_major(BOB)
+        said = play.text_of(self.pulp_cmd("conscious", play.it(BOB, LAMP_CH), 1))
+        self.assertIn("luck_spending:True", said)
+        self.assertEqual(self.values(self.bob_id)[3], 50)
+        with self.conn() as c:
+            store_rules(c, self.lamp, KEEPER, luck_spending=True)
+        roll_view = failed_major(KEEPER).response.calls[0][2]["view"]
+        self.assertIn("Only the player who rolled", play.text_of(self.press(roll_view.luck_button, KEEPER,
+                                                                             LAMP_CH).response.calls[0]))
+        opened = self.press(roll_view.luck_button, BOB, LAMP_CH)
+        self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(play.it(BOB, LAMP_CH)))
+        self.assertEqual((self.marks(self.bob_id), self.values(self.bob_id)[3]), (["major_wound"], 45))
+        failed = failed_major(BOB)
+        conscious = failed.followup.calls[0][1]["view"]
+        paid = play.PulpDiscordTests.confirm(self, self.press(conscious.conscious_button, BOB, LAMP_CH).response.calls[0],
+                                             uid=BOB, channel=LAMP_CH)
+        self.assertEqual((self.marks(self.bob_id), self.values(self.bob_id)[3]), (["major_wound"], 49))
+        self.assertTrue(paid.followup.calls)
+
+    def test_b14l_luck_on_the_weeks_recovery_roll_heals_by_its_final_result(self):
+        """B14 L-2 (Keeper Rulebook p. 121): K presses Roll recovery for Bob (Major Wound, 6 of 12): 60 fails, nothing
+        healed; Bob's player buys an Extreme success (11, 49 Luck): 2D3 [2, 3] come now, HP 11, the Major Wound gone."""
+        from tests.helpers import store_rules
+        with self.conn() as c:
+            store_rules(c, self.lamp, KEEPER, luck_spending=True)
+
+        def week(ones, tens):
+            self.reader.execute("UPDATE campaign_conditions SET removed_at='cleared by the test'")
+            self.reader.commit()
+            self.put(iid=self.bob_id, hp=12, luck=50)
+            view = self.kadjust("Bob", channel=LAMP_CH, hp="-6")[2]["view"]
+            play.feed(0, 1)
+            self.press(view.con_button, BOB, LAMP_CH)                       # 10: stays conscious
+            post = self.keeper_cmd("recovery", play.it(KEEPER, LAMP_CH))
+            asked = self.press(post[2]["view"].buttons[self.bob_id], KEEPER, LAMP_CH)
+            dice = asked.response.calls[0][2]["view"]
+            dice.select._values = ["none"]
+            picked = play.it(KEEPER, LAMP_CH, message=Message())
+            play.feed(ones, tens, 2, 3)
+            self.arun(dice._picked(picked))
+            return next(k["view"] for _, k in picked.followup.calls if k.get("view"))
+
+        roll_view = week(0, 6)
+        self.assertEqual(self.values(self.bob_id)[0], 6)
+        opened = self.press(roll_view.luck_button, BOB, LAMP_CH)
+        spend = play.it(BOB, LAMP_CH)
+        self.arun(opened.response.calls[0][2]["view"].option_buttons[-1].callback(spend))
+        self.assertIn("2 + 3 more (+5)", spend.followup.calls[-1][0][0])
+        self.assertEqual((self.values(self.bob_id)[0], self.values(self.bob_id)[3], self.marks(self.bob_id)), (11, 1, []))
+
     def test_fxclp_con_0_is_death_and_nothing_brings_the_hero_back(self):
         """Fix run FXCLP, P-1 (Keeper Rulebook p. 37): CON 0 replaces Dying with Dead as a killing hit does; while CON
         stays 0, reverting the killing hit and a Keeper's gain are refused in words; set CON back, and the revert works."""

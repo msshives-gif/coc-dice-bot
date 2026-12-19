@@ -197,8 +197,7 @@ class PsychicConView(OwnedView):
                                 f"{payment_text(payment, self.lang, hp_max=_hp_max(self.parent.db_path, payment))}")
 
     async def _con(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.pulp_next import (WoundNextView, _redraw_roll, _say, ctx_for, dying_view, payment_text,
-                                                post_check_roll)
+        from apps.discord_bot.pulp_next import _redraw_roll, _say, ctx_for, payment_text, post_check_roll
         from cocbot.pulp.psychic import AlreadyPaid, pending_gate, settle
         from cocbot.rolls.service import RollService
         lang, db = self.lang, self.parent.db_path
@@ -220,8 +219,8 @@ class PsychicConView(OwnedView):
         box: dict = {}
 
         def judge(con) -> None:
-            """Sweep W, W1: settled before the CON roll is drawn, so its post already says Luck and Push are not
-            offered on it (cocbot.pulp.judged.blocked): the cost is settled once, from this result."""
+            """Sweep W, W1: settled before the CON roll is drawn, so its post already says how it stands (no Push;
+            B14 L-3: Luck that makes a failure a success settles the cost again, post_psychic_luck)."""
             reason_code = "ps_reason_passed" if con.met else "ps_reason_failed"
             try:
                 with get_conn(db) as conn:
@@ -252,21 +251,51 @@ class PsychicConView(OwnedView):
                 await message.edit(view=self)
             except discord.HTTPException:
                 log.warning("Could not disable Roll CON")
-        nxt = None
-        if hit is not None:
-            w, states, res = hit
-            ctx = ctx_for(db, interaction, lang)
-            key = f"ps:{self.roll_id}"
-            if w.outcome == "con_roll" and (s.payment.hp_old or 0) > 0:
-                about = (s.payment.investigator_id, s.payment.investigator_name)
-                event = (res.campaign.id, s.payment.investigator_id, res.hp_event_id) if (
-                    res is not None and res.hp_event_id is not None) else None
-                nxt = WoundNextView(ctx, key, about, event)
-            else:
-                nxt = dying_view(db, states, lang, key)
+        nxt = _hit_view(db, interaction, lang, s, hit, f"ps:{self.roll_id}")
         await _send(interaction, payment_text(s.payment, lang, hp_max=_hp_max(db, s.payment)) + extra,
                     bool(roll.private), nxt)
         await _redraw_roll(self.parent, self.roll_message)
 
 
-__all__ = ["PsychicConView", "con_text", "cost_line", "detail_line", "roll_lines", "show_pending"]
+def _hit_view(db: str, interaction: discord.Interaction, lang: str, s, hit, key: str):
+    """The buttons a success's hit calls for (Roll CON for half the maximum or more above 0, or the dying buttons)."""
+    from apps.discord_bot.pulp_next import WoundNextView, ctx_for, dying_view
+    if hit is None:
+        return None
+    w, states, res = hit
+    if w.outcome == "con_roll" and (s.payment.hp_old or 0) > 0:
+        about = (s.payment.investigator_id, s.payment.investigator_name)
+        event = (res.campaign.id, s.payment.investigator_id, res.hp_event_id) if (
+            res is not None and res.hp_event_id is not None) else None
+        return WoundNextView(ctx_for(db, interaction, lang), key, about, event)
+    return dying_view(db, states, lang, key)
+
+
+async def post_psychic_luck(interaction: discord.Interaction, db: str, con_roll, lang: str) -> None:
+    """B14 L-3 (p. 83): after Luck on a roll, a psychic cost's CON roll it was is settled again from its success (the
+    rest of the cost off hit points, cocbot.pulp.psychic.luck_resettle), posted with the hit's lines and buttons.
+    Nothing for any other roll."""
+    from apps.discord_bot.pulp_next import payment_text
+    from cocbot.pulp.psychic import luck_resettle
+    channel = getattr(interaction, "channel_id", None)
+    try:
+        with get_conn(db) as conn:
+            s = luck_resettle(conn, interaction.user.id, interaction.guild_id, channel, con_roll,
+                              reason=render("b14l_ps_reason", lang, id=con_roll.id))
+            if s is None:
+                return
+            extra, hit = _wound(conn, s, interaction.user.id, interaction.guild_id, channel, lang)
+    except CharacterError as e:
+        from cocbot.i18n import localize
+        try:
+            await interaction.followup.send(f"⚠️ {localize(e.args[0] if e.args else e, lang)}", ephemeral=True)
+        except discord.HTTPException:
+            log.warning("Could not say why a psychic cost was not settled again")
+        return
+    nxt = _hit_view(db, interaction, lang, s, hit, f"b14l_ps:{con_roll.id}")
+    text = render("b14l_ps_luck", lang, name=s.payment.investigator_name, con=con_roll.id) + "\n" + payment_text(
+        s.payment, lang, hp_max=_hp_max(db, s.payment)) + extra
+    await _send(interaction, text, bool(getattr(con_roll, "private", False)), nxt)
+
+
+__all__ = ["PsychicConView", "con_text", "cost_line", "detail_line", "post_psychic_luck", "roll_lines", "show_pending"]

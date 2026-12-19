@@ -965,7 +965,7 @@
        "on": [
         "check:language_foreign"
        ],
-       "how": "The bot does not change the target: roll the language with /check and declare this talent (/check declare:). The result shown is still judged against the skill, but the bot judges the consequence against 75 and says so; the Keeper applies the rest.",
+       "how": "The bot does not change the target: roll the language with /check and declare this talent (/check declare:). The result shown is still judged against the skill, but the bot judges the consequence against 75 and says so, and Luck spent on the roll is priced against 75; the Keeper applies the rest.",
        "on_fail": "The hero forgets their own language for 1D6 days and speaks the new one in its place.",
        "declare": true,
        "versus": 75

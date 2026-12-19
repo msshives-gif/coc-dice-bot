@@ -9,8 +9,9 @@ own, as the Keeper's Revert would) and records UNDONE; the roll's own text and a
 cannot be taken back because the sheet changed since (a mark held again, a mark that no longer fits, hit points
 changed) is left, and the post asks the Keeper to look.
 
-The psychic cost's CON roll (cocbot.pulp.psychic.settle) is not re-judged: its success would take hit points through
-the wound writer and rewrite the stored payment. Luck and Push are not offered on it, and its post says why (blocked).
+B14 L-3: the psychic cost's CON roll (cocbot.pulp.psychic.settle) is judged too (kind PSYCHIC, in a campaign): Luck
+that makes its failure a success takes back the Unconscious it set, as above, and cocbot.pulp.psychic.luck_resettle
+then takes the rest of the cost from hit points, as a success would have. No Push on it (blocked).
 
 Every writer here runs inside its caller's transaction, except undo_now.
 """
@@ -23,6 +24,7 @@ from typing import Callable, Optional, Tuple
 JUDGED = "judged_roll"      # ref_id: the roll; field: the kind; old_value: JSON list of the lines written; new_value: failed | held
 UNDONE = "judged_undone"    # ref_id: the judged roll; field: the kind; old_value: how; new_value: the roll that succeeded
 DYING, CON, MAJOR_CON, HOURLY = "dying", "con", "major_con", "hourly"
+PSYCHIC = "psychic"         # B14 L-3: the psychic cost's CON roll (cocbot.pulp.psychic.settle; not in KINDS: no state of its own)
 KINDS = (DYING, CON, MAJOR_CON, HOURLY)
 LUCK, PUSH, TALENT = "luck", "push", "talent"
 FAILED, HELD = "failed", "held"
@@ -330,14 +332,21 @@ def later_change(conn, roll) -> Optional[str]:
         r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE event_id=?", (int(line),)).fetchone()
         if r is None or r[0] is not None:
             return "fx12a_judged_gone"
+    return "fx12a_judged_later" if stands_after(conn, int(ev[0]), int(ev[1]), int(ev[2])) else None
+
+
+def stands_after(conn, after: int, campaign_id: int, investigator_id: int) -> bool:
+    """Whether a line after event "after" that is not itself reverted changes the investigator's hit points or a wound
+    mark the bot holds (a revert counts by the line it reverts): later_change's test, shared with the week's recovery
+    roll (B14 L-2)."""
     marks = ",".join("?" * len(_MARK_KINDS))
     later = conn.execute(
         "SELECT 1 FROM campaign_events e LEFT JOIN campaign_events o ON o.event_id = e.reverts_event_id "
         f"LEFT JOIN campaign_conditions c ON c.condition_id = COALESCE(o.ref_id, e.ref_id) AND COALESCE(o.kind, e.kind) "
         f"IN ({marks}) WHERE e.event_id > ? AND e.campaign_id=? AND e.investigator_id=? AND e.reverted_by_event_id IS "
         "NULL AND (COALESCE(o.field, e.field) = 'hp' OR COALESCE(o.kind, e.kind) = 'hp_hit' OR c.state_key IS NOT NULL) "
-        "LIMIT 1", (*_MARK_KINDS, int(ev[0]), int(ev[1]), int(ev[2]))).fetchone()
-    return "fx12a_judged_later" if later is not None else None
+        "LIMIT 1", (*_MARK_KINDS, int(after), int(campaign_id), int(investigator_id))).fetchone()
+    return later is not None
 
 
 def no_push(conn, roll) -> bool:
@@ -348,20 +357,21 @@ def no_push(conn, roll) -> bool:
 
 
 def blocked(conn, roll) -> Optional[str]:
-    """Why Luck and Push are not offered on the roll (a string code), or None: the psychic cost's CON roll, which is
-    not re-judged."""
+    """Why Push is not offered on the roll (a string code), or None: the psychic cost's CON roll (B14 L-3: Luck is
+    offered on it; a push, a second try, would pay the cost twice)."""
     if roll is None or roll.subject_kind != "characteristic" or str(roll.subject_key or "").upper() != "CON":
         return None
     for (text,) in conn.execute("SELECT psychic_cost_json FROM rolls WHERE psychic_cost_json LIKE ?",
                                 (f"%{int(roll.id)}%",)):
         try:
             if json.loads(text or "{}").get("con_roll") == int(roll.id):
-                return "sw_w_no_luck_psychic"
+                return "b14l_psychic_no_push"
         except ValueError:
             continue
     return None
 
 
-__all__ = ["CON", "DYING", "HOURLY", "JUDGED", "Judged", "KINDS", "LUCK", "MAJOR_CON", "MedicineHeal", "PUSH", "TALENT",
+__all__ = ["CON", "DYING", "HOURLY", "JUDGED", "PSYCHIC", "Judged", "KINDS", "LUCK", "MAJOR_CON", "MedicineHeal", "PUSH", "TALENT",
            "UNDONE", "medicine_heals", "medicine_point",
-           "Undone", "blocked", "judge", "judged", "later_change", "no_push", "record", "root_of", "undo", "undo_now"]
+           "Undone", "blocked", "judge", "judged", "later_change", "no_push", "record", "root_of", "stands_after", "undo",
+           "undo_now"]

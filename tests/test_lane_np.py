@@ -97,6 +97,26 @@ class LaneNpTests(rs.RsBase):
         self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL"),
                          [("unconscious_con",)])
 
+    def test_b14l_luck_on_the_cost_con_roll_settles_it_as_a_success(self):
+        """B14 L-3 (p. 83): the cost's CON roll fails (60 against 55): Unconscious, HP kept; no Push on it; 5 Luck makes
+        it 55, a success: Unconscious goes, the other 4 come off HP 24 -> 20 and the payment says passed."""
+        from cocbot.pulp.psychic import PASSED, stored
+        self.put(mp=2, hp=24, luck=50)
+        view = self.check("Divination", 30)
+        play.feed(6)
+        con_view = self.press(view.psychic_button).response.calls[0][2]["view"]
+        play.feed(0, 6)
+        roll_view = self.press(con_view.con_button).response.calls[0][2]["view"]
+        self.assertIsNone(getattr(roll_view, "push_button", None))
+        self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL"), [("unconscious_con",)])
+        opened = self.press(roll_view.luck_button)
+        spend = play.it(ALICE, TABLE)
+        self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(spend))
+        self.assertIn("HP 24 → 20", spend.followup.calls[-1][0][0])
+        self.assertEqual((self.values()[:2], self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL")),
+                         ((20, 0), []))
+        with self.conn() as c:
+            self.assertEqual(stored(c, 1).con, PASSED)
 
     def test_fx_y_a_push_while_suspended_and_without_the_talent(self):
         """Fix run Y, Y6: Amnesia after a failed Divination: its push is refused as a first roll is, nothing rolled.

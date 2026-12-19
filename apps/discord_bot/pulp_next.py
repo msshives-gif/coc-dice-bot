@@ -202,14 +202,14 @@ def judged_lines(conn, roll, lang: str):
         return None
     name = roll.investigator_name or "?"
     why = J.blocked(conn, roll)
-    if why is not None:
-        return [render(why, lang, name=name)]
     rid = J.root_of(conn, roll)
     j = J.judged(conn, rid)
+    if why is not None and (j is None or j.undone_how is None):
+        return [render(why, lang, name=name)]
     if j is None:
         return None
     if j.undone_how is not None and (rid == roll.id or j.undone_by == roll.id):
-        out = [render(f"sw_w_undone_{j.kind}", lang, name=name, how=render(f"sw_w_how_{j.undone_how}", lang))]
+        out = [render(_undone_code(j.kind), lang, name=name, how=render(f"sw_w_how_{j.undone_how}", lang))]
         if j.partial:
             out.append(render("sw_w_undo_partial", lang, name=name))
         return out
@@ -1039,60 +1039,55 @@ class _OnceView(OwnedView):
 
 
 async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campaign_id: int, investigator_id: int,
-                          lang: str, judge=None):
-    """Sweep W, W4: a Keeper or assistant presses a participant's CON button for them: an open CON check rolled by the
-    Keeper with the participant's values in the campaign (cocbot.campaigns.concealed, posted at once, so the table sees
-    it), judged as the player's would be (judge, before it is drawn). No Luck, Push or talent buttons: it is the
-    Keeper's roll, not the player's. Returns the roll (None: refused, said)."""
-    from apps.discord_bot.roll_views import roll_embed
-    from cocbot.campaigns.concealed import concealed_check, post_concealed
+                          lang: str, judge=None, dying_roll: bool = False):
+    """Sweep W, W4: a Keeper or assistant presses a participant's CON button for them. B14 L-4: it is the investigator's
+    own CON check (its roller is the participant's player, Keeper Rulebook p. 99 "own rolls"; the bot's reading), rolled
+    at the Keeper's press with the participant's values in the campaign, judged as the player's would be (judge, before
+    it is drawn; dying_roll: read as the dying roll) and posted at once with the roll's own buttons, so the player may
+    spend Luck on it afterwards (the Keeper never can: the Luck button answers its roller only). Returns the roll (None:
+    refused, said)."""
+    from apps.discord_bot.roll_views import CheckArgs, RequestGone, roll_embed, roll_view, run_check
     from cocbot.ui.keeper_text import mention
+    with get_conn(db_path) as conn:
+        r = conn.execute("SELECT user_id FROM campaign_investigators WHERE campaign_id=? AND investigator_id=?",
+                         (int(campaign_id), int(investigator_id))).fetchone()
+    if r is None:
+        await _say(interaction, f"⚠️ {render('not_in_campaign', lang)}")
+        return None
     try:
-        with get_conn(db_path) as conn:
-            roll = concealed_check(conn, interaction.user.id, campaign_id, investigator_id, "CON",
-                                   guild_id=interaction.guild_id, channel_id=getattr(interaction, "channel_id", None))
-            post_concealed(conn, interaction.user.id, roll.id)
+        _, out = run_check(db_path, r[0], interaction.guild_id, getattr(interaction, "channel_id", None),
+                           CheckArgs("CON"), lang, None, pin=(int(campaign_id), int(investigator_id)),
+                           judge_dying=dying_roll)
+    except RequestGone:                 # pressed outside the campaign's channels: the player's roll is made only there
+        await _say(interaction, f"⚠️ {render('b14l_rec_channel', lang)}")
+        return None
+    except CheckTargetError as e:
+        await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
+        return None
     except CharacterError as e:
         await reply_error(interaction, e, ctx_for(db_path, interaction, lang))
         return None
+    roll = out.roll
     if judge is not None:
         judge(roll)
-    line = render("sw_w_keeper_rolled", lang, name=roll.investigator_name or "?", keeper=mention(interaction.user.id))
-    embed = roll_embed(db_path, roll, interaction.user.display_name, lang, extra_lines=[line], buttons=False)
-    await interaction.response.send_message(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+    line = render("b14l_keeper_rolled", lang, name=roll.investigator_name or "?", keeper=mention(interaction.user.id),
+                  player=mention(r[0]))
+    embed = roll_embed(db_path, roll, interaction.user.display_name, lang, extra_lines=[line])
+    view = roll_view(db_path, roll, interaction.user.display_name, lang)
+    kwargs = {"embed": embed, "allowed_mentions": discord.AllowedMentions.none()}
+    if view is not None:
+        kwargs["view"] = view
+    hold(view, await interaction.response.send_message(**kwargs))     # public, as before: the table sees it
     return roll
-
-
-def _keeper_luck_warning(view, interaction: discord.Interaction, campaign_id: int, investigator_id: int
-                         ) -> Optional[str]:
-    """Fix run FX12A, A-4: a Keeper's first press of a participant's CON button, in a campaign where Luck may be spent,
-    says first that the roll will be the Keeper's, so the player cannot spend Luck on it; the same Keeper's next press
-    on that post rolls. None: roll now (pressed again, or Luck is not spent in this campaign)."""
-    warned = getattr(view, "fx12a_warned", None)
-    if warned is None:
-        warned = view.fx12a_warned = set()
-    if str(interaction.user.id) in warned:
-        return None
-    from cocbot.campaigns.service import CampaignService
-    from cocbot.pulp.states import _who
-    with get_conn(view.ctx.db_path) as conn:
-        if not CampaignService(conn).channel_rules(campaign_id)[1].luck_spending:
-            return None
-        name = _who(conn, campaign_id, investigator_id)[0]
-    warned.add(str(interaction.user.id))
-    return f"⚠️ {render('fx12a_keeper_luck_warn', view.ctx.lang, name=name)}"
 
 
 async def con_roll_for(view, interaction: discord.Interaction, campaign_id: Optional[int],
                        investigator_id: Optional[int], judge=None, dying_roll: bool = False):
     """Sweep W, W4: a state's CON button: the player's ordinary check (post_check_roll), or, pressed by a Keeper of the
-    campaign, the Keeper's open roll for them (keeper_con_roll)."""
+    campaign, the same check rolled for them (keeper_con_roll; B14 L-4: still the player's roll, Luck theirs)."""
     if campaign_id is not None and investigator_id is not None and view.by_keeper(interaction):
-        warn = _keeper_luck_warning(view, interaction, campaign_id, investigator_id)
-        if warn is not None:            # fix run FX12A, A-4: asked first; nothing rolled, the button still works
-            await _say(interaction, warn)
-            return None
-        return await keeper_con_roll(interaction, view.ctx.db_path, campaign_id, investigator_id, view.ctx.lang, judge)
+        return await keeper_con_roll(interaction, view.ctx.db_path, campaign_id, investigator_id, view.ctx.lang, judge,
+                                     dying_roll=dying_roll)
     return await post_check_roll(interaction, view.ctx.db_path, "CON", view.ctx.lang, dying_roll=dying_roll,
                                  judge=judge)
 
@@ -1446,17 +1441,9 @@ class DyingView(_OnceView):
             return False
         if await drop_stale(interaction, self.ctx.db_path, self.ctx.lang, self.campaign_id, self.investigator_id):
             return True                                 # fix run X: Dying no longer fitted; nothing rolled
-        def keeper_judge(r) -> None:                   # sweep W, W4: the Keeper's open roll for the hero
-            from cocbot.pulp.states import judge_dying_roll
-            with get_conn(self.ctx.db_path) as conn:
-                judge_dying_roll(conn, r, force=True)
-        if self.by_keeper(interaction):
-            warn = _keeper_luck_warning(self, interaction, self.campaign_id, self.investigator_id)
-            if warn is not None:        # fix run FX12A, A-4: asked first; nothing rolled, the button still works
-                await _say(interaction, warn)
-                return False
+        if self.by_keeper(interaction):                 # sweep W, W4; B14 L-4: the player's roll, read as the dying roll
             roll = await keeper_con_roll(interaction, self.ctx.db_path, self.campaign_id, self.investigator_id,
-                                         self.ctx.lang, keeper_judge)
+                                         self.ctx.lang, dying_roll=True)
         else:
             roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)   # read as the dying roll
         if roll is None:
@@ -1575,9 +1562,14 @@ class SanityRollView(_OnceView):
         return await post_check(interaction, self.ctx.db_path, "SAN", self.ctx.lang)
 
 
+def _undone_code(kind: str) -> str:
+    from cocbot.pulp.judged import PSYCHIC
+    return "b14l_undone_psychic" if kind == PSYCHIC else f"sw_w_undone_{kind}"
+
+
 def undone_text(u, lang: str) -> str:
     """Sweep W, W1: the public line for a judged failure undone (cocbot.pulp.judged.Undone)."""
-    text = render(f"sw_w_undone_{u.kind}", lang, name=u.name, how=render(f"sw_w_how_{u.how}", lang))
+    text = render(_undone_code(u.kind), lang, name=u.name, how=render(f"sw_w_how_{u.how}", lang))
     if u.partial:
         text += "\n" + render("sw_w_undo_partial", lang, name=u.name)
     return text

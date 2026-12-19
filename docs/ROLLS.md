@@ -44,6 +44,15 @@ Luck spending is an **optional rule** in the 7th-edition Keeper Rulebook (p. 99,
 | Only skills earn improvement checks; characteristic, Luck, SAN and numeric rolls never do | the improvement rules apply to skills (the investigator sheet has check boxes only beside skills) | not a quoted source (the Credit Rating and Cthulhu Mythos exceptions are in the publisher-confirmed table) |
 | One Luck spend per roll, only on the latest roll, within 30 minutes | project choice ("spent right after the roll") | not a rulebook figure |
 
+### What Luck cannot be spent on (B14 L-8)
+
+The books' lists, by ruleset (checked against the books):
+
+* **Standard 7e** (spending Luck is an optional rule, the campaign's `/keeper rules luck_spending`; Keeper Rulebook p. 99): Luck changes no Luck roll, no roll for damage, no Sanity roll and no dice of a Sanity loss, and no roll that was pushed; a critical, a fumble or a gun's malfunction stands whatever Luck is spent; only on one's own rolls. Staying conscious (p. 125) comes with the same optional rule.
+* **Pulp Cthulhu** (spending Luck is standard; pp. 60-62): not on Luck rolls, damage rolls, a pushed roll's result, Sanity rolls (the loss may be halved after a failed roll, p. 61) or skill experience checks; a weapon's fumble or a firearm's malfunction in combat may be bought off for 10 Luck (the roll still fails), a natural 100 on any other roll cannot; a roll lowered to 01 is an Extreme success.
+
+The bot's own protective limits (ours, not the books'): Luck once per roll, on the latest roll only, within 30 minutes; not after a roll's damage was rolled from it or its Heal given; not on a roll the bot judges (a wound's or a recovery's CON roll) once a later hit-point or wound change stands; not on a typed number (`/check 40`), a Keeper's concealed check or a bare `/roll`; not on the INT roll after a Sanity loss (a success would make the investigator insane); a campaign participant's Luck only in the campaign's channels.
+
 Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_options`, `luck_eligibility`, `improvement_check_earned`) with a test, so a correction is a small change.
 
 ### Improvement checks
@@ -216,7 +225,7 @@ What the bot follows for a standard 7e investigator playing in a campaign (Keepe
 | First Aid: within an hour, 1 hit point, once (a second try is a push); on the dying it only stabilises (1 hit point, a CON roll each hour; a failure loses it and they are dying again); only First Aid stabilises | 120 | **Heal** on a success: 1 hit point; on the dying, Stabilised in place of Dying and **Roll CON (hourly)**; the clock and the once rule are said, not kept |
 | Medicine: at least an hour, 1D3 on top of First Aid, Hard if not the same day; on the stabilised it ends dying and heals 1D3 | 120 | **Heal** on a success: 1D3; on the stabilised, Stabilised and Unconscious end; refused on the dying (First Aid first); a second Medicine heal with no hit taken since asks first (one successful treatment until further damage, p. 65; closing sweep S) |
 | Recovery without a Major Wound: 1 hit point a day | 120 | **A day's rest** on `/keeper day`'s post (or `/keeper rest`), once per game day |
-| Recovery with a Major Wound: a CON roll each week (bonus die for complete rest, another for medical care, penalty die for a poor environment or a fumbled Medicine roll): failure nothing, success 1D3, Extreme 2D3 and the Major Wound gone; a fumble is a lasting injury. The Major Wound is also gone once hit points are back to half the maximum or more | 121 | `/keeper recovery`: **Roll recovery** per investigator, the dice chosen in one select, once per post; any gain to half the maximum or more removes the Major Wound |
+| Recovery with a Major Wound: a CON roll each week (bonus die for complete rest, another for medical care, penalty die for a poor environment or a fumbled Medicine roll): failure nothing, success 1D3, Extreme 2D3 and the Major Wound gone; a fumble is a lasting injury. The Major Wound is also gone once hit points are back to half the maximum or more | 121 | `/keeper recovery`: **Roll recovery** per investigator, the dice chosen in one select, once per post; any gain to half the maximum or more removes the Major Wound. B14 L-2: the roll is the investigator's own CON check, posted with its Luck button for its player (a Keeper's press too); Luck that raises the result adds the dice the better result earns (docs/PULP.md "Rolls the bot judges") |
 
 Our readings, where the book leaves room:
 

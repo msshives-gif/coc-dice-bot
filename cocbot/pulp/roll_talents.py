@@ -107,6 +107,13 @@ def talent_facts(conn: sqlite3.Connection, roll_id: int) -> Dict[str, object]:
             "replaced_by": replaced_by(conn, roll_id)}
 
 
+def luck_versus(conn: sqlite3.Connection, roll_id: int) -> Optional[int]:
+    """B14 L-6 (Pulp Cthulhu p. 77): the number a part declared on this roll stands at (Insane language: the language
+    at 75), which Luck on the roll is priced against; None: no such part."""
+    return next((int(t.part.versus) for t in rows(conn, roll_id)
+                 if t.how == "declared" and t.part is not None and t.part.versus), None)
+
+
 def consequence(part: data.Part, roll) -> Tuple[bool, Optional[int], int]:
     """Lane T4, W2: (due, versus, number) for a part's failure consequence on this roll as it stands (after Luck; the
     roll that replaced another is judged itself). A part with ``versus`` (Insane language: 75) is judged by the roll's
