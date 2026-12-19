@@ -97,27 +97,8 @@ class LaneNbTests(rs.RsBase):
         play.feed(0, 3)
         posted = self.press(view.con_button).response.calls[0]
         self.assertIn("CON", posted[2]["embed"].description + str(posted[2]["embed"].title))
-        again = self.press(view.conscious_button).response.calls[0]
+        again = self.press(view.con_button).response.calls[0]
         self.assertIn("used already", play.text_of(again))
-
-    def test_n3_stay_conscious_costs_round_one(self):
-        view = self.wound()
-        prompt = self.press(view.conscious_button).response.calls[0]
-        self.confirm(prompt, channel=TABLE)
-        self.assertEqual(self.values()[3], 49)
-
-    def test_the_next_round_is_refused_once_the_hero_is_down(self):
-        """Fix run X (review F8): round 2's prompt opened, then a hit to 0, then Confirm spent Luck for an unconscious,
-        dying hero. Confirm and a later press of the button now refuse and spend nothing."""
-        view = self.wound()
-        paid = self.confirm(self.press(view.conscious_button).response.calls[0], channel=TABLE)
-        self.assertEqual(self.values()[3], 49)
-        nxt = next(v for v in (c[2].get("view") for c in paid.response.calls) if hasattr(v, "next_button"))
-        prompt = self.press(nxt.next_button).response.calls[0]
-        self.kadjust(hp="-12")                                  # 12 -> 0: Dying
-        for press in (self.confirm(prompt, channel=TABLE), self.press(nxt.next_button)):
-            self.assertIn("no longer applies", play.text_of(press.response.calls[0]))
-        self.assertEqual(self.values()[3], 49)
 
     def test_n4_cheat_death_offers_sanity_roll(self):
         prompt = self.pulp_cmd("cheat_death", play.it(ALICE, TABLE))
@@ -152,7 +133,8 @@ class LaneNbTests(rs.RsBase):
 
     def test_j2_a_follow_up_acts_on_the_investigator_it_was_about(self):
         """A wound to Alice's personal hero Pia at LOUNGE; Alice then makes Ada (in Masks) active: Roll CON and Stay
-        conscious refuse and use nothing up (nothing rolled, no Luck taken); back on Pia, Roll CON rolls for Pia."""
+        conscious refuse and use nothing up (nothing rolled, no Luck taken); back on Pia, Roll CON rolls for Pia. Sweep W:
+        Stay conscious (Luck) is offered on the failed roll's post, not here."""
         from cocbot.characters.service import InvestigatorService
         from cocbot.pulp.service import PulpService
         with self.conn() as c:
@@ -166,7 +148,7 @@ class LaneNbTests(rs.RsBase):
         with self.conn() as c:
             InvestigatorService(c).select(ALICE, self.ada_id, play.GUILD)
         rolls = self.q("SELECT COUNT(*) FROM rolls")[0][0]
-        for button in (view.con_button, view.conscious_button):
+        for button in (view.con_button,):
             i = play.it(ALICE, play.LOUNGE)
             self.arun(button.callback(i))
             self.assertIn("This result is about Pia", play.text_of(i.response.calls[0]))

@@ -1,0 +1,116 @@
+"""Sweep batch W: wounds, dying and healing (docs/PULP.md "Rolls the bot judges", 2.6, 2.15; Keeper Rulebook p. 120;
+Pulp Cthulhu pp. 61, 66-67).
+
+By hand: Ada (Pulp, Masks at TABLE) has 24 HP, CON 55, Luck 50; Bob (standard 7e, Lamp) has 12 HP, CON 55. A hit of
+12 on Ada at 5 HP leaves her dying (half her maximum or more, to 0); a CON of 60 fails against 55, a Luck spend of 5
+makes it 55, a success; a push that rolls 20 succeeds. A hit of 12 on Ada at 20 HP calls for a CON roll; 90 fails.
+A hit of 6 on Bob is a Major Wound (half of 12); a later hit of 1 does not cancel its CON roll.
+Mocked interactions, a real temporary database (tests.test_lane_rs's fixtures).
+"""
+import unittest
+
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests.test_discord_layer import HAVE_DISCORD, set_input
+from tests.test_lane_nb import Message
+from tests.test_lane_rs import ALICE, BOB, ERIN, KEEPER, LAMP_CH, TABLE
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class SweepWTests(rs.RsBase):
+    def marks(self, iid=None):
+        return sorted(r[0] for r in self.q("SELECT state_key FROM campaign_conditions WHERE investigator_id=? AND "
+                                           "removed_at IS NULL AND state_key IS NOT NULL", iid or self.ada_id))
+
+    def press(self, button, uid=ALICE, channel=TABLE):
+        i = play.it(uid, channel, message=Message())
+        self.arun(button.callback(i))
+        return i
+
+    def failed_dying_roll(self):
+        self.reader.execute("UPDATE campaign_conditions SET removed_at='cleared by the test'")
+        self.reader.commit()
+        self.put(hp=5, luck=50)
+        view = self.kadjust("Ada", hp="-12")[2]["view"]
+        play.feed(0, 6)                                         # 60 against CON 55: fails
+        roll_view = self.press(view.con_button).response.calls[0][2]["view"]
+        self.assertEqual(self.marks(), ["dead", "unconscious_zero"])
+        return roll_view
+
+    def test_luck_or_a_push_that_saves_the_dying_roll_undoes_the_death(self):
+        roll_view = self.failed_dying_roll()
+        opened = self.press(roll_view.luck_button)
+        spend = play.it(ALICE, TABLE)
+        self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(spend))      # Regular: 5 Luck
+        self.assertEqual(self.marks(), ["dying", "unconscious_zero"])
+        self.assertIn("the dying roll is now a success", spend.followup.calls[0][0][0])
+        self.assertEqual(self.values()[3], 45)
+        roll_view = self.failed_dying_roll()                    # again, from a fresh death: pushed this time
+        opened = self.press(roll_view.push_button)
+        modal = opened.response.calls[0][1][0]
+        set_input(modal.line, "I hold on")
+        play.feed(0, 2)                                         # 20: a success
+        self.arun(modal.on_submit(play.it(ALICE, TABLE)))
+        self.assertEqual(self.marks(), ["dying", "unconscious_zero"])
+
+    def test_staying_conscious_answers_the_failed_roll_and_lifts_the_mark(self):
+        self.put(hp=20, luck=50)
+        view = self.kadjust("Ada", hp="-12")[2]["view"]
+        play.feed(0, 9)                                         # 90: fails
+        failed = self.press(view.con_button)
+        self.assertEqual(self.marks(), ["unconscious_con"])
+        conscious = failed.followup.calls[0][1]["view"]
+        paid = play.PulpDiscordTests.confirm(self, self.press(conscious.conscious_button).response.calls[0],
+                                             channel=TABLE)
+        self.assertEqual((self.marks(), self.values()[3]), ([], 49))       # round 1: 1 Luck, the mark lifted
+        posted = [k.get("view") for _, k in paid.followup.calls] + [c[2].get("view") for c in paid.response.calls]
+        nxt = next(v for v in posted if hasattr(v, "fall_button"))
+        self.press(nxt.fall_button, KEEPER)                     # a Keeper may say they stop paying
+        self.assertEqual(self.marks(), ["unconscious_con"])
+
+    def test_the_next_round_needs_the_wound_to_stand(self):
+        """Review of sweep W: round 1 paid, then the Keeper reverts the hit (its later lines first, newest first):
+        Confirm on round 2 spends nothing (Luck stays 49)."""
+        from cocbot.campaigns.service import CampaignService
+        self.put(hp=20, luck=50)
+        view = self.kadjust("Ada", hp="-12")[2]["view"]
+        hit = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='hp'")[0][0]
+        play.feed(0, 9)
+        conscious = self.press(view.con_button).followup.calls[0][1]["view"]
+        paid = play.PulpDiscordTests.confirm(self, self.press(conscious.conscious_button).response.calls[0],
+                                             channel=TABLE)
+        posted = [k.get("view") for _, k in paid.followup.calls] + [c[2].get("view") for c in paid.response.calls]
+        prompt = self.press(next(v for v in posted if hasattr(v, "next_button")).next_button).response.calls[0]
+        with self.conn() as c:
+            svc = CampaignService(c)
+            for (line,) in self.q("SELECT event_id FROM campaign_events WHERE event_id > ? AND kind IN "
+                                  "('condition_add', 'condition_remove') ORDER BY event_id DESC", hit):
+                svc.revert(KEEPER, self.cid, line)
+            svc.revert(KEEPER, self.cid, hit)
+        refused = play.PulpDiscordTests.confirm(self, prompt, channel=TABLE)
+        self.assertIn("buys nothing", play.text_of(refused.response.calls[0]))
+        self.assertEqual((self.values()[0], self.values()[3], self.marks()), (20, 49, []))
+
+    def test_a_dying_hero_needs_first_aid_before_medicine_or_natural_healing(self):
+        self.put(hp=5)
+        self.kadjust("Ada", hp="-12")
+        play.feed(1, 0)                                         # Erin's Medicine: 01
+        i = play.it(ERIN, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, "Medicine", 0, None, True, False, None))
+        pick = self.press(i.response.calls[0][2]["view"].heal_button, ERIN).response.calls[0][2]["view"]
+        pick.select._values = [str(self.ada_id)]
+        refused = play.it(ERIN, TABLE)
+        self.arun(pick._picked(refused))
+        self.assertIn("only a First Aid success stabilises", play.text_of(refused.response.calls[0]))
+        natural = self.pulp_cmd("heal", play.it(ALICE, TABLE), play.choice("natural"))
+        self.assertIn("natural healing starts only once", play.text_of(natural))
+        self.assertEqual((self.values()[0], self.marks()), (0, ["dying", "unconscious_zero"]))
+
+    def test_a_later_hit_leaves_the_major_wound_roll_owed(self):
+        self.put(iid=self.bob_id, hp=12)
+        self.kadjust("Bob", channel=LAMP_CH, hp="-6")
+        later = self.kadjust("Bob", channel=LAMP_CH, hp="-1")[2]["view"]
+        self.assertEqual([b.label for b in later.children], ["Roll CON"])
+        play.feed(0, 9)                                         # 90: fails
+        self.press(later.con_button, BOB, LAMP_CH)
+        self.assertEqual(self.marks(self.bob_id), ["major_wound", "unconscious_con"])

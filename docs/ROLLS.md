@@ -224,7 +224,8 @@ Our readings, where the book leaves room:
 - a day's rest skips the dying, the stabilised and the dead as well as those with a Major Wound;
 - a Critical on the week's roll counts as an Extreme success;
 - a hit on an investigator already at 0 is judged as any hit (more than the maximum: Dead; a Major Wound: marked, and dying); regular damage then does nothing more. One that sets a state is logged as a history line of its own ("a hit of N at 0 HP"), as in Pulp: the states are keyed to it, and reverting it takes them away and puts back the Dying a killing hit replaced;
-- a plain `/check CON` posted by a dying or stabilised investigator in its campaign counts as the roll the state calls for (the dying roll, or the hourly one); the buttons read the states again at each press and refuse a roll no longer due.
+- a plain `/check CON` posted by a dying or stabilised investigator in its campaign counts as the roll the state calls for (the dying roll, or the hourly one); the buttons read the states again at each press and refuse a roll no longer due;
+- the dying, hourly and Major Wound CON rolls follow their final result: Luck spent on a failed one, or a successful push, takes back what the failure set (Dead, Unconscious, the hourly roll's lost hit point), says so in public and on the roll; a Keeper may press the player's button and roll it for them in the open (no Luck on that roll). A later hit does not cancel a Major Wound's CON roll still owed (p. 120): the later hit's post offers it again (docs/PULP.md "Rolls the bot judges").
 
 ## 12. Age at creation (lane AG)
 

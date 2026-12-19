@@ -1,0 +1,246 @@
+"""Sweep W, W1: a roll the bot judges follows its final result (docs/PULP.md "Rolls the bot judges").
+
+The bot judges these CON rolls the moment they are made, and writes what a failure sets: the dying roll (both rulesets:
+Dead in place of Dying), the Pulp wound's CON roll to stay conscious and the 7e Major Wound's CON roll (Unconscious),
+and the 7e stabilised investigator's hourly roll (the hit point lost, Dying in place of Stabilised). Each judgement is
+recorded as one history line (JUDGED) naming the history lines it wrote. When Luck, a successful push or an after-roll
+talent later turns a failed judged roll into a success, undo() takes those lines back (each with a revert line of its
+own, as the Keeper's Revert would) and records UNDONE; the roll's own text and a public line say so. A line that
+cannot be taken back because the sheet changed since (a mark held again, a mark that no longer fits, hit points
+changed) is left, and the post asks the Keeper to look.
+
+The psychic cost's CON roll (cocbot.pulp.psychic.settle) is not re-judged: its success would take hit points through
+the wound writer and rewrite the stored payment. Luck and Push are not offered on it, and its post says why (blocked).
+
+Every writer here runs inside its caller's transaction, except undo_now.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import Callable, Optional, Tuple
+
+JUDGED = "judged_roll"      # ref_id: the roll; field: the kind; old_value: JSON list of the lines written; new_value: failed | held
+UNDONE = "judged_undone"    # ref_id: the judged roll; field: the kind; old_value: how; new_value: the roll that succeeded
+DYING, CON, MAJOR_CON, HOURLY = "dying", "con", "major_con", "hourly"
+KINDS = (DYING, CON, MAJOR_CON, HOURLY)
+LUCK, PUSH, TALENT = "luck", "push", "talent"
+FAILED, HELD = "failed", "held"
+
+
+@dataclass(frozen=True)
+class Judged:
+    roll_id: int
+    kind: str
+    failed: bool
+    lines: Tuple[int, ...]
+    undone_how: Optional[str] = None        # set once undone
+    undone_by: Optional[int] = None         # the roll that made it a success
+    partial: bool = False
+
+
+@dataclass(frozen=True)
+class Undone:
+    kind: str
+    roll_id: int                # the judged roll
+    by_roll: int                # the roll whose success undid it
+    how: str
+    campaign_id: int
+    investigator_id: int
+    name: str
+    user_id: str
+    partial: bool
+
+
+def _top(conn) -> int:
+    r = conn.execute("SELECT COALESCE(MAX(event_id), 0) FROM campaign_events").fetchone()
+    return int(r[0])
+
+
+def judge(svc, roll, kind: str, campaign_id: int, investigator_id: int, fail: Optional[Callable[[], object]] = None):
+    """Record the judgement of the roll: a success "held"; a failure runs fail (the state writer) and records the
+    history lines it wrote. Returns what fail returned (None on a success). Inside the caller's transaction."""
+    start = _top(svc.conn)
+    out = fail() if (fail is not None and not roll.met) else None
+    record(svc, roll, kind, campaign_id, investigator_id, start)
+    return out
+
+
+def record(svc, roll, kind: str, campaign_id: int, investigator_id: int, start: int) -> None:
+    """The JUDGED line for the roll: the investigator's history lines written after event "start" that change a mark
+    or hit points (what the failure set). Once per roll."""
+    if judged(svc.conn, roll.id) is not None:
+        return
+    rows = svc.conn.execute(
+        "SELECT event_id FROM campaign_events WHERE event_id > ? AND campaign_id=? AND investigator_id=? AND "
+        "(kind IN ('condition_add', 'condition_remove') OR (kind='resource' AND field='hp')) ORDER BY event_id",
+        (int(start), int(campaign_id), int(investigator_id))).fetchall()
+    lines = [int(r[0]) for r in rows] if not roll.met else []
+    svc._log(campaign_id, roll.user_id, JUDGED, investigator_id, kind, json.dumps(lines), HELD if roll.met else FAILED,
+             ref_id=int(roll.id))
+
+
+def judged(conn, roll_id: Optional[int]) -> Optional[Judged]:
+    if roll_id is None:
+        return None
+    r = conn.execute("SELECT field, old_value, new_value FROM campaign_events WHERE kind=? AND ref_id=? "
+                     "ORDER BY event_id LIMIT 1", (JUDGED, int(roll_id))).fetchone()
+    if r is None:
+        return None
+    try:
+        lines = tuple(int(x) for x in json.loads(r[1] or "[]"))
+    except (TypeError, ValueError):
+        lines = ()
+    u = conn.execute("SELECT old_value, new_value, reason FROM campaign_events WHERE kind=? AND ref_id=? "
+                     "ORDER BY event_id LIMIT 1", (UNDONE, int(roll_id))).fetchone()
+    return Judged(int(roll_id), str(r[0]), r[2] == FAILED, lines,
+                  None if u is None else str(u[0]), None if u is None or u[1] is None else int(u[1]),
+                  u is not None and u[2] == "partial")
+
+
+def root_of(conn, roll) -> Optional[int]:
+    """The judged roll this roll stands for: itself, the roll it pushes, or the first roll of its chain of after-roll
+    talent replacements (None: no judged roll)."""
+    from cocbot.pulp.roll_talents import replaces
+    rid, seen = int(roll.id), set()
+    while rid not in seen:
+        seen.add(rid)
+        if judged(conn, rid) is not None:
+            return rid
+        r = conn.execute("SELECT attempt, parent_roll_id FROM rolls WHERE roll_id=?", (rid,)).fetchone()
+        prev = replaces(conn, rid)
+        if prev is None and r is not None and r[0] == "pushed" and r[1] is not None:
+            prev = int(r[1])
+        if prev is None:
+            return None
+        rid = int(prev)
+    return None
+
+
+def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
+    """The roll (the judged roll itself after Luck, its push, or a talent's replacement) is now a success: take back
+    what the failure of the judged roll it stands for set. None: nothing to undo (no judged roll, it held, already
+    undone, or the roll is not a success). Inside the caller's transaction."""
+    from cocbot.pulp import states as S
+    conn = svc.conn
+    if not roll.met:
+        return None
+    rid = root_of(conn, roll)
+    j = judged(conn, rid)
+    if j is None or not j.failed or j.undone_how is not None:
+        return None
+    ev = conn.execute("SELECT campaign_id, investigator_id FROM campaign_events WHERE kind=? AND ref_id=?",
+                      (JUDGED, int(rid))).fetchone()
+    cid, iid = int(ev[0]), int(ev[1])
+    partial = False
+    pulp = S._pulp(svc, cid)
+    rows = {}
+    for line in j.lines:
+        rows[line] = conn.execute("SELECT kind, field, old_value, new_value, ref_id, reverted_by_event_id FROM "
+                                  "campaign_events WHERE event_id=?", (int(line),)).fetchone()
+    # the marks it set go first, then the hit points come back, then the marks it removed (so a Dying comes back
+    # once the Dead beside it has gone, and a Stabilised once its hit point is back)
+    order = {"condition_add": 0, "resource": 1, "condition_remove": 2}
+    for line in sorted((x for x in j.lines if rows[x] is not None), key=lambda x: (order.get(rows[x][0], 3), -x)):
+        e = rows[line]
+        if e[5] is not None:                        # reverted already (the Keeper's Revert): nothing left to take back
+            continue
+        kind, field, old, new, ref, _ = e
+        if kind == "condition_add":
+            n = conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ',"
+                             "'now') WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), int(ref))).rowcount
+            if not n:                               # removed since: nothing to take back; a round of staying
+                from cocbot.pulp.conscious import FALL  # conscious that lifted it no longer puts it back
+                svc._log(cid, actor_id, FALL, iid, None, None, "gone", ref_id=int(ref))
+                continue
+            back = svc._log(cid, actor_id, "revert", iid, "condition", new, None, None, ref_id=int(ref), reverts=line)
+        elif kind == "condition_remove":
+            k = conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=? AND removed_at IS NOT NULL",
+                             (int(ref),)).fetchone()
+            h = S.held(conn, cid, iid)
+            key = None if k is None else k[0]
+            if (key is None or key in h or S.DEAD in h
+                    or (key in (S.UNCONSCIOUS_ZERO, S.UNCONSCIOUS_CON) and {S.UNCONSCIOUS_ZERO, S.UNCONSCIOUS_CON} & set(h))
+                    or not S.fits(svc, cid, iid, key, S._hp(svc, cid, iid), h, pulp)):
+                partial = True
+                continue
+            conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?",
+                         (int(ref),))
+            back = svc._log(cid, actor_id, "revert", iid, "condition", None, old, None, ref_id=int(ref), reverts=line)
+        elif kind == "resource" and field == "hp":
+            p = svc._participant(cid, iid)
+            if p is None or str(p.hp) != str(new) or old in (None, "None"):
+                partial = True
+                continue
+            svc._set_value(cid, iid, "hp", int(old))
+            back = svc._log(cid, actor_id, "revert", iid, "hp", new, old, None, reverts=line)
+        else:
+            continue
+        conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, int(line)))
+    svc._log(cid, actor_id, UNDONE, iid, j.kind, how, str(int(roll.id)), "partial" if partial else None,
+             ref_id=int(rid))
+    name, user = S._who(conn, cid, iid)
+    return Undone(j.kind, int(rid), int(roll.id), how, cid, iid, name, user, partial)
+
+
+def undo_now(conn, roll, actor_id: object, how: str) -> Optional[Undone]:
+    """undo() in a transaction of its own (the Luck spend, the push and the talent replacement are written first)."""
+    from cocbot.campaigns.service import CampaignService
+    if roll is None or not roll.met:
+        return None
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        out = undo(CampaignService(conn), roll, actor_id, how)
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return out
+
+
+def heal_refusal(conn, roll) -> Optional[str]:
+    """Sweep W, W7: why Luck cannot change a First Aid or Medicine roll now (a message code; None: nothing here stops
+    it): its Heal was already given from this result, as Luck after a roll's damage is refused."""
+    if roll is None or roll.subject_kind != "skill" or roll.subject_key not in ("first_aid", "medicine"):
+        return None
+    done = conn.execute("SELECT 1 FROM campaign_events WHERE kind='pulp_heal' AND ref_id=? LIMIT 1",
+                        (int(roll.id),)).fetchone() or conn.execute(
+        "SELECT 1 FROM pulp_events WHERE request_id=? LIMIT 1", (f"nb_heal:{int(roll.id)}",)).fetchone()
+    return "sw_w_luck_after_heal" if done else None
+
+
+def first_aid_before(conn, campaign_id: int, investigator_id: int) -> Optional[Tuple[int, str]]:
+    """Sweep W, W7 (Keeper Rulebook p. 120): (roll, healer) of the First Aid heal the investigator was given since the
+    last hit that still stands, or None: a second First Aid on the same injuries is warned before it is given."""
+    r = conn.execute("SELECT e.event_id, e.ref_id, r.investigator_name FROM campaign_events e JOIN rolls r "
+                     "ON r.roll_id = e.ref_id WHERE e.kind='pulp_heal' AND e.campaign_id=? AND e.investigator_id=? "
+                     "AND r.subject_key='first_aid' ORDER BY e.event_id DESC LIMIT 1",
+                     (int(campaign_id), int(investigator_id))).fetchone()
+    if r is None:
+        return None
+    hit = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id > ? AND "
+                       "field='hp' AND reverted_by_event_id IS NULL AND (kind='hp_hit' OR (kind IN ('resource', "
+                       "'pulp_hp') AND CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER))) LIMIT 1",
+                       (int(campaign_id), int(investigator_id), int(r[0]))).fetchone()
+    return None if hit is not None else (int(r[1]), str(r[2] or "?"))
+
+
+def blocked(conn, roll) -> Optional[str]:
+    """Why Luck and Push are not offered on the roll (a string code), or None: the psychic cost's CON roll, which is
+    not re-judged."""
+    if roll is None or roll.subject_kind != "characteristic" or str(roll.subject_key or "").upper() != "CON":
+        return None
+    for (text,) in conn.execute("SELECT psychic_cost_json FROM rolls WHERE psychic_cost_json LIKE ?",
+                                (f"%{int(roll.id)}%",)):
+        try:
+            if json.loads(text or "{}").get("con_roll") == int(roll.id):
+                return "sw_w_no_luck_psychic"
+        except ValueError:
+            continue
+    return None
+
+
+__all__ = ["CON", "DYING", "HOURLY", "JUDGED", "Judged", "KINDS", "LUCK", "MAJOR_CON", "PUSH", "TALENT", "UNDONE",
+           "Undone", "blocked", "judge", "judged", "record", "root_of", "undo", "undo_now"]

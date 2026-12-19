@@ -604,6 +604,13 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: S
         text = "\n".join(lines)
     elif k == "stay_conscious":
         text = render("pp_done_conscious", lang, round=res.round_number, **common)
+        # sweep W, W2 (p. 61): what the round bought, and who puts the mark back
+        if getattr(res, "campaign_id", None) is None:
+            text += "\n" + render("sw_w_conscious_personal", lang, name=res.investigator_name)
+        elif getattr(res, "states", ()):
+            text += "\n" + render("sw_w_conscious_lifted", lang, name=res.investigator_name)
+        else:
+            text += "\n" + render("sw_w_conscious_kept", lang, name=res.investigator_name)
     elif k == "talent_spend":
         key = res.talent_key or ""
         text = "\n".join([render("pp_done_talent", data_lang(lang), tag=tag("auto"), talent=talent_display(key),
@@ -625,6 +632,9 @@ def state_lines(changes, lang: str, stabilised: bool = False) -> str:
     lines = change_lines(changes, lang)
     if stabilised:
         lines += [render("s1_stabilised", lang, name=c.name) for c in dying_removed(changes)]
+        # sweep W, W8 (pp. 66-67): back from the edge of death, a Sanity roll (0/1) follows
+        lines += [render("sw_w_saved_san_typed", lang, name=c.name) for c in dying_removed(changes)
+                  if not getattr(c, "std", False)]
     return "".join("\n" + line for line in lines)
 
 
@@ -746,6 +756,8 @@ def wound_text(name: str, w, campaign_name: Optional[str], lang: str, talents: S
              render("pp_wound_rule", lang),
              render("pp_wound_note_applied" if applied else "s1_wound_note_zero" if judged else "pp_wound_note_lookup",
                     lang)]
+    if w.outcome == "dead" and campaign_name is None:   # sweep W, W8: in a campaign the Dead mark's lines say it
+        lines.append(render("sw_w_blaze", lang))
     return "\n".join(lines + moment_lines(talents, "wound", lang, keeper_applies(context=campaign_name)))
 
 

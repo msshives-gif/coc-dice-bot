@@ -447,8 +447,11 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             text += "\n" + render("pp_kp_rules_luck_on", ctx.lang)
         if removed:             # fix run X: one name a line, so a long roster splits at a line, nothing cut
             both = {n for n, _, _ in unfit} & set(removed)     # fix FX3: then "Unconscious stays" is not said
-            text += "\n" + render("fx3_marks_removed" if both else "fx_x_marks_removed", ctx.lang) + \
-                "".join(f"\n• {n}" for n in removed)
+            if current.ruleset != PULP:                        # sweep W, W10: marks 7e cannot have produced
+                code = "sw_w_marks_unfit_7e"
+            else:
+                code = "fx3_marks_removed" if both else "fx_x_marks_removed"
+            text += "\n" + render(code, ctx.lang) + "".join(f"\n• {n}" for n in removed)
         if unfit:
             from cocbot.pulp.states import unfit_line
             text += "".join("\n" + unfit_line(n, hp, keys, ctx.lang) for n, hp, keys in unfit)

@@ -904,7 +904,7 @@ def applied_post(db_path: str, a: Applied, lang: str, key: str):
         if hit_gone(db_path, a.campaign_id, a.investigator_id, dying.hit_event, final) is not None:
             dying = None                                                 # a later hit came after the Major Wound
     con = None
-    if not ({DYING, DEAD, UNCONSCIOUS_ZERO, UNCONSCIOUS_CON} & set(final)):
+    if not ({DYING, DEAD, UNCONSCIOUS_ZERO, UNCONSCIOUS_CON} & set(final)) and type(dying).__name__ != "MajorConView":
         for n, total, after, amount, res in reversed(written):
             if res.hp_event_id is not None:
                 con = con_view(db_path, a.campaign_id, a.investigator_id, res.hp_event_id, lang, f"{key}:{n}")

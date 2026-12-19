@@ -7,10 +7,11 @@ The bot informs and refuses nothing here. Each function reads only what the bot 
 * ignoring a fumble: the hero's latest roll in the Luck window (30 minutes). No roll, a roll that is not a fumble, or a
   fumble already ignored is said; a Firearms roll that is not a fumble says nothing (the bot does not know which weapon
   was fired, so it cannot tell a malfunction).
-* staying conscious: in a campaign, the hero's latest hit-point change; a CON roll is due after one hit of half the
-  maximum or more that left the hero above 0, made in the window or kept going by a round paid in it (ours). The round
-  the bot believes it is: one more than the last round paid since that hit, else 1. On the personal sheet the bot keeps
-  no record of wounds, so only the round is said, when a round was paid in the window.
+* staying conscious (sweep W, W2; p. 61): in a campaign, the spend buys something while the hero holds an Unconscious
+  mark (a failed CON roll to stay conscious, or being knocked out) or is kept awake by a round already paid
+  (cocbot.pulp.conscious); a hero awake with no mark, or marked Dead, is said. The round the bot believes it is: one
+  more than the last round paid since the mark was lifted, else 1. On the personal sheet the bot keeps no record of
+  wounds, so only the round is said, when a round was paid in the window.
 * halving a Sanity loss: the hero's latest Sanity roll in the window; none, a success (halving, not Resilient alone),
   a reduction already made since it, or (in a campaign) a loss the Keeper already took on it.
 * talents with a Luck cost: Master of Disguise's die is bought on the roll (/check declare:), so a spend alone adds it
@@ -119,66 +120,30 @@ def _last_round(conn: sqlite3.Connection, investigator_id: int, campaign_id: Opt
     return None if n is None else (int(n), int(r[1]))
 
 
-def _due_hit(conn: sqlite3.Connection, hero):
-    """In a campaign: (damage, created_at, minutes ago) of the hit that calls for a CON roll now, or None: the latest
-    such hit, looked for past smaller hits and heals made after it, made in the window or kept going by a round paid
-    in it."""
-    from cocbot.campaigns.service import resource_max
-    from cocbot.pulp import rules as R
-    from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_ZERO, held
-    cid, inv = hero.ctx.campaign.id, hero.inv
-    top = resource_max(inv, "hp")
-    if top is None or top < 1:
-        return None
-    if {DEAD, DYING, UNCONSCIOUS_ZERO} & set(held(conn, cid, inv.id)) or (inv.hp is not None and int(inv.hp) < 1):
-        return None
-    rows = conn.execute(f"SELECT old_value, new_value, created_at, created_at >= {_SINCE}, "
-                        f"{_AGO.format(col='created_at')} FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
-                        "AND field='hp' AND kind IN ('resource', 'pulp_hp') AND reverted_by_event_id IS NULL "
-                        "ORDER BY event_id DESC LIMIT 50", (cid, inv.id)).fetchall()
-    for r in rows:
-        try:
-            old, new = int(r[0]), int(r[1])
-        except (TypeError, ValueError):
-            continue
-        if new >= old or new < 1 or R.wound_outcome(top, old, old - new).outcome != "con_roll":
-            continue                                  # a smaller hit or a heal: look further back
-        if not r[3]:                                  # an older hit, kept going by a round paid in the window
-            last = _last_round(conn, inv.id, cid, str(r[2]))
-            if last is None or last[1] > MINUTES:
-                return None
-        return old - new, str(r[2]), int(r[4])
-    return None
-
-
 def stay_conscious(conn: sqlite3.Connection, hero, round_number: int, cost: int) -> List[Msg]:
     inv = hero.inv
     if hero.ctx is None:                              # the personal sheet keeps no wounds: the round only
         since = str(conn.execute(f"SELECT {_SINCE}").fetchone()[0])
         last = _last_round(conn, inv.id, None, since)
+        out = [Msg("sw_w_wn_conscious_personal", name=inv.name)]    # sweep W review: said before Confirm
         if last is None or last[0] + 1 == round_number:
-            return []
+            return out
         return [Msg("wn_conscious_round", name=inv.name, typed=round_number, round=last[0] + 1, cost=cost,
-                    why=Msg("wn_why_paid", last=last[0], ago=_ago(last[1])))]
+                    why=Msg("wn_why_paid", last=last[0], ago=_ago(last[1])))] + out
     cid = hero.ctx.campaign.id
-    hit = _due_hit(conn, hero)
-    if hit is None:
-        return [Msg("wn_conscious_no_hit", name=inv.name, minutes=MINUTES, cost=cost)]
-    damage, at, ago = hit
-    last = _last_round(conn, inv.id, cid, at)
-    if last is None:                                  # no round paid yet: a CON roll passed since the hit needs none
-        con = conn.execute("SELECT roll_id FROM rolls WHERE investigator_id=? AND campaign_id=? AND "
-                           f"subject_kind='characteristic' AND subject_key='CON' AND created_at >= ? AND {_SEEN} "
-                           "ORDER BY roll_id DESC LIMIT 1", (inv.id, cid, at)).fetchone()
-        roll = _get(conn, int(con[0])) if con is not None else None
-        if roll is not None and roll.met:
-            return [Msg("wn_conscious_con_passed", name=inv.name, id=roll.id, cost=cost)]
+    # sweep W, W2 (p. 61): the spend answers a failed CON roll or being knocked out: it lifts an Unconscious mark, or
+    # keeps going a round already paid; anything else buys nothing the bot can see
+    from cocbot.pulp.conscious import live_lift, why_not
+    why = why_not(conn, cid, inv.id)
+    if why is not None:
+        return [Msg(f"sw_w_wn_conscious_{why}", name=inv.name, cost=cost)]
+    lifted = live_lift(conn, cid, inv.id)
+    last = _last_round(conn, inv.id, cid, lifted[3]) if lifted is not None else None
     believed = 1 if last is None else last[0] + 1
     if believed == round_number:
         return []
-    why = (Msg("wn_why_hit", damage=damage, ago=_ago(ago)) if last is None
-           else Msg("wn_why_paid", last=last[0], ago=_ago(last[1])))
-    return [Msg("wn_conscious_round", name=inv.name, typed=round_number, round=believed, cost=cost, why=why)]
+    why_msg = Msg("wn_why_paid", last=last[0], ago=_ago(last[1])) if last is not None else Msg("sw_w_why_new")
+    return [Msg("wn_conscious_round", name=inv.name, typed=round_number, round=believed, cost=cost, why=why_msg)]
 
 
 # --- 2.5 halving a Sanity loss ------------------------------------------------------------------------------------
@@ -226,9 +191,22 @@ def talent_spend(conn: sqlite3.Connection, hero, key: str, cost: int) -> List[Ms
     return []
 
 
+def scratch(conn: sqlite3.Connection, hero) -> List[Msg]:
+    """Sweep W, W3 (p. 61): It's Only a Scratch on a hero marked Dying can still save them, where the
+    Keeper allows it; the confirmation says to ask first (the spend is not refused)."""
+    if hero.ctx is None:
+        return []
+    from cocbot.pulp.states import DYING, held
+    if DYING in held(conn, hero.ctx.campaign.id, hero.inv.id):
+        return [Msg("sw_w_wn_scratch_dying", name=hero.inv.name)]
+    return []
+
+
 def for_preview(conn: sqlite3.Connection, hero, kind: str, terms: dict, *, round_number: int = 0) -> List[Msg]:
     """The lines a confirmation shows first for 'kind' (PulpService.preview), from the action's own terms."""
     cost = int(terms.get("cost") or 0)          # type: ignore[call-overload]
+    if kind == "scratch":
+        return scratch(conn, hero)
     if kind == "ignore_fumble":
         return ignore_fumble(conn, hero, cost)
     if kind == "stay_conscious":

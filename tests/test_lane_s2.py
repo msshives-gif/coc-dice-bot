@@ -92,7 +92,8 @@ class LaneS2Tests(rs.RsBase):
                          [("Roll CON (dying)", 0), ("Avoid death (all Luck)", 0), ("Roll INT: Ada", 1)])
         check_view_limits(self, view)
         dying, sanity = view.parts
-        self.assertIn("belongs to someone else", play.text_of(self.press(dying.con_button, ERIN).response.calls[0]))
+        self.assertIn("or a Keeper of the campaign, can press this",       # sweep W, W4: a Keeper may press it
+                      play.text_of(self.press(dying.con_button, ERIN).response.calls[0]))
         self.assertIn("Only the player of Ada",
                       play.text_of(self.press(sanity.buttons.int_button, ERIN).response.calls[0]))
         posted = Message()

@@ -35,6 +35,9 @@ def wound(c: QuickChange, ruleset: str):
     below 1 (/pulp wound refuses it)."""
     if c.field != "hp" or ruleset != PULP or c.loss <= 0 or c.maximum < 1:
         return None
+    from cocbot.pulp.states import is_not_a_hit
+    if is_not_a_hit():                          # sweep W, W6: the Battered bout's halving is not a hit
+        return None
     if not c.applied and c.old != 0:            # stopped at the maximum: no hit
         return None
     return R.wound_outcome(c.maximum, c.old, c.loss)         # a hit on a hero at 0 too: it is judged
@@ -71,6 +74,9 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True) -> List[str]
         if w is not None:
             from cocbot.ui.pulp_text import wound_line_code
             lines.append(render(wound_line_code(w), lang, max=w.max_hp))
+        if c.field == "mp" and c.asked is not None and c.asked < 0 and c.new == 0 and c.old + c.asked < 0:
+            # sweep W, W10 (Keeper Rulebook p. 176): magic points past 0 come off hit points; the Keeper's to take
+            lines.append(render("sw_w_mp_short", lang, short=-(c.old + c.asked), asked=-c.asked, paid=c.old))
         loss = sanity_loss(c)
         if loss and insanity_line:          # lane S2: False when the post carries Roll INT (sanity_day_views)
             lines.append(render("qa_san_insanity", lang, loss=loss))

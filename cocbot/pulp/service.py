@@ -202,6 +202,21 @@ def _result_from_row(row: sqlite3.Row, replayed: bool) -> PulpActionResult:
                             event_id=int(row["event_id"]), replayed=replayed)
 
 
+def refuse_heal_marks(conn, hero, kind: str) -> None:
+    """Sweep W, W3 (Pulp Cthulhu pp. 66-67): in a Pulp campaign, healing a hero marked Dead is refused (Avoiding
+    Certain Death is the only way back), and so are Medicine and natural healing for a hero marked Dying: only a First
+    Aid success stabilises them, and the rest follows it. It's Only a Scratch on a dying hero is the Keeper's call
+    (p. 61): its confirmation says so (cocbot.pulp.spend_warnings), it is not refused."""
+    if hero.ctx is None or hero.rules.ruleset != PULP:
+        return
+    from cocbot.pulp.states import DEAD, DYING, held
+    h = held(conn, hero.ctx.campaign.id, hero.inv.id)
+    if DEAD in h:
+        raise InvalidState(Msg("sw_w_heal_dead", name=hero.inv.name))
+    if DYING in h and kind in ("medicine", "natural"):
+        raise InvalidState(Msg(f"sw_w_heal_dying_{kind}", name=hero.inv.name))
+
+
 class PulpService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
@@ -660,6 +675,10 @@ class PulpService:
             self.campaigns.pulp_change_in_tx(actor_id, campaign_id, inv.id, kind, luck_before, luck_after,  # type: ignore[arg-type]
                                              hp_before, hp_after, event_id)  # type: ignore[arg-type]
             states = self.campaigns.last_states
+            if kind == "stay_conscious":      # sweep W, W2: the round paid lifts the Unconscious mark held
+                from cocbot.pulp.conscious import lift
+                states = tuple(states) + tuple(lift(self.campaigns, campaign_id, inv.id, actor_id,  # type: ignore[arg-type]
+                                                    int(outcome.get("round_number") or 1)))
             if san_changes:       # lane Rs2: the event /adjust writes (player as actor), so the Keeper can revert it
                 self.campaigns._set_value(campaign_id, inv.id, "san", san_after)  # type: ignore[arg-type]
                 self.campaigns._log(campaign_id, actor_id, "resource", inv.id, "san", san_before, san_after,  # type: ignore[arg-type]
@@ -708,6 +727,7 @@ class PulpService:
     # can never show a cost or a refusal the action would not apply.
     def _scratch_terms(self, hero: _Hero, luck: int) -> Dict[str, object]:
         hp, hp_max = self.hit_points(hero.inv)
+        refuse_heal_marks(self.conn, hero, "scratch")         # sweep W, W3: a hero marked Dead heals nothing
         if hp >= hp_max:
             raise InvalidState(Msg("pulp_scratch_full", hp=hp))
         self._need(luck, R.SCRATCH_COST)
@@ -959,6 +979,7 @@ class PulpService:
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             hp, hp_max = self.hit_points(hero.inv)
+            refuse_heal_marks(self.conn, hero, kind)          # sweep W, W3: dying needs First Aid; Dead heals nothing
             quick = "quick_healer" in hero.inv.talents
             from cocbot.pulp.amnesia import held as suspension      # lane Am: not applied while suspended
             off = quick and kind == "natural" and suspension(self.conn, hero.inv.id) is not None

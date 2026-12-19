@@ -256,6 +256,8 @@ def register_commands(bot: CocBot) -> None:
             request.sent()                      # lane Tk3, Y3: its window counts from the posting
             return
         roll = out.roll
+        from apps.discord_bot.wound_views import after_check, judge_check   # lane S3; sweep W: judged before drawn
+        judged_now = judge_check(bot.db_path, roll, interaction.user.id, lang)
         embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang)
         kwargs = {"embed": embed}
         view = roll_view(bot.db_path, roll, interaction.user.display_name, lang)
@@ -265,8 +267,7 @@ def register_commands(bot: CocBot) -> None:
             kwargs["ephemeral"] = True
         from apps.discord_bot.pulp_next import hold         # its buttons are removed from it when their time is up
         hold(view, await interaction.response.send_message(**kwargs))
-        from apps.discord_bot.wound_views import after_check    # lane S3: a dying or stabilised 7e CON check
-        await after_check(bot.db_path, interaction, roll, lang)
+        await after_check(bot.db_path, interaction, roll, lang, judged_now)
 
     @tree.command(name="rolls", description="Your recent checks (private)")
     @app_commands.describe(roll="Show one roll in detail (its number, e.g. 12)")

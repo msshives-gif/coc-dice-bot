@@ -84,10 +84,31 @@ async def sheet_command(db_path: str, interaction: discord.Interaction, investig
                                             ephemeral=True)
 
 
+def concealed_notes(db_path: str, roll, lang: str) -> list:
+    """Sweep W, W4: what a concealed check is not. A CON check for a participant marked Dying (or Stabilised, 7e) is
+    not their dying (or hourly) roll: the open roll is, made with that state's button by the player or a Keeper for
+    them. A success earns no improvement tick here: none is offered on a roll the player did not make."""
+    from cocbot.pulp.states import DYING, STABILISED, held
+    out = []
+    name = roll.investigator_name or "?"
+    if (roll.subject_kind == "characteristic" and str(roll.subject_key or "").upper() == "CON"
+            and roll.campaign_id is not None and roll.investigator_id is not None):
+        with get_conn(db_path) as conn:
+            h = held(conn, roll.campaign_id, roll.investigator_id)
+        if DYING in h:
+            out.append(render("sw_w_concealed_not_dying", lang, name=name))
+        elif STABILISED in h:
+            out.append(render("sw_w_concealed_not_hourly", lang, name=name))
+    if roll.subject_kind == "skill" and roll.met:
+        out.append(render("sw_w_concealed_no_tick", lang, name=name, what=roll.subject_label))
+    return out
+
+
 def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: object) -> discord.Embed:
     from apps.discord_bot.roll_views import roll_embed
     line = render(code, lang, name=roll.investigator_name or "?", keeper=mention(keeper))
-    return roll_embed(db_path, roll, keeper_name, lang, extra_lines=[line], buttons=False)
+    return roll_embed(db_path, roll, keeper_name, lang, extra_lines=[line] + concealed_notes(db_path, roll, lang),
+                      buttons=False)
 
 
 async def check_command(db_path: str, interaction: discord.Interaction, investigator: str, subject: str,

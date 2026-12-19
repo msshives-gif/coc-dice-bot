@@ -20,7 +20,8 @@ from typing import List, Optional
 
 import discord
 
-from apps.discord_bot.pulp_next import _OnceView, _say, drop_stale, hold, post_check_roll, post_followup, write_states
+from apps.discord_bot.pulp_next import (_OnceView, _say, con_roll_for, drop_stale, hold, post_check_roll, post_followup,
+                                        write_states)
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.campaigns import wounds as WD
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
@@ -43,6 +44,18 @@ def actor_lang(db_path: str, interaction) -> str:
     from cocbot.preferences import get_language
     with get_conn(db_path) as conn:
         return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+
+
+def _player(db_path: str, campaign_id: int, investigator_id: int, fallback: object) -> object:
+    """Sweep W, W4: the player of a participant (a follow-up button is theirs, even when a Keeper pressed for them)."""
+    with get_conn(db_path) as conn:
+        r = conn.execute("SELECT user_id FROM campaign_investigators WHERE campaign_id=? AND investigator_id=?",
+                         (int(campaign_id), int(investigator_id))).fetchone()
+    return r[0] if r is not None else fallback
+
+
+def _owner_ctx(db_path: str, campaign_id: int, investigator_id: int, interaction, lang: str) -> Ctx:
+    return _ctx_for(db_path, _player(db_path, campaign_id, investigator_id, interaction.user.id), lang)
 
 
 def _held(db_path: str, campaign_id: int, investigator_id: int):
@@ -92,6 +105,7 @@ class MajorConView(_OnceView):
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str, hit_event: Optional[int]):
         super().__init__(ctx, (investigator_id, name))
         self.campaign_id, self.investigator_id, self.name, self.hit_event = campaign_id, investigator_id, name, hit_event
+        self.keeper_campaign = campaign_id      # sweep W, W4: a Keeper may make the roll for the player
         self.con_button = self.button("s3_btn_con", "🎲", self._con)
 
     async def _con(self, interaction: discord.Interaction) -> bool:
@@ -103,17 +117,22 @@ class MajorConView(_OnceView):
         if not con_due(h) or not _above_zero(self.ctx.db_path, self.campaign_id, self.investigator_id):
             await _say(interaction, render("s3_con_not_due", self.ctx.lang, name=self.name))
             return False
+        box: dict = {}
+
+        def judge(roll) -> None:                        # sweep W, W1/W9: judged before it is drawn, one answer
+            from cocbot.pulp import judged
+            box["changes"] = write_states(self.ctx.db_path, lambda svc: judged.judge(
+                svc, roll, judged.MAJOR_CON, self.campaign_id, self.investigator_id,
+                lambda: S.con_failed(svc, self.campaign_id, self.investigator_id, interaction.user.id, self.hit_event)))
         # never read as the dying or the hourly roll (only a plain CON check or that state's own button is)
-        roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang, dying_roll=False)
+        roll = await con_roll_for(self, interaction, self.campaign_id, self.investigator_id, judge)
         if roll is None:
             return False
         if roll.met:
             await post_followup(interaction, render("s3_con_holds", self.ctx.lang, name=self.name))
             return True
         from cocbot.ui.pulp_text import state_lines
-        changes = write_states(self.ctx.db_path, lambda svc: S.con_failed(svc, self.campaign_id, self.investigator_id,
-                                                                          interaction.user.id, self.hit_event))
-        text = state_lines(changes, self.ctx.lang).lstrip("\n")
+        text = state_lines(box.get("changes") or (), self.ctx.lang).lstrip("\n")
         if text:
             await post_followup(interaction, text)
         return True
@@ -131,46 +150,102 @@ def hit_gone(db_path: str, campaign_id: int, investigator_id: int, hit: Optional
         mw = h.get(S.MAJOR_WOUND)
         if mw is not None and mw.source is not None and int(mw.source) != int(hit):
             return "s3_con_later_hit"
-        later = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id > ? "
-                             "AND field='hp' AND reverted_by_event_id IS NULL AND (kind='hp_hit' OR (kind IN "
-                             "('resource', 'pulp_hp') AND CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER))) "
-                             "LIMIT 1", (int(campaign_id), int(investigator_id), int(hit))).fetchone()
-    return "s3_con_later_hit" if later is not None else None
+        # sweep W, W5 (Keeper Rulebook p. 120): a later hit does not cancel the roll; once it is made it is made
+        if mw is not None and major_pending(conn, campaign_id, investigator_id) is None:
+            return "sw_w_major_rolled"
+    return None
+
+
+def major_pending(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
+    """Sweep W, W5 (Keeper Rulebook p. 120): the hit (its campaign event) whose Major Wound's CON roll is still owed:
+    the Major Wound is held and no CON roll has been judged for it since it was marked. None: none owed (whether the
+    investigator can still make it, con_due says)."""
+    from cocbot.pulp import judged as J
+    mw = S.held(conn, campaign_id, investigator_id).get(S.MAJOR_WOUND)
+    if mw is None:
+        return None
+    added = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE kind IN ('condition_add', 'revert') AND "
+                         "ref_id=? AND field='condition'", (mw.condition_id,)).fetchone()
+    since = int(added[0]) if added and added[0] is not None else 0
+    rolled = conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND field=? AND campaign_id=? AND "
+                          "investigator_id=? AND event_id > ? LIMIT 1",
+                          (J.JUDGED, J.MAJOR_CON, int(campaign_id), int(investigator_id), since)).fetchone()
+    return None if rolled is not None else (mw.source if mw.source is not None else 0)
+
+
+def pending_view(db_path: str, campaign_id: int, investigator_id: int, hit: Optional[int], lang: str):
+    """Sweep W, W5: on the post of a later hit in a 7e campaign, the Major Wound's CON roll still owed from an earlier
+    hit (Roll CON), while the investigator is above 0 and not unconscious, dying or dead. None: none owed, or this hit
+    is the one that marked it (its own post carries it)."""
+    with get_conn(db_path) as conn:
+        source = major_pending(conn, campaign_id, investigator_id)
+        h = S.held(conn, campaign_id, investigator_id)
+        r = conn.execute("SELECT user_id FROM campaign_investigators WHERE campaign_id=? AND investigator_id=?",
+                         (int(campaign_id), int(investigator_id))).fetchone()
+        name = S._who(conn, campaign_id, investigator_id)[0]
+    if source is None or r is None or (hit is not None and source == int(hit)) or not con_due(h):
+        return None
+    if not _above_zero(db_path, campaign_id, investigator_id):
+        return None
+    return MajorConView(_ctx_for(db_path, r[0], lang), campaign_id, investigator_id, name, source or None)
+
+
+def judge_dying(db_path: str, roll, actor_id: object, campaign_id: int, investigator_id: int):
+    """Sweep W, W1: a dying investigator's CON roll judged and recorded (cocbot.pulp.judged): a failure marks Dead in
+    place of Dying. Written before the roll is drawn (post_check_roll's judge), so its text shows the outcome."""
+    from cocbot.pulp import judged
+    return write_states(db_path, lambda svc: judged.judge(
+        svc, roll, judged.DYING, campaign_id, investigator_id,
+        lambda: S.dying_failed(svc, campaign_id, investigator_id, actor_id)))
+
+
+def judge_hourly(db_path: str, roll, actor_id: object, campaign_id: int, investigator_id: int, reason: str):
+    """Sweep W, W1: a stabilised investigator's hourly CON roll judged and recorded. Returns (changes, HP before, after)
+    for a failure, None for a success."""
+    from cocbot.pulp import judged
+    return write_states(db_path, lambda svc: judged.judge(
+        svc, roll, judged.HOURLY, campaign_id, investigator_id,
+        lambda: S7.stabilised_failed(svc, campaign_id, investigator_id, actor_id, reason)))
 
 
 async def dying_roll(interaction: discord.Interaction, db_path: str, lang: str, campaign_id: int, investigator_id: int,
-                     name: str, key: str, roll) -> None:
+                     name: str, key: str, roll, judged_now: bool = False) -> None:
     """A dying investigator's CON roll read (the button's or a plain CON check's): a success holds for the round and
     posts the button again; a failure marks Dead in place of Dying. Fix run X: a Dying mark that no longer fits is
-    removed instead, and the roll is not read."""
-    if await drop_stale(interaction, db_path, lang, campaign_id, investigator_id):
-        return
+    removed instead, and the roll is not read. judged_now: judge_dying already wrote it (before the roll was drawn)."""
+    if not judged_now:
+        if await drop_stale(interaction, db_path, lang, campaign_id, investigator_id):
+            return
+        judge_dying(db_path, roll, interaction.user.id, campaign_id, investigator_id)
     if roll.met:
-        nxt = StdDyingView(_ctx_for(db_path, interaction.user.id, lang), campaign_id, investigator_id, name,
+        nxt = StdDyingView(_owner_ctx(db_path, campaign_id, investigator_id, interaction, lang), campaign_id, investigator_id, name,
                            f"{key}:{roll.id}")
         await post_followup(interaction, render("s1_holds", lang, name=name), nxt)
         return
-    write_states(db_path, lambda svc: S.dying_failed(svc, campaign_id, investigator_id, interaction.user.id))
     await post_followup(interaction, render("s1_dies", lang, name=name))
 
 
 async def hourly_roll(interaction: discord.Interaction, db_path: str, lang: str, campaign_id: int,
-                      investigator_id: int, name: str, key: str, roll) -> None:
+                      investigator_id: int, name: str, key: str, roll, judged_now=None) -> None:
     """A stabilised investigator's hourly CON roll read (the button's or a plain CON check's). Fix run X: a mark that
-    no longer fits is removed instead, and the roll is not read."""
-    if await drop_stale(interaction, db_path, lang, campaign_id, investigator_id):
-        return
+    no longer fits is removed instead, and the roll is not read. judged_now: judge_hourly's answer, when it was already
+    written (a 1-tuple holding it)."""
+    if judged_now is None:
+        if await drop_stale(interaction, db_path, lang, campaign_id, investigator_id):
+            return
+        out = judge_hourly(db_path, roll, interaction.user.id, campaign_id, investigator_id,
+                           render("s3_hourly_reason", actor_lang(db_path, interaction))[:200])
+    else:
+        out = judged_now[0]
     if roll.met:
-        nxt = StabilisedView(_ctx_for(db_path, interaction.user.id, lang), campaign_id, investigator_id, name,
+        nxt = StabilisedView(_owner_ctx(db_path, campaign_id, investigator_id, interaction, lang), campaign_id, investigator_id, name,
                              f"{key}:{roll.id}")
         await post_followup(interaction, render("s3_hourly_holds", lang, name=name), nxt)
         return
     from cocbot.ui.pulp_text import state_lines
-    reason = render("s3_hourly_reason", actor_lang(db_path, interaction))[:200]
-    changes, old, new = write_states(db_path, lambda svc: S7.stabilised_failed(svc, campaign_id, investigator_id,
-                                                                               interaction.user.id, reason))
+    changes, old, new = out if out is not None else ((), None, None)
     text = render("s3_hourly_fails", lang, name=name, old=old, new=new) + state_lines(changes, lang)
-    nxt = (StdDyingView(_ctx_for(db_path, interaction.user.id, lang), campaign_id, investigator_id, name,
+    nxt = (StdDyingView(_owner_ctx(db_path, campaign_id, investigator_id, interaction, lang), campaign_id, investigator_id, name,
                         f"{key}:{roll.id}") if S.dying_added(changes) is not None else None)
     await post_followup(interaction, text, nxt)
 
@@ -182,6 +257,7 @@ class StdDyingView(_OnceView):
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str, key: str):
         super().__init__(ctx, (investigator_id, name))
         self.campaign_id, self.investigator_id, self.name, self.key = campaign_id, investigator_id, name, key
+        self.keeper_campaign = campaign_id      # sweep W, W4: a Keeper may make the roll for the player
         self.con_button = self.button("s1_btn_con_dying", "🩸", self._con)
 
     async def _con(self, interaction: discord.Interaction) -> bool:
@@ -190,11 +266,12 @@ class StdDyingView(_OnceView):
             return False
         if await drop_stale(interaction, self.ctx.db_path, self.ctx.lang, self.campaign_id, self.investigator_id):
             return True                                 # fix run X: Dying no longer fitted; nothing rolled
-        roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)
+        roll = await con_roll_for(self, interaction, self.campaign_id, self.investigator_id, lambda r: judge_dying(
+            self.ctx.db_path, r, interaction.user.id, self.campaign_id, self.investigator_id), dying_roll=True)
         if roll is None:
             return False
         await dying_roll(interaction, self.ctx.db_path, self.ctx.lang, self.campaign_id, self.investigator_id,
-                         self.name, self.key, roll)
+                         self.name, self.key, roll, judged_now=True)
         return True
 
 
@@ -204,6 +281,7 @@ class StabilisedView(_OnceView):
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str, key: str):
         super().__init__(ctx, (investigator_id, name))
         self.campaign_id, self.investigator_id, self.name, self.key = campaign_id, investigator_id, name, key
+        self.keeper_campaign = campaign_id      # sweep W, W4: a Keeper may make the roll for the player
         self.con_button = self.button("s3_btn_con_hourly", "🩹", self._con)
 
     async def _con(self, interaction: discord.Interaction) -> bool:
@@ -212,30 +290,72 @@ class StabilisedView(_OnceView):
             return False
         if await drop_stale(interaction, self.ctx.db_path, self.ctx.lang, self.campaign_id, self.investigator_id):
             return True                                 # fix run X: Stabilised no longer fitted; nothing rolled
-        roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)
+        box: dict = {}
+        reason = render("s3_hourly_reason", actor_lang(self.ctx.db_path, interaction))[:200]
+
+        def judge(r) -> None:
+            box["out"] = judge_hourly(self.ctx.db_path, r, interaction.user.id, self.campaign_id, self.investigator_id,
+                                      reason)
+        roll = await con_roll_for(self, interaction, self.campaign_id, self.investigator_id, judge, dying_roll=True)
         if roll is None:
             return False
         await hourly_roll(interaction, self.ctx.db_path, self.ctx.lang, self.campaign_id, self.investigator_id,
-                          self.name, self.key, roll)
+                          self.name, self.key, roll, judged_now=(box.get("out"),))
         return True
 
 
-async def after_check(db_path: str, interaction: discord.Interaction, roll, lang: str) -> None:
-    """A plain /check CON (or Constitution) by a 7e participant in its campaign, posted publicly, counts as the CON roll
-    its state calls for: the dying roll when Dying, the hourly roll when Stabilised. Anything else: nothing."""
-    try:
-        if (roll is None or roll.private or roll.campaign_id is None or roll.investigator_id is None
+def _plain_con(roll) -> bool:
+    return not (roll is None or roll.private or roll.campaign_id is None or roll.investigator_id is None
                 or roll.rules.ruleset == "pulp" or roll.luck_scope != "campaign"
-                or roll.subject_kind != "characteristic" or (roll.subject_key or "").upper() != "CON"):
-            return
+                or roll.subject_kind != "characteristic" or (roll.subject_key or "").upper() != "CON")
+
+
+def judge_check(db_path: str, roll, actor_id: object, lang: str):
+    """Sweep W, W1/W9: before a plain /check CON by a 7e participant is drawn, it is judged as the roll its state calls
+    for (the dying roll when Dying, the hourly roll when Stabilised), so its text already shows the outcome. A mark that
+    no longer fits is removed instead (fix run X) and nothing is judged. Returns what after_check posts (None: not
+    such a roll)."""
+    try:
+        if not _plain_con(roll):
+            return None
         h = _held(db_path, roll.campaign_id, roll.investigator_id)
+        kind = "dying" if S.DYING in h else "hourly" if S.STABILISED in h else None
+        if kind is None:
+            return None
+        keys, hp, name = write_states(db_path, lambda svc: S.drop_unfit(svc, roll.campaign_id, roll.investigator_id,
+                                                                        actor_id))
+        if keys:
+            return ("stale", S.unfit_line(name, hp, keys, lang))
+        if kind == "dying":
+            judge_dying(db_path, roll, actor_id, roll.campaign_id, roll.investigator_id)
+            return (kind, None)
+        from cocbot.preferences import get_language
+        with get_conn(db_path) as conn:
+            mine = get_language(conn, actor_id, None)
+        return (kind, judge_hourly(db_path, roll, actor_id, roll.campaign_id, roll.investigator_id,
+                                   render("s3_hourly_reason", mine)[:200]))
+    except Exception:                                   # noqa: BLE001 - the roll stands whatever happens here
+        log.warning("Could not judge a CON check as a wound's roll (roll %s)", getattr(roll, "id", None), exc_info=True)
+        return None
+
+
+async def after_check(db_path: str, interaction: discord.Interaction, roll, lang: str, judged_now=False) -> None:
+    """A plain /check CON (or Constitution) by a 7e participant in its campaign, posted publicly, counts as the CON roll
+    its state calls for: the dying roll when Dying, the hourly roll when Stabilised. Anything else: nothing.
+    judged_now: judge_check's answer, given when it ran before the roll was drawn (False: judged here, now)."""
+    try:
+        pre = judge_check(db_path, roll, interaction.user.id, lang) if judged_now is False else judged_now
+        if pre is None:
+            return
         name = roll.investigator_name or "?"
-        if S.DYING in h:
+        if pre[0] == "stale":
+            await post_followup(interaction, pre[1])
+        elif pre[0] == "dying":
             await dying_roll(interaction, db_path, lang, roll.campaign_id, roll.investigator_id, name,
-                             f"chk:{roll.id}", roll)
-        elif S.STABILISED in h:
+                             f"chk:{roll.id}", roll, judged_now=True)
+        else:
             await hourly_roll(interaction, db_path, lang, roll.campaign_id, roll.investigator_id, name,
-                              f"chk:{roll.id}", roll)
+                              f"chk:{roll.id}", roll, judged_now=(pre[1],))
     except Exception:                                   # noqa: BLE001 - the roll stands whatever happens here
         log.warning("Could not read a CON check as a wound's roll (roll %s)", getattr(roll, "id", None), exc_info=True)
 

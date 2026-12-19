@@ -361,6 +361,9 @@ class RollService:
         if reason is None:                                   # lane CB: damage rolled from it, or a volley
             from cocbot.combat import luck_refusal
             why = luck_refusal(self.conn, roll.id)
+            if why is None:                                  # sweep W, W7: its Heal was given from this result
+                from cocbot.pulp.judged import heal_refusal
+                why = heal_refusal(self.conn, roll)
             if why is not None:
                 reason, options = why, []
         return LuckStatus(roll, reason, tuple(options), luck)

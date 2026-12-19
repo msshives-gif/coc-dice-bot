@@ -143,6 +143,11 @@ def _is_keeper(db_path: str, campaign_id: int, user_id: object) -> bool:
         return CampaignService(conn).role_of(campaign_id, user_id) in KEEPER_ROLES
 
 
+def _nothing():
+    import contextlib
+    return contextlib.nullcontext()
+
+
 def _pow_line(old: int, new: int, lang: str) -> str:
     return "• " + render("nt_pow_line", lang, old=old, new=new, diff=f"{new - old:+d}")
 
@@ -173,20 +178,28 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 else:
                     raw[c.field] = f"{c.delta:+d}"
             if raw:
-                res = keeper_adjust(conn, actor_id, target.campaign_id, inv.id, raw, reason[:200])
+                from cocbot.pulp.states import not_a_hit
+                halving = any(c.halve and c.field == "hp" for c in current)     # sweep W, W6: not a hit (p. 76)
+                with not_a_hit() if halving else _nothing():
+                    res = keeper_adjust(conn, actor_id, target.campaign_id, inv.id, raw, reason[:200])
                 from apps.discord_bot.sanity_day_views import follow
                 news_lines, view, news = follow(db_path, actor_id, target.campaign_id, inv.id, res.san_event, lang)
                 if views is not None:           # lane MS: a dying hero's buttons too (joined in _apply)
                     from apps.discord_bot.pulp_next import con_view, dying_view
-                    views += [v for v in (dying_view(db_path, res.states, lang, f"nt:{res.hp_event_id}"),
-                                          con_view(db_path, target.campaign_id, inv.id, res.hp_event_id, lang,
-                                                   f"nt:{res.hp_event_id}"), view)
+                    views += [v for v in (None if halving else dying_view(db_path, res.states, lang,
+                                                                          f"nt:{res.hp_event_id}"),
+                                          None if halving else con_view(db_path, target.campaign_id, inv.id,
+                                                                        res.hp_event_id, lang,
+                                                                        f"nt:{res.hp_event_id}"), view)
                               if v is not None]
-                text = result_text(res, lang, insanity_line=news is None)
+                with not_a_hit() if halving else _nothing():
+                    text = result_text(res, lang, insanity_line=news is None)
                 if res.reason:
                     text, _, last = text.rpartition("\n")
                     reason_line = [last]
                 lines.append(text)
+                if halving:
+                    lines.append(render("sw_w_battered", lang, name=inv.name))
                 lines += news_lines
             else:
                 lines.append(render("nt_applied_head", lang, name=inv.name))

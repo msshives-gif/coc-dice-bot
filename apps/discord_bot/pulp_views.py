@@ -227,12 +227,56 @@ class NextRoundView(OwnedView):
         b.callback = self._next  # type: ignore[assignment]
         self.next_button = b
         self.add_item(b)
+        self.fall_button = None
+        if self.hero[0] is not None:    # sweep W, W2: in a campaign the lifted mark comes back when paying stops
+            f = discord.ui.Button(label=label("sw_w_btn_fall", ctx.lang, 80), emoji="😵",
+                                  style=discord.ButtonStyle.secondary)
+            f.callback = self._fall  # type: ignore[assignment]
+            self.fall_button = f
+            self.add_item(f)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        """The player's view; in a campaign a Keeper or assistant may press Falls unconscious too (each callback then
+        checks who pressed)."""
+        if self.fall_button is None:
+            return await super().interaction_check(interaction)
+        return True
+
+    def _keeper(self, interaction: discord.Interaction) -> bool:
+        from cocbot.campaigns.service import KEEPER_ROLES
+        if self.hero[0] is None:
+            return False
+        with get_conn(self.ctx.db_path) as conn:
+            return CampaignService(conn).role_of(self.hero[0], interaction.user.id) in KEEPER_ROLES
+
+    async def _fall(self, interaction: discord.Interaction) -> None:
+        """Sweep W, W2: the hero stops paying Luck: the Unconscious mark the rounds lifted is put back, with a public
+        line (cocbot.pulp.conscious.fall)."""
+        if interaction.user.id != self.ctx.owner_id and not self._keeper(interaction):
+            await interaction.response.send_message(f"⚠️ {render('sw_w_not_yours_keeper', self.ctx.lang)}",
+                                                    ephemeral=True)
+            return
+        from apps.discord_bot.pulp_next import write_states
+        from cocbot.pulp.conscious import fall
+        cid, iid, name = self.hero
+        changes, back = write_states(self.ctx.db_path, lambda svc: fall(svc, cid, iid, interaction.user.id))
+        _close(self)
+        text = render("sw_w_fell" if back else "sw_w_fell_gone", self.ctx.lang, name=name)
+        await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none())
+        if getattr(interaction, "message", None) is not None:
+            try:
+                await interaction.message.edit(view=None)
+            except discord.HTTPException:
+                log.warning("Could not remove the next-round buttons")
 
     def _still(self, conn):
         from apps.discord_bot.pulp_next import conscious_gone_in
         return conscious_gone_in(conn, *self.hero)
 
     async def _next(self, interaction: discord.Interaction) -> None:
+        if interaction.user.id != self.ctx.owner_id:
+            await super().interaction_check(interaction)        # the usual "not yours"
+            return
         with get_conn(self.ctx.db_path) as conn:
             why = self._still(conn)
         if why is not None:             # fix run X: unconscious, dying, dead or at 0 now: refused, no Luck spent
