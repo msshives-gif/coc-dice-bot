@@ -411,7 +411,8 @@ class ScreenTests(unittest.TestCase):
         self.assertIsInstance(kw["view"], ChoicesStepView)                 # on to the next open group
         # back on the group: the menu offers it first, then nothing else (no list for languages)
         _, view = self.step(a, "choices", group=1)
-        self.assertEqual([(o.label, o.description) for o in view.spec_select.options], [("french", "Yours")])
+        self.assertEqual([(o.label, o.value, o.description) for o in view.spec_select.options],
+                         [("french 1 (base 1)", "french", "Yours")])       # lane U1: value first, base beside it
 
     # D7 (a) ticking a family in an "any" group, and the refund rule
     def test_ticking_pilot_in_any_group_names_it_and_renaming_waits_when_points_return(self):
@@ -423,7 +424,7 @@ class ScreenTests(unittest.TestCase):
         _, _, kw = self.click(view.picker_selected_many, ["pilot"])
         spec = kw["view"]
         self.assertIsInstance(spec, ChoiceSpecView)
-        self.assertEqual([o.label for o in spec.spec_select.options], ["Aircraft", "Boat", "Dirigible", "Balloon"])
+        self.assertEqual([o.value for o in spec.spec_select.options], ["Aircraft", "Boat", "Dirigible", "Balloon"])
         self.assertEqual({o.description for o in spec.spec_select.options}, {"Suggested in the rules"})
         _, (modal,), _ = self.click(spec.type_button.callback)
         self.assertEqual(modal.name_input.placeholder, "Aircraft, Boat, Dirigible, Balloon")
@@ -436,7 +437,7 @@ class ScreenTests(unittest.TestCase):
         _, view = self.step(a, "choices", group=3, query="pilot")
         _, _, kw = self.click(view.picker_selected_many, ["pilot"])
         spec = kw["view"]
-        self.assertEqual(spec.spec_select.options[0].label, "Aircraft")    # the hero's own first
+        self.assertEqual(spec.spec_select.options[0].value, "Aircraft")    # the hero's own first
         self.assertEqual(spec.spec_select.options[0].description, "Yours")
         spec.spec_select._values = ["Boat"]
         _, _, kw = self.click(spec._on_select)

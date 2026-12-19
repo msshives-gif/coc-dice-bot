@@ -195,7 +195,9 @@ def _base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.E
     """A creation step's embed; its footer (``footer_code``: what saving does on this step) always ends with the
     campaign line (lane Ha; Ha2: a step with its own footer text keeps it too)."""
     from apps.discord_bot.campaign_choice_views import header_line
-    e = discord.Embed(title=f"{r.inv.name} — {step_title(step, r.lang)}"[:256], color=discord.Color.dark_teal())
+    from apps.discord_bot.creation_standing import step_heading      # lane U1: which step of how many
+    e = discord.Embed(title=f"{r.inv.name} — {step_heading(step, r.lang, r.inv.is_pulp)}"[:256],
+                      color=discord.Color.dark_teal())
     footer = r.t(footer_code)
     made_for = header_line(r.svc.conn, r.inv, r.lang)       # lane Ha: the campaign and its cap, read now
     if made_for:
@@ -457,10 +459,12 @@ def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[st
         bases.setdefault(key, base[0] if base else bases.get(family))
     positions = pick_positions(occ)
     done = sum(1 for p in positions if p in picks)
-    lines = [r.t("choices_header", occ=occupation_label(occ, r.lang), done=done, total=len(positions),
-                 left=len(positions) - done), "",
+    from apps.discord_bot import creation_standing as standing      # lane U1: the balance block first
+    lines = [standing.balance(r), "",       # lines around names that carry both languages: said once (lane U1)
+             standing.once("choices_header", r.lang, occ=occupation_label(occ, r.lang), done=done,
+                           total=len(positions), left=len(positions) - done), "",
              choices_text(occ, picks, r.names, current=(slot_i, 0) if count == 1 else None, lang=r.lang), "",
-             r.t("group_title", i=group + 1, n=len(slots), slot=slot_text(slot, r.names, r.lang))]
+             standing.once("group_title", r.lang, i=group + 1, n=len(slots), slot=slot_text(slot, r.names, r.lang))]
     chosen = ", ".join(r.names.get(k, k) for k in draft)
     lines.append(r.t("group_selected", k=len(draft), n=count, skills=chosen) if draft
                  else r.t("group_selected_none"))
@@ -477,8 +481,11 @@ def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[st
     if status:
         lines += ["", status]
     e.description = "\n".join(x for x in lines if x is not None)[:4096]
-    return e, ChoicesStepView(r.ctx, r.inv.id, slots, group, pp, draft, saved, r.names,
-                              bases, count, named_specs=named_specs, refunds=refunds)
+    view = ChoicesStepView(r.ctx, r.inv.id, slots, group, pp, draft, saved, r.names,
+                           bases, count, named_specs=named_specs, refunds=refunds)
+    if getattr(view, "skill_select", None) is not None:          # lane U1: "Listen 60 (base 20)"
+        standing.relabel(view.skill_select, r.names, standing.skill_values(r, extra_bases=bases), r.lang)
+    return e, view
 
 
 class ChoicesStepView(PickerMixin, StepView):
@@ -621,15 +628,22 @@ class ChoicesStepView(PickerMixin, StepView):
 # opened: an occupation choice (ChoiceSpecView), personal interest points (InterestSpecView) or archetype
 # points (ArchetypeSpecView).
 
-def spec_options(r: R, family: str) -> List[Tuple[str, str]]:
-    """(label, description) for the naming menu, at most 25."""
+def spec_options(r: R, family: str) -> List[Tuple[str, str, str]]:
+    """(name, description, label) for the naming menu, at most 25; the label (lane U1) is what the player would
+    roll first and the base beside it ("French 41 (base 1)"), or the name when the base is not known."""
+    from apps.discord_bot.creation_standing import skill_values
+    from cocbot.ui.creation_text import skill_total_label
     mine = set(specs.held(r.svc.conn, r.inv.id))
     suggested = {specs.key_for(family, s) for s in specs.suggestions(family)}
+    value = skill_values(r)
+    family_base = value(family)[1]
     out = []
     for text, key in specs.name_options(r.svc.conn, family, r.inv.id):
         code = ("spec_opt_yours" if key in mine else "spec_opt_suggested" if key is None or key in suggested
                 else "spec_opt_named")
-        out.append((text, r.lbl(code, 100)))
+        total, base = value(key) if key else (family_base, family_base)
+        shown = text if base is None else skill_total_label(text, total, base, r.lang)
+        out.append((text, r.lbl(code, 100), shown))
     return out
 
 
@@ -652,8 +666,9 @@ class SpecNameView(StepView):
         if options:
             self.spec_select = discord.ui.Select(
                 placeholder=label("spec_select_ph", lang, 150), row=0,
-                options=[discord.SelectOption(label=text[:100], value=text[:100], description=desc[:100])
-                         for text, desc in list(options)[:OPTIONS_PER_PAGE]])
+                options=[discord.SelectOption(label=(shown[0] if shown else text)[:100], value=text[:100],
+                                              description=desc[:100])
+                         for text, desc, *shown in list(options)[:OPTIONS_PER_PAGE]])
             self.spec_select.callback = self._on_select  # type: ignore[assignment]
             self.add_item(self.spec_select)
         self.type_button = discord.ui.Button(label=label("spec_btn_type", lang, 80), emoji="✏️", row=1,
@@ -908,15 +923,17 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
     if screen == "archetype":                 # Pulp archetype points (docs/PULP.md 1.13)
         from apps.discord_bot.pulp_creation_views import archetype_points_screen
         if naming:
+            from apps.discord_bot.creation_standing import balance      # lane U1: the balance block
             e = _base_embed(r, "allocation")
-            e.description = "\n".join(spec_lines(r, naming, "spec_intro_arch"))[:4096]
+            e.description = (balance(r, check) + "\n\n" + "\n".join(spec_lines(r, naming, "spec_intro_arch")))[:4096]
             return e, ArchetypeSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), apage, page, mode, named,
                                         named_specs)
         return archetype_points_screen(r, check, apage, page, mode, named=named, focus=focus, named_specs=named_specs)
     left = (check.occupation_remaining, check.interest_remaining)
     if picking and naming:                    # a family's own skill picked for interest points: name it
         e = _base_embed(r, "allocation")
-        e.description = (budget_line(check, r.lang, r.inv.is_pulp, _archetype_name(r.inv)) + "\n\n"
+        from apps.discord_bot.creation_standing import balance      # lane U1: with the Credit Rating range
+        e.description = (balance(r, check) + "\n\n"
                          + "\n".join(spec_lines(r, naming, "spec_intro_interest")))[:4096]
         return e, InterestSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), page, mode, left,
                                    load_points(r.svc.conn, r.inv.id), r.names, origin, last,
@@ -1571,21 +1588,27 @@ class SkillEditModal(discord.ui.Modal):
 
     def __init__(self, parent: AllocationStepView, skill_key: str, is_occupation: bool):
         lang = parent.ctx.lang
+        from cocbot.ui.creation_text import skill_total_label
         name = parent.names.get(skill_key, skill_key)
         base, o, i = parent.values.get(skill_key, (0, 0, 0))
-        value = " = " + ("?" if skill_key in parent.unknown
-                         else str((base or 0) + o + i + parent.extra(skill_key)))
-        super().__init__(title=name[:45 - len(value)] + value, timeout=PANEL_TIMEOUT)
+        unknown = skill_key in parent.unknown          # lane U1: what the player would roll first, the base beside it
+        total = None if unknown else (base or 0) + o + i + parent.extra(skill_key)
+        super().__init__(title=skill_total_label(name, total, None if unknown else base, lang, 45),
+                         timeout=PANEL_TIMEOUT)
+        left_o, left_i = getattr(parent, "left", (None, None))
         self.parent, self.key = parent, skill_key
         self.current = (o, i)
         set_mode = parent.mode == MODE_SET
         ph = label("field_ph_set" if set_mode else "field_ph_add", lang, 100)
         self.occ_input = None
         if is_occupation:
-            self.occ_input = _text(label("skill_modal_occ", lang, 45, current=o), o if set_mode else None,
+            self.occ_input = _text(label("u1_skill_modal_occ", lang, 45, current=o,
+                                         left="—" if left_o is None else left_o),
+                                   o if set_mode else None,
                                    max_length=3 if set_mode else 4, placeholder=ph)
             self.add_item(self.occ_input)
-        self.int_input = _text(label("skill_modal_int", lang, 45, current=i), i if set_mode else None,
+        self.int_input = _text(label("u1_skill_modal_int", lang, 45, current=i, left="—" if left_i is None else left_i),
+                               i if set_mode else None,
                                max_length=3 if set_mode else 4, placeholder=ph)
         self.add_item(self.int_input)
 

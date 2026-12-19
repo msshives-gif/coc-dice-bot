@@ -101,7 +101,8 @@ def package_screen(r: R, check, ppage: int = 0, alloc_page: int = 0, mode: str =
     inv = r.inv
     t = xp.taken(r.svc.conn, inv)
     e = _base_embed(r, "allocation")
-    lines = [r.t("xp_intro"), permission_text(r)]
+    from apps.discord_bot.creation_standing import balance      # lane U1: the balance block, as on every screen
+    lines = [balance(r, check), "", r.t("xp_intro"), permission_text(r)]
     keys: List[str] = []
     families: List[str] = []
     pages = 1
@@ -117,9 +118,7 @@ def package_screen(r: R, check, ppage: int = 0, alloc_page: int = 0, mode: str =
             lines.append(r.t("xp_spells"))
         lines.append("📖 " + reminder_text(r, t))
         if t.package.points:
-            lines += ["", r.t("xp_budget", spent=check.package_spent, total=check.package_budget,
-                              left=(check.package_budget or 0) - check.package_spent),
-                      r.t("xp_skills", skills=_name(r, xp.fixed_tokens(t)))]
+            lines += ["", r.t("u1_xp_rule"), r.t("xp_skills", skills=_name(r, xp.fixed_tokens(t)))]
             lines += [r.t("xp_group_line", n=g.pick, skills=_name(r, g.of)) for g in xp.groups(t)]
             listed = xp.allowed_keys(r.svc.conn, inv, named)
             families = [k for k in listed if specs.is_family(k)]
@@ -142,7 +141,7 @@ def package_screen(r: R, check, ppage: int = 0, alloc_page: int = 0, mode: str =
             base = bases.get(k)
             p = pkg.get(k, 0)
             total = rows[k].total if k in rows else (base or 0) + p
-            out.append(r.t("xp_row", skill=r.names.get(k, k), base="?" if base is None else base,
+            out.append(r.t("u1_xp_row", skill=r.names.get(k, k), base="?" if base is None else base,
                            other=(total - (base or 0) - p) if base is not None else "?", pkg=p,
                            total="?" if base is None else total))
             values[k] = (0 if base is None else base, p, None if base is None else total)

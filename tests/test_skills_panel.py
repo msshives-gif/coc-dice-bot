@@ -168,7 +168,7 @@ class PanelScreenTests(unittest.TestCase):
             "• Navigate            10",
             "• Spot Hidden         65  25+30o+10i",
         ])
-        self.assertTrue(embed.description.startswith("**Occupation:** 105/300 used"))
+        self.assertTrue(embed.description.startswith("**Occupation** 105 of 300"))
         names = [f.name for f in embed.fields]
         self.assertEqual(names, ["Key", "How"])
         key = embed.fields[0].value
@@ -259,7 +259,7 @@ class PanelScreenTests(unittest.TestCase):
         _, page2 = self.step(page=1)
         self.assertEqual(self.labels(PointsModal(page2, "interest"))["spot_hidden"][0],
                          "Spot Hidden = 65 · interest 10")
-        self.assertEqual(SkillEditModal(view, "climb", False).title, "Climb = 60")     # 20 + 10 + 30 archetype
+        self.assertEqual(SkillEditModal(view, "climb", False).title, "Climb 60 (base 20)")     # 20 + 10 + 30 archetype
         # a long name gives way; the numbers stay
         long = points_field_label("en", "Operate Heavy Machinery (Experimental)", 100, "occupation", 99)
         self.assertEqual(long, "Operate Heavy Machiner… = 100 · occupation 99")

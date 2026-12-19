@@ -657,7 +657,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertEqual(self.cog.ctx(fake_interaction(BOB)).lang, "en")
         kw = self.take_by_command(inv_id, "会计师")
         self.assertIn("职业已设为 **会计师**", kw["content"])
-        self.assertIn("本职技能选择", kw["embed"].title)
+        self.assertIn("第 3/5 步：技能选择", kw["embed"].title)
         self.assertIn("选择类别", kw["view"].category_select.placeholder)
         # Chinese errors
         it = fake_interaction(ALICE)

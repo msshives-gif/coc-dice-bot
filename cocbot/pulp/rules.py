@@ -280,7 +280,7 @@ def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.A
     errors: List[Msg] = []
     warnings: List[Msg] = []
     if have < n:
-        errors.append(Msg("talents_too_few", have=have, n=n))
+        errors.append(Msg("u1_talents_too_few_1" if n == 1 else "talents_too_few", have=have, n=n))   # lane U1
     elif have > n:
         warnings.append(Msg("ha_warn_talents_over_1" if have == 1 else "warn_talents_over", have=have, n=n))   # Ha3
     for req in required_talents(archetype, n):

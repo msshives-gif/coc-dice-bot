@@ -50,6 +50,9 @@ def occupation_label(occ: Occupation, lang: str = "en") -> str:
 
 
 def slot_text(slot: SlotDef, names: Mapping[str, str], lang: str = "en") -> str:
+    """In both-languages mode the names already carry both languages, so the line around them is said once, in
+    English (lane U1: not the same names twice)."""
+    lang = "en" if lang == "both" else lang
     if named_slot(slot):                         # Other Language and the like: the hero names it
         name = _n(names, slot.options[0])
         return render("spec_slot", lang, skill={"en": name, "zh": name})
@@ -117,35 +120,67 @@ def budget_explanation(b: Budget, lang: str = "en") -> str:
 
 
 def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
-                archetype_name: Optional[str] = None) -> str:
-    """Budgets with remaining points. pulp=True adds archetype points (docs/PULP.md 1.13); an experience package's
-    points (lane X) follow on their own line."""
-    text = _budget_line(check, lang, pulp, archetype_name)
+                archetype_name: Optional[str] = None, credit_range: Optional[Tuple[int, int]] = None) -> str:
+    """The balance block (lane U1), the same on every creation screen: one line per pool the investigator has
+    (occupation, interest, archetype for a Pulp hero (docs/PULP.md 1.13), an experience package's when one with
+    points is taken), each "spent of total, left" with ✓ when spent exactly and ⚠ when overspent; then Credit
+    Rating, with ⚠ outside credit_range (the occupation's (min, max); without it the value alone) and what it
+    buys (money_line); then how the budgets are worked out."""
+    lines = [_pool("budget_occ", check.occupation_budget.total, check.occupation_spent, lang),
+             _pool("budget_int", check.interest_budget.total, check.interest_spent, lang)]
+    if pulp:
+        lines.append(_pool("pc_budget_arch", check.archetype_budget, check.archetype_spent, lang))
     if check.package_budget is not None:
-        text += "\n**" + render("xp_budget_label", lang) + ":** " + render(
-            "budget_used", lang, spent=check.package_spent, total=check.package_budget,
-            left=check.package_budget - check.package_spent)
-    return text
+        lines.append(_pool("xp_budget_label", check.package_budget, check.package_spent, lang))
+    credit = next((row.total for row in check.rows if row.key == "credit_rating"), None)
+    if credit is not None:
+        if credit_range is None:
+            lines.append(render("u1_credit_bare", lang, value=credit))
+        else:
+            lo, hi = credit_range
+            lines.append(render("u1_credit" if lo <= credit <= hi else "u1_credit_out", lang, value=credit, lo=lo,
+                                hi=hi))
+        lines.append(money_line(credit, lang))
+    how = f"{budget_explanation(check.occupation_budget, lang)}; {budget_explanation(check.interest_budget, lang)}"
+    if pulp:       # the archetype's name is English-only data: in both languages, said once (lane U1)
+        arch_lang = "en" if lang == "both" else lang
+        how += "; " + (render("pc_budget_arch_none", arch_lang) if check.archetype_budget is None else
+                       render("pc_budget_arch_expl", arch_lang, points=check.archetype_budget,
+                              name=archetype_name or "?"))
+    lines.append(f"_{how}_")
+    return "\n".join(lines)
 
 
-def _budget_line(check: CreationCheck, lang: str, pulp: bool, archetype_name: Optional[str]) -> str:
-    def b(total, spent, code):
-        label = render(code, lang)
-        if total is None:
-            return f"**{label}:** —"
-        return f"**{label}:** " + render("budget_used", lang, spent=spent, total=total, left=total - spent)
-    if not pulp:
-        return (b(check.occupation_budget.total, check.occupation_spent, "budget_occ") + "\n"
-                + b(check.interest_budget.total, check.interest_spent, "budget_int") + "\n"
-                + f"_{budget_explanation(check.occupation_budget, lang)}; "
-                  f"{budget_explanation(check.interest_budget, lang)}_")
-    arch = (render("pc_budget_arch_none", lang) if check.archetype_budget is None else
-            render("pc_budget_arch_expl", lang, points=check.archetype_budget, name=archetype_name or "?"))
-    return (b(check.occupation_budget.total, check.occupation_spent, "budget_occ") + "\n"
-            + b(check.interest_budget.total, check.interest_spent, "budget_int") + "\n"
-            + b(check.archetype_budget, check.archetype_spent, "pc_budget_arch") + "\n"
-            + f"_{budget_explanation(check.occupation_budget, lang)}; "
-              f"{budget_explanation(check.interest_budget, lang)}; {arch}_")
+def _pool(code: str, total: Optional[int], spent: int, lang: str) -> str:
+    label = {"en": render(code, "en"), "zh": render(code, "zh")}       # each language its own name, once
+    if total is None:
+        return render("u1_pool_none", lang, label=label)
+    if spent > total:
+        return render("u1_pool_over", lang, label=label, spent=spent, total=total, over=spent - total)
+    return render("u1_pool", lang, label=label, spent=spent, total=total, left=total - spent) + (
+        " ✓" if spent == total else "")
+
+
+def money_line(credit_rating: int, lang: str = "en") -> str:
+    """What a Credit Rating buys now (cocbot.characters.sheet_rest.money_for): spending level, cash and assets,
+    one short line (lane U1)."""
+    from cocbot.characters.sheet_rest import money_for
+    m = money_for(credit_rating)
+    assets = (render("u1_money_no_assets", lang) if m.assets is None
+              else f"{render('u1_money_assets', lang)} {m.assets}")
+    parts = [f"{render('u1_money_spending', lang)} {m.spending}", f"{render('u1_money_cash', lang)} {m.cash}", assets]
+    return "💰 " + " · ".join(parts)         # each label in the player's language(s), each figure once
+
+
+def skill_total_label(name: str, total: Optional[int], base: Optional[int], lang: str = "en",
+                      limit: int = 100) -> str:
+    """A skill as a player may spend on it: what they would roll first, the base beside it ("Listen 60 (base 20)");
+    the name gives way when the text is too long (lane U1)."""
+    word = render("u1_base", "en" if lang == "both" else lang)
+    tail = f" {'?' if total is None else total} ({word} {'?' if base is None else base})"
+    room = max(1, limit - len(tail))
+    shown = name if len(name) <= room else name[:room - 1] + "…"
+    return (shown + tail)[:limit]
 
 
 def rows_table(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = "en", pulp: bool = False) -> str:

@@ -34,6 +34,7 @@ from cocbot.rulesets import COC7E, PULP
 from cocbot.ui.creation_text import ALLOC_PAGE, archetype_result_text, budget_line, parse_points
 from cocbot.ui.pulp_text import data_lang
 from cocbot.ui.sheet_text import hp_rule_text
+from apps.discord_bot.creation_standing import each, joined      # lane U1: parts said in each language once
 
 CONTENT_LIMIT = 2000           # Discord message content
 FIELD_LIMIT = 1024             # embed field value
@@ -149,8 +150,11 @@ def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = 
     e = _base_embed(r, "archetype")
     inv = r.inv
     current = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
+    from apps.discord_bot import creation_standing as standing
     lines = [r.t("pc_arch_intro", formula=generation.CORE_FORMULA), ""]
-    lines.append(r.t("pc_arch_current", name=current.name, core=inv.core_characteristic)
+    if r.svc.occupation_of(inv) is not None:          # lane U1: the balance block, once there are budgets
+        lines[:0] = [standing.balance(r), ""]
+    lines.append(standing.once("pc_arch_current", r.lang, name=current.name, core=inv.core_characteristic)
                  if current is not None and inv.core_characteristic else r.t("pc_arch_none"))
     shown = pulp_data.archetype(preview) if preview else None
     core = inv.core_characteristic
@@ -162,24 +166,26 @@ def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = 
         if len(shown.core) == 1:
             core_text = r.t("pc_core_one", core=shown.core[0], formula=generation.CORE_FORMULA)
         else:
-            core_text = r.t("pc_core_two", options=r.t("pc_or").join(shown.core), formula=generation.CORE_FORMULA)
+            core_text = r.t("pc_core_two", options=standing.joined("pc_or", shown.core),
+                            formula=generation.CORE_FORMULA)
         e.add_field(name=r.t("pc_f_core"), value=core_text[:FIELD_LIMIT], inline=False)
         e.add_field(name=r.t("pc_f_arch_skills", points=shown.bonus_points)[:256],
                     value=_clip(_skill_list(r, shown.skills), FIELD_LIMIT), inline=False)
         n = talents_number(inv, r.svc.conn)          # lane Ha2: the number THIS draft takes (campaign's or own)
         rule = [talent_rule_text(n, r.lang)]
         required = pulp_rules.required_talents(shown, n)
-        if required:
-            rule.append(r.t("pc_talent_required", list=_talent_names(required)))
+        if required:            # lane U1: talent names are English-only data, said once
+            rule.append(standing.once("pc_talent_required", r.lang, list=_talent_names(required)))
         if shown.recommended_talents:
-            rule.append(r.t("pc_talent_recommended", list=_talent_names(shown.recommended_talents)))
+            rule.append(standing.once("pc_talent_recommended", r.lang, list=_talent_names(shown.recommended_talents)))
         e.add_field(name=r.t("pc_f_talent_rule"), value=_clip(" ".join(rule), FIELD_LIMIT), inline=False)
         if shown.suggested_occupations:
             e.add_field(name=r.t("pc_f_suggested"), value=_clip(", ".join(shown.suggested_occupations), FIELD_LIMIT),
                         inline=False)
         if shown.special:
             e.add_field(name=r.t("pc_f_special"), value=_clip(shown.special, FIELD_LIMIT), inline=False)
-        lines += ["", r.t("pc_arch_confirm_hint", core_hint=r.t("pc_arch_core_hint") if len(shown.core) > 1 else "")]
+        hint = standing.each("pc_arch_core_hint") if len(shown.core) > 1 else ""
+        lines += ["", r.t("pc_arch_confirm_hint", core_hint=hint)]
     elif offer:
         lines += ["", r.t("pc_arch_reroll_prompt", core=core, value=core_value, formula=generation.CORE_FORMULA)]
         if old:
@@ -210,7 +216,7 @@ class ArchetypeStepView(StepView):
         shown_key = preview.key if preview else (current.key if current else None)
         options = [discord.SelectOption(
             label=a.name[:100], value=a.key, default=a.key == shown_key,
-            description=render("pc_arch_option_desc", lang, core=render("pc_or", lang).join(a.core))[:100])
+            description=label("pc_arch_option_desc", lang, 100, core=joined("pc_or", a.core)))   # U1: each language once
             for a in pulp_data.archetypes().values()]
         self.arch_select = discord.ui.Select(placeholder=label("pc_arch_ph", lang, 150), row=0, options=options[:25])
         self.arch_select.callback = self._on_pick  # type: ignore[assignment]
@@ -350,6 +356,7 @@ def _tables() -> List[Tuple[str, int]]:
 
 
 def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
+    from apps.discord_bot import creation_standing as standing
     e = _base_embed(r, "talents")
     inv = r.inv
     arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
@@ -358,11 +365,13 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     errors, warnings = pulp_rules.talent_problems(chosen, arch, n)
     lines = [r.t("ha_tal_intro_0" if n == 0 else "pc_tal_intro", n=n), "",      # Ha3: at 0, nothing to choose
              r.t("pc_tal_count", have=len(chosen), n=n)]
+    if r.svc.occupation_of(inv) is not None:          # lane U1: the balance block, once there are budgets
+        lines[:0] = [standing.balance(r), ""]
     required = pulp_rules.required_talents(arch, n)          # CX15: the creation check's own rule
-    if required:
-        lines.append(r.t("pc_talent_required", list=_talent_names(required)))
+    if required:            # lane U1: talent names are English-only data, said once
+        lines.append(standing.once("pc_talent_required", r.lang, list=_talent_names(required)))
     if arch is not None and arch.recommended_talents:
-        lines.append(r.t("pc_talent_recommended", list=_talent_names(arch.recommended_talents)))
+        lines.append(standing.once("pc_talent_recommended", r.lang, list=_talent_names(arch.recommended_talents)))
     if chosen:
         lines.append("")
         line_lang = "en" if r.lang == "both" else r.lang      # English data: no doubled lines
@@ -381,7 +390,7 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     decided = creation_rules(r.svc.conn, inv)          # lane Ha: the campaign's number, when it decides it
     lines += ["", r.t("ha_tal_setting_campaign_1" if n == 1 else "ha_tal_setting_campaign", n=n,
                       campaign=decided.campaign.name) if decided.talents is not None
-              else r.t("pc_tal_setting", n=n)]
+              else r.t(standing.counted("pc_tal_setting", n), n=n)]
     if not errors:
         lines += ["", "**" + r.t("pc_btn_next_occupation") + "** ▶"]
     e.description = _clip("\n".join(lines), 4096)
@@ -407,7 +416,7 @@ class TalentsStepView(StepView):
             # it, even to 0) stays usable, so they can be removed; adding is judged by the service
             held_here = sum(1 for t in entries if t.key in self.chosen)
             sel = discord.ui.Select(
-                placeholder=label("pc_tal_ph", lang, 150, table=render(f"pc_table_{table}", lang)), row=row,
+                placeholder=label("pc_tal_ph", lang, 150, table=each(f"pc_table_{table}")), row=row,
                 options=options[:25], min_values=0, max_values=max(1, min(len(options), max(n, held_here))),
                 disabled=n == 0 and held_here == 0)
             sel.callback = self._on_table(table)  # type: ignore[assignment]
@@ -495,7 +504,8 @@ class TalentsStepView(StepView):
         talents already chosen stay (fix round FX9)."""
         lang = self.ctx.lang
         if self.open == 0:
-            await self.show(interaction, "talents", content=render("pc_random_none", lang, n=self.n))
+            from apps.discord_bot.creation_standing import counted
+            await self.show(interaction, "talents", content=render(counted("pc_random_none", self.n), lang, n=self.n))
             return
         rolled = random_talents(self.open, make_rng(), exclude=self.held)
         by_d4 = {d4: key for key, d4 in _tables()}
@@ -539,7 +549,8 @@ def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mo
     e = _base_embed(r, "allocation")
     # the forms here follow the mode too
     how = r.t("alloc_how_set" if mode == MODE_SET else "alloc_how_add") + " " + r.t("alloc_how_together")
-    e.description = _clip(budget_line(check, r.lang, True, arch.name) + "\n\n" + r.t("pc_ap_intro", name=arch.name)
+    from apps.discord_bot.creation_standing import balance, once     # lane U1: the balance block; the name once
+    e.description = _clip(balance(r, check) + "\n\n" + once("pc_ap_intro", r.lang, name=arch.name)
                           + "\n" + how, 4096)
     lines = []
     values: Dict[str, Tuple[int, int, Optional[int]]] = {}
@@ -548,8 +559,8 @@ def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mo
         occ, interest = points.get(k, (0, 0))
         a = arch_points.get(k, 0)
         total = rows[k].total if k in rows else (base or 0) + occ + interest + a
-        lines.append(r.t("pc_ap_row", skill=r.names.get(k, k), base="?" if base is None else base, occ=occ,
-                         int=interest, arch=a, total="?" if base is None else total))
+        lines.append(r.t("u1_ap_row", skill=r.names.get(k, k), base="?" if base is None else base, occ=occ,
+                         int=interest, arch=a, total="?" if base is None else total))      # lane U1: total first
         values[k] = (0 if base is None else base, a, None if base is None else total)
     e.add_field(name=r.t("pc_ap_page_field", p=apage + 1, pages=len(pages))[:256],
                 value=_clip("\n".join(lines) or "—", FIELD_LIMIT), inline=False)

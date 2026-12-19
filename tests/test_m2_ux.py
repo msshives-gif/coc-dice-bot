@@ -358,9 +358,9 @@ class LocalizationTests(unittest.TestCase):
         svc.set_occupation(ALICE, inv.id, "private_investigator")
         check = svc.check(ALICE, inv.id)
         line = budget_line(check, "zh")
-        self.assertIn("**职业:**", line)
+        self.assertIn("**职业** 已用", line)
         self.assertIn("建议", line)
-        self.assertIn("**剩余", line)
+        self.assertIn("剩余", line)
         rows = rows_table(check.rows[:2], skill_names(conn, "zh"), "zh")
         self.assertNotIn("```", rows)                 # list layout for CJK
         self.assertEqual(render("step_allocation", "zh"), "4 · 技能点数")

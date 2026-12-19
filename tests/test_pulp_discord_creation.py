@@ -249,7 +249,7 @@ class PulpDiscordTests(unittest.TestCase):
         alloc = kw["view"]
         self.assertIsInstance(alloc, AllocationStepView)
         desc = kw["embed"].description
-        self.assertIn("**Archetype:** 0/100 used · **100 left**", desc)
+        self.assertIn("**Archetype** 0 of 100 · 100 left", desc)
         self.assertIn("for Adventurer's skills only", desc)
         self.assertIn(f"EDU×4 = {inv.characteristics['EDU'] * 4}", desc)        # occupations.json: EDU x 4
         # archetype points: only the archetype's skills, three budgets apart (1.13)
@@ -269,11 +269,11 @@ class PulpDiscordTests(unittest.TestCase):
         kw = it.response.calls[0][2]
         self.assertIn("Climb: archetype 0 → 60 (skill now 80)", kw["content"])    # base 20 + 60
         self.assertIn("Archetype points left: 0.", kw["content"])
-        self.assertIn("**Archetype:** 100/100 used · **0 left**", kw["embed"].description)
+        self.assertIn("**Archetype** 100 of 100 · 0 left ✓", kw["embed"].description)
         # Credit Rating, then review: three budgets, warnings, two-click finish with unspent points
         it = fake_interaction(ALICE)
         self.arun(self.sub("allocate").callback(self.cog, it, "credit_rating", 20, None, str(inv_id)))
-        self.assertIn("**Archetype:** 100/100 used", it.response.calls[0][1][0])
+        self.assertIn("**Archetype** 100 of 100", it.response.calls[0][1][0])
         embed, review = self.step(inv_id, "review")
         self.assertIsInstance(review, ReviewStepView)
         self.assertIn("Archetype: Adventurer (DEX) · Talents: ", embed.description)       # lane U5: the summary
@@ -473,7 +473,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("0 of 2 pulp talents chosen.", d)
         self.assertIn("Lore (Dream) has points but needs the Lore talent", d)
         self.assertTrue(review.finish_btn.disabled)
-        self.assertIn("**Archetype:** —", d)
+        self.assertIn("**Archetype** —", d)
         zh, _ = self.step(inv_id, "review", lang="zh")
         self.assertIn("请选择原型及其核心属性", zh.description)
 
@@ -547,7 +547,9 @@ class PulpDiscordTests(unittest.TestCase):
                 embed, _ = self.step(inv_id, "talents", lang=lang)
                 with self.subTest(n=n, lang=lang):
                     from cocbot.i18n import render
-                    self.assertEqual(render("pc_talent_required", lang, list="Hardened") in embed.description, shown)
+                    from cocbot.ui.pulp_text import data_lang      # talent names: said once, in English, in both
+                    line = render("pc_talent_required", data_lang(lang), list="Hardened")
+                    self.assertEqual(line in embed.description, shown)
 
 
 if __name__ == "__main__":
