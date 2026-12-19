@@ -62,19 +62,59 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
     naming the Keeper (lane Un-c). The service's refusals are raised."""
     svc = CampaignService(conn)
     inv = InvestigatorService(conn).get(user_id, investigator_id)
+    before = svc._member(campaign_id, user_id)          # closing sweep K, K-4: a request this one replaces
     status = svc.join(user_id, campaign_id, inv.id)
+    replaced = None
+    if (status == "requested" and before is not None and before.status == "requested"
+            and before.pending_investigator_id and int(before.pending_investigator_id) != inv.id):
+        from cocbot.db.repo_investigators import get as repo_get
+        old = repo_get(conn, int(before.pending_investigator_id))
+        replaced = old.name if old is not None else "?"
     camp = svc._campaign(campaign_id)
     notes = svc.join_warnings(campaign_id, inv)          # fix round FX3, FX9: never a block
     code = "camp_joined" if status == "active" else "camp_requested"
     text = render(code, lang, name=inv.name, campaign=camp.name)
+    if replaced is not None:
+        text += "\n" + render("cs_k_request_replaces", lang, old=replaced, name=inv.name)
     if notes:
         text += "\n" + notes_text(notes, lang)
     post = render("un_post_joined" if status == "active" else "un_post_requested", lang, name=inv.name,
                   user=mention(user_id), campaign=camp.name, keeper=keeper_mention(conn, campaign_id))
-    package = [n for n in notes if getattr(n, "code", None) in ("xp_join_note", "sw_p_join_san_zero")]   # lane X, sweep P: the table hears it too
+    if replaced is not None:
+        post += " " + render("cs_k_post_request_replaces", lang, old=replaced)
+    package = [n for n in notes if getattr(n, "code", None) in ("xp_join_note", "sw_p_join_san_zero",
+                                                                "cs_k_join_low_hp")]   # lane X, sweep P, cs K: the table hears it too
     if package:
         post += "\n" + notes_text(package, lang)
     return text[:2000], post
+
+
+def _leaving(svc: CampaignService, user_id: object, channel_id: Optional[object], ref: Optional[str]) -> Campaign:
+    """Closing sweep K, K-5: the campaign `/campaign leave` would leave, refused in a player's words before any
+    confirmation: the campaign named, else this channel's (when the user is a member of it), else the only one the
+    user is in. The service's own refusals (an ended campaign, the primary Keeper) are asked first too."""
+    from cocbot.campaigns.service import ROLE_ASSISTANT, ROLE_PLAYER
+    roles = (ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER)
+    if ref:
+        camp = resolve_campaign(svc, user_id, channel_id, ref, roles)
+    else:
+        here = svc.campaign_for_channel(channel_id)
+        mine = svc.list_for(user_id, roles)
+        if here is not None and svc.role_of(here.id, user_id) in roles:
+            camp = here
+        elif here is not None:
+            raise NotFound(Msg("cs_k_leave_not_member", campaign=here.name))
+        elif len(mine) == 1:
+            camp = mine[0][0]
+        elif not mine:
+            raise NotFound(Msg("cs_k_leave_none"))
+        else:
+            raise NotFound(Msg("cs_k_leave_choose"))
+    _, member = svc._require(camp.id, user_id, roles)
+    if member.role == ROLE_KEEPER:
+        from cocbot.characters.service import InvalidState
+        raise InvalidState(Msg("primary_cannot_leave"))
+    return camp
 
 
 def join_text(conn, user_id: object, campaign_id: int, investigator_id: int, lang: str) -> str:
@@ -128,6 +168,12 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
         try:
             with get_conn(self.db_path) as conn:
                 svc = CampaignService(conn)
+                from cocbot.campaigns.lifecycle import _name_taken
+                clean = " ".join(str(name or "").split())
+                if interaction.guild_id and clean and _name_taken(conn, 0, clean, interaction.guild_id):
+                    # closing sweep K, K-6: the rule /keeper rename follows (another active campaign of this server)
+                    from cocbot.characters.service import InvalidState
+                    raise InvalidState(Msg("fx13k_name_taken", name=clean))
                 camp = svc.create(
                     interaction.user.id, name,
                     channel_id=ctx.channel_id if link_channel and interaction.guild_id else None,
@@ -209,9 +255,7 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
         ctx = self.ctx(interaction)
         try:
             with get_conn(self.db_path) as conn:
-                svc = CampaignService(conn)
-                camp = resolve_campaign(svc, interaction.user.id, ctx.channel_id, campaign,
-                                        (*KEEPER_ROLES, "player"))
+                camp = _leaving(CampaignService(conn), interaction.user.id, ctx.channel_id, campaign)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
@@ -278,6 +322,9 @@ async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: s
     await interaction.response.send_message(prompt, view=ConfirmView(ctx, confirm, cancel), ephemeral=True)
 
 
+# closing sweep K, K-9: rules a standard 7e campaign refuses (they have an effect only under Pulp)
+PULP_ONLY_RULES = ("pulp_talents", "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost", "pulp_low_hp")
+
 FUMBLE_CHOICES = [app_commands.Choice(name="RAW: 96-100 below 50, else 100", value="raw"),
                   app_commands.Choice(name="Only 100", value="only_100")]
 # Pulp rule profile fields (docs/PULP.md 1.20, 2.20; values from cocbot.campaigns.rules).
@@ -312,6 +359,101 @@ def _rule_value(field: str, value: object, lang: str) -> str:
     if isinstance(value, bool):
         return render("sw_k_val_on" if value else "sw_k_val_off", lang)
     return str(value)
+
+
+CHANGE_CHARS = ("STR", "CON", "SIZ", "DEX", "APP", "INT", "POW", "EDU")     # what /keeper change sets (not Luck, SAN)
+
+
+def change_choices(db_path: str, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
+    """Closing sweep K, K-8: the choices for /keeper change's what (the Keeper's language): the participant named in
+    the investigator option first (its characteristics, then its skills by value), then any other skill of its
+    ruleset that matches. Nothing for someone who is not a Keeper of the campaign."""
+    from cocbot.campaigns.quick_adjust import find_investigator
+    from cocbot.characters.check_target import STAT_LABELS
+    from cocbot.db.repo_skill_defs import search_skills
+    from cocbot.i18n import skill_names_by_lang
+    from cocbot.occupations.service import all_skill_keys, skill_bases
+    from cocbot.preferences import get_language
+    from cocbot.specializations import held
+    ns = getattr(interaction, "namespace", None)
+    cur = (current or "").strip().lower()
+    out: List[app_commands.Choice[str]] = []
+    try:
+        with get_conn(db_path) as conn:
+            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            svc = CampaignService(conn)
+            camp = resolve_campaign(svc, interaction.user.id, getattr(interaction, "channel_id", None),
+                                    getattr(ns, "campaign", None), KEEPER_ROLES)
+            inv = None
+            ref = getattr(ns, "investigator", None)
+            if ref:
+                try:
+                    inv = svc.entry(interaction.user.id, camp.id, find_investigator(svc, interaction.user.id, camp.id,
+                                                                                    ref)).investigator
+                except CharacterError:
+                    inv = None
+            from cocbot.rulesets import default_ruleset
+            offered = set(all_skill_keys(conn, inv.ruleset if inv is not None else default_ruleset()))
+            if inv is not None:
+                for stat in CHANGE_CHARS:
+                    en, zh = STAT_LABELS[stat]
+                    value = inv.characteristics.get(stat)
+                    if not cur or cur in en.lower() or cur in zh:
+                        shown = en if lang == "en" else zh if lang == "zh" else f"{en} / {zh}"
+                        out.append(app_commands.Choice(name=f"{shown} {'—' if value is None else value}"[:100],
+                                                       value=en))
+                by = skill_names_by_lang(conn)
+                values = dict(inv.skills)
+                spec_only = [k for k in held(conn, inv.id) if k not in values]
+                if spec_only:
+                    bases = skill_bases(conn, inv)
+                    values.update({k: bases[k] for k in spec_only if bases.get(k) is not None})
+                for key, value in sorted(values.items(), key=lambda kv: -kv[1]):
+                    en = by["en"].get(key, key)
+                    zh = by["zh"].get(key) or en
+                    label = en if lang == "en" or zh == en else zh if lang == "zh" else f"{en} / {zh}"
+                    if not cur or cur in en.lower() or cur in zh.lower() or cur in key:
+                        out.append(app_commands.Choice(name=f"{label} {value}"[:100], value=key))
+                offered.update(held(conn, inv.id))
+            else:
+                for stat in CHANGE_CHARS:
+                    en, zh = STAT_LABELS[stat]
+                    if not cur or cur in en.lower() or cur in zh:
+                        out.append(app_commands.Choice(name=en if lang == "en" else zh if lang == "zh"
+                                                       else f"{en} / {zh}", value=en))
+            seen = {c.value for c in out}
+            for key, label in search_skills(conn, current, 25 + len(seen), lang, only=offered):
+                if key not in seen:
+                    out.append(app_commands.Choice(name=label[:100], value=key))
+    except CharacterError:
+        return []
+    return out[:25]
+
+
+def _closest_what(db_path: str, err: Exception, lang: str) -> Optional[str]:
+    """Closing sweep K, K-8: for /keeper change's "no skill or characteristic" refusal, the closest name (a skill or
+    characteristic whose name contains what was typed, else the nearest spelling); None for any other refusal."""
+    import difflib
+    from cocbot.characters.check_target import STAT_LABELS
+    from cocbot.db.repo_skill_defs import search_skills
+    from cocbot.i18n import skill_names_by_lang
+    payload = err.args[0] if err.args else None
+    if not isinstance(payload, Msg) or payload.code != "sw_k_kc_unknown":
+        return None
+    typed = str(payload.params.get("text") or "").strip()
+    if not typed:
+        return None
+    names = {STAT_LABELS[s][i]: STAT_LABELS[s][i] for s in CHANGE_CHARS for i in (0, 1)}
+    with get_conn(db_path) as conn:
+        found = search_skills(conn, typed, 1, lang)
+        if found:
+            return render("cs_k_kc_closest", lang, name=found[0][1])
+        by = skill_names_by_lang(conn)
+        for code in ("en", "zh"):
+            names.update({n: n for n in by[code].values() if n})
+    lower = {n.lower(): n for n in names}
+    near = difflib.get_close_matches(typed.lower(), list(lower), n=1, cutoff=0.6)
+    return render("cs_k_kc_closest", lang, name=lower[near[0]]) if near else None
 
 
 def rules_changes(before, after, lang: str) -> str:
@@ -365,8 +507,11 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        code = "kp_invited" if status == "invited" else "kp_invite_approved"
-        text = render(code, ctx.lang, user=mention(user.id), campaign=camp.name)
+        if status == "invited":
+            text = render("kp_invited", ctx.lang, user=mention(user.id), campaign=camp.name)
+        else:                                           # closing sweep K, K-4: the hero who joins is named
+            text = render("cs_k_invite_approved", ctx.lang, user=mention(user.id), campaign=camp.name,
+                          name=inv.name if inv else "?")
         if notes:
             text += "\n" + notes_text(notes, ctx.lang)
         await _send(interaction, text[:2000])
@@ -376,6 +521,9 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         else:
             post = render("un_post_approved", ctx.lang, user=mention(user.id), name=inv.name if inv else "?",
                           campaign=camp.name)
+            low = [n for n in notes if getattr(n, "code", None) == "cs_k_join_low_hp"]   # cs K, K-1: the table too
+            if low:
+                post += "\n" + notes_text(low, ctx.lang)
         await announce(interaction, self.db_path, camp.id, post, ctx.lang)
 
     @app_commands.command(name="remove", description="Remove a player from a campaign")
@@ -496,6 +644,12 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 before, removed, unfit = None, (), []
                 if changing:
                     _, before = svc.rules(interaction.user.id, camp.id)
+                    pulp_only = [f for f in PULP_ONLY_RULES if pulp.get(f) is not None]
+                    if pulp_only and (ruleset.value if ruleset else before.ruleset) != PULP:
+                        # closing sweep K, K-9: refused in words, nothing stored or announced
+                        from cocbot.characters.service import ValidationError
+                        what = {c: ", ".join(render(f"sw_k_rule_{f}", c) for f in pulp_only) for c in ("en", "zh")}
+                        raise ValidationError(Msg("cs_k_rules_pulp_only", what=what, campaign=camp.name))
                     version, current = svc.set_rules(
                         interaction.user.id, camp.id, critical_max=critical_max,
                         fumble=fumble.value if fumble else None,
@@ -509,7 +663,10 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             return
         text = render("kp_rules_now", ctx.lang, campaign=camp.name, version=version,
                       rules={c: rules_summary(current, c) for c in ("en", "zh")})   # lane Tk2, Z6
-        if current.ruleset == PULP or current.allow_other_ruleset:     # CX11: a plain 7e campaign reads as before
+        ended = camp.status != "active"
+        if ended:                                       # closing sweep K, K-2: an ended campaign says so
+            text += "\n" + render("cs_k_rules_ended", ctx.lang, campaign=camp.name, id=camp.id)
+        elif current.ruleset == PULP or current.allow_other_ruleset:     # CX11: a plain 7e campaign reads as before
             text += "\n" + render("pp_kp_rules_other_on" if current.allow_other_ruleset else "pp_kp_rules_other_off",
                                   ctx.lang, ruleset={c: ruleset_name(current.ruleset, c) for c in ("en", "zh")})
         if before is not None and luck_spending is None and current.luck_spending and not before.luck_spending:
@@ -627,7 +784,10 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                       hp_before=res.hp_before, hp_after=res.hp_after)
         if res.clamped is not None:                                 # fx13p: it stopped at 1
             text += "\n" + render("fx13p_low_hp_clamped", ctx.lang, kept=res.clamped, hp=res.hp_after)
-        await interaction.response.send_message(text, ephemeral=not (here is not None and here.id == camp.id))
+        public = here is not None and here.id == camp.id
+        if not public:                          # closing sweep K, K-10: as /keeper change says it there
+            text += "\n" + render("sw_k_kc_not_here", ctx.lang)
+        await interaction.response.send_message(text, ephemeral=not public)
 
     @app_commands.command(name="sheet", description="See a participant's whole sheet (only you see it)")
     @app_commands.describe(investigator="Investigator in the campaign", campaign=CAMPAIGN_DESC)
@@ -674,6 +834,14 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 res = keeper_change(conn, interaction.user.id, camp.id, iid, what, value, reason)
                 text = keeper_change_text(conn, res, interaction.user.id, ctx.lang)
                 here = svc.campaign_for_channel(ctx.channel_id)
+        except NotFound as e:
+            closest = _closest_what(self.db_path, e, ctx.lang)       # closing sweep K, K-8
+            if closest is None:
+                await reply_error(interaction, e, ctx)
+            else:
+                from apps.discord_bot.views import error_text
+                await _send(interaction, error_text(e, ctx) + "\n" + closest)
+            return
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
@@ -682,6 +850,11 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             text += "\n" + render("sw_k_kc_not_here", ctx.lang)
         await interaction.response.send_message(text[:2000], ephemeral=not public,
                                                 allowed_mentions=discord.AllowedMentions.none())
+
+    async def _change_what(self, interaction: discord.Interaction, current: str):
+        """Closing sweep K, K-8: `/keeper change`'s what: the participant's characteristics and skills (as /check
+        offers them), then the other skills of its ruleset."""
+        return change_choices(self.db_path, interaction, current)
 
     # sweep K: rename and end (archive) a campaign, primary Keeper only (cocbot.campaigns.lifecycle)
     @app_commands.command(name="rename", description="Rename a campaign (primary Keeper only; posted in its channel)")
@@ -717,6 +890,14 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             return
         listed = ", ".join(f"**{n}**" for n in names) if names else "—"
         prompt = render("sw_k_end_confirm", ctx.lang, campaign=camp.name, n=len(names), who=listed, id=camp.id)
+        with get_conn(self.db_path) as conn:            # closing sweep K, K-3: unrolled improvement ticks
+            from cocbot.rolls.improvement import ticks as held_ticks
+            ticking = [name for iid, name in conn.execute(
+                "SELECT i.investigator_id, i.name FROM campaign_investigators ci JOIN investigators i ON "
+                "i.investigator_id = ci.investigator_id WHERE ci.campaign_id=? AND ci.status='active' "
+                "ORDER BY ci.joined_at", (camp.id,)).fetchall() if held_ticks(conn, iid)]
+        if ticking:
+            prompt += "\n" + render("cs_k_end_ticks", ctx.lang, who=", ".join(f"**{n}**" for n in ticking))
 
         async def confirm(it: discord.Interaction) -> None:
             target = post_channel(self.db_path, camp.id, getattr(it, "channel_id", None))   # before it is unlinked
@@ -745,6 +926,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     check.autocomplete("investigator")(_adjust_investigators)
     pdf.autocomplete("investigator")(_adjust_investigators)
     change.autocomplete("investigator")(_adjust_investigators)
+    change.autocomplete("what")(_change_what)
 
     for _cmd in (panel, invite, remove, luck_recovery, development, adjust, sheet, check, pdf, change, low_hp):
         _cmd.autocomplete("campaign")(_Base.keeper_campaigns)

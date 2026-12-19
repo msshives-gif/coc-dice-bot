@@ -278,10 +278,10 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             return
         code = ("b3_tick_set" if ticked else "b3_tick_cleared") if changed else \
             ("b3_tick_unchanged_on" if ticked else "b3_tick_unchanged_off")
-        from cocbot.i18n import localized_names
+        from apps.discord_bot.improvement_views import skill_name     # closing sweep K, K-11: as the tick lines
         with get_conn(self.db_path) as conn:
-            names = localized_names(conn)
-        await interaction.response.send_message(render(code, ctx.lang, names, name=inv.name, skill=key),
+            shown = {c: skill_name(conn, key, c) for c in ("en", "zh")}
+        await interaction.response.send_message(render(code, ctx.lang, name=inv.name, skill=shown),
                                                 ephemeral=True)
 
     @app_commands.command(name="development", description="Roll your investigator's ticked skills (outside a campaign)")

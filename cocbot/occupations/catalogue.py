@@ -323,13 +323,29 @@ def find(conn: sqlite3.Connection, user_id: object, ref: str, ruleset: Optional[
     if s.isdigit():
         occ = get(conn, int(s))
         return occ if occ and visible_to(occ, user_id) and not occ.retired and offered(occ, ruleset) else None
-    for occ in search(conn, user_id, "", limit=1000, ruleset=ruleset):
+    every = search(conn, user_id, "", limit=1000, ruleset=ruleset)
+    for occ in every:
         if s.lower() in (occ.key, occ.name_en.lower()) or s == (occ.name_zh or ""):
             return occ
-    for occ in search(conn, user_id, "", limit=1000, ruleset=ruleset):     # sweep O: then the books' other names
-        if s.lower() in (a.lower() for a in occ.aliases):
-            return occ
+    # sweep O: then the books' other names; closing sweep K, K-11: then a part of an entry's name ("Explorer" for
+    # "Explorer (Classic)", "Gangster" for "Gangster-Henchman"). Two entries or more at a step: the player is asked
+    # which (by full name), unless a Pulp hero's Pulp-era entries are fewer (they come first, as in search)
+    for matches in ([o for o in every if s.lower() in (a.lower() for a in o.aliases)],
+                    [o for o in every if s.lower() in _name_parts(o.name_en)]):
+        if _is_pulp_ruleset(ruleset) and any(o.era == PULP_ERA for o in matches):
+            matches = [o for o in matches if o.era == PULP_ERA]
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            from cocbot.characters.service import NotFound
+            raise NotFound(Msg("cs_k_occ_which", ref=s[:60], options=", ".join(f"**{o.name_en}**" for o in matches[:10])))
     return None
+
+
+def _name_parts(name: str) -> Tuple[str, ...]:
+    """Closing sweep K, K-11: the parts of an entry's English name, lower case ("Gangster-Gangster Boss" ->
+    "gangster", "gangster boss"; "Explorer (Classic)" -> "explorer", "classic")."""
+    return tuple(p.strip().lower() for p in re.split(r"[-/(),]", name or "") if p.strip())
 
 
 # --- homebrew --------------------------------------------------------------------

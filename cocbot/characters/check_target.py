@@ -45,7 +45,7 @@ STAT_LABELS: Dict[str, tuple] = {
 _STAT_ALIASES: Dict[str, str] = {
     "str": "STR", "strength": "STR", "力量": "STR",
     "con": "CON", "constitution": "CON", "体质": "CON",
-    "siz": "SIZ", "size": "SIZ", "体型": "SIZ",
+    "siz": "SIZ", "size": "SIZ", "体型": "SIZ", "体形": "SIZ",     # closing sweep K: both spellings
     "dex": "DEX", "dexterity": "DEX", "敏捷": "DEX",
     "app": "APP", "appearance": "APP", "外貌": "APP", "外表": "APP",
     "int": "INT", "intelligence": "INT", "idea": "INT", "智力": "INT", "灵感": "INT",

@@ -76,6 +76,11 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     from cocbot.ui.keeper_text import campaign_sheet_note
     cctx = campaign_context_for(svc, inv, channel_id)
     shown = with_own_language(cctx.investigator if cctx is not None else inv)
+    from cocbot.campaigns.creation import low_hp_in_force      # closing sweep K, K-7: the hit points Finish writes
+    forced = low_hp_in_force(svc.conn, shown)
+    if forced is not None and forced != bool(shown.low_pulp_hp):
+        import dataclasses
+        shown = dataclasses.replace(shown, low_pulp_hp=forced)
     names = skill_display_names(svc.conn, shown.skills.keys())
     from cocbot.specializations import names_for         # a specialization: the family in the viewer's language
     names.update(names_for(svc.conn, list(shown.skills), lang, investigator=shown))
@@ -123,6 +128,20 @@ def mark_ticks(conn, investigator_id: int, names: Dict[str, str], lang: str) -> 
     return label("b3_sheet_ticks_title", lang, 256), render("b3_sheet_ticks", lang, n=len(ticks), list=listed)[:1024]
 
 
+def low_hp_line(conn, inv: Investigator, lang: str) -> Optional[str]:
+    """Closing sweep K, K-7: for a Pulp draft made for a Pulp campaign, the hit points that campaign's rule gives it at
+    Finish (said when the rule is low-pulp hit points, or when it overrides the draft's own low-pulp switch); None
+    otherwise."""
+    import dataclasses
+    from cocbot.campaigns.creation import low_hp_in_force
+    from cocbot.i18n import render
+    forced = low_hp_in_force(conn, inv)
+    if forced is None or (not forced and not inv.low_pulp_hp):
+        return None
+    hp = dataclasses.replace(inv, low_pulp_hp=forced).derived().hp_max
+    return render("cs_k_made_for_low_hp" if forced else "cs_k_made_for_full_hp", lang, hp="—" if hp is None else hp)
+
+
 def made_for_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, str]]:
     """lane Ha: the campaign the investigator was made for (a draft: with the cap in force); None: no campaign."""
     from cocbot.campaigns.creation import creation_rules
@@ -133,6 +152,9 @@ def made_for_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, st
         return None
     if inv.status == STATUS_DRAFT:
         value = render("ha_sheet_value_draft", lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
+        hp = low_hp_line(conn, inv, lang)            # closing sweep K, K-7: why the sheet shows these hit points
+        if hp:
+            value += " · " + hp
     else:
         value = render("ha_sheet_value", lang, campaign=cr.campaign.name)
     return label("ha_sheet_title", lang, 256), value[:1024]

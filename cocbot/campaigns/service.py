@@ -546,6 +546,12 @@ class CampaignService:
             out.append(note)
         if inv.san is not None and int(inv.san) <= 0:  # sweep P: joins permanently insane (_activate sets it)
             out.append(Msg("sw_p_join_san_zero", name=inv.name, label=render("s2_cond_permanent", "en")))
+        if rules.ruleset == PULP and rules.pulp_low_hp and inv.is_pulp and not inv.low_pulp_hp:
+            # closing sweep K, K-1: a finished hero keeps its own hit points until the Keeper applies the rule
+            # (/keeper low_hp); nothing is changed here
+            camp = self._campaign(campaign_id)
+            out.append(Msg("cs_k_join_low_hp", name=inv.name, hp=inv.derived().hp_max,
+                           campaign=camp.name if camp else "—"))
         if inv.experience_package:                    # lane X: the Keeper hears which package the hero has
             from cocbot.characters.experience import package_label
             out.append(Msg("xp_join_note", name=inv.name, package=package_label(self.conn, inv)))

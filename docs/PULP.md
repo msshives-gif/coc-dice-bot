@@ -1715,8 +1715,9 @@ Other limits:
 - the rest of character creation (sweep P): a weapon saved before sweep P with attacks typed as `1/2` was saved as
   attacks 1 and ammo 2 and stays so until edited (the bot cannot tell it from a weapon really typed that way); a box
   of two unspaced pieces (`1/6`) is now one attacks value, where it used to be attacks and ammo. A Pulp draft made
-  for a campaign with low-pulp hit points shows its own hit points on the creation screens until Finish (Review
-  and the Pulp options panel say what Finish sets); a title typed that happens to be a catalogue occupation's name
+  for a Pulp campaign shows on its sheet and editor the hit points that campaign's rule gives it at Finish, with the
+  reason on its "Made for" line, and the creation greeting says it (closing sweep K); the other creation steps do not
+  repeat it (Review and the Pulp options panel say what Finish sets); a title typed that happens to be a catalogue occupation's name
   ("Pilot" on an Author) is read as not typed, so the sheet shows the rules' occupation alone; a hit-point line logged
   by `/keeper low_hp` can be reverted from History like any other, which puts back the old value up to the maximum in
   force (the maximum itself stays); lowering a finished hero's maximum with `/keeper low_hp` leaves the wound marks the

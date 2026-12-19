@@ -36,7 +36,7 @@ def rules_summary(rules: CampaignRules, lang: str) -> str:
         text += " · " + render("xp_rules_off", lang)
     if not rules.age_modifiers:                                     # lane AG: said only when switched off
         text += " · " + render("ag_rules_off", lang)
-    if rules.pulp_low_hp:                                           # sweep P: said only when switched on
+    if rules.pulp_low_hp and rules.ruleset == PULP:                 # sweep P: said only when on (cs K, K-9: Pulp only)
         text += " · " + render("sw_p_rules_low_hp", lang)
     if rules.ruleset != PULP and rules.luck_spending:                # lane Lk: standard 7e Luck recovery comes with it
         text += " · " + render("lk_rules_recovery", lang)
@@ -109,9 +109,12 @@ class Screen:
 
 
 def roster_screen(campaign_name: str, entries: Sequence[RosterEntry], pending_count: int, rules_version: int,
-                  rules: CampaignRules, role: str, lang: str) -> Screen:
-    lines = [roster_line(e, lang) for e in entries] or [render("kp_roster_empty", lang)]
-    if pending_count:
+                  rules: CampaignRules, role: str, lang: str, ended: bool = False) -> Screen:
+    """``ended``: the campaign has ended (closing sweep K, K-2): said first, and no invitation is offered."""
+    lines = [roster_line(e, lang) for e in entries] or ([] if ended else [render("kp_roster_empty", lang)])
+    if ended:
+        lines.insert(0, render("cs_k_roster_ended", lang, campaign=campaign_name))
+    if pending_count and not ended:
         lines.append("")
         lines.append(render("kp_pending", lang, count=pending_count))
     # lane Tk2, Z6: the summary rendered per language, so a bilingual footer carries each language once

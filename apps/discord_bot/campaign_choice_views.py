@@ -47,7 +47,12 @@ def created_campaign_line(ctx: Ctx, inv: Investigator, choices: int) -> Optional
     with get_conn(ctx.db_path) as conn:
         cr = creation_rules(conn, inv)
     if cr.campaign is not None:
-        return render("ha_created_for", ctx.lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
+        text = render("ha_created_for", ctx.lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
+        from cocbot.campaigns.creation import low_hp_in_force      # closing sweep K, K-7: from the start
+        with get_conn(ctx.db_path) as conn:
+            if low_hp_in_force(conn, inv):
+                text += "\n" + render("cs_k_created_low_hp", ctx.lang, campaign=cr.campaign.name)
+        return text
     if choices > 1:
         return render("ha_created_several", ctx.lang, n=choices)
     if choices == 1:

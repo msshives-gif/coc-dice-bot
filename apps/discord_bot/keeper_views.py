@@ -65,7 +65,8 @@ def render_roster(ctx: Ctx, campaign_id: int) -> Tuple[discord.Embed, "RosterVie
         entries = svc.roster(ctx.owner_id, campaign_id)          # Keeper roles only
         pending = svc.pending(ctx.owner_id, campaign_id)
         version, rules = svc.rules(ctx.owner_id, campaign_id)
-    screen = roster_screen(camp.name, entries, len(pending), version, rules, member.role, ctx.lang)
+    screen = roster_screen(camp.name, entries, len(pending), version, rules, member.role, ctx.lang,
+                           ended=camp.status != "active")       # closing sweep K, K-2
     return to_embed(screen), RosterView(ctx, campaign_id, entries, pending)
 
 
@@ -333,13 +334,16 @@ class RequestView(OwnedView):
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        content = t(self.ctx, "kp_approved")
+        content = t(self.ctx, "cs_k_approved", name=inv.name) if inv else t(self.ctx, "kp_approved")   # cs K, K-4
         if notes:
             content += "\n" + notes_text(notes, self.ctx.lang)
         await show(interaction, self.ctx, self._roster, content=content[:2000])
-        await announce(interaction, self.ctx.db_path, self.campaign_id,         # lane Un-c: the player is told
-                       t(self.ctx, "un_post_approved", user=mention(self.user_id), name=inv.name if inv else "?",
-                         campaign=camp.name), self.ctx.lang)
+        post = t(self.ctx, "un_post_approved", user=mention(self.user_id), name=inv.name if inv else "?",
+                 campaign=camp.name)
+        low = [n for n in notes if getattr(n, "code", None) == "cs_k_join_low_hp"]    # closing sweep K, K-1
+        if low:
+            post += "\n" + notes_text(low, self.ctx.lang)
+        await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang)   # lane Un-c
 
     async def _deny(self, interaction: discord.Interaction) -> None:
         def action():

@@ -5,6 +5,7 @@ answer (a tick can then be set by hand with `/character tick`, and `/keeper deve
 from __future__ import annotations
 
 import logging
+import re
 from typing import Dict, Optional
 
 import discord
@@ -37,7 +38,10 @@ def skill_name(conn, key: str, lang: str) -> str:
     for code in (("en", "zh") if lang == "both" else ("zh" if lang == "zh" else "en",)):
         names = skill_display_names(conn, [key], code)
         names.update(names_for(conn, [key], code))
-        out.append(names.get(key, key))
+        name = names.get(key, key)
+        if code == "en":                # closing sweep K, K-11: "Language(Own)" as the sheet's "Language (Own)"
+            name = re.sub(r"(?<=\w)\(", " (", name)
+        out.append(name)
     return " · ".join(dict.fromkeys(out))
 
 
@@ -207,6 +211,12 @@ class DevelopmentView(discord.ui.View):
         async def cb(interaction) -> None:
             from apps.discord_bot.pulp_cog import send_parts
             lang = _lang(self.db_path, interaction)
+            with get_conn(self.db_path) as conn:            # closing sweep K, K-3: the campaign has ended since
+                from cocbot.campaigns.service import CampaignService
+                camp = CampaignService(conn)._campaign(self.campaign_id)
+            if camp is not None and camp.status != "active":
+                await _private(interaction, render("cs_k_dev_ended", lang, campaign=camp.name))
+                return
             try:
                 text = run_development(self.db_path, interaction.user.id, inv_id, self.campaign_id, self.lang,
                                        channel_id=getattr(interaction, "channel_id", None))
