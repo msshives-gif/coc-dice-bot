@@ -933,3 +933,18 @@ Follow the steps in order: each leaves things as the next one expects.
 6. K, in #table C: `/check 50 weapon:Blackjack` until a success; **Roll damage: Blackjack (cosh)**, type `+1D4`; **Apply to…** Erin. Then `/check 50` with no `weapon:`; then `/check 50 weapon:Blackjack` in a channel linked to no campaign.
    - [ ] The form asks the damage bonus (blank: none; `abc` refused in words); the post says "A non-player character" and the bonus typed, and carries Armour and **Apply to…** (Erin's HP goes down). Without `weapon:` nothing is asked and no damage button. Outside a campaign the post has no Apply.
 7. Once more in 简体中文 for steps 1-3.
+
+### Batch fifteen, lane R: the party readout and roll prompts (K the Keeper, P and Q players, X a third account; Masks a Pulp campaign at #table C with P's Ada and Q's Erin)
+1. K in C: `/keeper party what:` type "spot" and pick Spot Hidden. P runs the same; K runs it in a channel of no campaign.
+   - [ ] Only K sees the readout: Ada and Erin with their Spot Hidden (base where untrained), high to low. P is refused as a non-Keeper; outside C it is refused in words.
+2. K: `/keeper adjust investigator:Erin hp:-24` (Erin Dying), `/keeper party what:Spot Hidden` again; Hard, 1 bonus die, **Prompt everyone**.
+   - [ ] One public post in C pings P only, says Hard and 1 bonus die, and names Erin as left out (Dying). Q, X and K pressing **Roll** are each refused in words (K is pointed to **Roll it hidden**).
+   - [ ] P presses **Roll**: P's own `/check` result (Hard, the bonus die, Luck/Push buttons as `/check` gives them); the post now says P rolled (#roll) and loses its button. P pressing again is impossible (button gone).
+3. K picks Erin, **Prompt picked**.
+   - [ ] K is asked to confirm (Erin is Dying); Confirm posts the prompt for Erin; Cancel posts nothing.
+4. K picks Ada, **Roll it hidden**.
+   - [ ] Only K sees a concealed check for Ada at Hard with the bonus die, with **Post it**; P sees nothing.
+5. K: `/keeper party what:SAN`, **Set the loss** `1/1D6` (then try `abc`: refused), pick Ada, **Prompt picked**; P presses **Roll**.
+   - [ ] No difficulty or dice selects; the post states the loss; after P's roll, the loss is posted as the Sanity loss form posts it (SAN old → new, the day's total, Reduce with Luck after a failure) and the roll's **Sanity loss** button is gone.
+6. K: `/keeper party what:Luck` (Erin healed: `/keeper adjust investigator:Erin hp:24`), **Group Luck roll**.
+   - [ ] The readout marks the lowest Luck; the post names that one as rolling for the group (Keeper Rulebook p. 90); the roll has no Spend Luck and no Push.

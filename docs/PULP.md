@@ -1903,3 +1903,10 @@ Other limits:
   for it before the Keeper corrects it (fix run X's rule for a mark that no longer fits); outside a campaign **Heal**
   is still offered on the roll of a hero carrying Unconscious or Dying and refuses on the press; the PDF knows a
   phobia or mania only by a condition name beginning "Phobia" or "Mania".
+- the party readout (batch 15 R; docs/CAMPAIGNS.md "The party readout and roll prompts"): a prompt lives in memory
+  as its buttons do, so a restart of the bot, or 30 minutes, ends it (its rolls stand; anyone not yet rolled uses
+  `/check`); the bot does not know who is in the scene, so the group Luck roll is the lowest among every active
+  participant not marked Unconscious, Dying or Dead, a tie going to the first by name; a hidden roll from the readout
+  takes no Sanity loss (the Keeper enters it with `/keeper adjust`); only the first 25 participants can be picked by
+  name; a Sanity loss set on a prompt is not entered while a bout may still be running, nor where the writer refuses
+  (one line says so and the roll's **Sanity loss** button stays).

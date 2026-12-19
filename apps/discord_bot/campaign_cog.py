@@ -821,6 +821,25 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         await check_command(self.db_path, interaction, investigator, subject,
                             difficulty.value if difficulty else "regular", bonus, penalty, campaign)
 
+    # batch 15 R: the party readout and its roll prompts (apps.discord_bot.party_views)
+    @app_commands.command(name="party", description="The party's numbers for one skill or characteristic, high to low (only you see it), with roll prompts")
+    @app_commands.describe(what="Skill or characteristic, Luck or SAN (as /check names them)")
+    async def party(self, interaction: discord.Interaction, what: str) -> None:
+        from apps.discord_bot.party_views import party_command
+        await party_command(self.bot, self.db_path, interaction, what)
+
+    async def _party_what(self, interaction: discord.Interaction, current: str):
+        """Batch 15 R: /check's own list of subjects, with no investigator's values (the campaign's ruleset here)."""
+        from apps.discord_bot.main import subject_choices
+        from cocbot.preferences import get_language
+        from cocbot.rulesets import default_ruleset
+        with get_conn(self.db_path) as conn:
+            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            svc = CampaignService(conn)
+            here = svc.campaign_for_channel(getattr(interaction, "channel_id", None))
+            ruleset = svc.channel_rules(here.id)[1].ruleset if here is not None else default_ruleset()
+            return subject_choices(conn, lang, current or "", None, ruleset, stat_names=True)
+
     @app_commands.command(name="pdf", description="Get a participant's sheet as a filled PDF (only you see it)")
     @app_commands.describe(investigator="Investigator in the campaign", campaign=CAMPAIGN_DESC)
     async def pdf(self, interaction: discord.Interaction, investigator: str, campaign: Optional[str] = None) -> None:
@@ -943,6 +962,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
     pdf.autocomplete("investigator")(_adjust_investigators)
     change.autocomplete("investigator")(_adjust_investigators)
     change.autocomplete("what")(_change_what)
+    party.autocomplete("what")(_party_what)
 
     for _cmd in (panel, invite, remove, luck_recovery, development, adjust, sheet, check, pdf, change, low_hp):
         _cmd.autocomplete("campaign")(_Base.keeper_campaigns)

@@ -146,17 +146,21 @@ class SanityLossModal(discord.ui.Modal):
         """The bout question's "The bout is over" (BoutQuestionView): the roll still open, its loss still not entered."""
         SL.check_press(conn, user_id, self.roll_id)
 
-    async def enter(self, interaction: discord.Interaction, said: Optional[str] = None) -> None:
+    async def enter(self, interaction: discord.Interaction, said: Optional[str] = None,
+                    actor: Optional[object] = None) -> None:
         """The loss written and posted, with all its buttons. said (fix FX13Z): the Keeper's answer to the bout
-        question, its first line; the post then goes out as a follow-up (the answer itself closed the question)."""
+        question, its first line; the post then goes out as a follow-up (the answer itself closed the question).
+        actor (batch 15 R): the Keeper who set the loss on a party roll prompt, when the press is the player's roll;
+        the post then goes out as a follow-up to it."""
         lang = self.lang
+        who = interaction.user.id if actor is None else actor
         try:
             with get_conn(self.db_path) as conn:
                 from cocbot.campaigns.sanity_used import near_names
                 typed = getattr(self.creature, "value", None) or None
                 roll = SL._roll(conn, self.roll_id)
                 near = near_names(conn, roll.campaign_id, typed) if typed and roll is not None and roll.campaign_id else []
-                rec = SL.apply_loss(conn, interaction.user.id, self.roll_id, self.loss.value, creature=typed)
+                rec = SL.apply_loss(conn, who, self.roll_id, self.loss.value, creature=typed)
                 pulp = CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset == PULP
                 reducible = pulp and SL.offers_reduce(conn, rec)        # sweep S, S1: not after a success
         except SL.AlreadyApplied as e:
@@ -168,14 +172,16 @@ class SanityLossModal(discord.ui.Modal):
         view = ReduceView(self.db_path, rec, lang) if reducible else None
         # lane S2: the day's total, any insanity, and Roll INT for the player (sanity_day_views)
         from apps.discord_bot.sanity_day_views import follow, send_parts, send_post, with_lines
-        lines, view, news = follow(self.db_path, interaction.user.id, rec.campaign_id, rec.investigator_id,
+        lines, view, news = follow(self.db_path, who, rec.campaign_id, rec.investigator_id,
                                    rec.event_id, lang, host=view, reducible=view is not None)
         if near:                                    # lane IN: a new creature name close to one already used
             lines = [render("in_near" if rec.event_id is not None else "in_near_zero", lang, typed=rec.creature,
                             known=", ".join(near)), *lines]     # B10 fix, T5: a loss of 0 has nothing to revert
         text = with_lines(loss_text(rec, lang, insanity_line=news is None), lines)
-        if said is None:
+        if said is None and actor is None:
             await send_post(interaction, text, view)
+        elif said is None:
+            await send_parts(interaction.followup.send, interaction.followup.send, text, view)
         else:
             await send_parts(interaction.followup.send, interaction.followup.send, f"{said}\n{text}", view)
         if self.roll_message is not None and self.refresh is not None:

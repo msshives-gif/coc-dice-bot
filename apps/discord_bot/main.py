@@ -149,6 +149,47 @@ def roll_terms(db_path: str, interaction, expr: str) -> str:
     return expression.line(expr, rolled, total, lang)
 
 
+def subject_choices(conn, lang: str, current: str, inv, ruleset: str,
+                    stat_names: bool = False) -> List[app_commands.Choice[str]]:
+    """/check's target_or_skill choices: ``inv``'s skills by value and its characteristics, then the other skills of
+    ``ruleset`` that match. Batch 15 R: `/keeper party` offers the same list with no investigator (``inv`` None) and
+    ``stat_names``: the characteristics, Luck and Sanity by name, without values."""
+    from cocbot.i18n import skill_names_by_lang
+    from cocbot.occupations.service import all_skill_keys
+    choices: List[app_commands.Choice[str]] = []
+    offered = set(all_skill_keys(conn, ruleset))
+    cur = current.strip().lower()
+    if inv is not None:
+        by = skill_names_by_lang(conn)
+        from cocbot.occupations.service import skill_bases
+        from cocbot.specializations import held
+        values = dict(inv.skills)
+        spec_only = [k for k in held(conn, inv.id) if k not in values]   # picked, at its base
+        if spec_only:
+            bases = skill_bases(conn, inv)
+            values.update({k: bases[k] for k in spec_only if bases.get(k) is not None})
+        for key, value in sorted(values.items(), key=lambda kv: -kv[1]):
+            en = by["en"].get(key, key)
+            zh = by["zh"].get(key) or en
+            label = en if lang == "en" or zh == en else zh if lang == "zh" else f"{en} / {zh}"
+            if not cur or cur in en.lower() or cur in zh.lower() or cur in key:
+                choices.append(app_commands.Choice(name=f"{label} {value} ({inv.name})"[:100], value=key))
+    if inv is not None or stat_names:
+        for stat, (en, zh) in STAT_LABELS.items():
+            value = inv.stat(stat) if inv is not None else None
+            if (value is not None or inv is None) and (not cur or cur in en.lower() or cur in zh):
+                shown = en if lang == "en" else zh if lang == "zh" else f"{en} / {zh}"
+                choices.append(app_commands.Choice(name=shown if value is None else f"{shown} {value}", value=en))
+    seen = {c.value for c in choices}
+    if inv is not None:                  # the hero's own specializations; nobody else's
+        from cocbot.specializations import held
+        offered.update(held(conn, inv.id))
+    for key, label in search_skills(conn, current, 25 + len(seen), lang, only=offered):
+        if key not in seen:
+            choices.append(app_commands.Choice(name=label[:100], value=key))
+    return choices[:25]
+
+
 def register_commands(bot: CocBot) -> None:
     tree = bot.tree
 
@@ -350,48 +391,16 @@ def register_commands(bot: CocBot) -> None:
         if current.strip().isdigit():
             return [app_commands.Choice(name=f"Target {current.strip()}"[:100], value=current.strip()[:100])]
         from cocbot.campaigns.checks import check_ruleset
-        from cocbot.i18n import skill_names_by_lang
-        from cocbot.occupations.service import all_skill_keys
         from cocbot.preferences import get_language
-        choices: List[app_commands.Choice[str]] = []
         with get_conn(bot.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
             channel_id = getattr(interaction, "channel_id", None)
-            # CX10: the ruleset /check resolves names under here; Pulp-only skills only where Pulp is in force
-            offered = set(all_skill_keys(conn, check_ruleset(conn, interaction.user.id, interaction.guild_id,
-                                                             channel_id)))
             ctx = CampaignService(conn).context(interaction.user.id, channel_id)
             inv = ctx.investigator if ctx is not None else \
                 InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
-            cur = current.strip().lower()
-            if inv is not None:
-                by = skill_names_by_lang(conn)
-                from cocbot.occupations.service import skill_bases
-                from cocbot.specializations import held
-                values = dict(inv.skills)
-                spec_only = [k for k in held(conn, inv.id) if k not in values]   # picked, at its base
-                if spec_only:
-                    bases = skill_bases(conn, inv)
-                    values.update({k: bases[k] for k in spec_only if bases.get(k) is not None})
-                for key, value in sorted(values.items(), key=lambda kv: -kv[1]):
-                    en = by["en"].get(key, key)
-                    zh = by["zh"].get(key) or en
-                    label = en if lang == "en" or zh == en else zh if lang == "zh" else f"{en} / {zh}"
-                    if not cur or cur in en.lower() or cur in zh.lower() or cur in key:
-                        choices.append(app_commands.Choice(name=f"{label} {value} ({inv.name})"[:100], value=key))
-                for stat, (en, zh) in STAT_LABELS.items():
-                    value = inv.stat(stat)
-                    if value is not None and (not cur or cur in en.lower() or cur in zh):
-                        shown = en if lang == "en" else zh if lang == "zh" else f"{en} / {zh}"
-                        choices.append(app_commands.Choice(name=f"{shown} {value}", value=en))
-            seen = {c.value for c in choices}
-            if inv is not None:                  # the hero's own specializations; nobody else's
-                from cocbot.specializations import held
-                offered.update(held(conn, inv.id))
-            for key, label in search_skills(conn, current, 25 + len(seen), lang, only=offered):
-                if key not in seen:
-                    choices.append(app_commands.Choice(name=label[:100], value=key))
-        return choices[:25]
+            # CX10: the ruleset /check resolves names under here; Pulp-only skills only where Pulp is in force
+            return subject_choices(conn, lang, current, inv,
+                                   check_ruleset(conn, interaction.user.id, interaction.guild_id, channel_id))
 
     @check.autocomplete("declare")
     async def declare_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
