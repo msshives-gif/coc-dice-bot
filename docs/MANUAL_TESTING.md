@@ -651,3 +651,15 @@ Follow the steps in order: each leaves things as the next one expects.
 12. A and K set `/language` 简体中文, then bilingual: in each, a request, its buttons and its answers (a Keeper button pressed by A) are in that language, each language once per line. A cancels each request. Both set `/language` English again.
 13. K sets `/keeper rules talent_pick:The player picks`: the reply shows "the player picks the effect"; `/check intimidate difficulty:Hard declare:scary` is refused listing both effects; the `declare:` list shows both. K sets `/keeper rules talent_pick:The Keeper picks` again.
 14. K's own Pulp hero holding Scary, rolling in C: `declare:scary` at Hard is refused listing both effects (K names it), and `declare:scary:intimidate:easier` rolls with no request. Away from C, A's `declare:scary` at Hard: refused listing both.
+
+### Table results carried through (A the player and K the Keeper, two accounts; Masks a Pulp campaign at #table C, and a channel not linked to one)
+1. K in C: `/pulp table table:Failed casting investigator:` (the list shows C's participants) until Power surge comes up.
+   - [ ] The post names A's hero, shows both 1D10 and "Changes: POW +n, SAN -m". A pressing **Apply to <name>** is refused; K's press posts SAN old → new and POW old → new, and C's history lists both. A second press says it was used.
+2. K in C: `/pulp table table:Bout of madness (real time) investigator:<A's hero>`.
+   - [ ] The rolled 1D10 rounds are shown; **Add as condition** adds "<entry>, n rounds" to A's hero on the Keeper Console. For Phobia or Mania a one-line form asks which, and the condition reads "Phobia: <typed>, n rounds".
+3. A in the channel not linked to a campaign (a hero in no campaign): `/pulp table table:Bout of madness (summary)` until Battered.
+   - [ ] The post names A's hero without the option; **Apply** (A only) halves current HP, shown privately; there is no condition button outside a campaign.
+4. A: `/pulp table table:Insane talent`, then `table:Random talents`.
+   - [ ] Each talent carries **Add <talent> to <name>**; A's press adds it as `/pulp talent_add` would (posted in C), K's press is refused.
+5. A in C, holding Insane recall: `/check EDU declare:` Insane recall, failing.
+   - [ ] The roll carries **Roll the bout (real time)** and **(summary)**; A's press is refused; K's press posts the bout about A's hero, takes 1 SAN (in the history) and removes the bout buttons from the roll.

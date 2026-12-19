@@ -688,20 +688,58 @@ def heal_text(res, lang: str) -> str:
 
 # --- roll tables (3.1-3.3, 4.3) and random talents (1.8) ----------------------------------------------
 
-def table_text(tr, lang: str, campaign: bool = False) -> str:
-    """One table roll. An insane talent shows its parts, each with its tag (lane T3, V6), not its summary."""
+def table_text(tr, lang: str, campaign: bool = False, rolled: Sequence = (), about: Optional[str] = None) -> str:
+    """One table roll. An insane talent shows its parts, each with its tag (lane T3, V6), not its summary. Lane Nt:
+    ``about`` names the investigator it is about; ``rolled`` (cocbot.pulp.table_effects.roll_extras) are the dice the entry
+    names, shown with the entry, then the changes they make."""
     table = data.tables()[tr.table_key]
     dl = data_lang(lang)
+    extra = table_extra_lines(tr.entry, rolled, about, lang)
     if tr.table_key == "insane_talents":
         lines = [render("pp_table_head", dl, table=table.name, die=tr.die, roll=tr.roll, entry=tr.entry.name)]
-        lines += part_list_lines(R.insane_talent_key(tr.entry.name), lang, campaign)
+        lines += extra + part_list_lines(R.insane_talent_key(tr.entry.name), lang, campaign)
         return "\n".join(lines + [render("pp_table_insane_hint", lang)])
-    return render("pp_table_line", dl, table=table.name, die=tr.die, roll=tr.roll, entry=tr.entry.name,
+    text = render("pp_table_line", dl, table=table.name, die=tr.die, roll=tr.roll, entry=tr.entry.name,
                   summary=tr.entry.summary)
+    return "\n".join([text] + extra)
+
+
+def about_line(name: str, lang: str) -> str:
+    return render("nt_about", lang, name=name)
+
+
+def dice_unit(unit: str, n: int, lang: str) -> str:
+    """A rolled number with what it counts (7 rounds, 4 SAN)."""
+    return render(f"nt_unit_{unit}", lang, n=n)
+
+
+def change_words(changes, lang: str) -> str:
+    """"POW +6, SAN -4" / "HP halved" (cocbot.pulp.table_effects.Change)."""
+    from cocbot.ui.keeper_text import resource_name
+    bits = []
+    for c in changes:
+        name = render("nt_pow", lang) if c.field == "pow" else resource_name(c.field, lang)
+        bits.append(render("nt_halved", lang, field=name) if c.halve else f"{name} {c.delta:+d}")
+    return ", ".join(bits)
+
+
+def table_extra_lines(entry, rolled: Sequence, about: Optional[str], lang: str) -> List[str]:
+    if lang == "both":          # each line whole in one language, English first (as /adjust's text)
+        en, zh = table_extra_lines(entry, rolled, about, "en"), table_extra_lines(entry, rolled, about, "zh")
+        return en + [line for line in zh if line not in en]
+    from cocbot.pulp import table_effects as TE
+    lines = [about_line(about, lang)] if about else []
+    for r in rolled:
+        how = f"{r.roll} ({'+'.join(str(d) for d in r.dice)})" if len(r.dice) > 1 else r.roll
+        lines.append(render("nt_dice", lang, dice=how, what=dice_unit(r.unit, r.total, lang)))
+    changes = TE.changes(entry, rolled)
+    if changes:
+        lines.append(render("nt_changes", lang, list=change_words(changes, lang)))
+    return lines
 
 
 def random_talents_groups(rolled, lang: str, wanted: Optional[int] = None,
-                          campaign: bool = False) -> Tuple[List[str], List[List[str]], List[str]]:
+                          campaign: bool = False, about: Optional[str] = None) -> Tuple[List[str], List[List[str]], List[str]]:
     """The rolled talents as (title lines, one group per talent: its heading then its parts with their tags (lane T3,
     V6), closing lines); when fewer than ``wanted`` came back (the hero holds the rest, CX14), the closing line says so."""
     order = {int(t["d4"]): t["name"] for t in data._raw("talents.json")["tables"]}
@@ -712,7 +750,8 @@ def random_talents_groups(rolled, lang: str, wanted: Optional[int] = None,
             if wanted is not None and len(rolled) < wanted else [])
     if wanted == 0:          # lane Ha2: a hero whose number of talents is 0 is told so, not shown a bare heading
         tail = [render("ha_table_random_zero", lang)]
-    return [render("pp_table_random_title", lang)], groups, tail
+    head = [render("pp_table_random_title", lang)] + ([about_line(about, lang)] if about else [])   # lane Nt
+    return head, groups, tail
 
 
 def random_talents_text(rolled, lang: str, wanted: Optional[int] = None, campaign: bool = False) -> str:
@@ -721,9 +760,9 @@ def random_talents_text(rolled, lang: str, wanted: Optional[int] = None, campaig
 
 
 def random_talents_messages(rolled, lang: str, wanted: Optional[int] = None, campaign: bool = False,
-                            limit: int = MESSAGE_LIMIT) -> List[str]:
+                            limit: int = MESSAGE_LIMIT, about: Optional[str] = None) -> List[str]:
     """``random_talents_text`` in messages that split only between talents (V9's rule, ``split_groups``)."""
-    return split_groups(*random_talents_groups(rolled, lang, wanted, campaign), limit=limit)
+    return split_groups(*random_talents_groups(rolled, lang, wanted, campaign, about), limit=limit)
 
 
 def split_groups(head: Sequence[str], groups: Sequence[Sequence[str]], tail: Sequence[str] = (),

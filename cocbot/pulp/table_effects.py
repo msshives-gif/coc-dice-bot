@@ -1,0 +1,128 @@
+"""Lane Nt: what a /pulp table result sets in motion (docs/PULP.md "Table results carried through").
+
+Pure: the entry's own data (data/pulp/tables.json: `dice`, `changes`, `condition`) and the dice rolled for it. The dice an
+entry names are rolled when it comes up, after the table's own die, in the order the data lists them. Who may apply
+what, and the writers, are the Discord layer's (apps/discord_bot/pulp_table_next.py).
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Sequence, Tuple
+
+from cocbot.pulp import data
+
+CONDITION_ROOM = 40             # cocbot.campaigns.service.CONDITION_MAX_LEN
+
+
+@dataclass(frozen=True)
+class RolledDice:
+    id: str
+    roll: str                   # "1D10"
+    unit: str
+    dice: Tuple[int, ...]
+
+    @property
+    def total(self) -> int:
+        return sum(self.dice)
+
+
+def roll_dice(expr: str, rng) -> Tuple[int, ...]:
+    m = re.fullmatch(r"([1-9])D([1-9][0-9]*)", expr)
+    if m is None:
+        raise ValueError(f"bad dice {expr!r}")
+    return tuple(int(rng.randint(1, int(m.group(2)))) for _ in range(int(m.group(1))))
+
+
+def roll_extras(entry: "data.TableEntry", rng) -> Tuple[RolledDice, ...]:
+    """The dice the entry names, rolled now."""
+    return tuple(RolledDice(d.id, d.roll, d.unit, roll_dice(d.roll, rng)) for d in entry.dice)
+
+
+def by_id(rolled: Sequence[RolledDice]) -> Dict[str, RolledDice]:
+    return {r.id: r for r in rolled}
+
+
+@dataclass(frozen=True)
+class Change:
+    """One change to apply: `delta` to `field`, or `halve` (current HP halved, rounded down: ours)."""
+    field: str
+    delta: int = 0
+    halve: bool = False
+
+
+def changes(entry: "data.TableEntry", rolled: Sequence[RolledDice]) -> Tuple[Change, ...]:
+    got = by_id(rolled)
+    out: List[Change] = []
+    for c in entry.changes:
+        if c.halve:
+            out.append(Change(c.field, halve=True))
+        elif c.dice in got:
+            out.append(Change(c.field, delta=c.sign * got[c.dice].total))
+    return tuple(out)
+
+
+def halved(value: int) -> int:
+    return value // 2
+
+
+def duration(entry: "data.TableEntry", rolled: Sequence[RolledDice]) -> Optional[RolledDice]:
+    cond = entry.condition
+    if cond is None or not cond.dice:
+        return None
+    return by_id(rolled).get(cond.dice)
+
+
+def condition_label(base: str, picked: Optional[str], length: Optional[str]) -> str:
+    """The condition's text: the entry's label, the phobia or mania the Keeper typed, the rolled duration
+    (already worded), cut to fit the Keeper panel's limit (the label shortened, never the duration)."""
+    head = f"{base}: {picked.strip()}" if picked and picked.strip() else base
+    tail = f", {length}" if length else ""
+    room = CONDITION_ROOM - len(tail)
+    if len(head) > room:
+        head = head[:max(1, room - 1)] + "…"
+    return head + tail
+
+
+def pick_room(base: str, length: Optional[str]) -> int:
+    """How many characters the Keeper may type for the phobia or mania."""
+    return max(1, CONDITION_ROOM - len(base) - 2 - (len(length) + 2 if length else 0))
+
+
+# --- T6: a declared insane talent that failed and calls for a bout ------------------------------------------------
+
+def bout_due(conn, roll) -> Optional[Tuple[str, "data.Part"]]:
+    """(talent key, part): the declared part on this roll's chain whose failure calls for a bout of madness and is due on the roll as
+    it stands (the consequence the roll's message shows), for a participant's roll in a campaign; else None."""
+    from cocbot.pulp import roll_talents as RT
+    if (roll is None or roll.campaign_id is None or roll.investigator_id is None
+            or getattr(roll, "luck_scope", None) != "campaign" or roll.replaced_by is not None):
+        return None
+    if RT.replaced_by(conn, roll.id) is not None:
+        return None
+    for t in RT.chain_rows(conn, roll.id):
+        part = t.part
+        if t.how == "declared" and part is not None and part.fail_bout:
+            due, _, _ = RT.consequence(part, roll)
+            if due:
+                return t.talent_key, part
+    return None
+
+
+BOUT_EVENT = "pulp_bout"         # the campaign event that says the bout of a roll was rolled (ref_id: the roll)
+
+
+def bout_key(conn, roll_id: int) -> int:
+    """The roll a bout is recorded against: the first roll of the chain (a pushed roll or a replacement shares it), so
+    one chain gets one bout."""
+    from cocbot.pulp import roll_talents as RT
+    return RT.chain(conn, roll_id)[0]
+
+
+def bout_done(conn, roll_id: int) -> bool:
+    return conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
+                        (BOUT_EVENT, bout_key(conn, roll_id))).fetchone() is not None
+
+
+__all__ = ["BOUT_EVENT", "Change", "RolledDice", "bout_done", "bout_due", "bout_key", "by_id", "changes", "condition_label",
+           "duration", "halved", "pick_room", "roll_dice", "roll_extras"]

@@ -310,6 +310,33 @@ are. In bilingual mode, lines carrying English-only data (archetype and talent n
 table entries) are shown once, in English. If Discord refuses the public post, the player is told the
 change was made and shown the result privately.
 
+### Table results carried through
+
+`/pulp table` takes an optional `investigator:`: a Keeper or assistant names a participant of the channel's campaign
+(the list `/keeper adjust` gives); anyone else gets their own investigator there (naming another is refused); a Keeper
+who names no one gets a plain result. The result names that investigator. What an entry sets in motion is data in
+`data/pulp/tables.json` (our own words), shown and offered with the entry:
+
+- **dice**: dice the entry names (a duration, an amount) are rolled when it comes up, after the table's die, and shown
+  with the entry: every real-time bout's 1D10 rounds; Robbed, Battered, Significant People, Phobia and Mania (summary)
+  1D10 hours; Blindness 1D6 rounds; Bleeding eyes 1D4 rounds; Withered hand 1D2 HP; Blood rain 1D6 rounds; Sudden
+  aging 2D10 years; Power surge 1D10 POW and 1D10 SAN.
+- **Apply to <name>** (Battered: current HP halved, rounded down, ours; Withered hand: the HP lost; Power surge: POW
+  up, SAN down): in a campaign the Keepers press it and it goes through `/keeper adjust`'s writer (posted, in the
+  history, revertible there), with a POW change written through the sheet's own writer (0-99) and a history line;
+  outside one the investigator's player presses it and the sheet's writers apply it, shown to them.
+- **Add as condition** (campaign only, the Keepers): a Keeper-panel condition from the entry and the rolled duration
+  ("Rage, 5 rounds", "Blinded, 4 rounds"); for a phobia or mania the Keeper types which in a one-line form
+  ("Phobia: spiders, 7 rounds"); the summary bout's Amnesia, Phobia and Mania get no duration.
+- **Add <talent> to <name>**: an insane talent from the insane-talent table, or each random talent, added as
+  `/pulp talent_add` adds it, pressed by the investigator's player.
+- **Roll the bout** (Insane recall, item 3.3): when a participant's roll with the declared talent fails, the roll
+  carries **Roll the bout (real time)** and **Roll the bout (summary)** for the Keepers. Either rolls that bout table
+  about the investigator (with its own next steps) and takes the talent's 1 SAN through the campaign's writer, with a
+  history line keyed to the roll; once per roll (a pushed or replaced roll shares it).
+
+Each button works once.
+
 ### Talents in play
 
 Every talent, pulp or insane, is a list of parts in the data (`data/pulp/talents.json`, and the insane
@@ -624,8 +651,8 @@ roll; the bot then adds no die, and the table applies it.
 
 | # | Rule | Page | Status |
 |---|---|---|---|
-| 3.1 | Bout of madness, real time: 1D10 table, 1D10 rounds | 74-75 | assist (table roll) |
-| 3.2 | Bout of madness, summary: 1D10 table | 75-76 | assist (table roll) |
+| 3.1 | Bout of madness, real time: 1D10 table, 1D10 rounds | 74-75 | assist (table roll; duration rolled, a condition) |
+| 3.2 | Bout of madness, summary: 1D10 table | 75-76 | assist (table roll; hours rolled, Battered applied, a condition) |
 | 3.3 | Insane talents: 1D20 table, gained at the Keeper's discretion when a hero goes insane, kept afterwards | 75-78 | assist (table roll; can be added to the sheet) |
 | 3.4 | Augmented skills: one roll compared with a fifth of the skill and with Cthulhu Mythos; a sane user loses 1 SAN each use | 76-80 | ref |
 | 3.5 | Permanent insanity at 0 SAN | 74 | ref |
@@ -637,7 +664,7 @@ roll; the bot then adds no die, and the table applies it.
 |---|---|---|---|
 | 4.1 | Faster reading and spell learning (1D6 hours from a book, 1D4 from a teacher) | 81-83 | ref |
 | 4.2 | Casting roll is a Hard POW roll, needed only until the spell has been cast once; failed pushed casting multiplies the cost by 1D6 | 83 | ref |
-| 4.3 | Failed casting effects: 1D20 table | 82 | assist (table roll) |
+| 4.3 | Failed casting effects: 1D20 table | 82 | assist (table roll; dice rolled, HP/POW/SAN applied, a condition) |
 | 4.4 | Psychic skill costs in magic points: Clairvoyance 1D6+1 (5 more to push), Divination 1D6, Medium 1D10, Psychometry 1D6+4, Telekinesis 1 per object or per point of armour | 84-85 | ref (skills are rollable with /check) |
 | 4.5 | Psychic attacks (POW against POW, 1D10 magic points), possession | 85-86 | ref |
 | 4.6 | Weird science gadgets: build difficulty tiers and sample gadgets | 86-88 | none |
@@ -928,4 +955,13 @@ Other limits:
   post or history line (until sheet edits are logged);
 - the next-step buttons (**Roll CON**, **Stay conscious (Luck)**, **Roll Sanity**) are held in memory: after a restart, or
   30 minutes, they no longer answer and the player types the check. **Ignore the fumble** and **Heal** are keyed to their
-  roll and act at most once whatever is pressed.
+  roll and act at most once whatever is pressed;
+- table entries left to the Keeper's judgement (shown as text, nothing applied): the "0/1D3 SAN" style costs of Green
+  slime, Exploding animals, Screaming and Translucent skin (whoever sees it rolls SAN; the Keeper's **Sanity
+  loss** button on that roll applies it); Hallucination's cost; Sudden aging's characteristic changes (the years are rolled);
+  Withered hand's penalty die or -20; the summary Amnesia's 1D10-round retry; the insane talents' failure dice (1D3
+  plus damage bonus, 1D3 rounds, 1D6 days, 1D10 rounds or minutes): they are rolled when the talent fails, by hand;
+- the table next-step buttons are held in memory (15 minutes at most, gone after a restart); **Apply** in a campaign
+  writes current values and POW in two steps (a refusal of the second leaves the first); **Roll the bout** is offered
+  only on a participant's roll in a campaign, and a failed first roll that was then pushed still offers it once for
+  the chain.

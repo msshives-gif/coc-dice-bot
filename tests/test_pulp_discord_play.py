@@ -399,7 +399,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertEqual(self.inv().hp, 24)
 
     def test_tables_are_public(self):
-        feed(6)
+        feed(6, 4)                                                     # lane Nt: then the entry's 1D10 rounds
         call = self.pulp_cmd("table", it(ALICE), choice("bout_real_time"))
         self.assertFalse(call[2]["ephemeral"])
         self.assertIn("rolled 6 → **Flee in panic**", text_of(call))
@@ -409,7 +409,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("talent_add kind:insane", text)
         feed(4)
         self.assertIn("Failed Casting", text_of(self.pulp_cmd("table", it(ALICE), choice("failed_casting"))))
-        feed(2)
+        feed(2, 5)                                                     # Robbed: then its 1D10 hours
         self.assertIn("Summary", text_of(self.pulp_cmd("table", it(ALICE), choice("bout_summary"))))
         feed(1, 1, 1, 1, 3, 2)                                         # Keen Vision; a repeat; then table 3 roll 2
         text = text_of(self.pulp_cmd("table", it(ALICE), choice("random_talents")))

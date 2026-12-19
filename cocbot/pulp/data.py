@@ -34,7 +34,7 @@ CHECK_PREFIX = "check:"
 CHECK_EXTRA_SUBJECTS = ("SAN", "LUCK")           # besides skill keys and the eight characteristics
 PART_APPLY = ("bonus_die", "easier", "drop_penalty")
 PART_FIELDS = ("id", "mode", "text", "on", "apply", "declare", "luck", "on_fail", "no_improvement", "how", "except",
-               "resource", "label", "versus")
+               "resource", "label", "versus", "fail_san", "fail_bout")
 # A manual part whose "how" has someone change one of the hero's resources names it (lane T3, V7): the line then
 # says who changes it, the Keeper for a hero in a campaign, the player outside one.
 PART_RESOURCES = ("hp", "mp", "san", "luck")
@@ -100,6 +100,8 @@ class Part:
     resource: Optional[str] = None
     label: Optional[str] = None       # lane T4, W3: tells two parts of one talent apart wherever a player chooses
     versus: Optional[int] = None      # lane T4, W2: the number a declared part's roll is judged against by hand
+    fail_san: Optional[int] = None    # lane Nt, T6: the fixed Sanity its failure costs (applied with the bout)
+    fail_bout: bool = False           # lane Nt, T6: its failure calls for a bout of madness
 
     @property
     def subjects(self) -> Tuple[str, ...]:
@@ -117,6 +119,7 @@ def _parts(raw: Optional[Iterable[dict]]) -> Tuple[Part, ...]:
             luck=p.get("luck"), on_fail=p.get("on_fail"), no_improvement=bool(p.get("no_improvement", False)),
             how=p.get("how"), except_aliases=tuple(p.get("except", ())), resource=p.get("resource"),
             label=p.get("label"), versus=p.get("versus"),
+            fail_san=p.get("fail_san"), fail_bout=bool(p.get("fail_bout", False)),
         ))
     return tuple(out)
 
@@ -149,6 +152,38 @@ class Talent:
         return _subjects(self.parts, "manual")
 
 
+# Lane Nt: what a table entry sets in motion, as data (docs/PULP.md "Table results carried through").
+TABLE_DICE_UNITS = ("rounds", "minutes", "hours", "days", "years", "hp", "san", "pow")
+TABLE_CHANGE_FIELDS = ("hp", "mp", "san", "pow")
+TABLE_PICKS = ("phobia", "mania")
+
+
+@dataclass(frozen=True)
+class TableDice:
+    """Dice the entry names, rolled when it comes up: ``roll`` (e.g. 1D10) and what the number is (``unit``)."""
+    id: str
+    roll: str
+    unit: str
+
+
+@dataclass(frozen=True)
+class TableChange:
+    """A change to a number the bot holds: ``sign`` times the dice ``dice`` rolled, or ``halve`` (current HP halved)."""
+    field: str
+    sign: int = -1
+    dice: Optional[str] = None
+    halve: bool = False
+
+
+@dataclass(frozen=True)
+class TableCondition:
+    """A state that lasts, added as a Keeper-panel condition: ``label`` (own words), the rolled duration ``dice``,
+    and ``pick`` when the Keeper names which phobia or mania."""
+    label: str
+    dice: Optional[str] = None
+    pick: Optional[str] = None
+
+
 @dataclass(frozen=True)
 class TableEntry:
     low: int
@@ -156,6 +191,9 @@ class TableEntry:
     name: str
     summary: str
     parts: Tuple[Part, ...] = ()          # insane talents only
+    dice: Tuple[TableDice, ...] = ()
+    changes: Tuple[TableChange, ...] = ()
+    condition: Optional[TableCondition] = None
 
 
 @dataclass(frozen=True)
@@ -207,7 +245,14 @@ def _tables() -> Tuple[RollTable, ...]:
     out = []
     for key, t in _raw("tables.json")["tables"].items():
         entries = tuple(TableEntry(int(e["roll"][0]), int(e["roll"][1]), e["name"], e["summary"],
-                                   _parts(e.get("parts"))) for e in t["entries"])
+                                   _parts(e.get("parts")),
+                                   tuple(TableDice(str(d["id"]), str(d["roll"]), str(d["unit"]))
+                                         for d in e.get("dice", ())),
+                                   tuple(TableChange(str(c["field"]), int(c.get("sign", -1)), c.get("dice"),
+                                                     bool(c.get("halve", False))) for c in e.get("changes", ())),
+                                   (TableCondition(str(e["condition"]["label"]), e["condition"].get("dice"),
+                                                   e["condition"].get("pick")) if e.get("condition") else None))
+                        for e in t["entries"])
         out.append(RollTable(key=key, name=t["name"], page=int(t["page"]), die=t["die"], entries=entries))
     return tuple(out)
 
@@ -400,6 +445,19 @@ def validate(conn: sqlite3.Connection) -> List[str]:
         if key == "insane_talents":
             for e in t["entries"]:
                 check_parts(f"insane talent {e['name']}", e.get("parts"))
+        for e in t["entries"]:          # lane Nt: dice, changes and a condition refer to each other by id
+            where = f"table {key} {e['name']}"
+            ids = [str(d.get("id")) for d in e.get("dice", ())]
+            for d in e.get("dice", ()):
+                if not re.fullmatch(r"[1-9]D[1-9][0-9]*", str(d.get("roll", ""))) or d.get("unit") not in TABLE_DICE_UNITS:
+                    problems.append(f"{where}: bad dice {d}")
+            for c in e.get("changes", ()):
+                if c.get("field") not in TABLE_CHANGE_FIELDS or (not c.get("halve") and c.get("dice") not in ids):
+                    problems.append(f"{where}: bad change {c}")
+            cond = e.get("condition")
+            if cond and (not cond.get("label") or (cond.get("dice") and cond["dice"] not in ids)
+                         or (cond.get("pick") and cond["pick"] not in TABLE_PICKS)):
+                problems.append(f"{where}: bad condition {cond}")
 
     occ = json.loads(occupations_path().read_text(encoding="utf-8"))["occupations"]
     for k in _dupes([o["key"] for o in occ]):

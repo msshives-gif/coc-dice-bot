@@ -1,0 +1,415 @@
+"""Lane Nt: a /pulp table result carried through (docs/PULP.md "Table results carried through").
+
+The result names the investigator it is about (`investigator:`: a Keeper names a participant of this channel's campaign;
+anyone else gets their own investigator here) and carries the next steps its entry's data names, each a button that
+works once:
+
+* **Apply to <name>**: the change to current HP, MP or Sanity through the writer `/adjust` and `/keeper adjust` use (in a
+  campaign: the Keepers press it, posted and logged in the history; outside one: the investigator's player, through
+  the sheet's writer), and a change to POW through the sheet's own writer and its limits (logged in a campaign).
+* **Add as condition**: a Keeper-panel condition made from the entry and the rolled duration; a phobia or mania is
+  named by the Keeper in a one-line form.
+* **Add <talent> to <name>**: the `/pulp talent_add` of a talent the table selected, pressed by its player.
+* T6: on a participant's roll whose declared insane talent failed with a bout due (Insane recall), **Roll the bout**
+  for the Keeper: the bout table, about that investigator, and the fixed Sanity loss through the campaign's writer;
+  once per roll (a campaign event keyed to the roll).
+
+Presentation only: the numbers come from cocbot.pulp.table_effects and the writers.
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import List, Optional, Sequence, Tuple
+
+import discord
+
+from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
+from cocbot.campaigns.quick_adjust import QuickChange, find_investigator, keeper_adjust, quick_adjust
+from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_max, resource_value
+from cocbot.characters.models import Investigator
+from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.db.connection import get_conn
+from cocbot.i18n import Msg, label, localized_names, render
+from cocbot.mechanics import generation
+from cocbot.pulp import data
+from cocbot.pulp import rules as R
+from cocbot.pulp import table_effects as TE
+
+log = logging.getLogger(__name__)
+
+TALENT_SOURCE = {"pulp": "award", "insane": "insanity"}      # as /pulp talent_add (docs/PULP.md 2.19, 3.3)
+
+
+@dataclass(frozen=True)
+class Target:
+    """The investigator a table result is about, and the campaign it plays in here (None: none)."""
+    inv: Investigator
+    campaign_id: Optional[int]
+
+    @property
+    def name(self) -> str:
+        return self.inv.name
+
+
+def _is_named(inv: Investigator, text: str) -> bool:
+    value = " ".join(str(text or "").split())
+    return value == str(inv.id) or value.casefold() == inv.name.casefold()
+
+
+def resolve_target(db_path: str, interaction: discord.Interaction, text: Optional[str]) -> Optional[Target]:
+    """Who a /pulp table roll is about. A Keeper or assistant of this channel's active campaign: the participant
+    `text` names (as `/keeper adjust` finds it), else nobody. Anyone else: their own investigator here, as the Pulp
+    actions resolve it; naming another is refused. Raises the refusals."""
+    from cocbot.pulp.service import PulpService
+    user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
+    with get_conn(db_path) as conn:
+        svc = CampaignService(conn)
+        here = svc.campaign_for_channel(channel)
+        if here is not None and here.status == "active" and svc.role_of(here.id, user) in KEEPER_ROLES:
+            if not (text or "").strip():
+                return None
+            iid = find_investigator(svc, user, here.id, text)
+            return Target(svc.entry(user, here.id, iid).investigator, here.id)
+        try:
+            hero = PulpService(conn).acting_hero(user, interaction.guild_id, channel)
+        except CharacterError:
+            if (text or "").strip():
+                raise
+            return None
+    if (text or "").strip() and not _is_named(hero.inv, text):
+        raise InvalidState(Msg("nt_only_own"))
+    return Target(hero.inv, hero.ctx.campaign.id if hero.ctx is not None else None)
+
+
+def target_choices(db_path: str, interaction: discord.Interaction, current: str) -> List[Tuple[str, str]]:
+    """(name, value) for the `investigator:` autocomplete: this channel's participants for its Keepers (the list
+    `/keeper adjust` gives), the caller's own investigator here for anyone else."""
+    from cocbot.pulp.service import PulpService
+    user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
+    cur = (current or "").strip().casefold()
+    try:
+        with get_conn(db_path) as conn:
+            svc = CampaignService(conn)
+            here = svc.campaign_for_channel(channel)
+            if here is not None and svc.role_of(here.id, user) in KEEPER_ROLES:
+                invs = [e.investigator for e in svc.roster(user, here.id)]
+            else:
+                invs = [PulpService(conn).acting_hero(user, interaction.guild_id, channel).inv]
+    except CharacterError:
+        return []
+    return [(i.name[:100], str(i.id)) for i in invs if not cur or cur in i.name.casefold()][:25]
+
+
+async def _say(interaction: discord.Interaction, text: str) -> None:
+    if interaction.response.is_done():
+        await interaction.followup.send(text, ephemeral=True)
+    else:
+        await interaction.response.send_message(text, ephemeral=True)
+
+
+def _is_keeper(db_path: str, campaign_id: int, user_id: object) -> bool:
+    with get_conn(db_path) as conn:
+        return CampaignService(conn).role_of(campaign_id, user_id) in KEEPER_ROLES
+
+
+def _pow_line(old: int, new: int, lang: str) -> str:
+    return "• " + render("nt_pow_line", lang, old=old, new=new, diff=f"{new - old:+d}")
+
+
+def apply_changes(db_path: str, actor_id: object, target: Target, changes: Sequence[TE.Change], reason: str,
+                  lang: str) -> str:
+    """T3: write the changes and return the text to post. In a campaign: current values through `keeper_adjust` (the
+    actor must be one of its Keepers; logged in its history), POW through the sheet's writer and a history line.
+    Outside one: the actor must own the investigator; the sheet's writers. Raises the writers' refusals."""
+    from cocbot.characters.service import InvestigatorService
+    from cocbot.ui.quick_adjust_text import change_line, result_text
+    lines: List[str] = []
+    reason_line: List[str] = []           # the reason /keeper adjust shows last stays last
+    pow_change = next((c for c in changes if c.field == "pow"), None)
+    current = [c for c in changes if c.field in ("hp", "mp", "san")]
+    with get_conn(db_path) as conn:
+        if target.campaign_id is not None:
+            svc = CampaignService(conn)
+            svc.require_keeper(actor_id, target.campaign_id)
+            inv = svc.entry(actor_id, target.campaign_id, target.inv.id).investigator
+            raw = {}
+            for c in current:
+                if c.halve:
+                    old = resource_value(inv, c.field) or 0
+                    raw[c.field] = f"-{old - TE.halved(old)}"
+                else:
+                    raw[c.field] = f"{c.delta:+d}"
+            if raw:
+                res = keeper_adjust(conn, actor_id, target.campaign_id, inv.id, raw, reason[:200])
+                text = result_text(res, lang)
+                if res.reason:
+                    text, _, last = text.rpartition("\n")
+                    reason_line = [last]
+                lines.append(text)
+            else:
+                lines.append(render("nt_applied_head", lang, name=inv.name))
+        else:
+            isvc = InvestigatorService(conn)
+            inv = isvc.get(actor_id, target.inv.id)             # the player's own only (not found otherwise)
+            lines.append(render("nt_applied_head", lang, name=inv.name))
+            values, shown = {}, []
+            for c in current:
+                old, top = resource_value(inv, c.field), resource_max(inv, c.field)
+                if old is None or top is None:
+                    raise InvalidState(Msg("resource_unknown_max", field=c.field.upper()))
+                new = TE.halved(old) if c.halve else max(0, min(top, old + c.delta))
+                values[c.field] = str(new)
+                shown.append(QuickChange(c.field, old, new, top, None if c.halve else c.delta))
+            if values:
+                isvc.set_resources(actor_id, inv.id, **values)
+            lines += [change_line(q, lang) for q in shown]
+        if pow_change is not None:
+            isvc = InvestigatorService(conn)
+            old = int(inv.characteristics.get("POW") or 0)
+            new = max(generation.CHARACTERISTIC_MIN, min(generation.CHARACTERISTIC_MAX, old + pow_change.delta))
+            if new != old:
+                isvc.set_characteristics(inv.owner_user_id, inv.id, {"POW": new})
+                if target.campaign_id is not None:
+                    svc = CampaignService(conn)
+                    svc._log(target.campaign_id, actor_id, "pulp_pow", inv.id, "pow", old, new, reason[:200])
+                    conn.commit()
+            lines.append(_pow_line(old, new, lang))
+    return "\n".join(lines + reason_line)
+
+
+class PickModal(discord.ui.Modal):
+    """T4: the Keeper names the phobia or mania (one line); the condition is added on submit."""
+
+    def __init__(self, parent: "TableNextView", button: discord.ui.Button, pick: str, room: int):
+        super().__init__(title=label(f"nt_pick_{pick}", parent.lang, 45))
+        self.parent, self.button = parent, button
+        self.line = discord.ui.TextInput(label=label(f"nt_pick_{pick}", parent.lang, 45), required=True,
+                                         max_length=room)
+        self.add_item(self.line)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await self.parent.add_condition(interaction, self.button, str(self.line.value))
+
+
+class TableNextView(discord.ui.View):
+    """The next steps on one table result; each button works once (held in memory, as the other next-step buttons)."""
+
+    def __init__(self, db_path: str, lang: str, target: Target, entry: "data.TableEntry",
+                 rolled: Sequence[TE.RolledDice] = (), talents: Sequence[Tuple[str, str]] = ()):
+        super().__init__(timeout=PANEL_TIMEOUT)
+        self.db_path, self.lang, self.target, self.entry, self.rolled = db_path, lang, target, entry, tuple(rolled)
+        self.used: set = set()
+        self.apply_button = self.condition_button = None
+        self.talent_buttons: List[discord.ui.Button] = []
+        self.changes = TE.changes(entry, rolled)
+        if self.changes:
+            self.apply_button = self._button(label("nt_btn_apply", lang, 80, name=target.name), "📝",
+                                             self._apply, discord.ButtonStyle.danger)
+        if entry.condition is not None and target.campaign_id is not None:
+            self.condition_button = self._button(label("nt_btn_condition", lang, 80), "📌", self._condition,
+                                                 discord.ButtonStyle.secondary)
+        if target.inv.is_pulp:
+            for key, kind in talents:
+                if key in target.inv.talents:
+                    continue
+                name = (data.talent(key).name if kind == "pulp" and data.talent(key)
+                        else R.insane_talents()[key].name if key in R.insane_talents() else key)
+                b = self._button(label("nt_btn_talent", lang, 80, talent=name, name=target.name), "✨",
+                                 self._talent(key, kind), discord.ButtonStyle.success)
+                self.talent_buttons.append(b)
+
+    @property
+    def offers(self) -> bool:
+        return bool(self.children)
+
+    def _button(self, text: str, emoji: str, cb, style) -> discord.ui.Button:
+        b = discord.ui.Button(label=text, emoji=emoji, style=style)
+
+        async def run(interaction: discord.Interaction) -> None:
+            if id(b) in self.used:
+                await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
+                return
+            await cb(interaction, b)
+        b.callback = run  # type: ignore[assignment]
+        self.add_item(b)
+        return b
+
+    async def _done(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
+        """The button is spent: shown disabled on the result."""
+        self.used.add(id(b))
+        b.disabled = True
+        message = getattr(interaction, "message", None)
+        if message is not None:
+            try:
+                await message.edit(view=self)
+            except discord.HTTPException:
+                log.warning("Could not disable a table next-step button")
+
+    # --- who may press --------------------------------------------------------------------------------------------
+    async def _keeper_only(self, interaction: discord.Interaction) -> bool:
+        if self.target.campaign_id is not None and _is_keeper(self.db_path, self.target.campaign_id,
+                                                              interaction.user.id):
+            return True
+        await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+        return False
+
+    async def _owner_only(self, interaction: discord.Interaction) -> bool:
+        if str(interaction.user.id) == str(self.target.inv.owner_user_id):
+            return True
+        await _say(interaction, f"⚠️ {render('nt_owner_only', self.lang, name=self.target.name)}")
+        return False
+
+    def _ctx(self, interaction: discord.Interaction) -> Ctx:
+        return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=self.lang,
+                   channel_id=getattr(interaction, "channel_id", None))
+
+    # --- T3 -------------------------------------------------------------------------------------------------------
+    async def _apply(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
+        if not await (self._keeper_only(interaction) if self.target.campaign_id is not None
+                      else self._owner_only(interaction)):
+            return
+        self.used.add(id(b))                     # taken now: a second press while this one writes is refused
+        try:
+            text = apply_changes(self.db_path, interaction.user.id, self.target, self.changes, self.entry.name,
+                                 self.lang)
+        except CharacterError as e:
+            self.used.discard(id(b))
+            await reply_error(interaction, e, self._ctx(interaction))
+            return
+        await interaction.response.send_message(text[:2000], ephemeral=self.target.campaign_id is None)
+        await self._done(interaction, b)
+
+    # --- T4 -------------------------------------------------------------------------------------------------------
+    def _length(self) -> Optional[str]:
+        d = TE.duration(self.entry, self.rolled)
+        lang = "en" if self.lang == "both" else self.lang
+        from cocbot.ui.pulp_text import dice_unit
+        return dice_unit(d.unit, d.total, lang) if d is not None else None
+
+    async def _condition(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
+        if not await self._keeper_only(interaction):
+            return
+        cond = self.entry.condition
+        if cond.pick:
+            await interaction.response.send_modal(PickModal(self, b, cond.pick, TE.pick_room(cond.label, self._length())))
+            return
+        await self.add_condition(interaction, b, None)
+
+    async def add_condition(self, interaction: discord.Interaction, b: discord.ui.Button, picked: Optional[str]) -> None:
+        if id(b) in self.used:
+            await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            return
+        text = TE.condition_label(self.entry.condition.label, picked, self._length())
+        self.used.add(id(b))
+        try:
+            with get_conn(self.db_path) as conn:
+                CampaignService(conn).add_condition(interaction.user.id, self.target.campaign_id, self.target.inv.id,
+                                                    text)
+        except CharacterError as e:
+            self.used.discard(id(b))
+            await reply_error(interaction, e, self._ctx(interaction))
+            return
+        await interaction.response.send_message(render("nt_condition_added", self.lang, name=self.target.name,
+                                                       label=text))
+        await self._done(interaction, b)
+
+    # --- T5 -------------------------------------------------------------------------------------------------------
+    def _talent(self, key: str, kind: str):
+        async def cb(interaction: discord.Interaction, b: discord.ui.Button) -> None:
+            from cocbot.pulp.service import PulpService
+            from cocbot.ui.pulp_text import talent_change_text
+            if not await self._owner_only(interaction):
+                return
+            self.used.add(id(b))
+            try:
+                with get_conn(self.db_path) as conn:
+                    change = PulpService(conn).add_talent(interaction.user.id, self.target.inv.id, key, kind,
+                                                          TALENT_SOURCE[kind],
+                                                          channel_id=getattr(interaction, "channel_id", None))
+                    names = localized_names(conn)
+            except CharacterError as e:
+                self.used.discard(id(b))
+                await reply_error(interaction, e, self._ctx(interaction))
+                return
+            await interaction.response.send_message(talent_change_text(change, self.lang, names)[:2000],
+                                                    ephemeral=self.target.campaign_id is None)
+            await self._done(interaction, b)
+        return cb
+
+
+def table_view(db_path: str, lang: str, target: Optional[Target], entry: Optional["data.TableEntry"],
+               rolled: Sequence[TE.RolledDice] = (), talents: Sequence[Tuple[str, str]] = ()) -> Optional[TableNextView]:
+    if target is None or entry is None:
+        return None
+    view = TableNextView(db_path, lang, target, entry, rolled, talents)
+    return view if view.offers else None
+
+
+# --- T6: Roll the bout ------------------------------------------------------------------------------------------------
+
+BOUT_TABLES = ("bout_real_time", "bout_summary")
+
+
+def offer_bout(conn, roll) -> bool:
+    return TE.bout_due(conn, roll) is not None and not TE.bout_done(conn, roll.id)
+
+
+async def press_bout(parent, interaction: discord.Interaction, lang: str, table_key: str) -> None:
+    """A Keeper of the roll's campaign rolls the bout on `table_key` about the roll's investigator and applies the
+    talent's fixed Sanity loss through the campaign's writer, with a history line keyed to the roll; once per roll."""
+    from apps.discord_bot.pulp_next import _redraw_roll
+    from apps.discord_bot.pulp_views import rng
+    from cocbot.rolls.service import RollService
+    from cocbot.ui.pulp_text import table_text
+    from cocbot.ui.quick_adjust_text import result_text
+    with get_conn(parent.db_path) as conn:
+        roll = RollService(conn)._get(parent.roll_id)
+        due = TE.bout_due(conn, roll) if roll is not None else None
+        keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, interaction.user.id) in KEEPER_ROLES
+        done = roll is not None and TE.bout_done(conn, roll.id)
+    if not keeper:
+        await _say(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
+        return
+    if due is None or done:
+        await _say(interaction, f"⚠️ {render('nb_used', lang)}")
+        return
+    talent_key, part = due
+    tr = R.roll_table(table_key, rng())
+    rolled = TE.roll_extras(tr.entry, rng())
+    cid, iid = roll.campaign_id, roll.investigator_id
+    table_name = data.tables()[table_key].name
+
+    def resolve(svc: CampaignService):
+        with_key = TE.bout_key(svc.conn, roll.id)
+        if svc.conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
+                            (TE.BOUT_EVENT, with_key)).fetchone() is not None:
+            raise InvalidState(Msg("nt_bout_done"))
+        return svc.require_keeper(interaction.user.id, cid), svc.entry(interaction.user.id, cid, iid).investigator
+
+    def after(svc: CampaignService, camp, inv, changes) -> None:
+        svc._log(cid, interaction.user.id, TE.BOUT_EVENT, iid, "bout", None, f"{table_name}: {tr.entry.name}",
+                 ref_id=TE.bout_key(svc.conn, roll.id))
+
+    name = R.insane_talents()[talent_key].name if talent_key in R.insane_talents() else talent_key
+    raw = {"san": f"-{int(part.fail_san)}"} if part.fail_san else {}
+    try:
+        with get_conn(parent.db_path) as conn:
+            res = quick_adjust(conn, interaction.user.id, resolve, raw, name, after=after)
+    except CharacterError as e:
+        await reply_error(interaction, e, Ctx(db_path=parent.db_path, owner_id=interaction.user.id,
+                                              guild_id=interaction.guild_id, lang=lang,
+                                              channel_id=getattr(interaction, "channel_id", None)))
+        return
+    target = Target(res.investigator, cid)
+    lines = [table_text(tr, lang, campaign=True, rolled=rolled, about=target.name)]
+    if res.changes:
+        lines.append(result_text(res, lang))
+    view = table_view(parent.db_path, lang, target, tr.entry, rolled)
+    kwargs = {"view": view} if view is not None else {}
+    await interaction.response.send_message("\n".join(lines)[:2000], **kwargs)
+    await _redraw_roll(parent, getattr(interaction, "message", None))
+
+
+__all__ = ["BOUT_TABLES", "PickModal", "TableNextView", "Target", "apply_changes", "offer_bout", "press_bout",
+           "resolve_target", "table_view", "target_choices"]

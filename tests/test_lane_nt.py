@@ -1,0 +1,56 @@
+"""Lane Nt: a /pulp table result carried through (docs/PULP.md "Table results carried through").
+
+Masks (Pulp) at TABLE with Ada and Erin (both SAN 45 as made, POW 45). By hand: Power surge (failed casting 16) with
+1D10 POW 3 and 1D10 SAN 4 is POW 45 -> 48 and SAN 45 -> 41; Rage (real-time bout 3) with 1D10 rounds 5 is the
+condition "Rage, 5 rounds".
+"""
+import unittest
+
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests.test_discord_layer import HAVE_DISCORD
+from tests.test_lane_nb import Message
+from tests.test_lane_rs import ALICE, KEEPER, TABLE
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class LaneNtTests(rs.RsBase):
+    def table(self, key, *dice, inv):
+        play.feed(*dice)
+        i = play.it(KEEPER, TABLE)
+        self.arun(self.pulp.app_command.get_command("table").callback(self.pulp, i, play.choice(key), inv))
+        return i.response.calls[0][2]["view"]
+
+    def press(self, button, uid=KEEPER):
+        i = play.it(uid, TABLE, message=Message())
+        self.arun(button.callback(i))
+        return play.text_of(i.response.calls[0])
+
+    def sheet(self, iid):
+        return self.q("SELECT san_current, char_pow FROM investigators WHERE investigator_id=?", iid)[0]
+
+    def test_apply_changes_the_named_investigator_once(self):
+        ada, erin = self.sheet(self.ada_id), self.sheet(self.erin_id)
+        view = self.table("failed_casting", 16, 3, 4, inv="Erin")
+        self.assertIn("Only this campaign's Keepers", self.press(view.apply_button, ALICE))
+        self.assertEqual(self.sheet(self.erin_id), erin)
+        self.assertIn("SAN 45 → 41", self.press(view.apply_button))
+        self.assertEqual(self.sheet(self.erin_id), (41, 48))
+        self.assertEqual(self.sheet(self.ada_id), ada)                   # the other participant untouched
+        self.assertIn("used already", self.press(view.apply_button))
+        self.assertEqual(self.sheet(self.erin_id), (41, 48))
+        logged = self.q("SELECT kind, field, old_value, new_value FROM campaign_events WHERE campaign_id=? AND "
+                        "investigator_id=? AND kind IN ('resource', 'pulp_pow')", self.cid, self.erin_id)
+        self.assertEqual(sorted(logged), [("pulp_pow", "pow", "45", "48"), ("resource", "san", "45", "41")])
+
+    def test_add_as_condition(self):
+        view = self.table("bout_real_time", 3, 5, inv="Ada")
+        self.assertIn("Only this campaign's Keepers", self.press(view.condition_button, ALICE))
+        self.assertIn("Rage, 5 rounds", self.press(view.condition_button))
+        self.assertEqual(self.q("SELECT investigator_id, label FROM campaign_conditions WHERE campaign_id=?", self.cid),
+                         [(self.ada_id, "Rage, 5 rounds")])
+        self.assertIn("used already", self.press(view.condition_button))
+
+
+if __name__ == "__main__":
+    unittest.main()

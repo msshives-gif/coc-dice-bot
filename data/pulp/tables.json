@@ -12,7 +12,18 @@
       1
      ],
      "name": "Amnesia",
-     "summary": "For 1D10 rounds the hero forgets they are a hero and cannot use any pulp talents."
+     "summary": "For 1D10 rounds the hero forgets they are a hero and cannot use any pulp talents.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Amnesia",
+      "dice": "time"
+     }
     },
     {
      "roll": [
@@ -20,7 +31,18 @@
       2
      ],
      "name": "Crazy plan",
-     "summary": "For 1D10 rounds the hero follows an ill-judged plan that helps the enemy or puts the hero or allies in more danger."
+     "summary": "For 1D10 rounds the hero follows an ill-judged plan that helps the enemy or puts the hero or allies in more danger.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Crazy plan",
+      "dice": "time"
+     }
     },
     {
      "roll": [
@@ -28,7 +50,18 @@
       3
      ],
      "name": "Rage",
-     "summary": "For 1D10 rounds the hero lashes out with uncontrolled violence at surroundings, allies and foes alike."
+     "summary": "For 1D10 rounds the hero lashes out with uncontrolled violence at surroundings, allies and foes alike.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Rage",
+      "dice": "time"
+     }
     },
     {
      "roll": [
@@ -36,7 +69,18 @@
       4
      ],
      "name": "Gloat",
-     "summary": "For 1D10 rounds the hero must boast, gloat or announce their plans out loud."
+     "summary": "For 1D10 rounds the hero must boast, gloat or announce their plans out loud.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Gloat",
+      "dice": "time"
+     }
     },
     {
      "roll": [
@@ -44,7 +88,18 @@
       5
      ],
      "name": "Relax",
-     "summary": "The hero decides the threat is trivial and sits back to relax for 1D10 rounds."
+     "summary": "The hero decides the threat is trivial and sits back to relax for 1D10 rounds.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Relax",
+      "dice": "time"
+     }
     },
     {
      "roll": [
@@ -52,7 +107,18 @@
       6
      ],
      "name": "Flee in panic",
-     "summary": "The hero flees as far as possible by any means, even abandoning the others, travelling for 1D10 rounds."
+     "summary": "The hero flees as far as possible by any means, even abandoning the others, travelling for 1D10 rounds.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Flee in panic",
+      "dice": "time"
+     }
     },
     {
      "roll": [
@@ -60,7 +126,18 @@
       7
      ],
      "name": "Show off",
-     "summary": "For 1D10 rounds the hero craves attention and may do reckless things."
+     "summary": "For 1D10 rounds the hero craves attention and may do reckless things.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Show off",
+      "dice": "time"
+     }
     },
     {
      "roll": [
@@ -68,7 +145,18 @@
       8
      ],
      "name": "Alter ego",
-     "summary": "For 1D10 rounds the hero becomes their opposite personality (kind turns callous, selfish turns generous)."
+     "summary": "For 1D10 rounds the hero becomes their opposite personality (kind turns callous, selfish turns generous).",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Alter ego",
+      "dice": "time"
+     }
     },
     {
      "roll": [
@@ -76,7 +164,19 @@
       9
      ],
      "name": "Phobia",
-     "summary": "A new phobia (rolled or picked from the core rulebook list); for 1D10 rounds the hero believes its source is there."
+     "summary": "A new phobia (rolled or picked from the core rulebook list); for 1D10 rounds the hero believes its source is there.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Phobia",
+      "dice": "time",
+      "pick": "phobia"
+     }
     },
     {
      "roll": [
@@ -84,7 +184,19 @@
       10
      ],
      "name": "Mania",
-     "summary": "A new mania (rolled or picked from the core rulebook list); the hero gives in to it for 1D10 rounds."
+     "summary": "A new mania (rolled or picked from the core rulebook list); the hero gives in to it for 1D10 rounds.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Mania",
+      "dice": "time",
+      "pick": "mania"
+     }
     }
    ]
   },
@@ -99,7 +211,10 @@
       1
      ],
      "name": "Amnesia",
-     "summary": "Wakes somewhere unfamiliar with no memory or pulp talents. Talents return only in a life-threatening crisis on a Luck roll (retry every 1D10 rounds)."
+     "summary": "Wakes somewhere unfamiliar with no memory or pulp talents. Talents return only in a life-threatening crisis on a Luck roll (retry every 1D10 rounds).",
+     "condition": {
+      "label": "Amnesia (no pulp talents)"
+     }
     },
     {
      "roll": [
@@ -107,7 +222,14 @@
       2
      ],
      "name": "Robbed",
-     "summary": "Comes round 1D10 hours later robbed but unhurt; valuables are gone, and a Luck roll decides whether a Treasured Possession was taken."
+     "summary": "Comes round 1D10 hours later robbed but unhurt; valuables are gone, and a Luck roll decides whether a Treasured Possession was taken.",
+     "dice": [
+      {
+       "id": "away",
+       "roll": "1D10",
+       "unit": "hours"
+      }
+     ]
     },
     {
      "roll": [
@@ -115,7 +237,20 @@
       3
      ],
      "name": "Battered",
-     "summary": "Comes round 1D10 hours later battered, with hit points halved from before the bout; not robbed."
+     "summary": "Comes round 1D10 hours later battered, with hit points halved from before the bout; not robbed.",
+     "dice": [
+      {
+       "id": "away",
+       "roll": "1D10",
+       "unit": "hours"
+      }
+     ],
+     "changes": [
+      {
+       "field": "hp",
+       "halve": true
+      }
+     ]
     },
     {
      "roll": [
@@ -139,7 +274,14 @@
       6
      ],
      "name": "Significant People",
-     "summary": "Over 1D10 hours or more the hero seeks out a significant person from their backstory and acts on that bond."
+     "summary": "Over 1D10 hours or more the hero seeks out a significant person from their backstory and acts on that bond.",
+     "dice": [
+      {
+       "id": "away",
+       "roll": "1D10",
+       "unit": "hours"
+      }
+     ]
     },
     {
      "roll": [
@@ -163,7 +305,18 @@
       9
      ],
      "name": "Phobia",
-     "summary": "Gains a new phobia (from the core rulebook list, or the Keeper picks one); wakes 1D10 hours later, having guarded against its source in every way."
+     "summary": "Gains a new phobia (from the core rulebook list, or the Keeper picks one); wakes 1D10 hours later, having guarded against its source in every way.",
+     "dice": [
+      {
+       "id": "away",
+       "roll": "1D10",
+       "unit": "hours"
+      }
+     ],
+     "condition": {
+      "label": "Phobia",
+      "pick": "phobia"
+     }
     },
     {
      "roll": [
@@ -171,7 +324,18 @@
       10
      ],
      "name": "Mania",
-     "summary": "Gains a new mania (core rulebook list or Keeper's choice); comes round 1D10 hours later after indulging it fully."
+     "summary": "Gains a new mania (core rulebook list or Keeper's choice); comes round 1D10 hours later after indulging it fully.",
+     "dice": [
+      {
+       "id": "away",
+       "roll": "1D10",
+       "unit": "hours"
+      }
+     ],
+     "condition": {
+      "label": "Mania",
+      "pick": "mania"
+     }
     }
    ]
   },
@@ -316,7 +480,9 @@
         "bonus_die"
        ],
        "declare": true,
-       "on_fail": "Lose 1 SAN and suffer a bout of madness; a hero who was not insane becomes temporarily insane."
+       "on_fail": "Lose 1 SAN and suffer a bout of madness; a hero who was not insane becomes temporarily insane.",
+       "fail_san": 1,
+       "fail_bout": true
       }
      ]
     },
@@ -665,7 +831,18 @@
       2
      ],
      "name": "Blindness",
-     "summary": "Blinded for 1D6 rounds (harder rolls or a penalty die)."
+     "summary": "Blinded for 1D6 rounds (harder rolls or a penalty die).",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D6",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Blinded",
+      "dice": "time"
+     }
     },
     {
      "roll": [
@@ -721,7 +898,18 @@
       9
      ],
      "name": "Bleeding eyes",
-     "summary": "The caster's eyes bleed for 1D4 rounds (harder rolls or a penalty die)."
+     "summary": "The caster's eyes bleed for 1D4 rounds (harder rolls or a penalty die).",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D4",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Bleeding eyes",
+      "dice": "time"
+     }
     },
     {
      "roll": [
@@ -745,7 +933,21 @@
       12
      ],
      "name": "Withered hand",
-     "summary": "One hand (Luck roll for which) is burned or withered and the caster loses 1D2 hit points; temporary penalty die or permanent -20 at the Keeper's choice."
+     "summary": "One hand (Luck roll for which) is burned or withered and the caster loses 1D2 hit points; temporary penalty die or permanent -20 at the Keeper's choice.",
+     "dice": [
+      {
+       "id": "hp",
+       "roll": "1D2",
+       "unit": "hp"
+      }
+     ],
+     "changes": [
+      {
+       "field": "hp",
+       "sign": -1,
+       "dice": "hp"
+      }
+     ]
     },
     {
      "roll": [
@@ -753,7 +955,14 @@
       13
      ],
      "name": "Blood rain",
-     "summary": "Blood falls from the sky for 1D6 rounds."
+     "summary": "Blood falls from the sky for 1D6 rounds.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D6",
+       "unit": "rounds"
+      }
+     ]
     },
     {
      "roll": [
@@ -761,7 +970,14 @@
       14
      ],
      "name": "Sudden aging",
-     "summary": "The caster ages 2D10 years, with the matching characteristic changes."
+     "summary": "The caster ages 2D10 years, with the matching characteristic changes.",
+     "dice": [
+      {
+       "id": "age",
+       "roll": "2D10",
+       "unit": "years"
+      }
+     ]
     },
     {
      "roll": [
@@ -777,7 +993,31 @@
       16
      ],
      "name": "Power surge",
-     "summary": "The caster gains 1D10 POW and loses 1D10 SAN."
+     "summary": "The caster gains 1D10 POW and loses 1D10 SAN.",
+     "dice": [
+      {
+       "id": "pow",
+       "roll": "1D10",
+       "unit": "pow"
+      },
+      {
+       "id": "san",
+       "roll": "1D10",
+       "unit": "san"
+      }
+     ],
+     "changes": [
+      {
+       "field": "pow",
+       "sign": 1,
+       "dice": "pow"
+      },
+      {
+       "field": "san",
+       "sign": -1,
+       "dice": "san"
+      }
+     ]
     },
     {
      "roll": [

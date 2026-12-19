@@ -146,10 +146,12 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         heal = offer_heal(conn, roll)
         eligible, display = _talents(conn, roll, push or bool(fumble) or heal)
         sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
-    if not eligible and not display.buttons and not sanity and not push and not fumble and not heal:
+        from apps.discord_bot.pulp_table_next import offer_bout
+        bout = offer_bout(conn, roll)           # lane Nt, T6: a declared insane talent failed, a bout due
+    if not eligible and not display.buttons and not sanity and not push and not fumble and not heal and not bout:
         return None
     return LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
-                          push=push, fumble=fumble, heal=heal)
+                          push=push, fumble=fumble, heal=heal, bout=bout)
 
 
 class LuckButtonView(discord.ui.View):
@@ -157,7 +159,7 @@ class LuckButtonView(discord.ui.View):
 
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
                  luck: bool = True, applies: Sequence = (), sanity: bool = False, push: bool = False,
-                 fumble: int = 0, heal: bool = False):
+                 fumble: int = 0, heal: bool = False, bout: bool = False):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
@@ -201,6 +203,22 @@ class LuckButtonView(discord.ui.View):
                                                  style=discord.ButtonStyle.success)
             self.heal_button.callback = self._next("heal")  # type: ignore[assignment]
             self.add_item(self.heal_button)
+        self.bout_buttons = []
+        if bout:                    # lane Nt, T6: the Keeper rolls the bout (apps/discord_bot/pulp_table_next.py)
+            from apps.discord_bot.pulp_table_next import BOUT_TABLES
+            for key in BOUT_TABLES:
+                b = discord.ui.Button(label=label(f"nt_btn_{key}", lang, 80), emoji="🌀",
+                                      style=discord.ButtonStyle.danger)
+                b.callback = self._bout(key)  # type: ignore[assignment]
+                self.bout_buttons.append(b)
+                self.add_item(b)
+
+    def _bout(self, key: str):
+        async def cb(interaction: discord.Interaction) -> None:
+            from apps.discord_bot.pulp_table_next import press_bout
+            await press_bout(self, interaction, _lang(self.db_path, interaction.user.id,
+                                                      getattr(interaction, "locale", None)), key)
+        return cb
 
     def _next(self, which: str):
         async def cb(interaction: discord.Interaction) -> None:

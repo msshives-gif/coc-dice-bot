@@ -8,7 +8,7 @@ outcome publicly; everything else is ephemeral except /pulp table, and, for a ca
 """
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
 import discord
 from discord import app_commands
@@ -65,6 +65,8 @@ _TOPIC_NAMES = {
     "sanity": "Insanity",
 }
 TOPIC_CHOICES = [app_commands.Choice(name=_TOPIC_NAMES[t], value=t) for t in REFERENCE_TOPICS]
+# lane Nt: random talents come from no table entry; their buttons need only the talents
+_NO_ENTRY = data.TableEntry(0, 0, "", "")
 # Talent sources by kind for talents added after creation (docs/PULP.md 2.19, 3.3).
 _SOURCE = {"pulp": "award", "insane": "insanity"}
 
@@ -268,30 +270,51 @@ class PulpCog(commands.GroupCog, group_name="pulp",
 
     # --- roll tables (3.1-3.3, 4.3, 1.8) -------------------------------------------------------------
     @app_commands.command(name="table", description="Roll on a Pulp table and post the result")
-    @app_commands.describe(table="Which table")
+    @app_commands.describe(table="Which table",
+                           investigator="Who it is about (a Keeper: a participant here; anyone else: their own)")
     @app_commands.choices(table=TABLE_CHOICES)
-    async def table(self, interaction: discord.Interaction, table: app_commands.Choice[str]) -> None:
+    async def table(self, interaction: discord.Interaction, table: app_commands.Choice[str],
+                    investigator: Optional[str] = None) -> None:
+        from apps.discord_bot.pulp_table_next import resolve_target, table_view
+        from cocbot.pulp import table_effects as TE
         ctx = self.ctx(interaction)
+        try:                                        # lane Nt, T2: who the result is about
+            target = resolve_target(self.db_path, interaction, investigator)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
         if table.value == "random_talents":
             # The acting Pulp hero's own number of creation talents, skipping talents it holds; 2 without one
-            # (fix round FX9; lane C2 assumption A9). Fewer come back when fewer remain (CX14).
-            inv = self._hero_or_none(interaction)
+            # (fix round FX9; lane C2 assumption A9). Fewer come back when fewer remain (CX14). Lane Nt: the named one.
+            inv = target.inv if target is not None else self._hero_or_none(interaction)
             n, held = R.DEFAULT_TALENTS, ()
             if inv is not None and inv.is_pulp:      # lane Ha: the number in force (its campaign's, else its own)
                 from cocbot.campaigns.creation import talents_in_force
                 with get_conn(self.db_path) as conn:
                     n, held = talents_in_force(conn, inv), inv.talents
         camp_ctx = self._table_scope(interaction)
-        in_campaign = keeper_applies(context=camp_ctx)     # lane T3, V7 / T4, W4: who changes a resource a part names
+        # lane T3, V7 / T4, W4: who changes a resource a part names (lane Nt: the Keeper for a participant named here)
+        in_campaign = keeper_applies(context=camp_ctx) or (target is not None and target.campaign_id is not None)
+        about = target.name if target is not None else None
         parts = None
         if table.value == "random_talents":
             rolled = random_talents(n, rng(), exclude=held)
-            parts = random_talents_messages(rolled, ctx.lang, wanted=n, campaign=in_campaign)
+            parts = random_talents_messages(rolled, ctx.lang, wanted=n, campaign=in_campaign, about=about)
             text = "\n".join(parts)
+            view = table_view(self.db_path, ctx.lang, target, None if not rolled else _NO_ENTRY,
+                              talents=[(r.key, "pulp") for r in rolled])
         else:
             tr = R.roll_table(table.value, rng())
-            text = table_text(tr, ctx.lang, campaign=in_campaign)
-        await self._send(interaction, text, public=True, parts=parts)
+            extras = TE.roll_extras(tr.entry, rng())           # lane Nt, T1: the dice the entry names
+            text = table_text(tr, ctx.lang, campaign=in_campaign, rolled=extras, about=about)
+            talents = ([(R.insane_talent_key(tr.entry.name), "insane")] if table.value == "insane_talents" else [])
+            view = table_view(self.db_path, ctx.lang, target, tr.entry, extras, talents)
+        await self._send(interaction, text, public=True, parts=parts, view=view)
+
+    @table.autocomplete("investigator")
+    async def _table_investigator_choices(self, interaction: discord.Interaction, current: str):
+        from apps.discord_bot.pulp_table_next import target_choices
+        return [app_commands.Choice(name=n, value=v) for n, v in target_choices(self.db_path, interaction, current)]
 
     # --- talents (1.8, 2.19, 3.3) ------------------------------------------------------------------------
     async def _pulp_hero(self, interaction: discord.Interaction, ctx: Ctx, read_only: str = ""):
