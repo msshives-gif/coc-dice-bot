@@ -47,7 +47,7 @@ class StateChange:
     kept: bool = False          # Dead held through a gain (said, not changed)
     reverted: bool = False      # removed because the hit that set it was reverted
     avoided: bool = False       # removed by Avoiding Certain Death
-    restored: bool = False      # Dying put back: the hit at 0 that put Dead in its place was reverted
+    restored: bool = False      # put back: the change that removed it was reverted (after_revert)
 
 
 @dataclass(frozen=True)
@@ -273,20 +273,42 @@ def ruleset_changed(svc, campaign_id: int, ruleset: str, actor_id: object) -> Tu
 
 def after_revert(svc, campaign_id: int, investigator_id: int, reverted_event: int, old: Optional[int],
                  new: Optional[int], actor_id: object) -> Tuple[StateChange, ...]:
-    """Reverting an HP change: every state that change set goes (Dead included), then the gain rule applies to the
-    value set back. A revert that lowers hit points sets nothing (it undoes a gain; the Keeper reverts the removed
-    conditions' own lines if they should come back). Reverting a hit at 0 that put Dead in place of Dying puts that
-    Dying back (the hero is at 0 as they were)."""
-    if not _pulp(svc, campaign_id):                     # lane S3
-        from cocbot.pulp import states_std
-        return states_std.after_revert(svc, campaign_id, investigator_id, reverted_event, old, new, actor_id)
-    who = _who(svc.conn, campaign_id, investigator_id)
-    out = [_remove(svc, campaign_id, investigator_id, h, actor_id, who, reverted=True)
-           for h in held(svc.conn, campaign_id, investigator_id).values() if h.source == int(reverted_event)]
-    if old is not None and new is not None and new > old:
-        out += after_hp(svc, campaign_id, investigator_id, old, new, None, actor_id)
-    if any(c.key == DEAD for c in out):
-        out += _dying_back(svc, campaign_id, investigator_id, int(reverted_event), actor_id, who)
+    """Reverting a hit-point change (a resource line on HP or a hit at 0), in either ruleset: every mark that change set
+    goes (Dead and the Major Wound included), and every mark it removed comes back (its removal line marked reverted).
+    CampaignService.revert reverts such a change only while nothing later has changed the investigator's hit points or
+    wound marks (fix run X, newest first), so the hit points set back are the ones the change found and so are these
+    marks. A mark held again now is not doubled, nothing comes back beside Dead, one Unconscious mark at most is held,
+    Dying and the Unconscious from 0 never come back above 0 hit points, and Major Wound and Stabilised never in a Pulp
+    campaign."""
+    pulp = _pulp(svc, campaign_id)
+    if pulp:
+        make = StateChange
+    else:
+        from cocbot.pulp.states_std import StdChange as make     # its own words in change_lines
+    conn = svc.conn
+    who = _who(conn, campaign_id, investigator_id)
+    out: List[StateChange] = []
+    for h in held(conn, campaign_id, investigator_id).values():
+        if h.source == int(reverted_event):
+            _remove(svc, campaign_id, investigator_id, h, actor_id, who, by=int(reverted_event))
+            out.append(make(h.key, False, int(campaign_id), int(investigator_id), *who, reverted=True))
+    hp = _hp(svc, campaign_id, investigator_id)
+    for ev_id, cond in removed_by(conn, campaign_id, investigator_id, int(reverted_event)):
+        r = conn.execute("SELECT state_key, state_source FROM campaign_conditions WHERE condition_id=? AND "
+                         "investigator_id=?", (cond, int(investigator_id))).fetchone()
+        if r is None or (r[1] is not None and int(r[1]) == int(reverted_event)):
+            continue                    # a mark the change set itself (then removed by a dying roll) stays off
+        key = r[0]
+        h = held(conn, campaign_id, investigator_id)
+        if (key is None or key in h or DEAD in h
+                or (key in (UNCONSCIOUS_ZERO, UNCONSCIOUS_CON) and {UNCONSCIOUS_ZERO, UNCONSCIOUS_CON} & set(h))
+                or not fits(svc, campaign_id, investigator_id, key, hp, h, pulp)):
+            continue
+        conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?", (cond,))
+        back = svc._log(campaign_id, actor_id, "revert", investigator_id, "condition", None, LABELS[key], None,
+                        ref_id=cond, reverts=ev_id)
+        conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, ev_id))
+        out.append(make(key, True, int(campaign_id), int(investigator_id), *who, restored=True))
     return tuple(out)
 
 
@@ -301,28 +323,117 @@ def removed_by(conn, campaign_id: int, investigator_id: int, event: int) -> List
         (int(campaign_id), int(investigator_id), str(int(event))))]
 
 
-def _dying_back(svc, campaign_id: int, investigator_id: int, hit: int, actor_id: object,
-                who: Tuple[str, str]) -> List[StateChange]:
-    """The Dying a hit at 0 removed when it marked Dead, restored (its removal line marked reverted), while the hero is
-    at 0 hit points and holds neither Dying nor Dead now."""
-    conn = svc.conn
-    r = conn.execute("SELECT kind FROM campaign_events WHERE event_id=?", (int(hit),)).fetchone()
-    if r is None or r[0] != HIT_AT_ZERO:
-        return []
+def later_lines(conn, campaign_id: int, investigator_id: int, event: int) -> List[int]:
+    """Fix run X, newest first: the history lines after the change "event" that still stand (not reverted, not
+    themselves reverts) and change the investigator's hit points (any kind of line on HP: a resource line, a hit at 0,
+    Pulp healing) or set or remove a wound mark (a condition line whose condition has a state_key), newest first. A mark
+    line tied to a hit-point change does not count on its own: the marks a change set (state_source) and the removals
+    that name it (removed_by, its revert's included) go and come back with that change. So the change's own lines never
+    count, a later standing hit-point line is listed in place of its marks, and a later one already reverted took its
+    marks with it."""
+    rows = conn.execute(
+        "SELECT e.event_id, e.field, e.kind, c.state_source, e.new_value, e.reverted_by_event_id FROM campaign_events e "
+        "LEFT JOIN campaign_conditions c ON c.condition_id = e.ref_id AND e.kind IN ('condition_add', 'condition_remove') "
+        "WHERE e.campaign_id=? AND e.investigator_id=? AND e.event_id > ? AND e.kind != 'revert' "
+        "AND (e.field = 'hp' OR c.state_key IS NOT NULL) ORDER BY e.event_id DESC",
+        (int(campaign_id), int(investigator_id), int(event))).fetchall()
+    tied = {str(int(event))} | {str(int(r[0])) for r in rows if r[1] == "hp"}
+    out: List[int] = []
+    for ev_id, field, kind, source, named, reverted in rows:
+        if reverted is not None:
+            continue
+        if field != "hp":
+            tie = source if kind == "condition_add" else named
+            if tie is not None and str(tie) in tied:
+                continue
+        out.append(int(ev_id))
+    return out
+
+
+def _hp(svc, campaign_id: int, investigator_id: int) -> Optional[int]:
     p = svc._participant(campaign_id, investigator_id)
-    h = held(conn, campaign_id, investigator_id)
-    if p is None or p.hp is None or int(p.hp) != 0 or DYING in h or DEAD in h:
-        return []
-    rm = next((x for x in removed_by(conn, campaign_id, investigator_id, hit)
-               if conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=?",
-                               (x[1],)).fetchone()[0] == DYING), None)
-    if rm is None:
-        return []
-    conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?", (int(rm[1]),))
-    back = svc._log(campaign_id, actor_id, "revert", investigator_id, "condition", None, LABELS[DYING], None,
-                    ref_id=int(rm[1]), reverts=int(rm[0]))
-    conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, int(rm[0])))
-    return [StateChange(DYING, True, int(campaign_id), int(investigator_id), *who, restored=True)]
+    return None if p is None or p.hp is None else int(p.hp)
+
+
+def fits(svc, campaign_id: int, investigator_id: int, key: str, hp: Optional[int], h, pulp: bool) -> bool:
+    """Fix run X: whether the wound mark "key" fits an investigator with "hp" hit points holding the marks "h" now.
+    Both rulesets: Dying means 0 hit points. The Unconscious from reaching 0 means 0 hit points too, except in standard
+    7e beside Stabilised (First Aid leaves it, Medicine ends both). Stabilised (7e only) means below half the maximum
+    (ours: First Aid leaves 1 hit point and every other gain ends it). A mark of standard 7e only (Major Wound,
+    Stabilised) never fits under Pulp. Dead, the Unconscious of a failed CON roll and the Major Wound have no hit-point
+    condition. Unknown hit points: it fits."""
+    if pulp and key in STD_ONLY:
+        return False
+    if hp is None:
+        return True
+    if key == DYING:
+        return hp == 0
+    if key == UNCONSCIOUS_ZERO:
+        return hp == 0 or (not pulp and STABILISED in h and fits(svc, campaign_id, investigator_id, STABILISED, hp,
+                                                                  h, pulp))
+    if key == STABILISED:
+        from cocbot.campaigns.service import resource_max
+        from cocbot.pulp.states_std import half_of
+        p = svc._participant(campaign_id, investigator_id)
+        top = None if p is None else resource_max(svc._view(p), "hp")
+        return top is None or top < 1 or hp < half_of(top)
+    return True
+
+
+def mark_back_refusal(svc, campaign_id: int, investigator_id: int, key: Optional[str]):
+    """Fix run X: why reverting the removal of the wound mark "key" by hand is refused (a Msg; None: it is not): the
+    mark would not fit now (fits): a mark of standard 7e only in a Pulp campaign, or Dying (or the Unconscious from 0)
+    on an investigator above 0 hit points."""
+    from cocbot.i18n import Msg
+    if key is None or key not in KEYS:
+        return None
+    pulp = _pulp(svc, campaign_id)
+    hp = _hp(svc, campaign_id, investigator_id)
+    h = held(svc.conn, campaign_id, investigator_id)
+    if fits(svc, campaign_id, investigator_id, key, hp, h, pulp):
+        return None
+    mark = {c: state_name(key, c) for c in ("en", "zh")}
+    if pulp and key in STD_ONLY:
+        return Msg("fx_x_mark_back_pulp", mark=mark)
+    return Msg("fx_x_mark_back_above_zero", mark=mark, hp=hp)
+
+
+def unfit(svc, campaign_id: int, investigator_id: int) -> Tuple[Tuple[str, ...], Optional[int]]:
+    """Fix run X, never judged stale: the wound marks held now that do not fit the sheet now (fits), and the hit points
+    now. Stabilised is judged first, so an Unconscious that only fitted beside it goes with it."""
+    hp = _hp(svc, campaign_id, investigator_id)
+    if hp is None:
+        return (), None
+    pulp = _pulp(svc, campaign_id)
+    h = dict(held(svc.conn, campaign_id, investigator_id))
+    out: List[str] = []
+    for k in (STABILISED, DYING, UNCONSCIOUS_ZERO, MAJOR_WOUND):
+        if k in h and not fits(svc, campaign_id, investigator_id, k, hp, h, pulp):
+            out.append(k)
+            del h[k]
+    return tuple(out), hp
+
+
+def drop_unfit(svc, campaign_id: int, investigator_id: int, actor_id: object
+               ) -> Tuple[Tuple[str, ...], Optional[int], str]:
+    """The marks that no longer fit (unfit) removed, each with its condition_remove line. Returns (their keys, the hit
+    points now, the investigator's name); () when every mark fits."""
+    keys, hp = unfit(svc, campaign_id, investigator_id)
+    who = _who(svc.conn, campaign_id, investigator_id)
+    if not keys:
+        return (), hp, who[0]
+    h = held(svc.conn, campaign_id, investigator_id)
+    for k in keys:
+        _remove(svc, campaign_id, investigator_id, h[k], actor_id, who)
+    return keys, hp, who[0]
+
+
+def unfit_line(name: str, hp: Optional[int], keys: Sequence[str], lang: str) -> str:
+    """The one public line for marks removed because they no longer fit (nothing rolled, spent or killed for them)."""
+    if lang == "both":
+        return render("fx_x_unfit", "en", name=name, hp=hp, states=names_text(keys, "en")) + "\n" + \
+            render("fx_x_unfit", "zh", name=name, hp=hp, states=names_text(keys, "zh"))
+    return render("fx_x_unfit", lang, name=name, hp=hp, states=names_text(keys, lang))
 
 
 def con_failed(svc, campaign_id: int, investigator_id: int, actor_id: object,
@@ -348,11 +459,13 @@ def dying_failed(svc, campaign_id: int, investigator_id: int, actor_id: object) 
         return ()
     who = _who(svc.conn, campaign_id, investigator_id)
     out = [] if DEAD in h else [_add(svc, campaign_id, investigator_id, DEAD, actor_id, h[DYING].source, who)]
-    out.append(_remove(svc, campaign_id, investigator_id, h[DYING], actor_id, who))
+    # fix run X: the removal names that hit too, so the death goes with the hit's revert and counts as its own line
+    out.append(_remove(svc, campaign_id, investigator_id, h[DYING], actor_id, who, by=h[DYING].source))
     return tuple(out)
 
 
-DYING_ROLL = "dying_roll"       # a dying hero's CON check, read (ref_id: the roll; new_value: held / died)
+DYING_ROLL = "dying_roll"       # a dying hero's CON check, read (ref_id: the roll; new_value: held / died / stale)
+STALE = "stale"                 # fix run X: the Dying mark no longer fitted (old_value: the hit points then); removed
 
 
 def dying_roll_outcome(conn, roll_id: int) -> Optional[str]:
@@ -363,7 +476,9 @@ def dying_roll_outcome(conn, roll_id: int) -> Optional[str]:
 
 def judge_dying_roll(conn, roll) -> Optional[str]:
     """An ordinary CON check made by a hero marked Dying in that campaign (Pulp) is the dying roll, read once when it
-    is made: a failure marks Dead in place of Dying ("died"), a success holds on ("held"). None: not a dying roll."""
+    is made: a failure marks Dead in place of Dying ("died"), a success holds on ("held"). A hero above 0 hit points
+    loses the Dying mark that no longer fits instead, and nothing is judged (STALE; fix run X). None: not a dying
+    roll."""
     from cocbot.campaigns.service import CampaignService
     if (getattr(roll, "subject_kind", None) != "characteristic" or getattr(roll, "subject_key", None) != "CON"
             or getattr(roll, "luck_scope", None) != "campaign" or roll.campaign_id is None
@@ -380,6 +495,12 @@ def judge_dying_roll(conn, roll) -> Optional[str]:
                 or DYING not in held(conn, roll.campaign_id, roll.investigator_id)):
             conn.rollback()
             return done
+        keys, hp, _name = drop_unfit(svc, roll.campaign_id, roll.investigator_id, roll.user_id)
+        if DYING in keys:               # fix run X: Dying above 0 hit points no longer fits; nothing is judged
+            svc._log(roll.campaign_id, roll.user_id, DYING_ROLL, roll.investigator_id, "con", hp, STALE,
+                     ref_id=int(roll.id))
+            conn.commit()
+            return STALE
         outcome = "held" if roll.met else "died"
         svc._log(roll.campaign_id, roll.user_id, DYING_ROLL, roll.investigator_id, "con", None, outcome,
                  ref_id=int(roll.id))
@@ -458,8 +579,9 @@ def change_lines(changes: Sequence[StateChange], lang: str) -> List[str]:
         if avoided:
             lines.append(render("s1_cleared_avoid", lang, name=name, states=names_text(avoided, lang)))
         if restored:
-            lines.append(render("s1_restored", lang, name=name, states=names_text(restored, lang)))
-            lines.append(render("s1_dying_hint", lang, name=name))
+            lines.append(render("s3_restored", lang, name=name, states=names_text(restored, lang)))
+            if DYING in restored:
+                lines.append(render("s1_dying_hint", lang, name=name))
         if any(c.kept for c in group):
             lines.append(render("s1_dead_stays", lang, name=name))
     return lines
@@ -480,6 +602,7 @@ def dying_removed(changes: Sequence[StateChange]) -> List[StateChange]:
 __all__ = ["CLEARED_BY_GAIN", "DEAD", "DYING", "Held", "KEYS", "LABELS", "StateChange", "UNCONSCIOUS_CON",
            "UNCONSCIOUS_ZERO", "after_hp", "after_revert", "change_lines", "con_failed", "dying_added",
            "DYING_ROLL", "HIT_AT_ZERO", "after_avoid_death", "condition_name", "condition_text", "dying_roll_outcome",
-           "hit_at_zero", "judge_dying_roll", "reconcile", "ruleset_changed", "dead_added",
+           "hit_at_zero", "judge_dying_roll", "reconcile", "ruleset_changed", "dead_added", "STALE", "drop_unfit",
+           "later_lines", "mark_back_refusal", "removed_by", "unfit", "unfit_line",
            "dying_failed", "dying_removed", "held", "held_keys", "hp_tag", "keys_of", "mark_sheet", "names_text",
            "state_name"]

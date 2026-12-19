@@ -444,9 +444,10 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             # Luck spending came on without the Keeper setting it: only the move to Pulp does that (fix round
             # FX6, book p. 60), so say why
             text += "\n" + render("pp_kp_rules_luck_on", ctx.lang)
-        if removed:
-            text += "\n" + render("s3_rules_marks_removed", ctx.lang, who=", ".join(removed))
-        await _send(interaction, text[:2000])
+        if removed:             # fix run X: one name a line, so a long roster splits at a line, nothing cut
+            text += "\n" + render("fx_x_marks_removed", ctx.lang) + "".join(f"\n• {n}" for n in removed)
+        from apps.discord_bot.sanity_day_views import send_parts
+        await send_parts(interaction.response.send_message, interaction.followup.send, text, None, ephemeral=True)
 
     @app_commands.command(name="luck_recovery", description="Roll Luck recovery for every investigator (Pulp: session start; 7e: after a session)")
     @app_commands.describe(campaign=CAMPAIGN_DESC)

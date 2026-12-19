@@ -317,7 +317,7 @@ class HistoryAndRevertTests(Base):
         self.svc.adjust(KEEPER, self.camp.id, self.ada.id, {"hp": 6}, confirmed=True)
         with self.assertRaises(InvalidState) as cm:
             self.svc.revert(KEEPER, self.camp.id, first.id)
-        self.assertIn("changed again", str(cm.exception))
+        self.assertIn("newest first", str(cm.exception))                # fix run X: hit points newest first
         self.assertEqual(self.hp(), 6)                                   # nothing overwritten
 
     def test_revert_conditions(self):

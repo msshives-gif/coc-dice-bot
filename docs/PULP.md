@@ -836,7 +836,8 @@ condition, these and the insanities of "Sanity over a day", are described togeth
 - Every press of these buttons reads the state as it is now and changes nothing, saying why, when its reason is gone:
   the hero left the campaign, the campaign no longer plays Pulp, the hit it belongs to was reverted, the hero is no
   longer dying (or, for Avoid death, neither dying nor dead), or, for a hit's **Roll CON** and **Stay conscious
-  (Luck)**, the hero is at 0 hit points or marked Dying or Dead (a later hit took them there). A confirmation opened
+  (Luck)** and the next round's button, the hero is at 0 hit points or marked Unconscious, Dying or Dead (a later hit
+  took them there; on the personal sheet, at 0 hit points). A confirmation opened
   from one of them and cancelled leaves the buttons live; its Confirm reads the same reason again, inside the
   transaction that spends the Luck, and spends nothing when it is gone. A hit's **Roll CON** is never read as the
   dying roll.
@@ -1050,14 +1051,32 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   standard 7e campaign gets the 7e states, and the reverse); a personal hero outside a campaign holds no states (the
   wound post still says what the hit means). Standard 7e wounds and healing: docs/CAMPAIGNS.md section 3 and
   docs/ROLLS.md section 10;
-- standard 7e: reverting a hit-point change puts back the marks it removed as well as taking away the ones it set
-  (the First Aid that stabilised: Dying again, with **Roll CON (dying)** on the revert's post; the hit point lost on a
-  failed hourly roll: Stabilised again; a Medicine or a gain to half the maximum: Stabilised, Unconscious or the Major
-  Wound again). Only the marks that change removed come back: each removal the bot writes names its change (the
-  removal line's new value), so a mark the Keeper removed by hand never returns this way; removals written before
-  this were tied to no change, so reverting an older change puts back nothing (the Keeper reverts the removal's own
-  line). A mark the Keeper has put back by hand is not doubled, nothing comes back beside Dead, and one Unconscious
-  mark at most is held.
+- hit points are reverted newest first (ours, fix run X; both rulesets): the Keeper's Revert of a change to an
+  investigator's hit points (an HP line, or a hit at 0) is refused, in words, while a later line changing that
+  investigator's hit points or wound marks still stands: a later HP line of any kind, a later hit at 0, or a later line
+  that set or removed a wound mark by itself (the Keeper's own Remove condition, a ruleset change's removal). The
+  refusal names those lines as History shows them and says what to do: revert them first, newest first, or set the hit
+  points with `/keeper adjust` and correct the marks on the Console. The marks a change set itself, and the removals
+  it made, are its own lines and go with it: a dying roll's death is tied to the hit that made the hero dying, so
+  reverting that hit takes the death too. Because nothing later stands, reverting a change takes away the marks it
+  set and puts back the marks it removed, in both rulesets (Pulp: the heal that ended Dying, Dying again; 7e: the First
+  Aid that stabilised, Dying again, with **Roll CON (dying)** on the revert's post; the hit point lost on a failed hourly
+  roll, Stabilised again; a Medicine or a gain to half the maximum, Stabilised, Unconscious or the Major Wound again;
+  the week's recovery that removed the Major Wound on an Extreme, the Major Wound again). Each removal the bot writes
+  names its change (the removal line's new value); removals written before this were tied to no change, so reverting
+  an older change puts back nothing of them (the Keeper reverts the removal's own line). A mark the Keeper has put
+  back by hand is not doubled, nothing comes back beside Dead, one Unconscious mark at most is held, and nothing comes
+  back that would not fit the sheet (below). Reverting a mark's own removal line by hand is refused when the mark
+  would not fit now: Major Wound or Stabilised in a Pulp campaign, Dying (or the Unconscious from 0) above 0 hit
+  points;
+- a wound mark is never judged stale (ours, fix run X): where a mark is about to cost something (the dying roll, from
+  its button or a plain `/check CON`; Avoid death from a dying hero's post; the standard 7e hourly roll), the bot
+  first checks that the mark still fits the sheet as it is now. Dying means 0 hit points, in both rulesets; so does the
+  Unconscious from reaching 0, except beside Stabilised in standard 7e (First Aid leaves it); Stabilised means below
+  half the maximum (First Aid leaves 1 hit point, and every other gain ends it). A mark that does not fit (hit points
+  set some other way, a rejoin, anything the history does not show) is removed with one public line naming the hit
+  points, and nothing is rolled, spent or killed for it: a plain `/check CON` stands as an ordinary check and its
+  message says so. Dead, the Unconscious of a failed CON roll and the Major Wound are not judged this way;
   When a campaign moves to Pulp, Major Wound and Stabilised are removed (the Keeper's reply names whom) and are not
   marked again if it moves back. The week's recovery knows no weeks: posted again within twelve hours it asks first,
   and after that it posts without asking. The hourly and the dying CON rolls are offered on each post, not tied to a clock;
@@ -1070,8 +1089,6 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   on each post again, not tied to rounds, so the table says when the round ends (any CON check the dying hero makes in
   the campaign is read as the dying roll, except the wound's own **Roll CON** and **Roll CON (psychic cost)**, which are
   never read as it); a CON check to stay conscious typed with `/check` sets nothing;
-- in a Pulp campaign, reverting a heal that ended Dying lowers hit points back but does not mark Dying again: the Keeper
-  reverts the "removed condition" lines in the history too;
 - `/pulp wound` lowers HP by the damage typed: talents that reduce damage (Stout Constitution, Insane constitution)
   are taken off by the player before typing it (Tough Guy's comes from the receipt of its Luck payment);
 - when a roll was stored but its message could not be shown (the warning that points to `/rolls`), the roll's
@@ -1351,7 +1368,9 @@ Other limits:
   failure sets is not tied to the MP change: reverting that change leaves it for the Keeper to remove. Payments made
   before this rule recorded a part still owed, and still show it. A hero already at 0 hit points (ours): nothing more
   can come off them; the CON roll is still made, a success and the power works with MP to 0 and the hit-point part
-  judged as a hit at 0, which can mean dying or death. Whether the power worked is read from the skill roll as it
+  judged as a hit at 0, which can mean dying or death (on the personal sheet, where the bot holds no states, the post
+  says what that hit means and that the table applies it by hand; a power whose skill roll failed says the magic
+  points, not hit points, were spent for nothing). Whether the power worked is read from the skill roll as it
   stands when the cost is settled, so Luck spent on it after the cost was asked counts;
 - table entries left to the Keeper's judgement (shown as text, nothing applied): the "0/1D3 SAN" style costs of Green
   slime, Exploding animals, Screaming and Translucent skin (whoever sees it rolls SAN; the Keeper's **Sanity

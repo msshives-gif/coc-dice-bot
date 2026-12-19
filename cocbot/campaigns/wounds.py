@@ -263,6 +263,7 @@ def roll_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
             gained = tuple(dice.roll_dice(1, 3))
         new = min(top, hp + sum(gained))
         states: list = []
+        ev = None
         if new != hp:
             ev = svc._log(campaign_id, actor_id, "resource", inv.id, "hp", hp, new,
                           render("s3_rec_reason", lang)[:200])
@@ -270,7 +271,7 @@ def roll_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
             states += S.after_hp(svc, campaign_id, inv.id, hp, new, top, actor_id, ev)
         if level in (SuccessLevel.EXTREME, SuccessLevel.CRITICAL):
             from cocbot.pulp.states_std import recovery_extreme
-            states += recovery_extreme(svc, campaign_id, inv.id, actor_id)
+            states += recovery_extreme(svc, campaign_id, inv.id, actor_id, ev)     # fix run X: back with its revert
         svc._log(campaign_id, actor_id, RECOVERY_ROLL, inv.id, "con", con, f"{d.chosen} ({level.value})",
                  ref_id=int(post_event))
     except Exception:

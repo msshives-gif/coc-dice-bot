@@ -22,7 +22,7 @@ from apps.discord_bot.views import Ctx, OwnedView, reply_error
 from cocbot.campaigns.service import Campaign, CampaignService
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from cocbot.i18n import label, localize, render
 from cocbot.mechanics import dice
 from cocbot.pulp.service import PulpService
 from cocbot.rulesets import PULP
@@ -216,6 +216,9 @@ class NextRoundView(OwnedView):
 
     def __init__(self, ctx: Ctx, result, parent_key: str):
         super().__init__(ctx)
+        # fix run X: the hero this is for, read again at the press and at Confirm (pulp_next.conscious_gone_in)
+        self.hero = (getattr(result, "campaign_id", None), getattr(result, "investigator_id", None),
+                     getattr(result, "investigator_name", None) or "?")
         self.next_round = int(result.round_number) + 1
         self.request_key = f"{parent_key}{NEXT_ROUND_SEP}{self.next_round}"
         b = discord.ui.Button(label=label("pp_btn_next_round", ctx.lang, 80, round=self.next_round,
@@ -225,10 +228,19 @@ class NextRoundView(OwnedView):
         self.next_button = b
         self.add_item(b)
 
+    def _still(self, conn):
+        from apps.discord_bot.pulp_next import conscious_gone_in
+        return conscious_gone_in(conn, *self.hero)
+
     async def _next(self, interaction: discord.Interaction) -> None:
+        with get_conn(self.ctx.db_path) as conn:
+            why = self._still(conn)
+        if why is not None:             # fix run X: unconscious, dying, dead or at 0 now: refused, no Luck spent
+            await interaction.response.send_message(f"⚠️ {localize(why, self.ctx.lang)}", ephemeral=True)
+            return
         _close(self)
         await start_spend(interaction, self.ctx, "stay_conscious", round_number=self.next_round,
-                          request_key=self.request_key)
+                          request_key=self.request_key, still=self._still)
 
 
 async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp: Campaign) -> None:

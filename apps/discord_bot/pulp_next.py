@@ -139,7 +139,12 @@ def result_lines(conn, roll, lang: str):
     from cocbot.pulp.states import dying_roll_outcome, held_keys, names_text
     keys = held_keys(conn, roll.campaign_id, roll.investigator_id)       # lane S1, H4: informs; never refuses
     dying = dying_roll_outcome(conn, roll.id) if roll.campaign_id is not None else None
-    if dying is not None:       # lane S1: a dying hero's ordinary CON check was the dying roll
+    if dying == "stale":        # fix run X: the Dying mark no longer fitted; removed, nothing judged
+        hp = conn.execute("SELECT old_value FROM campaign_events WHERE kind='dying_roll' AND ref_id=?",
+                          (int(roll.id),)).fetchone()
+        out.append(render("fx_x_dying_roll_stale", lang, name=roll.investigator_name or "?",
+                          hp=hp[0] if hp else "?"))
+    elif dying is not None:     # lane S1: a dying hero's ordinary CON check was the dying roll
         out.append(render(f"s1_dying_roll_{dying}", lang, name=roll.investigator_name or "?"))
     elif keys and not _std_state_roll(roll, keys):
         out.append(render("s1_roll_line", lang, name=roll.investigator_name or "?", states=names_text(keys, lang)))
@@ -179,7 +184,7 @@ def psychic_label(charge: str, lang: str) -> str:
     return label("np_btn_pay", lang, 80, cost=charge)
 
 
-def payment_text(p, lang: str, hp_now: Optional[int] = None) -> str:
+def payment_text(p, lang: str, hp_now: Optional[int] = None, hp_max: Optional[int] = None) -> str:
     """The post: who paid what for which power, the dice, MP old -> new; what is still owed, if any."""
     from cocbot.pulp.psychic import VARIES
     if p.expr == VARIES:
@@ -190,7 +195,7 @@ def payment_text(p, lang: str, hp_now: Optional[int] = None) -> str:
         how = render("np_how_push", lang)
     if p.con:                           # lane Ps: more than the magic points left: the CON roll
         from apps.discord_bot.pulp_psychic import con_text
-        return con_text(p, how, lang, hp_now)
+        return con_text(p, how, lang, hp_now, hp_max)
     lines = [render("np_paid", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, old=p.old,
                     new=p.new)]
     if p.owed:
@@ -845,11 +850,9 @@ class WoundNextView(_OnceView):
 
     def _gone(self) -> Optional[str]:
         """Lane S1: why the hit's CON roll no longer applies (None: it does): also once the hero is at 0 or marked
-        Dying or Dead (a later hit took them there)."""
-        if self.hit is None:
-            return None
-        cid, iid, ev = self.hit
-        why = reason_gone(self.ctx.db_path, cid, iid, self._name(), ev, up=True)
+        Unconscious, Dying or Dead (a later hit took them there). Fix run X: on the personal sheet, at 0 hit points."""
+        with get_conn(self.ctx.db_path) as conn:
+            why = self._still(conn)
         return None if why is None else localize(why, self.ctx.lang)
 
     def _name(self) -> str:
@@ -858,7 +861,7 @@ class WoundNextView(_OnceView):
     def _still(self, conn):
         """The same reason, read again at Confirm inside the Luck spend's transaction (a Msg: refused)."""
         if self.hit is None:
-            return None
+            return conscious_gone_in(conn, None, self.about[0] if self.about else None, self._name())
         cid, iid, ev = self.hit
         return reason_gone_in(conn, cid, iid, self._name(), ev, up=True)
 
@@ -907,7 +910,7 @@ def reason_gone_in(conn, campaign_id: int, investigator_id: int, name: str, hit:
                    want: tuple = (), up: bool = False):
     """reason_gone on an open connection (Confirm reads it inside the Luck spend's transaction)."""
     from cocbot.campaigns.service import CampaignService
-    from cocbot.pulp.states import DEAD, DYING, held
+    from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held
     svc = CampaignService(conn)
     p = svc._participant(campaign_id, investigator_id)
     if p is None or p.status != "active":
@@ -919,13 +922,58 @@ def reason_gone_in(conn, campaign_id: int, investigator_id: int, name: str, hit:
         if r is None or r[0] is not None:
             return Msg("s1_hit_reverted", name=name)
     h = held(conn, campaign_id, investigator_id) if (want or up) else {}
-    if up and ((p.hp is not None and int(p.hp) <= 0) or DYING in h or DEAD in h):
-        return Msg("s1_wound_gone", name=name)
+    if up and ((p.hp is not None and int(p.hp) <= 0) or {DYING, DEAD, UNCONSCIOUS_ZERO, UNCONSCIOUS_CON} & set(h)):
+        return Msg("fx_x_wound_gone", name=name)        # fix run X: Unconscious too
     if want and not any(k in h for k in want):
         if DYING in want and DEAD not in want and DEAD in h:
             return Msg("s1_dead_now", name=name)
         return Msg("s1_not_dying" if want == (DYING,) else "s1_avoid_gone", name=name)
     return None
+
+
+def conscious_gone_in(conn, campaign_id: Optional[int], investigator_id: Optional[int], name: str):
+    """Fix run X: why Stay conscious (Luck) no longer applies for the hero now (a Msg; None: it does), read at the press
+    and again at Confirm: in a campaign, gone from it, at 0 hit points, or marked Unconscious, Dying or Dead; on the
+    personal sheet (campaign_id None), at 0 hit points."""
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held
+    if investigator_id is None:
+        return None
+    if campaign_id is not None:
+        p = CampaignService(conn)._participant(campaign_id, investigator_id)
+        if p is None or p.status != "active":
+            return Msg("rs3_left", name=name)
+        h = held(conn, campaign_id, investigator_id)
+        if (p.hp is not None and int(p.hp) <= 0) or {DYING, DEAD, UNCONSCIOUS_ZERO, UNCONSCIOUS_CON} & set(h):
+            return Msg("fx_x_wound_gone", name=name)
+        return None
+    from cocbot.db import repo_investigators as repo
+    inv = repo.get(conn, investigator_id)
+    if inv is not None and inv.hp is not None and int(inv.hp) <= 0:
+        return Msg("fx_x_wound_gone_personal", name=name)
+    return None
+
+
+async def drop_stale(interaction: discord.Interaction, db_path: str, lang: str, campaign_id: int,
+                     investigator_id: int) -> bool:
+    """Fix run X, never judged stale: before a wound mark costs anything (a dying or hourly roll), the marks that no
+    longer fit the sheet now (cocbot.pulp.states.unfit) are removed, with one public line, and nothing is rolled, spent
+    or killed for them. True: some were (the caller stops); False: every mark fits."""
+    from cocbot.pulp.states import drop_unfit, unfit_line
+    keys, hp, name = write_states(db_path, lambda svc: drop_unfit(svc, campaign_id, investigator_id,
+                                                                  interaction.user.id))
+    if not keys:
+        return False
+    text = unfit_line(name, hp, keys, lang)
+    none = discord.AllowedMentions.none()
+    try:
+        if interaction.response.is_done():
+            await interaction.followup.send(text, allowed_mentions=none)
+        else:
+            await interaction.response.send_message(text, allowed_mentions=none)
+    except discord.HTTPException:
+        log.warning("Could not post a removed mark")
+    return True
 
 
 def write_states(db_path: str, fn):
@@ -983,6 +1031,8 @@ class DyingView(_OnceView):
         if why is not None:
             await _say(interaction, f"⚠️ {why}")
             return False
+        if await drop_stale(interaction, self.ctx.db_path, self.ctx.lang, self.campaign_id, self.investigator_id):
+            return True                                 # fix run X: Dying no longer fitted; nothing rolled
         roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)     # read as the dying roll
         if roll is None:
             return False
@@ -1005,6 +1055,8 @@ class DyingView(_OnceView):
         if why is not None:
             await _say(interaction, f"⚠️ {why}")
             return False
+        if await drop_stale(interaction, self.ctx.db_path, self.ctx.lang, self.campaign_id, self.investigator_id):
+            return True                                 # fix run X: the Dying it was for no longer fitted; no Luck
         # used up only once confirmed: Cancel leaves both buttons live; Confirm reads the reason again (F2)
         await start_spend(interaction, ctx_for(self.ctx.db_path, interaction, self.ctx.lang), "avoid_death",
                           request_key=f"s1_avoid:{self.key}", then=self.close_on(getattr(interaction, "message", None)),

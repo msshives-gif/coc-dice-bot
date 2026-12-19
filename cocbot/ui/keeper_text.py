@@ -147,6 +147,8 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
                 params[k] = condition_name(state_key, bot_key, params[k], lang)
     if ev.kind == "dying_roll" and ev.new_value in ("held", "died"):
         params["new"] = {c: render(f"s1_ev_dying_{ev.new_value}", c) for c in ("en", "zh")}
+    elif ev.kind == "dying_roll" and ev.new_value == "stale":     # fix run X: the Dying mark no longer fitted
+        params["new"] = {c: render("fx_x_ev_dying_stale", c, hp=ev.old_value) for c in ("en", "zh")}
     code = f"ev_{ev.kind}"
     if ev.kind == "revert" and ev.field == "hit":
         text = f"{render(code, lang, **params)}: {render('ev_hp_hit', lang, new=ev.old_value)}"

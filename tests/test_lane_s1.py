@@ -111,5 +111,22 @@ class LaneS1Tests(rs.RsBase):
         self.assertEqual(self.active(), [])
         self.assertFalse(view.used)
 
+    def test_a_dying_mark_that_no_longer_fits_never_kills(self):
+        """Fix run X (review F8): a Dying mark held at 12 hit points (here written behind the bot's back) made a failed
+        /check CON kill. The check now removes Dying and the Unconscious from 0, says so, and judges nothing."""
+        self.put(hp=10, luck=50)
+        view = self.pulp_cmd("wound", play.it(ALICE, TABLE), 12)[2]["view"]
+        self.put(hp=12)
+        play.feed(9, 9)                                         # 99: a failure
+        roll = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(roll, "CON", 0, None, True, False, None))
+        self.assertIn("**Ada** has 12 hit points: the **Dying** mark no longer fits", play.text_of(roll.response.calls[0]))
+        self.assertEqual(self.active(), [])
+        rolls = self.q("SELECT COUNT(*) FROM rolls")
+        i = play.it(ALICE, TABLE, message=Message())
+        self.arun(view.con_button.callback(i))                  # the old button: not dying now, nothing rolled
+        self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), rolls)
+
+
 if __name__ == "__main__":
     unittest.main()

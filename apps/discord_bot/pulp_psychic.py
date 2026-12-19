@@ -20,23 +20,39 @@ from cocbot.i18n import label, render
 log = logging.getLogger(__name__)
 
 
-def con_text(p, how: str, lang: str, hp_now: Optional[int] = None) -> str:
+def zero_outcome_code(maximum: int, loss: int) -> str:
+    """Fix run X: what a hit of "loss" means on a hero already at 0 (Pulp, docs/PULP.md 2.16), as a string code."""
+    from cocbot.pulp import rules as R
+    outcome = R.wound_outcome(int(maximum), 0, int(loss)).outcome
+    return {"dead": "fx_x_zero_dead", "dying": "fx_x_zero_dying"}.get(outcome, "fx_x_zero_nothing")
+
+
+def con_text(p, how: str, lang: str, hp_now: Optional[int] = None, hp_max: Optional[int] = None) -> str:
     """The post for a cost that went to the CON roll: waiting for it (hp_now: the hero's hit points now, when known;
-    at 0 the post says nothing more can come off them), or its outcome."""
+    at 0 the post says nothing more can come off them), or its outcome (hp_max: the hero's maximum, for what a
+    personal hero's hit at 0 means)."""
     from cocbot.pulp.psychic import PASSED, PENDING
     left = p.cost - p.hp_part
     lines = [render("ps_head", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, mp=left)]
     if p.con == PENDING:
-        code = "ps_pending_zero" if hp_now is not None and hp_now <= 0 else "ps_pending"
-        lines.append(render(code, lang, name=p.investigator_name, hp=p.hp_part))
-        if p.power_failed:
-            lines.append(render("ps_for_nothing_ahead", lang))
+        zero = hp_now is not None and hp_now <= 0
+        lines.append(render("ps_pending_zero" if zero else "ps_pending", lang, name=p.investigator_name, hp=p.hp_part))
+        if p.power_failed:      # fix run X: at 0 no hit points would come off, so none are lost for nothing
+            lines.append(render("fx_x_ps_ahead_zero" if zero else "ps_for_nothing_ahead", lang))
     elif p.con == PASSED:
-        code = ("ps_passed_at_zero" if p.hp_old is not None and p.hp_old <= 0 else
-                "ps_passed_zero" if p.hp_new is not None and p.hp_new <= 0 else "ps_passed")
-        lines.append(render(code, lang, name=p.investigator_name, con=p.con_roll, old=p.old, new=p.new,
-                            hp=p.hp_part, hp_old=p.hp_old, hp_new=p.hp_new))
-        lines.append(render("ps_for_nothing" if p.power_failed else "ps_works", lang))
+        at_zero = p.hp_old is not None and p.hp_old <= 0
+        if at_zero and p.campaign_id is None and hp_max is not None:
+            # fix run X: outside a campaign nothing below judges the hit at 0, so the post says what the table judges
+            lines.append(render("fx_x_ps_passed_at_zero_personal", lang, name=p.investigator_name, con=p.con_roll,
+                                old=p.old, new=p.new, hp=p.hp_part, max=hp_max,
+                                what={c: render(zero_outcome_code(hp_max, p.hp_part), c) for c in ("en", "zh")}))
+        else:
+            code = ("ps_passed_at_zero" if at_zero else
+                    "ps_passed_zero" if p.hp_new is not None and p.hp_new <= 0 else "ps_passed")
+            lines.append(render(code, lang, name=p.investigator_name, con=p.con_roll, old=p.old, new=p.new,
+                                hp=p.hp_part, hp_old=p.hp_old, hp_new=p.hp_new))
+        lines.append(render(("fx_x_ps_for_nothing_zero" if at_zero else "ps_for_nothing") if p.power_failed
+                            else "ps_works", lang))
     else:
         lines.append(render("ps_failed", lang, name=p.investigator_name, con=p.con_roll, old=p.old, new=p.new))
         if p.campaign_id is None:
@@ -90,6 +106,20 @@ async def _send(interaction: discord.Interaction, text: str, private: bool, view
                          allowed_mentions=discord.AllowedMentions.none())
     except discord.HTTPException:
         log.warning("Could not post a psychic cost")
+
+
+def _hp_max(db_path: str, p) -> Optional[int]:
+    """Fix run X: a personal hero's maximum hit points (for what a hit at 0 means); None in a campaign or unknown."""
+    from cocbot.campaigns.service import resource_max
+    from cocbot.db import repo_investigators as repo
+    if p.campaign_id is not None:
+        return None
+    try:
+        with get_conn(db_path) as conn:
+            inv = repo.get(conn, p.investigator_id)
+        return None if inv is None else resource_max(inv, "hp")
+    except Exception:                                   # noqa: BLE001 - only the wording depends on it
+        return None
 
 
 def _hp_now(conn, p) -> Optional[int]:
@@ -163,7 +193,8 @@ class PsychicConView(OwnedView):
 
     async def _settled(self, interaction: discord.Interaction, payment) -> None:
         from apps.discord_bot.pulp_next import _say, payment_text
-        await _say(interaction, f"{render('ps_settled', self.lang)}\n{payment_text(payment, self.lang)}")
+        await _say(interaction, f"{render('ps_settled', self.lang)}\n"
+                                f"{payment_text(payment, self.lang, hp_max=_hp_max(self.parent.db_path, payment))}")
 
     async def _con(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.pulp_next import (WoundNextView, _redraw_roll, _say, ctx_for, dying_view, payment_text,
@@ -223,7 +254,8 @@ class PsychicConView(OwnedView):
                 nxt = WoundNextView(ctx, key, about, event)
             else:
                 nxt = dying_view(db, states, lang, key)
-        await _send(interaction, payment_text(s.payment, lang) + extra, bool(roll.private), nxt)
+        await _send(interaction, payment_text(s.payment, lang, hp_max=_hp_max(db, s.payment)) + extra,
+                    bool(roll.private), nxt)
         await _redraw_roll(self.parent, self.roll_message)
 
 

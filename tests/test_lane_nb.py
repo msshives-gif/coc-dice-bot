@@ -106,6 +106,19 @@ class LaneNbTests(rs.RsBase):
         self.confirm(prompt, channel=TABLE)
         self.assertEqual(self.values()[3], 49)
 
+    def test_the_next_round_is_refused_once_the_hero_is_down(self):
+        """Fix run X (review F8): round 2's prompt opened, then a hit to 0, then Confirm spent Luck for an unconscious,
+        dying hero. Confirm and a later press of the button now refuse and spend nothing."""
+        view = self.wound()
+        paid = self.confirm(self.press(view.conscious_button).response.calls[0], channel=TABLE)
+        self.assertEqual(self.values()[3], 49)
+        nxt = next(v for v in (c[2].get("view") for c in paid.response.calls) if hasattr(v, "next_button"))
+        prompt = self.press(nxt.next_button).response.calls[0]
+        self.kadjust(hp="-12")                                  # 12 -> 0: Dying
+        for press in (self.confirm(prompt, channel=TABLE), self.press(nxt.next_button)):
+            self.assertIn("no longer applies", play.text_of(press.response.calls[0]))
+        self.assertEqual(self.values()[3], 49)
+
     def test_n4_cheat_death_offers_sanity_roll(self):
         prompt = self.pulp_cmd("cheat_death", play.it(ALICE, TABLE))
         press = self.confirm(prompt, channel=TABLE)

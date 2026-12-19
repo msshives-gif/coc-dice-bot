@@ -8,7 +8,7 @@ import unittest
 from tests import test_lane_rs as rs
 from tests import test_pulp_discord_play as play
 from tests.test_lane_nb import Message
-from tests.test_lane_rs import BOB, KEEPER, LAMP_CH
+from tests.test_lane_rs import BOB, KEEPER, LAMP_CH  # noqa: F401
 
 CY = 888888888888888888
 
@@ -48,8 +48,10 @@ class LaneS3Tests(rs.RsBase):
         self.assertEqual(self.states(), [])
 
     def test_a_mark_removed_by_hand_stays_off_when_another_change_is_reverted(self):
-        """B10 fix: reverting a later +1 put back the Major Wound the Keeper had removed by hand after it."""
+        """B10 fix: reverting a later +1 put back the Major Wound the Keeper had removed by hand after it. Fix run X: the
+        removal by hand is a later wound line, so the +1 is not reverted at all (newest first)."""
         from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvalidState
         self.fresh(12)
         self.hit("-8")
         self.hit("+1")
@@ -58,8 +60,46 @@ class LaneS3Tests(rs.RsBase):
                       self.bob_id)[0][0]
         with self.conn() as c:
             CampaignService(c).remove_condition(KEEPER, self.lamp, cond)
-            CampaignService(c).revert(KEEPER, self.lamp, ev)
-        self.assertEqual((self.values(self.bob_id)[0], self.states()), (4, []))
+            with self.assertRaises(InvalidState):
+                CampaignService(c).revert(KEEPER, self.lamp, ev)
+        self.assertEqual((self.values(self.bob_id)[0], self.states()), (5, []))
+
+    def test_hit_points_are_reverted_newest_first(self):
+        """Fix run X (reviews F9 and F11): 12 then 13 on Bob; reverting the first hit while the killing one stands left
+        him Dying at full hit points. It is refused, naming the later line; newest first leaves him whole and unmarked.
+        The same for a First Aid and a failed hourly roll after the hit (by hand: 12 -> 0 -> 1 -> 0)."""
+        from cocbot.campaigns.quick_adjust import keeper_adjust
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvalidState
+        from cocbot.pulp.states_std import healing, stabilised_failed
+        from apps.discord_bot.pulp_next import write_states
+        self.fresh(12)
+        self.hit("-12")
+        self.hit("-13")
+        first, second = (r[0] for r in self.q("SELECT event_id FROM campaign_events WHERE investigator_id=? AND "
+                                              "kind IN ('resource', 'hp_hit') ORDER BY event_id", self.bob_id))
+        with self.conn() as c:
+            with self.assertRaises(InvalidState) as cm:
+                CampaignService(c).revert(KEEPER, self.lamp, first)
+        self.assertIn(f"#{second} ", str(cm.exception))
+        self.assertIn("a hit of 13 at 0 HP", str(cm.exception))
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.lamp, second)
+            CampaignService(c).revert(KEEPER, self.lamp, first)
+        self.assertEqual((self.values(self.bob_id)[0], self.states()), (12, []))
+        self.hit("-12")
+        with self.conn() as c:
+            with healing("first_aid"):
+                keeper_adjust(c, KEEPER, self.lamp, self.bob_id, {"hp": "+1"}, None, False)
+        write_states(self.db, lambda svc: stabilised_failed(svc, self.lamp, self.bob_id, BOB, "hourly"))
+        events = [r[0] for r in self.q("SELECT event_id FROM campaign_events WHERE investigator_id=? AND kind='resource' "
+                                       "AND field='hp' AND reverted_by_event_id IS NULL ORDER BY event_id", self.bob_id)]
+        with self.conn() as c:
+            with self.assertRaises(InvalidState):
+                CampaignService(c).revert(KEEPER, self.lamp, events[0])
+            for ev in reversed(events):
+                CampaignService(c).revert(KEEPER, self.lamp, ev)
+        self.assertEqual((self.values(self.bob_id)[0], self.states()), (12, []))
 
     def test_the_consoles_hit_at_0_is_judged_in_7e(self):
         """The Keeper Console's Adjust judged a hit at 0 in Pulp only: in 7e it said nothing was changed."""

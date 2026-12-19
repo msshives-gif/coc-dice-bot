@@ -32,7 +32,7 @@ from cocbot.characters.service import (
     touch,
 )
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg
+from cocbot.i18n import Msg, render
 
 ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER = "keeper", "assistant", "player"
 KEEPER_ROLES = (ROLE_KEEPER, ROLE_ASSISTANT)
@@ -813,7 +813,9 @@ class CampaignService:
 
         Refused if the value changed again since (so a later change is never
         silently overwritten), if the event was already reverted, or if it is
-        itself a revert.
+        itself a revert. Fix run X: a change to hit points is reverted newest first (refused while a later line
+        changing that investigator's hit points or wound marks stands: states.later_lines); a wound mark's removal is
+        not reverted when the mark would not fit (states.mark_back_refusal).
         """
         self._require(campaign_id, actor_id, KEEPER_ROLES)
         reason = self._clean_reason(reason)
@@ -826,6 +828,11 @@ class CampaignService:
         if not ev.revertible:
             raise InvalidState(Msg("not_revertible"))
         entry = self.entry(actor_id, campaign_id, ev.investigator_id)  # participant must still be active
+        if ev.kind == "hp_hit" or (ev.kind in ("resource", RECOVERY_EVENT) and ev.field == "hp"):
+            from cocbot.pulp.states import later_lines      # fix run X: hit points are reverted newest first
+            later = later_lines(self.conn, campaign_id, ev.investigator_id, ev.id)
+            if later:
+                raise InvalidState(self._newest_first(campaign_id, entry.investigator.name, later))
         san_change = None
         with self._tx():
             if ev.kind in ("resource", RECOVERY_EVENT):      # lane Lk: a Luck recovery's gain is set back the same way
@@ -871,6 +878,10 @@ class CampaignService:
                     raise InvalidState(Msg("s1_revert_dying_dead"))     # lane S1: Dying never comes back beside Dead
                 if k is not None and k[0] == "dead" and any(c.state_key == "dying" for c in active):
                     raise InvalidState(Msg("s1_revert_dead_dying"))     # nor Dead beside Dying
+                from cocbot.pulp.states import mark_back_refusal        # fix run X: nor a mark that does not fit
+                why = mark_back_refusal(self, campaign_id, ev.investigator_id, None if k is None else k[0])
+                if why is not None:
+                    raise InvalidState(why)
                 self.conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL "
                                   "WHERE condition_id=?", (ev.ref_id,))
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "condition", None,
@@ -882,6 +893,21 @@ class CampaignService:
                 self.last_withdrawn = settle_in_tx(self, actor_id, campaign_id, ev.investigator_id, ev.id,
                                                    raised=san_change)
         return self._event(campaign_id, new_id)  # type: ignore[return-value]
+
+    NEWEST_FIRST_SHOWN = 5      # fix run X: the later lines a refused revert names, at most
+
+    def _newest_first(self, campaign_id: int, name: str, later: Sequence[int]) -> Msg:
+        """The refusal of a hit-point revert while later lines stand: those lines as History shows them (newest
+        first, at most NEWEST_FIRST_SHOWN, then how many more), and what to do."""
+        from cocbot.ui.keeper_text import event_line
+        events = [e for e in (self._event(campaign_id, i) for i in later[:self.NEWEST_FIRST_SHOWN]) if e is not None]
+        lines = {}
+        for c in ("en", "zh"):
+            text = "\n".join(f"- {event_line(e, c)}" for e in events)
+            if len(later) > len(events):
+                text += "\n" + render("fx_x_newest_more", c, n=len(later) - len(events))
+            lines[c] = text
+        return Msg("fx_x_newest_first", name=name, lines=lines)
 
     # --- rules ---------------------------------------------------------------------------------
     def rules(self, actor_id: object, campaign_id: int) -> Tuple[int, CampaignRules]:

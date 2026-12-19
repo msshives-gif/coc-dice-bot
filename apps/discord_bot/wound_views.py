@@ -20,7 +20,7 @@ from typing import List, Optional
 
 import discord
 
-from apps.discord_bot.pulp_next import _OnceView, _say, hold, post_check_roll, post_followup, write_states
+from apps.discord_bot.pulp_next import _OnceView, _say, drop_stale, hold, post_check_roll, post_followup, write_states
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.campaigns import wounds as WD
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
@@ -72,6 +72,14 @@ def std_view(db_path: str, changes, lang: str, key: str):
                         h[S.MAJOR_WOUND].source)
 
 
+def _above_zero(db_path: str, campaign_id: int, investigator_id: int) -> bool:
+    """Fix run X: the investigator has hit points above 0 now (a Major Wound's Roll CON is to stay conscious above 0)."""
+    from cocbot.campaigns.service import CampaignService
+    with get_conn(db_path) as conn:
+        p = CampaignService(conn)._participant(campaign_id, investigator_id)
+    return p is not None and p.hp is not None and int(p.hp) > 0
+
+
 def con_due(h) -> bool:
     """A Major Wound's CON roll is due: marked, and not already unconscious, dying or dead."""
     return S.MAJOR_WOUND in h and not ({S.UNCONSCIOUS_CON, S.UNCONSCIOUS_ZERO, S.DYING, S.DEAD, S.STABILISED} & set(h))
@@ -92,7 +100,7 @@ class MajorConView(_OnceView):
         if why is not None:
             await _say(interaction, render(why, self.ctx.lang, name=self.name))
             return False
-        if not con_due(h):
+        if not con_due(h) or not _above_zero(self.ctx.db_path, self.campaign_id, self.investigator_id):
             await _say(interaction, render("s3_con_not_due", self.ctx.lang, name=self.name))
             return False
         # never read as the dying or the hourly roll (only a plain CON check or that state's own button is)
@@ -133,7 +141,10 @@ def hit_gone(db_path: str, campaign_id: int, investigator_id: int, hit: Optional
 async def dying_roll(interaction: discord.Interaction, db_path: str, lang: str, campaign_id: int, investigator_id: int,
                      name: str, key: str, roll) -> None:
     """A dying investigator's CON roll read (the button's or a plain CON check's): a success holds for the round and
-    posts the button again; a failure marks Dead in place of Dying."""
+    posts the button again; a failure marks Dead in place of Dying. Fix run X: a Dying mark that no longer fits is
+    removed instead, and the roll is not read."""
+    if await drop_stale(interaction, db_path, lang, campaign_id, investigator_id):
+        return
     if roll.met:
         nxt = StdDyingView(_ctx_for(db_path, interaction.user.id, lang), campaign_id, investigator_id, name,
                            f"{key}:{roll.id}")
@@ -145,7 +156,10 @@ async def dying_roll(interaction: discord.Interaction, db_path: str, lang: str, 
 
 async def hourly_roll(interaction: discord.Interaction, db_path: str, lang: str, campaign_id: int,
                       investigator_id: int, name: str, key: str, roll) -> None:
-    """A stabilised investigator's hourly CON roll read (the button's or a plain CON check's)."""
+    """A stabilised investigator's hourly CON roll read (the button's or a plain CON check's). Fix run X: a mark that
+    no longer fits is removed instead, and the roll is not read."""
+    if await drop_stale(interaction, db_path, lang, campaign_id, investigator_id):
+        return
     if roll.met:
         nxt = StabilisedView(_ctx_for(db_path, interaction.user.id, lang), campaign_id, investigator_id, name,
                              f"{key}:{roll.id}")
@@ -174,6 +188,8 @@ class StdDyingView(_OnceView):
         if S.DYING not in _held(self.ctx.db_path, self.campaign_id, self.investigator_id):
             await _say(interaction, render("s1_not_dying", self.ctx.lang, name=self.name))
             return False
+        if await drop_stale(interaction, self.ctx.db_path, self.ctx.lang, self.campaign_id, self.investigator_id):
+            return True                                 # fix run X: Dying no longer fitted; nothing rolled
         roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)
         if roll is None:
             return False
@@ -194,6 +210,8 @@ class StabilisedView(_OnceView):
         if S.STABILISED not in _held(self.ctx.db_path, self.campaign_id, self.investigator_id):
             await _say(interaction, render("s3_not_stabilised", self.ctx.lang, name=self.name))
             return False
+        if await drop_stale(interaction, self.ctx.db_path, self.ctx.lang, self.campaign_id, self.investigator_id):
+            return True                                 # fix run X: Stabilised no longer fitted; nothing rolled
         roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)
         if roll is None:
             return False

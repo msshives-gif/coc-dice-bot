@@ -1,8 +1,8 @@
 """Lane S3: the states a wound leaves on a standard 7e investigator in a campaign (Keeper Rulebook pp. 119-121;
 docs/CAMPAIGNS.md "Conditions the bot sets", docs/ROLLS.md section 10).
 
-cocbot.pulp.states hands every call here when the campaign's ruleset is not Pulp (after_hp, after_revert, con_failed,
-dying_failed, change_lines), so every writer that changes hit points serves both rulesets through its one call. The
+cocbot.pulp.states hands every call here when the campaign's ruleset is not Pulp (after_hp, con_failed, dying_failed,
+change_lines; a revert's marks are states.after_revert's, for both rulesets), so every writer that changes hit points serves both rulesets through its one call. The
 states are held as Pulp's are (campaign_conditions.state_key / state_source), with two keys of 7e's own:
 
 * major_wound: one hit of half the maximum or more (rounded up; ours) and not more than the maximum;
@@ -191,48 +191,6 @@ def hit_at_zero(svc, campaign_id: int, investigator_id: int, maximum: Optional[i
     return (out, ev) if out else ((), None)
 
 
-def after_revert(svc, campaign_id: int, investigator_id: int, reverted_event: int, old: Optional[int],
-                 new: Optional[int], actor_id: object) -> Tuple[StdChange, ...]:
-    """Reverting an HP change: every state it set goes (Dead and the Major Wound included), and every state it removed
-    comes back (its removal line marked reverted): the First Aid that stabilised leaves the investigator dying again,
-    the hourly roll's lost hit point stabilised again, a Medicine or a gain to half the maximum their Stabilised,
-    Unconscious or Major Wound again, a killing hit their Dying. The hit points are set back to what the change found,
-    so the marks it found are the right ones; a mark held again now (the Keeper's) is not doubled, and nothing comes
-    back beside Dead."""
-    who = S._who(svc.conn, campaign_id, investigator_id)
-    out: List[StdChange] = [_remove(svc, campaign_id, investigator_id, h, actor_id, who, reverted=True)
-                            for h in held(svc.conn, campaign_id, investigator_id).values()
-                            if h.source == int(reverted_event)]
-    out += _put_back(svc, campaign_id, investigator_id, int(reverted_event), actor_id, who)
-    return tuple(out)
-
-
-def _put_back(svc, campaign_id: int, investigator_id: int, event: int, actor_id: object,
-              who: Tuple[str, str]) -> List[StdChange]:
-    """The states the change "event" removed (the condition_remove lines that name it as their change, S.removed_by),
-    restored while not held now. A mark the Keeper removed by hand names no change and never comes back here."""
-    conn = svc.conn
-    removed = S.removed_by(conn, campaign_id, investigator_id, event)
-    out: List[StdChange] = []
-    for ev_id, cond in removed:
-        r = conn.execute("SELECT c.state_key, c.investigator_id, c.removed_at, e.reverted_by_event_id FROM "
-                         "campaign_conditions c JOIN campaign_events e ON e.event_id=? WHERE c.condition_id=?",
-                         (ev_id, cond)).fetchone()
-        if r is None or r[0] is None or int(r[1]) != int(investigator_id) or r[2] is None or r[3] is not None:
-            continue
-        h = held(conn, campaign_id, investigator_id)
-        key = r[0]
-        if key in h or DEAD in h or (key in (UNCONSCIOUS_ZERO, UNCONSCIOUS_CON)
-                                     and {UNCONSCIOUS_ZERO, UNCONSCIOUS_CON} & set(h)):
-            continue
-        conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?", (cond,))
-        back = svc._log(campaign_id, actor_id, "revert", investigator_id, "condition", None, S.LABELS[key], None,
-                        ref_id=cond, reverts=ev_id)
-        conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, ev_id))
-        out.append(StdChange(key, True, int(campaign_id), int(investigator_id), *who, restored=True))
-    return out
-
-
 def reconcile(svc, campaign_id: int, investigator_id: int, hp: Optional[int], actor_id: object
               ) -> Tuple[StdChange, ...]:
     """A returning investigator's hit points (states.reconcile in a standard 7e campaign): above 0, Dying, Stabilised
@@ -263,6 +221,7 @@ def dying_failed(svc, campaign_id: int, investigator_id: int, actor_id: object) 
     w = _Writer(svc, campaign_id, investigator_id, actor_id, None)
     if DYING not in w.h:
         return ()
+    w.by = w.h[DYING].source            # fix run X: the removal names that hit, so the death goes with its revert
     w.add(DEAD, source=w.h[DYING].source)
     w.drop(DYING)
     return tuple(w.out)
@@ -295,9 +254,11 @@ def stabilised_failed(svc, campaign_id: int, investigator_id: int, actor_id: obj
     return tuple(w.out), old, new
 
 
-def recovery_extreme(svc, campaign_id: int, investigator_id: int, actor_id: object) -> Tuple[StdChange, ...]:
-    """The week's recovery roll was an Extreme success: the Major Wound is gone."""
-    w = _Writer(svc, campaign_id, investigator_id, actor_id, None)
+def recovery_extreme(svc, campaign_id: int, investigator_id: int, actor_id: object,
+                     by: Optional[int] = None) -> Tuple[StdChange, ...]:
+    """The week's recovery roll was an Extreme success: the Major Wound is gone. "by": the recovery's hit-point line, so
+    reverting it puts the Major Wound back (fix run X; states.after_revert)."""
+    w = _Writer(svc, campaign_id, investigator_id, actor_id, by)
     w.drop(MAJOR_WOUND)
     return tuple(w.out)
 
@@ -370,6 +331,6 @@ def is_std(changes: Sequence[StateChange]) -> bool:
     return any(getattr(c, "std", False) for c in changes or ())
 
 
-__all__ = ["FIRST_AID", "MEDICINE", "StdChange", "after_hp", "after_revert", "at_zero", "change_lines", "con_failed",
+__all__ = ["FIRST_AID", "MEDICINE", "StdChange", "after_hp", "at_zero", "change_lines", "con_failed",
            "dying_failed", "half_of", "healing", "hit_at_zero", "is_std", "reconcile", "recovery_extreme",
            "stabilised_failed", "state_added"]
