@@ -283,6 +283,66 @@ class LaneRs3Tests(rs.RsBase):
         self.assertEqual(self.values(), before)
 
 
+    def test_fx13z_the_bout_question_comes_before_the_loss_and_one_horror_gets_one_bout(self):
+        """Fix FX13Z. Ada loses 6 and her INT succeeds (temporarily insane). Two presses at once on that horror's bout
+        buttons, from two posts (each send yields, as Discord's does): one bout. Then a loss of 1D10 entered while
+        that bout may run writes nothing and asks the Keeper privately; "Still" writes nothing; entered again, "Over"
+        writes it (8) on one post with Reduce with Luck live."""
+        import asyncio
+        from apps.discord_bot.sanity_day_views import SanityButtons
+        from tests.test_discord_layer import FakeResponse
+        from tests.test_lane_rs import CAROL
+        call = self.adjust(san="-6")
+        play.feed(3, 2, 7)                                       # INT 23 of 80: temporarily insane for 7 hours
+        i = play.it(ALICE, TABLE, message=Message())
+        self.arun(call[2]["view"].buttons.int_button.callback(i))
+        first = i.followup.calls[-1][1]["view"].buttons
+        second = SanityButtons(self.db, "en", self.cid, self.ada_id, "Ada", first.news, bouts=True,
+                               insanity_event=first.insanity_event, loss_event=first.loss_event)
+        record = FakeResponse._record
+
+        async def slow(response, kind, *a, **k):
+            for _ in range(3):
+                await asyncio.sleep(0)
+            await record(response, kind, *a, **k)
+        FakeResponse._record = slow
+        k1, k2 = play.it(KEEPER, TABLE, message=Message()), play.it(CAROL, TABLE, message=Message())
+        try:
+            play.feed(*[2] * 20)
+
+            async def both():
+                await asyncio.gather(first.bout_buttons[0].callback(k1), second.bout_buttons[1].callback(k2))
+            self.arun(both())
+        finally:
+            FakeResponse._record = record
+        self.assertEqual(self.q("SELECT COUNT(*) FROM campaign_events WHERE kind='sanity_bout'"), [(1,)])
+        self.assertIn("rolled already", play.text_of(k2.response.calls[0]))
+        last, san = self.last_event(), self.values()[2]
+        view = self.check(80)
+
+        def ask():
+            press = self.press(view)
+            modal = press.response.calls[0][1][0]
+            set_input(modal.loss, "0/1D10")
+            submit = play.it(KEEPER, TABLE)
+            self.arun(modal.on_submit(submit))
+            (asked,) = submit.response.calls
+            self.assertTrue(asked[2].get("ephemeral"))
+            self.assertEqual((self.values()[2], self.events(last)), (san, []))      # nothing written yet
+            return asked[2]["view"]
+        still = play.it(KEEPER, TABLE)
+        self.arun(ask().still_button.callback(still))
+        self.assertIn("nothing was entered", still.followup.calls[0][0][0])
+        self.assertEqual((self.values()[2], self.events(last)), (san, []))
+        over = play.it(KEEPER, TABLE)
+        play.feed(8)
+        self.arun(ask().over_button.callback(over))
+        self.assertEqual(self.values()[2], san - 8)
+        (args, kw), = over.followup.calls
+        self.assertIn(f"SAN {san} → {san - 8} of 99 (-8)", args[0])
+        self.assertFalse(kw["view"].reduce_button.disabled)
+
+
 if __name__ == "__main__":
     unittest.main()
 

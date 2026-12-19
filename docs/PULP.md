@@ -113,7 +113,8 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   (English) value, points or pick on an investigator whose own language is named English is refused in words (the
   sheet's forms) or stops Finish on Review (points and picks), pointing to Language (Own); naming the own language
   after a Language skill of that name is held is refused the same way. `/check Language (English)` (`外语(English)`,
-  `Language (Own) (English)`) rolls Language (Own) for that investigator, and a tick by hand on that name ticks
+  `Language (Own) (English)`, and the title's own form copied as shown, "Language(Own): English" or "母语：English": fix
+  FX13Z) rolls Language (Own) for that investigator, and a tick by hand on that name ticks
   Language (Own): no roll, tick or development phase makes a second entry for the own language (fix run FX13P). An
   entry made that way before is named on the sheet's notes (the player's and the Keeper's) for the Keeper to clear; the
   bot does not delete it. A skill name written with other spacing or
@@ -1027,7 +1028,8 @@ and buttons); migration 118.
   (items 3.1 and 3.2), the 7e tables in a standard 7e one (item 3.8; sweep S). Once per loss. Fix FX13S (ours): one
   horror, one bout, read from the present state: every bout a loss's buttons roll is recorded against that loss, so
   whichever post carries them (the loss's own, the INT success's, a revert's), a second is refused in words and a post
-  made after it says the bout was rolled already; the INT success post carries the bout buttons unless it was. A bout
+  made after it says the bout was rolled already; fix FX13Z: the bout is recorded before it is shown, under the write
+  lock, so two presses at once on the loss's two posts give one bout and the second is told it was rolled already; the INT success post carries the bout buttons unless it was. A bout
   button refuses only when the loss was reverted, its bout was rolled, or the investigator holds no insanity from that
   loss (nor one held before it) at the press. Sweep S: the INT roll is posted with no **Spend Luck** and no **Push**, and a line says why:
   its success makes the hero insane, so the bot offers neither (ours; the book leaves it open).
@@ -1115,12 +1117,13 @@ and buttons); migration 118.
   buttons of a loss's post, Insane recall's **Roll the bout**, a Keeper's `/pulp table` bout naming them) is a line in
   the history. The bot keeps no round clock, so (ours) a bout is taken as possibly still running for the rest of that
   participant's game day, until the Keeper says it is over. A loss the Keeper enters with a Sanity roll's **Sanity
-  loss** button in that time is written as usual, and a second message says in one line that no Sanity is lost during
-  a bout and asks: **The bout is over** (the loss stands; the bout is marked over, so later losses ask nothing) or
-  **Still in the bout: no loss** (the loss's Sanity line is reverted, as the Console's Revert does, with what that
-  revert withdraws). Keepers only; one answer. Fix FX13S (ours): while the question is open, the loss post's **Reduce
-  with Luck** is shown disabled and its post says it waits; **The bout is over** opens it (on the loss post, or on the
-  answer when that post cannot be edited), so no Luck is spent on a loss that "Still in the bout" then gives back. Losses written another way (`/adjust`, `/keeper adjust`, a table's
+  loss** button in that time (one whose side for the roll's result could lose anything) is not written yet (fix FX13Z,
+  ours): the form's answer is a private question to that Keeper, saying no Sanity is lost during a bout: **The bout is
+  over** marks the bout over (later losses ask nothing) and enters the loss exactly as the form does without the
+  question (one post, all its buttons, Reduce with Luck included); **Still in the bout: no loss** writes nothing and
+  says so in one line in the channel (the roll's **Sanity loss** button stays, so the loss can still be entered).
+  Keepers only; one answer. Unanswered, nothing is entered: the question closes after 14 minutes (ours: Discord lets a
+  private answer be edited for 15) and the Keeper enters the loss again. Losses written another way (`/adjust`, `/keeper adjust`, a table's
   **Apply**) do not ask.
 - **Getting used to a horror** (Keeper Rulebook p. 169). The Keeper's Sanity-loss form has an optional second box,
   **Creature**. Left blank, nothing changes. Filled, the loss is tagged with that creature (matched without regard to

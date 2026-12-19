@@ -118,6 +118,10 @@ def names_own_language(conn: sqlite3.Connection, inv: object, text: str) -> bool
     if parsed is not None and parsed[0] == "language_foreign" and specs.is_own_language_name(inv, parsed[1]):
         return True
     label = specs.own_language_label(conn, text)
+    if label is None:                   # fix FX13Z: the sheet's own form, "Language(Own): English" / "母语：English"
+        head, sep, tail = str(text).replace("：", ":").partition(":")
+        if sep and head.strip() and tail.strip():
+            label = specs.own_language_label(conn, f"{head.strip()} ({tail.strip()})")
     return label is not None and specs.is_own_language_name(inv, label)
 
 

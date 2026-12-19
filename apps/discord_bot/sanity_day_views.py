@@ -347,8 +347,19 @@ class SanityButtons:
                 return
             self.used.update(id(x) for x in self.bout_buttons)      # one bout per insanity
             from apps.discord_bot.pulp_table_next import no_pulp_talents
+            from cocbot.campaigns.sanity_bouts import claim_bout
             target = Target(inv, self.campaign_id)
             tr = R.roll_table(key, rng())
+            try:                                # fix FX13Z: claimed before anything is shown or applied
+                with get_conn(self.db_path) as conn:
+                    claimed = claim_bout(conn, interaction.user.id, self.campaign_id, self.investigator_id, key,
+                                         tr.entry.name, self.loss_event)
+            except CharacterError as e:
+                await reply_error(interaction, e, self._ctx(interaction))
+                return
+            if not claimed:                     # the loss's other post rolled it first
+                await _say(interaction, f"⚠️ {render('fx13s_bout_rolled', self.lang, name=self.name)}")
+                return
             extras = TE.roll_extras(tr.entry, rng())
             text = table_text(tr, self.lang, campaign=True, rolled=extras, about=inv.name,
                               standard=no_pulp_talents(self.db_path, target))
@@ -362,13 +373,6 @@ class SanityButtons:
                 view = join_views(view, am_view)
             hold(view, await interaction.response.send_message(text[:2000], **({"view": view} if view else {})))
             await self._spent(interaction, *self.bout_buttons)
-            try:                                # sweep S, S6: the bout it may still be in
-                from cocbot.campaigns.sanity_bouts import record_bout
-                with get_conn(self.db_path) as conn:
-                    record_bout(conn, interaction.user.id, self.campaign_id, self.investigator_id, key, tr.entry.name,
-                                self.loss_event)
-            except Exception:                   # noqa: BLE001 - the bout is posted whatever happens here
-                log.warning("Could not record the bout of madness", exc_info=True)
         return cb
 
 

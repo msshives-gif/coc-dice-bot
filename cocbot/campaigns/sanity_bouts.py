@@ -87,6 +87,28 @@ def bout_rolled(conn: sqlite3.Connection, loss_event: Optional[int]) -> bool:
                         (BOUT_EVENT, int(loss_event))).fetchone() is not None
 
 
+def claim_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, table_key: str,
+               entry_name: str, ref_id: Optional[int] = None) -> bool:
+    """Fix FX13Z: the bout of a loss's buttons recorded before its post goes out, under the write lock, so that two
+    presses on the loss's posts (its own, its INT roll's) cannot both roll one: False, a bout was recorded for this
+    loss already (nothing written)."""
+    from cocbot.campaigns.service import CampaignService
+    svc = CampaignService(conn)
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if bout_rolled(conn, ref_id):
+            conn.rollback()
+            return False
+        log_bout(svc, actor_id, int(campaign_id), int(investigator_id), table_key, entry_name, ref_id)
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return True
+
+
 def record_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: Optional[int], investigator_id: Optional[int],
                 table_key: str, entry_name: str, ref_id: Optional[int] = None) -> None:
     """log_bout in a transaction of its own (a bout's post is out already: a failure here loses only the reminder)."""
@@ -144,5 +166,5 @@ def end_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inves
 
 
 __all__ = ["BOUT_EVENT", "BOUT_OVER", "BOUT_TABLES_7E", "BOUT_TABLES_PULP", "PICK_TABLES", "bout_rolled", "bout_tables",
-           "button_code", "end_bout", "is_bout_table", "localized", "log_bout", "open_bout", "pick_name",
+           "button_code", "claim_bout", "end_bout", "is_bout_table", "localized", "log_bout", "open_bout", "pick_name",
            "record_bout"]

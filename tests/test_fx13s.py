@@ -66,20 +66,6 @@ class Fx13sTests(rs.RsBase):
         self.assertIn("brings no other bout", text)
         self.assertFalse([b for b in (view.children if view else []) if "bout" in (b.label or "").lower()])
 
-    def test_reduce_waits_for_the_bout_question(self):
-        """B13: during a possibly running bout, Reduce with Luck opens only once the Keeper says the bout is over."""
-        b = self.adjust(san="-9")[2]["view"].buttons
-        self.press(b.bout_buttons[0], KEEPER, 6, 4, 3)
-        submit, view = self.loss("8")
-        refused = self.press(view.reduce_button, ALICE)
-        self.assertIn("first answers", play.text_of(refused.response.calls[0]))
-        self.assertEqual(self.values()[3], 50)                       # no Luck spent
-        view.message = Message()
-        self.press(submit.followup.calls[-1][1]["view"].over_button)
-        self.assertFalse(view.reduce_button.disabled)
-        self.halve(view)
-        self.assertEqual(self.values()[2:], (32, 34))                 # 36 - 4, Luck 50 - 16
-
 
 if __name__ == "__main__":
     unittest.main()
