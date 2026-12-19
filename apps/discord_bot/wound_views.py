@@ -496,14 +496,14 @@ def _left_line(left_out, lang: str) -> str:
     return render("s3_rec_left_out", lang, who=who)
 
 
-async def post_recovery_luck(interaction: discord.Interaction, rec, lang: str) -> None:
+async def post_recovery_luck(interaction: discord.Interaction, rec, lang: str, pushed: bool = False) -> None:
     """B14 L-2: after Luck on a roll, a week's recovery roll it was settles again from its final result (the dice the
     better result earns beyond the first); the public line says what changed. Fix run FX14L, FL-1: rec is what
     WD.luck_resettle wrote, in the Luck spend's own transaction (roll_views.LuckConfirmView); None: nothing to say."""
     from cocbot.ui.pulp_text import state_lines
     if rec is None:
         return
-    text = render("b14l_rec_luck", lang, name=rec.name, level=render(f"lvl_{rec.after.name}", lang),
+    text = render("b15j_rec_push" if pushed else "b14l_rec_luck", lang, name=rec.name, level=render(f"lvl_{rec.after.name}", lang),
                   dice=" + ".join(str(d) for d in rec.dice) or "0", gain=sum(rec.dice), old=rec.old, new=rec.new,
                   max=rec.maximum) + state_lines(rec.states, lang)
     try:

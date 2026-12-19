@@ -1,0 +1,170 @@
+"""Batch 15 J-3: Insane skill augmentation on a roll (Pulp Cthulhu pp. 78-79; docs/PULP.md "Talents in play").
+
+A hero holding the insane talent declares an augmented use with `/check declare:` (the talent's "roll" part, on the
+skill the player and the Keeper agreed). The one roll is compared with a fifth of the skill and with the hero's Cthulhu
+Mythos: neither, one of them (a partial or flawed result) or both (the goal); what the goal becomes is the Keeper's.
+A hero who is not insane at that moment loses 1 Sanity for the use, written once through `/adjust`'s writer in a
+campaign (insane: a campaign insanity mark held, temporary, indefinite or permanent); one who is insane loses none.
+Ours: outside a campaign the bot holds no insanity marks, so it writes nothing and the post says what a sane hero
+loses; a push is the same use (no second point); a failed pushed augmented roll reminds the Keeper of the further loss
+the book gives, which the Keeper enters.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import List, Optional
+
+from cocbot.i18n import render
+
+TALENT, PART = "insane_skill_augmentation", "roll"
+SAN_EVENT = "pulp_augment_san"      # ref_id: the augmented roll; field "san"; old/new: SAN; new_value "insane": none lost
+LOST, INSANE = "lost", "insane"
+_INSANITY_KEYS = ("indefinite", "temporary", "permanent")
+
+
+def first_id(roll) -> int:
+    """The roll an augmented use was declared on: a pushed roll's first roll, else the roll itself."""
+    from cocbot.pulp.judged import first_of
+    return first_of(roll)
+
+
+def declared(conn, roll) -> bool:
+    """Whether an augmented use was declared on the roll (or on the roll it pushes, or one it replaces)."""
+    if roll is None or getattr(roll, "subject_kind", None) != "skill":
+        return False
+    from cocbot.pulp.roll_talents import chain_rows
+    return any(t.talent_key == TALENT and t.part_id == PART and t.how == "declared"
+               for t in chain_rows(conn, first_id(roll)))
+
+
+@dataclass(frozen=True)
+class Reading:
+    number: int
+    fifth: int
+    mythos: int
+    met_fifth: bool
+    met_mythos: bool
+
+    @property
+    def outcome(self) -> str:
+        """none, partial (one of the two) or full (both)."""
+        n = int(self.met_fifth) + int(self.met_mythos)
+        return "full" if n == 2 else "partial" if n == 1 else "none"
+
+
+def _mythos(conn, investigator_id: Optional[int]) -> int:
+    from cocbot.db import repo_investigators
+    inv = repo_investigators.get(conn, int(investigator_id)) if investigator_id is not None else None
+    return int((inv.skills.get("cthulhu_mythos") if inv is not None else 0) or 0)
+
+
+def reading(conn, roll) -> Optional[Reading]:
+    """The augmented roll's number as it stands against a fifth of the skill (an Extreme success, rounded down) and the
+    hero's Cthulhu Mythos now (the bot's reading: the sheet as it is). None: no augmented use declared."""
+    if not declared(conn, roll):
+        return None
+    number, fifth, mythos = int(roll.effective), int(roll.target) // 5, _mythos(conn, roll.investigator_id)
+    return Reading(number, fifth, mythos, number <= fifth, mythos > 0 and number <= mythos)
+
+
+def _insane(conn, campaign_id: int, investigator_id: int) -> bool:
+    marks = ",".join("?" * len(_INSANITY_KEYS))
+    return conn.execute(f"SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND bot_key IN "
+                        f"({marks}) AND removed_at IS NULL", (int(campaign_id), int(investigator_id),
+                                                              *_INSANITY_KEYS)).fetchone() is not None
+
+
+def settled(conn, roll_id: int):
+    """(old SAN, new SAN, how) recorded for the augmented roll, or None."""
+    r = conn.execute("SELECT old_value, new_value FROM campaign_events WHERE kind=? AND ref_id=? ORDER BY event_id "
+                     "LIMIT 1", (SAN_EVENT, int(roll_id))).fetchone()
+    if r is None:
+        return None
+    return (r[0], r[1], INSANE if r[1] == INSANE else LOST)
+
+
+def settle(conn, roll, actor_id: object):
+    """After an augmented roll is stored (apps/discord_bot/roll_views.run_check): in a campaign, a hero not insane now
+    loses 1 Sanity through `/adjust`'s writer (logged, revertible, the day's Sanity read as for any loss); an insane one
+    loses none, recorded. Once per roll; a pushed roll is not settled again. Returns the writer's QuickResult when SAN
+    was written (its san_event: for the day's Sanity lines), else None."""
+    if roll is None or roll.campaign_id is None or roll.investigator_id is None or roll.attempt != "original":
+        return None
+    if not declared(conn, roll) or settled(conn, roll.id) is not None:
+        return None
+    from cocbot.campaigns.quick_adjust import quick_adjust
+    from cocbot.characters.service import InvalidState
+    from cocbot.i18n import Msg
+    cid, iid = int(roll.campaign_id), int(roll.investigator_id)
+    if _insane(conn, cid, iid):
+        from cocbot.campaigns.service import CampaignService
+        svc = CampaignService(conn)
+        if conn.in_transaction:
+            conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if settled(conn, roll.id) is None:
+                svc._log(cid, actor_id, SAN_EVENT, iid, "san", None, INSANE, ref_id=int(roll.id))
+        except Exception:
+            conn.rollback()
+            raise
+        conn.commit()
+        return None
+
+    def resolve(svc):
+        if settled(svc.conn, roll.id) is not None:
+            raise InvalidState(Msg("nb_used"))
+        camp, p = svc._campaign(cid), svc._participant(cid, iid)
+        if camp is None or p is None or p.status != "active":
+            raise InvalidState(Msg("not_in_campaign"))
+        return camp, svc._view(p)
+
+    def after(svc, camp, inv, changes) -> None:
+        c = next((c for c in changes if c.field == "san"), None)
+        svc._log(cid, actor_id, SAN_EVENT, iid, "san", None if c is None else c.old, None if c is None else c.new,
+                 ref_id=int(roll.id))
+
+    return quick_adjust(conn, actor_id, resolve, {"san": "-1"},
+                        reason=render("b15j_aug_reason", "en", id=int(roll.id))[:200], after=after)
+
+
+def san_line(conn, roll) -> Optional[int]:
+    """The Sanity line (campaign event) the augmented use wrote, for the day's Sanity reading; None: none written."""
+    if roll is None or roll.campaign_id is None:
+        return None
+    ev = conn.execute("SELECT event_id FROM campaign_events WHERE kind=? AND ref_id=? AND new_value IS NOT ? "
+                      "ORDER BY event_id LIMIT 1", (SAN_EVENT, int(roll.id), INSANE)).fetchone()
+    if ev is None:
+        return None
+    r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='san' AND "
+                     "investigator_id=? AND event_id < ?", (int(roll.investigator_id), int(ev[0]))).fetchone()
+    return None if r is None or r[0] is None else int(r[0])
+
+
+def lines(conn, roll, lang: str) -> List[str]:
+    """What the roll's message says about an augmented use: the two comparisons and what they mean, the Sanity the use
+    cost, and on a failed pushed augmented roll the Keeper's reminder."""
+    r = reading(conn, roll)
+    if r is None:
+        return []
+    met = {True: render("b15j_aug_met", lang), False: render("b15j_aug_not_met", lang)}
+    out = [render("b15j_aug_line", lang, number=f"{r.number:02d}", fifth=r.fifth, mythos=r.mythos,
+                  fifth_met=met[r.met_fifth], mythos_met=met[r.met_mythos]),
+           render(f"b15j_aug_{r.outcome}", lang)]
+    name = getattr(roll, "investigator_name", None) or "?"
+    s = settled(conn, first_id(roll))
+    if s is not None and s[2] == INSANE:
+        out.append(render("b15j_aug_san_insane", lang, name=name))
+    elif s is not None:
+        out.append(render("b15j_aug_san_lost", lang, name=name, old=s[0], new=s[1]))
+    elif roll.campaign_id is None:
+        out.append(render("b15j_aug_san_outside", lang, name=name))
+    if roll.attempt == "pushed":
+        out.append(render("b15j_aug_pushed", lang))
+        if not roll.met:
+            out.append(render("b15j_aug_pushed_failed", lang, name=name))
+    return out
+
+
+__all__ = ["INSANE", "LOST", "PART", "Reading", "SAN_EVENT", "TALENT", "declared", "first_id", "lines", "reading",
+           "settle", "settled"]

@@ -410,8 +410,10 @@ who names no one gets a plain result. The result names that investigator. What a
   with the entry: every real-time bout's 1D10 rounds; Robbed, Battered, Significant People, Phobia and Mania (summary)
   1D10 hours; Blindness 1D6 rounds; Bleeding eyes 1D4 rounds; Withered hand 1D2 HP; Blood rain 1D6 rounds; Sudden
   aging 2D10 years; Power surge 1D10 POW and 1D10 SAN.
-- **Apply to <name>** (Battered: current HP halved, rounded down, ours; Withered hand: the HP lost; Power surge: POW
-  up, SAN down): in a campaign the Keepers press it and it goes through `/keeper adjust`'s writer (posted, in the
+- **Apply to <name>** (Battered, in either ruleset: current HP halved, rounded down, ours; batch 15 J-2: the standard
+  7e table's Battered too, Keeper Rulebook p. 159; the book halves what they were before the insanity, the bot halves
+  what they are at the press, its reading: a change made since is the Keeper's to revert or re-enter; Withered hand:
+  the HP lost; Power surge: POW up, SAN down): in a campaign the Keepers press it and it goes through `/keeper adjust`'s writer (posted, in the
   history, revertible there), with a POW change written through the sheet's own writer (0-99) and a history line;
   outside one the investigator's player presses it and the sheet's writers apply it, shown to them.
 - **Add as condition** (campaign only, the Keepers): a Keeper-panel condition from the entry and the rolled duration
@@ -477,8 +479,9 @@ for one message repeats its heading); the sheet marks each talent with the tags 
   Liver's drink, Resourceful's find...) says its cost and `/pulp talent_luck` wherever it is shown (the wound
   lines, the check lines, the list), so a benefit is never shown as free; the receipt of the payment itself
   does not repeat it.
-- A manual part whose instruction changes one of the hero's resources (Insane skill augmentation's SAN,
-  Resilient's SAN after the roll) says who changes it, as the Sanity and healing lines
+- A manual part whose instruction changes one of the hero's resources (Insane skill augmentation's SAN: batch 15
+  J-3, the bot takes the use's 1 SAN in a campaign, the further loss of a failed push stays the Keeper's; Resilient's
+  SAN after the roll) says who changes it, as the Sanity and healing lines
   do: the Keeper when the hero is a participant of the campaign here (a roll whose Luck is the campaign's, or a
   `/pulp` command that resolved that campaign), the player otherwise, a Keeper's or an outsider's own hero rolling
   in a campaign channel included. Every surface takes this from one decision.
@@ -487,9 +490,10 @@ for one message repeats its heading); the sheet marks each talent with the tags 
   where the loss is settled; Resourceful's find shows on Luck rolls too (it replaces one). Left as they were,
   each a reading of ours: Iron Liver's and the other paid benefits stay at `/pulp talent_luck` (where they are
   bought; Iron Liver's drink penalty is set by the Keeper on whichever roll it affects), Insane appearance stays
-  on APP, Charm and Fast Talk (the book's examples), Insane skill augmentation and Quick Study, Alert, Quick Draw
-  and the other situational parts have no moment (the bot does not know which skill is augmented, nor when a
-  reading, an ambush or a combat order happens).
+  on APP, Charm and Fast Talk (the book's examples), Quick Study, Alert, Quick Draw and the other situational parts
+  have no moment (the bot does not know when a reading, an ambush or a combat order happens). Batch 15 J-3: Insane
+  skill augmentation's roll is declared on any skill roll (`/check declare:`); which skill the Keeper agreed is not
+  kept (section 7).
 - An insane talent's risky benefit that the bot cannot apply (Insane constitution's CON roll, Insane
   language's roll at 75, Insane sense of direction's Luck roll) can still be declared with `/check declare:`.
   The bot adds nothing to the dice and records the declaration; the declared roll still shows the part's own
@@ -778,9 +782,9 @@ roll; the bot then adds no die, and the table applies it.
 | Insane stealth (insane, p. 78) | Bonus die on one Stealth roll; the hero may even try to hide in plain sight. | manual | `/check` (stealth) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
 | Insane brutality (insane, p. 78) | Melee damage is rolled twice and the higher result kept. | manual | `/check` (every melee skill) | Sweep D: **Roll damage** on a melee hit rolls it twice and keeps the higher, showing both (docs/ROLLS.md section 13); fx13c: not on a roll made under standard 7e rules, said in a line |
 | Insane brutality (insane, p. 78) | Once striking, the hero cannot stop until a killing blow, unless knocked out or talked down by someone who succeeds at a Hard roll of Charm, Fast Talk or Intimidate; only one person may try that each round. | manual | `/check` (every melee skill) | Shown, not applied |
-| Insane skill augmentation (insane, p. 78) | One skill (the player picks, the Keeper agrees) is widened by the Cthulhu Mythos, so its goals can be supernatural. | manual | - | Shown, not applied |
-| Insane skill augmentation (insane, p. 78) | One roll is compared with a fifth of the skill and with Cthulhu Mythos: meeting one gives a partial or flawed result, meeting both the full goal. | manual | - | Shown, not applied |
-| Insane skill augmentation (insane, p. 78) | A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN. | manual | - | Shown, not applied |
+| Insane skill augmentation (insane, p. 78) | One skill (the player picks, the Keeper agrees) is widened by the Cthulhu Mythos, so its goals can be supernatural. | manual | - | Shown; the skill and the goal are agreed at the table (batch 15 J-3: the bot does not keep which skill is augmented, section 7) |
+| Insane skill augmentation (insane, p. 78) | One roll is compared with a fifth of the skill and with Cthulhu Mythos: meeting one gives a partial or flawed result, meeting both the full goal. | manual | `/check` (any skill) | Batch 15 J-3 (pp. 78-79): declared before the roll with `/check declare:` (nothing changes on the dice); the roll's post compares its number as it stands (after any bonus or penalty die and any Luck) with a fifth of the skill (rounded down) and with the hero's Cthulhu Mythos (the sheet now: ours) and says which it met and what that means (neither; one: a partial or flawed result; both: the goal); the Keeper rules what the goal becomes |
+| Insane skill augmentation (insane, p. 79) | A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN. | manual | `/check` (any skill) | Batch 15 J-3: in a campaign the declared use takes 1 SAN off a hero who holds no insanity mark (temporary, indefinite or permanent) through `/adjust`'s writer, once per roll, logged and revertible, with the day's Sanity lines as for any loss; a hero holding one loses none, and the post says which. A push of the roll is the same use (no second point: ours); a failed pushed augmented roll's post reminds the Keeper of the further loss of at least 1D6, which the Keeper enters. Outside a campaign the bot holds no insanity marks, so the post says what a sane hero loses and the player takes it off (section 7) |
 
 ### The rest of the sheet
 
@@ -1009,8 +1013,9 @@ condition, these and the insanities of "Sanity over a day", are described togeth
   result says so and how the dying roll is made; a concealed success says no improvement tick was offered.
 - A written hit of at least half the maximum that leaves the hero above 0 carries that player's **Roll CON** from
   every writer (`/pulp wound`, `/adjust`, `/keeper adjust`, the Console's Adjust, a table's **Apply**); its failure's
-  post carries **Stay conscious (Luck)** (2.6). The Battered bout's halving (p. 76) is not a hit: its **Apply** asks
-  no CON roll and sets no mark, and its post says so. The Console's relative input (`-3`, `+2`) stops at 0 or the
+  post carries **Stay conscious (Luck)** (2.6). The Battered bout's halving (p. 76; batch 15 J-2: the standard 7e
+  Battered too, Keeper Rulebook p. 159, no Major Wound) is not a hit: its **Apply** asks no CON roll and sets no mark,
+  and its post says so. The Console's relative input (`-3`, `+2`) stops at 0 or the
   maximum as `/keeper adjust`'s does.
 - Every press of these buttons reads the state as it is now and changes nothing, saying why, when its reason is gone:
   the hero left the campaign, the campaign no longer plays Pulp, the hit it belongs to was reverted, the hero is no
@@ -1118,11 +1123,16 @@ one answer.
   conscious; not a condition the Keeper typed, nor a Sanity, Luck or magic-point change), or a line the failure wrote
   was reverted, Luck and an after-roll talent on the roll are refused in words before anything is spent, and the failure stands for the
   Keeper to correct.
-- No Push on these rolls, in either ruleset (ours, from Keeper Rulebook p. 85, a push is a second, justified try after
-  time passes, and p. 120 and Pulp Cthulhu p. 66, a failed dying roll is death at once): the roll's post says so in a
-  line and offers Luck only, where the campaign allows it. A push pressed on an older message is refused, saying why.
-- B14 L-3 (Pulp Cthulhu p. 83): the psychic cost's CON roll (4.4) is judged too. No Push on it (a second try would pay
-  the cost twice: ours), and its post says so; Luck is offered as on any CON check. Luck that makes its failure a
+- Batch 15 J-1 (Keeper Rulebook pp. 84-85: only skill and characteristic rolls are pushed, not Luck, Sanity or combat
+  rolls; a CON roll is a characteristic roll): each of these rolls, the psychic cost's CON roll and the week's recovery
+  roll below may be pushed by its player, under the conditions Luck is (not once something later stands, as above),
+  with the line the Push form asks for. A successful push takes back what the failure set and applies the success, as
+  a Luck spend does, in the push's one transaction (and the post says the push did it); a failed push stands, takes no
+  Luck (Keeper Rulebook p. 99), and its post reminds the Keeper to make the consequence worse. Push or Luck, never both
+  on one roll. A push pressed on an older message is refused, saying why.
+- B14 L-3 (Pulp Cthulhu p. 83): the psychic cost's CON roll (4.4) is judged too. Luck and Push are offered on it as on
+  any CON check (batch 15 J-1: a successful push settles the cost once, from the pushed result, and the stored payment
+  names the pushed roll). Luck that makes its failure a
   success takes back the Unconscious the failure set (as above, while nothing later stands), then takes the rest of
   the cost from hit points through `/adjust`'s writer (one hit, with its wound lines and buttons) and the stored
   payment says passed; the power works if the skill roll as it stands succeeded. On a personal sheet the hit points
@@ -1130,14 +1140,15 @@ one answer.
   words, nothing spent, once the magic points its failure took are not what the sheet holds now (that line reverted,
   or the magic points changed since), as a settlement from it would start from a state that is gone.
 - B14 L-2 (Keeper Rulebook p. 121): the week's recovery CON roll (`/keeper recovery`) is the investigator's own CON
-  check, stored and posted with its Luck button (no Push for now, fix run FX14L, FL-6: a pushed result would heal
-  nothing, so its post says so in one line, as the psychic cost's roll does); what it heals follows its final result.
+  check, stored and posted with its Luck and Push buttons (batch 15 J-1: a successful push heals as Luck's success
+  does, below); what it heals follows its final result.
   Luck that raises a failure to a success rolls the 1D3 then, to an Extreme success 2D3 and removes the Major Wound,
   and a success raised to Extreme rolls one more D3 (2D3 is 1D3 and one more: the bot's reading), posted in a public
   line and logged in the history. Luck is offered while nothing later stands on that investigator's hit points or
   wound marks, as above.
-- Fix run FX14L, FL-1: the Luck spent on any of these rolls and everything its new result settles (a failure taken
-  back, the week's healing, the psychic cost's hit points and stored payment) are written in one transaction before
+- Fix run FX14L, FL-1: the Luck spent on any of these rolls (batch 15 J-1: or a push of one) and everything its new
+  result settles (a failure taken back, the week's healing, the psychic cost's hit points and stored payment) are
+  written in one transaction before
   anything is sent to Discord, and a refusal of any part spends nothing. A confirmation that Discord fails to show
   loses only the message: pressing Luck again says what was spent, and the roll's post and the history show the rest.
 - A Keeper or assistant may press a participant's **Roll CON (dying)**, **Roll CON (hourly)**, the 7e Major Wound's
@@ -1145,7 +1156,7 @@ one answer.
   investigator's own roll (the bot's reading of "own rolls", Keeper Rulebook p. 99): the participant's CON check, its
   roller the participant's player, made at the Keeper's press, posted at once with the roll's own buttons and a line
   naming the Keeper who pressed it, read as the player's would be. The player may spend Luck on it afterwards where
-  the campaign allows Luck; the Keeper cannot (the Luck button answers its roller only). The week's recovery roll
+  the campaign allows Luck, or push it (batch 15 J-1); the Keeper cannot (those buttons answer the roller only). The week's recovery roll
   pressed by a Keeper is the same. Anyone else is told who may press it. A Keeper's concealed `/keeper check` is
   unchanged: the Keeper's roll, with no Luck (an offer would reveal it).
 - Standard 7e, Keeper Rulebook p. 120: a later hit does not cancel a Major Wound's CON roll that is still owed. The
@@ -1159,7 +1170,7 @@ one answer.
 | 3.1 | Bout of madness, real time: 1D10 table, 1D10 rounds | 74-75 | assist (table roll; duration rolled, a condition; a new phobia or mania can be rolled on its list) |
 | 3.2 | Bout of madness, summary: 1D10 table | 75-76 | assist (table roll; hours rolled, Battered applied, a condition; a new phobia or mania can be rolled on its list) |
 | 3.3 | Insane talents: 1D20 table, gained at the Keeper's discretion when a hero goes insane, kept afterwards | 75-78 | assist (table roll; can be added to the sheet) |
-| 3.4 | Augmented skills: one roll compared with a fifth of the skill and with Cthulhu Mythos; a sane user loses 1 SAN each use | 76-80 | ref |
+| 3.4 | Augmented skills: one roll compared with a fifth of the skill and with Cthulhu Mythos; a sane user loses 1 SAN each use | 76-80 | assist (batch 15 J-3: declared with `/check declare:`, the roll compared with both and the result named, a sane user's 1 SAN written in a campaign; "Talents in play") |
 | 3.5 | Permanent insanity at 0 SAN | 74 | assist (in a campaign the bot posts it and sets the condition: "Sanity over a day" below) |
 | 3.7 | Psychoanalysis: anyone may use it on a hero; a success gives 1D3 SAN and halves a temporary insanity's duration; a fumble costs 1D6 SAN and that healer may never treat that patient again; never above 99 minus Cthulhu Mythos. Standard 7e: formal therapy once a game month, a success 1D3 SAN and a fumble 1D6 lost, with no halving of a temporary insanity (that is Pulp's), and no treatment for the permanently insane (Keeper Rulebook p. 164); in play a success can let an insane investigator ignore a phobia or mania, or see through a delusion, briefly | 38; Keeper Rulebook 72, 164-167 | assist in a campaign, both rulesets ("Psychoanalysis" below) |
 | 3.8 | Standard 7e bouts of madness: real time (1D10 rounds) and summary (often 1D10 hours) tables; phobia and mania lists rolled on 1D100 | Keeper Rulebook 156-161 | assist (sweep S: a standard 7e campaign's bout buttons roll these tables; `/pulp table` rolls them and the two lists; names and our own one-line summaries, in English and Chinese) |
@@ -1406,7 +1417,7 @@ and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets
 | 4.1 | Faster reading and spell learning (1D6 hours from a book, 1D4 from a teacher) | 81-83 | ref |
 | 4.2 | Casting roll is a Hard POW roll, needed only until the spell has been cast once; failed pushed casting multiplies the cost by 1D6 | 83 | ref |
 | 4.3 | Failed casting effects: 1D20 table | 82 | assist (table roll; dice rolled, HP/POW/SAN applied, a condition) |
-| 4.4 | Psychic skill costs in magic points: Clairvoyance 1D6+1 (5 more to push), Divination 1D6, Medium 1D10, Psychometry 1D6+4, Telekinesis 1 per object or per point of armour | 83-85 | assist (the costs are data beside the talent, `data/pulp/talents.json` `psychic_costs`; a psychic-skill check by a hero with Psychic Power, success or failure, carries **Pay the cost** for its roller, 30 minutes, once: the bot rolls the cost in the open, lowers MP (in a campaign through `/adjust`'s writer, posted and in the history; otherwise on the sheet) and posts the cost and MP old → new. Telekinesis's cost depends on the task, so the button asks for the amount. A failed skill roll still costs (p. 83): its button stays, and the roll's message and the payment say the power did not work. A cost above the MP left (p. 83) takes nothing at first: the post gives the cost, the MP left and the part that would come from hit points, and carries **Roll CON** for the roller (an ordinary CON check, posted as `/check` posts it, its result read once; B14 L-3: Luck is offered on it as on any CON check, no Push, and a failure Luck makes a success is settled again as a success, "Rolls the bot judges"). A success: MP to 0 and the rest off HP, in a campaign through the same writer in one transaction (logged, revertible, and one hit for the wound states and their buttons); the power works (after a failed skill roll the post says the HP were lost for nothing). A failure: the hero falls unconscious (in a Pulp campaign the bot marks Unconscious, as a failed wound CON roll does; on a personal sheet in words only), the power does not work, no HP are lost, and MP go to 0 (ours: the book says the points are exhausted and does not say they are kept). The roll's message, its `/rolls roll:N` detail and the history reasons say what was paid in MP and HP, or that the hero passed out. A pushed Clairvoyance roll's button charges the 5 for pushing; a pushed roll of a power with no push cost has no button, the use being paid from the first roll: ours. Lane Wn: a psychic-skill check by a Pulp hero without Psychic Power is rolled as before, gets no button, and its message says the talent is missing; in a campaign it also writes one history line for the Keeper, a pushed roll too. Batch 14, D-2: a failed Telekinesis check that can still be pushed says in one line that its use as armour is not pushed (p. 85); **Push** stays for its other uses, the bot not knowing which use was meant, section 7) |
+| 4.4 | Psychic skill costs in magic points: Clairvoyance 1D6+1 (5 more to push), Divination 1D6, Medium 1D10, Psychometry 1D6+4, Telekinesis 1 per object or per point of armour | 83-85 | assist (the costs are data beside the talent, `data/pulp/talents.json` `psychic_costs`; a psychic-skill check by a hero with Psychic Power, success or failure, carries **Pay the cost** for its roller, 30 minutes, once: the bot rolls the cost in the open, lowers MP (in a campaign through `/adjust`'s writer, posted and in the history; otherwise on the sheet) and posts the cost and MP old → new. Telekinesis's cost depends on the task, so the button asks for the amount. A failed skill roll still costs (p. 83): its button stays, and the roll's message and the payment say the power did not work. A cost above the MP left (p. 83) takes nothing at first: the post gives the cost, the MP left and the part that would come from hit points, and carries **Roll CON** for the roller (an ordinary CON check, posted as `/check` posts it, its result read once; B14 L-3, batch 15 J-1: Luck and Push are offered on it as on any CON check, and a failure Luck or a push makes a success is settled again as a success, once, "Rolls the bot judges"). A success: MP to 0 and the rest off HP, in a campaign through the same writer in one transaction (logged, revertible, and one hit for the wound states and their buttons); the power works (after a failed skill roll the post says the HP were lost for nothing). A failure: the hero falls unconscious (in a Pulp campaign the bot marks Unconscious, as a failed wound CON roll does; on a personal sheet in words only), the power does not work, no HP are lost, and MP go to 0 (ours: the book says the points are exhausted and does not say they are kept). The roll's message, its `/rolls roll:N` detail and the history reasons say what was paid in MP and HP, or that the hero passed out. A pushed Clairvoyance roll's button charges the 5 for pushing; a pushed roll of a power with no push cost has no button, the use being paid from the first roll: ours. Lane Wn: a psychic-skill check by a Pulp hero without Psychic Power is rolled as before, gets no button, and its message says the talent is missing; in a campaign it also writes one history line for the Keeper, a pushed roll too. Batch 14, D-2: a failed Telekinesis check that can still be pushed says in one line that its use as armour is not pushed (p. 85); **Push** stays for its other uses, the bot not knowing which use was meant, section 7) |
 | 4.5 | Psychic attacks (POW against POW, 1D10 magic points), possession | 85-86 | ref |
 | 4.6 | Weird science gadgets: build difficulty tiers and sample gadgets | 86-88 | none |
 
@@ -1946,8 +1957,9 @@ Other limits:
   any other way (a table result, a fumbled Psychoanalysis) does not; the 2D6 Sanity a skill reaching 90 rolls while
   *Permanently insane* holds is not kept for later: a Keeper who lifts the mark gives it with `/keeper adjust` if
   the table agrees (batch 14 S-1); a Console's Adjust form whose bout question is answered **The bout is over** writes
-  its whole change with no second confirmation (batch 14 S-2, ours: the question names the change); the standard 7e Battered result carries no **Apply** (its halved hit points are
-  no hit and no Major Wound, Keeper Rulebook p. 159; the Keeper sets them by hand); a rolled phobia or mania is named
+  its whole change with no second confirmation (batch 14 S-2, ours: the question names the change); the standard 7e Battered result's **Apply** (batch 15 J-2), like
+  Pulp's, is held in memory: once per post, and gone after a restart (the Keeper then halves by hand with
+  `/keeper adjust`); a rolled phobia or mania is named
   in the condition in the Keeper's language (English in bilingual mode); Pulp's own bout entries stay English data,
   the 7e tables and the two lists carry Chinese too.
 - the rest of character creation (sweep P): a weapon saved before sweep P with attacks typed as `1/2` was saved as
@@ -1997,3 +2009,13 @@ Other limits:
   takes no Sanity loss (the Keeper enters it with `/keeper adjust`); only the first 25 participants can be picked by
   name; a Sanity loss set on a prompt is not entered while a bout may still be running, nor where the writer refuses
   (one line says so and the roll's **Sanity loss** button stays).
+- batch 15, lane J: a push of a roll the bot judges is offered under the conditions Luck is, so once anything later
+  stands on that hero's hit points or wound marks the failure stands for push and Luck alike; the worse consequence of
+  a failed push is the Keeper's. The Battered bout's **Apply** halves the hit points the investigator has at the press
+  (the book: what they were before the insanity), so a change in between is the Keeper's to revert or re-enter; the
+  button is held in memory (once, gone after a restart). Insane skill augmentation: the bot does not keep which skill the
+  Keeper agreed to, so the use can be declared on any skill roll; Cthulhu Mythos is read from the sheet as it is; the
+  comparison follows the roll as it stands, Luck included; a push is the same use (no second Sanity point); outside a
+  campaign the bot holds no insanity marks, so it writes no Sanity and the post says what a sane hero loses; the further
+  loss of a failed pushed augmented roll is entered by the Keeper. A Keeper's press on a party prompt rolls for one
+  waiting player per press, in memory as the prompt is.

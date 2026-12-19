@@ -271,7 +271,7 @@ def _hit_view(db: str, interaction: discord.Interaction, lang: str, s, hit, key:
     return dying_view(db, states, lang, key)
 
 
-async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_roll, lang: str) -> None:
+async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_roll, lang: str, pushed: bool = False) -> None:
     """B14 L-3 (p. 83): after Luck on a roll, a psychic cost's CON roll it was is settled again from its success (the
     rest of the cost off hit points, cocbot.pulp.psychic.luck_resettle), posted with the hit's lines and buttons.
     Fix run FX14L, FL-1: s is what luck_resettle wrote, in the Luck spend's own transaction
@@ -287,7 +287,7 @@ async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_ro
         log.warning("Could not read the wound of a psychic cost settled again (roll %s)", con_roll.id)
         extra, hit = "", None
     nxt = _hit_view(db, interaction, lang, s, hit, f"b14l_ps:{con_roll.id}")
-    text = render("b14l_ps_luck", lang, name=s.payment.investigator_name, con=con_roll.id) + "\n" + payment_text(
+    text = render("b15j_ps_push" if pushed else "b14l_ps_luck", lang, name=s.payment.investigator_name, con=con_roll.id) + "\n" + payment_text(
         s.payment, lang, hp_max=_hp_max(db, s.payment)) + extra
     await _send(interaction, text, bool(getattr(con_roll, "private", False)), nxt)
 

@@ -512,23 +512,25 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
     anything later stands on the hero's hit points or marks); the rest of the cost then comes off hit points through
     /adjust's writer (one hit, its wound states), and the stored payment says passed. On a personal sheet the hit points
     are lowered on the sheet. None: not such a roll, not a success now, already settled again, or (in a campaign) the
-    failure was not taken back."""
+    failure was not taken back. Batch 15 J-1: a successful push of the CON roll settles it the same way, once (con_roll:
+    the pushed roll; the payment names its first roll)."""
     from cocbot.pulp import judged as J
     from cocbot.pulp.service import PulpService
     if con_roll is None or not con_roll.met:
         return None
-    p = _paid_by_con(conn, con_roll.id)
+    first = J.first_of(con_roll)
+    p = _paid_by_con(conn, first)
     if p is None or p.con != FAILED or not is_con_roll(con_roll, p) or str(user_id) != p.user_id:
         return None
     if p.campaign_id is not None:
-        j = J.judged(conn, con_roll.id)
+        j = J.judged(conn, first)
         if j is None or j.undone_how is None:
             return None
     skill = _roll(conn, p.roll_id)
     out: List[Settled] = []
 
     def settled(hp_old, hp_new) -> Payment:
-        return dataclasses.replace(p, con=PASSED, hp_old=hp_old, hp_new=hp_new,
+        return dataclasses.replace(p, con=PASSED, con_roll=int(con_roll.id), hp_old=hp_old, hp_new=hp_new,
                                    power_failed=not skill.met if skill is not None else p.power_failed)
 
     if p.campaign_id is not None:

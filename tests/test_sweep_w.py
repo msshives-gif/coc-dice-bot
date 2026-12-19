@@ -37,11 +37,20 @@ class SweepWTests(rs.RsBase):
         self.assertEqual(self.marks(), ["dead", "unconscious_zero"])
         return roll_view
 
-    def test_luck_that_saves_the_dying_roll_undoes_the_death_only_while_nothing_later_stands(self):
-        """Fix run FX12A, A-1/A-2: no Push on a judged roll; Luck undoes the death, but once a later hit stands (here
-        one on the hero already Dead, which still leaves its line) the Luck is refused and nothing is spent."""
+    def test_a_push_or_luck_that_saves_the_dying_roll_undoes_the_death_only_while_nothing_later_stands(self):
+        """Fix run FX12A, A-1; batch 15 J-1: a push that rolls 20 undoes the death as Luck does, spending no Luck; Luck
+        undoes it too; once a later hit stands (here one on the hero already Dead, which still leaves its line) Luck
+        and Push are refused and nothing is spent."""
+        from tests.test_discord_layer import set_input
         roll_view = self.failed_dying_roll()
-        self.assertIsNone(roll_view.push_button)
+        modal = self.press(roll_view.push_button).response.calls[0][1][0]
+        set_input(modal.line, "She grits her teeth and holds on")
+        play.feed(2, 0)
+        pushed = play.it(ALICE, TABLE)
+        self.arun(modal.on_submit(pushed))
+        self.assertEqual((self.marks(), self.values()[3]), (["dying", "unconscious_zero"], 50))
+        self.assertIn("The push succeeded: the dying roll is now a success", pushed.followup.calls[0][0][0])
+        roll_view = self.failed_dying_roll()
         opened = self.press(roll_view.luck_button)
         spend = play.it(ALICE, TABLE)
         self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(spend))      # Regular: 5 Luck
@@ -52,6 +61,7 @@ class SweepWTests(rs.RsBase):
         self.kadjust("Ada", hp="-30")
         opened = self.press(roll_view.luck_button)
         self.assertIn("can no longer change this roll", play.text_of(opened.response.calls[0]))
+        self.assertIn("can no longer change this roll", play.text_of(self.press(roll_view.push_button).response.calls[0]))
         self.assertEqual((self.marks(), self.values()[3]), (["dead", "unconscious_zero"], 50))
 
     def test_only_a_standing_change_to_hp_or_a_wound_mark_blocks_the_luck(self):
@@ -259,3 +269,33 @@ class SweepWTests(rs.RsBase):
         with self.conn() as c:
             CampaignService(c).revert(KEEPER, self.cid, hit)
         self.assertEqual((self.values()[0], self.marks()), (24, []))
+
+    def test_b15j_an_augmented_use_is_compared_twice_and_costs_a_sane_hero_one_sanity_once(self):
+        """Batch 15 J-3 (Pulp Cthulhu pp. 78-79): Medicine 60, Cthulhu Mythos 10. 08 meets a fifth (12) and the Mythos:
+        the goal; 1 SAN off a hero with no insanity mark (45 -> 44), once. With a temporary insanity mark, none."""
+        from cocbot.characters.service import InvestigatorService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Medicine", 60)
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Cthulhu Mythos", 10)
+        self.reader.execute("INSERT INTO investigator_talents (investigator_id, talent_key, kind, source) "
+                            "VALUES (?, 'insane_skill_augmentation', 'insane', 'insanity')", (self.ada_id,))
+        self.reader.commit()
+        self.put(san=45)
+
+        def augmented(ones, tens):
+            play.feed(ones, tens)
+            i = play.it(ALICE, TABLE)
+            self.arun(self.bot.tree.get_command("check").callback(i, "medicine", 0, None, True, False,
+                                                                  "insane_skill_augmentation:roll:"))
+            return i.response.calls[0][2]["embed"].description
+
+        desc = augmented(8, 0)
+        self.assertIn("08 against a fifth of the skill (12): met; against Cthulhu Mythos (10): met.", desc)
+        self.assertIn("Both: the goal agreed with the Keeper is reached.", desc)
+        self.assertIn("SAN 45 → 44", desc)
+        self.assertEqual(self.values()[2], 44)
+        self.reader.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by, bot_key) "
+                            "VALUES (?, ?, 'Temporarily insane', ?, 'temporary')", (self.cid, self.ada_id, str(KEEPER)))
+        self.reader.commit()
+        self.assertIn("is insane, so the augmented use costs no Sanity", augmented(0, 7))
+        self.assertEqual(self.values()[2], 44)

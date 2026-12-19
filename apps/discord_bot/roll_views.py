@@ -116,6 +116,8 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
             steps = steps + [ticked]
         from apps.discord_bot.combat_views import result_lines as combat_lines
         steps = steps + combat_lines(conn, roll, lang)        # lane CB: the range asked; no weapon for damage
+        from cocbot.pulp.augment import lines as augment_lines
+        steps = steps + augment_lines(conn, roll, lang)       # batch 15 J-3: an augmented use, compared twice
         from cocbot.combat import combat_verdict
         verdict_note = combat_verdict(conn, roll)             # fx12b: a malfunction is never headed as a success
     if not buttons:
@@ -156,9 +158,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
     from cocbot.campaigns.sanity_loss import can_offer
     from cocbot.rolls.push import can_push
     with get_conn(db_path) as conn:
-        from cocbot.pulp.judged import blocked
-        no_push = blocked(conn, roll) is not None    # B14 L-3: the psychic cost's CON roll takes Luck, never a push
-        push = can_push(RollService(conn), roll) and not no_push     # lane Pp: a failed skill or characteristic check
+        push = can_push(RollService(conn), roll)     # lane Pp: a failed skill or characteristic check (batch 15 J-1: judged too)
         # lane Nb: the next step on a Pulp hero's fumbled melee/firearms check, or a successful First Aid / Medicine
         fumble = fumble_cost(roll) if offer_fumble(conn, roll) else 0
         heal = offer_heal(conn, roll)
@@ -321,11 +321,6 @@ class LuckButtonView(discord.ui.View):
                 svc = RollService(conn)
                 roll = svc.get(interaction.user.id, self.roll_id)
                 why = refusal(svc, roll)
-                from cocbot.pulp.judged import blocked      # sweep W, W1: never pushed (not judged again)
-                code = blocked(conn, roll)
-                if why is None and code is not None:
-                    from cocbot.i18n import Msg
-                    why = Msg(code, name=roll.investigator_name or "?")
         except NotFound:
             await _reply(interaction, f"⚠️ {render('push_not_yours', lang)}")
             return
@@ -431,10 +426,24 @@ class PushModal(discord.ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         from cocbot.rolls.push import push
+        from cocbot.pulp import judged as J
+        from cocbot.pulp.one_tx import one_tx
+        from cocbot.pulp.psychic import luck_resettle as psychic_resettle
+        from cocbot.campaigns import wounds as WD
+        from cocbot.campaigns.service import CampaignService
+        from apps.discord_bot.wound_views import actor_lang
         p, lang = self.parent, self.lang
+        user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
         try:
-            with get_conn(p.db_path) as conn:
-                out = push(RollService(conn), interaction.user.id, p.roll_id, str(self.line.value))
+            # batch 15 J-1: the pushed roll and what its success settles (a judged failure taken back, a week's
+            # recovery healed, a psychic cost paid from hit points) in one transaction, as a Luck spend (LuckConfirmView)
+            with get_conn(p.db_path) as conn, one_tx(conn) as tx:
+                out = push(RollService(tx), user, p.roll_id, str(self.line.value))
+                new = out.roll
+                undone = J.undo(CampaignService(tx), new, user, J.PUSH) if new.met else None
+                rec = WD.luck_resettle(tx, new, user, actor_lang(p.db_path, interaction)) if new.met else None
+                psy = psychic_resettle(tx, user, interaction.guild_id, channel, new,
+                                       reason=render("b15j_ps_reason_push", p.lang, id=new.id)) if new.met else None
         except NotFound:
             await _reply(interaction, f"⚠️ {render('push_not_yours', lang)}")
             return
@@ -442,9 +451,6 @@ class PushModal(discord.ui.Modal):
             await _reply(interaction, _err(e, lang))
             return
         new, first = out.roll, out.first
-        from cocbot.pulp import judged as J             # sweep W, W1: a successful push undoes the judged failure
-        with get_conn(p.db_path) as conn:
-            undone = J.undo_now(conn, new, interaction.user.id, J.PUSH)
         who = f"{new.investigator_name} · {interaction.user.display_name}" if new.investigator_name \
             else interaction.user.display_name
         # the player's line once, after the heading in every language shown
@@ -469,7 +475,11 @@ class PushModal(discord.ui.Modal):
             except discord.HTTPException:           # pragma: no cover - message gone
                 log.warning("Could not update roll %s after it was pushed", first.id)
         from apps.discord_bot.pulp_next import post_undone
+        from apps.discord_bot.pulp_psychic import post_psychic_luck
+        from apps.discord_bot.wound_views import post_recovery_luck
         await post_undone(interaction, p.db_path, undone, p.lang, private=bool(new.private))
+        await post_recovery_luck(interaction, rec, p.lang, pushed=True)          # batch 15 J-1
+        await post_psychic_luck(interaction, p.db_path, psy, new, p.lang, pushed=True)
 
 
 def settled_already(db_path: str, roll_id: int, user_id: object, lang: str) -> Optional[str]:
@@ -729,6 +739,12 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
         if judge_dying and getattr(out, "roll", None) is not None:   # lane S1: a dying hero's CON check is the dying roll
             from cocbot.pulp.states import judge_dying_roll
             judge_dying_roll(conn, out.roll)
+        if getattr(out, "roll", None) is not None:      # batch 15 J-3: an augmented use's Sanity, once
+            from cocbot.pulp.augment import settle as settle_augment
+            try:
+                settle_augment(conn, out.roll, user_id)
+            except CharacterError:                      # the roll stands; its post says no Sanity was written
+                log.warning("Could not write an augmented use's Sanity (roll %s)", out.roll.id, exc_info=True)
     return plan, out
 
 

@@ -635,6 +635,12 @@
        "unit": "hours"
       }
      ],
+     "changes": [
+      {
+       "field": "hp",
+       "halve": true
+      }
+     ],
      "zh": {
       "name": "遍体鳞伤",
       "summary": "1D10 小时后醒来，遍体鳞伤，生命值减为发疯前的一半；这不算重伤，也没有被抢。"
@@ -1209,21 +1215,24 @@
        "mode": "manual",
        "text": "One skill (the player picks, the Keeper agrees) is widened by the Cthulhu Mythos, so its goals can be supernatural.",
        "on": [],
-       "how": "Agree the goal with the Keeper before rolling."
+       "how": "Agree the skill and the goal with the Keeper, then declare the use on that skill's roll (/check declare:)."
       },
       {
        "id": "roll",
        "mode": "manual",
        "text": "One roll is compared with a fifth of the skill and with Cthulhu Mythos: meeting one gives a partial or flawed result, meeting both the full goal.",
-       "on": [],
-       "how": "Roll /check with the skill and compare the number with both yourself."
+       "on": [
+        "any_skill_check"
+       ],
+       "declare": true,
+       "how": "On the skill agreed with the Keeper, the bot compares the one roll with a fifth of the skill and with Cthulhu Mythos and says which it met; the Keeper rules what the goal becomes."
       },
       {
        "id": "cost",
        "mode": "manual",
        "text": "A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN.",
        "on": [],
-       "how": "Take that SAN off: the bot does not change SAN for it.",
+       "how": "In a campaign the bot takes the 1 SAN off a hero who is not insane when the use is declared; the Keeper enters the further loss of a failed pushed augmented roll. Outside a campaign take it off yourself.",
        "resource": "san"
       }
      ]

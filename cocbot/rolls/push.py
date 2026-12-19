@@ -66,15 +66,12 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
     """Why ``roll`` cannot be pushed now (None: it can). Skill and characteristic checks only, not Luck or Sanity;
     not a combat skill (Fighting, Firearms, Dodge), a success, a fumble, a pushed roll, a roll that took Luck, a roll
     replaced by another, or any roll but the roller's latest with that investigator; once; within the 30 minutes the
-    roll's other buttons work."""
+    roll's other buttons work; a roll the bot judges or settles only while Luck could still change it (batch 15 J-1)."""
     if roll.subject_kind not in ("skill", "characteristic") or roll.investigator_id is None or (
             roll.subject_kind == "characteristic" and roll.subject_key in NO_PUSH_SUBJECTS):
         return Msg("push_not_kind")
     if roll.opposed_of is not None:             # lane Po: an opposed roll cannot be pushed
         return Msg("po_no_push")
-    from cocbot.pulp.judged import no_push      # fix run FX12A, A-2: a roll the bot judges is never pushed
-    if no_push(svc.conn, roll):
-        return Msg("fx12a_no_push_judged")
     if _combat(svc.conn, roll):
         return Msg("cs_c_push_not_combat")
     if _attack(svc.conn, roll):                 # sweep C: a Throw made as an attack (Keeper Rulebook p. 85)
@@ -99,6 +96,10 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
         return Msg("push_not_luck")
     if (svc.clock() - _parse_ts(roll.created_at)).total_seconds() > LUCK_WINDOW_SECONDS:
         return Msg("push_expired")
+    from cocbot.pulp.judged import push_refusal     # batch 15 J-1: a judged roll is pushed while Luck could change it
+    judged_why = push_refusal(svc.conn, roll)
+    if judged_why is not None:
+        return Msg(judged_why, name=roll.investigator_name or "?")
     return None
 
 

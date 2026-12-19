@@ -339,8 +339,10 @@ class RecoveryLuck:
 def luck_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str = "en") -> Optional[RecoveryLuck]:
     """B14 L-2: Luck spent on a week's recovery roll: what it heals follows the final result. The dice the new result
     earns beyond the old one are rolled and written (and on an Extreme success the Major Wound removed), once. None: not
-    a recovery roll, already settled again, or no better result. Its own transaction."""
-    line = _recovery_line(conn, roll.id) if roll is not None else None
+    a recovery roll, already settled again, or no better result. Its own transaction. Batch 15 J-1: a successful push of
+    the recovery roll settles it the same way (roll: the pushed roll; its first roll is the one recorded)."""
+    from cocbot.pulp.judged import first_of
+    line = _recovery_line(conn, first_of(roll)) if roll is not None else None
     if line is None:
         return None
     _begin(conn)

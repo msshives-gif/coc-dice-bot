@@ -198,8 +198,10 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                     text, _, last = text.rpartition("\n")
                     reason_line = [last]
                 lines.append(text)
-                if halving:
-                    lines.append(render("sw_w_battered", lang, name=inv.name))
+                if halving:             # batch 15 J-2: a standard 7e campaign's Battered (Keeper Rulebook p. 159)
+                    from cocbot.rulesets import PULP
+                    std = svc.channel_rules(target.campaign_id)[1].ruleset != PULP
+                    lines.append(render("b15j_battered_7e" if std else "sw_w_battered", lang, name=inv.name))
                 lines += news_lines
             else:
                 lines.append(render("nt_applied_head", lang, name=inv.name))

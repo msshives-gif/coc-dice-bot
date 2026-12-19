@@ -3,7 +3,10 @@
 The readout (cocbot.campaigns.party) is private to the Keeper. From it the Keeper prompts one name, several or everyone
 (or the lowest Luck for a group Luck roll, Keeper Rulebook p. 90): ONE public post in the campaign's channel names and
 pings them, with a Roll button. A prompted player's press runs /check itself (the registered command's own callback,
-with the prompt's subject, difficulty and dice), so the roll is the player's ordinary /check with all it carries. A
+with the prompt's subject, difficulty and dice), so the roll is the player's ordinary /check with all it carries.
+Batch 15 J-4: a Keeper's press makes the roll of a prompted player who has not rolled (several: the Keeper picks
+which, privately), in the open, as the investigator's own roll (pulp_next.keeper_con_roll, the route of a
+Keeper-pressed CON roll: the post names the Keeper; Luck and Push stay the player's); it counts as that player's roll. A
 Sanity loss set on the prompt is entered for each such roll by the Sanity loss form's own writer
 (apps.discord_bot.sanity_loss_views.SanityLossModal.enter) with the prompting Keeper as its actor. "Roll it hidden" is the
 Keeper's concealed check (apps.discord_bot.keeper_check.check_command). Nothing here keeps state beyond the views: a
@@ -12,6 +15,7 @@ prompt lives as long as its buttons (the roll's own 30 minutes; the bot's readin
 from __future__ import annotations
 
 import logging
+from types import SimpleNamespace
 from typing import Dict, List, Optional, Tuple
 
 import discord
@@ -394,8 +398,6 @@ class PromptView(discord.ui.View):
             lang = get_language(conn, uid, None)
             svc = CampaignService(conn)
             if uid not in self.prompted:
-                if svc.role_of(self.ro.campaign_id, uid) in KEEPER_ROLES:
-                    return render("b15r_keeper_press", lang)
                 return render("b15r_not_prompted", lang, people=_names(self.prompted.values(), lang))
             if uid in self.rolled:
                 r = self.rolled[uid]
@@ -407,9 +409,16 @@ class PromptView(discord.ui.View):
                 return render("b15r_not_playing", lang, name=row.name)
         return None
 
+    def _is_keeper(self, uid: str) -> bool:
+        with get_conn(self.db_path) as conn:
+            return CampaignService(conn).role_of(self.ro.campaign_id, uid) in KEEPER_ROLES
+
     async def _roll(self, interaction: discord.Interaction) -> None:
         uid = str(interaction.user.id)
         self._channel = getattr(interaction, "channel_id", None)
+        if uid not in self.prompted and self._is_keeper(uid):      # batch 15 J-4: the roll of a player not here
+            await self._keeper_press(interaction)
+            return
         why = self._refusal(uid)
         if why is not None:
             await _private(interaction, f"⚠️ {why}")
@@ -438,6 +447,67 @@ class PromptView(discord.ui.View):
         await self._redraw(interaction)
         if self.loss:
             await self._enter_loss(interaction, int(found[0]), row)
+
+    # --- batch 15 J-4: a Keeper's press rolls for an absent player ---
+    async def _keeper_press(self, interaction: discord.Interaction) -> None:
+        """A Keeper's Roll: the roll of the one prompted player who has not rolled (several: a private question which
+        one). It is the investigator's own roll, made at the Keeper's press as a Keeper-pressed CON roll is
+        (pulp_next.keeper_con_roll: posted in the open naming the Keeper, Luck and Push the player's), and counts as
+        that player's one roll for the prompt."""
+        lang = _lang(self.db_path, interaction)
+        waiting = [u for u in self.prompted if u not in self.rolled]
+        if not waiting:
+            await _private(interaction, f"⚠️ {render('b15j_k_none_left', lang)}")
+            return
+        prompt = SimpleNamespace(message=getattr(interaction, "message", None) or self.message)
+        if len(waiting) == 1:
+            await self._keeper_roll(interaction, waiting[0], prompt, lang)
+            return
+        await interaction.response.send_message(render("b15j_k_which", lang), ephemeral=True,
+                                                view=KeeperWhichView(self, waiting, prompt, lang))
+
+    async def _keeper_roll(self, interaction, uid: str, prompt, lang: str) -> None:
+        """The roll for prompted player uid, at a Keeper's press (a weapon skill: the weapon question goes to that
+        Keeper, weapon_pick_views.picking)."""
+        from apps.discord_bot.pulp_next import keeper_con_roll
+        from apps.discord_bot.roll_views import CheckArgs
+        from apps.discord_bot.weapon_pick_views import picking
+        from apps.discord_bot.wound_views import after_check, judge_check
+        row = self.prompted[uid]
+        with get_conn(self.db_path) as conn:            # the player's investigator still plays here, as for their press
+            svc = CampaignService(conn)
+            here = svc.campaign_for_channel(self._channel)
+            ctx = svc.context(uid, self._channel) if here is not None and here.id == self.ro.campaign_id else None
+        if ctx is None or ctx.participant.investigator_id != row.investigator_id:
+            await _private(interaction, f"⚠️ {render('b15r_not_playing', lang, name=row.name)}")
+            return
+        args = CheckArgs(self.ro.what, self.bp, self.difficulty)
+        keeper = interaction.user.id
+
+        async def go(it, a) -> None:
+            if uid in self.rolled:                  # rolled (or being rolled) since the Keeper pressed
+                r = self.rolled[uid]
+                await _private(it, f"⚠️ {render('b15r_rolling', lang) if r is None else render('b15j_k_already', lang, name=row.name, roll=r)}")
+                return
+            self.rolled[uid] = None
+            box: dict = {}
+            roll = None
+            try:
+                roll = await keeper_con_roll(it, self.db_path, int(self.ro.campaign_id), int(row.investigator_id), lang,
+                                             judge=lambda rl: box.update(j=judge_check(self.db_path, rl, keeper, lang)),
+                                             dying_roll=True, args=a)
+            finally:
+                if roll is None:
+                    del self.rolled[uid]
+                else:
+                    self.rolled[uid] = int(roll.id)
+            if roll is None:
+                return
+            await after_check(self.db_path, it, roll, lang, box.get("j"))
+            await self._redraw(prompt)
+            if self.loss:
+                await self._enter_loss(it, int(roll.id), row)
+        await picking(self.db_path, interaction, args, lang, go)
 
     async def _redraw(self, interaction) -> None:
         everyone = all(self.rolled.get(u) is not None for u in self.prompted)
@@ -492,4 +562,29 @@ class PromptView(discord.ui.View):
         await modal.enter(interaction, actor=self.keeper_id)
 
 
-__all__ = ["PromptView", "ReadoutView", "party_command", "readout_text"]
+class KeeperWhichView(discord.ui.View):
+    """Batch 15 J-4: which prompted player a Keeper's press rolls for (those not yet rolled); answered once."""
+
+    def __init__(self, prompt_view: PromptView, waiting: List[str], prompt, lang: str):
+        super().__init__(timeout=PANEL_TIMEOUT)
+        self.prompt_view, self.prompt, self.lang, self.owner = prompt_view, prompt, lang, None
+        rows = [prompt_view.prompted[u] for u in waiting][:SELECT_MAX]
+        self.select = discord.ui.Select(placeholder=label("b15j_k_which_ph", lang, 150), options=[
+            discord.SelectOption(label=r.name[:100], value=r.user_id) for r in rows])
+        self.select.callback = self._picked  # type: ignore[assignment]
+        self.add_item(self.select)
+        self.used = False
+
+    async def _picked(self, interaction: discord.Interaction) -> None:
+        values = getattr(self.select, "values", None) or []
+        if not values:
+            return
+        if self.used:
+            await _private(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            return
+        self.used = True
+        self.stop()
+        await self.prompt_view._keeper_roll(interaction, str(values[0]), self.prompt, self.lang)
+
+
+__all__ = ["KeeperWhichView", "PromptView", "ReadoutView", "party_command", "readout_text"]

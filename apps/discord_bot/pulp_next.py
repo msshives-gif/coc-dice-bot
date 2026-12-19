@@ -202,18 +202,15 @@ def result_lines(conn, roll, lang: str):
 
 def judged_lines(conn, roll, lang: str):
     """Sweep W, W1/W9: the lines a judged CON roll (cocbot.pulp.judged), its push or its replacement carries: its
-    outcome as it now stands (held, failed, or a failure undone by Luck, a push or a talent), or that its Luck and Push
-    are not offered (the psychic cost's CON roll). None: none of these (the other lines apply); a Pulp dying roll that
-    was not undone keeps its own line (s1_dying_roll_*)."""
+    outcome as it now stands (held, failed, or a failure undone by Luck, a push or a talent). None: none of these (the
+    other lines apply; the psychic cost's CON roll is said by its cost's lines); a Pulp dying roll that was not undone
+    keeps its own line (s1_dying_roll_*). Batch 15 J-1: these rolls may be pushed, so no line says otherwise."""
     from cocbot.pulp import judged as J
     if roll.campaign_id is None:
         return None
     name = roll.investigator_name or "?"
-    why = J.blocked(conn, roll)
     rid = J.root_of(conn, roll)
     j = J.judged(conn, rid)
-    if why is not None and (j is None or j.undone_how is None):
-        return [render(why, lang, name=name)]
     if j is None:
         return None
     if j.undone_how is not None and (rid == roll.id or j.undone_by == roll.id):
@@ -223,8 +220,9 @@ def judged_lines(conn, roll, lang: str):
         return out
     if rid != roll.id:                  # a push or a replacement that did not make it a success
         return [render("sw_w_push_failed", lang, name=name)] if j.failed and not roll.met else None
-    # fix run FX12A, A-2: a failed judged roll says in a few words why it offers no Push
-    tail = [render("fx12a_no_push_line", lang)] if j.failed and roll.luck_scope == "campaign" else []
+    if j.kind == J.PSYCHIC:             # its outcome is in the cost's lines (pulp_psychic.roll_lines)
+        return None
+    tail: list = []
     if j.kind == J.DYING:
         if roll.rules.ruleset == PULP:
             return [render("s1_dying_roll_died", lang, name=name)] + tail if j.failed else None
@@ -1053,13 +1051,14 @@ class _OnceView(OwnedView):
 
 
 async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campaign_id: int, investigator_id: int,
-                          lang: str, judge=None, dying_roll: bool = False):
+                          lang: str, judge=None, dying_roll: bool = False, args=None):
     """Sweep W, W4: a Keeper or assistant presses a participant's CON button for them. B14 L-4: it is the investigator's
     own CON check (its roller is the participant's player, Keeper Rulebook p. 99 "own rolls"; the bot's reading), rolled
     at the Keeper's press with the participant's values in the campaign, judged as the player's would be (judge, before
     it is drawn; dying_roll: read as the dying roll) and posted at once with the roll's own buttons, so the player may
     spend Luck on it afterwards (the Keeper never can: the Luck button answers its roller only). Returns the roll (None:
-    refused, said)."""
+    refused, said). Batch 15 J-4: args, another check made the same way (a party prompt's roll for an absent player);
+    a weapon-skill roll with no weapon picked raises PickNeeded, rolling nothing (weapon_pick_views.picking asks)."""
     from apps.discord_bot.roll_views import CheckArgs, RequestGone, roll_embed, roll_view, run_check
     from cocbot.ui.keeper_text import mention
     with get_conn(db_path) as conn:
@@ -1070,7 +1069,7 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
         return None
     try:
         _, out = run_check(db_path, r[0], interaction.guild_id, getattr(interaction, "channel_id", None),
-                           CheckArgs("CON"), lang, None, pin=(int(campaign_id), int(investigator_id)),
+                           args or CheckArgs("CON"), lang, None, pin=(int(campaign_id), int(investigator_id)),
                            judge_dying=dying_roll)
     except RequestGone:                 # pressed outside the campaign's channels: the player's roll is made only there
         await _say(interaction, f"⚠️ {render('b14l_rec_channel', lang)}")
@@ -1084,8 +1083,8 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
     roll = out.roll
     if judge is not None:
         judge(roll)
-    line = render("b14l_keeper_rolled", lang, name=roll.investigator_name or "?", keeper=mention(interaction.user.id),
-                  player=mention(r[0]))
+    line = render("b14l_keeper_rolled" if args is None else "b15j_keeper_rolled", lang, name=roll.investigator_name or "?",
+                  keeper=mention(interaction.user.id), player=mention(r[0]))
     embed = roll_embed(db_path, roll, interaction.user.display_name, lang, extra_lines=[line])
     view = roll_view(db_path, roll, interaction.user.display_name, lang)
     kwargs = {"embed": embed, "allowed_mentions": discord.AllowedMentions.none()}
@@ -1104,6 +1103,28 @@ async def con_roll_for(view, interaction: discord.Interaction, campaign_id: Opti
                                      dying_roll=dying_roll)
     return await post_check_roll(interaction, view.ctx.db_path, "CON", view.ctx.lang, dying_roll=dying_roll,
                                  judge=judge)
+
+
+async def after_augment(db_path: str, interaction: discord.Interaction, roll, lang: str) -> None:
+    """Batch 15 J-3: the Sanity an augmented use cost (cocbot.pulp.augment.settle, written with the roll) read as any
+    loss is (the day's total, an insanity it brings, sanity_day_views.follow), posted under the roll when there is
+    news. Nothing otherwise; a failure here leaves the roll and the loss as they stand."""
+    try:
+        from cocbot.pulp.augment import san_line
+        with get_conn(db_path) as conn:
+            ev = san_line(conn, roll)
+        if ev is None:
+            return
+        from apps.discord_bot.sanity_day_views import follow
+        lines, view, _ = follow(db_path, interaction.user.id, roll.campaign_id, roll.investigator_id, ev, lang)
+        if not lines:
+            return
+        kw = {"allowed_mentions": discord.AllowedMentions.none()}
+        if view is not None:
+            kw["view"] = view
+        hold(view, await interaction.followup.send("\n".join(lines)[:2000], wait=True, **kw))
+    except Exception:                                   # noqa: BLE001 - the roll and the loss stand
+        log.warning("Could not post an augmented use's Sanity (roll %s)", getattr(roll, "id", None), exc_info=True)
 
 
 def damage_allowance(talent_key: str) -> int:

@@ -11,7 +11,11 @@ changed) is left, and the post asks the Keeper to look.
 
 B14 L-3: the psychic cost's CON roll (cocbot.pulp.psychic.settle) is judged too (kind PSYCHIC, in a campaign): Luck
 that makes its failure a success takes back the Unconscious it set, as above, and cocbot.pulp.psychic.luck_resettle
-then takes the rest of the cost from hit points, as a success would have. No Push on it (blocked).
+then takes the rest of the cost from hit points, as a success would have.
+
+Batch 15 J-1: each of these rolls may be pushed (push_refusal says when not, under the conditions Luck is): a
+successful push takes back what the failure set and applies the success, as Luck does, in the push's one transaction
+(apps/discord_bot/roll_views.PushModal); a failed push stands. Push or Luck, never both on one roll.
 
 Every writer here runs inside its caller's transaction, except undo_now.
 """
@@ -349,33 +353,33 @@ def stands_after(conn, after: int, campaign_id: int, investigator_id: int) -> bo
     return later is not None
 
 
-def no_push(conn, roll) -> bool:
-    """Fix run FX12A, A-2 (ours, from Keeper Rulebook pp. 85 and 120, Pulp Cthulhu p. 66): a roll the bot judges (the
-    dying roll, the stay-conscious and Major Wound CON rolls, the hourly roll) is never pushed: a push is a second try
-    after time passes, and a failed one of these acts at once."""
-    return roll is not None and judged(conn, getattr(roll, "id", None)) is not None
+def first_of(roll) -> int:
+    """Batch 15 J-1: the roll a pushed roll pushes; any other roll: itself. The week's recovery roll and the psychic
+    cost's CON roll are found by their first roll, so a successful push settles them as Luck does."""
+    parent = getattr(roll, "parent_roll_id", None)
+    return int(parent) if getattr(roll, "attempt", None) == "pushed" and parent is not None else int(roll.id)
 
 
-def blocked(conn, roll) -> Optional[str]:
-    """Why Push is not offered on the roll (a string code), or None: the psychic cost's CON roll (B14 L-3: Luck is
-    offered on it; a push, a second try, would pay the cost twice), and the week's recovery roll (fix run FX14L, FL-6:
-    a pushed result would heal nothing, so none is offered for now)."""
-    if roll is None or roll.subject_kind != "characteristic" or str(roll.subject_key or "").upper() != "CON":
+def push_refusal(conn, roll) -> Optional[str]:
+    """Batch 15 J-1 (Keeper Rulebook pp. 84-85: a CON roll is a characteristic roll, which may be pushed): why Push is
+    not offered on a failed roll the bot judges or settles (a message code; None: nothing here stops it), under the
+    conditions Luck is: a later change to the hit points or wound marks stands (later_change; a week's recovery roll,
+    stands_after), or a psychic cost's magic points changed since. Asked before anything is written."""
+    if roll is None:
         return None
-    from cocbot.campaigns.wounds import _recovery_line
-    if _recovery_line(conn, roll.id) is not None:
-        return "fx14l_recovery_no_push"
-    for (text,) in conn.execute("SELECT psychic_cost_json FROM rolls WHERE psychic_cost_json LIKE ?",
-                                (f"%{int(roll.id)}%",)):
-        try:
-            if json.loads(text or "{}").get("con_roll") == int(roll.id):
-                return "b14l_psychic_no_push"
-        except ValueError:
-            continue
-    return None
+    why = later_change(conn, roll)
+    if why is None and getattr(roll, "campaign_id", None) is not None:
+        from cocbot.campaigns.wounds import luck_refusal as recovery_refusal
+        if recovery_refusal(conn, roll) is not None:
+            why = "b15j_push_rec_later"
+    if why is None:
+        from cocbot.pulp.psychic import luck_refusal as psychic_refusal
+        if psychic_refusal(conn, roll) is not None:
+            why = "b15j_push_ps_changed"
+    return why
 
 
 __all__ = ["CON", "DYING", "HOURLY", "JUDGED", "PSYCHIC", "Judged", "KINDS", "LUCK", "MAJOR_CON", "MedicineHeal", "PUSH", "TALENT",
            "UNDONE", "medicine_heals", "medicine_point",
-           "Undone", "blocked", "judge", "judged", "later_change", "no_push", "record", "root_of", "stands_after", "undo",
+           "Undone", "first_of", "judge", "judged", "later_change", "push_refusal", "record", "root_of", "stands_after", "undo",
            "undo_now"]

@@ -34,8 +34,9 @@ class PartyPromptTests(rs.RsBase):
         return i
 
     def test_everyone_leaves_out_the_dying_and_a_press_is_the_players_own_check_once(self):
-        # Hard with one bonus die, Prompt everyone: Erin (Dying) is left out and named; her press is refused; Ada's
-        # press is Ada's own /check (a roll row by Alice, Spot Hidden, Hard, +1); a second press rolls nothing
+        # Hard with one bonus die, Prompt everyone: Erin (Dying) is left out and named; her press is refused. Batch 15 J-4:
+        # the Keeper's press makes Ada's own roll (a roll row by Alice, Spot Hidden, Hard, +1) in the open, naming the
+        # Keeper; it is Ada's one roll, so her press rolls nothing
         view = self.readout("Spot Hidden")
         view.difficulty, view.bp = "hard", 1
         p = play.it(KEEPER, TABLE)
@@ -46,8 +47,10 @@ class PartyPromptTests(rs.RsBase):
         self.assertEqual([u.id for u in kw["allowed_mentions"].users], [ALICE])
         post = kw["view"]
         self.assertIn("not for you", play.text_of(self.press(post, ERIN).response.calls[0]))
-        self.assertIn("Roll it hidden", play.text_of(self.press(post, KEEPER).response.calls[0]))
-        self.press(post, ALICE, 3, 1, 2)
+        kept = self.press(post, KEEPER, 3, 1, 2)
+        kind, args, kw = kept.response.calls[0]
+        self.assertNotIn("ephemeral", kw)
+        self.assertIn("rolled this check for **Ada** from the party prompt", kw["embed"].description)
         self.assertEqual(self.q("SELECT user_id, investigator_id, subject_key, difficulty, bonus_penalty FROM rolls"),
                          [(str(ALICE), self.ada_id, "spot_hidden", "hard", 1)])
         self.assertIn("already", play.text_of(self.press(post, ALICE).response.calls[0]))
