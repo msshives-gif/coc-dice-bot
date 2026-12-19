@@ -2614,6 +2614,24 @@ CATALOG: Dict[str, tuple] = {
                 "**输入……点数** 会打开一个文本框，每行一项该类点数的技能：修改数字后提交，保存前会先显示结果。"
                 "**编辑单项技能** 修改一项技能。**其他技能** 为任意技能分配兴趣点数；**兴趣技能** 列出已有兴趣点数的技能。"),
     # --- END lane U4 -------------------------------------------------------------------------------------------------
+    # --- BEGIN lane P2: starting Luck; the PDF reply names the identity boxes it left blank ------------------------
+    "lp2_luck_label": ("Starting Luck (blank: not known)", "初始幸运（留空：未知）"),
+    "lp2_luck_ph": ("Luck when the investigator was finished; Luck now: {luck}", "完成创建时的幸运；当前幸运：{luck}"),
+    "lp2_luck_bad": ("Starting Luck must be a whole number from 0 to 99 (`{text}` given).",
+                     "初始幸运须为 0 到 99 的整数（填写的是 `{text}`）。"),
+    "lp2_luck_started": ("(started at {n})", "（初始 {n}）"),
+    "lp2_left_blank": ("Left blank: {items}", "未填写：{items}"),
+    "lp2_left_blank_keeper": ("Left blank (the player sets these): {items}", "未填写（由玩家设置）：{items}"),
+    "lp2_blank_occupation": ("Occupation", "职业"),
+    "lp2_blank_age": ("Age", "年龄"),
+    "lp2_blank_birthplace": ("Birthplace", "出生地"),
+    "lp2_blank_residence": ("Residence", "居住地"),
+    "lp2_blank_pronouns": ("Pronouns", "代词"),
+    "lp2_blank_luck_starting": ("Starting Luck", "初始幸运"),
+    "lp2_where_bio": ("{boxes} (`/character edit`, Bio)", "{boxes}（`/character edit`，Bio）"),
+    "lp2_where_look": ("{boxes} (`/character edit`, Story & gear, Portrait & pronouns)",
+                       "{boxes}（`/character edit`，故事与装备，肖像与代词）"),
+    # --- END lane P2 -----------------------------------------------------------------------------------------------
     # --- BEGIN lane Ut: TEMPORARY test form for the newer Discord form parts (/uitest); remove with the command ---
     "ut_title": ("Form test", "表单测试"),
     "ut_radio_label": ("Occupation skill: choose one", "本职技能：选一项"),

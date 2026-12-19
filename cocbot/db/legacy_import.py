@@ -52,6 +52,11 @@ def _unique_name(conn: sqlite3.Connection, owner: str, name: str, legacy_id: int
     return f"{name} (legacy {legacy_id})"[:64] if clash else name[:64]
 
 
+def _has_luck_starting(conn) -> bool:
+    """Whether migration 119 has run (at bootstrap this import runs as migration 007, before it; 119 then sets it)."""
+    return any(r[1] == "luck_starting" for r in conn.execute("PRAGMA table_info(investigators)"))
+
+
 def import_legacy_characters(
     conn: sqlite3.Connection, default_owner: Optional[str] = None
 ) -> LegacyImportReport:
@@ -127,6 +132,8 @@ def import_legacy_characters(
                 f"Imported from legacy character #{lid}.",
             ),
         )
+        if complete and _has_luck_starting(conn):        # lane P2: an imported finished one starts with its Luck
+            conn.execute("UPDATE investigators SET luck_starting=luck WHERE investigator_id=?", (cur.lastrowid,))
         conn.execute(
             "INSERT INTO legacy_character_map(legacy_character_id, investigator_id) VALUES (?, ?)",
             (lid, cur.lastrowid),

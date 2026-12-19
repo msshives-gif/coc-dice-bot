@@ -139,7 +139,7 @@ def build_sheet_text(
         (
             "Status",
             f"**HP** {_v(inv.hp)}/{_v(d.hp_max)} · **MP** {_v(inv.mp)}/{_v(d.mp_max)} · "
-            f"**SAN** {_v(inv.san)}/{d.san_max} · **Luck** {_v(inv.luck)}"
+            f"**SAN** {_v(inv.san)}/{d.san_max} · **Luck** {_v(inv.luck)}" + _luck_started(inv, lang)
             + ("\n" + _pulp_hp_line(inv, lang) if pulp else ""),
             False,
         ),
@@ -174,6 +174,15 @@ def build_sheet_text(
         fields=fields,
         footer=pulp[2] if pulp else f"Investigator #{inv.id} · CoC 7e",
     )
+
+
+def _luck_started(inv: Investigator, lang: str) -> str:
+    """Lane P2: " (started at 60)" after Luck, only when starting Luck is known and differs from it."""
+    start = inv.starting_luck
+    if start is None or inv.luck is None or start == inv.luck:
+        return ""
+    from cocbot.i18n import render
+    return " " + render("lp2_luck_started", lang, n=start)
 
 
 def _pulp_hp_line(inv: Investigator, lang: str) -> str:

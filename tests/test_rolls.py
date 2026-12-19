@@ -496,5 +496,15 @@ class CampaignLuckTests(Base):
             self.camps.set_rules(KEEPER, camp.id, luck_spending="yes")
 
 
+
+class StartingLuckTests(Base):
+    def test_starting_luck_kept_at_finish_and_unchanged_by_a_luck_spend(self):
+        # lane P2: the sheet PDF prints starting Luck (migration 119); spending Luck must move only current Luck
+        roll = self.check(ALICE, "STR", 62)
+        self.assertEqual(self.rolls.spend_luck(ALICE, roll.id, "regular").luck_after, 48)
+        ada = self.inv.get(ALICE, self.ada.id)
+        self.assertEqual((ada.luck, ada.luck_starting), (48, 50))
+
+
 if __name__ == "__main__":
     unittest.main()

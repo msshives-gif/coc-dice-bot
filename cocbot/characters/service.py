@@ -893,7 +893,8 @@ class InvestigatorService:
         if not inv.is_complete:
             raise InvalidState("Still missing: " + ", ".join(inv.missing_characteristics) + ".")
         # the current values as numbers from now on (an empty one would follow later changes of the characteristics)
-        talents: Dict[str, object] = {"hp_current": inv.hp, "mp_current": inv.mp, "san_current": inv.san}
+        talents: Dict[str, object] = {"hp_current": inv.hp, "mp_current": inv.mp, "san_current": inv.san,
+                                      "luck_starting": inv.luck}      # lane P2: kept apart from later changes
         if inv.is_pulp:      # lane Ha: the number of talents in force is kept as the hero's own setting
             from cocbot.campaigns.creation import talents_in_force
             n = int(talents_allowed) if talents_allowed is not None else talents_in_force(self.conn, inv)

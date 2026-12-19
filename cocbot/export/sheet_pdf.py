@@ -65,6 +65,21 @@ CAP_HEIGHT = 0.73              # of the field font, per point of size: how high 
 GEAR_FIELDS = ("resources_gear_posessions_1", "resources_gear_posessions_2")
 
 
+# lane P2: the identity boxes the filler fills from a value the player sets, in the order the reply lists them when
+# empty, each with where the player sets it (sheet_pdf_command words both)
+BLANK_IDENTITY = ("occupation", "age", "birthplace", "residence", "pronouns", "luck_starting")
+BLANK_WHERE = {"occupation": "bio", "age": "bio", "birthplace": "bio", "residence": "bio", "pronouns": "look",
+               "luck_starting": "look"}
+
+
+def blank_identity(inv: Investigator) -> List[str]:
+    values = {"occupation": inv.occupation, "age": inv.age, "pronouns": inv.pronouns, "birthplace": inv.birthplace,
+              "residence": inv.residence, "luck_starting": inv.starting_luck}
+    from cocbot.characters.models import STATUS_DRAFT
+    return [k for k in BLANK_IDENTITY if values[k] in (None, "")
+            and not (k == "luck_starting" and inv.status == STATUS_DRAFT)]     # a draft's comes with its Luck
+
+
 def sheet_kind(inv: Investigator) -> str:
     return "pulp" if inv.ruleset == PULP else "standard"
 
@@ -91,6 +106,7 @@ class SheetValues:
     overflow_ticked: Set[str] = field(default_factory=set)          # those of them with an improvement tick
     extra_weapons: List[str] = field(default_factory=list)          # weapon names past the sheet's rows
     portrait: bool = False                               # a portrait link the sheet does not get
+    blank: List[str] = field(default_factory=list)       # lane P2: BLANK_IDENTITY keys with no value on the sheet
 
 
 def _put_skill(v: SheetValues, part: str, value: int, name: Optional[str] = None) -> None:
@@ -136,6 +152,7 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
 
     # identity (the Pulp sheet's Birthplace and Residence fields sit under each other's printed label)
     t["investigator_name"] = inv.name or ""
+    v.blank = blank_identity(inv)
     if inv.occupation:
         t["investigator_occupation"] = inv.occupation
     if inv.age is not None:
@@ -163,7 +180,8 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     d = inv.derived()
     for name, value in (("attribute_hit_point_max", d.hp_max), ("attribute_hit_point_current", inv.hp),
                         ("attribute_magic_points_max", d.mp_max), ("attribute_magic_points_current", inv.mp),
-                        ("attribute_luck_current", inv.luck), ("attribute_sanity_starting", starting_san(inv)),
+                        ("attribute_luck_current", inv.luck), ("attribute_luck_starting", inv.starting_luck),
+                        ("attribute_sanity_starting", starting_san(inv)),
                         ("attribute_sanity_current", inv.san), ("attribute_sanity_max", d.san_max),
                         ("attribute_move", d.mov), ("attribute_build", d.build),
                         ("attribute_damage_bonus", d.damage_bonus)):

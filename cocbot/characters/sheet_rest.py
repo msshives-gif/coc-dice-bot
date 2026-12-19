@@ -186,6 +186,23 @@ def clean_url(value: Optional[object]) -> Optional[str]:
     return s
 
 
+KEEP = object()          # a set_look argument not given
+
+
+def clean_luck(value: object) -> Optional[int]:
+    """Starting Luck as typed (lane P2): a whole number 0-99; blank is None."""
+    s = str(value if value is not None else "").strip()
+    if not s:
+        return None
+    try:
+        n = int(s)
+    except ValueError:
+        n = -1
+    if not 0 <= n <= 99:
+        raise ValidationError(Msg("lp2_luck_bad", text=s))
+    return n
+
+
 def _malfunction(value: object) -> Optional[int]:
     """A malfunction number, 1-100; blank is None."""
     s = str(value if value is not None else "").strip()
@@ -255,10 +272,13 @@ class SheetRestService:
                                    {"gear": clean_paragraph(text, "b1_gear", GEAR_MAX)})
 
     def set_look(self, actor_id: object, investigator_id: int, portrait_url: object, pronouns: object,
-                 expect_rev: Optional[int] = None) -> Investigator:
-        """The portrait (an http(s) image URL; the bot neither downloads nor keeps the image) and the pronouns."""
-        return self._write_columns(actor_id, investigator_id, expect_rev, {
-            "portrait_url": clean_url(portrait_url), "pronouns": _short(pronouns, "b1_pronouns", PRONOUNS_MAX)})
+                 expect_rev: Optional[int] = None, luck_starting: object = KEEP) -> Investigator:
+        """The portrait (an http(s) image URL; the bot neither downloads nor keeps the image) and the pronouns;
+        lane P2: starting Luck of a finished investigator (0-99; blank clears it; KEEP: not given)."""
+        changes = {"portrait_url": clean_url(portrait_url), "pronouns": _short(pronouns, "b1_pronouns", PRONOUNS_MAX)}
+        if luck_starting is not KEEP:
+            changes["luck_starting"] = clean_luck(luck_starting)
+        return self._write_columns(actor_id, investigator_id, expect_rev, changes)
 
     def set_money(self, actor_id: object, investigator_id: int, cash: object, assets: object,
                   expect_rev: Optional[int] = None) -> Investigator:

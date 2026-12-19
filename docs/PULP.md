@@ -1197,7 +1197,9 @@ Other limits:
   it, 0 included). A previewer with no form layer (some phone and chat previews) shows the sheet empty. The portrait
   is not placed (the bot keeps only its link), the lines of the boxes that hold several lines follow the font's own
   spacing rather than the printed rules (so a rule can run through a line of text), the
-  fellow investigators' player names, starting Luck and the five status boxes are left blank, and skills past the
-  sheet's named and custom lines are listed in the reply instead. Text the sheet's font cannot draw (Chinese) is
+  fellow investigators' player names and the five status boxes are left blank, and skills past the
+  sheet's named and custom lines are listed in the reply instead (so are identity boxes left empty for want of a
+  value, with where each is set). Starting Luck is kept from Finish on; for an investigator finished before it was
+  kept (migration 119), it is the Luck it had then, which is the best record there is (the owner can correct it). Text the sheet's font cannot draw (Chinese) is
   written but shows as blanks unless the bot's operator adds a font (`cjk.ttf`); a player who later types new
   Chinese into such a box gets only the characters the bot put in.

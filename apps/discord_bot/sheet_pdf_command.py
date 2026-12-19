@@ -47,9 +47,10 @@ def not_ready(kind: str, lang: str, folder=None) -> Optional[str]:
     return None
 
 
-def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: str) -> List[str]:
+def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: str, keeper: bool = False) -> List[str]:
     """What did not fit or could not be drawn: skills past the slots (with their values), weapons past the rows,
-    the portrait, text cut short, text the sheet's font cannot draw."""
+    the portrait, text cut short, text the sheet's font cannot draw; lane P2: the identity boxes left blank for want
+    of a value, with where each is set (for a Keeper: that the player sets them)."""
     from cocbot.i18n import skill_names
     from cocbot.specializations import names_for
     out: List[str] = []
@@ -69,15 +70,31 @@ def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: s
     if result is not None and result.unencodable:
         out.append(render("sp_note_font", lang, fields=_listing([_field_label(f, values.kind) for f in result.unencodable], lang),
                           file=sp.CJK_FONT_FILE))
+    if values.blank:
+        where: dict = {}                    # route -> the boxes set there, in BLANK_IDENTITY order
+        for k in values.blank:
+            where.setdefault(sp.BLANK_WHERE[k], []).append(render(f"lp2_blank_{k}", lang))
+        sep = "、" if lang == "zh" else ", "
+        items = " · ".join(render(f"lp2_where_{route}", lang, boxes=sep.join(boxes)) for route, boxes in where.items())
+        out.append(render("lp2_left_blank_keeper" if keeper else "lp2_left_blank", lang, items=items))
     return out
 
 
-def _filename(name: str) -> str:
-    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", name or "").strip("._")[:60]
-    return f"{safe or 'investigator'}.pdf"
+# lane P2, L6: the game system of the sheet filled, in the file's name. discord.py passes the name through as given
+# (discord/file.py: only a leading "SPOILER_" is taken off); Discord keeps letters, digits, "_", "-" and "." and
+# changes the rest (the library's File.uri note), so the parts are joined with those alone.
+SYSTEM_IN_NAME = {"standard": "Call-of-Cthulhu-7e", "pulp": "Pulp-Cthulhu"}
 
 
-async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, load: Loader, ctx=None) -> None:
+def _filename(name: str, kind: str = "standard") -> str:
+    """"Teetee_Pulp-Cthulhu.pdf": the name as written (letters of any script kept, case kept; any other run of
+    characters becomes one "_"), then the system; no usable name: "investigator"."""
+    safe = re.sub(r"[^\w.-]+", "_", name or "").strip("._")[:60]
+    return f"{safe or 'investigator'}_{SYSTEM_IN_NAME[kind]}.pdf"
+
+
+async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, load: Loader, ctx=None,
+                   keeper: bool = False) -> None:
     """Load the values (refusals answer as the sheet commands do), check the blank and the libraries, fill the
     sheet off the event loop, and send it privately."""
     try:
@@ -101,9 +118,9 @@ async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, lo
         await interaction.followup.send(render("sp_failed", lang, file=sp.SHEET_FILES[values.kind]), ephemeral=True)
         return
     with get_conn(db_path) as conn:
-        lines = [render("sp_ready", lang, name=shown.name)] + [f"- {n}" for n in notes(conn, values, result, lang)]
+        lines = [render("sp_ready", lang, name=shown.name)] + [f"- {n}" for n in notes(conn, values, result, lang, keeper)]
     await interaction.followup.send("\n".join(lines)[:2000], ephemeral=True,
-                                    file=discord.File(io.BytesIO(result.data), filename=_filename(shown.name)))
+                                    file=discord.File(io.BytesIO(result.data), filename=_filename(shown.name, values.kind)))
 
 
 async def player_pdf(cog, interaction: discord.Interaction, investigator: Optional[str]) -> None:
@@ -137,4 +154,4 @@ async def keeper_pdf(db_path: str, interaction: discord.Interaction, investigato
         camp, iid = _resolve(conn, interaction, investigator, campaign)
         shown = CampaignService(conn).entry(interaction.user.id, camp.id, iid).investigator
         return shown, list(ticked(conn, iid))
-    await send_pdf(interaction, db_path, ctx.lang, load, ctx)
+    await send_pdf(interaction, db_path, ctx.lang, load, ctx, keeper=True)

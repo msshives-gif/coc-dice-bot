@@ -69,6 +69,7 @@ class Investigator:
     own_language: Optional[str] = None            # the own language's name, shown with Language (Own) (migration 113)
     experience_package: Optional[str] = None      # lane X: experienced-investigator package key (characters.experience)
     experience_san: int = 0                       # lane X: starting Sanity the package takes away
+    luck_starting: Optional[int] = None           # lane P2: Luck when creation finished (migration 119); None: unknown
 
     # --- derived ---------------------------------------------------------
     @property
@@ -126,6 +127,11 @@ class Investigator:
         if value is None:
             return None
         return max(0, min(int(value), d.san_max))
+
+    @property
+    def starting_luck(self) -> Optional[int]:
+        """Starting Luck (lane P2): the value kept at Finish (or corrected since); a draft's is its Luck now."""
+        return self.luck if self.status == STATUS_DRAFT else self.luck_starting
 
     def stat(self, key: str) -> Optional[int]:
         key = key.upper()

@@ -13,7 +13,7 @@ import discord
 from apps.discord_bot.views import (PANEL_TIMEOUT, Ctx, OwnedModal, OwnedView, _text, render_panel, reply_error,
                                     service)
 from cocbot.characters import sheet_rest as sr
-from cocbot.characters.models import Investigator
+from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
@@ -415,10 +415,17 @@ class LookModal(RestModal):
         self.pronouns_input = _text(label("b1_pronouns", ctx.lang, 45), inv.pronouns, max_length=sr.PRONOUNS_MAX)
         self.add_item(self.portrait_input)
         self.add_item(self.pronouns_input)
+        # lane P2: starting Luck, set at Finish; a draft gets it then, so its form does not ask
+        self.luck_input = None
+        if inv.status != STATUS_DRAFT:
+            self.luck_input = _text(label("lp2_luck_label", ctx.lang, 45), inv.luck_starting, max_length=2,
+                                    placeholder=label("lp2_luck_ph", ctx.lang, 100, luck=inv.luck))
+            self.add_item(self.luck_input)
 
     def save(self, svc: sr.SheetRestService) -> None:
+        extra = {} if self.luck_input is None else {"luck_starting": self.luck_input.value}
         svc.set_look(self.ctx.owner_id, self.investigator_id, self.portrait_input.value, self.pronouns_input.value,
-                     expect_rev=self.rev)
+                     expect_rev=self.rev, **extra)
 
 
 class MoneyModal(RestModal):
