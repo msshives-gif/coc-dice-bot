@@ -232,6 +232,11 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
         if done is not None:
             conn.rollback()
             return done, False
+        if opposed:                                      # fx12c, R2: the side that wins now (after a Keeper's swap)
+            from cocbot.rolls.opposed import answered
+            now = answered(RollService(conn), int(roll.opposed_of))
+            if now is None or now.winner is None or int(now.winner.id) != int(roll.id):
+                raise InvalidState(Msg("fx12c_not_winner"))
         choices = dict(damage_choices(conn, roll, opposed))
         if key not in choices:
             raise InvalidState(Msg("cb_weapon_gone"))

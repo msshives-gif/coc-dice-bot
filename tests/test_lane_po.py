@@ -44,6 +44,7 @@ class LanePoTests(unittest.TestCase):
         d100(natural)
         submit = it(uid, channel)
         self.arun(modal.on_submit(submit))
+        self.submitted = submit
         return submit.response.calls[0][2], msg
 
     def rows(self):
@@ -189,7 +190,11 @@ class LanePoTests(unittest.TestCase):
         # 42 on Brawl 60 against 20 on Brawl 25: both Regular; Ada assumed the attacker, then Bob
         reply, _ = self.against(self.start(ALICE, "Brawl", 42)["view"], BOB, "Brawl", 20)
         self.assertIn("Assumed: **Ada · User** attacks", reply["content"])
-        swap = reply["view"].swap_button
+        swap, ada_damage = reply["view"].swap_button, self.submitted.followup.calls[0][1]["view"].damage_buttons[0]
+        (tick,) = reply["view"].buttons.values()                       # fix run FX12C: Tick keeps the swap
+        ticked = it(ALICE, LOUNGE)
+        self.arun(tick.callback(ticked))
+        self.assertIn(swap, ticked.response.calls[0][2]["view"].children)
         press = it(KEEPER, LOUNGE, message=FakeMessage())             # outside a campaign: only the two rollers
         self.arun(swap.callback(press))
         self.assertIn("Only a Keeper", press.response.calls[0][1][0])
@@ -199,6 +204,9 @@ class LanePoTests(unittest.TestCase):
         self.assertIn("🏆 **Bob · User** hits", text)
         self.assertIn("the other side attacked: **Bob · User** attacks", text)
         self.assertIsNone(press.message.edits[-1]["view"])             # the old judgement's buttons are gone
+        late = it(ALICE, LOUNGE)                                       # fix run FX12C: a press already on its way
+        self.arun(ada_damage.callback(late))
+        self.assertIn("no longer wins the opposed roll", late.response.calls[0][1][0])
 
 
 if __name__ == "__main__":

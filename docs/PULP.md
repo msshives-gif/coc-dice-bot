@@ -894,16 +894,17 @@ roll to stay conscious and the 7e Major Wound's CON roll (Unconscious), and the 
 investigator (the hit point lost, Dying in place of Stabilised). The roll's own text says the outcome, so a press gives
 one answer.
 
-- The outcome follows the roll's final result. Luck spent on a failed judged roll, a successful push of it, or an
+- The outcome follows the roll's final result. Luck spent on a failed judged roll, or an
   after-roll talent that makes it a success takes back what the failure set (each line with a revert line of its own
   in the history, under the player) and says so in public and on the roll: Dead goes and Dying returns, with **Roll
   CON (dying)** again; Unconscious goes; the hourly roll's hit point and Stabilised come back. What the sheet changed
   since can no longer be taken back (a mark held again or no longer fitting, hit points changed): that part is left
   and the post asks the Keeper to look. This is offered only while nothing later stands (ours, the idea of History's
-  newest first): once any later line changes that investigator's hit points or wound marks (a hit, a hit on a hero
-  already Dead or at 0 that changes nothing, which still leaves its history line, a heal, an adjust, a revert, a mark
-  set or removed by anyone, a round of staying conscious), or a line the failure wrote was reverted, Luck, a push and
-  an after-roll talent on the roll are refused in words before anything is spent, and the failure stands for the
+  newest first): once any later line that is not itself reverted changes that investigator's hit points or the wound
+  marks the bot holds (a hit, a hit on a hero already Dead or at 0 that changes nothing, which still leaves its history
+  line, a heal, an adjust, a revert of such a line, a wound mark set or removed by anyone, a round of staying
+  conscious; not a condition the Keeper typed, nor a Sanity, Luck or magic-point change), or a line the failure wrote
+  was reverted, Luck and an after-roll talent on the roll are refused in words before anything is spent, and the failure stands for the
   Keeper to correct.
 - No Push on these rolls, in either ruleset (ours, from Keeper Rulebook p. 85, a push is a second, justified try after
   time passes, and p. 120 and Pulp Cthulhu p. 66, a failed dying roll is death at once): the roll's post says so in a
@@ -1213,7 +1214,10 @@ Other limits:
   side that started it (ours), said on the comparison, and a Keeper can say the other side attacked, once, until damage
   is rolled from it; Fighting answered with a typed value asks a Keeper whether the defender dodged or fought
   back. A Firearms or Bow skill in an opposed roll is not judged at all: the comparison says how the book resolves a
-  shot (the shooter's own `/check`; diving for cover). A single shot uses a round only when its damage is rolled, so a miss leaves the ammo count as it was. A
+  shot (the shooter's own `/check`; diving for cover). An opposed roll using a Firearms skill is always read as a shot,
+  even when the other side rolled something that is not a defence (a characteristic, say). `/rolls` judges a past
+  shot's malfunction from the sheet as it is now: a gun removed or changed since can change how that roll reads there.
+  A single shot uses a round only when its damage is rolled, so a miss leaves the ammo count as it was. A
   Throw by an investigator with a weapon on the sheet for Throw cannot be pushed (ours: read as an attack). Tough
   Guy: after a Keeper's Apply has taken a payment off an attack, the payment's own receipt (**Enter the damage**) is
   still offered and could enter the same hit again; the Apply post says the receipt is not for that hit. Which
@@ -1471,7 +1475,8 @@ Other limits:
 - the next-step buttons (**Roll CON**, **Stay conscious (Luck)**, **Roll Sanity**) are held in memory: after a restart, or
   15 minutes, they no longer answer and the player types the check (at 15 minutes the bot removes them from a posted
   message it still holds). **Ignore the fumble**, **Heal** and **Pay the cost**
-  are keyed to their roll and act at most once whatever is pressed;
+  are keyed to their roll and act at most once whatever is pressed. Once a stay-conscious post's buttons are gone
+  (expired, or the bot restarted), nothing there puts Unconscious back: the Keeper sets the mark on the Console;
 - a psychic power's cost above the MP left (4.4): the hit-point part is the one the post gave when the cost was known;
   MP changed before **Roll CON** is pressed go to 0 all the same and do not change that part. A cost still waiting for
   its CON roll when the buttons are gone (the post's after 15 minutes, the roll's **Roll CON (psychic cost)** after 30)

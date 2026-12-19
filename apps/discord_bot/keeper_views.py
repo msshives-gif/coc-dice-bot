@@ -665,9 +665,14 @@ class HistoryView(OwnedView):
             from apps.discord_bot.pulp_next import dying_view
             view = dying_view(self.ctx.db_path, states, self.ctx.lang, f"rv:{event_id}")
             return t(self.ctx, "kp_reverted"), (self.campaign_id, post, view)
-        await ask_confirmation(interaction, self.ctx,
-                               t(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}")),
-                               action, self._self)
+        prompt = t(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}"))
+        with campaigns(self.ctx) as svc:        # fx12c, R5: a mark's removal reverted with its heal says the HP change
+            ev = svc._event(self.campaign_id, event_id)
+            cause = None if ev is None else svc._unfit_removal_cause(self.campaign_id, ev)
+            heal = None if cause is None else svc._event(self.campaign_id, cause)
+        if heal is not None:
+            prompt += "\n" + t(self.ctx, "fx12c_revert_heal", new=heal.new_value, old=heal.old_value)
+        await ask_confirmation(interaction, self.ctx, prompt, action, self._self)
 
     async def _refresh(self, interaction: discord.Interaction) -> None:
         await show(interaction, self.ctx, self._self)

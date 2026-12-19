@@ -3987,6 +3987,16 @@ CATALOG: Dict[str, tuple] = {
     "fx12b_ammo_taken": ("No round taken off the sheet: this attack's round already came off the {weapon} with roll #{id}, which this roll replaces.",
                          "角色卡上不再扣除弹药：这次攻击的子弹已随第 {id} 次掷骰从 {weapon} 扣除，本次掷骰取代了那次。"),
     # --- END fx12b -------------------------------------------------------------------------------------------------
+    # --- fx12c: the light review of fix run FX12 ---------------------------------------------------------------------
+    "fx12c_not_winner": ("This side no longer wins the opposed roll (a Keeper said the other side attacked), so no damage is rolled from it.",
+                         "这一方已不再赢得这次对抗检定（守秘人指出攻击的是另一方），因此不从这里掷伤害。"),
+    "fx12c_round_gone": ("**{name}** was marked as falling unconscious after this prompt opened, so this round is no longer on offer. Nothing was spent.",
+                         "这个提示打开后，**{name}** 已被标记为陷入昏迷，因此这一轮已不再可付。没有花费任何东西。"),
+    "fx12c_conscious_or_luck": ("_Either/or: paying Luck to stay conscious ends the chance to spend Luck to pass this roll, and the other way round._",
+                                "_二选一：花幸运保持清醒后，就不能再花幸运让这次检定成功，反之亦然。_"),
+    "fx12c_revert_heal": ("This also reverts the hit-point change that removed the mark: hit points go from {new} back to {old}.",
+                          "这也会撤销移除该标记的生命值变化：生命值从 {new} 回到 {old}。"),
+    # --- END fx12c -------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

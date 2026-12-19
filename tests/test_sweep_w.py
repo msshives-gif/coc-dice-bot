@@ -54,6 +54,38 @@ class SweepWTests(rs.RsBase):
         self.assertIn("can no longer change this roll", play.text_of(opened.response.calls[0]))
         self.assertEqual((self.marks(), self.values()[3]), (["dead", "unconscious_zero"], 50))
 
+    def test_only_a_standing_change_to_hp_or_a_wound_mark_blocks_the_luck(self):
+        """Fix run FX12C, R1: a typed condition, or a Sanity change made and reverted, leaves the Luck open; a hit
+        reverted still closes it (the revert changed the hit points)."""
+        from cocbot.campaigns.service import CampaignService
+
+        def luck(roll_view):
+            opened = self.press(roll_view.luck_button)
+            view = opened.response.calls[0][2].get("view")
+            if view is None or not hasattr(view, "option_buttons"):
+                return play.text_of(opened.response.calls[0])
+            spend = play.it(ALICE, TABLE)
+            self.arun(view.option_buttons[0].callback(spend))
+            return spend.followup.calls[0][0][0]
+
+        for later in ("typed", "sanity"):
+            roll_view = self.failed_dying_roll()
+            with self.conn() as c:
+                svc = CampaignService(c)
+                if later == "typed":
+                    svc.add_condition(KEEPER, self.cid, self.ada_id, "Shaken")
+                else:
+                    svc.adjust(KEEPER, self.cid, self.ada_id, {"san": self.values()[2] - 1}, confirmed=True)
+                    svc.revert(KEEPER, self.cid, self.last_event())
+            self.assertIn("the dying roll is now a success", luck(roll_view), later)
+            self.put(luck=50)
+        roll_view = self.failed_dying_roll()
+        self.kadjust("Ada", hp="-3")
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.cid, self.last_event())
+        self.assertIn("can no longer change this roll", luck(roll_view))
+        self.assertEqual((self.marks(), self.values()[3]), (["dead", "unconscious_zero"], 50))
+
     def test_staying_conscious_answers_the_failed_roll_and_lifts_the_mark(self):
         self.put(hp=20, luck=50)
         view = self.kadjust("Ada", hp="-12")[2]["view"]

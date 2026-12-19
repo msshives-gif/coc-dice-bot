@@ -1184,7 +1184,8 @@ class WoundNextView(_OnceView):
         if self.hit is not None and not roll.met:       # lane S1, H1: a failed CON roll sets Unconscious
             from cocbot.ui.pulp_text import state_lines
             text = state_lines(box.get("changes") or (), self.ctx.lang).lstrip("\n")
-            if text:
+            if text:                                    # fx12c, R5: the two Luck answers are either/or
+                text += "\n" + render("fx12c_conscious_or_luck", self.ctx.lang)
                 await post_followup(interaction, text, self.after_failure())
         return True
 

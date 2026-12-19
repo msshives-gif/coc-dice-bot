@@ -128,8 +128,9 @@ class OpposedTickView(discord.ui.View):
             with get_conn(self.db_path) as conn:
                 self.text += "\n" + render("b3_ticked_line", self.lang, skill=skill_name(conn, roll.subject_key or "",
                                                                                       self.lang))
-            await interaction.response.edit_message(content=self.text[:2000], view=self if self.buttons else None)
-            if not self.buttons:
+            # fx12c, R2: the comparison's other buttons (the attacker swap) stay
+            await interaction.response.edit_message(content=self.text[:2000], view=self if self.children else None)
+            if not self.children:
                 self.stop()
         return cb
 

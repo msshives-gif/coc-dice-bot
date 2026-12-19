@@ -139,7 +139,8 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         context_note=(rules_note(name, roll.rules_version, roll.rules,
                                  luck=luck_kind_reason(roll.facts()) is None and roll.opposed_of is None)
                       if name else None),
-        level_override=_FAIL if verdict_note else roll.headline,   # a missed required level: a failure
+        # a missed required level: a failure (fx12c, R5: a fumble keeps its heading)
+        level_override=_FAIL if verdict_note and roll.headline != _Level.FUMBLE else roll.headline,
         extra_lines=([outside] if outside else []) + result_lines(roll, lang) + talent_lines + steps
         + list(extra_lines),
         roll_id=roll.id,

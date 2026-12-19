@@ -227,16 +227,16 @@ def first_aid_before(conn, campaign_id: int, investigator_id: int) -> Optional[T
     return None if hit is not None else (int(r[1]), str(r[2] or "?"))
 
 
-# fix run FX12A, A-1: the history lines after a judgement that change the investigator's hit points or marks (a hit, a
-# heal, an adjust, a revert, a mark set or removed by anyone, a round of staying conscious or its end)
-_LATER_KINDS = ("condition_add", "condition_remove", "revert", "hp_hit", "conscious_lift", "conscious_fall")
+# fix run FX12C, R1: the condition lines that can change a wound mark the bot holds (a condition with a state_key)
+_MARK_KINDS = ("condition_add", "condition_remove", "conscious_lift", "conscious_fall")
 
 
 def later_change(conn, roll) -> Optional[str]:
     """Fix run FX12A, A-1: why Luck, a push or an after-roll talent can no longer change the failed judged roll this
     roll stands for (a message code; None: nothing stops it). Like History's newest first: once anything
-    later stands on that investigator's hit points or marks, or a line the failure wrote is gone, the failure stands.
-    Asked before anything is spent."""
+    later stands on that investigator's hit points or wound marks, or a line the failure wrote is gone, the failure
+    stands. Fix run FX12C, R1: only a line not reverted counts, on hit points or a mark with a state_key (a revert counts
+    by the line it reverts); a typed condition, Sanity, Luck or magic points do not. Asked before anything is spent."""
     if roll is None:
         return None
     rid = root_of(conn, roll)
@@ -251,10 +251,13 @@ def later_change(conn, roll) -> Optional[str]:
         r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE event_id=?", (int(line),)).fetchone()
         if r is None or r[0] is not None:
             return "fx12a_judged_gone"
-    marks = ",".join("?" * len(_LATER_KINDS))
-    later = conn.execute(f"SELECT 1 FROM campaign_events WHERE event_id > ? AND campaign_id=? AND investigator_id=? AND "
-                         f"(kind IN ({marks}) OR field='hp') LIMIT 1",
-                         (int(ev[0]), int(ev[1]), int(ev[2]), *_LATER_KINDS)).fetchone()
+    marks = ",".join("?" * len(_MARK_KINDS))
+    later = conn.execute(
+        "SELECT 1 FROM campaign_events e LEFT JOIN campaign_events o ON o.event_id = e.reverts_event_id "
+        f"LEFT JOIN campaign_conditions c ON c.condition_id = COALESCE(o.ref_id, e.ref_id) AND COALESCE(o.kind, e.kind) "
+        f"IN ({marks}) WHERE e.event_id > ? AND e.campaign_id=? AND e.investigator_id=? AND e.reverted_by_event_id IS "
+        "NULL AND (COALESCE(o.field, e.field) = 'hp' OR COALESCE(o.kind, e.kind) = 'hp_hit' OR c.state_key IS NOT NULL) "
+        "LIMIT 1", (*_MARK_KINDS, int(ev[0]), int(ev[1]), int(ev[2]))).fetchone()
     return "fx12a_judged_later" if later is not None else None
 
 

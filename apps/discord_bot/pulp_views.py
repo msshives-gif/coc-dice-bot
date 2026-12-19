@@ -301,8 +301,18 @@ class NextRoundView(OwnedView):
         if interaction.user.id != self.ctx.owner_id:
             await super().interaction_check(interaction)        # the usual "not yours"
             return
+        from cocbot.pulp.conscious import live_lift
+        cid, iid, name = self.hero
         with get_conn(self.ctx.db_path) as conn:
             why = self._still(conn)
+            lifted = None if cid is None or iid is None else live_lift(conn, cid, iid)
+
+        def still(conn):                # fx12c, R4: at Confirm, the round is still on offer (no Falls unconscious since)
+            gone = self._still(conn)
+            if gone is None and lifted is not None and live_lift(conn, cid, iid) != lifted:
+                from cocbot.i18n import Msg
+                return Msg("fx12c_round_gone", name=name)
+            return gone
         if why is not None:             # fix run X: unconscious, dying, dead or at 0 now: refused, no Luck spent
             await interaction.response.send_message(f"⚠️ {localize(why, self.ctx.lang)}", ephemeral=True)
             return
@@ -320,7 +330,7 @@ class NextRoundView(OwnedView):
             _close(self)
             await self._drop(self.message)
         await start_spend(interaction, self.ctx, "stay_conscious", round_number=self.next_round,
-                          request_key=self.request_key, still=self._still, then=paid)
+                          request_key=self.request_key, still=still, then=paid)
 
     def _short(self) -> Optional[int]:
         """Fix run FX12A, A-3: in a campaign, the hero's Luck when it is less than the next round's cost (None: it
