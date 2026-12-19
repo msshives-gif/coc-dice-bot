@@ -688,7 +688,7 @@ class CampaignService:
         changed since (another Keeper, a revert), nothing is saved. ``losses`` (the Console's relative input): the
         drop typed for a field, which is the hit for HP (all of it, where it stopped at 0); a hit on a Pulp hero
         already at 0 is judged in either ruleset (Pulp: cocbot.pulp.states.hit_at_zero; standard 7e:
-        cocbot.pulp.states_std.at_zero; self.last_zero_hit holds its size).
+        cocbot.pulp.states_std.hit_at_zero; self.last_zero_hit holds its size).
         """
         reason = self._clean_reason(reason)
         if expected:
@@ -720,9 +720,9 @@ class CampaignService:
                     self.last_states, _ = hit_at_zero(self, campaign_id, investigator_id, resource_max(inv, "hp"),
                                                       zero, actor_id, reason)
                 else:                                   # lane S3: a standard 7e campaign judges it too
-                    from cocbot.pulp.states_std import at_zero
-                    self.last_states = at_zero(self, campaign_id, investigator_id, resource_max(inv, "hp"),
-                                               actor_id, zero)
+                    from cocbot.pulp.states_std import hit_at_zero as std_hit_at_zero
+                    self.last_states, _ = std_hit_at_zero(self, campaign_id, investigator_id, resource_max(inv, "hp"),
+                                                          zero, actor_id, reason)
         return changes
 
     def zero_hit(self, actor_id: object, campaign_id: int, investigator_id: int, values: Dict[str, int],

@@ -359,6 +359,8 @@ class LuckButtonView(discord.ui.View):
             with get_conn(self.db_path) as conn:
                 status = RollService(conn).luck_status(interaction.user.id, self.roll_id)
                 name = campaign_name(conn, status.roll)
+                from apps.discord_bot.combat_views import damage_choices
+                damage = bool(damage_choices(conn, status.roll))     # lane CB: Luck first, then damage
         except NotFound:
             await _reply(interaction, f"⚠️ {render('luck_not_yours', lang)}")
             return
@@ -371,7 +373,8 @@ class LuckButtonView(discord.ui.View):
         view = LuckConfirmView(self.db_path, status, self.display_name, lang,
                                public_message=None if self.private else getattr(interaction, "message", None),
                                extra_lines=self.extra_lines)
-        embed = discord.Embed(description=luck_prompt(status, lang, name)[:4000], color=discord.Color.green())
+        prompt = luck_prompt(status, lang, name) + ("\n" + render("cb_luck_before_damage", lang) if damage else "")
+        embed = discord.Embed(description=prompt[:4000], color=discord.Color.green())
         if self.private:
             await interaction.response.edit_message(content=None, embed=embed, view=view)
         else:

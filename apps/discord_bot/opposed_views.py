@@ -127,7 +127,11 @@ class OpposedModal(discord.ui.Modal):
             return
         p.names[out.second.id] = interaction.user.display_name
         from apps.discord_bot.improvement_views import opposed_tick_view
-        text = p.text(out, p.lang)[:2000]
+        text = p.text(out, p.lang)
+        from apps.discord_bot.combat_views import opposed_damage_line
+        with get_conn(p.db_path) as conn:
+            extra = opposed_damage_line(conn, out.winner, p.lang)   # lane CB: no damage button on an opposed roll
+        text = (f"{text}\n{extra}" if extra else text)[:2000]
         tick = opposed_tick_view(p.db_path, out, text, p.lang)     # lane B3: the side that earns a tick
         sent = await interaction.response.send_message(content=text, allowed_mentions=discord.AllowedMentions.none(),
                                                        **({"view": tick} if tick is not None else {}))

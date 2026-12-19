@@ -223,7 +223,7 @@ Our readings, where the book leaves room:
 - a Major Wound's CON roll above 0 is the investigator's own CON check; the Keeper removes the Unconscious it sets;
 - a day's rest skips the dying, the stabilised and the dead as well as those with a Major Wound;
 - a Critical on the week's roll counts as an Extreme success;
-- a hit on an investigator already at 0 is judged as any hit (more than the maximum: Dead; a Major Wound: marked, and dying); regular damage then does nothing more;
+- a hit on an investigator already at 0 is judged as any hit (more than the maximum: Dead; a Major Wound: marked, and dying); regular damage then does nothing more. One that sets a state is logged as a history line of its own ("a hit of N at 0 HP"), as in Pulp: the states are keyed to it, and reverting it takes them away and puts back the Dying a killing hit replaced;
 - a plain `/check CON` posted by a dying or stabilised investigator in its campaign counts as the roll the state calls for (the dying roll, or the hourly one); the buttons read the states again at each press and refuse a roll no longer due.
 
 ## 12. Age at creation (lane AG)
@@ -299,16 +299,19 @@ What decides what:
   thrown weapon (ours, from the bow's entry in the weapons table).
 - **Damage** (Keeper Rulebook pp. 103-104): the weapon's dice; melee adds the full damage bonus, thrown weapons and
   bows half, firearms none. Melee adds it whether or not the formula writes DB (the weapons table always writes it);
-  a firearm's formula that writes DB gets none, and the post says so (ours). Half a damage bonus halves a die's sides
-  (1D4 is 1D2, 1D6 is 1D3) and a number toward 0 (ours). A total is never below 0 (ours).
+  a firearm's formula that writes DB gets none, and the post says so (ours). Half a damage bonus halves an even
+  number of dice (2D6 is 1D6), else a die's sides (1D4 is 1D2, 1D6 is 1D3), and a number toward 0 (ours). A total is
+  never below 0 (ours).
 - **Extreme success** (p. 103): a blunt weapon does its maximum and the maximum damage bonus; a weapon that impales
-  does that and adds another roll of its damage dice (its dice only, not its fixed numbers or the bonus: ours). The
-  post says that when fighting back an Extreme success brings neither: the Keeper's call.
+  does that and adds another roll of its damage dice (its dice only, not its fixed numbers or the bonus: ours). A
+  subtracted part ("1D6-1D4", "1D6-DB") counts at its least, so the hit is at its most. The post of such a hit says
+  that when fighting back an Extreme success brings neither: the Keeper's call.
 - **What impales**: the yes/no on the weapon's form when given; else firearms and bows (not a flamethrower or a heavy
   weapon: ours), Sword, Spear and Axe, and any weapon whose name holds one of: knife, dagger, sword, sabre, saber,
   rapier, spear, axe, hatchet, arrow, bolt, bayonet, blade, machete, stiletto, pike, lance, javelin, harpoon,
   trident, cleaver, katana, dart, razor, sickle, scythe (and 刀, 剑, 矛, 斧, 箭, 匕首, 刺刀, 戟). Ours.
-- **A formula the bot reads**: dice, numbers and `DB` (`½DB`, `DB/2` for half) joined by + or -, any case;
+- **A formula the bot reads**: dice, numbers and `DB` (`½DB`, `DB/2` for half) joined by + or -, any case (a plain
+  number, "3", is that damage; "-DB" subtracts the bonus);
   `2D6/1D6/1D3` is damage by range (the normal band takes the first, long the second, very long the third: ours).
   Anything else is shown as typed with "roll it by hand", never guessed.
 - **Armour** (p. 108): its points come off each hit, each bullet on its own, never below 0. A Keeper types armour on
@@ -317,22 +320,38 @@ What decides what:
   the way) and sends each hit through the campaign's hit-point writer (`quick_adjust`, as `/keeper adjust`) as a
   hit of its own, in order, so the wound rules judge each. A damage post is applied once. The Keeper's other ways of
   hitting (`/keeper adjust`, `/pulp wound`, the Console's Adjust form) take nothing off: their post or confirmation
-  says the armour the sheet holds, because the bot cannot know whether the hit passes through it.
+  says the armour the sheet holds, because the bot cannot know whether the hit passes through it. The Armour form
+  asks for what stands between the attack and the target (cover, a monster's hide, a vest not on the sheet); in a
+  campaign the post calls what gets through "before the target's own armour", and the Apply chooser says of each
+  participant with armour on the sheet that it comes off as well.
 - **Range** (p. 112): `/check range:` on a Firearms or Throw check (refused on any other): long range requires Hard,
   very long Extreme (never lower than the difficulty asked), point-blank adds a bonus die. The post names the range and
-  the weapon's base range from the sheet (each weapon's when there are several). At very long range an Extreme
-  success impales only on a natural 01; otherwise it is an ordinary hit (ours: not the blunt maximum either).
+  the weapon's base range from the sheet (each weapon's when there are several; past six, the rest are counted). At
+  very long range an Extreme success impales only on a natural 01; otherwise it is an ordinary hit (ours: not the
+  blunt maximum either). A roll that replaces another (a talent applied after the roll) or a pushed roll keeps the
+  range of the roll it stands in for, so its difficulty, the very-long impale rule and a damage-by-range band are
+  those of the range asked.
 - **Automatic fire** (pp. 114-116): `/check bullets:` with Submachine Gun, Machine Gun, or a weapon whose attacks
-  text says burst or auto. Volleys of the skill's tens digit (at least 3; 1 to 3 bullets are one burst); the first at
-  the dice and difficulty asked (range first), each further one a penalty die more; past two penalty dice the roll
+  text holds the word burst, or auto, automatic or full auto as a word of its own: not as part of semi-automatic,
+  semi-auto or autoloading (in Chinese 连发, 点射, 全自动, or 自动 but not 半自动 or 自动装填). Ours. Volleys of the
+  skill's tens digit (at least 3; 1 to 3 bullets are one burst); the first at the dice and difficulty asked (range first), each further one a penalty die more; past two penalty dice the roll
   keeps two and the difficulty goes up a step; past Extreme the volley cannot hit and is not rolled (its bullets are
   still fired). A success: half the volley hits (rounded down, at least 1); an Extreme success: all, the first half
   impaling; with the difficulty already Extreme the best is the plain hit, except a natural 01 (ours). Each volley is
   a recorded roll (with the automatic talent die, as any check). Damage is rolled per bullet. A malfunction stops the
-  fire at that volley, which fires nothing: a fumble as every check judges it, or (ours) a roll at or above the
-  weapon's malfunction number from the sheet; before this lane the bot judged no malfunction number at all, only the
+  fire at that volley, which fires nothing (its bullets are counted with those not fired): a fumble as every check
+  judges it, or (ours) a roll at or above the weapon's malfunction number from the sheet; before this lane the bot judged no malfunction number at all, only the
   fumble (the Pulp "ignore a fumble or malfunction" spend reads the fumble). The first weapon on the sheet for the
   skill that fires bursts is used (the post names it). The ammo is taken off when it is a plain number; more bullets
   than it holds is refused. Luck: an ordinary firearm roll can take Luck and cannot be pushed; on automatic fire the
-  summary offers no Luck (ours: one button per volley would flood the channel) and says so. The improvement tick is
-  offered for the first volley that earns one. A declared talent is refused on automatic fire.
+  summary offers no Luck (ours: one button per volley would flood the channel) and says so, and a volley's own roll
+  refuses it (`/rolls` says so). The post names the range and the weapon's base range as a ranged check does. The
+  improvement tick is offered for the first volley that earns one. A declared talent is refused on automatic fire.
+- **Luck and damage** (ours): damage is worked out from the roll that stands when it is rolled (its level after Luck,
+  its range). Once damage has been rolled from a result, Luck on that roll is refused in words; the Luck prices of a
+  roll that offers damage say to spend Luck first.
+- **Opposed rolls**: the bot offers no damage on an opposed roll (fighting back and dodging have tie rules of their
+  own, not covered); when the winner used a combat skill, the comparison says so in one line, with the dice command
+  and the weapon's damage (`/roll 1D6+DB`).
+- **The applied post**: after several hits it carries the buttons of the states held after the last hit only, said
+  once at its end; a hit's own line does not point to a button.

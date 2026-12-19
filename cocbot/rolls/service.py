@@ -358,6 +358,11 @@ class RollService:
             reason, options = "un_luck_in_campaign", []     # its Luck changes in the campaign's channels only
         if roll.opposed_of is not None:                      # lane Po: no Luck on either side of an opposed roll
             reason, options = "po_no_luck", []
+        if reason is None:                                   # lane CB: damage rolled from it, or a volley
+            from cocbot.combat import luck_refusal
+            why = luck_refusal(self.conn, roll.id)
+            if why is not None:
+                reason, options = why, []
         return LuckStatus(roll, reason, tuple(options), luck)
 
     def luck_status(self, user_id: object, roll_id: int) -> LuckStatus:

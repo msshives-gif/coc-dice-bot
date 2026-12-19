@@ -12,8 +12,9 @@ states are held as Pulp's are (campaign_conditions.state_key / state_source), wi
 * unconscious_con: a Major Wound's CON roll failing above 0 (the Keeper's to remove);
 * stabilised: First Aid on a dying investigator (1 hit point), in place of Dying; Medicine ends it (and Unconscious).
 
-A hit on an investigator already at 0 (nothing written) is judged too (at_zero): more than the maximum is death, a
-Major Wound marks it and dying; regular damage does nothing more. A gain that brings hit points to half the maximum
+A hit on an investigator already at 0 (no hit points written) is judged too (hit_at_zero): more than the maximum is
+death, a Major Wound marks it and dying; regular damage does nothing more. One that sets a state gets a history line of
+its own, which the states are keyed to (as Pulp's). A gain that brings hit points to half the maximum
 or more removes the Major Wound. The heal kind of a gain (First Aid or Medicine) comes from healing(), held for the
 one write it wraps. Every writer here runs inside its caller's transaction.
 """
@@ -168,6 +169,26 @@ def at_zero(svc, campaign_id: int, investigator_id: int, maximum: Optional[int],
     if S._pulp(svc, campaign_id) or not loss:
         return ()
     return after_hp(svc, campaign_id, investigator_id, 0, 0, maximum, actor_id, None, loss)
+
+
+def hit_at_zero(svc, campaign_id: int, investigator_id: int, maximum: Optional[int], loss: int, actor_id: object,
+                reason: Optional[str] = None, ref_id: Optional[int] = None
+                ) -> Tuple[Tuple[StdChange, ...], Optional[int]]:
+    """A hit on an investigator already at 0 in a standard 7e campaign, logged as Pulp's is (states.hit_at_zero): when
+    it changes a state, a history line of its own (states.HIT_AT_ZERO) comes first and the states are keyed to it, so
+    reverting it takes them away and puts back what it removed (the Dying a killing hit replaced). Returns (the
+    changes, that line's event; None when nothing changed, and then no line is written). () outside 7e."""
+    if S._pulp(svc, campaign_id) or not loss or int(loss) < 1:
+        return (), None
+    conn = svc.conn
+    conn.execute("SAVEPOINT s3_hit_at_zero")
+    ev = svc._log(campaign_id, actor_id, S.HIT_AT_ZERO, investigator_id, "hp", "0", str(int(loss)), reason,
+                  ref_id=ref_id)
+    out = after_hp(svc, campaign_id, investigator_id, 0, 0, maximum, actor_id, ev, int(loss))
+    if not out:
+        conn.execute("ROLLBACK TO s3_hit_at_zero")
+    conn.execute("RELEASE s3_hit_at_zero")
+    return (out, ev) if out else ((), None)
 
 
 def after_revert(svc, campaign_id: int, investigator_id: int, reverted_event: int, old: Optional[int],
@@ -350,4 +371,5 @@ def is_std(changes: Sequence[StateChange]) -> bool:
 
 
 __all__ = ["FIRST_AID", "MEDICINE", "StdChange", "after_hp", "after_revert", "at_zero", "change_lines", "con_failed",
-           "dying_failed", "half_of", "healing", "is_std", "reconcile", "recovery_extreme", "stabilised_failed", "state_added"]
+           "dying_failed", "half_of", "healing", "hit_at_zero", "is_std", "reconcile", "recovery_extreme",
+           "stabilised_failed", "state_added"]

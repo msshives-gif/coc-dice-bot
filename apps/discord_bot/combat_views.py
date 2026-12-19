@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 BUTTONS_MAX = 5                 # weapons shown as buttons on a roll; more: one chooser
 DAMAGE_WINDOW = 30 * 60         # the Armour and Apply buttons, as long as a roll's own buttons
 UNARMED_KEY = "unarmed"
+RANGES_SHOWN = 6                # base ranges named on a ranged check's post; more are counted
 EXTREME_LEVELS = (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
 
 
@@ -111,7 +112,10 @@ def _range_line(conn, roll, lang: str) -> Optional[str]:
     if len(weapons) == 1:
         where = render("cb_base_range_one", lang, weapon=weapons[0].name, range=weapons[0].range)
     elif weapons:
-        where = render("cb_base_range_many", lang, list=" · ".join(f"{w.name} {w.range}" for w in weapons[:6]))
+        shown = " · ".join(f"{w.name} {w.range}" for w in weapons[:RANGES_SHOWN])
+        if len(weapons) > RANGES_SHOWN:
+            shown += " " + render("cb_more", lang, n=len(weapons) - RANGES_SHOWN)
+        where = render("cb_base_range_many", lang, list=shown)
     else:
         where = render("cb_base_range_none", lang)
     return render("cb_range_line", lang, band=render(f"cb_band_{band}", lang), where=where)
@@ -247,6 +251,8 @@ def _part_text(p: dict, lang: str) -> str:
         body = str(abs(p["v"]))
     elif p["how"] == "max":
         body = render("cb_part_max", lang, expr=p["expr"], v=abs(p["v"]))
+    elif p["how"] == "min":
+        body = render("cb_part_least", lang, expr=p["expr"], v=abs(p["v"]))
     else:
         body = f"{p['expr']} [{', '.join(map(str, p['dice']))}]"
     return f"{render('cb_db', lang)} {body}" if p["k"] == "db" else body
@@ -263,10 +269,12 @@ def hit_text(hit: dict, lang: str) -> str:
     return render("cb_hit_sum", lang, parts=out, total=hit["total"])
 
 
-def _armour_tail(total: int, armour: Optional[int], lang: str) -> str:
+def _armour_tail(total: int, armour: Optional[int], lang: str, own: bool = False) -> str:
+    """What gets through the typed armour; own: said to be before the target's own armour (a campaign's post, whose
+    Apply takes a participant's sheet armour off too)."""
     if armour is None:
         return ""
-    return " " + render("cb_through", lang, armour=armour, left=C.through(total, armour))
+    return " " + render("cb_through_own" if own else "cb_through", lang, armour=armour, left=C.through(total, armour))
 
 
 def damage_text(d: C.Damage, lang: str) -> str:
@@ -287,7 +295,7 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("cb_extreme_impale", lang))
     elif hit["kind"] == C.MAXIMUM:
         lines.append(render("cb_extreme_blunt", lang))
-    lines.append(hit_text(hit, lang) + _armour_tail(hit["total"], d.armour, lang))
+    lines.append(hit_text(hit, lang) + _armour_tail(hit["total"], d.armour, lang, own=d.campaign_id is not None))
     lines += _notes(det, lang)
     if d.applied_to is not None:
         lines.append(render("cb_applied_mark", lang))
@@ -309,7 +317,7 @@ def _notes(det: dict, lang: str) -> List[str]:
         elif n.startswith("alt:"):
             out.append(render("cb_note_alt", lang, formula=det.get("formula") or "", used=det.get("used") or "",
                               band=render(f"cb_band_{det.get('band') or 'normal'}", lang)))
-    if det.get("extreme"):
+    if det.get("hits") and det["hits"][0].get("kind") in (C.MAXIMUM, C.IMPALE):     # not on an ordinary hit
         out.append(render("cb_note_fight_back", lang))
     return out
 
@@ -338,12 +346,15 @@ def _volley_line(v: dict, lang: str) -> str:
 
 def _auto_lines(d: C.Damage, lang: str) -> List[str]:
     det = d.detail
+    skill = (det.get("skill_names") or {}).get(lang) or det.get("skill") or ""
     lines = [render("cb_auto_head", lang, hero=det.get("hero") or "?", weapon=_weapon_label(d.weapon_name, lang) if
                     d.weapon_name else render("cb_no_weapon_name", lang), bullets=det["bullets"],
-                    skill=det.get("skill") or "", value=det.get("value") or 0, size=det.get("size") or 0)]
+                    skill=skill, value=det.get("value") or 0, size=det.get("size") or 0)]
     band = det.get("band")
-    if band:
-        lines.append(render("cb_auto_band", lang, band=render(f"cb_band_{band}", lang)))
+    if band:                    # as an ordinary ranged check's post: the band and the weapon's base range
+        where = render("cb_base_range_one", lang, weapon=d.weapon_name, range=det["base_range"]) \
+            if d.weapon_name and det.get("base_range") else render("cb_base_range_none", lang)
+        lines.append(render("cb_range_line", lang, band=render(f"cb_band_{band}", lang), where=where))
     lines += [_volley_line(v, lang) for v in det["volleys"]]
     if det.get("stopped"):
         lines.append(render("cb_auto_stopped", lang, left=det["stopped"]))
@@ -363,15 +374,14 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
         if d.armour is None:
             lines.append(render("cb_auto_total", lang, total=total))
         else:
-            lines.append(render("cb_auto_total_armour", lang, total=total, armour=d.armour,
+            lines.append(render("cb_auto_total_armour_own" if d.campaign_id is not None else "cb_auto_total_armour",
+                                lang, total=total, armour=d.armour,
                                 left=sum(C.through(h["total"], d.armour) for h in hits)))
     ammo = det.get("ammo")
     if ammo == "hand":
         lines.append(render("cb_ammo_hand", lang, used=det.get("fired", 0)))
     elif ammo is not None:
         lines.append(render("cb_ammo_left", lang, before=ammo[0], after=ammo[1]))
-    if det.get("extreme_any"):
-        lines.append(render("cb_note_fight_back", lang))
     lines.append(render("cb_auto_no_luck", lang))
     if d.applied_to is not None:
         lines.append(render("cb_applied_mark", lang))
@@ -437,7 +447,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                 row["malfunction"] = True
                 row["hits"], row["impales"] = 0, 0
                 volleys_out.append(row)
-                stopped = sum(x.bullets for x in plan_v if x.number > v.number)
+                stopped = sum(x.bullets for x in plan_v if x.number >= v.number)     # the jammed volley's too
                 break
             fired += v.bullets
             extreme = roll.effective_level in EXTREME_LEVELS
@@ -451,7 +461,10 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                 for i in range(n_hit):
                     hits.append(C.roll_hit(terms, [], C.IMPALE if i < n_imp else C.NORMAL))
             volleys_out.append(row)
+        from apps.discord_bot.improvement_views import skill_name
         detail = {"auto": True, "hero": inv.name, "bullets": bullets, "skill": target.label, "value": target.value,
+                  "skill_names": {code: skill_name(conn, target.key, code) for code in ("en", "zh")},
+                  "base_range": (weapon.range or "") if weapon is not None else "",
                   "size": bullets if bullets <= 3 else C.volley_size(target.value), "band": args.range or None,
                   "volleys": volleys_out, "hits": hits, "hit_count": hit_count, "fired": fired,
                   "stopped": stopped, "formula": weapon.damage if weapon else "", "extreme_any": bool(extreme_any),
@@ -664,30 +677,55 @@ class DamageView(discord.ui.View):
             name = skill_name(conn, roll.subject_key or "", plang)
         await interaction.response.send_message(render("b3_ticked_line", plang, skill=name), ephemeral=True)
         self.remove_item(self.tick_button)
-        await self.redraw(getattr(interaction, "message", None))
+        await self.redraw(getattr(interaction, "message", None), interaction.followup.send)
 
-    async def redraw(self, message) -> None:
-        """The post drawn again (armour typed, damage applied). A post in several messages: the last one is edited
-        with what fits; past that, the whole text follows as a new reply (nothing cut)."""
+    async def redraw(self, message, send=None) -> None:
+        """The post drawn again (armour typed, damage applied, a button gone) through redraw_post: every line kept,
+        the parts past the messages it has sent as further messages with ``send`` (the buttons on the last)."""
         if message is None:
             return
         d = self._damage()
         if d is None:
             return
-        text = damage_text(d, self.lang)
-        view = self if self.children else None
         try:
-            if len(text) <= 2000 and not [m for m in self.earlier_messages if m is not None]:
-                await message.edit(content=text, view=view)
-            else:
-                from cocbot.ui.pulp_text import split_message
-                parts = split_message(text)
-                await message.edit(content=parts[-1], view=view)
-                for m, part in zip([m for m in self.earlier_messages], parts[:-1]):
-                    if m is not None:
-                        await m.edit(content=part)
+            self.message, self.earlier_messages = await redraw_post(
+                message, self.earlier_messages, damage_text(d, self.lang), self if self.children else None, send,
+                self.lang)
         except discord.HTTPException:
             log.warning("Could not redraw damage post %s", self.damage_id)
+
+
+async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: str):
+    """The one redraw of a post that may be in several messages (``earlier``: the ones before ``message``, which holds
+    the buttons; None: one that cannot be edited). The text is split at line ends (split_message: nothing cut) and
+    laid over the messages in order; parts past them go out with ``send`` (text, **kw) as further messages, the
+    buttons moving to the last; a shorter text leaves its spare first messages saying the post goes on below.
+    Returns (the message holding the buttons now, the messages before it)."""
+    from apps.discord_bot.pulp_next import hold
+    from apps.discord_bot.sanity_day_views import _editable
+    from cocbot.ui.pulp_text import split_message
+    held = [*earlier, message]
+    parts = split_message(text) or [""]
+    if len(parts) < len(held):
+        parts = [render("cb_part_moved", lang)] * (len(held) - len(parts)) + parts
+    for m, part in zip(held[:-1], parts):
+        if m is not None:
+            await m.edit(content=part)
+    rest = parts[len(held):]
+    await message.edit(content=parts[len(held) - 1], view=None if rest else view)
+    if not rest:
+        return message, list(earlier)
+    out_earlier = [*earlier, message]
+    last = message
+    none = discord.AllowedMentions.none()
+    for n, part in enumerate(rest):
+        if n < len(rest) - 1:
+            out_earlier.append(_editable(await send(part, allowed_mentions=none)))
+            continue
+        sent = await send(part, allowed_mentions=none, **({"view": view} if view is not None else {}))
+        hold(view, sent)
+        last = _editable(sent)
+    return last, out_earlier
 
 
 def _name_of(db_path: str, investigator_id: int) -> str:
@@ -704,6 +742,7 @@ class ArmourModal(discord.ui.Modal):
         super().__init__(title=label("cb_armour_title", lang, 45))
         self.parent, self.lang, self.message = parent, lang, message
         self.points = discord.ui.TextInput(label=label("cb_armour_field", lang, 45), required=False, max_length=2,
+                                           placeholder=label("cb_armour_ph", lang, 100),
                                            default=None if current is None else str(current))
         self.add_item(self.points)
 
@@ -724,7 +763,7 @@ class ArmourModal(discord.ui.Modal):
             C.set_armour(conn, d.id, n, interaction.user.id)
         await interaction.response.send_message(render("cb_armour_set", self.lang, armour="—" if n is None else n),
                                                 ephemeral=True)
-        await self.parent.redraw(self.message)
+        await self.parent.redraw(self.message, interaction.followup.send)
 
 
 class ApplyPickView(discord.ui.View):
@@ -766,7 +805,7 @@ class ApplyPickView(discord.ui.View):
         if self.parent.apply_button is not None:
             self.parent.remove_item(self.parent.apply_button)
             self.parent.apply_button = None
-        await self.parent.redraw(self.parent.message)
+        await self.parent.redraw(self.parent.message, interaction.followup.send)
 
 
 # --- applying the damage --------------------------------------------------------------------------------------------
@@ -835,29 +874,72 @@ def _name_of_conn(conn, investigator_id: int) -> str:
 
 def applied_post(db_path: str, a: Applied, lang: str, key: str):
     """(text, view) of the applied damage: one block per hit with the writer's own result lines and the states it
-    set, and the buttons those states bring (dying, a big hit's Roll CON)."""
+    set, and the buttons of the states held after the last hit only (a Dying a later Dead replaced brings none; a
+    big hit's Roll CON only while nobody has fallen and no later hit has come since). With several hits, a hit's own
+    line pointing to a button below is left out and the buttons on the post are said once, at the end."""
     from apps.discord_bot.pulp_next import con_view, dying_view, join_views
-    d = a.damage
-    states: list = []
+    from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held
+    written = [r for r in a.rows if r[4] is not None]
+    states = [c for r in written for c in r[4].states]
+    with get_conn(db_path) as conn:
+        final = held(conn, a.campaign_id, a.investigator_id)
+    kept = tuple(c for c in states if c.added and c.key in final)       # set by a hit and still held at the end
+    dying = dying_view(db_path, kept, lang, key) if kept else None
+    if dying is not None and type(dying).__name__ == "MajorConView":
+        from apps.discord_bot.wound_views import hit_gone
+        if hit_gone(db_path, a.campaign_id, a.investigator_id, dying.hit_event, final) is not None:
+            dying = None                                                 # a later hit came after the Major Wound
     con = None
-    for n, total, after, amount, res in a.rows:
-        if res is None:
-            continue
-        states += list(res.states)
-        if con is None and res.hp_event_id is not None:
-            con = con_view(db_path, a.campaign_id, a.investigator_id, res.hp_event_id, lang, f"{key}:{n}")
-    dying = dying_view(db_path, tuple(states), lang, key) if states else None
+    if not ({DYING, DEAD, UNCONSCIOUS_ZERO, UNCONSCIOUS_CON} & set(final)):
+        for n, total, after, amount, res in reversed(written):
+            if res.hp_event_id is not None:
+                con = con_view(db_path, a.campaign_id, a.investigator_id, res.hp_event_id, lang, f"{key}:{n}")
+                if con is not None:
+                    break
     try:
         view = join_views(dying, con)
     except ValueError:
         view = dying or con
-    return "\n".join(per_lang(lang, lambda l: _applied_lines(a, l))), view
+    tail = _button_kind(dying, con)
+    return "\n".join(per_lang(lang, lambda l: _applied_lines(a, l, kept, tail))), view
 
 
-def _applied_lines(a: "Applied", lang: str) -> List[str]:
+def _button_kind(dying, con) -> Optional[str]:
+    """Which wound button the applied post carries, for its closing line (None: none that a hit's line names)."""
+    name = type(dying).__name__ if dying is not None else ""
+    if name == "MajorConView":
+        return "major"
+    if name == "StabilisedView":
+        return "stabilised"
+    if name == "StdDyingView" or (name == "DyingView" and getattr(dying, "con_button", None) is not None):
+        return "dying"
+    return None
+
+
+def _below_hints(changes, lang: str) -> dict:
+    """The lines a hit's result says that point to a button below (a line: its stand-in, or None to leave it out)."""
+    from cocbot.pulp.states import DYING, MAJOR_WOUND, STABILISED
+    out: dict = {}
+    for c in changes or ():
+        if not (c.added or c.restored):
+            continue
+        std = getattr(c, "std", False)
+        if c.key == DYING:
+            out[render("s3_dying_hint" if std else "s1_dying_hint", lang, name=c.name)] = None
+        elif c.key == STABILISED:
+            out[render("s3_stabilised_hint", lang, name=c.name)] = None
+        elif c.key == MAJOR_WOUND and std:
+            half = getattr(c, "half", None)
+            line = render("s3_major", lang, name=c.name, half=half)
+            out[line] = render("cb_major_line", lang, name=c.name, half=half)
+    return out
+
+
+def _applied_lines(a: "Applied", lang: str, kept=(), tail: Optional[str] = None) -> List[str]:
     from cocbot.ui.quick_adjust_text import result_text
     d = a.damage
-    head = render("cb_applied_head" if len(a.rows) > 1 else "cb_applied_head_one", lang,
+    many = len(a.rows) > 1
+    head = render("cb_applied_head" if many else "cb_applied_head_one", lang,
                   weapon=_weapon_label(d.weapon_name, lang), name=a.name, hits=len(a.rows))
     lines = [head]
     if d.armour is not None:
@@ -865,14 +947,51 @@ def _applied_lines(a: "Applied", lang: str) -> List[str]:
     if a.own:
         lines.append(render("cb_applied_own", lang, name=a.name, armour=a.own))
     for n, total, after, amount, res in a.rows:
-        prefix = render("cb_applied_hit", lang, n=n, total=total, amount=amount) if len(a.rows) > 1 else \
+        prefix = render("cb_applied_hit", lang, n=n, total=total, amount=amount) if many else \
             render("cb_applied_one", lang, total=total, amount=amount)
         if res is None:
             lines.append(prefix + " " + render("cb_applied_nothing", lang))
             continue
         lines.append(prefix)
-        lines.append(result_text(res, lang, insanity_line=False))      # with the states the hit set
+        text = result_text(res, lang, insanity_line=False)       # with the states the hit set
+        if many:                                                  # the buttons are said once, below
+            hints = _below_hints(res.states, lang)
+            text = "\n".join(hints[x] if x in hints else x for x in text.split("\n") if hints.get(x, x) is not None)
+        lines.append(text)
+    if many:
+        lines.append(_tail_line(tail, kept, a.name, lang))
     return lines
+
+
+def _tail_line(tail: Optional[str], kept, name: str, lang: str) -> str:
+    """The applied post's closing line with several hits: the buttons it carries, for the states held after the last
+    hit."""
+    std = any(getattr(c, "std", False) for c in kept)
+    if tail == "dying":
+        return render("s3_dying_hint" if std else "s1_dying_hint", lang, name=name)
+    if tail == "stabilised":
+        return render("s3_stabilised_hint", lang, name=name)
+    if tail == "major":
+        return render("cb_major_con_below", lang, name=name)
+    return render("cb_applied_end", lang)
+
+
+# --- an opposed roll with a combat skill ---------------------------------------------------------------------------
+
+def opposed_damage_line(conn, winner, lang: str) -> Optional[str]:
+    """The line on an opposed roll's comparison when its winner rolled a combat skill of their own investigator: the
+    bot offers no damage there, and the dice command rolls it (the weapons on the sheet for that skill, or unarmed for
+    Brawl). None: no such winner."""
+    if winner is None or winner.subject_kind != "skill" or winner.investigator_id is None or not winner.met \
+            or C.family(conn, winner.subject_key) is None:
+        return None
+    weapons = [(w.name, w.damage) for w in _weapons_for(conn, winner) if w.damage]
+
+    def one(l: str) -> str:
+        shown = weapons or ([(render("cb_unarmed", l), C.UNARMED)] if winner.subject_key == "brawl" else [])
+        how = " · ".join(f"`/roll {f}` ({n})" for n, f in shown[:3]) if shown else render("cb_opp_no_weapon", l)
+        return render("cb_opp_damage", l, name=winner.investigator_name or "?", how=how)
+    return "\n".join(per_lang(lang, lambda l: [one(l)]))
 
 
 # --- the armour note on the Keeper's other ways of hitting ----------------------------------------------------------
@@ -889,5 +1008,5 @@ def armour_note(conn, investigator_id: Optional[int], name: str, lang: str) -> O
 
 
 __all__ = ["DamageView", "add_damage_buttons", "apply_damage", "applied_post", "armour_note", "auto_fire",
-           "auto_fire_roll", "band_dice", "damage_choices", "damage_text", "press_damage", "range_line",
-           "result_lines", "roll_damage"]
+           "auto_fire_roll", "band_dice", "damage_choices", "damage_text", "opposed_damage_line", "press_damage",
+           "range_line", "redraw_post", "result_lines", "roll_damage"]

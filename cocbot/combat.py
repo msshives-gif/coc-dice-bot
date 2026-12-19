@@ -34,7 +34,11 @@ IMPALE_WORDS = ("knife", "dagger", "sword", "sabre", "saber", "rapier", "spear",
                 "bayonet", "blade", "machete", "stiletto", "pike", "lance", "javelin", "harpoon", "trident",
                 "cleaver", "katana", "dart", "razor", "sickle", "scythe",
                 "刀", "剑", "矛", "斧", "箭", "匕首", "刺刀", "戟")
-AUTO_WORDS = ("burst", "auto", "full", "连发", "点射", "全自动", "自动")
+# "Automatic" in a weapon's attacks text (docs/ROLLS.md "Automatic fire"): the word burst, or auto / automatic / full
+# auto as a word of its own, never as part of semi-automatic, semi-auto or autoloading; 连发, 点射, 全自动, or 自动 not
+# as part of 半自动 or 自动装填
+_AUTO_EN = re.compile(r"\bbursts?\b|(?<![\w-])(?<!semi )(?:full[\s-]*)?auto(?:matic)?\b(?![-\s]?load)", re.IGNORECASE)
+_AUTO_ZH = re.compile(r"连发|点射|全自动|(?<!半)自动(?!装填)")
 UNARMED = "1D3+DB"
 MAX_ARMOUR = 99
 MAX_BULLETS = 100
@@ -95,8 +99,8 @@ def automatic(skill_key: Optional[str], attacks: Optional[str]) -> bool:
     """A weapon that fires bursts or full auto: the Submachine Gun or Machine Gun skill, or attacks text naming it."""
     if skill_key in AUTO_SKILLS:
         return True
-    low = (attacks or "").casefold()
-    return any(w in low for w in AUTO_WORDS)
+    text = attacks or ""
+    return bool(_AUTO_EN.search(text) or _AUTO_ZH.search(text))
 
 
 # --- formulas -------------------------------------------------------------------------------------------------
@@ -144,7 +148,7 @@ def _parse_one(t: str) -> Optional[List[Term]]:
                 return None
             out.append(Term(sign, "num", value=int(m.group(6))))
         pos = m.end()
-    if not any(x.kind == "dice" for x in out) or sum(x.count for x in out) > dice.MAX_DICE_COUNT:
+    if not any(x.kind in ("dice", "num") for x in out) or sum(x.count for x in out) > dice.MAX_DICE_COUNT:
         return None
     return out
 
@@ -188,8 +192,9 @@ _DBRE = re.compile(r"^([+-]?)(?:(\d+)D(\d+)|(\d+))$", re.IGNORECASE)
 
 
 def db_terms(bonus: Optional[str], share: str) -> Optional[List[Term]]:
-    """The damage bonus as terms at the share given (half: a die's sides halved, 1D4 is 1D2 and 1D6 is 1D3; a number
-    halved toward 0: ours). [] for none or 0; None when the bonus is unknown (no STR or SIZ)."""
+    """The damage bonus as terms at the share given (half: an even number of dice halved, 2D6 is 1D6; else a die's
+    sides halved, 1D4 is 1D2 and 1D6 is 1D3; a number halved toward 0: ours). [] for none or 0; None when the bonus
+    is unknown (no STR or SIZ)."""
     if share == "none":
         return []
     if bonus is None:
@@ -201,7 +206,9 @@ def db_terms(bonus: Optional[str], share: str) -> Optional[List[Term]]:
     if m.group(2) is not None:
         count, sides = int(m.group(2)), int(m.group(3))
         if share == "half":
-            if sides % 2 == 0:
+            if count > 1 and count % 2 == 0:
+                count //= 2
+            elif sides % 2 == 0:
                 sides //= 2
             elif count > 1:
                 count //= 2
@@ -225,12 +232,15 @@ NORMAL, MAXIMUM, IMPALE = "normal", "max", "impale"
 
 
 def _part(kind: str, t: Term, how: str) -> dict:
-    """One shown part: kind weapon|db|extra; how roll|max|num; dice: each die rolled."""
+    """One shown part: kind weapon|db|extra; how roll|max|min|num; dice: each die rolled. At the maximum a subtracted
+    die gives its least (1 a die), so the hit is at its most."""
     rolled: List[int] = []
     if t.kind == "dice":
         if how == "roll":
             rolled = dice.roll_dice(t.count, t.sides)
             total = sum(rolled)
+        elif t.sign < 0:
+            how, total = "min", t.count
         else:
             total = t.count * t.sides
     else:
@@ -241,13 +251,15 @@ def _part(kind: str, t: Term, how: str) -> dict:
 def roll_hit(weapon: Sequence[Term], bonus: Optional[List[Term]], kind: str = NORMAL) -> dict:
     """One hit: every part shown and the total (never below 0: ours). bonus: the damage bonus at its share ([]: none;
     None: unknown, said on the post). MAXIMUM and IMPALE take the weapon and the bonus at their maximum; IMPALE adds
-    another roll of the weapon's dice (its dice only: not its numbers, not the bonus; ours)."""
+    another roll of the weapon's dice (its dice added, not subtracted ones, not its numbers, not the bonus; ours). A
+    formula that subtracts DB ("1D6-DB") subtracts the bonus."""
     how = "roll" if kind == NORMAL else "max"
     own = [t for t in weapon if t.kind not in ("db", "hdb")]
+    db_sign = next((t.sign for t in weapon if t.kind in ("db", "hdb")), 1)
     parts = [_part("weapon", t, how) for t in own]
-    parts += [_part("db", t, how) for t in bonus or ()]
+    parts += [_part("db", Term(t.sign * db_sign, t.kind, t.count, t.sides, t.value), how) for t in bonus or ()]
     if kind == IMPALE:
-        parts += [_part("extra", t, "roll") for t in own if t.kind == "dice"]
+        parts += [_part("extra", t, "roll") for t in own if t.kind == "dice" and t.sign > 0]
     return {"kind": kind, "parts": parts, "total": max(0, sum(p["v"] for p in parts)), "db_unknown": bonus is None}
 
 
@@ -324,8 +336,27 @@ def record_range(conn: sqlite3.Connection, roll_id: int, band: str) -> None:
 
 
 def range_of(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
-    r = conn.execute("SELECT band FROM combat_ranges WHERE roll_id=?", (int(roll_id),)).fetchone()
-    return r[0] if r else None
+    """The range the roll was asked at: its own, else that of the roll it stands in for (a talent applied after the
+    roll, a pushed roll: cocbot.pulp.roll_talents.chain), newest first."""
+    from cocbot.pulp.roll_talents import chain
+    for rid in reversed(chain(conn, int(roll_id))):
+        r = conn.execute("SELECT band FROM combat_ranges WHERE roll_id=?", (int(rid),)).fetchone()
+        if r:
+            return r[0]
+    return None
+
+
+def luck_refusal(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
+    """Why Luck cannot change this roll (a message code; None: nothing here stops it): its damage was already rolled
+    from this result, or it is a volley of automatic fire (no Luck there: ours)."""
+    if conn.execute("SELECT 1 FROM combat_damage WHERE roll_id=? AND request_key LIKE 'dmg:%' LIMIT 1",
+                    (int(roll_id),)).fetchone():
+        return "cb_luck_after_damage"
+    r = conn.execute("SELECT detail_json FROM combat_damage WHERE request_key LIKE 'auto:%' AND roll_id<=? "
+                     "ORDER BY roll_id DESC LIMIT 1", (int(roll_id),)).fetchone()
+    if r and any(v.get("roll_id") == int(roll_id) for v in json.loads(r[0] or "{}").get("volleys") or ()):
+        return "cb_luck_auto"
+    return None
 
 
 @dataclass
@@ -405,6 +436,6 @@ def clean_armour(value: object) -> Optional[int]:
 
 __all__ = ["AUTO_SKILLS", "BANDS", "Damage", "IMPALE", "IMPALE_WORDS", "MAXIMUM", "NORMAL", "Volley", "automatic",
            "band_formula", "bonus_for", "claim_apply", "clean_armour", "damage_by_id", "damage_by_key", "db_share",
-           "db_terms", "family", "formula_text", "impales", "malfunctioned", "parse_formula", "plain_ammo",
-           "range_of", "ranged", "record_range", "roll_hit", "set_armour", "store_damage", "through", "volley_hits",
+           "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "parse_formula",
+           "plain_ammo", "range_of", "ranged", "record_range", "roll_hit", "set_armour", "store_damage", "through", "volley_hits",
            "volley_size", "volleys"]

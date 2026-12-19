@@ -113,6 +113,55 @@ class CombatTests(rs.RsBase):
         self.assertEqual(hits, [("24", "18"), ("18", "11"), ("11", "0")])
         self.assertIn("dying", {getattr(s, "state_key", None) for s in states})
 
+    def test_a_long_automatic_post_keeps_every_line_after_armour(self):
+        # 30 bullets at Submachine Gun 99, every die 1 (01: all hit): one message of under 2,000 characters, which
+        # typed armour makes longer than one message holds; the rest goes out as a further message with the buttons
+        from apps.discord_bot.combat_views import damage_text
+        from cocbot.characters.service import InvestigatorService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Submachine Gun", 99)
+            c.execute("UPDATE investigator_weapons SET ammo='100' WHERE name='Tommy gun'")
+            c.commit()
+        i = self.check("Submachine Gun", *([1] * 900), bullets=30)
+        self.assertEqual(len(i.response.calls) + len(i.followup.calls), 1)
+        view = i.response.calls[0][2]["view"]
+        press = play.it(KEEPER, TABLE)
+        self.arun(view.armour_button.callback(press))
+        modal = press.response.calls[0][1][0]
+        set_input(modal.points, "1")
+        modal.message = Message()
+        typed = play.it(KEEPER, TABLE)
+        self.arun(modal.on_submit(typed))
+        shown = [modal.message.edits[-1]["content"]] + [a[0] for a, _ in typed.followup.calls]
+        self.assertEqual(len(shown), 2)
+        self.assertIs(typed.followup.calls[-1][1]["view"], view)
+        self.assertIsNone(modal.message.edits[-1]["view"])
+        self.assertEqual("\n".join(shown), damage_text(view._damage(), "en"))
+
+    def test_a_replaced_roll_keeps_its_range(self):
+        # very long range, a penalty die: 02 and 72, the 72 stands (a failure); Beady Eye removes the penalty die, so
+        # the 02 stands (Extreme met, not 01): the damage-by-range weapon does its very long 1D3, an ordinary hit
+        from cocbot.characters.sheet_rest import SheetRestService
+        play.PulpDiscordTests.give(self, "beady_eye")
+        with self.conn() as c:
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Scatter", skill="Handgun", damage="2D6/1D6/1D3")
+        roll = self.check("Handgun", 2, 0, 7, bonus_penalty=-1, range=play.choice("very_long"))
+        press = play.it(ALICE, TABLE)
+        self.arun(roll.response.calls[0][2]["view"].apply_buttons[0].callback(press))
+        shot = play.text_of(self.damage(press, "Scatter", 2).response.calls[0])
+        self.assertIn("1D3 [2] = **2**", shot)
+        self.assertIn("impales only on a roll of 01", shot)
+
+    def test_a_semi_automatic_weapon_refuses_bullets(self):
+        from cocbot.characters.sheet_rest import SheetRestService, load_weapons
+        with self.conn() as c:
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Glock", skill="Handgun", damage="1D10",
+                                           attacks="1 (3) semi-automatic", ammo="15")
+        i = self.check("Handgun", 1, 3, 3, bullets=3)
+        self.assertIn("does not fire bursts", play.text_of(i.response.calls[0]))
+        with self.conn() as c:
+            self.assertEqual(next(w.ammo for w in load_weapons(c, self.ada_id) if w.name == "Glock"), "15")
+
 
 if __name__ == "__main__":
     unittest.main()

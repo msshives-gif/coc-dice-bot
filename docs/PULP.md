@@ -1057,8 +1057,7 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   removal line's new value), so a mark the Keeper removed by hand never returns this way; removals written before
   this were tied to no change, so reverting an older change puts back nothing (the Keeper reverts the removal's own
   line). A mark the Keeper has put back by hand is not doubled, nothing comes back beside Dead, and one Unconscious
-  mark at most is held. A hit on an
-  investigator already at 0 writes no hit-point line, so what it sets has no hit to revert: the Keeper removes it.
+  mark at most is held.
   When a campaign moves to Pulp, Major Wound and Stabilised are removed (the Keeper's reply names whom) and are not
   marked again if it moves back. The week's recovery knows no weeks: posted again within twelve hours it asks first,
   and after that it posts without asking. The hourly and the dying CON rolls are offered on each post, not tied to a clock;
