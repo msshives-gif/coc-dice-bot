@@ -8,7 +8,8 @@ in (docs/PULP.md "Sanity over a day", "Bouts of madness").
   Keeper's /pulp table bout naming them) is a "sanity_bout" campaign event (Insane recall's is its own "pulp_bout").
   The bot keeps no round clock: a bout is taken as possibly still running until the game day ends or the Keeper says
   it is over ("sanity_bout_over", ref_id: the bout event). While one may be running, a Sanity loss the Keeper enters
-  asks whether the bout is over (no Sanity is lost during a bout, Keeper Rulebook p. 156).
+  asks whether the bout is over (no Sanity is lost during a bout, Keeper Rulebook p. 156): the Sanity loss form, and
+  (batch 14 S-2) a loss typed with `/adjust`, `/keeper adjust` or the Keeper Console's Adjust form.
 """
 from __future__ import annotations
 
@@ -144,6 +145,33 @@ def open_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
     return int(r[0]), what.rsplit(": ", 1)[-1]
 
 
+def typed_loss_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
+                    typed: object) -> Optional[Tuple[int, str]]:
+    """Batch 14 S-2: a Sanity loss typed with `/adjust` or `/keeper adjust` (`san:-3`, or a total below the current
+    value) asks the Sanity loss form's bout question before anything is written: open_bout of the participant, read
+    now. None: the text is no loss (or one the writer refuses anyway), or no bout may be running."""
+    text = str(typed or "").strip()
+    if not text:
+        return None
+    from cocbot.campaigns.service import CampaignService, resource_value
+    from cocbot.characters.service import CharacterError
+    from cocbot.ui.keeper_text import parse_adjust
+    svc = CampaignService(conn)
+    p = svc._participant(int(campaign_id), int(investigator_id))
+    if p is None or p.status != "active":
+        return None
+    current = resource_value(svc._view(p), "san")
+    if current is None:
+        return None
+    try:
+        target = parse_adjust({"san": text}, {"san": current}).get("san")
+    except CharacterError:
+        return None
+    if target is None or max(0, int(target)) >= int(current):
+        return None
+    return open_bout(conn, campaign_id, investigator_id)
+
+
 def end_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, bout_event: int) -> bool:
     """The Keeper says the bout is over: recorded once (False: it was already)."""
     from cocbot.campaigns.service import CampaignService
@@ -167,4 +195,4 @@ def end_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inves
 
 __all__ = ["BOUT_EVENT", "BOUT_OVER", "BOUT_TABLES_7E", "BOUT_TABLES_PULP", "PICK_TABLES", "bout_rolled", "bout_tables",
            "button_code", "claim_bout", "end_bout", "is_bout_table", "localized", "log_bout", "open_bout", "pick_name",
-           "record_bout"]
+           "record_bout", "typed_loss_bout"]

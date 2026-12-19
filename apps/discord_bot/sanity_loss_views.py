@@ -142,6 +142,10 @@ class SanityLossModal(discord.ui.Modal):
             return
         await self.enter(interaction)
 
+    def recheck(self, conn, user_id: object) -> None:
+        """The bout question's "The bout is over" (BoutQuestionView): the roll still open, its loss still not entered."""
+        SL.check_press(conn, user_id, self.roll_id)
+
     async def enter(self, interaction: discord.Interaction, said: Optional[str] = None) -> None:
         """The loss written and posted, with all its buttons. said (fix FX13Z): the Keeper's answer to the bout
         question, its first line; the post then goes out as a follow-up (the answer itself closed the question)."""
@@ -235,7 +239,8 @@ class BoutQuestionView(discord.ui.View):
         if self.done or self.asked is None:
             return
         try:
-            await self.asked.edit_original_response(content=render("fx13z_bout_unanswered", self.lang), view=None)
+            await self.asked.edit_original_response(
+                content=render(getattr(self.modal, "unanswered", "fx13z_bout_unanswered"), self.lang), view=None)
         except (discord.HTTPException, AttributeError):
             log.warning("Could not close the unanswered bout question")
 
@@ -265,7 +270,7 @@ class BoutQuestionView(discord.ui.View):
         from cocbot.campaigns.sanity_bouts import end_bout
         try:
             with get_conn(self.db_path) as conn:
-                SL.check_press(conn, interaction.user.id, self.modal.roll_id)      # still open, still not entered
+                self.modal.recheck(conn, interaction.user.id)       # still open, still not entered (the form's)
                 end_bout(conn, interaction.user.id, self.campaign_id, self._investigator(conn), self.bout_event)
         except SL.AlreadyApplied as e:
             await _private(interaction, _already(e.loss, self.lang, self.db_path))
@@ -288,6 +293,35 @@ class BoutQuestionView(discord.ui.View):
             await interaction.followup.send(render("fx13z_bout_still_said", self.lang, name=self.name)[:2000])
         except discord.HTTPException:
             log.warning("Could not say that no loss was entered during the bout")
+
+
+class TypedLoss:
+    """Batch 14 S-2: a Sanity loss typed with `/adjust`, `/keeper adjust` or the Keeper Console's Adjust form, held
+    behind the Sanity loss form's own question (BoutQuestionView) while a bout may still be running: nothing is written
+    until a Keeper answers. enter(interaction, said) writes and posts it after "The bout is over" (its writer refuses
+    then whatever it would have refused)."""
+    unanswered = "b14s_bout_unanswered"
+
+    def __init__(self, db_path: str, lang: str, name: str, enter):
+        self.db_path, self.lang, self.investigator_name = db_path, lang, name
+        self._enter = enter
+
+    def recheck(self, conn, user_id: object) -> None:
+        return None
+
+    async def enter(self, interaction: discord.Interaction, said: Optional[str] = None) -> None:
+        await self._enter(interaction, said)
+
+
+async def ask_typed_bout(interaction: discord.Interaction, entry: TypedLoss, campaign_id: int, found, typed: str,
+                         public: bool = False) -> None:
+    """Batch 14 S-2: the question of ask_bout for a typed loss. A Keeper's is private, as the form's; a player's
+    `/adjust` asks in the channel, where a Keeper can answer it (the bot's own reading)."""
+    view = BoutQuestionView(entry, campaign_id, found[0], entry.investigator_name)
+    await interaction.response.send_message(
+        render("fx13z_bout_question", entry.lang, name=entry.investigator_name, bout=found[1], typed=typed)[:2000],
+        view=view, ephemeral=not public)
+    view.asked = interaction
 
 
 class ReduceView(discord.ui.View):

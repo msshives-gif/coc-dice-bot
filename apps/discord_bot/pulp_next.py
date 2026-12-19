@@ -128,6 +128,18 @@ def heal_candidates(conn, roll):
     return out
 
 
+def self_heal_refusal(conn, roll, target_id: int):
+    """Batch 14 S-4: why the roller's own investigator is not this roll's patient: marked Unconscious or Dying in the
+    campaign (another participant may still heal them). None: they may be. Outside a campaign there are no marks."""
+    if roll.campaign_id is None or roll.investigator_id is None or int(target_id) != int(roll.investigator_id):
+        return None
+    from cocbot.i18n import Msg
+    from cocbot.pulp.states import DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held
+    if not {DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO} & set(held(conn, roll.campaign_id, int(target_id))):
+        return None
+    return Msg("b14s_heal_self_marked", name=roll.investigator_name or "?")
+
+
 def dying_ids(conn, campaign_id, people) -> set:
     """Lane S1: which of ``people`` the bot holds as dying in the campaign."""
     from cocbot.pulp.states import DYING, held
@@ -453,8 +465,14 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
         with get_conn(parent.db_path) as conn:
             done = heal_done(conn, roll.id)
             people = [] if done else heal_candidates(conn, roll)
+            own = None if done or roll.investigator_id is None else self_heal_refusal(conn, roll, roll.investigator_id)
+        if own is not None:                     # batch 14 S-4: not the roller's own patient while marked
+            people = [i for i in people if i.id != roll.investigator_id]
         if done:
             await _say(interaction, f"⚠️ {render('nb_heal_done', lang)}")
+            return
+        if not people and own is not None:
+            await _say(interaction, f"⚠️ {localize(own, lang)}")
             return
         if not people:
             await _say(interaction, f"⚠️ {render('nb_heal_nobody', lang)}")
@@ -533,6 +551,9 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
         marks = held(svc.conn, roll.campaign_id, view.id)
         if DEAD in marks:
             raise InvalidState(Msg("sw_w_heal_dead", name=view.name))
+        own = self_heal_refusal(svc.conn, roll, view.id)        # batch 14 S-4: read again under the write lock
+        if own is not None:
+            raise InvalidState(own)
         if not std and roll.subject_key == "medicine" and DYING in marks:
             raise InvalidState(Msg("sw_w_heal_dying_medicine", name=view.name))
         if pulp_med:                                    # fix run FXCLS, S-2: read again under the write lock
@@ -1400,7 +1421,15 @@ class DyingView(_OnceView):
             self.avoid_button = self.button("s1_btn_avoid_death", "💀", self._avoid)
 
     def precheck(self) -> Optional[str]:
+        if self._standard_now():                # batch 14 S-5: Roll CON follows 7e; Avoid death refuses (_gone)
+            return None
         return self._gone(())
+
+    def _standard_now(self) -> bool:
+        """Batch 14 S-5: the campaign plays standard 7e now (switched from Pulp since this post)."""
+        from cocbot.campaigns.service import CampaignService
+        with get_conn(self.ctx.db_path) as conn:
+            return CampaignService(conn).channel_rules(self.campaign_id)[1].ruleset != PULP
 
     def _gone(self, want) -> Optional[str]:
         why = reason_gone(self.ctx.db_path, self.campaign_id, self.investigator_id, self.name, self.hit, want)
@@ -1408,6 +1437,9 @@ class DyingView(_OnceView):
 
     async def _con(self, interaction: discord.Interaction) -> bool:
         from cocbot.pulp.states import DYING, dying_roll_outcome
+        if self._standard_now():                # batch 14 S-5: the dying roll by the campaign's rules now (7e), as
+            from apps.discord_bot.wound_views import std_dying_con      # a plain /check CON is read
+            return await std_dying_con(self, interaction)
         why = self._gone((DYING,))
         if why is not None:
             await _say(interaction, f"⚠️ {why}")

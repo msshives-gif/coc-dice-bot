@@ -256,6 +256,7 @@ class Development:
     campaign_id: Optional[int] = None
     skipped: Tuple[str, ...] = ()       # ticks it could not roll (holding_refusal): cleared, nothing rolled
     san_max: Optional[int] = None
+    san_held: bool = False              # batch 14 S-1: the 2D6 was not written (Permanently insane holds)
 
     @property
     def san_rolled(self) -> int:
@@ -322,7 +323,11 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
         total = sum(g.sanity for g in gains)
         before = after = inv.san
         maximum = inv.derived().san_max
-        if total and before is not None:
+        held = False
+        if total and before is not None and svc is not None:
+            from cocbot.campaigns.sanity_day import gain_refusal    # batch 14 S-1: no gain while Permanently insane
+            held = gain_refusal(conn, campaign_id, inv.id, inv.name) is not None   # type: ignore[arg-type]
+        if total and before is not None and not held:
             after = min(maximum, before + total) if maximum is not None else before + total
             if after != before:
                 if svc is not None:
@@ -334,7 +339,7 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
         conn.rollback()
         raise
     conn.commit()
-    return Development(inv, tuple(gains), before, after, campaign_id, tuple(skipped), maximum)
+    return Development(inv, tuple(gains), before, after, campaign_id, tuple(skipped), maximum, held)
 
 
 __all__ = ["Development", "Gain", "TICK_WINDOW_SECONDS", "develop", "earns", "holding_refusal", "is_ticked", "offer",

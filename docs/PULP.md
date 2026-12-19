@@ -960,13 +960,18 @@ condition, these and the insanities of "Sanity over a day", are described togeth
   or is marked Dead. A confirmation opened
   from one of them and cancelled leaves the buttons live; its Confirm reads the same reason again, inside the
   transaction that spends the Luck, and spends nothing when it is gone. A hit's **Roll CON** is never read as the
-  dying roll.
+  dying roll. Batch 14 S-5 (Keeper Rulebook pp. 120-121): after the campaign switches to standard 7e, an old dying
+  post's **Roll CON (dying)** makes the standard 7e dying roll, as a plain `/check CON` is read then (a success posts
+  the 7e dying button for the next round; a failure marks Dead); only its **Avoid death** refuses, being Pulp's.
 - A hero who returns to a campaign (a join after leaving it) with hit points above 0, healed meanwhile in another
   campaign or on the personal sheet, loses Dying and the Unconscious from reaching 0 at the join: the join is the one
   place a participant's hit points arrive other than through the campaign's writers. Reverting the removal of Dying
   while Dead is held, or of Dead while Dying is held, restores nothing (it is refused). The Heal chooser of a First Aid or Medicine roll lists dying
   participants first, marked, and a heal that ends Dying says the hero is stabilised (First Aid's 1D4, or 4 on an
-  Extreme success, as item 2.15 gives).
+  Extreme success, as item 2.15 gives). Batch 14 S-4: the roller's own investigator is not the roll's patient while
+  marked Unconscious or Dying (left out of the chooser, refused in words when nobody else is hurt, and refused again
+  at the pick); another participant's roll may still heal them. Outside a campaign there are no marks, so nothing
+  changes there.
 - A roll by a participant marked unconscious, dying or dead carries one line saying so; nothing is refused, the
   Keeper decides. Avoiding Certain Death for a hero not marked dying or dead says first that it spends all their
   Luck for no effect on their state; it is still allowed.
@@ -1045,7 +1050,9 @@ and buttons); migration 118.
   Cthulhu p. 74), so the post says so and carries the two bout buttons for the Keepers, in either ruleset: a Pulp
   campaign rolls Pulp's tables (items 3.1, 3.2), a standard 7e campaign the Keeper Rulebook's (item 3.8).
 - **The INT roll** (pp. 155-156): a loss of 5 or more from one change carries **Roll INT: <name>** for that player, an
-  ordinary INT check posted as `/check` posts it. Closing sweep S: a loss that leaves Sanity at 0 (permanently insane)
+  ordinary INT check posted as `/check` posts it. Batch 14 S-3: a Keeper or assistant of the campaign may press it for
+  an absent player, as the CON buttons; the roll is an open check with the investigator's INT in the campaign, read
+  for the investigator as the player's would be, and its post names the Keeper who pressed it. Closing sweep S: a loss that leaves Sanity at 0 (permanently insane)
   carries no **Roll INT**, and its post says why; a **Roll INT** pressed once Sanity is 0 is refused in words. When the
   same post announces an indefinite or permanent insanity, the INT line says a failure avoids only the temporary
   insanity of this shock. The bot reads its result for them: a failure holds together (no
@@ -1067,8 +1074,16 @@ and buttons); migration 118.
   (and a current Sanity above the new maximum comes down to it); posted and in the history. Once per insanity, and
   once per loss (sweep S): the indefinite insanity and the INT roll's temporary one of a single loss are one horror,
   one episode (p. 164), so the second button refuses in words once either was pressed.
-- **They inform, they never lock.** Nothing is refused because of these states: the Keeper decides what happens, and
-  removes a condition from the Console as any other. The conditions the bot sets carry a key
+- **They inform, they never lock.** Nothing is refused because of these states (one exception, next point): the
+  Keeper decides what happens, and removes a condition from the Console as any other.
+- **No Sanity gain while permanently insane** (Keeper Rulebook pp. 156, 164, 167; Pulp Cthulhu p. 74; batch 14 S-1,
+  both rulesets). While a participant holds *Permanently insane*, no writer raises their current Sanity: `/adjust`,
+  `/keeper adjust` and the Console's Adjust (a gain or a higher total typed) and a Pulp table result are refused in
+  words naming the way back, a Psychoanalysis **Treat** is refused, self-help was already refused, and the 2D6 for a
+  skill reaching 90 in the development phase is rolled and shown but not written, and the post says why. A Keeper who
+  brings the hero back into play removes *Permanently insane* on the Console first; gains work again then. A revert of
+  a mistaken loss and Pulp's Reduce with Luck are corrections, not gains: they work as before (they handle the mark
+  themselves). The conditions the bot sets carry a key
   (`campaign_conditions.bot_key`; the wound states of "States the bot holds" have their own, `state_key`); the
   Keeper's own have neither (docs/CAMPAIGNS.md section 3, "Conditions the bot sets").
 - **With a wound.** One change that lowers hit points and Sanity together (`/adjust`, `/keeper adjust`, the
@@ -1150,8 +1165,13 @@ and buttons); migration 118.
   question (one post, all its buttons, Reduce with Luck included); **Still in the bout: no loss** writes nothing and
   says so in one line in the channel (the roll's **Sanity loss** button stays, so the loss can still be entered).
   Keepers only; one answer. Unanswered, nothing is entered: the question closes after 14 minutes (ours: Discord lets a
-  private answer be edited for 15) and the Keeper enters the loss again. Losses written another way (`/adjust`, `/keeper adjust`, a table's
-  **Apply**) do not ask.
+  private answer be edited for 15) and the Keeper enters the loss again. Batch 14 S-2: a Sanity loss typed with
+  `/adjust`, `/keeper adjust` or the Console's Adjust form (a relative `-N`, or a total below the current value) asks
+  the same question before anything is written; **The bout is over** then writes the whole change as typed (on the
+  Console it stands for the form's confirmation) and posts it, **Still in the bout: no loss** writes none of it. A
+  Keeper's question is private, as the form's; a player's `/adjust` asks in the channel (ours), where a Keeper or
+  assistant answers it, and the loss is then written as that player's. Unanswered, nothing is written and the change
+  is typed again. Losses written another way (a table's **Apply**, a fumbled Psychoanalysis) do not ask.
 - **Getting used to a horror** (Keeper Rulebook p. 169). The Keeper's Sanity-loss form has an optional second box,
   **Creature**. Left blank, nothing changes. Filled, the loss is tagged with that creature (matched without regard to
   capitals or surrounding spaces; the box's placeholder lists the names already used in the campaign, and a new name
@@ -1193,7 +1213,8 @@ Item 3.7 (`cocbot/pulp/psychoanalysis.py`), for a participant's own roll in its 
   game month (said, not counted) and what a success can do in play (words only). Sweep S: in a standard 7e campaign
   a Treat is read as that month's therapy roll (Keeper Rulebook p. 72: 1D3 Sanity), with no halving of a temporary
   insanity (Pulp's dime-store benefit, p. 38), and a patient the bot holds as *Permanently insane* is refused in words
-  before anything is rolled (p. 164).
+  before anything is rolled (p. 164). Batch 14 S-1: in a Pulp campaign too, a **Treat** of a patient holding
+  *Permanently insane* is refused in words and nothing is written ("No Sanity gain while permanently insane", below).
 - A fumble carries **Apply the fumble** for the Keepers: the Keeper picks the patient, who loses 1D6 Sanity through
   the same writer (so the day's total, the insanity checks and **Roll INT** follow), and a history line records that
   this healer can no longer treat this patient; a later **Treat** of that patient by that healer is refused in words
@@ -1744,8 +1765,12 @@ Other limits:
   same way for this skill (its message names the power the talent gives; the history line is the same one), and
   Review warns when points are on a psychic skill other than the talent's power;
 - sweep S (Sanity and bouts): a bout counts as possibly still running for the rest of the participant's game day
-  until the Keeper answers **The bout is over** (the bot keeps no round clock); only a loss entered with a Sanity
-  roll's **Sanity loss** button asks; the standard 7e Battered result carries no **Apply** (its halved hit points are
+  until the Keeper answers **The bout is over** (the bot keeps no round clock); a loss entered with a Sanity roll's
+  **Sanity loss** button, `/adjust`, `/keeper adjust` or the Console's Adjust form asks (batch 14 S-2), a loss written
+  any other way (a table result, a fumbled Psychoanalysis) does not; the 2D6 Sanity a skill reaching 90 rolls while
+  *Permanently insane* holds is not kept for later: a Keeper who lifts the mark gives it with `/keeper adjust` if
+  the table agrees (batch 14 S-1); a Console's Adjust form whose bout question is answered **The bout is over** writes
+  its whole change with no second confirmation (batch 14 S-2, ours: the question names the change); the standard 7e Battered result carries no **Apply** (its halved hit points are
   no hit and no Major Wound, Keeper Rulebook p. 159; the Keeper sets them by hand); a rolled phobia or mania is named
   in the condition in the Keeper's language (English in bilingual mode); Pulp's own bout entries stay English data,
   the 7e tables and the two lists carry Chinese too.

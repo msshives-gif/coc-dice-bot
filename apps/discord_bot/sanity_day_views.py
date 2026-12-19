@@ -207,6 +207,32 @@ async def _say(interaction: discord.Interaction, text: str) -> None:
         await interaction.response.send_message(text[:2000], ephemeral=True)
 
 
+async def keeper_int_roll(interaction: discord.Interaction, db_path: str, news: SD.News, lang: str):
+    """Batch 14 S-3: a Keeper or assistant presses a participant's Roll INT for them: an open INT check with the
+    investigator's values in the campaign (cocbot.campaigns.concealed, the writer the Keeper's CON press uses, posted at
+    once), the post saying who pressed it. No Luck or Push, as on the player's own (sweep S, S12). Returns the roll
+    (None: refused, said)."""
+    from apps.discord_bot.roll_views import roll_embed
+    from cocbot.campaigns.concealed import concealed_check, post_concealed
+    from cocbot.ui.keeper_text import mention
+    try:
+        with get_conn(db_path) as conn:
+            roll = concealed_check(conn, interaction.user.id, news.campaign_id, news.investigator_id, "INT",
+                                   guild_id=interaction.guild_id, channel_id=getattr(interaction, "channel_id", None))
+            post_concealed(conn, interaction.user.id, roll.id)
+    except CharacterError as e:
+        await reply_error(interaction, e, Ctx(db_path=db_path, owner_id=interaction.user.id,
+                                              guild_id=interaction.guild_id, lang=lang,
+                                              channel_id=getattr(interaction, "channel_id", None)))
+        return None
+    line = render("b14s_keeper_rolled_int", lang, name=roll.investigator_name or news.name,
+                  keeper=mention(interaction.user.id))
+    embed = roll_embed(db_path, roll, interaction.user.display_name, lang,
+                       extra_lines=[line, render("sw_s_int_bare", lang)], buttons=False)
+    await interaction.response.send_message(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+    return roll
+
+
 class SanityButtons:
     """The buttons of one post, put on a view of their own or on the post's view (host)."""
 
@@ -281,27 +307,30 @@ class SanityButtons:
         from apps.discord_bot.pulp_next import hold, post_check_roll
         from cocbot.pulp.service import PulpService
         news = self.news
+        # batch 14 S-3: a Keeper or assistant may press it for the player (as the CON buttons), not the player's hero
+        keeper = str(interaction.user.id) != str(news.user_id) and self._keeper(interaction)
         try:
             with get_conn(self.db_path) as conn:
-                SD.check_int(conn, interaction.user.id, news)
-                hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
-                                                     getattr(interaction, "channel_id", None))
+                SD.check_int(conn, interaction.user.id, news, keeper)
+                hero = None if keeper else PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
+                                                                         getattr(interaction, "channel_id", None))
         except CharacterError as e:
             await reply_error(interaction, e, self._ctx(interaction))
             return
-        if hero.inv.id != news.investigator_id:
+        if hero is not None and hero.inv.id != news.investigator_id:
             await _say(interaction, f"⚠️ {render('nb_switched', self.lang, name=news.name)}")
             return
         self.used.add(id(b))                    # taken now: a second press while this one rolls is refused
         # sweep S, S12: no Luck or Push on this INT roll: its success would make the hero insane (our reading)
-        roll = await post_check_roll(interaction, self.db_path, "INT", self.lang,
-                                     bare_line=render("sw_s_int_bare", self.lang))
+        roll = await (keeper_int_roll(interaction, self.db_path, news, self.lang) if keeper else
+                      post_check_roll(interaction, self.db_path, "INT", self.lang,
+                                      bare_line=render("sw_s_int_bare", self.lang)))
         if roll is None:
             self.used.discard(id(b))
             return
         try:
             with get_conn(self.db_path) as conn:
-                res = SD.int_result(conn, interaction.user.id, news, roll.id, roll.met, self.lang)
+                res = SD.int_result(conn, interaction.user.id, news, roll.id, roll.met, self.lang, keeper)
         except CharacterError as e:
             await reply_error(interaction, e, self._ctx(interaction))
             return

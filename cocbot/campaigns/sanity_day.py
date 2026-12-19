@@ -573,9 +573,11 @@ def int_rolled(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
                                          int(event_id))).fetchone() is not None
 
 
-def check_int(conn: sqlite3.Connection, user_id: object, news: News) -> None:
-    """Refusals of "Roll INT" before anything is rolled: the loss's player only, once per loss, while they play."""
-    if str(user_id) != news.user_id:
+def check_int(conn: sqlite3.Connection, user_id: object, news: News, keeper: bool = False) -> None:
+    """Refusals of "Roll INT" before anything is rolled: the loss's player only, once per loss, while they play.
+    keeper (batch 14 S-3): a Keeper or assistant of the campaign presses it for the player (the caller checked
+    the role; the roll is still the investigator's)."""
+    if not keeper and str(user_id) != news.user_id:
         raise InvalidState(Msg("s2_int_not_yours", name=news.name))
     from cocbot.campaigns.standing import require       # fix run FX13X, X-1: an ended campaign, a hero gone
     require(conn, news.campaign_id, news.investigator_id)
@@ -604,7 +606,7 @@ class IntResult:
 
 
 def int_result(conn: sqlite3.Connection, user_id: object, news: News, roll_id: int, success: bool,
-               lang: str) -> IntResult:
+               lang: str, keeper: bool = False) -> IntResult:
     """The INT roll's result read for the player, once per loss: a failure, no insanity; a success, temporarily
     insane for 1D10 hours (rolled here) and the condition set."""
     svc = CampaignService(conn)
@@ -612,7 +614,7 @@ def int_result(conn: sqlite3.Connection, user_id: object, news: News, roll_id: i
         conn.commit()
     conn.execute("BEGIN IMMEDIATE")
     try:
-        check_int(conn, user_id, news)
+        check_int(conn, user_id, news, keeper)
         svc._log(news.campaign_id, user_id, INT_ROLL, news.investigator_id, "int", None,
                  f"#{int(roll_id)} {'success' if success else 'failure'}", ref_id=news.event_id)
         hours = insanity = None
@@ -776,6 +778,19 @@ def loss_bout_refusal(conn: sqlite3.Connection, campaign_id: int, investigator_i
         return Msg("fx_y_bout_gone" if insanity_event is not None else "fx2_bout_not_insane", name=name)
     return None
 
+
+def gain_refusal(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, name: str) -> Optional[Msg]:
+    """Batch 14 S-1: why no Sanity gain is written for a participant: they hold the bot's Permanently insane mark (both
+    rulesets: incurable, Keeper Rulebook pp. 156, 164, 167; Pulp Cthulhu p. 74 leaves a return to the Keeper). The one
+    question every writer that raises current Sanity asks. A Keeper brings the hero back by removing the mark on the
+    Console; gains work again then. A revert of a loss and Pulp's Reduce with Luck are corrections, not gains: they do
+    not ask. None: the gain may be written."""
+    if conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND bot_key=? AND "
+                    "removed_at IS NULL", (int(campaign_id), int(investigator_id), PERMANENT)).fetchone() is None:
+        return None
+    return Msg("b14s_gain_refused", name=name)
+
+
 def latest_san_event(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) -> Optional[int]:
     """The latest SAN resource event of a participant (for a writer that does not hand back its event's id)."""
     r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
@@ -794,5 +809,5 @@ def pulp_san_event(conn: sqlite3.Connection, pulp_event_id: Optional[int]) -> Op
 
 __all__ = ["BOUT_AGAIN", "DayRow", "DayState", "INDEFINITE", "INT_LOSS", "IntResult", "Insanity", "MythosResult", "News",
            "PERMANENT", "Settled", "StillHeld", "TEMPORARY", "Withdrawal", "assess", "loss_left", "reduced_to", "rejudge",
-           "settle_in_tx", "begin_day", "bout_refusal", "loss_bout_refusal", "insanity_refusal", "check_int", "current_day", "day_line", "day_state",
+           "settle_in_tx", "begin_day", "bout_refusal", "gain_refusal", "loss_bout_refusal", "insanity_refusal", "check_int", "current_day", "day_line", "day_state",
            "int_result", "int_rolled", "latest_san_event", "mythos", "pulp_san_event"]

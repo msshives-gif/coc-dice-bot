@@ -736,6 +736,12 @@ class CampaignService:
             why = con_zero_refusal(self, campaign_id, investigator_id)
             if why is not None:
                 raise InvalidState(why)
+        if any(c.field == "san" and c.old is not None and c.new > c.old for c in changes):
+            from cocbot.campaigns.sanity_day import gain_refusal     # batch 14 S-1: no gain while Permanently insane
+            why = gain_refusal(self.conn, campaign_id, investigator_id,
+                               self.entry(actor_id, campaign_id, investigator_id).investigator.name)
+            if why is not None:
+                raise InvalidState(why)
         zero = self.zero_hit(actor_id, campaign_id, investigator_id, values, losses)
         if (any(c.consequential for c in changes) or zero) and not confirmed:
             raise InvalidState(Msg("confirm_needed"))

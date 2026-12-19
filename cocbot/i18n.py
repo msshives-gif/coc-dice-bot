@@ -4823,6 +4823,18 @@ CATALOG: Dict[str, tuple] = {
     "cs_s_mania_note": ("ℹ️ While **{name}** is sane a mania is only a trait to play. While insane (underlying insanity too), once the Keeper calls for behaviour that fits it: one penalty die on every roll until it is indulged or its subject is left behind. The Keeper applies it (Keeper Rulebook pp. 159, 162).",
                         "ℹ️ **{name}** 清醒时，躁狂症只是一项角色扮演特质。疯狂时（包括潜在疯狂），一旦守秘人要求符合它的行为：所有检定都承受一颗惩罚骰，直到满足了这种冲动或远离其对象。由守秘人执行（守秘人规则书第 159、162 页）。"),
     # --- END cs_s ---------------------------------------------------------------------------------------------------
+    # --- BEGIN b14s: batch 14 lane S (Sanity and wound decisions) --------------------------------------------------
+    "b14s_gain_refused": ("🌀 **{name}** holds *Permanently insane*: while that mark stands, no Sanity gain is written, in either ruleset (Keeper Rulebook pp. 156, 164; Pulp Cthulhu p. 74). Nothing was changed. To bring the hero back into play, a Keeper first removes *Permanently insane* on the Keeper Console; Sanity gains work again after that.",
+                         "🌀 **{name}** 带有 *永久疯狂*：该标记存在期间，两种规则下都不会写入任何理智回复（守秘人规则书第 156、164 页；《Pulp Cthulhu》第 74 页）。没有任何更改。若要让该英雄重返游戏，守秘人须先在守秘人控制台移除 *永久疯狂*；之后理智回复即可恢复。"),
+    "b14s_dev_san_held": ("🌀 The {rolled} Sanity for reaching 90 was not written: **{name}** holds *Permanently insane*, so Sanity stays {san} (Keeper Rulebook pp. 156, 164; Pulp Cthulhu p. 74). A Keeper who brings the hero back removes the mark on the Keeper Console first, and may then give it with `/keeper adjust`.",
+                         "🌀 技能达到 90 带来的 {rolled} 点理智没有写入：**{name}** 带有 *永久疯狂*，理智保持为 {san}（守秘人规则书第 156、164 页；《Pulp Cthulhu》第 74 页）。守秘人若让该英雄重返游戏，须先在守秘人控制台移除该标记，然后可以用 `/keeper adjust` 补上这些理智。"),
+    "b14s_bout_unanswered": ("The bout question went unanswered: nothing was entered. Type the change again once the Keeper says the bout is over.",
+                            "关于疯狂发作的问题无人回答：没有录入任何更改。待守秘人确认发作已结束后，请重新输入该更改。"),
+    "b14s_keeper_rolled_int": ("🎲 {keeper} rolled this INT roll for **{name}** (a Keeper pressing the player's **Roll INT**): the investigator's own INT, and its reading is theirs.",
+                              "🎲 {keeper} 为 **{name}** 进行了这次智力检定（守秘人代玩家按下 **进行智力检定**）：使用该调查员自己的智力，结果也算作该调查员的。"),
+    "b14s_heal_self_marked": ("**{name}** is marked Unconscious or Dying, so they cannot treat themselves with this roll: pick someone else, or another investigator heals them. Nothing was healed.",
+                             "**{name}** 带有昏迷或濒死标记，因此不能用这次检定治疗自己：请选择其他人，或由另一名调查员为其治疗。没有恢复任何生命值。"),
+    # --- END b14s ---------------------------------------------------------------------------------------------------
     # --- BEGIN fxcls: fix run FXCLS (Sanity and healing) -----------------------------------------------------------
     "fxcls_med_treated_today": ("**{name}** had their Medicine treatment today ({source}). After the treatment, a Medicine success adds 1 to one game day's natural healing, from the next game day on (Pulp Cthulhu p. 67; the bot's reading: not on the treatment's own day). A Keeper begins the next game day with `/keeper day`. Nothing was healed.",
                                 "**{name}** 今天已接受医学治疗（{source}）。治疗之后，医学成功会为某一游戏日的自然恢复加 1，从下一个游戏日开始（《Pulp Cthulhu》第 67 页；本机器人的解读：治疗当天不算）。守秘人用 `/keeper day` 开始下一个游戏日。没有恢复任何生命值。"),

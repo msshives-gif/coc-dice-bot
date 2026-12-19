@@ -261,18 +261,25 @@ class StdDyingView(_OnceView):
         self.con_button = self.button("s1_btn_con_dying", "🩸", self._con)
 
     async def _con(self, interaction: discord.Interaction) -> bool:
-        if S.DYING not in _held(self.ctx.db_path, self.campaign_id, self.investigator_id):
-            await _say(interaction, render("s1_not_dying", self.ctx.lang, name=self.name))
-            return False
-        if await drop_stale(interaction, self.ctx.db_path, self.ctx.lang, self.campaign_id, self.investigator_id):
-            return True                                 # fix run X: Dying no longer fitted; nothing rolled
-        roll = await con_roll_for(self, interaction, self.campaign_id, self.investigator_id, lambda r: judge_dying(
-            self.ctx.db_path, r, interaction.user.id, self.campaign_id, self.investigator_id), dying_roll=True)
-        if roll is None:
-            return False
-        await dying_roll(interaction, self.ctx.db_path, self.ctx.lang, self.campaign_id, self.investigator_id,
-                         self.name, self.key, roll, judged_now=True)
-        return True
+        return await std_dying_con(self, interaction)
+
+
+async def std_dying_con(view, interaction: discord.Interaction) -> bool:
+    """A standard 7e dying roll pressed on a view (its ctx, campaign_id, investigator_id, name, key; a _OnceView, so a
+    Keeper may press it for the player): StdDyingView's button, and (batch 14 S-5) a Pulp dying post's Roll CON once
+    the campaign plays standard 7e, which a plain /check CON is read as too (after_check). False: refused, said."""
+    if S.DYING not in _held(view.ctx.db_path, view.campaign_id, view.investigator_id):
+        await _say(interaction, render("s1_not_dying", view.ctx.lang, name=view.name))
+        return False
+    if await drop_stale(interaction, view.ctx.db_path, view.ctx.lang, view.campaign_id, view.investigator_id):
+        return True                                     # fix run X: Dying no longer fitted; nothing rolled
+    roll = await con_roll_for(view, interaction, view.campaign_id, view.investigator_id, lambda r: judge_dying(
+        view.ctx.db_path, r, interaction.user.id, view.campaign_id, view.investigator_id), dying_roll=True)
+    if roll is None:
+        return False
+    await dying_roll(interaction, view.ctx.db_path, view.ctx.lang, view.campaign_id, view.investigator_id,
+                     view.name, view.key, roll, judged_now=True)
+    return True
 
 
 class StabilisedView(_OnceView):
@@ -661,6 +668,6 @@ def recent_text(last, campaign: str, lang: str) -> str:
 
 
 __all__ = ["MajorConView", "PER_MESSAGE", "RecoveryDiceView", "RecoveryView", "RestDayView", "StabilisedView",
-           "StdDyingView", "actor_lang", "after_check", "con_due", "dying_roll", "give_rest", "heal_how", "hit_gone",
+           "StdDyingView", "std_dying_con", "actor_lang", "after_check", "con_due", "dying_roll", "give_rest", "heal_how", "hit_gone",
            "hourly_roll", "recent_text", "recovery_command", "recovery_text", "rest_command", "rest_text",
            "result_text", "std_view"]

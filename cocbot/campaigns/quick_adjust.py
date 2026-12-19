@@ -135,6 +135,11 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
             why = con_zero_refusal(svc, camp.id, inv.id)
             if why is not None:
                 raise InvalidState(why)
+        if any(c.field == "san" and c.new > c.old for c in changes):
+            from cocbot.campaigns.sanity_day import gain_refusal     # batch 14 S-1: no gain while Permanently insane
+            why = gain_refusal(conn, camp.id, inv.id, inv.name)
+            if why is not None:
+                raise InvalidState(why)
         zero_hit: Optional[int] = None
         for c in changes:
             if not c.applied:
