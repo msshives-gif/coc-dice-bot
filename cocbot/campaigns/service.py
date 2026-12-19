@@ -472,6 +472,10 @@ class CampaignService:
             from cocbot.campaigns import sanity_day
             sanity_day._set(self, actor_id, campaign_id, inv.id, sanity_day.PERMANENT,
                             render("s2_cond_permanent", "en"), int(join_event), True)
+        # batch 14, lane M: the marks the investigator carries from an earlier campaign, set through this campaign's own
+        # writers (cocbot.campaigns.carried), before the reconcile below judges the wound marks against the hit points
+        from cocbot.campaigns import carried
+        self.last_arrival = carried.arrive(self, campaign_id, inv.id, actor_id, join_event)
         # lane S1: a returning hero's hit points may have changed while away (healed in another campaign or on the
         # personal sheet): the states follow them
         from cocbot.pulp.states import reconcile
@@ -555,6 +559,14 @@ class CampaignService:
         if inv.experience_package:                    # lane X: the Keeper hears which package the hero has
             from cocbot.characters.experience import package_label
             out.append(Msg("xp_join_note", name=inv.name, package=package_label(self.conn, inv)))
+        # batch 14, lane M: the marks carried from an earlier campaign: what the join set, else (a request not yet
+        # approved) what it will set
+        from cocbot.campaigns import carried
+        last = self.last_arrival
+        done = last is not None and last.investigator_id == inv.id
+        marks = carried.note(last if done else carried.preview(self, campaign_id, inv.id), done)
+        if marks is not None:
+            out.append(marks)
         return tuple(out)
 
     def _cap_note(self, campaign_id: int, inv: Investigator) -> Optional[Msg]:
@@ -624,6 +636,8 @@ class CampaignService:
         its revision moves first (join). Its values are its own and stay as they are."""
         p = self._active_participant_of_user(campaign_id, user_id)
         if p is not None:
+            from cocbot.campaigns import carried       # batch 14, lane M: the marks go with the investigator
+            carried.take(self, campaign_id, p.investigator_id, actor_id)
             touch(self.conn, p.investigator_id, expect_rev)
             self.conn.execute("UPDATE campaign_investigators SET status='left', "
                               "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
@@ -792,13 +806,22 @@ class CampaignService:
         if len(active) >= MAX_CONDITIONS:
             raise InvalidState(Msg("condition_limit", max=MAX_CONDITIONS))
         with self._tx():
-            cur = self.conn.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by) "
-                                    "VALUES (?, ?, ?, ?)", (int(campaign_id), int(investigator_id), text,
-                                                            str(actor_id)))
-            cond_id = int(cur.lastrowid)
-            self._log(campaign_id, actor_id, "condition_add", investigator_id, "condition", None, text,
-                      self._clean_reason(reason), ref_id=cond_id)
+            cond_id = self._insert_condition(campaign_id, investigator_id, text, actor_id, self._clean_reason(reason))
         return next(c for c in self.conditions(campaign_id, investigator_id) if c.id == cond_id)
+
+    def _insert_condition(self, campaign_id: int, investigator_id: int, text: str, actor_id: object,
+                          reason: Optional[str], once: bool = False) -> Optional[int]:
+        """A Keeper's condition written with its history line (inside the caller's transaction); add_condition's writer,
+        also used for a condition that arrives with a joining investigator (batch 14, lane M: carried). once: not when
+        one with the same label (letter case aside) is held already (None then)."""
+        if once and any(c.label.lower() == text.lower() for c in self.conditions(campaign_id, investigator_id)):
+            return None
+        cur = self.conn.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by) "
+                                "VALUES (?, ?, ?, ?)", (int(campaign_id), int(investigator_id), text, str(actor_id)))
+        cond_id = int(cur.lastrowid)
+        self._log(campaign_id, actor_id, "condition_add", investigator_id, "condition", None, text, reason,
+                  ref_id=cond_id)
+        return cond_id
 
     def remove_condition(self, actor_id: object, campaign_id: int, condition_id: int,
                          reason: Optional[str] = None) -> None:
@@ -858,6 +881,7 @@ class CampaignService:
         return [self._event(campaign_id, r[0]) for r in self.conn.execute(sql, args)]  # type: ignore[misc]
 
     last_states: tuple = ()     # lane S1: the states the last adjust, revert or Pulp HP change set or removed
+    last_arrival = None         # batch 14, lane M: what the last join set from the marks carried (carried.Arrival)
     last_withdrawn = None       # lane S2: what the last revert of a SAN change did to the insanities (sanity_day.Settled)
     last_permanent_set = False  # fix run FX13X, X-2: the last revert set Permanently insane (Sanity 0)
 

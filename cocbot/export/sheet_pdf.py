@@ -292,7 +292,8 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
 
         if rest.backstory.get(key):        # sweep P: the key connection starred, as the book asks it marked (K p. 45)
             t[fld] = ("* " if key == rest.key_connection else "") + rest.backstory[key]
-    story = "\n\n".join(s for s in (package_line(conn, inv), rest.my_story) if s)    # sweep K: the package first
+    from cocbot.campaigns.carried import pdf_line      # batch 14, lane M: the marks held or carried, first
+    story = "\n\n".join(s for s in (pdf_line(conn, inv.id), package_line(conn, inv), rest.my_story) if s)
     if story:
         v.flows.append((story, STORY_FIELDS))
     if rest.gear:

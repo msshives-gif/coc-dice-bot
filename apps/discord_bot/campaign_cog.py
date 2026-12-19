@@ -83,7 +83,7 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
     if replaced is not None:
         post += " " + render("cs_k_post_request_replaces", lang, old=replaced)
     package = [n for n in notes if getattr(n, "code", None) in ("xp_join_note", "sw_p_join_san_zero",
-                                                                "cs_k_join_low_hp")]   # lane X, sweep P, cs K: the table hears it too
+                                                                "cs_k_join_low_hp", "b14m_join_note")]   # b14m: marks   # lane X, sweep P, cs K: the table hears it too
     if package:
         post += "\n" + notes_text(package, lang)
     return text[:2000], post
@@ -267,10 +267,15 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
                 name = InvestigatorService(conn).get(interaction.user.id, p.investigator_id).name if p else None
                 svc.leave(interaction.user.id, camp.id)
                 keeper = keeper_mention(conn, camp.id)
+                from cocbot.campaigns.carried import leave_line     # batch 14, lane M: the marks it carries
+                carries = leave_line(conn, p.investigator_id, camp.id, ctx.lang) if p else None
             user = mention(interaction.user.id)
             post = (render("un_post_left", ctx.lang, name=name, user=user, campaign=camp.name, keeper=keeper) if name
                     else render("un_post_left_none", ctx.lang, user=user, campaign=camp.name, keeper=keeper))
-            return render("camp_left", ctx.lang, campaign=camp.name), (camp.id, post)
+            reply = render("camp_left", ctx.lang, campaign=camp.name)
+            if carries:
+                post, reply = f"{post}\n{carries}", f"{reply}\n{carries}"
+            return reply[:2000], (camp.id, post[:2000])
         await _confirm_command(interaction, ctx, render("camp_leave_confirm", ctx.lang, campaign=camp.name),
                                action)
 
@@ -521,7 +526,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         else:
             post = render("un_post_approved", ctx.lang, user=mention(user.id), name=inv.name if inv else "?",
                           campaign=camp.name)
-            low = [n for n in notes if getattr(n, "code", None) == "cs_k_join_low_hp"]   # cs K, K-1: the table too
+            low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note")]   # cs K, K-1; b14m
             if low:
                 post += "\n" + notes_text(low, ctx.lang)
         await announce(interaction, self.db_path, camp.id, post, ctx.lang)
@@ -547,8 +552,12 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 p = svc._active_participant_of_user(camp.id, user.id)
                 inv = repo.get(conn, p.investigator_id) if p else None
                 svc.remove_player(interaction.user.id, camp.id, user.id, reason=reason)
+                from cocbot.campaigns.carried import leave_line     # batch 14, lane M: the marks it carries
+                carries = leave_line(conn, inv.id, camp.id, ctx.lang) if inv else None
             named = {c: render("un_post_removed_name", c, name=inv.name) if inv else "" for c in ("en", "zh")}
             post = render("un_post_removed", ctx.lang, user=mention(user.id), campaign=camp.name, name=named)
+            if carries:
+                post = f"{post}\n{carries}"[:2000]
             return render("kp_removed", ctx.lang, user=mention(user.id), campaign=camp.name), (camp.id, post)
         await _confirm_command(interaction, ctx, render("kp_confirm_remove_player", ctx.lang, user=mention(user.id),
                                                         campaign=camp.name), action)
@@ -909,6 +918,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 with get_conn(self.db_path) as conn:
                     closed = closing(conn, camp.id)         # fix run FX13K, K-1: said in the end post
                     done, freed, _ = end_campaign(conn, it.user.id, camp.id)
+                    from cocbot.campaigns.carried import end_lines      # batch 14, lane M: the marks each carries
+                    carries = end_lines(conn, camp.id, ctx.lang)
             except CharacterError as e:
                 await reply_error(it, e, ctx)
                 return
@@ -916,6 +927,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                                                           id=done.id)[:2000], embed=None, view=None)
             post = render("sw_k_ended_post", ctx.lang, keeper=mention(it.user.id), campaign=done.name, n=len(freed))
             post += "\n" + render("fx13k_ended_post_more", ctx.lang, closed=closed)
+            if carries:
+                post = "\n".join([post, *carries])[:2000]
             await _post_to(it, target, post, ctx.lang)
 
         async def cancel(it: discord.Interaction) -> None:

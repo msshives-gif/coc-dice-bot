@@ -4869,6 +4869,32 @@ CATALOG: Dict[str, tuple] = {
     "b14d_alt_wagon": ("🐴 Wagon: both standard books let a Farmer drive a wagon in place of Drive Auto (Keeper Rulebook p. 40, Investigator Handbook p. 80). In the bot, Drive Auto stands for it: put the points in Drive Auto and roll it for the wagon (a driving skill may be renamed to suit the setting, Keeper Rulebook p. 54).",
                        "🐴 马车：两本标准规则书都允许农民以驾驶马车代替汽车驾驶（守秘人规则书第 40 页，调查员手册第 80 页）。在本机器人中由汽车驾驶代表它：把点数加在汽车驾驶上，驾驶马车时就掷汽车驾驶（驾驶类技能可按背景改名，守秘人规则书第 54 页）。"),
     # --- END b14d ---------------------------------------------------------------------------------------------------
+    # --- BEGIN b14m: batch 14, lane M (marks travel with the investigator) -----------------------
+    "b14m_join_note": ("🩹 {lines}", "🩹 {lines}"),
+    "b14m_join_set": ("**{name}** carries marks from an earlier campaign, now set here: {marks}.",
+                      "**{name}** 带着之前团中的标记，现已在本团设置：{marks}。"),
+    "b14m_join_will_set": ("**{name}** carries marks from an earlier campaign; they are set here when the hero joins: "
+                           "{marks}.",
+                           "**{name}** 带着之前团中的标记，加入时将在本团设置：{marks}。"),
+    "b14m_join_major_added": ("A standard 7e campaign has no Dying without a Major Wound (Keeper Rulebook p. 120), so "
+                              "a **Major Wound** is set beside it.",
+                              "标准 7 版团中没有不带重伤的濒死（守秘人规则书第 120 页），因此同时设置**重伤**。"),
+    "b14m_join_not_used": ("Not set, as this campaign's ruleset has no such mark: {marks}.",
+                           "本团规则没有以下标记，因此未设置：{marks}。"),
+    "b14m_join_dead": ("**{name}** is still **Dead**. A Keeper can remove the mark on the Console if the story allows "
+                       "it.",
+                       "**{name}** 仍为**死亡**。如剧情允许，守秘人可在控制台移除该标记。"),
+    "b14m_leave_carries": ("🩹 **{name}** carries these marks out of the campaign; they are set in the next campaign "
+                           "it joins: {marks}.",
+                           "🩹 **{name}** 带着这些标记离开本团，将在其加入的下一个团中设置：{marks}。"),
+    "b14m_sheet_title": ("Carried marks", "携带的标记"),
+    "b14m_sheet_value": ("{marks}\nRead only: they are set in the next campaign this investigator joins, where play "
+                         "or its Keeper clears them.",
+                         "{marks}\n只读：将在该调查员加入的下一个团中设置，由该团的游戏进程或守秘人清除。"),
+    "b14m_pdf_marks": ("Marks: {marks}", "标记：{marks}"),
+    "b14m_pdf_carried": ("Marks carried from an earlier campaign: {marks}", "从之前的团带来的标记：{marks}"),
+    "ev_b14m_carried": ("marks taken out with the investigator: {new}", "随调查员带走的标记：{new}"),
+    # --- END b14m ---------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

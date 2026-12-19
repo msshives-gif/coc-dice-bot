@@ -104,6 +104,11 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
         embed.add_field(name=title, value=text, inline=False)
         from cocbot.pulp.states import keys_of, mark_sheet      # lane S1, H4: the states beside HP
         mark_sheet(embed, keys_of(conditions), lang)
+    else:                                                   # batch 14, lane M: marks carried, read only
+        from cocbot.campaigns.carried import sheet_line
+        carried = sheet_line(svc.conn, inv.id, lang)
+        if carried is not None:
+            embed.add_field(name=carried[0], value=carried[1], inline=False)
     from apps.discord_bot.sheet_rest_views import add_main_parts      # lane B1: money, weapons, fellows, portrait
     return add_main_parts(svc.conn, embed, shown, lang)
 

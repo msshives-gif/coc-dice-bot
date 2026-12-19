@@ -340,7 +340,7 @@ class RequestView(OwnedView):
         await show(interaction, self.ctx, self._roster, content=content[:2000])
         post = t(self.ctx, "un_post_approved", user=mention(self.user_id), name=inv.name if inv else "?",
                  campaign=camp.name)
-        low = [n for n in notes if getattr(n, "code", None) == "cs_k_join_low_hp"]    # closing sweep K, K-1
+        low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note")]   # cs K, K-1; b14m
         if low:
             post += "\n" + notes_text(low, self.ctx.lang)
         await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang)   # lane Un-c

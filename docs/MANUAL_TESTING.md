@@ -212,6 +212,14 @@ Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN a
 - [ ] Restart the bot: campaigns, members, assistants, investigators' values, conditions, history and rule versions are unchanged.
 - [ ] Existing personal `/check`, `/character` and creation flows outside campaign channels behave as before.
 
+### Marks that travel (batch 14, lane M; K and K2 two Keepers, P a player; Masks a standard 7e campaign at #table, Pulp a Pulp campaign at #pulp)
+
+- [ ] In Masks, K hits P's investigator for half its hit points or more (Major Wound), adds the condition "Fear of birds", and a Sanity loss makes it indefinitely insane. P runs `/campaign leave`: the reply and the post name the three marks it carries; Masks' Console shows no marks and History has one "marks taken out" line.
+- [ ] Away from any campaign channel, P's `/character view` shows **Carried marks** (read only); `/character pdf` starts the story box with the same marks.
+- [ ] P asks to join Pulp: K2's request screen says what will arrive and that Major Wound is not set there. After approval the reply, approval and post name the two marks set; Pulp's Console shows them, each a condition line in History.
+- [ ] P leaves Pulp and rejoins it: each mark is held once.
+- [ ] A Pulp hero marked Dying in Pulp leaves and joins Masks: Dying, Unconscious and a Major Wound arrive, and the post says why the Major Wound was added. K ends Masks: the end post names what the hero carries; a hero who was Dead arrives Dead in the next campaign, said plainly.
+
 ## Milestone 3B1 — roll records and Luck spending
 
 ### Single account, no Keeper (any channel not linked to a campaign)

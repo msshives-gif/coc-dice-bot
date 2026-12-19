@@ -979,6 +979,38 @@ condition, these and the insanities of "Sanity over a day", are described togeth
   the wound text names (only it changes death): used on a dead hero (30 Luck or more, the campaign rule on), it removes
   Dead as it removes Dying.
 
+### Marks that travel
+
+Batch 14, lane M (the owner's decision, 2026-12-19; code: `cocbot/campaigns/carried.py`, migration 129). The marks a
+campaign holds on a participant belong to the investigator, not the campaign:
+
+- When the membership ends (`/campaign leave`, a Keeper's `/keeper remove`, `/keeper end`), every wound mark (Dead,
+  Dying, Unconscious, and in standard 7e Major Wound and Stabilised), every insanity the bot set (temporary with its
+  hours, indefinite, permanent) and every condition a Keeper typed (a phobia, a mania, anything else) leaves the
+  campaign with the investigator. One history line there names them ("marks taken out with the investigator"), and the
+  leave, remove or end post says what the hero carries.
+- When the investigator joins a campaign (directly, or by a request a Keeper approves), each mark is set there by that
+  campaign's own writer, as if it had happened there: a wound mark as the campaign's ruleset sets it, an insanity as the
+  day's rules set it (tied to the join line, so a later loss brings another bout as it would for one set there), a
+  typed condition as `/keeper condition` adds it. Each is a condition line in the new campaign's history, which the
+  Keeper can revert or remove. A mark already held there is not set twice, so leaving and rejoining one campaign gives
+  each mark back once. The join's usual check of the wound marks against the hit points now follows (a hero healed
+  above 0 while away loses Dying and the Unconscious from 0; in standard 7e a Major Wound goes at half the maximum).
+- The join reply, the Keeper's approval and the join post name what arrived; a Keeper's request screen names what will
+  arrive. A hero who was Dead is still Dead, and the post says so plainly; the Keeper removes it on the Console.
+- Translation between rulesets (ours): a Pulp campaign has no Major Wound (Pulp Cthulhu p. 66) and no Stabilised: those
+  are named on the join post and not set (as a ruleset change removes them). A standard 7e campaign has no Dying
+  without a Major Wound (Keeper Rulebook p. 120); a Pulp hero's Dying came from one hit of at least half the maximum,
+  which is a Major Wound in 7e, so one is set beside it and the post says why.
+- What does not travel: Sanity lost today and the day's threshold for an indefinite insanity (both read from that
+  campaign's game day; the next campaign's day begins at the join), and Talents suspended by Amnesia (bound to rounds
+  or a crisis in that campaign; it stays there).
+- Outside any campaign the player's own sheet (`/character view`) shows the carried marks in one read-only line, and
+  the sheet PDF writes them as the first line of its story box (in a campaign: the marks that campaign holds). The
+  blank sheet's wound and insanity tick boxes are not used: their field names are not known to the code.
+- Existing data: marks of participants who were already in a campaign when this was built stay there; marks left
+  behind in a campaign before it (by a hero who left earlier) stay in that campaign and are not carried.
+
 ### Rolls the bot judges
 
 Keeper Rulebook p. 99; Pulp Cthulhu pp. 60-61. Code: `cocbot/pulp/judged.py`. The bot reads these CON rolls when they
@@ -1316,7 +1348,7 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   revert (as Scratch); a wrong heal is corrected with `/keeper adjust`;
 - the states the bot holds cover participants of a campaign only, by the campaign's ruleset (a Pulp hero in a
   standard 7e campaign gets the 7e states, and the reverse); a personal hero outside a campaign holds no states (the
-  wound post still says what the hit means). Standard 7e wounds and healing: docs/CAMPAIGNS.md section 3 and
+  wound post still says what the hit means), only the marks it carries from a campaign it left ("Marks that travel"). Standard 7e wounds and healing: docs/CAMPAIGNS.md section 3 and
   docs/ROLLS.md section 10;
 - hit points are reverted newest first (ours, fix run X; both rulesets): the Keeper's Revert of a change to an
   investigator's hit points (an HP line, or a hit at 0) is refused, in words, while a later line changing that
@@ -1797,3 +1829,10 @@ Other limits:
   bot: the confirmation says to revert the hit in History first and enter it whole.
 - batch 14, D-2: the bot cannot tell Telekinesis used as armour from its other uses, so **Push** stays on a failed
   Telekinesis check; the check's message says in one line that the armour use is not pushed (Pulp Cthulhu p. 85).
+- marks that travel (batch 14, lane M; "Marks that travel"): a player whose investigator is in no campaign cannot
+  remove, change or add a carried mark: the sheet shows them read only, healing outside a campaign does not clear them,
+  and they are cleared only by play or a Keeper in the next campaign it joins (a hero who never joins one keeps them). A
+  Major Wound or Stabilised not set by a Pulp campaign is gone for good, and does not come back when the hero later
+  joins a standard 7e campaign. After a hero rejoins a campaign, the history lines from before it left no longer touch
+  the marks that came back (reverting an old hit does not remove a Dying that arrived with the join). A condition
+  that arrives is set even past the Console's limit on conditions.
