@@ -822,7 +822,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                             difficulty.value if difficulty else "regular", bonus, penalty, campaign)
 
     # batch 15 R: the party readout and its roll prompts (apps.discord_bot.party_views)
-    @app_commands.command(name="party", description="The party's numbers for one skill or characteristic, high to low (only you see it), with roll prompts")
+    @app_commands.command(name="party", description="The party's numbers for one skill or characteristic, high to low (private), with roll prompts")
     @app_commands.describe(what="Skill or characteristic, Luck or SAN (as /check names them)")
     async def party(self, interaction: discord.Interaction, what: str) -> None:
         from apps.discord_bot.party_views import party_command
