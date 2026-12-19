@@ -255,8 +255,9 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(migrate(conn, MIGRATIONS_DIR)[0], "101_characteristic_rolls.sql")
             after = dict(conn.execute("SELECT * FROM investigators").fetchone())
             self.assertEqual({k: after[k] for k in before}, before)
-            self.assertEqual({k: after[k] for k in set(after) - set(before)}, {"char_rolls": None, "creation_notes": None,
-                                                                              "rev": 0, "creation_campaign_id": None})
+            # columns added since: these keep their defaults (later migrations add more; the list is not pinned)
+            self.assertLessEqual({"char_rolls": None, "creation_notes": None, "rev": 0,
+                                  "creation_campaign_id": None}.items(), after.items())
             # 103, 106 and 107 too
             self.assertEqual(migrate(conn, MIGRATIONS_DIR), [])
             conn.close()
