@@ -18,6 +18,7 @@ _UPDATABLE = {
     "status_before_archive", "occupation_id", "creation_validated", "skill_point_stat",
     "ruleset", "archetype_key", "core_characteristic", "low_pulp_hp", "creation_talents",
     "core_pending", "char_rolls", "creation_notes", "creation_campaign_id", *CHAR_COLUMNS.values(),
+    "backstory", "my_story", "gear", "portrait_url", "cash", "assets",          # migration 112 (lane B1)
 }
 
 
@@ -163,7 +164,7 @@ def insert(conn: sqlite3.Connection, owner_user_id: str, fields: Mapping[str, ob
 # Everything an investigator's sheet is made of besides its own row (lane Un-b: copies). Not the campaign
 # tables, the active selections or the play history: a copy is in no campaign and has no history.
 SHEET_TABLES = ("investigator_skills", "investigator_occupation_picks", "investigator_skill_points",
-                "investigator_talents")
+                "investigator_talents", "investigator_weapons")
 # Columns of the investigators row a copy does not take from its source.
 _NOT_COPIED = {"investigator_id", "owner_user_id", "name", "status", "status_before_archive", "archived_at",
                "created_at", "updated_at", "rev"}
@@ -190,7 +191,7 @@ def copy_investigator(conn: sqlite3.Connection, source_id: int, fields: Mapping[
         (owner, *fields.values(), int(source_id)))
     new_id = int(cur.lastrowid)
     for table in SHEET_TABLES:
-        rest = [c for c in _columns(conn, table) if c != "investigator_id"]
+        rest = [c for c in _columns(conn, table) if c not in ("investigator_id", "weapon_id")]  # a weapon: new id
         conn.execute(f"INSERT INTO {table} (investigator_id, {','.join(rest)}) SELECT ?, {','.join(rest)} "
                      f"FROM {table} WHERE investigator_id=? ORDER BY rowid", (new_id, int(source_id)))
     return new_id

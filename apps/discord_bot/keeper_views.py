@@ -370,7 +370,11 @@ class DetailView(OwnedView):
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        await interaction.response.send_message(t(self.ctx, "ks_sheet_private"), embed=embed, ephemeral=True)
+        from apps.discord_bot.sheet_rest_views import SheetPagesView, keeper_loader     # lane B1: the sheet's pages
+        view = SheetPagesView(interaction.user.id, self.ctx.lang, keeper_loader(
+            self.ctx.db_path, interaction.user.id, self.campaign_id, self.investigator_id, self.ctx.lang))
+        await interaction.response.send_message(t(self.ctx, "ks_sheet_private"), embed=embed, view=view,
+                                                ephemeral=True)
 
     async def _add_condition(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(ConditionModal(self.ctx, self.campaign_id, self.investigator_id,

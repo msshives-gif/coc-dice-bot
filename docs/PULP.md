@@ -17,7 +17,7 @@ form); **none** = not modelled (Keeper handles it).
 
 | # | Rule | Page | Status |
 |---|---|---|---|
-| 1.1 | Seven steps: archetype, characteristics, talents, occupation, skills, backstory, details | 15 | auto (backstory/details: existing bio fields) |
+| 1.1 | Seven steps: archetype, characteristics, talents, occupation, skills, backstory, details | 15 | auto (backstory: the sheet's ten backstory boxes and "My story", see "The rest of the sheet"; details: the bio fields) |
 | 1.2 | 22 archetypes. Each gives a core characteristic (one, or a choice of two), 100 bonus skill points for a fixed skill list, a talent rule and advisory occupations and traits | 15-22 | auto |
 | 1.3 | Core characteristic is rolled (1D6+13)x5, range 70-95; the other seven use the standard dice (3D6x5 for STR CON DEX APP POW, (2D6+6)x5 for SIZ INT EDU) | 15, 23 | auto (an archetype or core chosen over a filled value marks the core as pending; the Archetype step then offers a core-only re-roll or keeping the value, and entering a new value also settles it; full creation cannot finish while it is pending. A core value the core dice cannot give, anything but 70, 75, 80, 85, 90 or 95, is a warning that names the dice and the quick-fire 90, not an error) |
 | 1.4 | Age 15-90, chosen freely; age modifiers are not used (no characteristic changes, no EDU checks, and MOV is not reduced for age) | 23 | auto (an age outside 15-90 is refused, also when a draft switches to Pulp) |
@@ -37,7 +37,7 @@ form); **none** = not modelled (Keeper handles it).
 | 1.18 | Quick-fire creation: 90 in the core characteristic and 80, 70, 60, 60, 50, 50, 40 in the others; skill array 80, 70, 70, 60, 60, 50, 50, 50, 40 over eight occupation skills and Credit Rating; five other skills +20; then archetype points | 41 | ref (the characteristic array is shown as a hint on the entry forms; the skill array is not offered) |
 | 1.19 | Optional: hit points (CON+SIZ)/10 for low pulp | 42 | auto (per-hero switch in Pulp options, drafts only) |
 | 1.20 | Optional: number of talents 0, 1, 3 or (high pulp) 4 instead of 2 | 8, 42 | auto (per-hero setting in Pulp options, 0-4, default 2, drafts only; a campaign's talents number is compared at join and shown as a note, not a block) |
-| 1.21 | Cash and assets by Credit Rating (1930s table); living standards | 35, 42 | ref |
+| 1.21 | Cash and assets by Credit Rating; living standards | 35, 42; Keeper Rulebook 47 | auto (our choice: the Keeper Rulebook's 1920s figures for standard and Pulp games alike, not the Pulp book's 1930s table; see "The rest of the sheet") |
 | 1.22 | Backstory tables (description, ideology, significant people, possessions, traits) | 38-41 | none |
 
 ### Specializations
@@ -635,6 +635,36 @@ roll; the bot then adds no die, and the table applies it.
 | Insane skill augmentation (insane, p. 78) | One roll is compared with a fifth of the skill and with Cthulhu Mythos: meeting one gives a partial or flawed result, meeting both the full goal. | manual | - | Shown, not applied |
 | Insane skill augmentation (insane, p. 78) | A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN. | manual | - | Shown, not applied |
 
+### The rest of the sheet
+
+The paper investigator sheet's other parts are on the bot's sheet too (migration 112, `cocbot/characters/sheet_rest.py`):
+
+- **Pages.** The sheet has three pages, turned with buttons under it (`/character view`, the editor's **Story & gear**
+  button, and the Keeper's sheet from `/keeper sheet` or the Console): **Sheet** (as before, plus money, the first
+  three weapons, the fellow investigators and the portrait as its picture), **Backstory** (the ten boxes) and **Story
+  & gear** (the player's story, pronouns, gear and possessions, every weapon). Each page stays within Discord's
+  limits on its own; a page that would not fit says where the rest is.
+- **Backstory.** Ten boxes, one paragraph each (at most 500 characters): personal description; ideology and beliefs;
+  significant people; meaningful locations; treasured possessions; traits; injuries and scars; phobias and manias;
+  tomes, spells and artifacts; strange entities met. Four forms edit them, two or three boxes each. "My story" is a
+  longer free text (1,500), gear and possessions a list as text (800). The book's backstory tables (1.22) are not
+  rolled.
+- **Weapons.** Any number up to 20, each with a name, the skill it uses (one this investigator's ruleset offers),
+  damage as text (`1D8+DB`), range, attacks, ammo and a malfunction number (1-100); the last three share one box of
+  the form (`attacks / ammo / malfunction`). Each is shown with the skill's value (the investigator's own, else the
+  base) and its half and fifth.
+- **Money** (Keeper Rulebook p. 47, the 1920s figures; our choice for both rulesets): spending level, cash and assets
+  follow Credit Rating (0: $0.50 cash and spending, no assets; 1-9: cash x1, assets x10, spending $2; 10-49: x2,
+  x50, $10; 50-89: x5, x500, $50; 90-98: x20, x2000, $250; 99: $50,000, $5 million or more, $5,000). The player can
+  type over cash and assets (they change in play); until then each says "from Credit Rating", and a blank box goes
+  back to it. Spending level always follows Credit Rating.
+- **Portrait and pronouns.** The portrait is an http(s) image link shown as the sheet's picture; the bot keeps only
+  the link and never downloads or stores the image. Pronouns are edited on the same form and shown on the sheet.
+- **Fellow investigators.** In a campaign, the sheet lists the other active participants' investigators.
+- **Who may change it.** Only the owner, from any channel: none of it is HP, MP, Sanity or Luck, so a participant
+  needs no campaign channel and nothing is written to the campaign's history. A saved copy (`/character copy`, the
+  copy kept at Finish) takes all of it. The creation steps do not ask for any of it yet.
+
 ## 2. Game system (chapter 4)
 
 | # | Rule | Page | Status |
@@ -791,6 +821,10 @@ Other limits:
   digits, or is too long for a readable key, gets a key made from a hash of its matching form;
 - the 200-per-family limit is counted without a lock shared between database connections, so two
   saves at the same moment can pass it by one; the bot runs as one process, which makes this unlikely;
+- the rest of the sheet ("The rest of the sheet"): at most 20 weapons; with every box, the story and the gear
+  filled to their limits and many long weapons, the Story & gear page can run out of room and ends with a line saying
+  so (the player's Weapons screen still lists every weapon; the Keeper's pages do not). Cash and assets are text the
+  player keeps: the bot does no arithmetic on them;
 - the personal-interest management screen's selector lists at most 25 skills; with more holding
   interest points, **Other skill** (whose pages reach every skill) edits the rest;
 - a bare domain name or invite text ("example.com") is accepted as a specialization name, and

@@ -81,7 +81,8 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
         conditions = CampaignService(svc.conn).conditions(cctx.campaign.id, inv.id)
         title, text = campaign_sheet_note(cctx.campaign.name, [c.label for c in conditions], lang)
         embed.add_field(name=title, value=text, inline=False)
-    return embed
+    from apps.discord_bot.sheet_rest_views import add_main_parts      # lane B1: money, weapons, fellows, portrait
+    return add_main_parts(svc.conn, embed, shown, lang)
 
 
 def made_for_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, str]]:
@@ -410,6 +411,7 @@ class EditorView(OwnedView):
         # lane Ha: Campaign (drafts only) fits row 2: a draft shows Rules or Pulp options, never both, and Finish
         # stays last
         ("select_button", "rules_button", "pulp_options_button", "campaign_button", "archive_button", "finish_button"),
+        ("story_button",),          # lane B1: the Backstory and Story & gear pages and their forms
     )
 
     def __init__(self, ctx: Ctx, inv: Investigator, confirm: Optional[str] = None, in_campaign: bool = False):
@@ -466,6 +468,7 @@ class EditorView(OwnedView):
         from cocbot.mechanics import arrangement
         self.arrange_button.label = _label("arr_btn", ctx.lang, self.LABEL_MAX)
         self.finish_button.label = _label("btn_finish_unchecked", ctx.lang, self.LABEL_MAX)
+        self.story_button.label = _label("b1_btn_story", ctx.lang, self.LABEL_MAX)
         if not draft or arrangement.live_rolls(inv) is None:
             self.remove_item(self.arrange_button)     # nothing the bot rolled is on the sheet to rearrange
         self.campaign_button.label = _label("ha_btn_campaign", ctx.lang, self.LABEL_MAX)
@@ -580,6 +583,11 @@ class EditorView(OwnedView):
             await refresh_panel(interaction, self.ctx, self.inv.id)
             return
         await interaction.response.send_modal(ResourcesModal(self.ctx, self._fresh()))
+
+    @discord.ui.button(label="Story & gear", style=discord.ButtonStyle.secondary, emoji="📖", row=3)
+    async def story_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        from apps.discord_bot.sheet_rest_views import open_story
+        await open_story(interaction, self.ctx, self.inv.id)
 
     @discord.ui.button(label="Make active", style=discord.ButtonStyle.success, emoji="⭐", row=2)
     async def select_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:

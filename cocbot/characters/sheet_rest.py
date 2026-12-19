@@ -1,0 +1,331 @@
+"""Lane B1: the rest of the paper sheet (migration 112): the ten backstory boxes, the player's story, gear and
+possessions, weapons, a portrait (an image URL, never downloaded), and the money that follows from Credit Rating.
+
+Every writer goes through InvestigatorService.writing (ownership, then the screen's revision). None of these is a
+change to HP, MP, Sanity or Luck, so none is refused while the investigator plays in a campaign.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass, field
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+
+from cocbot.characters.models import Investigator
+from cocbot.characters.service import InvestigatorService, ValidationError
+from cocbot.i18n import Msg
+
+# The ten backstory boxes, in the paper sheet's order, and the forms that edit them (two or three boxes each).
+BACKSTORY_KEYS = ("description", "ideology", "people", "locations", "possessions", "traits", "injuries",
+                  "phobias", "tomes", "encounters")
+BACKSTORY_FORMS = (("description", "ideology", "people"), ("locations", "possessions", "traits"),
+                   ("injuries", "phobias"), ("tomes", "encounters"))
+BOX_MAX = 500          # each box; ten of them fit one embed with their headings
+STORY_MAX = 1500
+GEAR_MAX = 800
+MONEY_MAX = 40
+URL_MAX = 500
+PRONOUNS_MAX = 40
+WEAPONS_MAX = 20       # a select menu lists 25; the Story & gear page shows them all within Discord's limits
+WEAPON_NAME_MAX = 40
+WEAPON_TEXT_MAX = 20
+
+CREDIT_RATING = "credit_rating"
+
+
+@dataclass(frozen=True)
+class Weapon:
+    id: int
+    name: str
+    skill_key: str
+    damage: Optional[str] = None
+    attacks: Optional[str] = None
+    range: Optional[str] = None
+    ammo: Optional[str] = None
+    malfunction: Optional[int] = None
+
+
+@dataclass(frozen=True)
+class SheetRest:
+    backstory: Mapping[str, str] = field(default_factory=dict)
+    my_story: Optional[str] = None
+    gear: Optional[str] = None
+    portrait_url: Optional[str] = None
+    cash: Optional[str] = None           # None: from Credit Rating
+    assets: Optional[str] = None         # None: from Credit Rating
+    weapons: Tuple[Weapon, ...] = ()
+
+    @property
+    def backstory_filled(self) -> int:
+        return sum(1 for k in BACKSTORY_KEYS if self.backstory.get(k))
+
+
+@dataclass(frozen=True)
+class Money:
+    spending: str
+    cash: str
+    assets: Optional[str]                # None: no assets
+
+
+def _dollars(n: int) -> str:
+    return f"${n:,}"
+
+
+def money_for(credit_rating: int) -> Money:
+    """Spending level, cash and assets for a Credit Rating (Keeper Rulebook p. 47, the 1920s figures; docs/PULP.md
+    1.21: this bot uses them for standard and Pulp games alike)."""
+    cr = int(credit_rating or 0)
+    if cr <= 0:
+        return Money("$0.50", "$0.50", None)
+    if cr >= 99:
+        return Money(_dollars(5000), _dollars(50000), _dollars(5_000_000) + "+")
+    for top, spend, cash_x, assets_x in ((9, 2, 1, 10), (49, 10, 2, 50), (89, 50, 5, 500), (98, 250, 20, 2000)):
+        if cr <= top:
+            return Money(_dollars(spend), _dollars(cr * cash_x), _dollars(cr * assets_x))
+    raise AssertionError(cr)          # pragma: no cover
+
+
+def credit_rating(conn: sqlite3.Connection, inv: Investigator) -> int:
+    """The investigator's Credit Rating: its value, else its base."""
+    if CREDIT_RATING in inv.skills:
+        return int(inv.skills[CREDIT_RATING])
+    from cocbot.occupations.service import skill_bases
+    return int(skill_bases(conn, inv).get(CREDIT_RATING) or 0)
+
+
+def skill_values(conn: sqlite3.Connection, inv: Investigator, keys: Sequence[str]) -> Dict[str, int]:
+    """The value of each skill: the investigator's own, else the skill's base for it."""
+    from cocbot.occupations.service import skill_bases
+    bases: Optional[Dict[str, Optional[int]]] = None
+    out: Dict[str, int] = {}
+    for k in keys:
+        if k in inv.skills:
+            out[k] = int(inv.skills[k])
+            continue
+        if bases is None:
+            bases = skill_bases(conn, inv)
+        out[k] = int(bases.get(k) or 0)
+    return out
+
+
+def load(conn: sqlite3.Connection, investigator_id: int) -> SheetRest:
+    r = conn.execute("SELECT backstory, my_story, gear, portrait_url, cash, assets FROM investigators "
+                     "WHERE investigator_id=?", (int(investigator_id),)).fetchone()
+    if r is None:
+        return SheetRest()
+    try:
+        boxes = json.loads(r[0]) if r[0] else {}
+    except ValueError:
+        boxes = {}
+    boxes = {k: str(v) for k, v in boxes.items() if k in BACKSTORY_KEYS and v} if isinstance(boxes, dict) else {}
+    return SheetRest(boxes, r[1], r[2], r[3], r[4], r[5], tuple(load_weapons(conn, investigator_id)))
+
+
+def load_weapons(conn: sqlite3.Connection, investigator_id: int) -> List[Weapon]:
+    rows = conn.execute("SELECT weapon_id, name, skill_key, damage, attacks, weapon_range, ammo, malfunction "
+                        "FROM investigator_weapons WHERE investigator_id=? ORDER BY weapon_id",
+                        (int(investigator_id),)).fetchall()
+    return [Weapon(int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7]) for r in rows]
+
+
+def fellows(conn: sqlite3.Connection, investigator_id: int) -> List[Tuple[str, List[str]]]:
+    """For each active campaign the investigator plays in: (campaign name, the other active participants'
+    investigator names, in join order)."""
+    out: List[Tuple[str, List[str]]] = []
+    camps = conn.execute(
+        "SELECT c.campaign_id, c.name FROM campaign_investigators ci JOIN campaigns c ON c.campaign_id = ci.campaign_id "
+        "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' ORDER BY c.campaign_id",
+        (int(investigator_id),)).fetchall()
+    for cid, name in camps:
+        others = [r[0] for r in conn.execute(
+            "SELECT i.name FROM campaign_investigators ci JOIN investigators i ON i.investigator_id = ci.investigator_id "
+            "WHERE ci.campaign_id=? AND ci.status='active' AND ci.investigator_id<>? ORDER BY ci.joined_at, "
+            "ci.investigator_id", (int(cid), int(investigator_id)))]
+        out.append((name, others))
+    return out
+
+
+# --- cleaning --------------------------------------------------------------------------------------------------
+
+def _what(code: str) -> Dict[str, str]:
+    from cocbot.i18n import CATALOG
+    en, zh = CATALOG[code]
+    return {"en": en, "zh": zh}
+
+
+def clean_paragraph(value: Optional[object], what_code: str, max_len: int) -> Optional[str]:
+    """Free text kept as typed (line breaks too), trimmed; blank is None."""
+    if value is None:
+        return None
+    lines = [" ".join(line.split()) for line in str(value).strip().splitlines()]
+    text = "\n".join(lines).strip()
+    while "\n\n\n" in text:
+        text = text.replace("\n\n\n", "\n\n")
+    if not text:
+        return None
+    if len(text) > max_len:
+        raise ValidationError(Msg("b1_too_long", what=_what(what_code), max=max_len))
+    return text
+
+
+def _short(value: Optional[object], what_code: str, max_len: int) -> Optional[str]:
+    s = " ".join(str(value or "").split())
+    if not s:
+        return None
+    if len(s) > max_len:
+        raise ValidationError(Msg("b1_too_long", what=_what(what_code), max=max_len))
+    return s
+
+
+def clean_url(value: Optional[object]) -> Optional[str]:
+    s = str(value or "").strip()
+    if not s:
+        return None
+    if len(s) > URL_MAX or any(c.isspace() for c in s) or not s.lower().startswith(("https://", "http://")):
+        raise ValidationError(Msg("b1_bad_url", max=URL_MAX))
+    return s
+
+
+def _malfunction(value: object) -> Optional[int]:
+    """A malfunction number, 1-100; blank is None."""
+    s = str(value if value is not None else "").strip()
+    if not s:
+        return None
+    try:
+        n = int(s)
+    except ValueError:
+        n = 0
+    if not 1 <= n <= 100:
+        raise ValidationError(Msg("b1_malf_range", text=s))
+    return n
+
+
+def split_weapon_tail(text: Optional[object]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """"attacks / ammo / malfunction" as typed in the weapon form (a fullwidth slash too); missing parts are None."""
+    s = str(text or "").replace("／", "/").strip()
+    if not s:
+        return None, None, None
+    parts = [p.strip() or None for p in s.split("/")]
+    if len(parts) > 3:
+        raise ValidationError(Msg("b1_weapon_tail"))
+    parts += [None] * (3 - len(parts))
+    return parts[0], parts[1], parts[2]
+
+
+# --- writers ---------------------------------------------------------------------------------------------------
+
+class SheetRestService:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+        self.investigators = InvestigatorService(conn)
+
+    def _write_columns(self, actor_id: object, investigator_id: int, expect_rev: Optional[int],
+                       changes: Mapping[str, object]) -> Investigator:
+        svc = self.investigators
+        with svc.writing(actor_id, investigator_id, expect_rev) as inv:
+            return svc._write(inv, dict(changes))
+
+    def set_backstory(self, actor_id: object, investigator_id: int, values: Mapping[str, object],
+                      expect_rev: Optional[int] = None) -> Investigator:
+        """Some of the ten boxes (keys of BACKSTORY_KEYS); a blank box is emptied, boxes not given are kept."""
+        cleaned: Dict[str, Optional[str]] = {}
+        for key, value in values.items():
+            if key not in BACKSTORY_KEYS:
+                raise ValidationError(f"Unknown backstory box {key!r}.")
+            cleaned[key] = clean_paragraph(value, f"b1_box_{key}", BOX_MAX)
+        svc = self.investigators
+        with svc.writing(actor_id, investigator_id, expect_rev) as inv:
+            boxes = dict(load(self.conn, inv.id).backstory)
+            for key, text in cleaned.items():
+                if text:
+                    boxes[key] = text
+                else:
+                    boxes.pop(key, None)
+            stored = json.dumps({k: boxes[k] for k in BACKSTORY_KEYS if k in boxes}, ensure_ascii=False) if boxes else None
+            return svc._write(inv, {"backstory": stored})
+
+    def set_story(self, actor_id: object, investigator_id: int, text: object,
+                  expect_rev: Optional[int] = None) -> Investigator:
+        return self._write_columns(actor_id, investigator_id, expect_rev,
+                                   {"my_story": clean_paragraph(text, "b1_story", STORY_MAX)})
+
+    def set_gear(self, actor_id: object, investigator_id: int, text: object,
+                 expect_rev: Optional[int] = None) -> Investigator:
+        return self._write_columns(actor_id, investigator_id, expect_rev,
+                                   {"gear": clean_paragraph(text, "b1_gear", GEAR_MAX)})
+
+    def set_look(self, actor_id: object, investigator_id: int, portrait_url: object, pronouns: object,
+                 expect_rev: Optional[int] = None) -> Investigator:
+        """The portrait (an http(s) image URL; the bot neither downloads nor keeps the image) and the pronouns."""
+        return self._write_columns(actor_id, investigator_id, expect_rev, {
+            "portrait_url": clean_url(portrait_url), "pronouns": _short(pronouns, "b1_pronouns", PRONOUNS_MAX)})
+
+    def set_money(self, actor_id: object, investigator_id: int, cash: object, assets: object,
+                  expect_rev: Optional[int] = None) -> Investigator:
+        """Cash and assets as the player keeps them; blank goes back to the amount from Credit Rating."""
+        return self._write_columns(actor_id, investigator_id, expect_rev, {
+            "cash": _short(cash, "b1_cash", MONEY_MAX), "assets": _short(assets, "b1_assets", MONEY_MAX)})
+
+    # --- weapons ---------------------------------------------------------------------------------------------
+    def _weapon_fields(self, inv: Investigator, name: object, skill: object, damage: object, attacks: object,
+                       weapon_range: object, ammo: object, malfunction: object) -> Dict[str, object]:
+        from cocbot.db.repo_skill_defs import resolve_skill
+        from cocbot.occupations.service import skill_offered
+        clean_name = _short(name, "b1_w_name", WEAPON_NAME_MAX)
+        if not clean_name:
+            raise ValidationError(Msg("b1_weapon_name_needed"))
+        typed = " ".join(str(skill or "").split())
+        sd = resolve_skill(typed, conn=self.conn) if typed else None
+        if sd is None or not skill_offered(self.conn, inv.ruleset, sd.key):
+            raise ValidationError(Msg("b1_weapon_skill", text=typed or "—"))
+        malf = _malfunction(malfunction)
+        return {"name": clean_name, "skill_key": sd.key,
+                "damage": _short(damage, "b1_w_damage_what", WEAPON_TEXT_MAX),
+                "attacks": _short(attacks, "b1_w_attacks_what", WEAPON_TEXT_MAX),
+                "weapon_range": _short(weapon_range, "b1_w_range_what", WEAPON_TEXT_MAX),
+                "ammo": _short(ammo, "b1_w_ammo_what", WEAPON_TEXT_MAX), "malfunction": malf}
+
+    def add_weapon(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None, *,
+                   name: object, skill: object, damage: object = None, attacks: object = None,
+                   weapon_range: object = None, ammo: object = None, malfunction: object = None) -> Weapon:
+        svc = self.investigators
+        with svc.writing(actor_id, investigator_id, expect_rev) as inv:
+            fields = self._weapon_fields(inv, name, skill, damage, attacks, weapon_range, ammo, malfunction)
+            if len(load_weapons(self.conn, inv.id)) >= WEAPONS_MAX:
+                raise ValidationError(Msg("b1_weapons_full", max=WEAPONS_MAX))
+            cols = list(fields)
+            cur = self.conn.execute(
+                f"INSERT INTO investigator_weapons (investigator_id, {','.join(cols)}) "
+                f"VALUES (?, {','.join('?' for _ in cols)})", (inv.id, *fields.values()))
+            wid = int(cur.lastrowid)
+            svc._write(inv, {})
+        return next(w for w in load_weapons(self.conn, investigator_id) if w.id == wid)
+
+    def update_weapon(self, actor_id: object, investigator_id: int, weapon_id: int,
+                      expect_rev: Optional[int] = None, *, name: object, skill: object, damage: object = None,
+                      attacks: object = None, weapon_range: object = None, ammo: object = None,
+                      malfunction: object = None) -> Weapon:
+        svc = self.investigators
+        with svc.writing(actor_id, investigator_id, expect_rev) as inv:
+            fields = self._weapon_fields(inv, name, skill, damage, attacks, weapon_range, ammo, malfunction)
+            n = self.conn.execute(
+                f"UPDATE investigator_weapons SET {', '.join(f'{c}=?' for c in fields)} "
+                f"WHERE weapon_id=? AND investigator_id=?", (*fields.values(), int(weapon_id), inv.id)).rowcount
+            if n != 1:
+                raise ValidationError(Msg("b1_weapon_gone"))
+            svc._write(inv, {})
+        return next(w for w in load_weapons(self.conn, investigator_id) if w.id == int(weapon_id))
+
+    def remove_weapon(self, actor_id: object, investigator_id: int, weapon_id: int,
+                      expect_rev: Optional[int] = None) -> Investigator:
+        svc = self.investigators
+        with svc.writing(actor_id, investigator_id, expect_rev) as inv:
+            n = self.conn.execute("DELETE FROM investigator_weapons WHERE weapon_id=? AND investigator_id=?",
+                                  (int(weapon_id), inv.id)).rowcount
+            if n != 1:
+                raise ValidationError(Msg("b1_weapon_gone"))
+            return svc._write(inv, {})
+
+
+__all__ = ["BACKSTORY_FORMS", "BACKSTORY_KEYS", "Money", "SheetRest", "SheetRestService", "Weapon", "credit_rating",
+           "fellows", "load", "load_weapons", "money_for", "skill_values", "split_weapon_tail"]

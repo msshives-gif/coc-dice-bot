@@ -40,7 +40,8 @@ def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id
     for field in (creation_notes_field(conn, shown, lang), made_for_field(conn, shown, lang)):
         if field is not None:
             embed.add_field(name=field[0], value=field[1], inline=False)
-    return embed
+    from apps.discord_bot.sheet_rest_views import add_main_parts      # lane B1: money, weapons, fellows, portrait
+    return add_main_parts(conn, embed, shown, lang)
 
 
 def _ctx(db_path: str, interaction: discord.Interaction):
@@ -67,7 +68,11 @@ async def sheet_command(db_path: str, interaction: discord.Interaction, investig
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
-    await interaction.response.send_message(render("ks_sheet_private", ctx.lang), embed=embed, ephemeral=True)
+    from apps.discord_bot.sheet_rest_views import SheetPagesView, keeper_loader     # lane B1: the sheet's pages
+    view = SheetPagesView(interaction.user.id, ctx.lang, keeper_loader(db_path, interaction.user.id, camp.id, iid,
+                                                                      ctx.lang))
+    await interaction.response.send_message(render("ks_sheet_private", ctx.lang), embed=embed, view=view,
+                                            ephemeral=True)
 
 
 def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: object) -> discord.Embed:

@@ -168,7 +168,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx(interaction))
             return
-        await interaction.response.send_message(embed=embed, ephemeral=not public)
+        from apps.discord_bot.sheet_rest_views import SheetPagesView, player_loader     # lane B1: the sheet's pages
+        view = SheetPagesView(interaction.user.id, ctx.lang, player_loader(ctx, inv.id))
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=not public)
 
     @app_commands.command(name="edit", description="Open the sheet editor for an investigator")
     @app_commands.describe(investigator=INVESTIGATOR_DESC)

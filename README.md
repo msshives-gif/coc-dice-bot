@@ -27,7 +27,7 @@ Built as a personal passion project to support real tabletop play rather than a 
 * The editor's buttons are short enough for a phone (this fork): the first row is the creation path in
   order (Pulp: Archetype, Roll, Rearrange, Talents, Occupation & skills), the second row typing values
   by hand (Bio, STR-APP, INT-Luck, Skill, HP·MP·SAN), the third Make active, Rules or Pulp options,
-  Archive and **Finish unchecked**
+  Archive and **Finish unchecked**, the fourth **Story & gear**
 * **Occupation & skills**: occupation skill choices are made one group at a time — tick several skills in
   one menu (with category filter and EN/中文 search). Ticks that fill the group are saved at once; a
   partly filled group, or a change that would return occupation points (shown first), waits for
@@ -68,6 +68,14 @@ Built as a personal passion project to support real tabletop play rather than a 
   one. A server-specific choice always overrides the default; `/character unselect` clears it
 * **/check** uses the invoking player's active investigator: trained skill values, derived bases,
   characteristics, Luck and SAN. Numeric checks still work with no character at all
+* **The rest of the sheet** (this fork): the editor's **Story & gear** button opens two more pages of the sheet,
+  **Backstory** (the ten backstory boxes, edited two or three at a time) and **Story & gear** (a longer "My story",
+  gear and possessions, pronouns, a portrait given as an image link and shown as the sheet's picture, and weapons:
+  add, edit or remove any number up to 20, each shown with its skill's value, half and fifth). The sheet's first page
+  shows money (spending level, cash and assets from Credit Rating, 1920s figures; cash and assets can be typed over),
+  the first three weapons and, in a campaign, the fellow investigators. `/character view` and the Keeper's sheet
+  (`/keeper sheet`, the Console's **Sheet**) turn the same pages with buttons. None of it is HP, MP, Sanity or Luck,
+  so it can be edited from any channel (details: `docs/PULP.md`, "The rest of the sheet")
 * No spreadsheets: Excel files in `data/seed/` are optional developer resources only
 
 ### Roll records and Luck
