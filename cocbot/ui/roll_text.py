@@ -54,8 +54,11 @@ def option_label(option: LuckOption, luck: int, lang: str) -> str:
 
 def luck_prompt(status: LuckStatus, lang: str, campaign_name: Optional[str]) -> str:
     roll = status.roll
+    versus = getattr(status, "versus", None)        # fix run FX14L, FL-7: Insane language prices against 75
     lines = [render("luck_prompt", lang, id=roll.id, subject=roll.subject_label, natural=f"{roll.natural:02d}",
-                    target=roll.target, luck=status.current_luck)]
+                    target=roll.target if versus is None else versus, luck=status.current_luck)]
+    if versus is not None and versus != roll.target:
+        lines.append(render("fx14l_luck_versus", lang, versus=versus, target=roll.target))
     lines += [f"• {option_label(o, status.current_luck or 0, lang)}" for o in status.options]
     lines += luck_prompt_lines(roll, lang)          # Pulp: improvement rule, per-roll cap
     if roll.luck_scope == "campaign" and campaign_name:

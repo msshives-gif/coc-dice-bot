@@ -486,6 +486,25 @@ def _paid_by_con(conn: sqlite3.Connection, con_roll_id: int) -> Optional[Payment
     return None if r is None else stored(conn, int(r[0]))
 
 
+def luck_refusal(conn: sqlite3.Connection, roll) -> Optional[str]:
+    """Fix run FX14L, FL-5: why Luck can no longer change a failed cost CON roll (a message code; None: nothing here
+    stops it): the magic points its failure took (to p.new) are not what the sheet holds now (the line reverted, or
+    changed since), so a settlement from it would start from a state that is gone. Hit points and marks are the
+    judged rolls' rule (cocbot.pulp.judged.later_change). Asked before anything is spent."""
+    if roll is None or roll.subject_kind != "characteristic" or str(roll.subject_key or "").upper() != "CON":
+        return None
+    p = _paid_by_con(conn, roll.id)
+    if p is None or p.con != FAILED or p.new is None:
+        return None
+    if p.campaign_id is not None:
+        part = CampaignService(conn)._participant(int(p.campaign_id), int(p.investigator_id))
+        mp = None if part is None else part.mp
+    else:
+        r = conn.execute("SELECT mp_current FROM investigators WHERE investigator_id=?", (int(p.investigator_id),)).fetchone()
+        mp = None if r is None else r[0]
+    return None if mp is not None and int(mp) == int(p.new) else "fx14l_ps_luck_changed"
+
+
 def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id: object, con_roll,
                   reason: str = "") -> Optional[Settled]:
     """B14 L-3 (Pulp Cthulhu p. 83): Luck made a failed cost CON roll a success: the cost is settled from the final

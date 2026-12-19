@@ -7,6 +7,7 @@ whoever made it, and the Keeper can revert it from the Keeper Console's History.
 """
 from __future__ import annotations
 
+import logging
 from typing import List, Optional
 
 import discord
@@ -19,6 +20,8 @@ from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.ui.quick_adjust_text import result_text
+
+log = logging.getLogger(__name__)
 
 FIELD_DESC = "{name}: 7 sets it, +2 or -3 changes it, blank leaves it"
 DESCRIBE = {"hp": FIELD_DESC.format(name="Hit points"), "mp": FIELD_DESC.format(name="Magic points"),
@@ -43,9 +46,31 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
             from cocbot.campaigns.sanity_bouts import typed_loss_bout
             found = typed_loss_bout(conn, here.campaign.id, here.investigator.id, san)
     if found is not None:
-        async def enter(it: discord.Interaction, said: Optional[str]) -> None:
-            await _player_write(db_path, it, ctx, user, channel, raw, reason, said)
-        await _ask_bout(db_path, interaction, ctx.lang, here.campaign.id, here.investigator.name, found, raw, enter,
+        cid, iid = here.campaign.id, here.investigator.id
+
+        def write(conn, with_san: bool):       # fix run FX14L, FL-2: this investigator in this campaign, or refused
+            from cocbot.campaigns.quick_adjust import quick_adjust
+            from cocbot.characters.service import InvalidState
+            from cocbot.i18n import Msg
+            values = _without_san(raw, with_san)
+            if values is None:
+                return None
+
+            def resolve(svc: CampaignService):
+                now = svc.context(user, channel)
+                if now is None or now.campaign.id != cid or now.investigator.id != iid:
+                    raise InvalidState(Msg("fx14l_bout_moved", name=here.investigator.name))
+                return now.campaign, now.investigator
+            return quick_adjust(conn, user, resolve, values, reason)
+
+        async def post(it: discord.Interaction, res, said: str) -> None:
+            if res is None:
+                await _said(it, said, public=True)
+            elif not res.changes:
+                await _said(it, f"{said}\n{render('qa_nothing', ctx.lang)}", public=False)
+            else:
+                await _post(db_path, it, res, ctx.lang, public=res.posted or bool(res.states), actor=user, said=said)
+        await _ask_bout(db_path, interaction, ctx, cid, iid, user, here.investigator.name, found, raw, write, post,
                         public=True)
         return
     await _player_write(db_path, interaction, ctx, user, channel, raw, reason, None)
@@ -81,15 +106,30 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
             iid = find_investigator(svc, interaction.user.id, camp.id, investigator)
             from cocbot.campaigns.sanity_bouts import typed_loss_bout      # batch 14 S-2: asked before writing
             found = typed_loss_bout(conn, camp.id, iid, san)
-            name = svc.entry(interaction.user.id, camp.id, iid).investigator.name if found is not None else ""
+            entry = svc.entry(interaction.user.id, camp.id, iid) if found is not None else None
+            here = svc.campaign_for_channel(channel)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
     keeper = interaction.user.id
-    if found is not None:
-        async def enter(it: discord.Interaction, said: Optional[str]) -> None:
-            await _keeper_write(db_path, it, ctx, keeper, channel, camp.id, iid, raw, reason, quiet, said)
-        await _ask_bout(db_path, interaction, ctx.lang, camp.id, name, found, raw, enter, public=False)
+    if entry is not None:
+        # fix run FX14L, FL-3: a quiet change, or one made outside the campaign's channel, stays with the Keeper
+        public = here is not None and here.id == camp.id and not quiet
+
+        def write(conn, with_san: bool):
+            values = _without_san(raw, with_san)
+            return None if values is None else keeper_adjust(conn, keeper, camp.id, iid, values, reason, quiet)
+
+        async def post(it: discord.Interaction, res, said: str) -> None:
+            if res is None:
+                await _said(it, said, public=public)
+            elif not res.changes:
+                await _said(it, f"{said}\n{render('qa_nothing', ctx.lang)}", public=False)
+            else:
+                await _post(db_path, it, res, ctx.lang, public=public and (res.posted or bool(res.states)),
+                            actor=keeper, said=said)
+        await _ask_bout(db_path, interaction, ctx, camp.id, iid, entry.participant.user_id, entry.investigator.name,
+                        found, raw, write, post, public=False)
         return
     await _keeper_write(db_path, interaction, ctx, keeper, channel, camp.id, iid, raw, reason, quiet, None)
 
@@ -119,14 +159,46 @@ async def _say(interaction: discord.Interaction, text: str) -> None:
         await interaction.response.send_message(text, ephemeral=True)
 
 
-async def _ask_bout(db_path: str, interaction: discord.Interaction, lang: str, campaign_id: int, name: str, found,
-                    raw, enter, public: bool) -> None:
+def _without_san(raw, with_san: bool):
+    """Fix run FX14L, FL-4: the values typed, without the Sanity loss on "Still in the bout" (None: nothing else)."""
+    values = dict(raw) if with_san else {**raw, "san": None}
+    return values if any((v or "").strip() for v in values.values()) else None
+
+
+async def _said(interaction: discord.Interaction, text: str, public: bool) -> None:
+    try:
+        await interaction.followup.send(text[:2000], ephemeral=not public,
+                                        allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException:
+        log.warning("Could not say the bout question's answer")
+
+
+async def _ask_bout(db_path: str, interaction: discord.Interaction, ctx, campaign_id: int, investigator_id: int,
+                    player_id: object, name: str, found, raw, write, post, public: bool) -> None:
     """Batch 14 S-2: the Sanity loss form's bout question (sanity_loss_views.BoutQuestionView), asked before the typed
-    change is written; "The bout is over" writes it as typed (every field), "Still in the bout: no loss" writes none."""
+    change is written; "The bout is over" writes it as typed (every field). Fix run FX14L: "Still in the bout: no
+    loss" writes the other fields typed (FL-4), the question is pinned to this investigator and player (FL-2), and
+    every value typed is read as a number before the question is asked (FL-4: nothing is asked of an entry that would
+    be refused anyway)."""
     from apps.discord_bot.sanity_loss_views import TypedLoss, ask_typed_bout
-    from cocbot.ui.keeper_text import resource_name
-    typed = ", ".join(f"{resource_name(f, lang)} {str(v).strip()}" for f, v in raw.items() if (v or "").strip())
-    await ask_typed_bout(interaction, TypedLoss(db_path, lang, name, enter), campaign_id, found, typed, public=public)
+    from cocbot.campaigns.service import resource_value
+    from cocbot.ui.keeper_text import parse_adjust, resource_name
+    lang = ctx.lang
+    given = {f: v for f, v in raw.items() if (v or "").strip()}
+    try:
+        with get_conn(db_path) as conn:
+            svc = CampaignService(conn)
+            p = svc._participant(campaign_id, investigator_id)
+            inv = svc._view(p) if p is not None else None
+            parse_adjust(given, {f: resource_value(inv, f) if inv is not None else None for f in given})
+    except CharacterError as e:
+        await reply_error(interaction, e, ctx)
+        return
+    typed = ", ".join(f"{resource_name(f, lang)} {str(v).strip()}" for f, v in given.items())
+    entry = TypedLoss(db_path, lang, name, write, post, campaign_id=campaign_id, investigator_id=investigator_id,
+                      player_id=player_id, san=f"{resource_name('san', lang)} {str(raw.get('san') or '').strip()}")
+    rest = ", ".join(f"{resource_name(f, lang)} {str(v).strip()}" for f, v in given.items() if f != "san")
+    await ask_typed_bout(interaction, entry, campaign_id, found, typed, public=public, rest=rest)
 
 
 async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, public: bool,

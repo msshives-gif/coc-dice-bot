@@ -556,19 +556,34 @@ class AdjustModal(KeeperModal):
         typed = "; ".join([line[2:] for line in change_lines(changes, self.ctx.lang)]
                           + ([self._zero_line(zero, self.ctx.lang)] if zero else []))
 
-        async def enter(it: discord.Interaction, said: Optional[str]) -> None:
-            try:
-                with campaigns(self.ctx) as svc:
-                    done = svc.adjust(actor, self.campaign_id, self.investigator_id, values, reason, confirmed=True,
-                                      expected=expected, losses=losses)
-                    post, view = self._post(svc, actor, done, reason, f"kp:{getattr(it, 'id', '')}")
-            except CharacterError as e:
-                await reply_error(it, e, self.ctx)
-                return
-            await announce(it, self.ctx.db_path, self.campaign_id, post if not said else f"{said}\n{post}",
-                           self.ctx.lang, view)
-        await ask_typed_bout(interaction, TypedLoss(self.ctx.db_path, self.ctx.lang, self.name, enter),
-                             self.campaign_id, bout, typed)
+        def write(conn, with_san: bool):
+            # fix run FX14L, FL-4: "Still in the bout" enters the other fields typed, without the Sanity loss
+            keep = (lambda d: dict(d)) if with_san else (lambda d: {f: v for f, v in d.items() if f != "san"})
+            now, seen, lost = keep(values), keep(expected), keep(losses)
+            if not now:
+                return None
+            svc = CampaignService(conn)
+            done = svc.adjust(actor, self.campaign_id, self.investigator_id, now, reason, confirmed=True,
+                              expected=seen, losses=lost)
+            return svc, done
+
+        def ready(written):         # the post's text, read once the change is committed
+            svc, done = written
+            return self._post(svc, actor, done, reason, f"kp:{getattr(interaction, 'id', '')}")
+
+        async def post(it: discord.Interaction, out, said: str) -> None:
+            text, view = (said, None) if out is None else (f"{said}\n{out[0]}", out[1])
+            await announce(it, self.ctx.db_path, self.campaign_id, text, self.ctx.lang, view)
+        with campaigns(self.ctx) as svc:
+            player = svc.entry(actor, self.campaign_id, self.investigator_id).participant.user_id
+        lines = list(zip(changes, change_lines(changes, self.ctx.lang)))
+        san = next((line[2:] for c, line in lines if c.field == "san"), "")
+        rest = "; ".join([line[2:] for c, line in lines if c.field != "san"]
+                         + ([self._zero_line(zero, self.ctx.lang)] if zero else []))
+        await ask_typed_bout(interaction, TypedLoss(self.ctx.db_path, self.ctx.lang, self.name, write, post,
+                                                    campaign_id=self.campaign_id, investigator_id=self.investigator_id,
+                                                    player_id=player, san=san, ready=ready),
+                             self.campaign_id, bout, typed, rest=rest)
 
     def _relative(self, raw: Dict[str, str], values: Dict[str, int]) -> Dict[str, int]:
         """A relative input (`-3`, `+2`) stops at 0 or the maximum, as `/keeper adjust`'s does (values is changed in

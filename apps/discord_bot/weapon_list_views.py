@@ -71,6 +71,8 @@ def price_line(entry: dict, ruleset: Optional[str], lang: str) -> str:
     own = next((p for p in entry.get("pages", "").split() if p.startswith("P" if pulp else "K")), None)
     book = _book_pages(own, lang) if own else render("b14d_book_p" if pulp else "b14d_book_k", lang)
     era = "1930s" if pulp else "1920s"
+    if not pulp and entry.get("price_k_era"):       # fix run FX14L, FL-8: a one-figure price of a later era (K p. 403)
+        era = render(f"fx14l_era_{entry['price_k_era']}", lang)
     rules = render("fx13c_rules_pulp" if pulp else "fx13c_rules_7e", lang)
     shown = WL.price(entry, ruleset)
     if shown is None:

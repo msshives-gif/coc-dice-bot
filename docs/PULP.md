@@ -1066,13 +1066,20 @@ one answer.
   success takes back the Unconscious the failure set (as above, while nothing later stands), then takes the rest of
   the cost from hit points through `/adjust`'s writer (one hit, with its wound lines and buttons) and the stored
   payment says passed; the power works if the skill roll as it stands succeeded. On a personal sheet the hit points
-  come off the sheet (the bot holds no marks there; section 7).
+  come off the sheet (the bot holds no marks there; section 7). Fix run FX14L, FL-5 (ours): Luck on it is refused in
+  words, nothing spent, once the magic points its failure took are not what the sheet holds now (that line reverted,
+  or the magic points changed since), as a settlement from it would start from a state that is gone.
 - B14 L-2 (Keeper Rulebook p. 121): the week's recovery CON roll (`/keeper recovery`) is the investigator's own CON
-  check, stored and posted with its Luck button (no Push: the week is over); what it heals follows its final result.
+  check, stored and posted with its Luck button (no Push for now, fix run FX14L, FL-6: a pushed result would heal
+  nothing, so its post says so in one line, as the psychic cost's roll does); what it heals follows its final result.
   Luck that raises a failure to a success rolls the 1D3 then, to an Extreme success 2D3 and removes the Major Wound,
   and a success raised to Extreme rolls one more D3 (2D3 is 1D3 and one more: the bot's reading), posted in a public
   line and logged in the history. Luck is offered while nothing later stands on that investigator's hit points or
   wound marks, as above.
+- Fix run FX14L, FL-1: the Luck spent on any of these rolls and everything its new result settles (a failure taken
+  back, the week's healing, the psychic cost's hit points and stored payment) are written in one transaction before
+  anything is sent to Discord, and a refusal of any part spends nothing. A confirmation that Discord fails to show
+  loses only the message: pressing Luck again says what was spent, and the roll's post and the history show the rest.
 - A Keeper or assistant may press a participant's **Roll CON (dying)**, **Roll CON (hourly)**, the 7e Major Wound's
   **Roll CON** and the Pulp wound's **Roll CON** for them (as `/keeper recovery` allows). B14 L-4: it is still the
   investigator's own roll (the bot's reading of "own rolls", Keeper Rulebook p. 99): the participant's CON check, its
@@ -1239,10 +1246,16 @@ and buttons); migration 118.
   private answer be edited for 15) and the Keeper enters the loss again. Batch 14 S-2: a Sanity loss typed with
   `/adjust`, `/keeper adjust` or the Console's Adjust form (a relative `-N`, or a total below the current value) asks
   the same question before anything is written; **The bout is over** then writes the whole change as typed (on the
-  Console it stands for the form's confirmation) and posts it, **Still in the bout: no loss** writes none of it. A
+  Console it stands for the form's confirmation) and posts it, **Still in the bout: no loss** writes the other values
+  typed (hit points, magic points, Luck) without the Sanity loss, and the post names the loss not entered (fix run
+  FX14L, FL-4). A value that is not a number is refused before the question is asked, and either answer writes in one
+  transaction with the bout's end, so an entry the writer refuses closes nothing and says nothing in public. A
   Keeper's question is private, as the form's; a player's `/adjust` asks in the channel (ours), where a Keeper or
-  assistant answers it, and the loss is then written as that player's. Unanswered, nothing is written and the change
-  is typed again. Losses written another way (a table's **Apply**, a fumbled Psychoanalysis) do not ask.
+  assistant answers it, and the loss is then written as that player's. Fix run FX14L: the question is for the
+  investigator and player it was asked about; answered once that investigator is no longer that player's active
+  participant in the campaign, both answers are refused in words and nothing is written (FL-2). A quiet `/keeper
+  adjust`, or one made outside the campaign's channel, keeps the question and both answers' results with the Keeper
+  (FL-3). Unanswered, nothing is written and the change is typed again. Losses written another way (a table's **Apply**, a fumbled Psychoanalysis) do not ask.
 - **Getting used to a horror** (Keeper Rulebook p. 169). The Keeper's Sanity-loss form has an optional second box,
   **Creature**. Left blank, nothing changes. Filled, the loss is tagged with that creature (matched without regard to
   capitals or surrounding spaces; the box's placeholder lists the names already used in the campaign, and a new name
@@ -1873,7 +1886,8 @@ Other limits:
   without *Dead*, and a day's rest can then heal them; Tough Guy paid after the hit was applied is not repaired by the
   bot: the confirmation says to revert the hit in History first and enter it whole.
 - batch 14, D-2: the bot cannot tell Telekinesis used as armour from its other uses, so **Push** stays on a failed
-  Telekinesis check; the check's message says in one line that the armour use is not pushed (Pulp Cthulhu p. 85).
+  Telekinesis check; the check's message says in one line that neither the armour use nor the combined Telekinesis and
+  Throw attack is pushed (Pulp Cthulhu p. 85; fix run FX14L, FL-9).
 - marks that travel (batch 14, lane M; "Marks that travel"): a player whose investigator is in no campaign cannot
   remove, change or add a carried mark: the sheet shows them read only, healing outside a campaign does not clear them,
   and they are cleared only by play or a Keeper in the next campaign it joins (a hero who never joins one keeps them).

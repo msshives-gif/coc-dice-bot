@@ -156,7 +156,7 @@ class RollDiscordTests(unittest.TestCase):
         self.assertIn("Spent 2 Luck", replay.response.calls[0][2]["content"])
         again = it(ALICE)
         self.arun(confirm.option_buttons[1].callback(again))
-        self.assertIn("⚠️", again.response.calls[0][1][0])
+        self.assertIn("Luck was already spent on roll #1", again.response.calls[0][1][0])   # fix run FX14L, FL-1
         self.assertEqual(self.luck(), 48)
 
     def test_stale_button_after_a_newer_roll(self):

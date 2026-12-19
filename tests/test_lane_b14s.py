@@ -74,6 +74,47 @@ class LaneB14STests(rs.RsBase):
         self.assertEqual([e[1:3] for e in self.events_since(last)],
                          [(str(CAROL), "sanity_bout_over"), (str(ALICE), "resource")])
 
+    def test_fx14l_still_in_the_bout_enters_the_rest_quietly(self):
+        """Fix run FX14L, FL-3/FL-4: a quiet `/keeper adjust hp:-3 san:-2` from another channel during a bout: "Still in
+        the bout" enters HP 24 -> 21 and not the Sanity loss (45 stays), and nothing of it is posted in public."""
+        from cocbot.campaigns.sanity_bouts import record_bout
+        with self.conn() as c:
+            record_bout(c, KEEPER, self.cid, self.ada_id, "bout_real_time", "Rage")
+        call = self.kadjust(channel=play.LOUNGE, campaign=str(self.cid), hp="-3", san="-2", quiet=True)
+        self.assertTrue(call[2].get("ephemeral"))
+        still = play.it(KEEPER, play.LOUNGE)
+        self.arun(call[2]["view"].still_button.callback(still))
+        self.assertEqual(self.values()[0::2], (21, 45))
+        (args, kw), = still.followup.calls
+        self.assertIn("SAN -2 was not entered", args[0])
+        self.assertTrue(kw.get("ephemeral"))
+
+    def test_fx14l_a_late_answer_does_not_change_the_next_investigator(self):
+        """Fix run FX14L, FL-2: Ada's player leaves and joins with Bea before the Keeper answers Ada's question: both
+        answers are refused in words and nothing is written to either."""
+        from cocbot.campaigns.sanity_bouts import record_bout
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.pulp.service import PulpService
+        with self.conn() as c:
+            record_bout(c, KEEPER, self.cid, self.ada_id, "bout_real_time", "Rage")
+        call = self.adjust(hp="-2", san="-3")
+        with self.conn() as c:
+            svc, inv = CampaignService(c), InvestigatorService(c)
+            svc.leave(ALICE, self.cid)
+            bea = inv.create(ALICE, "Bea", ruleset="pulp")
+            PulpService(c).set_archetype(ALICE, bea.id, "beefcake")
+            inv.set_characteristics(ALICE, bea.id, play.FULL)
+            inv.finalize(ALICE, bea.id)
+            svc.invite(KEEPER, self.cid, ALICE)
+            svc.join(ALICE, self.cid, bea.id)
+        before = (self.values(), self.values(bea.id))
+        for button in (call[2]["view"].over_button, call[2]["view"].still_button):
+            answer = play.it(KEEPER, TABLE)
+            self.arun(button.callback(answer))
+            self.assertIn("no longer that player's active investigator", play.text_of(answer.response.calls[0]))
+        self.assertEqual((self.values(), self.values(bea.id)), before)
+
     def test_old_pulp_dying_button_after_a_switch_to_7e(self):
         """S-5: the old button makes the 7e dying roll (as /check CON is read), and posts the 7e button next."""
         from cocbot.campaigns.service import CampaignService

@@ -271,27 +271,21 @@ def _hit_view(db: str, interaction: discord.Interaction, lang: str, s, hit, key:
     return dying_view(db, states, lang, key)
 
 
-async def post_psychic_luck(interaction: discord.Interaction, db: str, con_roll, lang: str) -> None:
+async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_roll, lang: str) -> None:
     """B14 L-3 (p. 83): after Luck on a roll, a psychic cost's CON roll it was is settled again from its success (the
     rest of the cost off hit points, cocbot.pulp.psychic.luck_resettle), posted with the hit's lines and buttons.
-    Nothing for any other roll."""
+    Fix run FX14L, FL-1: s is what luck_resettle wrote, in the Luck spend's own transaction
+    (roll_views.LuckConfirmView; a refusal there spends nothing); None: nothing to say."""
     from apps.discord_bot.pulp_next import payment_text
-    from cocbot.pulp.psychic import luck_resettle
+    if s is None:
+        return
     channel = getattr(interaction, "channel_id", None)
     try:
         with get_conn(db) as conn:
-            s = luck_resettle(conn, interaction.user.id, interaction.guild_id, channel, con_roll,
-                              reason=render("b14l_ps_reason", lang, id=con_roll.id))
-            if s is None:
-                return
             extra, hit = _wound(conn, s, interaction.user.id, interaction.guild_id, channel, lang)
-    except CharacterError as e:
-        from cocbot.i18n import localize
-        try:
-            await interaction.followup.send(f"⚠️ {localize(e.args[0] if e.args else e, lang)}", ephemeral=True)
-        except discord.HTTPException:
-            log.warning("Could not say why a psychic cost was not settled again")
-        return
+    except CharacterError:
+        log.warning("Could not read the wound of a psychic cost settled again (roll %s)", con_roll.id)
+        extra, hit = "", None
     nxt = _hit_view(db, interaction, lang, s, hit, f"b14l_ps:{con_roll.id}")
     text = render("b14l_ps_luck", lang, name=s.payment.investigator_name, con=con_roll.id) + "\n" + payment_text(
         s.payment, lang, hp_max=_hp_max(db, s.payment)) + extra

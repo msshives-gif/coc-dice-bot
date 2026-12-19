@@ -267,6 +267,9 @@ class BoutQuestionView(discord.ui.View):
     async def _over(self, interaction: discord.Interaction) -> None:
         if not await self._gate(interaction):
             return
+        if isinstance(self.modal, TypedLoss):           # fix run FX14L: a typed change, written with the answer
+            await answer_typed(self, interaction, True)
+            return
         from cocbot.campaigns.sanity_bouts import end_bout
         try:
             with get_conn(self.db_path) as conn:
@@ -288,6 +291,9 @@ class BoutQuestionView(discord.ui.View):
     async def _still(self, interaction: discord.Interaction) -> None:
         if not await self._gate(interaction):
             return
+        if isinstance(self.modal, TypedLoss):           # fix run FX14L: the rest of a typed change, written
+            await answer_typed(self, interaction, False)
+            return
         await self._close(interaction, "fx13z_bout_still_closed")
         try:
             await interaction.followup.send(render("fx13z_bout_still_said", self.lang, name=self.name)[:2000])
@@ -298,30 +304,75 @@ class BoutQuestionView(discord.ui.View):
 class TypedLoss:
     """Batch 14 S-2: a Sanity loss typed with `/adjust`, `/keeper adjust` or the Keeper Console's Adjust form, held
     behind the Sanity loss form's own question (BoutQuestionView) while a bout may still be running: nothing is written
-    until a Keeper answers. enter(interaction, said) writes and posts it after "The bout is over" (its writer refuses
-    then whatever it would have refused)."""
+    until a Keeper answers.
+
+    Fix run FX14L: the question keeps the campaign, the investigator and that investigator's player it was asked for
+    (FL-2); at either answer recheck() refuses in words, writing nothing, unless that investigator is still that
+    player's active participant there. write(conn, with_san) writes the entry in the answer's own transaction (with
+    the bout's end on "The bout is over"), so the whole entry is checked before the question closes or anything is
+    said (FL-4); "Still in the bout: no loss" writes the other values typed (hit points, Luck, magic points) without
+    the Sanity loss, and None when there are none. post(interaction, result, said) says it where the command would
+    have (FL-3: a quiet Keeper's change, or one made outside the campaign's channel, stays private)."""
     unanswered = "b14s_bout_unanswered"
 
-    def __init__(self, db_path: str, lang: str, name: str, enter):
+    def __init__(self, db_path: str, lang: str, name: str, write, post, *, campaign_id: int, investigator_id: int,
+                 player_id: object, san: str = "", ready=None):
         self.db_path, self.lang, self.investigator_name = db_path, lang, name
-        self._enter = enter
+        self.campaign_id, self.investigator_id, self.player_id = int(campaign_id), int(investigator_id), str(player_id)
+        self.write, self.post, self.san = write, post, san
+        self.ready = ready      # what the write returned, read again once it is committed (the Console's post text)
 
     def recheck(self, conn, user_id: object) -> None:
-        return None
-
-    async def enter(self, interaction: discord.Interaction, said: Optional[str] = None) -> None:
-        await self._enter(interaction, said)
+        from cocbot.characters.service import InvalidState
+        from cocbot.i18n import Msg
+        p = CampaignService(conn)._participant(self.campaign_id, self.investigator_id)
+        if p is None or p.status != "active" or str(p.user_id) != self.player_id:
+            raise InvalidState(Msg("fx14l_bout_moved", name=self.investigator_name))
 
 
 async def ask_typed_bout(interaction: discord.Interaction, entry: TypedLoss, campaign_id: int, found, typed: str,
-                         public: bool = False) -> None:
+                         public: bool = False, rest: str = "") -> None:
     """Batch 14 S-2: the question of ask_bout for a typed loss. A Keeper's is private, as the form's; a player's
-    `/adjust` asks in the channel, where a Keeper can answer it (the bot's own reading)."""
+    `/adjust` asks in the channel, where a Keeper can answer it (the bot's own reading). Fix run FX14L, FL-4: rest,
+    the other values typed, which "Still in the bout" enters without the Sanity loss."""
     view = BoutQuestionView(entry, campaign_id, found[0], entry.investigator_name)
+    code = "fx14l_bout_question_rest" if rest else "fx13z_bout_question"
     await interaction.response.send_message(
-        render("fx13z_bout_question", entry.lang, name=entry.investigator_name, bout=found[1], typed=typed)[:2000],
+        render(code, entry.lang, name=entry.investigator_name, bout=found[1], typed=typed, rest=rest)[:2000],
         view=view, ephemeral=not public)
     view.asked = interaction
+
+
+async def answer_typed(view: "BoutQuestionView", interaction: discord.Interaction, over: bool) -> None:
+    """Fix run FX14L: a Keeper's answer to a typed loss's bout question (TypedLoss): checked and written in one
+    transaction (the bout's end, then the entry: all of it, or all but the Sanity loss), then the question closes and
+    the result is said."""
+    from cocbot.campaigns.sanity_bouts import end_bout
+    from cocbot.pulp.one_tx import one_tx
+    entry: TypedLoss = view.modal
+    try:
+        with get_conn(view.db_path) as conn:
+            with one_tx(conn) as tx:
+                entry.recheck(tx, interaction.user.id)
+                if over:
+                    end_bout(tx, interaction.user.id, view.campaign_id, entry.investigator_id, view.bout_event)
+                res = entry.write(tx, over)
+            if res is not None and entry.ready is not None:
+                res = entry.ready(res)
+    except CharacterError as e:
+        await reply_error(interaction, e, _ctx(view.db_path, interaction, view.lang))
+        return
+    name = view.name
+    if over:
+        await view._close(interaction, "fx14l_bout_over_closed")
+        said = render("fx13z_bout_over_said", view.lang, name=name)
+    elif res is None:
+        await view._close(interaction, "fx13z_bout_still_closed")
+        said = render("fx13z_bout_still_said", view.lang, name=name)
+    else:
+        await view._close(interaction, "fx14l_bout_still_closed_rest")
+        said = render("fx14l_bout_still_rest", view.lang, name=name, san=entry.san)
+    await entry.post(interaction, res, said)
 
 
 class ReduceView(discord.ui.View):

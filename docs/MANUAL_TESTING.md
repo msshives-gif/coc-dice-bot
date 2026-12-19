@@ -912,6 +912,9 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Unconscious is marked; the CON roll carries **Spend Luck…** and no Push (its line says why); A buys a success: Unconscious goes, the rest of the cost comes off HP with the wound's lines, and `/rolls roll:<the Divination roll>` says passed.
 5. Ada: `/check Language (French) declare:` Insane language, rolled 78 with 5 Luck.
    - [ ] Spend Luck offers Regular for 3 (to 75); after it, the talent's line says 75 meets Regular.
+   - [ ] (fix run FX14L, FL-7) The Luck prompt says "rolled 78 vs 75" and names the sheet's 70 as not the price basis.
+8. (fix run FX14L) Bob's week's recovery roll fails: its post has no **Push** and one line saying so.
+   - [ ] Right after K rolled a bout for Ada, K `/keeper adjust hp:-3 san:-2 quiet:True` in another channel: the question and **Still in the bout** stay private to K; HP 24 → 21, SAN unchanged, the post names SAN -2 as not entered.
 6. Ada: `/check Library Use` until it rolls 100, then `/pulp shrug_fumble`; `/check SAN` until it succeeds, then `/pulp sanity loss:4`.
    - [ ] Both are refused in words with the page and nothing is spent; after `/check Brawl` fumbles, `/pulp shrug_fumble` opens its confirmation; `/pulp sanity loss:4 halve:False` with Resilient still opens.
 7. After a **Roll INT** for a Sanity loss of 5 or more: `/rolls roll:<that INT roll>`.

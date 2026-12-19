@@ -358,9 +358,13 @@ def no_push(conn, roll) -> bool:
 
 def blocked(conn, roll) -> Optional[str]:
     """Why Push is not offered on the roll (a string code), or None: the psychic cost's CON roll (B14 L-3: Luck is
-    offered on it; a push, a second try, would pay the cost twice)."""
+    offered on it; a push, a second try, would pay the cost twice), and the week's recovery roll (fix run FX14L, FL-6:
+    a pushed result would heal nothing, so none is offered for now)."""
     if roll is None or roll.subject_kind != "characteristic" or str(roll.subject_key or "").upper() != "CON":
         return None
+    from cocbot.campaigns.wounds import _recovery_line
+    if _recovery_line(conn, roll.id) is not None:
+        return "fx14l_recovery_no_push"
     for (text,) in conn.execute("SELECT psychic_cost_json FROM rolls WHERE psychic_cost_json LIKE ?",
                                 (f"%{int(roll.id)}%",)):
         try:

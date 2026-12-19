@@ -490,7 +490,8 @@ What decides what:
   "20s/Modern" column, the first figure) for a standard 7e investigator, Pulp Cthulhu's 1930s price for a Pulp hero
   (`price_k`, `price_p`: numbers only); where that book lists no price, or does not list the weapon, the card says
   so. Our readings: a Keeper Rulebook cell with one figure only (Col. Moran's air rifle, the Garand) is shown as that
-  book's price; "Rare", "N/A" and a dash are no price; the Thompson's "$200+" keeps its plus. The price is not written
+  book's price, named by the era its row gives (fix run FX14L, FL-8: the Garand's $400 is the table's WWII-and-later
+  price, K p. 403, not a 1920s one; Col. Moran's row is a 1920s weapon, so its $200 is a 1920s price); "Rare", "N/A" and a dash are no price; the Thompson's "$200+" keeps its plus. The price is not written
   to the sheet and nothing is taken from its cash.
 - **Several shots in a round** (sweep D, fx13c; Keeper Rulebook pp. 113-114, the attacks column p. 405, Pulp Cthulhu
   p. 261): `/check shots:N` with a Firearms or Throw skill rolls N shots with the first weapon on the sheet for the

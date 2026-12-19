@@ -402,7 +402,9 @@ class LuckButtonView(discord.ui.View):
             await _reply(interaction, _err(e, lang))
             return
         if not status.eligible:
-            await _reply(interaction, f"⚠️ {render(status.reason, lang)}")
+            settled = settled_already(self.db_path, self.roll_id, interaction.user.id, lang) \
+                if status.reason == "luck_already_spent" else None      # fix run FX14L, FL-1
+            await _reply(interaction, settled or f"⚠️ {render(status.reason, lang)}")
             return
         view = LuckConfirmView(self.db_path, status, self.display_name, lang,
                                public_message=None if self.private else getattr(interaction, "message", None),
@@ -476,6 +478,21 @@ class PushModal(discord.ui.Modal):
         await post_undone(interaction, p.db_path, undone, p.lang, private=bool(new.private))
 
 
+def settled_already(db_path: str, roll_id: int, user_id: object, lang: str) -> Optional[str]:
+    """Fix run FX14L, FL-1: the roller presses Luck again on a roll whose Luck was already spent (its confirmation may
+    never have reached them): the spend as it stands, and that what follows from it was settled with it. None: no Luck
+    was spent on it by this user."""
+    with get_conn(db_path) as conn:
+        ev = conn.execute("SELECT luck_before, luck_after FROM roll_events WHERE roll_id=? AND kind='luck_spent' AND "
+                          "actor_user_id=? ORDER BY event_id DESC LIMIT 1", (int(roll_id), str(user_id))).fetchone()
+        roll = RollService(conn)._get(int(roll_id)) if ev is not None else None
+    if roll is None or not roll.luck_spent:
+        return None
+    return render("fx14l_luck_settled", lang, id=roll.id, cost=roll.luck_spent, natural=f"{roll.natural:02d}",
+                  effective=f"{roll.effective:02d}", level=render(f"lvl_{roll.effective_level.name}", lang),
+                  before=ev[0], after=ev[1])
+
+
 class LuckConfirmView(discord.ui.View):
     """Private confirmation: one button per reachable difficulty, plus Cancel."""
 
@@ -512,18 +529,28 @@ class LuckConfirmView(discord.ui.View):
 
     def _spend(self, difficulty: str):
         async def cb(interaction: discord.Interaction) -> None:
+            # fix run FX14L, FL-1: the spend and everything its new result settles (a judged failure taken back, a
+            # week's recovery healed, a psychic cost paid from hit points) are written in one transaction before any
+            # Discord call; a failed edit afterwards loses only the message
+            from cocbot.pulp import judged as J
+            from cocbot.pulp.one_tx import one_tx
+            from cocbot.pulp.psychic import luck_resettle as psychic_resettle
+            from cocbot.campaigns import wounds as WD
+            from cocbot.campaigns.service import CampaignService
+            from apps.discord_bot.wound_views import actor_lang
+            user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
             try:
-                with get_conn(self.db_path) as conn:
-                    result = RollService(conn).spend_luck(interaction.user.id, self.roll.id, difficulty,
-                                                          request_id=interaction.id,
-                                                          expected_version=self.version)
+                with get_conn(self.db_path) as conn, one_tx(conn) as tx:
+                    result = RollService(tx).spend_luck(user, self.roll.id, difficulty, request_id=interaction.id,
+                                                        expected_version=self.version)
+                    r = result.roll
+                    undone = J.undo(CampaignService(tx), r, user, J.LUCK) if r.met else None
+                    rec = WD.luck_resettle(tx, r, user, actor_lang(self.db_path, interaction))
+                    psy = psychic_resettle(tx, user, interaction.guild_id, channel, r,
+                                           reason=render("b14l_ps_reason", self.lang, id=r.id))
             except CharacterError as e:
-                await _reply(interaction, _err(e, self.lang))
+                await _reply(interaction, settled_already(self.db_path, self.roll.id, user, self.lang) or _err(e, self.lang))
                 return
-            r = result.roll
-            from cocbot.pulp import judged as J         # sweep W, W1: a judged roll follows its final result
-            with get_conn(self.db_path) as conn:
-                undone = J.undo_now(conn, r, interaction.user.id, J.LUCK)
             done = render("luck_spent_done", self.lang, cost=r.luck_spent, natural=f"{r.natural:02d}",
                           effective=f"{r.effective:02d}", level=render(f"lvl_{r.effective_level.name}", self.lang),
                           before=result.luck_before, after=result.luck_after)
@@ -536,16 +563,19 @@ class LuckConfirmView(discord.ui.View):
             from apps.discord_bot.pulp_next import post_undone
             from apps.discord_bot.pulp_psychic import post_psychic_luck
             from apps.discord_bot.wound_views import post_recovery_luck
-            if self.public_message is None:
-                await interaction.response.edit_message(content=done, embed=embed, view=view)
-                await post_undone(interaction, self.db_path, undone, self.lang, private=True)
-                await post_recovery_luck(interaction, self.db_path, r, self.lang)     # B14 L-2: a week's recovery roll
-                await post_psychic_luck(interaction, self.db_path, r, self.lang)      # B14 L-3: a psychic cost's CON
+            private = self.public_message is None
+            try:
+                if private:
+                    await interaction.response.edit_message(content=done, embed=embed, view=view)
+                else:
+                    await interaction.response.edit_message(content=done, embed=None, view=None)
+            except discord.HTTPException:       # FL-1: what was settled stands; pressing again shows it
+                log.warning("Could not confirm the Luck spent on roll %s", r.id)
+            await post_undone(interaction, self.db_path, undone, self.lang, private=private)
+            await post_recovery_luck(interaction, rec, self.lang)          # B14 L-2: a week's recovery roll
+            await post_psychic_luck(interaction, self.db_path, psy, r, self.lang)   # B14 L-3: a psychic cost's CON
+            if private:
                 return
-            await interaction.response.edit_message(content=done, embed=None, view=None)
-            await post_undone(interaction, self.db_path, undone, self.lang)
-            await post_recovery_luck(interaction, self.db_path, r, self.lang)
-            await post_psychic_luck(interaction, self.db_path, r, self.lang)
             try:
                 await self.public_message.edit(content=None, embed=embed, view=view)
                 from apps.discord_bot.pulp_next import hold

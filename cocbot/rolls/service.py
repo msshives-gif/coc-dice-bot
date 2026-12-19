@@ -153,6 +153,7 @@ class LuckStatus:
     reason: Optional[str]            # i18n code when Luck cannot be spent
     options: Tuple[LuckOption, ...]
     current_luck: Optional[int]
+    versus: Optional[int] = None     # fix run FX14L, FL-7: the number Luck is priced against when not the target
 
     @property
     def eligible(self) -> bool:
@@ -384,13 +385,16 @@ class RollService:
             if why is None and roll.campaign_id is not None:     # B14 L-2: a week's recovery roll, something later stands
                 from cocbot.campaigns.wounds import luck_refusal as recovery_refusal
                 why = recovery_refusal(self.conn, roll)
+            if why is None:                                  # fix run FX14L, FL-5: a psychic cost's MP changed since
+                from cocbot.pulp.psychic import luck_refusal as psychic_refusal
+                why = psychic_refusal(self.conn, roll)
             if why is None and roll.campaign_id is not None and roll.subject_key == "INT" and self.conn.execute(
                     "SELECT 1 FROM campaign_events WHERE kind='sanity_int' AND new_value LIKE ? LIMIT 1",
                     (f"#{int(roll.id)} %",)).fetchone() is not None:
                 why = "b14l_luck_int_roll"          # B14 L-7(c): Roll INT's post offers none (sweep S, S12), so /rolls agrees
             if why is not None:
                 reason, options = why, []
-        return LuckStatus(roll, reason, tuple(options), luck)
+        return LuckStatus(roll, reason, tuple(options), luck, versus)
 
     def luck_status(self, user_id: object, roll_id: int) -> LuckStatus:
         return self._status(self.get(user_id, roll_id))

@@ -4852,8 +4852,6 @@ CATALOG: Dict[str, tuple] = {
                         "价格：**{price}**（{era}价格，{book}；适用于{rules}）。机器人不会从角色卡的现金中扣除。"),
     "b14d_card_no_price": ("Price: — ({book} gives no {era} price for it; for {rules})",
                            "价格：—（{book}没有给出其{era}价格；适用于{rules}）"),
-    "b14d_tk_no_push": ("ℹ️ Telekinesis used as armour against an attack is not pushed (Pulp Cthulhu p. 85): **Push** is for its other uses.",
-                        "ℹ️ 念动力用作抵挡攻击的护甲时不能孤注一掷（《Pulp Cthulhu》第 85 页）：**Push** 只用于它的其他用途。"),
     "b14d_key_new_7e": ("ℹ️ If this replaces a key connection lost in play: in standard 7e a new one comes from a later development phase's successful self-help with that backstory entry, or from a Sanity roll of 01 (Keeper Rulebook p. 169). The bot does not check which.",
                         "ℹ️ 如果这是替换在游戏中失去的关键连结：标准第七版中，新的关键连结来自之后某个成长阶段里借助该背景条目的自助成功，或来自理智检定掷出 01（守秘人规则书第 169 页）。机器人不会核对是哪一种。"),
     "b14d_alt_wagon": ("🐴 Wagon: both standard books let a Farmer drive a wagon in place of Drive Auto (Keeper Rulebook p. 40, Investigator Handbook p. 80). In the bot, Drive Auto stands for it: put the points in Drive Auto and roll it for the wagon (a driving skill may be renamed to suit the setting, Keeper Rulebook p. 54).",
@@ -4947,6 +4945,29 @@ CATALOG: Dict[str, tuple] = {
                                 "**{name}** 带着之前团中的昏迷或濒死，因此不能用这次检定治疗自己；由守秘人在调查员加入的团中"
                                 "解除该标记，在团中也可由其他调查员治疗。没有进行治疗。"),
     # --- END fx14m --------------------------------------------------------------------------------------------------
+    # --- BEGIN fx14l: fix run FX14L (Luck settling, the bout question, small corrections) ---------------------------
+    "fx14l_luck_settled": ("🍀 Luck was already spent on roll #{id}: {cost} Luck, {natural} → {effective} ({level}); Luck {before} → {after}. What the new result changes was written with it; the roll's post and the campaign history show it. Nothing more was spent.",
+        "🍀 检定 #{id} 已经花费过幸运：{cost} 点幸运，{natural} → {effective}（{level}）；幸运 {before} → {after}。新结果带来的改动已随之写入；检定帖子和战役历史中可以看到。没有再花费幸运。"),
+    "fx14l_ps_luck_changed": ("Luck can no longer change this psychic cost's CON roll: the magic points its failure took have been reverted or changed since, so the cost cannot be settled again from it. Nothing was spent; the Keeper corrects the cost by hand if the table changes the result.",
+        "这次心灵能力代价的体质检定已不能再用幸运改变：它失败时扣除的魔法值此后已被撤销或改动，代价无法再据此重新结算。没有花费幸运；如果牌桌改变了结果，由守秘人手动修正代价。"),
+    "fx14l_recovery_no_push": ("ℹ️ This is **{name}**'s CON roll for the week's recovery: no Push on it for now (a pushed result would heal nothing; the bot's reading). Luck, where allowed, settles the healing again from the new result.",
+        "ℹ️ 这是 **{name}** 本周恢复的体质检定：目前不能孤注一掷（孤注一掷的结果不会带来任何恢复；本机器人的解读）。在允许时可花费幸运，恢复量会按新结果重新结算。"),
+    "fx14l_luck_versus": ("The declared part sets the number to beat at **{versus}** (Pulp Cthulhu p. 77), so Luck is priced against {versus}, not the sheet's {target}.",
+        "所宣告的天赋部分把要达到的数值定为 **{versus}**（《Pulp Cthulhu》第 77 页），因此幸运按 {versus} 计价，而不是角色卡上的 {target}。"),
+    "fx14l_era_ww2": ("WWII-and-later", "二战及以后"),
+    "fx14l_tk_no_push": ("ℹ️ Telekinesis is not pushed when it is used as armour against an attack, or as the combined Telekinesis and Throw roll of an attack (Pulp Cthulhu p. 85): **Push** is for moving an object outside combat.",
+        "ℹ️ 念动力用作抵挡攻击的护甲时，或作为攻击中念动力与投掷的合并检定时，不能孤注一掷（《Pulp Cthulhu》第 85 页）：**Push** 只用于战斗之外移动物体。"),
+    "fx14l_bout_moved": ("**{name}** is no longer that player's active investigator in this campaign, so this question can no longer be answered. Nothing was entered; type the change again for the investigator now playing.",
+        "**{name}** 已不再是该玩家在此战役中的当前调查员，因此这个问题无法再回答。没有写入任何内容；请为当前正在游戏的调查员重新输入改动。"),
+    "fx14l_bout_question_rest": ("🌀 A bout of madness was rolled for **{name}** earlier this game day ({bout}), and no Sanity is lost during a bout (Keeper Rulebook p. 156). The bot keeps no round clock: Keeper, is the bout over? Nothing is entered until you answer: **The bout is over** enters everything typed ({typed}); **Still in the bout: no loss** enters the rest without the Sanity loss ({rest}).",
+        "🌀 **{name}** 在本游戏日早些时候已掷出一次疯狂发作（{bout}），而发作期间不会损失理智（守秘人规则书第 156 页）。机器人不记录轮次：守秘人，发作结束了吗？回答之前不会写入任何内容：**发作已结束** 写入全部输入（{typed}）；**仍在发作中：不损失** 写入除理智损失以外的其他数值（{rest}）。"),
+    "fx14l_bout_over_closed": ("✅ Answered: **{name}**'s bout is over; the change is entered (below).",
+        "✅ 已回答：**{name}** 的发作已结束；改动已写入（见下）。"),
+    "fx14l_bout_still_closed_rest": ("🌀 Answered: **{name}** is still in the bout; the Sanity loss was not entered, the other values were (below).",
+        "🌀 已回答：**{name}** 仍在发作中；理智损失没有写入，其他数值已写入（见下）。"),
+    "fx14l_bout_still_rest": ("🌀 **{name}** is still in the bout of madness: no Sanity is lost, so {san} was not entered (Keeper Rulebook p. 156). The other values typed were entered:",
+        "🌀 **{name}** 仍在疯狂发作中：不损失理智，因此 {san} 没有写入（守秘人规则书第 156 页）。输入的其他数值已写入："),
+    # --- END fx14l ---------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

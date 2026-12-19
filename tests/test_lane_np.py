@@ -4,6 +4,7 @@ Ada (Pulp, in Masks at TABLE, Psychic Power, Divination 50): MP at most 9 (POW 4
 a 4 takes MP 9 to 5, once.
 """
 import unittest
+from types import SimpleNamespace
 
 from tests import test_lane_rs as rs
 from tests import test_pulp_discord_play as play
@@ -44,7 +45,7 @@ class LaneNpTests(rs.RsBase):
         """Batch 14, D-2 (Pulp Cthulhu p. 85): Telekinesis used as armour may not be pushed; the bot cannot tell the uses
         apart, so a failed, pushable check says so in one line and keeps Push; a success says nothing."""
         self.skill("Telekinesis", 50)
-        line = "Telekinesis used as armour against an attack is not pushed (Pulp Cthulhu p. 85)"
+        line = "Telekinesis is not pushed when it is used as armour against an attack, or as the combined Telekinesis"
         self.assertIsNotNone(self.check("Telekinesis", 70).push_button)
         failed = play.text_of(self.last_call)
         self.assertIn(line, failed)
@@ -99,7 +100,9 @@ class LaneNpTests(rs.RsBase):
 
     def test_b14l_luck_on_the_cost_con_roll_settles_it_as_a_success(self):
         """B14 L-3 (p. 83): the cost's CON roll fails (60 against 55): Unconscious, HP kept; no Push on it; 5 Luck makes
-        it 55, a success: Unconscious goes, the other 4 come off HP 24 -> 20 and the payment says passed."""
+        it 55, a success: Unconscious goes, the other 4 come off HP 24 -> 20 and the payment says passed. Fix run FX14L,
+        FL-1: all of it is written with the spend, even when the confirmation's Discord edit fails; Luck pressed again
+        says what was spent."""
         from cocbot.pulp.psychic import PASSED, stored
         self.put(mp=2, hp=24, luck=50)
         view = self.check("Divination", 30)
@@ -111,12 +114,18 @@ class LaneNpTests(rs.RsBase):
         self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL"), [("unconscious_con",)])
         opened = self.press(roll_view.luck_button)
         spend = play.it(ALICE, TABLE)
+
+        async def gone(**kw):           # fix run FX14L, FL-1: the confirmation's edit fails (Unknown Interaction)
+            import discord
+            raise discord.NotFound(SimpleNamespace(status=404, reason="Not Found"), "Unknown Interaction")
+        spend.response.edit_message = gone
         self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(spend))
-        self.assertIn("HP 24 → 20", spend.followup.calls[-1][0][0])
         self.assertEqual((self.values()[:2], self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL")),
                          ((20, 0), []))
         with self.conn() as c:
             self.assertEqual(stored(c, 1).con, PASSED)
+        again = self.press(roll_view.luck_button)
+        self.assertIn("Luck was already spent on roll #2", play.text_of(again.response.calls[0]))
 
     def test_fx_y_a_push_while_suspended_and_without_the_talent(self):
         """Fix run Y, Y6: Amnesia after a failed Divination: its push is refused as a first roll is, nothing rolled.
