@@ -25,20 +25,20 @@ fix rounds): `docs/audit/`.
 
 ## Pace and tests
 
-The owner (2026-12-18) pointed this project at the charter he wrote for another of his projects:
-"I'm worried that excessive testing and ritual is creeping back in, I want better efficiency", and
-"Your instinct generally should be to cut these kind of records and tests. We're building a game
-quickly, not writing like critical infrastructure". Here that means:
+This is a hobby game bot built quickly, not critical infrastructure, so process is kept light:
 
-- **Kept:** one review by two reviewers from two model families for each batch of work; no rulebook
-  text; the suite's time budget.
-- **A feature gets a few tests:** the ordinary paths a player and a Keeper take, and one for each
-  real defect found. No table of every combination, no test per refusal, no count that only
-  restates the length of a list, no planted-mistake runs, no statement before editing, no separate
-  review of a test-only change, unless a real defect in the last few rounds calls for it.
-- **The instinct is to cut:** a test, count or record that restates what the bot produces and gets
-  in the way is deleted, not repaired; the commit says what stopped being checked.
-- **Batches:** three or four pieces of work, then one review, one fix run, one push and restart.
+- **Batches:** three or four pieces of work, then one review by two reviewers from two model
+  families (asked what would go wrong at the table), one fix run, one push and restart.
+- **Verify, and test only where it pays:** every change is run and seen to work before it lands.
+  A committed test is written when it guards behaviour that later work is likely to break, or
+  replaces a check that would otherwise be repeated by hand; a defect that already happened is
+  the usual case. No table of every combination, no test per refusal, no count that restates the
+  length of a list, no planted-mistake runs, no statement before editing, no separate review of a
+  test-only change.
+- **The instinct is to cut:** a test, count or record that restates what the bot produces is
+  deleted, not repaired, once it is clear the bot itself is not wrong; the commit says what
+  stopped being checked.
+- **Always kept:** no rulebook text; the suite's time budget.
 
 ## Working in the code
 
@@ -50,8 +50,8 @@ quickly, not writing like critical infrastructure". Here that means:
   share. Tests get their database from `tests.helpers.fresh_db`, which copies one bootstrapped
   database.
 - Every user-facing string lives in `cocbot/i18n.py` in English and Chinese.
-- Do not keep an old look or behaviour only because it is familiar; when a change makes a command clearer or more
-  useful, apply it everywhere it fits (the owner, 2026-12-18: "don't bias toward keeping things familiar").
+- Do not keep an old look or behaviour only because it is familiar: when a change makes a command
+  clearer or more useful, apply it everywhere it fits.
 - Keep changes to upstream's files small so upstream can still be merged; Pulp code lives in
   `cocbot/pulp/`, `cocbot/rulesets.py`, `cocbot/ui/pulp_text.py`, `apps/discord_bot/pulp_*.py` and
   `data/pulp/`. The remote for upstream is named `upstream`.
