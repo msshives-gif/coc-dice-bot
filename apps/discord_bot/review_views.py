@@ -255,7 +255,8 @@ def finish_errors(r: R, check) -> list:
 
 
 # batch 16, lane I: where an imported draft's warnings are fixed (cocbot.export.sheet_import GO_*): (go, button, returns)
-IMPORT_GO = {"alloc": (ALLOC, "b16i_fix_points", False), "credit": (ALLOC, "b16i_fix_credit", False),
+IMPORT_GO = {"alloc": (("imported_alloc",), "b16i_fix_points", False),        # FX15I, I-8: ReviewFixView._imported_alloc
+             "credit": (("imported_alloc", "credit_rating"), "b16i_fix_credit", False),
              "occupation": (_step("occupation"), "b16i_fix_occupation", False),
              "archetype": (_step("archetype"), "b16i_fix_archetype", False),
              "talents": (_step("talents"), "b16i_fix_talents", False), "weapons": (("weapons",), "b16i_fix_weapons", False),
@@ -272,6 +273,9 @@ def _import_fixes(r: R, warned) -> List[Fix]:
         if go == "check":
             fx = _error_fix(r, m) or Fix("❌ " + localize(m, r.lang, r.nbl))
             fx = Fix("⚠️ " + fx.line.removeprefix("❌ "), fx.button, fx.go, fx.order, fx.returns)
+        elif go == "chars":           # FX15I, I-6: where the characteristics are entered, as CON 0's own button
+            fx = Fix("⚠️ " + localize(m, r.lang, r.nbl), _btn(r, "fx15i_fix_chars"),
+                     _step("archetype") if r.inv.is_pulp else ("editor",), 5)
         elif go in IMPORT_GO and not (go in ("archetype", "talents") and not r.inv.is_pulp):
             where, code, returns = IMPORT_GO[go]
             fx = Fix("⚠️ " + localize(m, r.lang, r.nbl), _btn(r, code), where, 5, returns)
@@ -456,6 +460,8 @@ class ReviewFixView(ReviewStepView):
             await self.show(interaction, where[1], **where[2])
         elif kind == "editor":
             await self._to_sheet(interaction)
+        elif kind == "imported_alloc":
+            await self._imported_alloc(interaction, where[1] if len(where) > 1 else None)
         elif kind == "bio":
             await interaction.response.send_modal(ReviewBioModal(self.ctx, self._fresh()))
         elif kind == "form":
@@ -478,6 +484,29 @@ class ReviewFixView(ReviewStepView):
                 view=TalentChoiceView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id,
                                       where[1], redraw=self._redrawer(interaction)),
                 ephemeral=True)
+
+    async def _imported_alloc(self, interaction: discord.Interaction, convert: Optional[str]) -> None:
+        """FX15I, I-8: an imported draft's points warning opens Skill points, which shows points; the values typed on
+        the sheet are hand-entered values it does not show, so it opens with them listed. The Credit Rating button
+        first holds Credit Rating's typed value as points (Review's own Convert), so Skill points shows it and its
+        form changes it; a refusal says why, and nothing changes."""
+        from cocbot.i18n import skill_names
+        content: List[str] = []
+        try:
+            with creation(self.ctx) as (inv_svc, svc):
+                inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
+                manual = dict(svc.unreconciled(inv))
+                names = skill_names(svc.conn, self.ctx.lang)
+                if convert is not None and convert in manual:
+                    svc.reconcile(self.ctx.owner_id, self.investigator_id, convert, "convert", expect_rev=self.rev)
+                    content.append(self.t("fx15i_converted", skill=names.get(convert, convert), value=manual.pop(convert)))
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        if manual:
+            listed = ", ".join(f"{names.get(k, k)} {v}" for k, v in sorted(manual.items(), key=lambda kv: names.get(kv[0], kv[0])))
+            content.append(_clip(self.t("fx15i_alloc_manual", values=listed), 1500))
+        await self.show(interaction, "allocation", content="\n".join(content) or None)
 
     def _redrawer(self, interaction: discord.Interaction):
         """After the talent's choice is saved, this Review is drawn again (with the revision it now has)."""

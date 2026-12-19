@@ -62,7 +62,7 @@ async def finish_import(interaction: discord.Interaction, ctx, read: si.SheetRea
         return
     except Exception:
         log.exception("importing a sheet failed")
-        await interaction.followup.send(render("b16i_failed", lang), ephemeral=True)
+        await interaction.followup.send(render("fx15i_failed", lang), ephemeral=True)
         return
     inv = result.investigator
     kind = {c: localize(si.kind_label(inv), c) for c in ("en", "zh")}
@@ -74,7 +74,10 @@ async def finish_import(interaction: discord.Interaction, ctx, read: si.SheetRea
         lines += [f"- {localize(m, lang, names)}" for m in result.notes[:NOTES_SHOWN]]
         if len(result.notes) > NOTES_SHOWN:
             lines.append(render("b16i_more", lang, n=len(result.notes) - NOTES_SHOWN))
-    lines.append(render("b16i_done_review", lang, n=warnings) if warnings else render("b16i_done_clean", lang))
+    if not warnings:
+        lines.append(render("b16i_done_clean", lang))
+    else:               # FX15I, I-8: Review opens once an occupation is chosen; until then the editor lists them
+        lines.append(render("b16i_done_review" if inv.occupation_id else "fx15i_done_editor", lang, n=warnings))
     text = _fit(lines)
     try:
         embed, view = render_panel(ctx, inv.id)

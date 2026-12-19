@@ -735,12 +735,14 @@ class EditorView(OwnedView):
             code = "pc_basic_finish_warning" if fresh.is_pulp else "basic_finish_warning"
             content = render(code, self.ctx.lang)
             if fresh.imported_sheet:          # batch 16, lane I: the warnings it finishes with, by their number
-                from cocbot.export.sheet_import import finish_warnings, kind_label
+                from cocbot.export.sheet_import import finish_warnings, kind_label, warning_lines
                 from cocbot.i18n import localize
                 with service(self.ctx) as svc:
                     n = len(finish_warnings(svc.conn, fresh))
-                content = render("b16i_editor_finish", self.ctx.lang, n=n,
-                                 kind={c: localize(kind_label(fresh), c) for c in ("en", "zh")}) + "\n" + content
+                    lines = warning_lines(svc.conn, fresh, "en" if self.ctx.lang == "both" else self.ctx.lang, 1200)
+                content = "\n".join([render("b16i_editor_finish", self.ctx.lang, n=n,     # FX15I, I-8: the list too
+                                            kind={c: localize(kind_label(fresh), c) for c in ("en", "zh")}),
+                                     *lines, content])
             if fresh.experience_package:          # lane X: the package's age is checked at Finish
                 from cocbot.characters import experience
                 from cocbot.i18n import localize

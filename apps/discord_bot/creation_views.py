@@ -1544,9 +1544,14 @@ class ReviewStepView(StepView):
     async def _finish(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.views import refresh_panel
         if sum(self.unspent) and not self.confirm:
-            await self.show(interaction, "review", confirm=True,
-                            content=self.t("b16i_finish_confirm", n=sum(self.unspent)) if self.imported
-                            else self.t("unspent_confirm"))
+            content = self.t("unspent_confirm")
+            if self.imported:           # FX15I, I-8: the confirmation names the warnings it confirms
+                from cocbot.export.sheet_import import warning_lines
+                with creation(self.ctx) as (inv_svc, _):
+                    lines = warning_lines(inv_svc.conn, inv_svc.get(self.ctx.owner_id, self.investigator_id),
+                                          "en" if self.ctx.lang == "both" else self.ctx.lang)
+                content = "\n".join([self.t("b16i_finish_confirm", n=sum(self.unspent)), *lines])[:2000]
+            await self.show(interaction, "review", confirm=True, content=content)
             return
         try:
             with creation(self.ctx) as (inv_svc, _):

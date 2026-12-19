@@ -853,10 +853,16 @@ the same fixed lines, named lines, check boxes, backstory boxes and flows), so t
   Which sheet it is (and so the ruleset) is decided by the fields only that sheet has, never by the file's name.
 - **What comes across, into a new draft, through the writers the bot's own screens use** (so everything derived is
   derived by the bot): name and personal details; the characteristics and Luck as typed; current hit points, magic
-  points and Sanity (a value above the bot's maximum is left at the maximum and listed); every skill line's value (a
+  points and Sanity (fix run FX15I: a value that does not fit the draft yet, because a characteristic was not imported
+  or the value is above the maximum, is kept with the import; Review lists it, and Finish writes it as typed if the
+  corrected draft fits it and the player has not typed another; otherwise the line says what the sheet had and what
+  the draft has); every skill line's value (a
   value at the skill's base is left to follow the base) and its improvement tick; the own language's name; the
-  weapons rows; the ten backstory boxes with the starred key connection, My story and gear (less the lines the export
-  itself writes there: the marks line and the experience package line); cash and assets where they are not what
+  weapons rows (fix run FX15I: a weapon whose name is a weapons list entry's takes the list's magazine size, impale
+  and damage-bonus share for the sheet's ruleset; the sheet has no box for them, so the list match is the rule); the
+  ten backstory boxes with the starred key connection, My story and gear (less the lines the export
+  itself writes there: the marks line and the experience package line; fix run FX15I: the marks line is listed for
+  the Keeper as the ticked boxes are); cash and assets where they are not what
   Credit Rating gives; for Pulp the archetype and the talents with their choices (every talent as a creation talent, **ours**: the
   sheet does not say which were awarded later; an insane talent is listed for the Keeper, not imported). A standard 7e sheet's
   characteristics already hold its age's effects, so the Age step is recorded as skipped (its own Skip).
@@ -867,13 +873,15 @@ the same fixed lines, named lines, check boxes, backstory boxes and flows), so t
 - **Names typed by hand** go through the name matching the bot already has, English and Chinese: the occupation
   through the catalogue's (its names and the books' other names; a title the export wrote as "Title (rules:
   Occupation)" keeps the title), a skill through `/character skill`'s (a name on a family's line, Language, Art/Craft,
-  Science, Pilot, Survival, Fighting, Firearms, is that family's specialization, defined as `/character skill` would
-  define it), a talent through `/pulp talent`'s, the archetype by its name, a weapon's skill from the weapons list (an
+  Science, Pilot, Survival, Fighting, Firearms, is that family's specialization), a talent through `/pulp talent`'s, the archetype by its name, a weapon's skill from the weapons list (an
   entry of that name, or every entry the name finds using one skill), else the name read as a skill's. What matches
   nothing is listed on the reply and on Review with what it was, where it was on the sheet and what to do; nothing is
   dropped silently and nothing is guessed. An archetype with a choice of core characteristic is not set (the sheet
-  does not say which): the player chooses it. A Fighting or Firearms specialization the bot has never seen cannot be
-  defined without its base, so it is listed.
+  does not say which): the player chooses it. Fix run FX15I: an import writes nothing outside its own draft. A skill
+  definition is shared (section "Specializations": one in use is offered to every player), so a specialization or
+  custom skill the bot does not hold yet is not defined by an import: it is listed with its value, and the player
+  adds it in Skill points (where `/character skill` defines it as it does for any draft). Occupations, talents,
+  weapons and aliases are only matched, never added.
 - **Improvement ticks** are kept with the import and set at Finish (a draft holds none), on the skills the
   investigator can hold. The sheet's starting Luck is kept as the investigator's starting Luck at Finish.
 - **Warnings, not refusals** (the owner's decision). A sheet that breaks the creation rules imports as it is. Review
@@ -885,12 +893,24 @@ the same fixed lines, named lines, check boxes, backstory boxes and flows), so t
   value; the creation check's own errors (talents, archetype) are warnings too, and the occupation's choices are not
   asked (they only matter when values are turned into points). The import's notes count as warnings. Without an
   occupation the points are not checked, and one line says so. The hand-entered values can still be turned into
-  points from Review's menu.
-- **Finish** stays possible with warnings, after one confirmation naming how many remain (Review's Finish button, or
-  the editor's for a draft without an occupation); the warnings left are kept as the creation notes the Keeper sees on
+  points from Review's menu. Fix run FX15I: a Pulp draft whose characteristics are the quick-fire array is read by
+  quick-fire's totals instead (**ours**: the nine highest values above base on the occupation's skills and Credit
+  Rating count whole, as quick-fire sets them straight; every other skill counts what it holds above its base;
+  against the array's sum, the five +20s and the archetype's points), and the quick-fire step's own checks, which read
+  occupation points an import does not hold, are not asked. A characteristic of 0 other than CON is a warning. The
+  points warnings open Skill points with the values typed on the sheet listed (Skill points shows points, not
+  hand-entered values); the Credit Rating warning first holds Credit Rating's typed value as points (Review's own
+  Convert), so Skill points shows it and its form changes it.
+- **Finish** stays possible with warnings, after one confirmation naming how many remain and listing them (cut with
+  "and N more"; Review's Finish button, or the editor's for a draft without an occupation, whose 📥 Imported sheet
+  field lists them too); the warnings left are kept as the creation notes the Keeper sees on
   the sheet, and the join's note names the import and how many it finished with. What stops every draft's Finish
   still stops it: a characteristic or Luck missing, CON 0, a starting Sanity of 0. An imported investigator is
   marked as such (migration 133), on its sheet while a draft and in the join's note.
+- **All or nothing** (fix run FX15I). The import is one transaction: each writer's own refusal becomes a note and
+  undoes only its own writes; anything else leaves nothing written, and the reply says the import stopped and nothing
+  was kept. The stored record is bounded so it always fits its column: a printed derived value is kept to 60
+  characters, and the last notes give way when there is no room, counted in one line Review shows.
 - **No overwrite.** An import only ever makes a new draft. A name the player already uses gets " (imported)" after it,
   and the reply says so. The marks boxes (Major Wound, Unconscious, Dying, the insanities) are a campaign's to hold:
   they are not imported, and the reply lists those ticked so the Keeper can set them after the join.
@@ -1909,7 +1929,9 @@ Other limits:
   viewer kept it. A wrong name typed on the sheet that matches a different real skill is taken as that skill (the
   matching cannot tell). Reading is limited by size, field count and time, not by inspecting the file's structure in
   advance: a hostile file that pypdf reads slowly is stopped by the time limit, and its reading thread finishes on
-  its own;
+  its own; a reply lost by Discord after the draft was made loses only the message (the draft stands, in the player's
+  investigators), but a second `/character import` of the same file makes a second draft (" (imported 2)"): an import is
+  never matched to an earlier one;
 - the sheet as a PDF (`/character pdf`, `/keeper pdf`; README "Sheet PDFs"): the filled sheet keeps Chaosium's own scripts,
   so after the player's first edit in a viewer that runs them, the sheet works some values out again its own way: a
   Pulp hero with the low-pulp hit points option gets the full hit points back, Move becomes 9 when STR or DEX equals

@@ -59,7 +59,17 @@ class ImportTests(unittest.TestCase):
         fields = as_fields(self.conn, inv)
         fields["skill_custom_1_name"], fields["skill_custom_1"] = "Basket weaving", "33"
         fields["attribute_dying_check"] = "/Yes"
+        # fix run FX15I: a skill the bot does not hold is not defined for everyone by an unfinished import (I-1); the
+        # export's own marks line is listed (I-4); a list weapon keeps the list's magazine (I-5); a long printed value
+        # still fits the record (I-2)
+        free = next(n for n in range(1, 9) if not fields.get(f"skill_science_{n}_name"))
+        fields[f"skill_science_{free}_name"], fields[f"skill_science_{free}"] = "Xenology", "30"
+        fields[sp.STORY_FIELDS[0]] = "Marks: Dead\n\n" + fields.get(sp.STORY_FIELDS[0], "")
+        fields["weapon_2_name"] = "Bow and arrows"
+        fields["attribute_move"] = "9" * 4000
+        defs = self.conn.execute("SELECT COUNT(*) FROM skill_defs").fetchone()[0]
         result = si.import_sheet(self.conn, ALICE, si.read_fields(fields))
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM skill_defs").fetchone()[0], defs)
         new = result.investigator
         self.assertEqual((new.name, result.taken_name, new.ruleset, new.status), ("Bea (imported)", "Bea", "pulp", "draft"))
         self.assertEqual((dict(new.characteristics), new.luck), (dict(inv.characteristics), inv.luck))
@@ -68,11 +78,14 @@ class ImportTests(unittest.TestCase):
         self.assertEqual((dict(new.skills), new.own_language, new.residence), (dict(inv.skills), "English", "Arkham"))
         rest, before = sr.load(self.conn, new.id), sr.load(self.conn, inv.id)
         self.assertEqual((dict(rest.backstory), rest.key_connection), (dict(before.backstory), "people"))
-        self.assertEqual([(w.name, w.skill_key, w.damage) for w in rest.weapons], [(".38 Revolver", "handgun", "1D10")])
+        self.assertEqual([(w.name, w.skill_key, w.damage) for w in rest.weapons][:1], [(".38 Revolver", "handgun", "1D10")])
+        self.assertEqual(rest.weapons[1].ammo_capacity, 1)
         self.assertEqual(sorted(si.record(new)["ticks"]), ["language_foreign__french", "library_use"])
         codes = [m.code for m in result.notes]
         self.assertIn("b16i_n_skill", codes)             # listed with what it was and where, never dropped
         self.assertIn("b16i_n_marks", codes)             # a mark is the campaign's: listed for the Keeper
+        self.assertIn("fx15i_n_story_marks", codes)
+        self.assertIn("fx15i_n_new_skill", codes)
 
     def test_an_imported_draft_finishes_only_with_its_warnings_confirmed_and_keeps_them_for_the_keeper(self):
         inv = self.pulp_hero()
@@ -87,6 +100,12 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(done.status, "ready")
         self.assertIn("b16i_w_derived", done.creation_notes)
         self.assertEqual(sorted(ticked(self.conn, done.id)), ["language_foreign__french", "library_use"])
+        # fix run FX15I, I-3: current HP typed on a sheet whose CON was not imported is kept once CON is corrected
+        bad = si.import_sheet(self.conn, ALICE, si.read_fields(
+            {**fields, "characteristic_con": "500", "attribute_hit_point_current": "2"})).investigator
+        self.svc.set_characteristics(ALICE, bad.id, {"CON": 55})
+        n = len(si.finish_warnings(self.conn, self.svc.get(ALICE, bad.id)))
+        self.assertEqual(self.svc.finalize(ALICE, bad.id, confirm_unspent=True, expect_unspent=(n,)).hp, 2)
         con_zero = si.import_sheet(self.conn, ALICE, si.read_fields({**fields, "characteristic_con": "0"})).investigator
         with self.assertRaises(Exception) as stop:       # CON 0 stops every draft's Finish, confirmed or not
             self.svc.finalize(ALICE, con_zero.id, confirm_unspent=True)
