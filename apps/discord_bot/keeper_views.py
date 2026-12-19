@@ -488,6 +488,12 @@ class AdjustModal(KeeperModal):
             lines.append("• " + self._zero_line(zero, self.ctx.lang))
         if reason:
             lines.append(f"_{reason}_")
+        if "hp" in losses or any(c.field == "hp" and c.new < c.old for c in changes):     # lane CB: armour said
+            from apps.discord_bot.combat_views import armour_note
+            with get_conn(self.ctx.db_path) as conn:
+                note = armour_note(conn, self.investigator_id, self.name, self.ctx.lang)
+            if note:
+                lines.append(note)
         await ask_confirmation(interaction, self.ctx, "\n".join(lines), action, detail)
 
 
@@ -523,6 +529,11 @@ class AdjustModal(KeeperModal):
                  reason=why) + _state_text(svc.last_states, self.ctx.lang)
         if zero and not svc.last_states:        # a hit on a hero at 0 that changes no state says so
             post += "\n" + t(self.ctx, "s1_zero_nothing", name=self.name, loss=zero)
+        if zero or any(c.field == "hp" and c.new < c.old for c in changes):      # lane CB: the sheet's armour, said
+            from apps.discord_bot.combat_views import armour_note
+            note = armour_note(svc.conn, self.investigator_id, self.name, self.ctx.lang)
+            if note:
+                post += "\n" + note
         from apps.discord_bot.pulp_next import con_view, dying_view, join_views          # lane S1, H2
         dying = dying_view(self.ctx.db_path, svc.last_states, self.ctx.lang, key)
         con = None

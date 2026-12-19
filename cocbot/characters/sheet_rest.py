@@ -43,6 +43,7 @@ class Weapon:
     range: Optional[str] = None
     ammo: Optional[str] = None
     malfunction: Optional[int] = None
+    impales: Optional[int] = None          # lane CB: 1 / 0 as the player set it; None: from its skill and name
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,7 @@ class SheetRest:
     cash: Optional[str] = None           # None: from Credit Rating
     assets: Optional[str] = None         # None: from Credit Rating
     weapons: Tuple[Weapon, ...] = ()
+    armour: Optional[int] = None         # lane CB: the investigator's own armour points (None: none given)
 
     @property
     def backstory_filled(self) -> int:
@@ -109,7 +111,7 @@ def skill_values(conn: sqlite3.Connection, inv: Investigator, keys: Sequence[str
 
 
 def load(conn: sqlite3.Connection, investigator_id: int) -> SheetRest:
-    r = conn.execute("SELECT backstory, my_story, gear, portrait_url, cash, assets FROM investigators "
+    r = conn.execute("SELECT backstory, my_story, gear, portrait_url, cash, assets, armour FROM investigators "
                      "WHERE investigator_id=?", (int(investigator_id),)).fetchone()
     if r is None:
         return SheetRest()
@@ -118,14 +120,14 @@ def load(conn: sqlite3.Connection, investigator_id: int) -> SheetRest:
     except ValueError:
         boxes = {}
     boxes = {k: str(v) for k, v in boxes.items() if k in BACKSTORY_KEYS and v} if isinstance(boxes, dict) else {}
-    return SheetRest(boxes, r[1], r[2], r[3], r[4], r[5], tuple(load_weapons(conn, investigator_id)))
+    return SheetRest(boxes, r[1], r[2], r[3], r[4], r[5], tuple(load_weapons(conn, investigator_id)), r[6])
 
 
 def load_weapons(conn: sqlite3.Connection, investigator_id: int) -> List[Weapon]:
-    rows = conn.execute("SELECT weapon_id, name, skill_key, damage, attacks, weapon_range, ammo, malfunction "
+    rows = conn.execute("SELECT weapon_id, name, skill_key, damage, attacks, weapon_range, ammo, malfunction, impales "
                         "FROM investigator_weapons WHERE investigator_id=? ORDER BY weapon_id",
                         (int(investigator_id),)).fetchall()
-    return [Weapon(int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7]) for r in rows]
+    return [Weapon(int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8]) for r in rows]
 
 
 def fellows(conn: sqlite3.Connection, investigator_id: int) -> List[Tuple[str, List[str]]]:
@@ -229,6 +231,48 @@ def split_weapon_tail(text: Optional[object]) -> Tuple[Optional[str], Optional[s
     return parts[0], parts[1], parts[2]
 
 
+def split_weapon_tail4(text: Optional[object]) -> Tuple[Optional[str], Optional[str], Optional[str], Optional[str]]:
+    """Lane CB: "attacks / ammo / malfunction / impales" (the weapon form's last box); missing parts are None."""
+    s = str(text or "").replace("／", "/").strip()
+    if not s:
+        return None, None, None, None
+    parts = [p.strip() or None for p in s.split("/")]
+    if len(parts) > 4:
+        raise ValidationError(Msg("cb_weapon_tail"))
+    parts += [None] * (4 - len(parts))
+    return parts[0], parts[1], parts[2], parts[3]
+
+
+_YES = ("y", "yes", "1", "true", "是", "会", "能", "贯穿")
+_NO = ("n", "no", "0", "false", "否", "不", "不会", "不能")
+
+
+def clean_impales(value: object) -> Optional[int]:
+    """Lane CB: a weapon's impale yes/no as typed (yes/no, y/n, 是/否); blank is None (decided from skill and name)."""
+    s = str(value if value is not None else "").strip().casefold()
+    if not s:
+        return None
+    if s in _YES:
+        return 1
+    if s in _NO:
+        return 0
+    raise ValidationError(Msg("cb_impales_bad", text=str(value).strip()[:20]))
+
+
+def clean_armour(value: object) -> Optional[int]:
+    """Lane CB: an investigator's armour points, 0-99; blank is None."""
+    s = str(value if value is not None else "").strip()
+    if not s:
+        return None
+    try:
+        n = int(s)
+    except ValueError:
+        n = -1
+    if not 0 <= n <= 99:
+        raise ValidationError(Msg("cb_armour_bad", text=s[:20]))
+    return n
+
+
 # --- writers ---------------------------------------------------------------------------------------------------
 
 class SheetRestService:
@@ -280,6 +324,11 @@ class SheetRestService:
             changes["luck_starting"] = clean_luck(luck_starting)
         return self._write_columns(actor_id, investigator_id, expect_rev, changes)
 
+    def set_armour(self, actor_id: object, investigator_id: int, armour: object,
+                   expect_rev: Optional[int] = None) -> Investigator:
+        """Lane CB: the investigator's own armour points (blank: none)."""
+        return self._write_columns(actor_id, investigator_id, expect_rev, {"armour": clean_armour(armour)})
+
     def set_money(self, actor_id: object, investigator_id: int, cash: object, assets: object,
                   expect_rev: Optional[int] = None) -> Investigator:
         """Cash and assets as the player keeps them; blank goes back to the amount from Credit Rating."""
@@ -288,7 +337,8 @@ class SheetRestService:
 
     # --- weapons ---------------------------------------------------------------------------------------------
     def _weapon_fields(self, inv: Investigator, name: object, skill: object, damage: object, attacks: object,
-                       weapon_range: object, ammo: object, malfunction: object) -> Dict[str, object]:
+                       weapon_range: object, ammo: object, malfunction: object,
+                       impales: object = KEEP) -> Dict[str, object]:
         from cocbot.db.repo_skill_defs import resolve_skill
         from cocbot.occupations.service import skill_offered
         clean_name = _short(name, "b1_w_name", WEAPON_NAME_MAX)
@@ -303,14 +353,16 @@ class SheetRestService:
                 "damage": _short(damage, "b1_w_damage_what", WEAPON_TEXT_MAX),
                 "attacks": _short(attacks, "b1_w_attacks_what", WEAPON_TEXT_MAX),
                 "weapon_range": _short(weapon_range, "b1_w_range_what", WEAPON_TEXT_MAX),
-                "ammo": _short(ammo, "b1_w_ammo_what", WEAPON_TEXT_MAX), "malfunction": malf}
+                "ammo": _short(ammo, "b1_w_ammo_what", WEAPON_TEXT_MAX), "malfunction": malf,
+                **({} if impales is KEEP else {"impales": clean_impales(impales)})}
 
     def add_weapon(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None, *,
                    name: object, skill: object, damage: object = None, attacks: object = None,
-                   weapon_range: object = None, ammo: object = None, malfunction: object = None) -> Weapon:
+                   weapon_range: object = None, ammo: object = None, malfunction: object = None,
+                   impales: object = None) -> Weapon:
         svc = self.investigators
         with svc.writing(actor_id, investigator_id, expect_rev) as inv:
-            fields = self._weapon_fields(inv, name, skill, damage, attacks, weapon_range, ammo, malfunction)
+            fields = self._weapon_fields(inv, name, skill, damage, attacks, weapon_range, ammo, malfunction, impales)
             if len(load_weapons(self.conn, inv.id)) >= WEAPONS_MAX:
                 raise ValidationError(Msg("b1_weapons_full", max=WEAPONS_MAX))
             cols = list(fields)
@@ -324,10 +376,10 @@ class SheetRestService:
     def update_weapon(self, actor_id: object, investigator_id: int, weapon_id: int,
                       expect_rev: Optional[int] = None, *, name: object, skill: object, damage: object = None,
                       attacks: object = None, weapon_range: object = None, ammo: object = None,
-                      malfunction: object = None) -> Weapon:
+                      malfunction: object = None, impales: object = KEEP) -> Weapon:
         svc = self.investigators
         with svc.writing(actor_id, investigator_id, expect_rev) as inv:
-            fields = self._weapon_fields(inv, name, skill, damage, attacks, weapon_range, ammo, malfunction)
+            fields = self._weapon_fields(inv, name, skill, damage, attacks, weapon_range, ammo, malfunction, impales)
             n = self.conn.execute(
                 f"UPDATE investigator_weapons SET {', '.join(f'{c}=?' for c in fields)} "
                 f"WHERE weapon_id=? AND investigator_id=?", (*fields.values(), int(weapon_id), inv.id)).rowcount
@@ -352,4 +404,4 @@ class SheetRestService:
 
 
 __all__ = ["BACKSTORY_FORMS", "BACKSTORY_KEYS", "Money", "SheetRest", "SheetRestService", "Weapon", "credit_rating",
-           "fellows", "load", "load_weapons", "money_for", "skill_values", "split_weapon_tail"]
+           "fellows", "load", "load_weapons", "money_for", "skill_values", "split_weapon_tail", "split_weapon_tail4"]

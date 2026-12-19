@@ -32,6 +32,8 @@ def weapon_line(w: Weapon, skill_name: str, value: int, lang: str) -> str:
                     ("b1_w_ammo", w.ammo), ("b1_w_malf", w.malfunction)):
         if v is not None and str(v) != "":
             bits.append(render(code, one, v=v))
+    if w.impales is not None:                       # lane CB: the player's own yes/no
+        bits.append(render("cb_w_impales" if w.impales else "cb_w_no_impale", one))
     return " · ".join(bits)
 
 
@@ -80,6 +82,8 @@ def main_fields(inv: Investigator, rest: SheetRest, credit_rating: int, weapon_t
                 fellows: Sequence[Tuple[str, Sequence[str]]], lang: str) -> List[Field]:
     """What the sheet's first page gains: money, the first weapons, the fellow investigators."""
     fields: List[Field] = [(label("b1_money_title", lang, 256, cr=credit_rating), money_text(rest, credit_rating, lang))]
+    if rest.armour is not None:                     # lane CB: the investigator's own armour
+        fields.append((label("cb_sheet_armour_title", lang, 256), render("cb_sheet_armour_value", lang, armour=rest.armour)))
     if weapon_texts:
         shown = list(weapon_texts[:WEAPONS_ON_SHEET])
         if len(weapon_texts) > WEAPONS_ON_SHEET:

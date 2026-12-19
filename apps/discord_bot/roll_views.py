@@ -20,7 +20,7 @@ import discord
 from cocbot.campaigns.checks import rules_note
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
-from cocbot.characters.service import CharacterError, NotFound
+from cocbot.characters.service import CharacterError, InvalidState, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, luck_kind_reason
@@ -110,6 +110,8 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         ticked = tick_line(conn, roll, lang)                  # lane B3: the skill is ticked for improvement
         if ticked:
             steps = steps + [ticked]
+        from apps.discord_bot.combat_views import result_lines as combat_lines
+        steps = steps + combat_lines(conn, roll, lang)        # lane CB: the range asked; no weapon for damage
     if not buttons:
         display = dataclasses.replace(display, buttons=(), overflow=frozenset())
     if outside is not None:              # lane Un-c: no campaign label, no Luck footer
@@ -155,17 +157,20 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         from cocbot.rolls.improvement import offer as offer_tick
         tick = offer_tick(conn, roll)                 # lane B3: the improvement tick, for the roller
         treat, psyf = offer_treat(conn, roll), offer_psy_fumble(conn, roll)     # lane Am: Psychoanalysis
+        from apps.discord_bot.combat_views import BUTTONS_MAX, damage_choices
+        damage = damage_choices(conn, roll)           # lane CB: Roll damage, for the roller
+        n_damage = len(damage) if len(damage) <= BUTTONS_MAX else 1
         eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(bool(psychic))
-                                     + int(tick) + int(treat) + int(psyf))
+                                     + int(tick) + int(treat) + int(psyf) + n_damage)
         sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
         from apps.discord_bot.pulp_table_next import offer_bout
         bout = offer_bout(conn, roll)           # lane Nt, T6: a declared insane talent failed, a bout due
     if (not eligible and not display.buttons and not sanity and not push and not fumble and not heal and not bout
-            and not psychic and not tick and not treat and not psyf):
+            and not psychic and not tick and not treat and not psyf and not damage):
         return None
     return LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
                           push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick, treat=treat,
-                          psy_fumble=psyf)
+                          psy_fumble=psyf, damage=damage)
 
 
 class LuckButtonView(discord.ui.View):
@@ -174,7 +179,7 @@ class LuckButtonView(discord.ui.View):
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
                  luck: bool = True, applies: Sequence = (), sanity: bool = False, push: bool = False,
                  fumble: int = 0, heal: bool = False, bout: bool = False, psychic: str = "", tick: bool = False,
-                 treat: bool = False, psy_fumble: bool = False):
+                 treat: bool = False, psy_fumble: bool = False, damage: Sequence = ()):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
@@ -253,6 +258,10 @@ class LuckButtonView(discord.ui.View):
                 b.callback = self._bout(key)  # type: ignore[assignment]
                 self.bout_buttons.append(b)
                 self.add_item(b)
+        self.damage_buttons = []
+        if damage:                  # lane CB: Roll damage per weapon (apps/discord_bot/combat_views.py)
+            from apps.discord_bot.combat_views import add_damage_buttons
+            add_damage_buttons(self, db_path, roll, lang, damage)
 
     async def on_timeout(self) -> None:
         from apps.discord_bot.pulp_next import drop_buttons
@@ -507,6 +516,8 @@ class CheckArgs:
     talents: bool = True
     hidden: bool = False
     declare: Optional[str] = None
+    range: Optional[str] = None             # lane CB: normal | long | very_long | point_blank (a ranged check)
+    bullets: int = 0                        # lane CB: automatic fire (apps/discord_bot/combat_views.auto_fire)
 
 
 class RequestGone(Exception):
@@ -551,10 +562,21 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
                 except CharacterError:
                     raise PickWithdrawn() from None
         plan = specialization_title(conn, plan, lang)
+        bonus_penalty, difficulty = args.bonus_penalty, args.difficulty
+        if args.range:                      # lane CB: a range band sets the difficulty or adds a bonus die
+            from apps.discord_bot.combat_views import band_dice
+            from cocbot import combat
+            if plan.target.kind != "skill" or not combat.ranged(conn, plan.target.key):
+                from cocbot.i18n import Msg
+                raise InvalidState(Msg("cb_range_not_ranged", skill=plan.target.label))
+            bonus_penalty, difficulty = band_dice(args.range, bonus_penalty, difficulty)
         out = RollTalentService(conn).check(
-            plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=args.bonus_penalty,
-            difficulty=args.difficulty, talents_on=args.talents, declare=declare if declare is not None else args.declare,
+            plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=bonus_penalty,
+            difficulty=difficulty, talents_on=args.talents, declare=declare if declare is not None else args.declare,
             request_id=request_id, keeper_picked=keeper_picked)
+        if args.range and getattr(out, "roll", None) is not None:
+            from cocbot import combat
+            combat.record_range(conn, out.roll.id, args.range)
         if judge_dying and getattr(out, "roll", None) is not None:   # lane S1: a dying hero's CON check is the dying roll
             from cocbot.pulp.states import judge_dying_roll
             judge_dying_roll(conn, out.roll)

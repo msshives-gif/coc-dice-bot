@@ -287,3 +287,52 @@ Our readings, where the book leaves room:
 - a campaign that switches age modifiers off keeps MOV following age (MOV is worked out from age for every standard 7e
   investigator), and a band already applied stays applied;
 - an age change within the same band changes nothing else; a skip stays recorded when the age changes.
+## 13. Combat: damage, armour, range and automatic fire (lane CB)
+
+`cocbot/combat.py` holds the rules and `apps/discord_bot/combat_views.py` the buttons. Migration 121 adds an
+investigator's own armour, a weapon's impale yes/no, the range a check was asked at, and each damage roll.
+
+What decides what:
+
+- **Which kind of attack** (from the weapon's skill): a Fighting skill (skill category `combat`) is melee, a Firearms
+  skill (category `shooting`) a firearm, Throw a thrown weapon. Firearms (Bow) takes half the damage bonus like a
+  thrown weapon (ours, from the bow's entry in the weapons table).
+- **Damage** (Keeper Rulebook pp. 103-104): the weapon's dice; melee adds the full damage bonus, thrown weapons and
+  bows half, firearms none. Melee adds it whether or not the formula writes DB (the weapons table always writes it);
+  a firearm's formula that writes DB gets none, and the post says so (ours). Half a damage bonus halves a die's sides
+  (1D4 is 1D2, 1D6 is 1D3) and a number toward 0 (ours). A total is never below 0 (ours).
+- **Extreme success** (p. 103): a blunt weapon does its maximum and the maximum damage bonus; a weapon that impales
+  does that and adds another roll of its damage dice (its dice only, not its fixed numbers or the bonus: ours). The
+  post says that when fighting back an Extreme success brings neither: the Keeper's call.
+- **What impales**: the yes/no on the weapon's form when given; else firearms and bows (not a flamethrower or a heavy
+  weapon: ours), Sword, Spear and Axe, and any weapon whose name holds one of: knife, dagger, sword, sabre, saber,
+  rapier, spear, axe, hatchet, arrow, bolt, bayonet, blade, machete, stiletto, pike, lance, javelin, harpoon,
+  trident, cleaver, katana, dart, razor, sickle, scythe (and 刀, 剑, 矛, 斧, 箭, 匕首, 刺刀, 戟). Ours.
+- **A formula the bot reads**: dice, numbers and `DB` (`½DB`, `DB/2` for half) joined by + or -, any case;
+  `2D6/1D6/1D3` is damage by range (the normal band takes the first, long the second, very long the third: ours).
+  Anything else is shown as typed with "roll it by hand", never guessed.
+- **Armour** (p. 108): its points come off each hit, each bullet on its own, never below 0. A Keeper types armour on
+  a damage post; an investigator's own armour is a number on the sheet (Story & gear → Weapons → Armour). **Apply
+  to…** takes off both the typed armour and the participant's own (ours: the typed armour stands for anything else in
+  the way) and sends each hit through the campaign's hit-point writer (`quick_adjust`, as `/keeper adjust`) as a
+  hit of its own, in order, so the wound rules judge each. A damage post is applied once. The Keeper's other ways of
+  hitting (`/keeper adjust`, `/pulp wound`, the Console's Adjust form) take nothing off: their post or confirmation
+  says the armour the sheet holds, because the bot cannot know whether the hit passes through it.
+- **Range** (p. 112): `/check range:` on a Firearms or Throw check (refused on any other): long range requires Hard,
+  very long Extreme (never lower than the difficulty asked), point-blank adds a bonus die. The post names the range and
+  the weapon's base range from the sheet (each weapon's when there are several). At very long range an Extreme
+  success impales only on a natural 01; otherwise it is an ordinary hit (ours: not the blunt maximum either).
+- **Automatic fire** (pp. 114-116): `/check bullets:` with Submachine Gun, Machine Gun, or a weapon whose attacks
+  text says burst or auto. Volleys of the skill's tens digit (at least 3; 1 to 3 bullets are one burst); the first at
+  the dice and difficulty asked (range first), each further one a penalty die more; past two penalty dice the roll
+  keeps two and the difficulty goes up a step; past Extreme the volley cannot hit and is not rolled (its bullets are
+  still fired). A success: half the volley hits (rounded down, at least 1); an Extreme success: all, the first half
+  impaling; with the difficulty already Extreme the best is the plain hit, except a natural 01 (ours). Each volley is
+  a recorded roll (with the automatic talent die, as any check). Damage is rolled per bullet. A malfunction stops the
+  fire at that volley, which fires nothing: a fumble as every check judges it, or (ours) a roll at or above the
+  weapon's malfunction number from the sheet; before this lane the bot judged no malfunction number at all, only the
+  fumble (the Pulp "ignore a fumble or malfunction" spend reads the fumble). The first weapon on the sheet for the
+  skill that fires bursts is used (the post names it). The ammo is taken off when it is a plain number; more bullets
+  than it holds is refused. Luck: an ordinary firearm roll can take Luck and cannot be pushed; on automatic fire the
+  summary offers no Luck (ours: one button per volley would flood the channel) and says so. The improvement tick is
+  offered for the first volley that earns one. A declared talent is refused on automatic fire.

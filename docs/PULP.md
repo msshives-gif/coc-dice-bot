@@ -1095,6 +1095,13 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 
 Other limits:
 
+- combat (docs/ROLLS.md section 13): enemies are not tracked, so damage to them is shown on the post (with the
+  armour a Keeper types), not applied; only a campaign's participants can take a damage post through **Apply to…**.
+  Splitting automatic fire between targets is the Keeper's call and done by hand (a check per target). A damage post's
+  Armour and Apply buttons, like a roll's own buttons, go after 30 minutes; `/keeper adjust` still applies a hit by
+  hand. Automatic fire uses the first weapon on the sheet for the skill that fires bursts, and reads its ammo only when
+  it is a plain number. An Apply interrupted partway (a refusal on a later hit) keeps the hits already written and is
+  not offered again: the Keeper finishes by hand;
 - opposed rolls (`/check opposed:True`, docs/ROLLS.md section 9) take no Luck and no talents on either side in this
   first version: no Luck button, no after-roll talent buttons and no automatic talent die. The book does not forbid
   Luck there; this is our limit, and the first side's message says so;

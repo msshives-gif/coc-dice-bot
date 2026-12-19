@@ -34,6 +34,11 @@ log = logging.getLogger("cocbot")
 DIFFICULTY_CHOICES = [app_commands.Choice(name="Regular", value="regular"),
                       app_commands.Choice(name="Hard", value="hard"),
                       app_commands.Choice(name="Extreme", value="extreme")]
+# lane CB: a ranged check's band (cocbot.combat.BANDS; Keeper Rulebook p. 112)
+RANGE_CHOICES = [app_commands.Choice(name="Normal (base range)", value="normal"),
+                 app_commands.Choice(name="Long (up to twice: Hard)", value="long"),
+                 app_commands.Choice(name="Very long (up to four times: Extreme)", value="very_long"),
+                 app_commands.Choice(name="Point-blank (a bonus die)", value="point_blank")]
 
 
 class CocBot(commands.Bot):
@@ -181,8 +186,10 @@ def register_commands(bot: CocBot) -> None:
         hidden="Only you see the result (a campaign's players cannot use it in the campaign's channels)",
         declare="Pulp heroes: a talent to use on this roll, said before it (pick from the list; Luck costs are paid)",
         opposed="Start an opposed roll: anyone else presses Roll against to roll the other side (no difficulty)",
+        range="Firearms, Throw, bows: the range band (long: Hard, very long: Extreme, point-blank: a bonus die)",
+        bullets="Automatic fire (Submachine Gun, Machine Gun, burst or auto weapons): how many bullets",
     )
-    @app_commands.choices(difficulty=DIFFICULTY_CHOICES)
+    @app_commands.choices(difficulty=DIFFICULTY_CHOICES, range=RANGE_CHOICES)
     async def check(
         interaction: discord.Interaction,
         target_or_skill: str,
@@ -192,6 +199,8 @@ def register_commands(bot: CocBot) -> None:
         hidden: bool = False,
         declare: Optional[str] = None,
         opposed: bool = False,
+        range: Optional[app_commands.Choice[str]] = None,
+        bullets: Optional[app_commands.Range[int, 1, 100]] = None,
     ) -> None:
         from apps.discord_bot.views import Ctx
         from cocbot.i18n import render
@@ -200,7 +209,18 @@ def register_commands(bot: CocBot) -> None:
         lang = "en"
         channel_id = getattr(interaction, "channel_id", None)
         args = CheckArgs(target_or_skill, bonus_penalty, difficulty.value if difficulty else "regular", talents, hidden,
-                         declare)
+                         declare, range.value if range else None, int(bullets or 0))
+        if (range or bullets) and opposed:      # lane CB: a range or bullets go with an attack, not an opposed roll
+            with get_conn(bot.db_path) as conn:
+                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            await interaction.response.send_message(f"❌ {render('cb_not_opposed', lang)}", ephemeral=True)
+            return
+        if bullets:                             # lane CB: automatic fire, its volleys and one summary
+            from apps.discord_bot.combat_views import auto_fire
+            with get_conn(bot.db_path) as conn:
+                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            await auto_fire(bot.db_path, interaction, args, lang)
+            return
         if opposed:                             # lane Po: the first side of an opposed roll
             from apps.discord_bot.opposed_views import start_opposed
             await start_opposed(bot.db_path, interaction, args)

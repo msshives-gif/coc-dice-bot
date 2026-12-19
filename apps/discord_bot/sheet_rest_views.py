@@ -86,6 +86,7 @@ def weapons_embed(conn, inv: Investigator, lang: str) -> discord.Embed:
     rest = sr.load(conn, inv.id)
     lines = weapon_texts(conn, inv, rest, lang)
     desc = "\n".join(f"{i}. {line}" for i, line in enumerate(lines, 1)) or render("b1_weapons_none", lang)
+    desc = render("cb_sheet_armour_line", lang, armour="—" if rest.armour is None else rest.armour) + "\n" + desc
     e = discord.Embed(title=label("b1_weapons_page_title", lang, 256, name=inv.name), description=desc[:4096],
                       color=discord.Color.dark_teal())
     e.set_footer(text=render("b1_weapons_hint", lang))
@@ -291,8 +292,11 @@ class WeaponsView(OwnedView):
         remove.callback = self._remove  # type: ignore[assignment]
         back = _button(ctx, "b1_btn_back", 1, "⬅️")
         back.callback = self._back  # type: ignore[assignment]
-        for b in (add, edit, remove, back):
+        armour = _button(ctx, "cb_btn_sheet_armour", 1, "🛡️", style=discord.ButtonStyle.primary)    # lane CB
+        armour.callback = self._armour  # type: ignore[assignment]
+        for b in (add, edit, remove, armour, back):
             self.add_item(b)
+        self.armour_button = armour
         self.add_button, self.edit_button, self.remove_button, self.back_button = add, edit, remove, back
 
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
@@ -329,6 +333,9 @@ class WeaponsView(OwnedView):
             return
         embed, view = render_weapons(self.ctx, self.inv.id)
         await interaction.response.edit_message(embed=embed, view=view)
+
+    async def _armour(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_modal(ArmourSheetModal(self.ctx, self._fresh()))
 
     async def _back(self, interaction: discord.Interaction) -> None:
         embed, view = render_story(self.ctx, self.inv.id, "story")
@@ -460,8 +467,9 @@ class WeaponModal(RestModal):
             with get_conn(ctx.db_path) as conn:
                 skill_shown = _names(conn, [w.skill_key], "en").get(w.skill_key, w.skill_key)
         tail = None
-        if w is not None and (w.attacks or w.ammo or w.malfunction is not None):
-            tail = " / ".join(str(x) if x is not None else "" for x in (w.attacks, w.ammo, w.malfunction)).rstrip(" /")
+        imp = None if w is None or w.impales is None else render("cb_yes" if w.impales else "cb_no", "en")
+        if w is not None and (w.attacks or w.ammo or w.malfunction is not None or imp):     # lane CB: impales last
+            tail = " / ".join(str(x) if x is not None else "" for x in (w.attacks, w.ammo, w.malfunction, imp)).rstrip(" /")
         self.name_input = _text(label("b1_w_name", ctx.lang, 45), w.name if w else None, required=True,
                                 max_length=sr.WEAPON_NAME_MAX)
         self.skill_input = _text(label("b1_w_skill_label", ctx.lang, 45), skill_shown, required=True, max_length=60,
@@ -470,8 +478,8 @@ class WeaponModal(RestModal):
                                   max_length=sr.WEAPON_TEXT_MAX, placeholder=label("b1_w_damage_ph", ctx.lang, 100))
         self.range_input = _text(label("b1_w_range_what", ctx.lang, 45), w.range if w else None,
                                  max_length=sr.WEAPON_TEXT_MAX)
-        self.tail_input = _text(label("b1_w_tail_label", ctx.lang, 45), tail, max_length=60,
-                                placeholder=label("b1_w_tail_ph", ctx.lang, 100))
+        self.tail_input = _text(label("cb_w_tail_label", ctx.lang, 45), tail, max_length=60,
+                                placeholder=label("cb_w_tail_ph", ctx.lang, 100))
         for item in (self.name_input, self.skill_input, self.damage_input, self.range_input, self.tail_input):
             self.add_item(item)
 
@@ -479,13 +487,32 @@ class WeaponModal(RestModal):
         return render_weapons(self.ctx, self.investigator_id)    # type: ignore[arg-type]
 
     def save(self, svc: sr.SheetRestService) -> None:
-        attacks, ammo, malf = sr.split_weapon_tail(self.tail_input.value)
+        attacks, ammo, malf, impales = sr.split_weapon_tail4(self.tail_input.value)      # lane CB: impales last
         fields = dict(name=self.name_input.value, skill=self.skill_input.value, damage=self.damage_input.value,
-                      weapon_range=self.range_input.value, attacks=attacks, ammo=ammo, malfunction=malf)
+                      weapon_range=self.range_input.value, attacks=attacks, ammo=ammo, malfunction=malf,
+                      impales=impales)
         if self.weapon is None:
             svc.add_weapon(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev, **fields)
         else:
             svc.update_weapon(self.ctx.owner_id, self.investigator_id, self.weapon.id, expect_rev=self.rev, **fields)
+
+
+class ArmourSheetModal(RestModal):
+    """Lane CB: the investigator's own armour points (blank: none), saved with the weapons."""
+
+    def __init__(self, ctx: Ctx, inv: Investigator):
+        super().__init__(ctx, render("cb_form_armour", ctx.lang, name=inv.name), inv)
+        with get_conn(ctx.db_path) as conn:
+            current = sr.load(conn, inv.id).armour
+        self.armour_input = _text(label("cb_armour_sheet_label", ctx.lang, 45), None if current is None else str(current),
+                                  max_length=2, placeholder=label("cb_armour_sheet_ph", ctx.lang, 100))
+        self.add_item(self.armour_input)
+
+    def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
+        return render_weapons(self.ctx, self.investigator_id)    # type: ignore[arg-type]
+
+    def save(self, svc: sr.SheetRestService) -> None:
+        svc.set_armour(self.ctx.owner_id, self.investigator_id, self.armour_input.value, expect_rev=self.rev)
 
 
 __all__ = ["SheetPagesView", "StoryView", "WeaponsView", "add_main_parts", "keeper_loader", "open_story",

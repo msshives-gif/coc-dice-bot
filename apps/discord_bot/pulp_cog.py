@@ -128,6 +128,12 @@ async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, 
                       judged=bool(changes) or zero) + state_lines(changes, ctx.lang)
     if zero and not changes:            # a hit on a hero at 0 that changes no state says so (in the public post)
         text += "\n" + render("s1_zero_nothing", ctx.lang, name=hero.inv.name, loss=damage)
+    if damage:                          # lane CB: armour on the sheet, said (the bot cannot know it applies)
+        from apps.discord_bot.combat_views import armour_note
+        with get_conn(db_path) as conn:
+            worn = armour_note(conn, hero.inv.id, hero.inv.name, ctx.lang)
+        if worn:
+            text += "\n" + worn
     await send_parts(interaction, f"{note}\n{text}" if note else text, public=hero.ctx is not None, view=nxt)
     return True
 

@@ -85,6 +85,12 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
     con = con_view(db_path, res.campaign.id, res.investigator.id, res.hp_event_id, lang, str(interaction.id)) \
         if public else None                 # a big hit above 0: the player's Roll CON (as /pulp wound's)
     text = with_lines(result_text(res, lang, insanity_line=news is None), lines, res.reason)
+    if any(c.field == "hp" and c.loss for c in res.changes):     # lane CB: armour on the sheet, said (not taken off)
+        from apps.discord_bot.combat_views import armour_note
+        with get_conn(db_path) as conn:
+            note = armour_note(conn, res.investigator.id, res.investigator.name, lang)
+        if note:
+            text += "\n" + note
     await send_post(interaction, text, join_views(dying, con, view), ephemeral=not public)
 
 
