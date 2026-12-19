@@ -7,9 +7,25 @@ service, so the characters service can call it.
 from __future__ import annotations
 
 import sqlite3
-from typing import Optional
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Iterator, Optional
 
 SHEET_SKILL, SHEET_CHAR, DEVELOP = "b3_sheet_skill", "b3_sheet_char", "b3_develop"
+# sweep K: a Keeper's change to a participant's sheet (cocbot.campaigns.keeper_sheet) runs the player's writers inside
+# as_keeper(reason): their lines are then the Keeper's kinds, with the reason (campaign_events is append-only, so the
+# line is written so from the start)
+KEEPER_KINDS = {SHEET_SKILL: "sw_k_keeper_skill", SHEET_CHAR: "sw_k_keeper_char"}
+_KEEPER: ContextVar[Optional[tuple]] = ContextVar("sheet_log_keeper", default=None)
+
+
+@contextmanager
+def as_keeper(reason: Optional[str]) -> Iterator[None]:
+    token = _KEEPER.set((reason,))
+    try:
+        yield
+    finally:
+        _KEEPER.reset(token)
 
 
 def playing_campaign_id(conn: sqlite3.Connection, investigator_id: int) -> Optional[int]:
@@ -30,10 +46,15 @@ def log_sheet_change(conn: sqlite3.Connection, investigator_id: int, status: str
     camp = campaign_id if campaign_id is not None else playing_campaign_id(conn, investigator_id)
     if camp is None:
         return
+    keeper = _KEEPER.get()
+    reason = None
+    if keeper is not None and kind in KEEPER_KINDS:
+        kind, reason = KEEPER_KINDS[kind], keeper[0]
     conn.execute("INSERT INTO campaign_events (campaign_id, investigator_id, actor_user_id, kind, field, old_value, "
-                 "new_value) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 "new_value, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                  (int(camp), int(investigator_id), str(actor_id), kind, field,
-                  "—" if old is None else str(old), "—" if new is None else str(new)))
+                  "—" if old is None else str(old), "—" if new is None else str(new), reason))
 
 
-__all__ = ["DEVELOP", "SHEET_CHAR", "SHEET_SKILL", "log_sheet_change", "playing_campaign_id"]
+__all__ = ["DEVELOP", "KEEPER_KINDS", "SHEET_CHAR", "SHEET_SKILL", "as_keeper", "log_sheet_change",
+           "playing_campaign_id"]

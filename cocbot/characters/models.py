@@ -70,6 +70,7 @@ class Investigator:
     experience_package: Optional[str] = None      # lane X: experienced-investigator package key (characters.experience)
     experience_san: int = 0                       # lane X: starting Sanity the package takes away
     luck_starting: Optional[int] = None           # lane P2: Luck when creation finished (migration 119); None: unknown
+    san_starting: Optional[int] = None            # sweep K: starting Sanity kept at Finish (migration 127); None: unknown
     age_band: Optional[str] = None                # lane AG: what the Age step did (JSON; cocbot.characters.age)
 
     # --- derived ---------------------------------------------------------

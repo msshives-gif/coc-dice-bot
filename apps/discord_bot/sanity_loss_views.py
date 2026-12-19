@@ -76,6 +76,7 @@ async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: in
             roll = SL.check_press(conn, interaction.user.id, roll_id)
             from cocbot.campaigns.sanity_used import known_names      # lane IN: the box suggests them
             known = known_names(conn, roll.campaign_id)
+            spared = package_reminder(conn, roll.investigator_id, lang)     # sweep K: what the package spares
     except SL.AlreadyApplied as e:
         await _private(interaction, _already(e.loss, lang, db_path))
         return
@@ -83,15 +84,33 @@ async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: in
         await reply_error(interaction, e, _ctx(db_path, interaction, lang))
         return
     await interaction.response.send_modal(SanityLossModal(db_path, roll_id, roll.investigator_name or "?", lang,
-                                                          getattr(interaction, "message", None), refresh, known))
+                                                          getattr(interaction, "message", None), refresh, known,
+                                                          spared))
+
+
+def package_reminder(conn, investigator_id: Optional[int], lang: str) -> Optional[str]:
+    """Sweep K: the one line the Sanity-loss form shows when the investigator's experience package spares some
+    Sanity losses (Investigator Handbook pp. 61-62); None without one. The Keeper decides whether it applies."""
+    if investigator_id is None:
+        return None
+    from cocbot.characters import experience
+    from cocbot.db import repo_investigators as repo
+    inv = repo.get(conn, int(investigator_id))
+    t = experience.taken(conn, inv) if inv is not None else None
+    if t is None or not t.package.note:
+        return None
+    code = "zh" if lang == "zh" else "en"
+    return render("sw_k_loss_protection", lang, package=t.label[code], note=t.package.note[code])
 
 
 class SanityLossModal(discord.ui.Modal):
     def __init__(self, db_path: str, roll_id: int, name: str, lang: str, roll_message=None, refresh=None,
-                 known=()):
+                 known=(), spared: Optional[str] = None):
         super().__init__(title=label("rs3_modal_title", lang, 45, name=name))
         self.db_path, self.roll_id, self.lang = db_path, int(roll_id), lang
         self.roll_message, self.refresh = roll_message, refresh
+        if spared:                                  # sweep K: a line of text above the boxes
+            self.add_item(discord.ui.TextDisplay(spared[:4000]))
         self.loss = discord.ui.TextInput(label=label("rs3_field", lang, 45), placeholder="0/1D6",
                                          max_length=SL.MAX_LOSS_TEXT)
         self.add_item(self.loss)

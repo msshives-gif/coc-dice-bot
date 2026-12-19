@@ -112,22 +112,37 @@ class _Base(commands.GroupCog):
         return await self._campaign_choices(interaction, current, (*KEEPER_ROLES, "player"))
 
 
+# sweep K: /campaign create's ruleset (the same two as /keeper rules ruleset:, defined below)
+_CREATE_RULESETS = [app_commands.Choice(name="Standard Call of Cthulhu 7e", value="coc7e"),
+                    app_commands.Choice(name="Pulp Cthulhu", value="pulp")]
+
+
 class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: create, join, leave"):
     @app_commands.command(name="create", description="Create a campaign; you become its Keeper")
-    @app_commands.describe(name="Campaign name", link_channel="Link this channel to the campaign (default: yes)")
-    async def create(self, interaction: discord.Interaction, name: str, link_channel: bool = True) -> None:
+    @app_commands.describe(name="Campaign name", link_channel="Link this channel to the campaign (default: yes)",
+                           ruleset="Standard 7e or Pulp Cthulhu (default: the bot's default; /keeper rules changes it)")
+    @app_commands.choices(ruleset=_CREATE_RULESETS)
+    async def create(self, interaction: discord.Interaction, name: str, link_channel: bool = True,
+                     ruleset: Optional[app_commands.Choice[str]] = None) -> None:
         ctx = self.ctx(interaction)
         try:
             with get_conn(self.db_path) as conn:
-                camp = CampaignService(conn).create(
+                svc = CampaignService(conn)
+                camp = svc.create(
                     interaction.user.id, name,
                     channel_id=ctx.channel_id if link_channel and interaction.guild_id else None,
                     guild_id=interaction.guild_id)
+                if ruleset is not None:             # sweep K: as /keeper rules ruleset: would set it (Pulp: Luck on)
+                    svc.set_rules(interaction.user.id, camp.id, ruleset=ruleset.value)
+                rules = svc.channel_rules(camp.id)[1]
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
         linked = render("camp_created_channel", ctx.lang) if link_channel and interaction.guild_id else ""
-        await _send(interaction, render("camp_created", ctx.lang, name=camp.name, id=camp.id, channel=linked))
+        text = render("camp_created", ctx.lang, name=camp.name, id=camp.id, channel=linked)
+        text += "\n" + render("sw_k_created_ruleset", ctx.lang,
+                              ruleset={c: ruleset_name(rules.ruleset, c) for c in ("en", "zh")})
+        await _send(interaction, text)
 
     @app_commands.command(name="info", description="Show this channel's campaign, its Keeper and its rules")
     async def info(self, interaction: discord.Interaction) -> None:
@@ -218,6 +233,29 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
     leave.autocomplete("campaign")(_Base.any_campaigns)
 
 
+async def _post_to(interaction: discord.Interaction, target: Optional[str], text: str, lang: str) -> None:
+    """Sweep K: one public line in a channel found before the action (a campaign that has ended has no channel
+    left to look up); the actor is told privately when it could not be posted, as announce tells them."""
+    import logging
+    try:
+        if target is None:
+            raise LookupError("no linked channel")
+        here = getattr(interaction, "channel_id", None)
+        if here is not None and str(here) == str(target):
+            await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
+        else:
+            client = interaction.client
+            channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
+            await channel.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
+        return
+    except Exception:                                   # noqa: BLE001 - the action stands; say so
+        logging.getLogger(__name__).info("public line not posted", exc_info=True)
+    try:
+        await interaction.followup.send(render("un_not_notified", lang), ephemeral=True)
+    except Exception:                                   # noqa: BLE001
+        logging.getLogger(__name__).warning("could not tell the actor either")
+
+
 async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: str, action) -> None:
     """Slash-command confirmation: post a private prompt whose Confirm runs ``action`` (its reply, or (reply,
     (campaign, public line)) to post once it has answered, lane Un-c)."""
@@ -259,6 +297,36 @@ IMPROVEMENT_CHOICES = [app_commands.Choice(name="Successful skill rolls (the boo
                        app_commands.Choice(name="Failed skill rolls (house rule)", value="failure")]
 TALENT_PICK_CHOICES = [app_commands.Choice(name="The Keeper picks (asked before the roll)", value="keeper"),
                        app_commands.Choice(name="The player picks (in declare:)", value="player")]
+
+
+def _rule_value(field: str, value: object, lang: str) -> str:
+    """Sweep K: one rule's value as the change line names it."""
+    from cocbot.i18n import CATALOG
+    if field == "ruleset":
+        return ruleset_name(str(value), lang)
+    if field == "critical_max":
+        return f"01-{int(value):02d}"
+    code = f"sw_k_val_{field}_{str(value).lower()}"
+    if code in CATALOG:
+        return render(code, lang)
+    if isinstance(value, bool):
+        return render("sw_k_val_on" if value else "sw_k_val_off", lang)
+    return str(value)
+
+
+def rules_changes(before, after, lang: str) -> str:
+    """Sweep K: 'ruleset Standard → Pulp; Luck spending off → on' for every rule that differs."""
+    import dataclasses
+    from cocbot.i18n import CATALOG
+    old, new = dataclasses.asdict(before), dataclasses.asdict(after)
+    parts = []
+    for field in old:
+        if old[field] == new[field]:
+            continue
+        code = f"sw_k_rule_{field}"
+        name = render(code, lang) if code in CATALOG else field
+        parts.append(f"{name} {_rule_value(field, old[field], lang)} → {_rule_value(field, new[field], lang)}")
+    return "; ".join(parts)
 
 
 class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console for campaigns you run"):
@@ -464,6 +532,10 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             text += "".join("\n" + unfit_line(n, hp, keys, ctx.lang) for n, hp, keys in unfit)
         from apps.discord_bot.sanity_day_views import send_parts
         await send_parts(interaction.response.send_message, interaction.followup.send, text, None, ephemeral=True)
+        if before is not None and before != current:        # sweep K: the table hears what changed, in one line
+            post = render("sw_k_rules_post", ctx.lang, keeper=mention(interaction.user.id), campaign=camp.name,
+                          changes={c: rules_changes(before, current, c) for c in ("en", "zh")})
+            await announce(interaction, self.db_path, camp.id, post, ctx.lang)
 
     @app_commands.command(name="luck_recovery", description="Roll Luck recovery for every investigator (Pulp: session start; 7e: after a session)")
     @app_commands.describe(campaign=CAMPAIGN_DESC)
@@ -544,13 +616,95 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         from apps.discord_bot.sheet_pdf_command import keeper_pdf          # lane P
         await keeper_pdf(self.db_path, interaction, investigator, campaign)
 
+    # sweep K: one skill or characteristic of a participant (cocbot.campaigns.keeper_sheet)
+    @app_commands.command(name="change", description="Change one skill or characteristic of a participant (posted in its channel)")
+    @app_commands.describe(investigator="Investigator in the campaign", what="Skill or characteristic (Cthulhu Mythos, Occult, POW...)",
+                           value="60 sets it, +5 or -3 changes it", reason="Why (kept in the campaign history)",
+                           quiet="Show the change only to you", campaign=CAMPAIGN_DESC)
+    async def change(self, interaction: discord.Interaction, investigator: str, what: str, value: str,
+                     reason: Optional[str] = None, quiet: bool = False, campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.keeper_views import keeper_change_text
+        from cocbot.campaigns.keeper_sheet import keeper_change
+        from cocbot.campaigns.quick_adjust import find_investigator
+        ctx = self.ctx(interaction)
+        try:
+            with get_conn(self.db_path) as conn:
+                svc = CampaignService(conn)
+                camp = resolve_campaign(svc, interaction.user.id, ctx.channel_id, campaign, KEEPER_ROLES)
+                iid = find_investigator(svc, interaction.user.id, camp.id, investigator)
+                res = keeper_change(conn, interaction.user.id, camp.id, iid, what, value, reason)
+                text = keeper_change_text(conn, res, interaction.user.id, ctx.lang)
+                here = svc.campaign_for_channel(ctx.channel_id)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        public = here is not None and here.id == camp.id and not quiet      # as /keeper adjust posts
+        if not public and not quiet:
+            text += "\n" + render("sw_k_kc_not_here", ctx.lang)
+        await interaction.response.send_message(text[:2000], ephemeral=not public,
+                                                allowed_mentions=discord.AllowedMentions.none())
+
+    # sweep K: rename and end (archive) a campaign, primary Keeper only (cocbot.campaigns.lifecycle)
+    @app_commands.command(name="rename", description="Rename a campaign (primary Keeper only; posted in its channel)")
+    @app_commands.describe(name="The new name", campaign=CAMPAIGN_DESC)
+    async def rename(self, interaction: discord.Interaction, name: str, campaign: Optional[str] = None) -> None:
+        from cocbot.campaigns.lifecycle import rename as rename_campaign
+        ctx = self.ctx(interaction)
+        try:
+            camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
+            with get_conn(self.db_path) as conn:
+                old, camp = rename_campaign(conn, interaction.user.id, camp.id, name)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        await _send(interaction, render("sw_k_renamed", ctx.lang, old=old, new=camp.name))
+        await announce(interaction, self.db_path, camp.id,
+                       render("sw_k_renamed_post", ctx.lang, keeper=mention(interaction.user.id), old=old,
+                              new=camp.name), ctx.lang)
+
+    @app_commands.command(name="end", description="End (archive) a campaign: its investigators are released (asks first)")
+    @app_commands.describe(campaign=CAMPAIGN_DESC)
+    async def end(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
+        from apps.discord_bot.keeper_views import post_channel
+        from cocbot.campaigns.lifecycle import check_end, end as end_campaign
+        ctx = self.ctx(interaction)
+        try:
+            camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
+            with get_conn(self.db_path) as conn:
+                camp, names = check_end(conn, interaction.user.id, camp.id)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        listed = ", ".join(f"**{n}**" for n in names) if names else "—"
+        prompt = render("sw_k_end_confirm", ctx.lang, campaign=camp.name, n=len(names), who=listed, id=camp.id)
+
+        async def confirm(it: discord.Interaction) -> None:
+            target = post_channel(self.db_path, camp.id, getattr(it, "channel_id", None))   # before it is unlinked
+            try:
+                with get_conn(self.db_path) as conn:
+                    done, freed, _ = end_campaign(conn, it.user.id, camp.id)
+            except CharacterError as e:
+                await reply_error(it, e, ctx)
+                return
+            await it.response.edit_message(content=render("sw_k_ended", ctx.lang, campaign=done.name, n=len(freed),
+                                                          id=done.id)[:2000], embed=None, view=None)
+            post = render("sw_k_ended_post", ctx.lang, keeper=mention(it.user.id), campaign=done.name, n=len(freed))
+            await _post_to(it, target, post, ctx.lang)
+
+        async def cancel(it: discord.Interaction) -> None:
+            await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
+
+        from apps.discord_bot.keeper_views import ConfirmView
+        await interaction.response.send_message(prompt[:2000], view=ConfirmView(ctx, confirm, cancel), ephemeral=True)
+
     sheet.autocomplete("investigator")(_adjust_investigators)
     check.autocomplete("investigator")(_adjust_investigators)
     pdf.autocomplete("investigator")(_adjust_investigators)
+    change.autocomplete("investigator")(_adjust_investigators)
 
-    for _cmd in (panel, invite, remove, luck_recovery, development, adjust, sheet, check, pdf):
+    for _cmd in (panel, invite, remove, luck_recovery, development, adjust, sheet, check, pdf, change):
         _cmd.autocomplete("campaign")(_Base.keeper_campaigns)
-    for _cmd in (assistant, channel):
+    for _cmd in (assistant, channel, rename, end):
         _cmd.autocomplete("campaign")(_Base.primary_campaigns)
     rules.autocomplete("campaign")(_Base.keeper_campaigns)
     del _cmd

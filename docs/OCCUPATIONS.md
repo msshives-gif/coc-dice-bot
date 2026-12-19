@@ -106,7 +106,7 @@ Decisions (confirmed by the maintainer in the PR #2 review):
 * **Unspent points**: allowed, but finishing with unspent points needs an explicit second confirmation. They are not carried over.
 * **Changing characteristics after allocating**: budgets are recomputed live; an overspent budget blocks finishing but never deletes allocations.
 * **Changing occupation** clears that occupation's skill choices and occupation points (after confirmation); personal interest points are kept.
-* **Unverified data stays visible**: unverified occupations and approximated specializations are flagged in the occupation summary and at review.
+* **Unverified data stays visible**: an unverified occupation is flagged in the occupation summary; at review the warning appears when its data records an issue (`issues`), so an entry marked unverified with no issue recorded reaches review without it. An approximated specialization is recorded as an issue, so it is flagged at review.
 
 Hand-entered skill values (closes a validation bypass found in review):
 
@@ -114,7 +114,7 @@ Hand-entered skill values (closes a validation bypass found in review):
 * Values typed in **before** an occupation was chosen (Milestone 1 behaviour) are kept, but any that differ from the skill's base are a **blocking error** at review: they were not paid for. The player reconciles each one explicitly on the Review step: **convert** (spend occupation points first if it is an occupation skill, then personal interest, only if the budgets and rules allow) or **discard** (back to base). Nothing is deleted without that choice. Cthulhu Mythos cannot be converted; values above 99 cannot be converted.
 * `creation_validated` is set only when every trained value equals base + points and all rules pass.
 * Finished investigators (and Milestone 1 investigators without an occupation) keep free manual editing for progression; this check applies only to occupation-based creation.
-* **Optional rules not implemented**: the 75%/80% creation cap some Keepers use, half-value Credit Rating adjustments, quick-fire skill arrays.
+* **Optional rules not implemented**: half-value Credit Rating adjustments, quick-fire skill arrays. The cap on starting skills is a campaign rule (`/keeper rules skill_cap:`, default 80; docs/PULP.md, "Making a character for a campaign").
 
 ## 7. Creation flow in Discord
 

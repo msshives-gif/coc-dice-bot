@@ -787,8 +787,9 @@ mention them: offering them to Pulp heroes as well is **ours**.
 - **Backstory and the note.** Review says what the package still asks of the backstory (an injury or scar, or a phobia
   or mania; Medical a phobia or mania; Mythos two of those or an entity met, and how the investigator knows of the
   Mythos), with a button to the backstory form: a reminder, never a block. The package, its Sanity roll and its note
-  (which sights cost no Sanity) are on the player's and the Keeper's sheet and go with copies. The Keeper's Sanity
-  loss tool does not apply the note: the Keeper reads it.
+  (which sights cost no Sanity) are on the player's and the Keeper's sheet and go with copies, and (sweep K) at the head
+  of My Story on the sheet PDF. The Keeper's Sanity loss tool does not apply the note: its form shows the note in one
+  line above the boxes, and the Keeper decides.
 - **The Keeper's permission.** A campaign's rule `/keeper rules packages:` (allowed unless the Keeper turns it off)
   governs drafts made for it; a draft made for no campaign gets a Review line saying a package needs the Keeper's
   agreement. Joining (or being approved into) a campaign that does not allow packages is refused with the reason; a
@@ -1073,6 +1074,29 @@ Item 3.7 (`cocbot/pulp/psychoanalysis.py`), for a participant's own roll in its 
   (ours: within the campaign). Once per roll.
 - A plain failure offers nothing and says nothing new.
 
+### Self-help in the development phase
+
+Sweep K (`cocbot/campaigns/self_help.py`, `apps/discord_bot/improvement_views.py`). Keeper Rulebook p. 169 (pp. 95
+and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets, chosen by the campaign's ruleset.
+
+- **When.** After a participant's skill rolls in `/keeper development` (their button), their post carries
+  **Self-help**, **Self-help with the key connection** and **Skip self-help**, for that player (a Keeper may press
+  them). Once per phase: a use or a skip is logged, and a second one in the same phase (the latest
+  `/keeper development` run that was logged) is refused, after a restart too.
+- **The roll.** A Sanity roll, 1D100 against current Sanity with the campaign's check rules; with the key connection
+  one bonus die (the book's one exception to no bonus dice on Sanity rolls). Success: 1D6 Sanity (standard 7e) or 1D10
+  (Pulp), never above the maximum (99 less Cthulhu Mythos). Failure: 1 Sanity lost, and the post reminds the table to
+  revise that backstory entry. With the key connection, a success also ends an indefinite insanity the bot set (the
+  mark is removed, an ordinary condition removal) and a failure means the investigator has no key connection any more
+  (said; a new one can come at a later phase). A roll of 01 says a lost key connection may be replaced now (Keeper
+  Rulebook p. 169; applying that to Pulp too is **ours**).
+- **What the bot does not hold.** No key connection is stored: the player says whether the time was spent with it.
+  The backstory is not changed. A Pulp hero in a standard 7e campaign rolls 1D6 (the campaign's rules; **ours**).
+- The Sanity goes through the campaign's resource events, posted, in the history and revertible; a loss counts toward
+  the game day like any other and its post carries the day's lines.
+- **Money** is a reminder only: the phase's opening post says in one line that Credit Rating and cash are reviewed
+  between adventures (Keeper Rulebook pp. 95-97); nothing is computed.
+
 ## 4. Magic, psychic powers, weird science (chapter 6)
 
 | # | Rule | Page | Status |
@@ -1175,7 +1199,7 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   cost's, which takes no Luck or Push; no judged roll is pushed; a dying hero's **Roll CON (dying)** is offered
   on each post again, not tied to rounds, so the table says when the round ends (any CON check the dying hero makes in
   the campaign is read as the dying roll, except the wound's own **Roll CON** and **Roll CON (psychic cost)**, which are
-  never read as it); a CON check to stay conscious typed with `/check` sets nothing;
+  never read as it, and a Keeper's concealed `/keeper check` CON, which is not read as it either); a CON check to stay conscious typed with `/check` sets nothing;
 - `/pulp wound` lowers HP by the damage typed: talents that reduce damage (Stout Constitution, Insane constitution)
   are taken off by the player before typing it (Tough Guy's comes from the receipt of its Luck payment);
 - when a roll was stored but its message could not be shown (the warning that points to `/rolls`), the roll's
@@ -1188,7 +1212,8 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   of an option) is English only. Upstream shows English and Chinese together there, so a
   Chinese-language user no longer gets Chinese in those places. Nearly everything the bot builds itself
   follows `/language` (English, Chinese or both): forms and their hints, and the skill, characteristic
-  and occupation names offered in lists. Chinese names and aliases are still accepted as input, and a
+  and occupation names offered in lists. Not yet: the `/check` result, the sheet (`/character view`, `/character edit`),
+  the `/character list` page and a few character replies are English. Chinese names and aliases are still accepted as input, and a
   check typed in full with a Chinese name is labelled with it (one picked from the list is labelled
   in English, as upstream); a specialization's check is labelled in the player's language. An occupation's Keeper note exists in Chinese only and is shown only when the
   language is Chinese or both. The remaining import notes on standard occupations (the "approximation"
@@ -1198,6 +1223,10 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 
 Other limits:
 
+- sweep K: a Keeper's `/keeper change` is not reverted from History (it is corrected by running the command again with
+  the old value, which the post names); an ended campaign (`/keeper end`) cannot be reopened by the bot, and is
+  reached only by its number (`/keeper panel campaign:<id>`), where nothing more can be written; self-help keeps no
+  key connection on the sheet (the player says whether one was used);
 - combat (docs/ROLLS.md section 13): enemies are not tracked, so damage to them is shown on the post (with the
   armour a Keeper types), not applied; only a campaign's participants can take a damage post through **Apply to…**.
   Splitting automatic fire between targets is the Keeper's call and done by hand (a check per target). A damage post's
@@ -1455,10 +1484,11 @@ Other limits:
   it); no code writes one, and a test scans the code to keep it that way;
 - `/adjust` and `/keeper adjust` carry no request id: a command delivered twice would apply twice. Discord delivers
   an interaction once, so this needs a fault outside the bot;
-- the outcome of a hit is shown by `/adjust` and `/keeper adjust` only in a campaign that plays Pulp, the same test
-  `/pulp wound` makes for a participant, so the two always agree: a standard 7e investigator in a Pulp campaign that
-  allows other rulesets gets it (on its own 7e hit point maximum), a Pulp hero in a 7e campaign does not. The bot has
-  no wound rules for standard 7e. It uses the loss asked for, not the part applied;
+- the outcome of a hit shown by `/adjust` and `/keeper adjust` follows the campaign's ruleset: Pulp's (the same test
+  `/pulp wound` makes for a participant, so the two always agree) in a Pulp campaign, the standard Major Wound rules
+  (docs/ROLLS.md, "Wounds and healing in a standard 7e campaign") in a standard 7e one; an investigator of the other
+  ruleset in a campaign that allows them is judged by the campaign's rules on its own hit point maximum. It uses the
+  loss asked for, not the part applied;
 - Sanity over a day ("Sanity over a day", section 3): the INT roll's result is read when it is posted, so Luck spent on
   it afterwards does not change the reading (the Keeper corrects the conditions by hand); an earlier day's insanity
   stays after its loss is reduced or reverted (the post says it is still marked; the Keeper removes it); a Mythos gain
@@ -1505,6 +1535,12 @@ Other limits:
   buttons; ticks stay until rolled);
 - a talent's choice answered after the creation message has moved on to another step draws the Talents step again
   there (the choice is saved; **Next** leads on as before);
+- the sheet as a PDF, sweep K: starting Sanity is kept from Finish on as starting Luck is (migration 127), so a later
+  POW change does not move it; for an investigator finished before, it is POW less the package's Sanity, what the PDF
+  printed until then. The Insane box holds the number the bot enforces: in a campaign, a fifth of the game day's
+  starting Sanity, rounded up (section 3, "Sanity over a day"); elsewhere a fifth of current Sanity, rounded up
+  (**ours**: what the day would count if it began now). A skill ticked for improvement at its base value gets a line
+  and its tick (or is listed with the others that do not fit). The package and what it spares head My Story;
 - the sheet as a PDF (`/character pdf`, `/keeper pdf`; README "Sheet PDFs"): the filled sheet keeps Chaosium's own scripts,
   so after the player's first edit in a viewer that runs them, the sheet works some values out again its own way: a
   Pulp hero with the low-pulp hit points option gets the full hit points back, Move becomes 9 when STR or DEX equals

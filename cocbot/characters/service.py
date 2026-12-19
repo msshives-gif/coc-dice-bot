@@ -1006,6 +1006,9 @@ class InvestigatorService:
         # the current values as numbers from now on (an empty one would follow later changes of the characteristics)
         talents: Dict[str, object] = {"hp_current": inv.hp, "mp_current": inv.mp, "san_current": inv.san,
                                       "luck_starting": inv.luck}      # lane P2: kept apart from later changes
+        pow_ = inv.characteristics.get("POW")                   # sweep K: starting Sanity too (migration 127)
+        if pow_ is not None:
+            talents["san_starting"] = max(0, int(pow_) - int(inv.experience_san or 0))
         if inv.is_pulp:      # lane Ha: the number of talents in force is kept as the hero's own setting
             from cocbot.campaigns.creation import talents_in_force
             n = int(talents_allowed) if talents_allowed is not None else talents_in_force(self.conn, inv)

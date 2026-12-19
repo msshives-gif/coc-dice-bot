@@ -126,9 +126,40 @@ def _put_char(v: SheetValues, prefix: str, value: Optional[int]) -> None:
 
 
 def starting_san(inv: Investigator) -> Optional[int]:
-    """Starting Sanity as the sheet prints it: POW, less what an experience package took from it (lane X)."""
+    """Starting Sanity as the sheet prints it: the value kept at Finish (sweep K, migration 127), so a later change to
+    POW does not move it; a draft's (or one with none kept): POW, less what an experience package took (lane X)."""
+    from cocbot.characters.models import STATUS_DRAFT
+    if inv.status != STATUS_DRAFT and inv.san_starting is not None:
+        return int(inv.san_starting)
     start = inv.derived().san_start
     return None if start is None else max(0, int(start) - int(inv.experience_san or 0))
+
+
+def insanity_at(conn: sqlite3.Connection, inv: Investigator) -> Optional[int]:
+    """Sweep K: the sheet's Insane box holds the number the bot enforces: in a campaign, the Sanity lost in the game
+    day that makes an indefinite insanity (a fifth of the day's starting Sanity, rounded up: cocbot.campaigns.sanity_day);
+    elsewhere a fifth of current Sanity, rounded up (what the day would count if it began now). None: no Sanity, or 0."""
+    from cocbot.campaigns.sheet_log import playing_campaign_id
+    camp = playing_campaign_id(conn, inv.id)
+    if camp is not None:
+        from cocbot.campaigns.sanity_day import day_state
+        return day_state(conn, camp, inv.id).threshold
+    if not inv.san or inv.san <= 0:
+        return None
+    return (int(inv.san) + 4) // 5
+
+
+def package_line(conn: sqlite3.Connection, inv: Investigator) -> Optional[str]:
+    """Sweep K: the experience package and the Sanity it spares, for the sheet's story box (English, as the sheet's
+    other bot-written text); None without one."""
+    if not inv.experience_package:
+        return None
+    from cocbot.characters import experience
+    from cocbot.i18n import render
+    t = experience.taken(conn, inv)
+    name = t.label["en"] if t is not None else str(inv.experience_package)
+    note = t.package.note.get("en") if t is not None and t.package.note else None
+    return render("sw_k_pdf_package_note" if note else "sw_k_pdf_package", "en", package=name, note=note or "")
 
 
 def slot_group(key: str, category: Optional[str]) -> str:
@@ -187,8 +218,9 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
                         ("attribute_damage_bonus", d.damage_bonus)):
         if value is not None:
             t[name] = str(value)
-    if inv.san is not None:
-        t["attribute_sanity_insane"] = str(inv.san // 5)
+    insane = insanity_at(conn, inv)                      # sweep K: the bot's own number, rounded up
+    if insane is not None:
+        t["attribute_sanity_insane"] = str(insane)
 
     if inv.own_language:                                 # the own language's name on its line (migration 113)
         t["skill_language_own_name"] = inv.own_language
@@ -205,11 +237,13 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
         _put_skill(v, part, value_of(key))
         v.slots[key] = part
     rows = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT key, category_key, spec_label FROM skill_defs")}
-    en = skill_display_names(conn, list(inv.skills), "en")
-    # named slots: only skills whose value is not their base (raised, or set below it), the highest values first; a
-    # skill of a group with no slot left goes to the custom lines, then overflows
-    raised = sorted((k for k in inv.skills if k not in fixed_keys and k in rows
-                     and value_of(k) != int(bases.get(k) or 0)),
+    ticked_set = set(ticked_keys)
+    en = skill_display_names(conn, list(dict.fromkeys([*inv.skills, *ticked_set])), "en")
+    # named slots: only skills whose value is not their base (raised, or set below it), or that carry an improvement
+    # tick (sweep K: a tick at the base value is printed too), the highest values first; a skill of a group with no
+    # slot left goes to the custom lines, then overflows
+    raised = sorted((k for k in dict.fromkeys([*inv.skills, *ticked_set]) if k not in fixed_keys and k in rows
+                     and (k in ticked_set or value_of(k) != int(bases.get(k) or 0))),
                     key=lambda k: (-value_of(k), en.get(k, k).casefold(), k))
     leftover: List[str] = []
     free = {g: slot_parts(kind, g) for g in SLOTS if g != "custom"}
@@ -252,8 +286,9 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     for key, fld in BACKSTORY_FIELDS.items():
         if rest.backstory.get(key):
             t[fld] = rest.backstory[key]
-    if rest.my_story:
-        v.flows.append((rest.my_story, STORY_FIELDS))
+    story = "\n\n".join(s for s in (package_line(conn, inv), rest.my_story) if s)    # sweep K: the package first
+    if story:
+        v.flows.append((story, STORY_FIELDS))
     if rest.gear:
         v.flows.append((rest.gear, GEAR_FIELDS))
     money = sr.money_for(sr.credit_rating(conn, inv))

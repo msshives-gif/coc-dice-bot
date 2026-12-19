@@ -365,9 +365,12 @@ class DetailView(OwnedView):
         add.callback = self._add_condition  # type: ignore[assignment]
         sheet = btn(ctx, "kp_btn_sheet", emoji="📄", row=0)          # lane Ks: the whole sheet, privately
         sheet.callback = self._sheet  # type: ignore[assignment]
+        change = btn(ctx, "sw_k_btn_change", emoji="📝", row=0)     # sweep K: one skill or characteristic
+        change.callback = self._change  # type: ignore[assignment]
         self.add_item(adjust)
         self.add_item(add)
         self.add_item(sheet)
+        self.add_item(change)
         if entry.conditions:
             self.remove_select = discord.ui.Select(
                 placeholder=label("kp_btn_remove_condition", ctx.lang, 150), row=1,
@@ -407,6 +410,15 @@ class DetailView(OwnedView):
             self.ctx.db_path, interaction.user.id, self.campaign_id, self.investigator_id, self.ctx.lang))
         await interaction.response.send_message(t(self.ctx, "ks_sheet_private"), embed=embed, view=view,
                                                 ephemeral=True)
+
+    async def _change(self, interaction: discord.Interaction) -> None:
+        try:
+            with campaigns(self.ctx) as svc:
+                svc.entry(interaction.user.id, self.campaign_id, self.investigator_id)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        await interaction.response.send_modal(ChangeModal(self.ctx, self.campaign_id, self.investigator_id, self.name))
 
     async def _add_condition(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(ConditionModal(self.ctx, self.campaign_id, self.investigator_id,
@@ -571,6 +583,64 @@ class AdjustModal(KeeperModal):
         lines, view, _ = follow(self.ctx.db_path, actor, self.campaign_id, self.investigator_id,
                                 latest_san_event(svc.conn, self.campaign_id, self.investigator_id), self.ctx.lang)
         return "\n".join([post, *lines]), join_views(dying, con, view)
+
+
+def keeper_change_text(conn, res, keeper: object, lang: str) -> str:
+    """Sweep K: the post of a Keeper's change to a participant's sheet (cocbot.campaigns.keeper_sheet), in lang."""
+    from cocbot.ui.quick_adjust_text import escape_markdown
+
+    def one(code: str) -> str:
+        if res.kind == "char":
+            from cocbot.characters.check_target import STAT_LABELS
+            what = STAT_LABELS[res.key][1 if code == "zh" else 0]
+        else:
+            from apps.discord_bot.improvement_views import skill_name
+            what = skill_name(conn, res.key, code)
+        diff = res.new - res.old
+        why = f" — _{escape_markdown(res.reason)}_" if res.reason else ""
+        lines = [render("sw_k_kc_post", code, keeper=mention(keeper), name=res.name, what=what, old=res.old,
+                        new=res.new, diff=f"{diff:+d}", reason=why)]
+        for f, a, b in res.follows:
+            lines.append("• " + render("sw_k_kc_follow", code, what=render(f"sw_k_kc_f_{f}", code),
+                                       old="—" if a is None else a, new="—" if b is None else b))
+        if any(f == "san" for f, _, _ in res.follows) and res.key == "cthulhu_mythos":
+            lines.append(render("sw_k_kc_san_lowered", code, name=res.name))
+        lines.append(render("sw_k_kc_not_revertible", code, old=res.old))
+        return "\n".join(lines)
+    if lang == "both":
+        en, zh = one("en"), one("zh")
+        return en if en == zh else f"{en}\n{zh}"
+    return one(lang)
+
+
+class ChangeModal(KeeperModal):
+    """Sweep K: the Console's Change sheet: one skill or characteristic, a value or a change, and a reason; posted
+    in the campaign's channel as /keeper change posts it."""
+
+    def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str):
+        super().__init__(ctx, render("sw_k_kc_modal", ctx.lang, name=name))
+        self.campaign_id, self.investigator_id, self.name = campaign_id, investigator_id, name
+        self.what = discord.ui.TextInput(label=label("sw_k_kc_what", ctx.lang, 45), max_length=80,
+                                         placeholder=label("sw_k_kc_what_ph", ctx.lang, 100))
+        self.value = discord.ui.TextInput(label=label("sw_k_kc_value_label", ctx.lang, 45), max_length=6,
+                                          placeholder="60 / +5 / -3")
+        self.reason = discord.ui.TextInput(label=label("kp_reason", ctx.lang, 45), required=False, max_length=200)
+        for item in (self.what, self.value, self.reason):
+            self.add_item(item)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        from cocbot.campaigns.keeper_sheet import keeper_change
+        try:
+            with campaigns(self.ctx) as svc:
+                res = keeper_change(svc.conn, interaction.user.id, self.campaign_id, self.investigator_id,
+                                    self.what.value, self.value.value, self.reason.value or None)
+                post = keeper_change_text(svc.conn, res, interaction.user.id, self.ctx.lang)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        await show(interaction, self.ctx, lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id),
+                   content=t(self.ctx, "kp_applied"))
+        await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang)
 
 
 class ConditionModal(KeeperModal):

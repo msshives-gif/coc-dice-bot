@@ -213,7 +213,9 @@ class DevelopmentView(discord.ui.View):
             except CharacterError as e:
                 await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
                 return
-            await send_parts(interaction, text, public=True, allowed_mentions=discord.AllowedMentions.none())
+            helper = self_help_view(self.db_path, self.campaign_id, inv_id, self.lang)    # sweep K: then self-help
+            await send_parts(interaction, text, public=True, allowed_mentions=discord.AllowedMentions.none(),
+                             view=helper)
             button = self.buttons.get(inv_id)
             message = getattr(interaction, "message", None)
             if button is not None and message is not None and not button.disabled:
@@ -223,6 +225,101 @@ class DevelopmentView(discord.ui.View):
                 except discord.HTTPException:       # pragma: no cover - message gone
                     log.warning("Could not update the development phase message")
         return cb
+
+
+# --- sweep K: self-help, once per phase, after the skill rolls (cocbot.campaigns.self_help) -------------------------
+def self_help_text(res, lang: str) -> str:
+    """The public post of a self-help roll or its skip."""
+    from cocbot.ui.keeper_text import resource_name
+    if res.skipped:
+        return render("sw_k_sh_skipped", lang, name=res.name)
+    rolled = (render("sw_k_sh_rolled_bonus", lang, roll=f"{res.roll:02d}", dice=", ".join(f"{c:02d}" for c in
+                                                                                         res.candidates),
+                     san=res.target)
+              if res.key else render("sw_k_sh_rolled", lang, roll=f"{res.roll:02d}", san=res.target))
+    head = render("sw_k_sh_head_key" if res.key else "sw_k_sh_head", lang, name=res.name)
+    lines = [head, rolled]
+    if res.success:
+        lines.append(render("sw_k_sh_gain", lang, die=f"1D{res.die}", gained=res.gained))
+    else:
+        lines.append(render("sw_k_sh_loss", lang))
+    if res.san_after != res.san_before:
+        lines.append("• " + render("qa_line", lang, field=resource_name("san", lang), old=res.san_before,
+                                   new=res.san_after, max=res.maximum, diff=f"{res.san_after - res.san_before:+d}"))
+    elif res.success:
+        lines.append(render("sw_k_sh_at_max", lang, max=res.maximum))
+    if res.key and res.success:
+        lines.append(render("sw_k_sh_insanity_ended" if res.insanity_ended else "sw_k_sh_no_insanity", lang,
+                            name=res.name))
+    elif res.key:
+        lines.append(render("sw_k_sh_key_lost", lang, name=res.name))
+    elif not res.success:
+        lines.append(render("sw_k_sh_revise", lang))
+    if res.roll == 1:
+        lines.append(render("sw_k_sh_critical", lang))
+    return "\n".join(lines)
+
+
+class SelfHelpView(discord.ui.View):
+    """Sweep K: on a participant's development post, "Self-help", "Self-help with the key connection" and "Skip"; for
+    the player or a Keeper, once (the writer refuses a second time in the same phase, after a restart too)."""
+
+    def __init__(self, db_path: str, campaign_id: int, investigator_id: int, lang: str):
+        super().__init__(timeout=DEVELOPMENT_WINDOW_SECONDS)
+        self.db_path, self.campaign_id, self.investigator_id, self.lang = db_path, campaign_id, investigator_id, lang
+        self.message = None
+        for code, emoji, style, key, skip in (("sw_k_sh_btn", "🕯️", discord.ButtonStyle.primary, False, False),
+                                              ("sw_k_sh_btn_key", "💞", discord.ButtonStyle.primary, True, False),
+                                              ("sw_k_sh_btn_skip", None, discord.ButtonStyle.secondary, False, True)):
+            b = discord.ui.Button(label=label(code, lang, 80), emoji=emoji, style=style)
+            b.callback = self._press(key, skip)  # type: ignore[assignment]
+            self.add_item(b)
+
+    async def on_timeout(self) -> None:
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
+
+    def _press(self, key: bool, skip: bool):
+        async def cb(interaction) -> None:
+            from cocbot.campaigns.self_help import self_help
+            lang = _lang(self.db_path, interaction)
+            try:
+                with get_conn(self.db_path) as conn:
+                    res = self_help(conn, interaction.user.id, self.campaign_id, self.investigator_id, key, skip)
+            except CharacterError as e:
+                await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
+                return
+            text = self_help_text(res, self.lang)
+            view = None
+            if res.san_event is not None and res.san_after is not None and res.san_before is not None \
+                    and res.san_after < res.san_before:         # a loss: the day's total and any insanity (lane S2)
+                from apps.discord_bot.sanity_day_views import follow, with_lines
+                lines, view, _ = follow(self.db_path, interaction.user.id, self.campaign_id, self.investigator_id,
+                                        res.san_event, self.lang, public=True)
+                text = with_lines(text, lines)
+            self.stop()
+            message = getattr(interaction, "message", None)
+            if message is not None:
+                try:
+                    await message.edit(view=None)
+                except discord.HTTPException:       # pragma: no cover - message gone
+                    log.warning("Could not remove the self-help buttons")
+            from apps.discord_bot.pulp_cog import send_parts
+            await send_parts(interaction, text, public=True, view=view,
+                             allowed_mentions=discord.AllowedMentions.none())
+        return cb
+
+
+def self_help_view(db_path: str, campaign_id: Optional[int], investigator_id: int, lang: str) -> Optional[SelfHelpView]:
+    """The offer, when the participant has not had self-help in the campaign's latest phase."""
+    if campaign_id is None:
+        return None
+    from cocbot.campaigns.self_help import phase_event, used
+    with get_conn(db_path) as conn:
+        phase = phase_event(conn, campaign_id)
+        if phase is None or used(conn, campaign_id, investigator_id, phase):
+            return None
+    return SelfHelpView(db_path, campaign_id, investigator_id, lang)
 
 
 def _with_used(text: str, used, lang: str) -> str:
@@ -281,7 +378,8 @@ async def keeper_development(interaction, ctx, camp) -> None:
         if n == 0:                          # B10 fix, T9: a long list of tallies goes on in more messages, not cut
             from apps.discord_bot.sanity_day_views import send_parts
             sent = await send_parts(interaction.response.send_message, interaction.followup.send,
-                                    _with_used(render("b3_dev_open", ctx.lang, campaign=camp.name), used, ctx.lang),
+                                    _with_used(render("b3_dev_open", ctx.lang, campaign=camp.name) + "\n"
+                                               + render("sw_k_dev_more", ctx.lang), used, ctx.lang),
                                     view, allowed_mentions=none)
         else:
             sent = await interaction.followup.send(render("b3_dev_more", ctx.lang, campaign=camp.name), view=view,
@@ -289,5 +387,5 @@ async def keeper_development(interaction, ctx, camp) -> None:
         hold(view, sent)
 
 
-__all__ = ["DevelopmentView", "OpposedTickView", "development_text", "keeper_development", "opposed_tick_view",
+__all__ = ["DevelopmentView", "OpposedTickView", "SelfHelpView", "self_help_text", "self_help_view", "development_text", "keeper_development", "opposed_tick_view",
            "press_tick", "run_development", "tick_button", "tick_line", "withdrawn_line"]
