@@ -706,7 +706,7 @@ roll; the bot then adds no die, and the table applies it.
 | Stout Constitution (p. 24) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
 | Stout Constitution (p. 24) | The damage and other effects of one poison or disease are halved. | manual | `/pulp talent_luck`, `/pulp wound` | Shown, not applied; costs 10 Luck, paid with `/pulp talent_luck` |
 | Tough Guy (p. 24) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
-| Tough Guy (p. 24) | Up to 5 points of the damage taken in one round of a fight are ignored. | manual | `/pulp talent_luck`, `/pulp wound` | Costs 10 Luck, paid with `/pulp talent_luck`; its receipt's **Enter the damage** takes the round's damage and how much to take off (0 to 5, data: `damage_reduction`) and applies the wound as `/pulp wound` does, once. Sweep C: a Keeper's **Apply to…** of a damage post takes a payment made at or after the attack roll off that attack, once, and says so; it refuses when the hero's player has entered damage since paying (docs/ROLLS.md section 13). Fix run FXCLC (replacing closing sweep C's give-back, which could read a sheet change, a healed or a reverted hit as the hit): paid after the Keeper applied the hit, nothing is given back; when the hero's latest hit-point line in the campaign is a loss not reverted, the confirmation says that a hit already applied is reverted by the Keeper in History first and then entered whole with the receipt's **Enter the damage**. Closing sweep C: Apply leaves a payment out while the hero's talents are suspended or the campaign does not play Pulp Cthulhu |
+| Tough Guy (p. 24) | Up to 5 points of the damage taken in one round of a fight are ignored. | manual | the hit's own post, `/pulp talent_luck`, `/pulp wound` | Costs 10 Luck. Batch 15, lane T: on the post of a hit to a hero holding it (a damage post before or after **Apply to…**, the public post of `/keeper adjust hp:-N` or `/adjust hp:-N`), with no payment open **Tough Guy (10 Luck)**, with one open **Apply Tough Guy (N left)** and **End of Tough Guy round**. Paid or applied before the Keeper's Apply, the points come off at the Apply (as a payment made at or after the attack roll always does there); after it, the hit's own hit-point lines are reverted (the History's revert, wound marks following) and the hit written again with the points off, in one transaction, refused in words while a later hit-point change of the hero stands or the hit was reverted. One payment takes off at most 5 in all, spread over the hero's hits until used up or ended (the owner's rule: no round clock); End gives up what is left. `/pulp talent_luck` and its receipt's **Enter the damage** (0 to what is left) draw on the same payment; every use is recorded (migration 132). Apply leaves a payment out while the hero's talents are suspended or the campaign does not play Pulp Cthulhu |
 | Keen Hearing (p. 24) | Bonus die on Listen rolls. | automatic | `/check` (listen) | The bot applies it |
 | Smooth Talker (p. 24) | Bonus die on Charm rolls. | automatic | `/check` (charm) | The bot applies it |
 | Hardened (p. 25) | No Sanity loss from attacking other people or from seeing horrific injuries or the dead. | manual | `/check`, `/pulp sanity` (SAN) | Shown, not applied |
@@ -1558,10 +1558,7 @@ Other limits:
   A Throw made with a weapon picked (or unarmed) cannot be pushed (ours: read as an attack). Which
   weapons the tables treat apart from their family is a short name list (`data/combat_weapons.json`); a weapon not
   on it takes its family's defaults, and every damage post says what it assumed;
-- combat, closing sweep C: a chainsaw's malfunction number is not judged (its doubled fumble range is); fix run FXCLC:
-  Tough Guy paid after the Keeper applied the hit gives nothing back by itself: the Keeper reverts the hit in History
-  and the player enters it whole with the receipt's **Enter the damage** (the confirmation says so when the hero's
-  latest hit-point line is a loss not reverted);
+- combat, closing sweep C: a chainsaw's malfunction number is not judged (its doubled fumble range is);
 - combat, batch 15 (the weapon picked before the roll, docs/ROLLS.md section 13): a Keeper's concealed `/keeper check`
   asks no weapon, so nothing is judged from one there (no malfunction, no chainsaw fumble, no damage); the question
   is held in memory only (after a restart it no longer answers, and nothing was rolled); a weapon cannot be changed
@@ -1574,6 +1571,16 @@ Other limits:
   fills the magazine in one press and takes no time on the bot (what reloading costs in the round is the Keeper's);
   the refusal's and the shotgun question's buttons are held in memory only (after a restart they no longer answer,
   and nothing was rolled);
+- Tough Guy, batch 15 lane T (the bot's own readings): only the hero's newest payment in the campaign is drawn on (an
+  older one is not reopened); a payment of another round's leftover comes off a later hit only when its player presses
+  **Apply Tough Guy** (on the post, before or after the Apply), while a payment made at or after the attack roll comes
+  off at the Apply by itself; a Keeper may press for an absent player only once the hit is applied to one hero with
+  Tough Guy, and the Luck is then recorded as the player's spend (as a Keeper's CON press is the player's roll); a
+  damage post that cannot tell whose hit it is (before the Apply with several heroes holding Tough Guy, or hits on
+  several of them) carries one **Tough Guy** button answering each player privately with their own hero's buttons; a
+  hit is taken again only while no later hit-point change of the hero stands (refused in words: the Keeper reverts
+  the later change first); the buttons live as long as the post's other buttons (30 minutes) and not across a
+  restart; payments made before migration 132 were closed by it;
 - combat, sweep D (docs/ROLLS.md section 13): the weapons list holds the 1920s and 1930s weapons of both books'
   tables, not those of modern days, nor demolitions, mines and artillery; a magazine with several sizes is entered at
   the first; a blast's falling off with distance, burn and stun are the Keeper's. Several shots (`/check shots:`) take
@@ -1969,8 +1976,7 @@ Other limits:
   a rule or the sheet changed (`/keeper low_hp`, a lower CON or SIZ) as a new wound, so one more full treatment is
   allowed after it; natural healing's own Medicine option is outside that count, so the day's extra point can be taken
   there and through **Heal** (the post says so); an investigator whose CON was set to 0 outside any campaign joins
-  without *Dead*, and a day's rest can then heal them; Tough Guy paid after the hit was applied is not repaired by the
-  bot: the confirmation says to revert the hit in History first and enter it whole.
+  without *Dead*, and a day's rest can then heal them.
 - batch 14, D-2: the bot cannot tell Telekinesis used as armour from its other uses, so **Push** stays on a failed
   Telekinesis check; the check's message says in one line that neither the armour use nor the combined Telekinesis and
   Throw attack is pushed (Pulp Cthulhu p. 85; fix run FX14L, FL-9).

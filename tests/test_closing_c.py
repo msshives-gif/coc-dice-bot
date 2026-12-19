@@ -54,26 +54,43 @@ class ClosingCTests(rs.RsBase):
                                                               weapon=".38 revolver"))
         self.assertEqual(self.q("SELECT campaign_id FROM combat_damage ORDER BY damage_id DESC LIMIT 1"), [(None,)])
 
-    def test_tough_guy_after_an_applied_hit_is_revert_pay_then_enter_it_whole(self):
-        # fix run FXCLC, C-1 (Pulp Cthulhu p. 24): the Keeper takes 12 off (24 -> 12); the confirmation tells the route
-        # and gives nothing back; the Keeper reverts (24), Ada pays (Luck 50 -> 40: no line now) and enters the whole
-        # hit of 12 with 5 off on the receipt: 7 lost, 17 left
-        from cocbot.campaigns.service import CampaignService
+    def test_tough_guy_on_a_typed_hits_own_post(self):
+        # batch 15, lane T (Pulp Cthulhu p. 24): the Keeper takes 3 off Ada (24 -> 21); Ada presses Tough Guy on that
+        # post and confirms (Luck 50 -> 40): the hit is taken again with 3 off (24), 2 left. A hit of 6: the Keeper
+        # presses Apply Tough Guy (2 left) for her: 4 lost (20), nothing left. A hit of 4 then a hit of 1: Tough Guy on
+        # the 4's post is refused while the later 1 stands, and no Luck is taken. Paid by the command, the round
+        # ended on the post: the receipt has nothing left to take off.
         play.PulpDiscordTests.give(self, "tough_guy")
-        self.kadjust("Ada", hp="-12")
-        line = "If that hit was already applied, the Keeper reverts it in History first"
-        self.assertIn(line, play.text_of(self.pulp_cmd("talent_luck", play.it(ALICE, TABLE), "tough_guy")))
-        hit = self.q("SELECT MAX(event_id) FROM campaign_events WHERE field='hp'")[0][0]
-        with self.conn() as c:
-            CampaignService(c).revert(KEEPER, self.cid, hit)
+
+        def hit(n):
+            return self.kadjust("Ada", hp=f"-{n}")[2]["view"]
+
+        def press(view, words, uid=ALICE):
+            i = play.it(uid, TABLE, message=Message())
+            self.arun(next(b for b in view.children if words in (b.label or "")).callback(i))
+            return i
+        first = hit(3)
+        asked = press(first, "Tough Guy (10 Luck)")
+        self.arun(asked.response.calls[0][2]["view"].confirm_button.callback(play.it(ALICE, TABLE)))
+        self.assertEqual((self.values()[0], self.values()[3]), (24, 40))
+        self.assertIn("applied again with 3 off (2 left", asked.followup.calls[-1][0][0])
+        second = hit(6)
+        press(second, "Apply Tough Guy (2 left)", KEEPER)
+        self.assertEqual(self.values()[0], 20)
+        third = hit(4)
+        hit(1)
+        refused = press(third, "Tough Guy (10 Luck)")
+        self.assertIn("A later change to **Ada**'s hit points stands", play.text_of(refused.response.calls[0]))
+        self.assertEqual(self.values()[3], 40)
         call = self.pulp_cmd("talent_luck", play.it(ALICE, TABLE), "tough_guy")
-        self.assertNotIn(line, play.text_of(call))
+        self.assertIn("press **Tough Guy** on the hit's own post", play.text_of(call))     # the last hit is a loss
         done = play.it(ALICE, TABLE)
         self.arun(call[2]["view"].confirm_button.callback(done))
-        self.assertEqual(self.values()[0], 24)
-        self.assertEqual(self.values()[3], 40)
-        self.arun(done.response.calls[0][2]["view"].submit(play.it(ALICE, TABLE, message=Message()), "12", "5"))
-        self.assertEqual(self.values()[0], 17)
+        press(hit(2), "End of Tough Guy round")
+        entered = play.it(ALICE, TABLE, message=Message())
+        self.arun(done.response.calls[0][2]["view"]._open(entered))
+        self.assertIn("Nothing is left of this Tough Guy payment", play.text_of(entered.response.calls[0]))
+        self.assertEqual(self.values()[0], 13)
 
     def test_heavy_hitter_paid_again_after_its_give_back_counts_once(self):
         # C-6: Ada (04) and Erin (05) fight back with Brawl 60; Ada pays Heavy Hitter, a Keeper says Erin attacked, so

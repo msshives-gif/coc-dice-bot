@@ -228,7 +228,8 @@ class CombatTests(rs.RsBase):
         self.assertIn("1D3 max 3 + DB 1D2 max 2 = **5**", whip)
 
     def test_a_paid_tough_guy_comes_off_the_attack_once(self):
-        """Sweep C: the Keeper's Apply did not see a paid Tough Guy, so the hit went in whole (Pulp Cthulhu p. 24)."""
+        """Sweep C: the Keeper's Apply did not see a paid Tough Guy, so the hit went in whole (Pulp Cthulhu p. 24).
+        Batch 15, lane T: paid on the damage post after the Apply, the hit is taken again with 5 off."""
         from cocbot.pulp.service import PulpService
         from tests.test_lane_rs import GUILD
         play.PulpDiscordTests.give(self, "tough_guy")
@@ -247,14 +248,19 @@ class CombatTests(rs.RsBase):
             self.assertNotIn(str(self.erin_id), [o.value for o in chooser.select.options])   # not the attacker
             chooser.select._values = [str(self.ada_id)]
             self.arun(chooser.select.callback(play.it(KEEPER, TABLE)))
-        erin_hits()
+            return post.response.calls[0][2]["view"]
+        view = erin_hits()                                  # 24 -> 19; then Tough Guy on its post: back to 24
+        asked = play.it(ALICE, TABLE, message=Message())
+        self.arun(next(b for b in view.children if b.label == "Tough Guy (10 Luck)").callback(asked))
+        self.arun(asked.response.calls[0][2]["view"].confirm_button.callback(play.it(ALICE, TABLE)))
+        self.assertEqual(self.q("SELECT hp_current FROM investigators WHERE investigator_id=?", self.ada_id), [(24,)])
         erin_hits(pay=True)                                 # 5 less the paid 5: nothing written
         erin_hits()                                         # the spend is used: the next hit goes in whole
         with self.conn() as c:
             hits = [tuple(r) for r in c.execute(
                 "SELECT old_value, new_value FROM campaign_events WHERE investigator_id=? AND kind='resource' "
                 "AND field='hp' ORDER BY event_id", (self.ada_id,))]
-        self.assertEqual(hits, [("24", "19"), ("19", "14")])
+        self.assertEqual(hits, [("24", "19"), ("24", "19")])
 
     def test_a_semi_automatic_weapon_refuses_bullets(self):
         from cocbot.characters.sheet_rest import SheetRestService, load_weapons

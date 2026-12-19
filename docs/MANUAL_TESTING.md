@@ -836,7 +836,7 @@ Follow the steps in order: each leaves things as the next one expects.
 9. Sweep C, pushes and talents. A: `/check Throw range:Long` to a failure; a Pulp hero with Keen Vision: `/check Spot Hidden opposed:True talents:False`.
    - [ ] No **Push** on the Throw. The opposed Spot Hidden is rolled without the talent die (its line says talent dice are off).
 10. Sweep C, Tough Guy. B (a hero with Tough Guy) is hit by A's `/check Brawl` and its damage; B pays `/pulp talent_luck` Tough Guy; K **Apply to…** B. Then a second attack, applied the same way.
-   - [ ] The chooser does not list Ada. The first applied post says Tough Guy took up to 5 off; the second hit goes in whole. Repeat with B using the receipt's **Enter the damage** first: K's Apply is refused, saying the player already entered the damage.
+   - [ ] The chooser does not list Ada. The first applied post says Tough Guy took up to 5 off; the second hit goes in whole. Repeat with B using the receipt's **Enter the damage** first (5 off): K's Apply takes nothing more off (batch 15, lane T: the payment is used).
 ### Sweep O: occupation data and creation rules (A the player and K the Keeper, two accounts; Masks a Pulp campaign at #table C, and a channel not linked to one)
 1. A, a standard 7e draft: on the Occupation step search `Dilettante`, then `Author`, `Big Game Hunter`, `Laborer` and `Private Investigator`.
    - [ ] Each finds its entry (Amateur Art/Craft Enthusiast, Writer, Hunter, Unskilled Laborer); the card shows "Also known as". `Laborer, Unskilled`, `Unskilled` and `Sailor, Naval` find Unskilled Laborer and Seafarers-Warship Seafarers. A hero made earlier as the entry then named Private Investigator (key `private_investigator`) shows Agency Detective on the sheet and the PDF after a restart, unless the player had typed their own occupation. `Private Investigator` lists Private Investigator (Credit Rating 9–30) first and Agency Detective (20–45) second.
@@ -878,7 +878,7 @@ Follow the steps in order: each leaves things as the next one expects.
 14. Sweep D, Luck on a tied Extreme. A (Pulp): `/check Brawl opposed:True`; B answers with `Dodge`, both to an Extreme success (retry until it happens); then the same with B answering `Brawl`.
    - [ ] Below the dodge's comparison: "Both sides hold an Extreme success…" offering A the Luck to 01, with a button; B pressing it is refused; A's press posts the comparison again saying A broke the tie and hits, with damage buttons. Against Brawl the offer goes to B; after B's spend, A's old damage button says that side no longer wins.
 15. Sweep D, Tough Guy's receipt after Apply. B pays Tough Guy; K **Apply to…** B for A's hit; then B presses the receipt's **Enter the damage** and types the hit.
-   - [ ] The receipt says the Keeper's Apply already took this payment off and enters nothing.
+   - [ ] When the Apply took all 5, the receipt says nothing is left of the payment and enters nothing; after a hit of 2 its form offers at most 3 (batch 15, lane T).
 
 ### Sweep P: the rest of character creation (A the player and K the Keeper, two accounts; Masks a Pulp campaign at #table C, Lamp a standard 7e one at #lamp, and a channel not linked to one)
 1. A, a standard 7e draft with POW 15 and occupation Accountant: take **Mythos experience** at 15 as a believer, then open Review; then a basic draft with CON 0 and **Finish**.
@@ -977,3 +977,19 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] No difficulty or dice selects; the post states the loss; after P's roll, the loss is posted as the Sanity loss form posts it (SAN old → new, the day's total, Reduce with Luck after a failure) and the roll's **Sanity loss** button is gone.
 6. K: `/keeper party what:Luck` (Erin healed: `/keeper adjust investigator:Erin hp:24`), **Group Luck roll**.
    - [ ] The readout marks the lowest Luck; the post names that one as rolling for the group (Keeper Rulebook p. 90); the roll has no Spend Luck and no Push.
+
+### Batch fifteen, lane T: Tough Guy on the hit's own post (A the player and K the Keeper, two accounts; Masks a Pulp campaign at #table C with A's Ada (24 HP, Luck 50, Tough Guy) and Erin)
+1. K, in C: `/keeper adjust investigator:Ada hp:-3`.
+   - [ ] The public post carries **Tough Guy (10 Luck)** (K's press would open the confirmation for Ada's Luck, the hit being applied to one hero). A presses it and confirms: Luck 50 → 40, a post says the hit was taken back and applied again with 3 off (2 left); Ada is at 24; the post's buttons are now **Apply Tough Guy (2 left)** and **End of Tough Guy round**; History shows the -3, its revert "Tough Guy", and no new line (nothing got through).
+2. K: `/keeper adjust investigator:Ada hp:-6`; K presses **Apply Tough Guy (2 left)** (for an absent player).
+   - [ ] Ada 24 → 20; the new post names 2 off, 0 left; the buttons go back to **Tough Guy (10 Luck)**.
+3. K: `/keeper adjust investigator:Ada hp:-4`, then `hp:-1`; A presses **Tough Guy (10 Luck)** on the -4 post.
+   - [ ] Refused in words (a later change to Ada's hit points stands); no Luck taken. After K reverts the -1 in History, the same press works.
+4. Erin attacks Ada (`/check Brawl weapon:unarmed`, **Roll damage**); A presses **Tough Guy (10 Luck)** on the damage post before K's Apply, confirms; K **Apply to…** Ada.
+   - [ ] The confirmation says the points come off the hit there (no Enter the damage). The applied post says Tough Guy took the hit's damage off (up to 5); the damage post says "Tough Guy took n off the hits applied from this post". Its buttons now show what is left.
+5. A second hit of 6 or more on Ada, applied by K; then A presses **Apply Tough Guy (n left)** on its damage post.
+   - [ ] The applied hit is taken back and applied again with the rest off; a Dying or Unconscious mark the first application set goes if Ada is above 0 now, and the old **Stay conscious** / dying buttons answer that the hit was reverted.
+6. A: `/pulp talent_luck talent:Tough Guy`, Confirm; then on any later hit's post **End of Tough Guy round**; then the receipt's **Enter the damage**.
+   - [ ] The confirmation (when Ada's last HP line is a loss) points to the hit's own post. End says the points left are given up. The receipt says nothing is left of the payment.
+7. A quiet `/keeper adjust investigator:Ada hp:-2 quiet:True` and a hit to Erin (no Tough Guy): no Tough Guy buttons. In a standard 7e campaign, or with Ada's talents suspended: none either.
+8. Once more in 简体中文 for steps 1-2.

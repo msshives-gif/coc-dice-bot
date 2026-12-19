@@ -469,7 +469,14 @@ def _armour_tail(total: int, armour: Optional[int], lang: str, own: bool = False
 def damage_text(d: C.Damage, lang: str) -> str:
     """The damage post (one weapon's hit, or automatic fire's summary)."""
     return "\n".join(per_lang(lang, lambda l: (_auto_lines if d.detail.get("auto") else
-                                               _shots_lines if d.detail.get("shots") else _damage_lines)(d, l)))
+                                               _shots_lines if d.detail.get("shots") else _damage_lines)(d, l)
+                              + _tough_lines(d.detail, l)))
+
+
+def _tough_lines(det: dict, lang: str) -> List[str]:
+    """Batch 15, lane T: what Tough Guy took off the hits applied from this post, said on the post."""
+    off = sum(int(v[2]) for v in (det.get("tough") or {}).values())
+    return [render("b15t_post_line", lang, off=off)] if off else []
 
 
 def _damage_lines(d: C.Damage, lang: str) -> List[str]:
@@ -1181,6 +1188,14 @@ class DamageView(discord.ui.View):
                                                   style=discord.ButtonStyle.danger, row=0)
             self.apply_button.callback = self._apply  # type: ignore[assignment]
             self.add_item(self.apply_button)
+        self.tough = None                   # batch 15, lane T: Tough Guy on the hit's own post (row 1)
+        if keeper:
+            from apps.discord_bot.pulp_tough_guy import About, ToughGuyButtons
+            d = self._damage()
+            if d is not None and d.campaign_id is not None:
+                self.tough = ToughGuyButtons(db_path, lang, About(d.campaign_id, damage_id=damage_id), self.redraw,
+                                             row=1)
+                self.tough.place(self)
         self.tick_roll = tick_roll
         if tick_roll is not None:
             from apps.discord_bot.improvement_views import tick_button
@@ -1263,6 +1278,8 @@ class DamageView(discord.ui.View):
         d = self._damage()
         if d is None:
             return
+        if self.tough is not None:          # batch 15, lane T: the buttons follow what is open now
+            self.tough.place(self)
         try:
             self.message, self.earlier_messages = await redraw_post(
                 message, self.earlier_messages, damage_text(d, self.lang), self if self.children else None, send,
@@ -1451,23 +1468,17 @@ class Applied:
                  soak: Optional[dict] = None):
         self.damage, self.name, self.own, self.rows = damage, name, own, rows
         self.campaign_id, self.investigator_id = campaign_id, investigator_id
-        self.soak = soak            # sweep C: {"taken": n, "cost": Luck} a paid Tough Guy took off, or {"receipt": True}
-
-
-def _reduction_keys() -> dict:
-    """The talents a Luck spend of which takes damage off (Tough Guy: its data's damage_reduction), by key."""
-    from cocbot.pulp import data
-    return {k: int(t.effects.get("damage_reduction")) for k, t in data.talents().items()
-            if t.effects.get("damage_reduction")}
+        self.soak = soak            # sweep C: {"taken": n, "cost": Luck} a paid Tough Guy took off
 
 
 def _paid_soak(conn, d: C.Damage, investigator_id: int) -> Optional[dict]:
-    """Sweep C (Pulp Cthulhu p. 24): the target's Tough Guy spend that this hit may take off: paid in the campaign
-    at or after the attack roll, and not yet taken off by another Apply. {"event", "allowance", "cost"}; with
-    "receipt": the hero's own player has entered damage since the spend (its receipt's Enter the damage, or /adjust),
-    so the reduction is taken as used there (ours). None: no such spend."""
-    keys = _reduction_keys()
-    if not keys:
+    """Batch 15, lane T (Pulp Cthulhu p. 24): the target's open Tough Guy payment this Apply draws on: one paid at or
+    after the attack roll and not drawn on yet (paying first), or one held for this post (Apply Tough Guy pressed
+    before the Apply) or already drawn on by another of its hits. A leftover from an earlier hit is not taken here on
+    its own: the player chooses on the post (ours). {"event", "allowance", "cost", "key", "left", "payment"}; None."""
+    from cocbot.pulp import tough_guy as TG
+    p = TG.open_payment(conn, d.campaign_id, investigator_id)
+    if p is None:
         return None
     since = None
     if d.roll_id is not None:
@@ -1476,23 +1487,9 @@ def _paid_soak(conn, d: C.Damage, investigator_id: int) -> Optional[dict]:
     if since is None:
         r = conn.execute("SELECT created_at FROM combat_damage WHERE damage_id=?", (d.id,)).fetchone()
         since = r[0] if r else None
-    rows = conn.execute("SELECT event_id, detail_json, luck_before, luck_after, created_at, user_id FROM pulp_events "
-                        "WHERE kind='talent_spend' AND investigator_id=? AND campaign_id IS ? AND created_at >= ? "
-                        "AND event_id NOT IN (SELECT pulp_event_id FROM combat_soak) ORDER BY event_id DESC",
-                        (int(investigator_id), d.campaign_id, since or "")).fetchall()
-    for event_id, detail, before, after, at, user in rows:
-        key = json.loads(detail or "{}").get("talent_key")
-        if key not in keys:
-            continue
-        out = {"event": int(event_id), "allowance": keys[key], "cost": int(before or 0) - int(after or 0), "key": key}
-        entered = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND "
-                               "kind='resource' AND field='hp' AND actor_user_id=? AND created_at >= ? AND "
-                               "CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER) LIMIT 1",
-                               (d.campaign_id, int(investigator_id), str(user), at)).fetchone()
-        if entered is not None:
-            out["receipt"] = True
-        return out
-    return None
+    if not (TG.held_for(conn, p, investigator_id, d.id) or (p.fresh and p.created_at >= (since or ""))):
+        return None
+    return {"event": p.event, "allowance": p.allowance, "cost": p.cost, "key": p.key, "left": p.left, "payment": p}
 
 
 def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
@@ -1544,10 +1541,9 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
                          (json.dumps(dict(d.detail, applied_hits=applied), ensure_ascii=False, sort_keys=True), d.id))
         if chosen == remaining and not C.claim_apply(conn, d.id, investigator_id, actor_id):
             raise InvalidState(Msg("cb_applied_already", name=_name_of_conn(conn, d.applied_to or investigator_id)))
-        soak = _paid_soak(conn, d, investigator_id)       # sweep C: a paid Tough Guy, taken off here once
-        if soak is not None and soak.get("receipt"):      # its receipt entered the hit: not a second time
-            raise InvalidState(Msg("sw_c_soak_receipt", name=entry.investigator.name))
+        soak = _paid_soak(conn, d, investigator_id)       # sweep C, batch 15 T: a paid Tough Guy, drawn on here
         left = 0
+        reserved = None
         if soak is not None:                              # closing sweep C, C-4: the receipt's own question
             from cocbot.pulp.amnesia import refusal as suspended
             from cocbot.rulesets import PULP
@@ -1559,10 +1555,16 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
                     soak = dict(soak, left_out=why)
         if soak is not None and soak.get("left_out") is not None:
             pass                                          # left out: not taken off, not used up
-        elif soak is not None:
-            conn.execute("INSERT OR IGNORE INTO combat_soak (pulp_event_id, damage_id, amount) VALUES (?, ?, 0)",
-                         (soak["event"], d.id))
-            left = soak["allowance"]
+        elif soak is not None:                            # batch 15 T: the points this Apply takes, written now
+            from cocbot.pulp import tough_guy as TG
+            planned, room = 0, soak["left"]
+            for n in chosen:
+                amount = C.through(C.through(d.hits[n - 1]["total"], d.armour), own)
+                planned, room = planned + min(room, max(0, amount)), room - min(room, max(0, amount))
+            if planned:
+                TG.record(conn, TG.USE, soak["payment"], investigator_id, actor_id, planned, damage_id=d.id)
+                reserved = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            left = soak["left"]
     except Exception:
         conn.rollback()
         raise
@@ -1571,16 +1573,20 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     hits = d.hits
     weapon = d.weapon_name or "unarmed"
     taken = 0
+    tough = []                                            # batch 15 T: each hit written, for its post's Tough Guy
     for n, h in enumerate(hits, 1):
         if n not in chosen:
             continue
         after = C.through(h["total"], d.armour)
         amount = C.through(after, own)
+        full = amount
         if left and amount > 0:
             off = min(left, amount)
             amount, left, taken = amount - off, left - off, taken + off
         if amount <= 0:
             rows.append((n, h["total"], after, amount, None))
+            if full > 0:
+                tough.append((n, None, full, full - max(0, amount)))
             continue
 
         def resolve(s):
@@ -1593,12 +1599,19 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
             if all(r[4] is None for r in rows):         # nothing written yet: the post can be applied again
                 conn.execute("UPDATE combat_damage SET applied_to=NULL, applied_by=NULL, applied_at=NULL, detail_json=? "
                              "WHERE damage_id=?", (json.dumps(before, ensure_ascii=False, sort_keys=True), d.id))
+                if reserved is not None:                # batch 15 T: nor were the points taken
+                    conn.execute("DELETE FROM tough_guy_uses WHERE use_id=?", (reserved,))
                 conn.commit()
             raise
         rows.append((n, h["total"], after, amount, res))
-    if soak is not None and soak.get("left_out") is None:
-        conn.execute("UPDATE combat_soak SET amount=? WHERE pulp_event_id=?", (taken, soak["event"]))
+        tough.append((n, res.hp_event_id, full, full - amount))
+    if tough:                                             # batch 15 T: the post learns the lines it wrote
+        from cocbot.pulp import tough_guy as TG
+        TG.store_hits(conn, d.id, investigator_id, [TG.Hit(n, ev, f, off, (f"{weapon}: hit {n} of {len(hits)}" if
+                                                                            len(hits) > 1 else f"{weapon}: damage"))
+                                                     for n, ev, f, off in tough])
         conn.commit()
+    if soak is not None and soak.get("left_out") is None:
         soak = dict(soak, taken=taken)
     return Applied(C.damage_by_id(conn, d.id), entry.investigator.name, own, rows, d.campaign_id, investigator_id,
                    soak)

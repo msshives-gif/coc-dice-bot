@@ -134,17 +134,22 @@ SPEND_KINDS = ("scratch", "avoid_death", "ignore_fumble", "halve_sanity", "stay_
 async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, loss: int = 0, resilient: int = 0,
                       round_number: int = 0, talent_key: str = "", request_key: Optional[str] = None,
                       halve: bool = True, then: Optional[Callable[[object], Awaitable[None]]] = None,
-                      still: Optional[Callable[[object], object]] = None) -> bool:
+                      still: Optional[Callable[[object], object]] = None, actor: Optional[object] = None,
+                      receipt: bool = True) -> bool:
     """One Luck action: the private confirmation from ``PulpService.preview`` (refused there when the
     action would be refused), then Confirm runs the action with the prompt's key as request_id
     (``request_key``, by default the id of ``interaction``; CX1). False: refused, no prompt shown. ``still`` (Avoid death,
-    Stay conscious from a button): read at Confirm inside the spend's transaction; a Msg refuses, spending nothing."""
+    Stay conscious from a button): read at Confirm inside the spend's transaction; a Msg refuses, spending nothing.
+    Batch 15, lane T: ``actor``: whose spend it is when not the presser's (a Keeper pressing Tough Guy on a hit's post
+    for the hero's player: the player's spend, as a Keeper's CON press is the player's roll); ``receipt`` False: no
+    Enter the damage (the hit's own post takes the points off)."""
     guild, channel = interaction.guild_id, getattr(interaction, "channel_id", None)
+    who = interaction.user.id if actor is None else actor
     key = request_key if request_key is not None else str(interaction.id)
     try:
         with get_conn(ctx.db_path) as conn:
             svc = PulpService(conn)
-            hero = svc.acting_hero(interaction.user.id, guild, channel)
+            hero = svc.acting_hero(who, guild, channel)
             camp = hero.ctx.campaign.name if hero.ctx is not None else None
             if hero.rules.ruleset != PULP and kind != "stay_conscious":
                 # B14 L-1: staying conscious with Luck is an optional 7e rule too (Keeper Rulebook p. 125): the preview
@@ -152,7 +157,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
                 await interaction.response.send_message(needs_pulp_text(hero.inv, camp, ctx.lang), ephemeral=True)
                 return False
             # lane Wn: a prompt keyed by a button (request_key) is opened at its moment: no warning lines
-            plan = svc.preview(interaction.user.id, kind, guild, channel, loss=loss, use_resilient=resilient,
+            plan = svc.preview(who, kind, guild, channel, loss=loss, use_resilient=resilient,
                                round_number=round_number, talent_key=talent_key, halve=halve,
                                warn=request_key is None)
             held = tuple(hero.inv.talents)      # lane T3, V3: manual parts at the Sanity loss (Hardened)
@@ -164,7 +169,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
 
     def run(svc: PulpService, it: discord.Interaction, request_id: str):
         where = dict(guild_id=guild, channel_id=channel, request_id=request_id, expect=expect)
-        uid = it.user.id
+        uid = it.user.id if actor is None else actor
         if kind == "scratch":
             return svc.scratch(uid, rng(), **where)
         if kind == "avoid_death":
@@ -190,14 +195,17 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
             return await post_public(it, text, view=rounds.get("view"))
     from apps.discord_bot.pulp_next import SoakView, damage_allowance
     soak = damage_allowance(talent_key) if kind == "talent_spend" else 0
-    if soak:                        # Tough Guy: the receipt carries "Enter the damage"
+    if soak and receipt:            # Tough Guy: the receipt carries "Enter the damage"
         after = lambda res: SoakView(ctx, soak, key, getattr(res, "event_id", None))  # noqa: E731
     outcome = lambda res: outcome_text(res, ctx.lang, camp, held)  # noqa: E731
-    if soak and hero.ctx is not None:   # fix run FXCLC, C-1: a hit already applied is reverted, then entered whole
+    if soak and not receipt:        # batch 15, lane T: paid on the hit's own post, which takes the points off
+        prompt += "\n\n" + render("b15t_on_post", ctx.lang)
+        outcome = lambda res: f"{outcome_text(res, ctx.lang, camp, held)}\n{render('b15t_on_post', ctx.lang)}"  # noqa: E731
+    if soak and receipt and hero.ctx is not None:   # batch 15 T: a hit already applied: its own post's buttons
         from cocbot.pulp.tough_guy import latest_is_loss
         with get_conn(ctx.db_path) as conn:
             if latest_is_loss(conn, hero.ctx.campaign.id, hero.inv.id):
-                prompt += "\n\n" + render("fxclc_tg_applied", ctx.lang)
+                prompt += "\n\n" + render("b15t_tg_applied", ctx.lang)
     if kind == "avoid_death":       # lane Nb, N4: a Sanity roll follows; the post carries "Roll Sanity"
         from apps.discord_bot.pulp_next import SanityRollView
         outcome = lambda res: f"{outcome_text(res, ctx.lang, camp, held)}\n{render('nb_cheat_death_san', ctx.lang)}"  # noqa: E731

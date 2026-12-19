@@ -3861,11 +3861,6 @@ CATALOG: Dict[str, tuple] = {
                          "Throw with a weapon on the sheet for it. Not an attack? Roll `/check` again without range:.",
                          "攻击不能孤注一掷（守秘人规则书第 85 页）：这次检定指定了射程，或是角色卡上有投掷武器的投掷检定。"
                          "不是攻击？请不带 range: 重新 `/check`。"),
-    "sw_c_soak_receipt": ("{name}'s player already entered damage with Tough Guy's receipt (or `/adjust`) after paying "
-                          "for it: applying this hit too would count it twice, so nothing was applied. If it was another "
-                          "hit, use `/keeper adjust`.",
-                          "{name} 的玩家在支付硬汉之后已经用收据（或 `/adjust`）输入了伤害：再结算这次命中会重复计算，"
-                          "因此没有结算。若那是另一次命中，请用 `/keeper adjust`。"),
     "sw_c_soak_taken": ("🛡️ Tough Guy ({cost} Luck paid): {taken} taken off this attack (at most {most} in the round; "
                         "Pulp Cthulhu p. 24). Its receipt's **Enter the damage** is not for this hit.",
                         "🛡️ 硬汉（已支付 {cost} 幸运）：从这次攻击中减去 {taken}（本轮最多 {most}；Pulp 克苏鲁第 24 页）。"
@@ -3913,8 +3908,6 @@ CATALOG: Dict[str, tuple] = {
         "这次检定不能孤注一掷：机器人在检定当时就对它作出判定（濒死、每小时、重伤或保持清醒的体质检定），失败立即生效，没有时间再试一次（机器人对《守秘人规则书》第 85 页的理解）。在本团允许时仍可花费幸运。"),
     "fx12a_no_push_line": ("No Push on this roll: its failure acts at once (the bot's reading). Luck, where allowed, still can change it.",
         "这次检定不能孤注一掷：失败立即生效（机器人的理解）。在允许时仍可用幸运改变它。"),
-    "sw_d_soak_used": ("The Keeper's **Apply** already took this Tough Guy payment off a hit, so it is not taken off again here. For another hit, the Keeper uses `/keeper adjust`, or pay Tough Guy again in a new round.",
-        "守秘人的 **结算** 已经把这次硬汉支付从一次命中中减去，这里不会再减一次。若是另一次命中，请守秘人使用 `/keeper adjust`，或在新的一轮再次支付硬汉。"),
     "fx12a_cannot_pay": ("😵 **{name}** cannot pay round {round} of staying conscious: it costs {cost} Luck and they have {luck}.",
         "😵 **{name}** 付不起保持清醒的第 {round} 轮：需要 {cost} 点幸运，而其只有 {luck} 点。"),
     "fx12a_fell_already": ("😵 **{name}**'s **Unconscious** is already back: an earlier **Falls unconscious** put it back. Nothing was changed.",
@@ -4752,8 +4745,6 @@ CATALOG: Dict[str, tuple] = {
                              "战斗检定（格斗、射击、炮术、闪避）不能孤注一掷（《守秘人规则书》第 59、85 页）。"),
     # --- END cs_c ---
     # --- BEGIN fxclc: fix run FXCLC (Tough Guy after a hit, the chainsaw's warning before Luck) ---
-    "fxclc_tg_applied": ("🛡️ If that hit was already applied, the Keeper reverts it in History first; then enter the whole hit here with the receipt's **Enter the damage**, which takes Tough Guy's part off.",
-                         "🛡️ 如果这次命中已经结算，请守秘人先在历史中撤销它；然后在这里用收据的 **输入伤害** 输入整次命中，它会扣除“硬汉”的部分。"),
     # --- END fxclc ---
     # --- BEGIN cs_s: closing sweep S (Sanity and healing) -------------------------------------------------------------
     "cs_s_reduce_later_loss": ("A later Sanity loss of **{name}** stands, so this earlier loss can no longer be reduced with Luck: giving Sanity back now could undo what that later loss did (an insanity it caused, or Sanity 0). Nothing was spent. The bot's own rule; the Keeper corrects by hand with `/keeper adjust` if the table agrees.",
@@ -5246,6 +5237,41 @@ CATALOG: Dict[str, tuple] = {
     "b15c_btn_take_clear": ("Take {name} and clear the quick-fire values", "选取{name}并清除速攻数值"),
     "b15c_ou_points": ("A quick-fire hero has no occupation points: the values {array} go to eight of its skills and Credit Rating (Pulp Cthulhu p. 41).",
                        "速攻英雄没有职业点数：数值 {array} 分给其中八项技能和信用评级（《Pulp Cthulhu》第 41 页）。"),
+    # --- BEGIN b15t: batch 15, lane T (Tough Guy on the hit's own post; apps/discord_bot/pulp_tough_guy.py) ---
+    "b15t_btn_pay": ("Tough Guy ({cost} Luck)", "硬汉（{cost} 幸运）"),
+    "b15t_btn_apply": ("Apply Tough Guy ({left} left)", "使用硬汉（剩 {left}）"),
+    "b15t_btn_end": ("End of Tough Guy round", "结束硬汉回合"),
+    "b15t_btn_general": ("Tough Guy", "硬汉"),
+    "b15t_general_reply": ("🛡️ Tough Guy for your hero on this hit:", "🛡️ 你的英雄在这次命中上的硬汉："),
+    "b15t_not_yours": ("Only the player of a hero this hit is on, or a Keeper of the campaign, can use Tough Guy here.",
+                       "只有这次命中所涉英雄的玩家，或本团的守秘人，才能在这里使用硬汉。"),
+    "b15t_keeper_which": ("A Keeper can press this for a player once the hit is applied to one hero with Tough Guy; until then the hero's own player presses it.",
+                          "命中结算给一位拥有硬汉的英雄后，守秘人才能代玩家按下；在此之前由英雄自己的玩家按。"),
+    "b15t_no_talent": ("**{name}** has no Tough Guy to use here.", "**{name}** 在这里没有可用的硬汉。"),
+    "b15t_open_now": ("**{name}** already has a Tough Guy payment open: use **Apply Tough Guy** or **End of Tough Guy round**.",
+                      "**{name}** 已有一笔未用完的硬汉支付：请用 **使用硬汉** 或 **结束硬汉回合**。"),
+    "b15t_none_open": ("**{name}** has no Tough Guy payment open now.", "**{name}** 现在没有未用完的硬汉支付。"),
+    "b15t_nothing": ("Nothing more of **{name}**'s hit on this post can be taken off.",
+                     "这条帖子上 **{name}** 所受的命中已没有可再减去的伤害。"),
+    "b15t_reverted": ("**{name}**'s hit on this post was reverted, so it cannot be taken again with Tough Guy.",
+                      "这条帖子上 **{name}** 所受的命中已被撤销，不能再用硬汉重新结算。"),
+    "b15t_later": ("A later change to **{name}**'s hit points stands, so this hit cannot be taken again with Tough Guy (hit points go back newest first). A Keeper can revert the later change in History first.",
+                   "**{name}** 的生命值之后还有改动，因此这次命中不能再用硬汉重新结算（生命值按从新到旧撤销）。守秘人可以先在历史中撤销那次较晚的改动。"),
+    "b15t_used_meanwhile": ("Those Tough Guy points were used meanwhile; nothing was changed.", "这些硬汉点数已在此期间被使用；没有作任何更改。"),
+    "b15t_held": ("🛡️ Tough Guy is held for **{name}** on this hit: up to {left} come off when the Keeper applies it.",
+                  "🛡️ 已为 **{name}** 在这次命中上保留硬汉：守秘人结算时最多减去 {left}。"),
+    "b15t_ended": ("🛡️ **{name}**'s Tough Guy round is over: the {left} left are given up. The hit stands as it is.",
+                   "🛡️ **{name}** 的硬汉回合结束：剩下的 {left} 点作废。命中保持现状。"),
+    "b15t_redone": ("🛡️ Tough Guy: **{name}**'s hit was taken back and applied again with {off} off ({left} left of this payment).",
+                    "🛡️ 硬汉：**{name}** 所受的命中已撤回并重新结算，减去 {off}（本次支付剩 {left}）。"),
+    "b15t_post_line": ("🛡️ Tough Guy took {off} off the hits applied from this post.", "🛡️ 硬汉从本帖结算的命中中减去了 {off}。"),
+    "b15t_receipt_used": ("Nothing is left of this Tough Guy payment to take off here (the hit's own post may have used it, or the round was ended).",
+                          "这笔硬汉支付已没有可在这里减去的点数（可能已在命中的帖子上使用，或回合已结束）。"),
+    "b15t_tg_applied": ("🛡️ If that hit was already applied, press **Tough Guy** on the hit's own post instead: it takes the hit back and applies it again with the points off.",
+                        "🛡️ 如果这次命中已经结算，请改为在该命中的帖子上按 **硬汉**：它会撤回该命中并减去点数后重新结算。"),
+    "b15t_on_post": ("🛡️ Paid from the hit's own post: the points come off that hit there (no **Enter the damage** needed).",
+                     "🛡️ 在命中的帖子上支付：点数直接从该命中减去（无需 **输入伤害**）。"),
+    # --- END b15t ---
 }
 
 # Params holding canonical skill keys, localized at render time.

@@ -476,21 +476,27 @@ What decides what:
   nothing.
 - **The applied post**: after several hits it carries the buttons of the states held after the last hit only, said
   once at its end; a hit's own line does not point to a button. **Apply to…** does not list the attacker.
-- **Tough Guy and Apply** (Pulp Cthulhu p. 24; sweep C): when the target paid Tough Guy's Luck (`/pulp talent_luck`)
-  in the campaign at or after the attack roll, and no earlier Apply has used that payment, **Apply to…** takes the
-  reduction (up to 5, the talent's data) off this attack's hits after armour, once, and the applied post says so. If
-  the hero's own player has entered damage since paying (the receipt's **Enter the damage**, or `/adjust`), Apply
-  refuses and says why, so the hit is not counted twice; the Keeper uses `/keeper adjust` if it was another hit.
-  Migration 123 holds the payment taken off (and the Keeper's Dodged / Fought back answer). Sweep D: once an Apply has
-  taken the payment off, the receipt's **Enter the damage** says so and enters nothing. Closing sweep C: Apply asks
-  the receipt's own question first: a payment of a hero whose talents are suspended (Amnesia), or in a campaign that
-  does not play Pulp Cthulhu, is left out (not taken off, not used up), and the applied post says so and why.
-- **Tough Guy paid after the hit** (Pulp Cthulhu p. 24; fix run FXCLC, replacing closing sweep C's give-back): the
-  ordinary order at a table, the Keeper applying the hit before the player says "Tough Guy". The bot gives nothing
-  back from a hit already applied: when the hero's latest hit-point line in the campaign is a loss not reverted, the
-  payment's confirmation says that such a hit is reverted by the Keeper in History first and then entered whole with
-  the receipt's **Enter the damage**, which takes Tough Guy's part off (`cocbot/pulp/tough_guy.py`). The receipt is
-  the ordinary one in every case.
+- **Tough Guy and Apply** (Pulp Cthulhu p. 24; sweep C, batch 15 lane T): when the target's Tough Guy payment
+  (`/pulp talent_luck`, or the post's own button) was made in the campaign at or after the attack roll and nothing has
+  been taken off it yet, or its player pressed **Apply Tough Guy** on this post before the Apply, **Apply to…** takes
+  what is left of it (up to 5 in all, the talent's data) off this attack's hits after armour, and the applied post
+  says so. A hit of 2 leaves 3 of the payment for the hero's next hit. Apply leaves out a payment of a hero whose
+  talents are suspended (Amnesia), or in a campaign that does not play Pulp Cthulhu (not taken off, not used up), and
+  the applied post says so and why. Migration 132 records every use of a payment (migration 123's table is no longer
+  written).
+- **Tough Guy on the hit's own post** (Pulp Cthulhu p. 24; batch 15, lane T, `apps/discord_bot/pulp_tough_guy.py`): a
+  damage post in a campaign, and the public post of a hit typed with `/keeper adjust hp:-N` or `/adjust hp:-N` (a
+  quiet one carries none), carry Tough Guy's buttons for a hero holding it with talents in force: **Tough Guy (10
+  Luck)** with no payment open; **Apply Tough Guy (N left)** and **End of Tough Guy round** with one open. Pressed
+  after the hit was applied, the bot reverts that post's own hit-point lines for that hero (the History's revert: the
+  wound marks follow) and applies the hit again with the points off, in one transaction, then posts the new result
+  with its wound buttons, and the post shows what Tough Guy took off. It is refused in words when a later hit-point
+  change of that hero stands or the hit was reverted. **End of Tough Guy round** gives up what is left: the hit
+  stands. Neither pressed: the hit stands and the leftover waits for a later hit's buttons. The buttons are for the
+  hero's own player; a Keeper may press them for an absent player once the hit is applied to one hero. When a damage
+  post cannot tell whose hit it is (before the Apply with several heroes holding Tough Guy) it carries one **Tough
+  Guy** button that answers each player privately with their own hero's buttons. The receipt's **Enter the damage**
+  takes off at most what is left of its payment, and says so when nothing is.
 - **The weapons list** (sweep D; Keeper Rulebook pp. 401-405, Pulp Cthulhu pp. 256-261): the weapon form's page has
   **Pick from list**: browse by kind (melee and thrown, handguns, rifles, shotguns, submachine guns, machine guns,
   explosives and other) or search by name (English or Chinese, any part), see a card of what will be filled in, and

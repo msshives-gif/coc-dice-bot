@@ -221,11 +221,13 @@ async def _ask_bout(db_path: str, interaction: discord.Interaction, ctx, campaig
 
 
 async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, public: bool,
-                actor: Optional[object] = None, said: Optional[str] = None, followed=None) -> None:
+                actor: Optional[object] = None, said: Optional[str] = None, followed=None,
+                tough: bool = True) -> None:
     """The result. Lane S1: a public post that marks a hero dying carries that player's buttons. Lane S2: what a Sanity
     loss brings (the day's total, insanity, Roll INT on a public post). One change that does both carries both
     (pulp_next.join_views). Batch 14 S-2: after the bout question, said (the Keeper's answer) comes first and the post
-    goes out as a follow-up; actor is who typed the change."""
+    goes out as a follow-up; actor is who typed the change. Batch 15, lane T: a public hit-point loss to a hero with Tough
+    Guy carries its buttons (pulp_tough_guy.typed_view; tough False: the hit taken again, whose first post keeps them)."""
     from apps.discord_bot.pulp_next import con_view, dying_view, join_views
     from apps.discord_bot.sanity_day_views import follow, send_parts, send_post, with_lines
     actor = interaction.user.id if actor is None else actor
@@ -241,12 +243,26 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
             note = armour_note(conn, res.investigator.id, res.investigator.name, lang)
         if note:
             text += "\n" + note
+    tg = None
+    if public and tough:
+        from apps.discord_bot.pulp_tough_guy import typed_view
+        tg = typed_view(db_path, res, lang)
+    try:
+        joined = join_views(dying, con, view, tg)
+    except ValueError:                      # no room left: the post keeps its other buttons
+        joined = join_views(dying, con, view)
+    if said is not None and not interaction.response.is_done():      # batch 15, lane T: a press's own answer
+        text, said = f"{said}\n{text}", None
     if said is not None or interaction.response.is_done():
         text = text if said is None else f"{said}\n{text}"
-        await send_parts(interaction.followup.send, interaction.followup.send, text, join_views(dying, con, view),
-                         ephemeral=not public)
+        await send_parts(interaction.followup.send, interaction.followup.send, text, joined, ephemeral=not public)
         return
-    await send_post(interaction, text, join_views(dying, con, view), ephemeral=not public)
+    await send_post(interaction, text, joined, ephemeral=not public)
+
+
+async def post_result(db_path: str, interaction: discord.Interaction, res, lang: str, said: Optional[str] = None) -> None:
+    """Batch 15, lane T: a typed hit taken again with Tough Guy, posted publicly with its wound buttons."""
+    await _post(db_path, interaction, res, lang, public=True, said=said, tough=False)
 
 
 async def investigator_choices(db_path: str, interaction: discord.Interaction,
@@ -276,4 +292,4 @@ def register_adjust(bot) -> None:
         await player_command(bot.db_path, interaction, hp, mp, san, luck, reason)
 
 
-__all__ = ["DESCRIBE", "investigator_choices", "keeper_command", "player_command", "register_adjust"]
+__all__ = ["DESCRIBE", "investigator_choices", "keeper_command", "player_command", "post_result", "register_adjust"]

@@ -1165,7 +1165,28 @@ class SoakView(OwnedView):
             await _say(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
             return
         self.message = getattr(interaction, "message", None)
+        if self.event_id is not None:   # batch 15, lane T: what is left of the payment (the hit's post may draw on it)
+            left = self._left(interaction)
+            if left is not None and left <= 0:
+                await _say(interaction, f"⚠️ {render('b15t_receipt_used', self.ctx.lang)}")
+                return
+            if left is not None:
+                self.allowance = left
         await interaction.response.send_modal(SoakModal(self))
+
+    def _left(self, interaction) -> Optional[int]:
+        """Batch 15, lane T: the points left of this receipt's payment (0: used, ended or no longer the newest; None: no
+        hero to read)."""
+        from cocbot.pulp import tough_guy as TG
+        from cocbot.pulp.service import PulpService
+        try:
+            with get_conn(self.ctx.db_path) as conn:
+                hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
+                                                      getattr(interaction, "channel_id", None))
+                p = TG.payment(conn, hero.ctx.campaign.id if hero.ctx is not None else None, hero.inv.id)
+        except CharacterError:
+            return None
+        return p.left if p is not None and p.event == int(self.event_id) else 0
 
     async def submit(self, interaction: discord.Interaction, damage_text: str, off_text: str) -> None:
         from apps.discord_bot.pulp_cog import apply_wound
@@ -1180,12 +1201,6 @@ class SoakView(OwnedView):
             await _say(interaction, f"⚠️ {render('nb_used', lang)}")
             return
         damage, off = int(damage), int(off)
-        if self.event_id is not None:   # sweep D: a Keeper's Apply already took this payment off a hit
-            with get_conn(self.ctx.db_path) as conn:
-                taken = conn.execute("SELECT 1 FROM combat_soak WHERE pulp_event_id=?", (int(self.event_id),)).fetchone()
-            if taken is not None:
-                await _say(interaction, f"⚠️ {render('sw_d_soak_used', lang)}")
-                return
         why = _soak_suspended(self.ctx.db_path, interaction)     # lane Am: talents suspended since the spend
         if why is not None and off:
             await _say(interaction, f"⚠️ {localize(why, lang)}")
@@ -1204,6 +1219,10 @@ class SoakView(OwnedView):
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
+        reserved = self._take(hero, off) if self.event_id is not None and off else None
+        if reserved is False:           # batch 15, lane T: the post's buttons drew on the payment meanwhile
+            await _say(interaction, f"⚠️ {render('b15t_receipt_used', lang)}")
+            return
         note = render("tg_note", lang, name=hero.inv.name, damage=damage, off=damage - taken, taken=taken)
         self.used = True
         if taken == 0:                  # as /pulp wound with no damage: nothing written
@@ -1211,6 +1230,10 @@ class SoakView(OwnedView):
             await interaction.response.send_message(f"{note}\n{text}"[:2000], ephemeral=hero.ctx is None)
         elif not await apply_wound(self.ctx.db_path, interaction, ctx, hero, taken, note=note):
             self.used = False
+            if reserved:                # nothing written: nor are the points taken
+                with get_conn(self.ctx.db_path) as conn:
+                    conn.execute("DELETE FROM tough_guy_uses WHERE use_id=?", (reserved,))
+                    conn.commit()
             return
         self.soak_button.disabled = True
         self.stop()
@@ -1219,6 +1242,26 @@ class SoakView(OwnedView):
                 await self.message.edit(view=self)
             except discord.HTTPException:
                 log.warning("Could not disable Enter the damage")
+
+
+    def _take(self, hero, off: int):
+        """Batch 15, lane T: the receipt's points written as a use of its payment before the wound (the use row's id),
+        or False when that much is no longer left of it."""
+        from cocbot.pulp import tough_guy as TG
+        with get_conn(self.ctx.db_path) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                p = TG.payment(conn, hero.ctx.campaign.id if hero.ctx is not None else None, hero.inv.id)
+                if p is None or p.event != int(self.event_id) or p.left < off:
+                    conn.rollback()
+                    return False
+                TG.record(conn, TG.USE, p, hero.inv.id, self.ctx.owner_id, off)
+                use = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            except Exception:
+                conn.rollback()
+                raise
+            conn.commit()
+        return use
 
 
 class WoundNextView(_OnceView):
