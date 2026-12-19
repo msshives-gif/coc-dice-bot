@@ -731,6 +731,11 @@ class CampaignService:
                     raise InvalidState(Msg("changed_while_confirming", field=field.upper(), current=current,
                                            expected=seen))
         changes = self.preview_adjust(actor_id, campaign_id, investigator_id, values)
+        if any(c.field == "hp" and c.old is not None and c.new > c.old for c in changes):
+            from cocbot.pulp.states import con_zero_refusal     # fix run FXCLP, P-1: CON 0 is death
+            why = con_zero_refusal(self, campaign_id, investigator_id)
+            if why is not None:
+                raise InvalidState(why)
         zero = self.zero_hit(actor_id, campaign_id, investigator_id, values, losses)
         if (any(c.consequential for c in changes) or zero) and not confirmed:
             raise InvalidState(Msg("confirm_needed"))
@@ -798,6 +803,13 @@ class CampaignService:
         if r is None:
             raise NotFound(Msg("condition_not_found"))
         self.entry(actor_id, campaign_id, int(r[0]))
+        k = self.conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=?",
+                              (int(condition_id),)).fetchone()
+        if k is not None and k[0] == "dead":
+            from cocbot.pulp.states import con_zero_refusal     # fix run FXCLP, P-1: not while CON is 0
+            why = con_zero_refusal(self, campaign_id, int(r[0]))
+            if why is not None:
+                raise InvalidState(why)
         with self._tx():
             self.conn.execute("UPDATE campaign_conditions SET removed_by=?, "
                               "removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE condition_id=?",
@@ -869,6 +881,7 @@ class CampaignService:
             later = later_lines(self.conn, campaign_id, ev.investigator_id, ev.id)
             if later:
                 raise InvalidState(self._newest_first(campaign_id, entry.investigator.name, later))
+        self._con_zero_revert(campaign_id, ev)     # fix run FXCLP, P-1
         cause = self._unfit_removal_cause(campaign_id, ev)
         if cause is not None:       # fix run FX12A, A-6: the hit points go back first, and the mark with them
             return self.revert(actor_id, campaign_id, cause, reason)
@@ -939,6 +952,26 @@ class CampaignService:
                 self.last_withdrawn = settle_in_tx(self, actor_id, campaign_id, ev.investigator_id, ev.id,
                                                    raised=san_change)
         return self._event(campaign_id, new_id)  # type: ignore[return-value]
+
+    def _con_zero_revert(self, campaign_id: int, ev: Event) -> None:
+        """Fix run FXCLP, P-1: while the investigator's CON is 0 (dead, Keeper Rulebook p. 37), a revert that would raise
+        their hit points or remove Dead (the hit that set it, or the mark's own line) is refused in words
+        (states.con_zero_refusal): set CON back first."""
+        from cocbot.pulp.states import DEAD, con_zero_refusal, held
+        why = con_zero_refusal(self, campaign_id, ev.investigator_id)
+        if why is None:
+            return
+        raises = False
+        if ev.field == "hp" and ev.kind in ("resource", RECOVERY_EVENT):
+            try:
+                raises = int(ev.old_value) > int(ev.new_value)
+            except (TypeError, ValueError):
+                raises = False
+        dead = held(self.conn, campaign_id, ev.investigator_id).get(DEAD)
+        removes = dead is not None and (dead.source == ev.id or (ev.kind == "condition_add" and ev.ref_id is not None
+                                                                 and int(ev.ref_id) == dead.condition_id))
+        if raises or removes:
+            raise InvalidState(why)
 
     def _permanent_after_revert(self, actor_id: object, campaign_id: int, ev: Event, new_id: int, san: int,
                                 name: str):
@@ -1197,6 +1230,11 @@ class CampaignService:
         ``pulp_events`` row as ref_id; not Keeper-revertible (the action has been applied at the table), except a
         Luck recovery's gain (lane Lk, ``RECOVERY_EVENT``): no roll depends on it, so a mistaken run can be set back.
         """
+        if kind == "avoid_death" or (hp_after is not None and hp_before is not None and hp_after > hp_before):
+            from cocbot.pulp.states import con_zero_refusal     # fix run FXCLP, P-1: CON 0 is death
+            why = con_zero_refusal(self, campaign_id, investigator_id)
+            if why is not None:
+                raise InvalidState(why)
         sets, args = ["luck=?"], [int(luck_after)]
         if hp_after is not None and hp_after != hp_before:
             sets.append("hp_current=?")

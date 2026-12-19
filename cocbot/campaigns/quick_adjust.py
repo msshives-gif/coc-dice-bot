@@ -130,6 +130,11 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                 asked, new = None, target
             if new != old or asked:             # lane Un-c: a change fully stopped at a bound is listed too
                 changes.append(QuickChange(field, old, new, maximum, asked))
+        if any(c.field == "hp" and c.new > c.old for c in changes):
+            from cocbot.pulp.states import con_zero_refusal     # fix run FXCLP, P-1: CON 0 is death
+            why = con_zero_refusal(svc, camp.id, inv.id)
+            if why is not None:
+                raise InvalidState(why)
         zero_hit: Optional[int] = None
         for c in changes:
             if not c.applied:

@@ -163,3 +163,35 @@ class SweepWTests(rs.RsBase):
         play.feed(0, 9)                                         # 90: fails
         self.press(later.con_button, BOB, LAMP_CH)
         self.assertEqual(self.marks(self.bob_id), ["major_wound", "unconscious_con"])
+
+    def test_fxclp_con_0_is_death_and_nothing_brings_the_hero_back(self):
+        """Fix run FXCLP, P-1 (Keeper Rulebook p. 37): CON 0 replaces Dying with Dead as a killing hit does; while CON
+        stays 0, reverting the killing hit and a Keeper's gain are refused in words; set CON back, and the revert works."""
+        from cocbot.campaigns.service import CampaignService
+
+        def change(value):
+            return self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", what="CON", value=value)
+
+        self.put(hp=5)
+        self.kadjust("Ada", hp="-12")                               # dying
+        change("0")
+        self.assertEqual(self.marks(), ["dead", "unconscious_zero"])
+        change("55")
+        self.reader.execute("UPDATE campaign_conditions SET removed_at='cleared by the test'")
+        self.reader.commit()
+        self.put(hp=24)
+        self.kadjust("Ada", hp="-30")                               # a killing hit, then CON 0
+        hit = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='hp'")[0][0]
+        change("0")
+        before = self.snapshot()
+        from cocbot.characters.service import InvalidState
+        with self.conn() as c:
+            with self.assertRaises(InvalidState) as refused:
+                CampaignService(c).revert(KEEPER, self.cid, hit)
+        self.assertIn("set CON back", str(refused.exception))
+        self.assertIn("set CON back", play.text_of(self.kadjust("Ada", hp="+5")))
+        self.assertEqual((self.snapshot(), self.marks()), (before, ["dead"]))
+        change("55")
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.cid, hit)
+        self.assertEqual((self.values()[0], self.marks()), (24, []))

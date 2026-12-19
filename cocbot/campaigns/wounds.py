@@ -231,6 +231,9 @@ def check_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int,
     h = S.held(conn, campaign_id, investigator_id)
     if S.MAJOR_WOUND not in h:
         raise InvalidState(Msg("s3_rec_no_major"))
+    why = S.con_zero_refusal(svc, campaign_id, investigator_id)     # fix run FXCLP, P-1: CON 0 is death
+    if why is not None:
+        raise InvalidState(why)
     why = not_due(h)
     if why is not None:
         raise InvalidState(Msg(f"s3_rec_refused_{why}"))

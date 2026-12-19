@@ -1078,12 +1078,9 @@ class InvestigatorService:
             from cocbot.i18n import Msg
             raise InvalidState(Msg("not_finished", errors=zero))
         # the current values as numbers from now on (an empty one would follow later changes of the characteristics)
-        from cocbot.campaigns.creation import low_hp_in_force       # sweep P: the campaign's hit points rule
+        from cocbot.campaigns.creation import hp_in_force, low_hp_in_force       # sweep P: the campaign's hit points rule
         low = low_hp_in_force(self.conn, inv)
-        if low is not None and bool(low) != bool(inv.low_pulp_hp):
-            from dataclasses import replace as _replace
-            inv = _replace(inv, low_pulp_hp=bool(low), hp_current=None if inv.hp_current is None else
-                           min(int(inv.hp_current), int(_replace(inv, low_pulp_hp=bool(low)).derived().hp_max or 0)))
+        inv = hp_in_force(self.conn, inv)                           # fix run FXCLP, P-3: as the sheet and PDF show it
         talents: Dict[str, object] = {"hp_current": inv.hp, "mp_current": inv.mp, "san_current": inv.san,
                                       "luck_starting": inv.luck}      # lane P2: kept apart from later changes
         if starting_sanity(inv) is not None:                    # sweep K: starting Sanity too (migration 127)

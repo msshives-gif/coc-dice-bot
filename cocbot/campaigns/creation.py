@@ -178,6 +178,20 @@ def low_hp_in_force(conn: sqlite3.Connection, inv) -> Optional[bool]:
     return bool(camp.low_hp)
 
 
+def hp_in_force(conn: sqlite3.Connection, inv):
+    """Fix run FXCLP, P-3: the investigator with the hit points rule its campaign decides (low_hp_in_force) in place of
+    its own, current hit points capped by the maximum that rule gives, as Finish stores them: the one reading the sheet,
+    Review, the PDF and Finish share. Unchanged when no campaign decides it (a finished hero, or no campaign)."""
+    low = low_hp_in_force(conn, inv)
+    if low is None or bool(low) == bool(inv.low_pulp_hp):
+        return inv
+    import dataclasses
+    forced = dataclasses.replace(inv, low_pulp_hp=bool(low))
+    if inv.hp_current is None:
+        return forced
+    return dataclasses.replace(forced, hp_current=min(int(inv.hp_current), int(forced.derived().hp_max or 0)))
+
+
 def talents_bound(conn: sqlite3.Connection, inv) -> bool:
     """sweep O: whether a draft's talents number is its campaign's (creation_rules decides it), so the campaign's
     number binds it at Review and Finish (cocbot.pulp.rules.talent_problems, ``bound``)."""
@@ -198,4 +212,4 @@ def heroes_over_talents(conn: sqlite3.Connection, campaign_id: int, n: int) -> L
 
 __all__ = ["CreationCampaign", "CreationPlan", "CreationRules", "NO_CAMPAIGN", "NO_CAMPAIGN_OPTION",
            "campaign_for_creation", "channel_campaign", "choosable_campaigns", "creation_rules", "heroes_over_talents",
-           "latest_rules", "low_hp_in_force", "plan_creation", "talents_bound", "talents_in_force"]
+           "hp_in_force", "latest_rules", "low_hp_in_force", "plan_creation", "talents_bound", "talents_in_force"]

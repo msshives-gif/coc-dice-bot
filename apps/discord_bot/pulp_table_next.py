@@ -222,13 +222,22 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
             isvc = InvestigatorService(conn)
             old = int(inv.characteristics.get("POW") or 0)
             new = max(generation.CHARACTERISTIC_MIN, min(generation.CHARACTERISTIC_MAX, old + pow_change.delta))
+            follow: List[str] = []
             if new != old:
-                isvc.set_characteristics(inv.owner_user_id, inv.id, {"POW": new})
+                from cocbot.campaigns.sheet_log import followed
+                before = isvc.get(inv.owner_user_id, inv.id)
+                with followed():                # fix run FXCLP, P-4: what follows is the table result's, written below
+                    isvc.set_characteristics(inv.owner_user_id, inv.id, {"POW": new})
                 if target.campaign_id is not None:
                     svc = CampaignService(conn)
                     svc._log(target.campaign_id, actor_id, "pulp_pow", inv.id, "pow", old, new, reason[:200])
+                    from cocbot.campaigns.keeper_sheet import follow_change, follow_lines
+                    fol = follow_change(conn, actor_id, target.campaign_id, isvc, before,
+                                        render("fxclp_table_reason", "en", old=old, new=new, reason=reason)[:200])
                     conn.commit()
+                    follow = follow_lines(conn, fol, inv.name, lang)
             lines.append(_pow_line(old, new, lang))
+            lines += follow
     return "\n".join(lines + reason_line)
 
 

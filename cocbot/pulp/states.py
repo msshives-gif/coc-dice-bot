@@ -259,6 +259,36 @@ def after_avoid_death(svc, campaign_id: int, investigator_id: int, hp_before: Op
                  for k in (DEAD, DYING, UNCONSCIOUS_ZERO) if k in h)       # by: tied to its HP line (fix FX2)
 
 
+def con_zero_dead(svc, campaign_id: int, investigator_id: int, actor_id: object) -> Tuple[StateChange, ...]:
+    """Fix run FXCLP, P-1 (Keeper Rulebook p. 37): CON brought to 0 is death. Dead is set, in place of the marks a
+    killing hit replaces, by the killing hit's own writer (Pulp: _hit_plan "dead", Dying goes; standard 7e:
+    states_std, Dying and Stabilised go), once. Tied to no history line: while CON is 0 nothing removes it
+    (con_zero_refusal); once CON is back above 0, a Keeper removes it on the Console."""
+    if not _pulp(svc, campaign_id):
+        from cocbot.pulp import states_std
+        return states_std.con_zero_dead(svc, campaign_id, investigator_id, actor_id)
+    h = held(svc.conn, campaign_id, investigator_id)
+    return tuple(_apply_plan(svc, campaign_id, investigator_id, h, _hit_plan(h, "dead"), actor_id, None,
+                             _who(svc.conn, campaign_id, investigator_id)))
+
+
+def con_zero_refusal(svc, campaign_id: int, investigator_id: Optional[int]):
+    """Fix run FXCLP, P-1: the one question every writer that raises a participant's hit points or removes Dead asks.
+    While CON is 0 the investigator is dead (Keeper Rulebook p. 37), read from the sheet now: no revert, heal, gain or
+    removal brings them back. A Msg naming the way out (set CON back first), or None."""
+    if investigator_id is None:
+        return None
+    p = svc._participant(campaign_id, investigator_id)
+    if p is None:
+        return None
+    inv = svc._view(p)
+    con = inv.characteristics.get("CON")
+    if con is None or int(con) > 0:
+        return None
+    from cocbot.i18n import Msg
+    return Msg("fxclp_con_zero", name=inv.name)
+
+
 def reconcile(svc, campaign_id: int, investigator_id: int, hp: Optional[int], actor_id: object
               ) -> Tuple[StateChange, ...]:
     """Hit points that arrived other than through the campaign's writers (a hero returning to the campaign after
@@ -649,6 +679,7 @@ def dying_removed(changes: Sequence[StateChange]) -> List[StateChange]:
 
 __all__ = ["CLEARED_BY_GAIN", "DEAD", "DYING", "Held", "KEYS", "LABELS", "StateChange", "UNCONSCIOUS_CON",
            "UNCONSCIOUS_ZERO", "after_hp", "after_revert", "change_lines", "con_failed", "dying_added",
+           "con_zero_dead", "con_zero_refusal",
            "DYING_ROLL", "HIT_AT_ZERO", "after_avoid_death", "condition_name", "condition_text", "dying_roll_outcome",
            "hit_at_zero", "judge_dying_roll", "reconcile", "ruleset_changed", "dead_added", "STALE", "drop_unfit",
            "later_lines", "mark_back_refusal", "removed_by", "unfit", "unfit_line",

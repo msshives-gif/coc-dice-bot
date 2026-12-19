@@ -109,6 +109,16 @@ class SweepKTests(unittest.TestCase):
         self.assertEqual(v.text["attribute_sanity_insane"], "9")             # a fifth of 45, rounded up
         self.assertIn("anthropology", v.slots)
         self.assertIn(f"skill_{v.slots['anthropology']}_check", v.checks)
+        # fix run FXCLP, P-3: a draft made for a low-pulp campaign: the PDF holds the hit points its sheet shows
+        from cocbot.pulp.service import PulpService
+        svc = InvestigatorService(self.conn)
+        self.camps.set_rules(KEEPER, self.camp, ruleset="pulp", pulp_low_hp=True, allow_other_ruleset=True)
+        dee = svc.create(ALICE, "Dee", ruleset="pulp")
+        PulpService(self.conn).set_archetype(ALICE, dee.id, "beefcake")
+        svc.set_characteristics(ALICE, dee.id, FULL)
+        self.camps.set_creation_campaign(ALICE, dee.id, self.camp)
+        v = sheet_values(self.conn, svc.get(ALICE, dee.id))
+        self.assertEqual((v.text["attribute_hit_point_max"], v.text["attribute_hit_point_current"]), ("12", "12"))
 
     def test_ending_a_campaign_releases_its_investigators_and_its_channels(self):
         from cocbot.campaigns.lifecycle import end

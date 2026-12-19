@@ -739,11 +739,11 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
     if in_campaign:
         body += "\n\n" + render("pc_options_campaign", lang)
     from cocbot.campaigns.creation import low_hp_in_force       # fx13p: the campaign decides it, not this switch
+    from cocbot.campaigns.creation import hp_in_force       # fix run FXCLP, P-3: one reading with the PDF and Finish
     with service(ctx) as svc:
         forced = low_hp_in_force(svc.conn, inv)
+        hp = hp_in_force(svc.conn, inv).derived().hp_max
     if forced is not None:
-        from dataclasses import replace as _replace
-        hp = _replace(inv, low_pulp_hp=forced).derived().hp_max
         body += "\n\n" + render("fx13p_low_hp_campaign_low" if forced else "fx13p_low_hp_campaign_full", lang,
                                 campaign=decided.campaign.name, hp="—" if hp is None else hp)
     e.description = _clip(body, 4096)

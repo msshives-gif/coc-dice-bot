@@ -4835,6 +4835,14 @@ CATALOG: Dict[str, tuple] = {
     "fxcls_med_pulp_heal_treated": ("**{name}** already had a Medicine treatment since the last hit ({source}): one treatment until they are hurt again (Pulp Cthulhu pp. 66-67). Nothing was healed. A later Medicine success is that game day's +1: use the **Heal** button of that success.",
                                     "**{name}** 自上次受伤后已接受过医学治疗（{source}）：再次受伤之前只有一次治疗（《Pulp Cthulhu》第 66-67 页）。没有恢复任何生命值。之后的医学成功是当天的 +1：请使用该次成功的 **Heal** 按钮。"),
     # --- END fxcls --------------------------------------------------------------------------------------------------
+    # --- BEGIN fxclp: fix run FXCLP (CON 0, /keeper rules, a table result's lines) ------------------------------------
+    "fxclp_con_zero": ("💀 **{name}** has CON 0, which is death (Keeper Rulebook p. 37): nothing gives back hit points or removes *Dead* while it stays at 0. Nothing was changed. If CON 0 was a mistake, set CON back with `/keeper change` first; then revert or remove the mark.",
+                       "💀 **{name}** 的体质为 0，即死亡（守秘人规则书第 37 页）：体质保持为 0 时，任何操作都不会恢复生命值或移除 *死亡*。没有任何更改。若体质 0 有误，请先用 `/keeper change` 把体质改回；然后再撤销或移除该标记。"),
+    "fxclp_rules_pulp_only_switch": ("{what}: Pulp Cthulhu settings, and this command switches **{campaign}** to standard 7e, so nothing was changed. Leave them out (or turn them off), or keep the campaign on Pulp.",
+                                     "{what}：这些是 Pulp Cthulhu 的设定，而这条命令会把 **{campaign}** 改为标准第七版，因此没有做任何更改。请不要设置它们（或将其关闭），或让战役保持 Pulp。"),
+    "fxclp_table_reason": ("follows the table result's change of POW {old} → {new} ({reason})",
+                           "随表格结果修改意志 {old} → {new} 而变（{reason}）"),
+    # --- END fxclp --------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

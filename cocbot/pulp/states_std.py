@@ -105,12 +105,16 @@ class _Writer:
         if key in self.h:
             self.out.append(_remove(self.svc, self.cid, self.iid, self.h[key], self.actor, self.who, self.by, **kw))
 
+    def die(self) -> Tuple[StdChange, ...]:
+        """Dead in place of Dying and Stabilised (a killing hit; fix run FXCLP, P-1: CON brought to 0 too)."""
+        self.add(DEAD)
+        self.drop(DYING)
+        self.drop(STABILISED)
+        return tuple(self.out)
+
     def hit(self, hit: int, new: int, maximum: int) -> Tuple[StdChange, ...]:
         if hit > maximum:
-            self.add(DEAD)
-            self.drop(DYING)
-            self.drop(STABILISED)
-            return tuple(self.out)
+            return self.die()
         if DEAD in self.h:              # a hit short of the maximum adds nothing beside Dead
             return ()
         major = hit * 2 >= maximum
@@ -160,6 +164,11 @@ def after_hp(svc, campaign_id: int, investigator_id: int, old: Optional[int], ne
     if DEAD in w.h:
         w.out.append(StdChange(DEAD, False, int(campaign_id), int(investigator_id), *w.who, kept=True))
     return tuple(w.out)
+
+
+def con_zero_dead(svc, campaign_id: int, investigator_id: int, actor_id: object) -> Tuple[StdChange, ...]:
+    """Fix run FXCLP, P-1: CON brought to 0 in a standard 7e campaign (states.con_zero_dead): as a killing hit."""
+    return _Writer(svc, campaign_id, investigator_id, actor_id, None).die()
 
 
 def at_zero(svc, campaign_id: int, investigator_id: int, maximum: Optional[int], actor_id: object,

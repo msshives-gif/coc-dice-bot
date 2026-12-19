@@ -221,10 +221,8 @@ def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     if now is not None and int(now) <= 0 and (was is None or int(was) > 0):
         from cocbot.pulp import states as S
         con_zero = True
-        with svc._tx():
-            if S.DEAD not in S.held(conn, campaign_id, before.id):
-                S._add(svc, campaign_id, before.id, S.DEAD, actor_id, None, S._who(conn, campaign_id, before.id))
-                dead_set = True
+        with svc._tx():                     # fix run FXCLP, P-1: the killing hit's writer (Dead in place of Dying)
+            dead_set = S.dead_added(S.con_zero_dead(svc, campaign_id, before.id, actor_id)) is not None
     return SheetFollow(int(campaign_id), tuple(raised), lowered, permanent, con_zero, dead_set)
 
 

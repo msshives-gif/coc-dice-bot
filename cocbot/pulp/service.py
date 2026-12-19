@@ -752,6 +752,11 @@ class PulpService:
             raise InvalidState(Msg("pulp_avoid_death_off"))
         if not R.avoid_death_eligible(luck):
             raise InvalidState(Msg("pulp_avoid_death_min", min=R.AVOID_DEATH_MIN, have=luck))
+        if hero.ctx is not None:            # fix run FXCLP, P-1: CON 0 is death; asked before the dice
+            from cocbot.pulp.states import con_zero_refusal
+            why = con_zero_refusal(self.campaigns, hero.ctx.campaign.id, hero.inv.id)
+            if why is not None:
+                raise InvalidState(why)
         hp, hp_max = self.hit_points(hero.inv)
         return {"cost": luck, "luck_after": 0, "hp_before": hp, "hp_max": hp_max}
 

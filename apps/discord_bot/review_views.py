@@ -217,12 +217,11 @@ def _story_fixes(r: R) -> Tuple[List[Fix], List[Fix]]:
 
 def _low_hp_notes(r: R) -> List[Fix]:
     """sweep P: the hit points the campaign the draft is made for gives it at Finish (Pulp Cthulhu p. 42)."""
-    from dataclasses import replace
-    from cocbot.campaigns.creation import creation_rules, low_hp_in_force
+    from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
     low = low_hp_in_force(r.svc.conn, r.inv)
     if low is None or (not low and not r.inv.low_pulp_hp):
         return []
-    hp = replace(r.inv, low_pulp_hp=low).derived().hp_max
+    hp = hp_in_force(r.svc.conn, r.inv).derived().hp_max
     if hp is None:
         return []
     camp = creation_rules(r.svc.conn, r.inv).campaign

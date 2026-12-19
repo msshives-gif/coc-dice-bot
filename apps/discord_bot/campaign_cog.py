@@ -644,12 +644,15 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 before, removed, unfit = None, (), []
                 if changing:
                     _, before = svc.rules(interaction.user.id, camp.id)
-                    pulp_only = [f for f in PULP_ONLY_RULES if pulp.get(f) is not None]
+                    # fix run FXCLP, P-2: turning a Pulp-only setting off is never refused; turning one on is refused
+                    # when the command leaves the campaign on standard 7e, in words true for where it stands now
+                    pulp_only = [f for f in PULP_ONLY_RULES if pulp.get(f)]      # off: False, or 0 (ours)
                     if pulp_only and (ruleset.value if ruleset else before.ruleset) != PULP:
                         # closing sweep K, K-9: refused in words, nothing stored or announced
                         from cocbot.characters.service import ValidationError
                         what = {c: ", ".join(render(f"sw_k_rule_{f}", c) for f in pulp_only) for c in ("en", "zh")}
-                        raise ValidationError(Msg("cs_k_rules_pulp_only", what=what, campaign=camp.name))
+                        raise ValidationError(Msg("cs_k_rules_pulp_only" if before.ruleset != PULP
+                                                  else "fxclp_rules_pulp_only_switch", what=what, campaign=camp.name))
                     version, current = svc.set_rules(
                         interaction.user.id, camp.id, critical_max=critical_max,
                         fumble=fumble.value if fumble else None,

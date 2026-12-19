@@ -178,6 +178,8 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     from cocbot.characters import sheet_rest as sr
     from cocbot.db.repo_skill_defs import skill_display_names
     from cocbot.occupations.service import skill_bases
+    from cocbot.campaigns.creation import hp_in_force       # fix run FXCLP, P-3: the hit points the sheet shows
+    inv = hp_in_force(conn, inv)
     kind = sheet_kind(inv)
     v = SheetValues(kind)
     t = v.text
