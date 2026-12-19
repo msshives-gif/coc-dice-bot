@@ -322,8 +322,60 @@ class CombatTests(rs.RsBase):
         self.assertIn("1D4 [1] + Heavy Hitter 1D4 [4] + DB 1D4 [2] = **7**", hit)
         self.assertIn("rolled twice, **7** and 6", hit)
         again = play.text_of(self.damage(self.check("Brawl", 1, 4), "Kitchen", 3, 2, 1, 1).response.calls[0])
-        self.assertNotIn("Heavy Hitter", again)                      # the payment went into the first hit
+        self.assertIn("Heavy Hitter: not paid for this hit", again)  # the payment went into the first hit
         self.assertIn("1D4 [3] + DB 1D4 [2] = **5**", again)
+
+    def test_heavy_hitter_belongs_to_one_attack(self):
+        """Fix run FX13C, C-3: paid before the roll the 10 Luck was taken for nothing, a second payment for one hit
+        bought nothing, and with two attacks waiting the die went to the older. Now the payment is refused in words
+        before any Luck is taken unless a melee hit is there to take it, and goes to the newest hit, named."""
+        from cocbot.characters.service import CharacterError
+        from cocbot.pulp.service import PulpService
+        from tests.test_lane_rs import GUILD
+        play.PulpDiscordTests.give(self, "heavy_hitter")
+
+        def pay(rid):
+            with self.conn() as c:
+                return PulpService(c).talent_spend(ALICE, "heavy_hitter", guild_id=GUILD, channel_id=TABLE,
+                                                   request_id=rid)
+        luck = self.values()[3]
+        for before in ("first", "gun"):
+            if before == "gun":
+                self.check("Handgun", 1, 4)                          # a firearm hit
+            with self.assertRaises(CharacterError):
+                pay(before)
+        self.assertEqual(self.values()[3], luck)                     # nothing taken
+        older, newer = self.check("Brawl", 1, 4), self.check("Brawl", 2, 4)
+        self.assertEqual(pay("hh").talent_roll, 3)                   # the newest hit, #3
+        with self.assertRaises(CharacterError):
+            pay("twice")
+        self.assertEqual(self.values()[3], luck - 10)
+        self.assertIn("not paid for this hit", play.text_of(self.damage(older, "Kitchen", 3, 2).response.calls[0]))
+        self.assertIn("Heavy Hitter 1D4 [1]", play.text_of(self.damage(newer, "Kitchen", 3, 1, 2).response.calls[0]))
+
+    def test_several_shots_dice_and_the_talents_question(self):
+        """Fix run FX13C, C-1/C-2: a plain "2" fired twice clean while "1 (2)" took a penalty die each; Rapid Fire and
+        Insane brutality stayed on after the campaign switched to standard 7e. One rule for the dice; a talent left
+        out is said, with why."""
+        from tests.helpers import store_rules
+        play.PulpDiscordTests.give(self, "rapid_fire")
+        play.PulpDiscordTests.give(self, "insane_brutality", "insane", "insanity")
+        with self.conn() as c:
+            c.execute("UPDATE investigator_weapons SET attacks='2', ammo='6' WHERE name='.38 revolver'")
+            c.commit()
+            store_rules(c, self.cid, KEEPER, ruleset="coc7e")
+        text = "\n".join(a[0] for _, a, _ in self.check("Handgun", *([3] * 8), shots=2).response.calls)
+        self.assertIn("each with one penalty die", text)
+        self.assertIn("Rapid Fire left out: the roll's campaign plays standard 7e rules", text)
+        hit = play.text_of(self.damage(self.check("Brawl", 1, 4), "Kitchen", 3, 2).response.calls[0])
+        self.assertIn("Insane brutality left out", hit)
+        self.assertIn("1D4 [3] + DB 1D4 [2] = **5**", hit)          # rolled once
+        with self.conn() as c:
+            c.execute("UPDATE investigator_weapons SET attacks='1 or 2' WHERE name='.38 revolver'")
+            c.commit()
+        text = "\n".join(a[0] for _, a, _ in self.check("Handgun", *([3] * 6), shots=2).response.calls)
+        self.assertIn("two barrels at one target: no penalty die", text)
+        self.assertIn("the second with `bonus_penalty:-1`", text)
 
     def test_luck_breaks_a_tie_of_two_extreme_successes(self):
         """Sweep D (Pulp Cthulhu p. 62): fighting back, both Extreme (04 and 05 on Brawl 60): Ada attacks and wins the
@@ -347,13 +399,20 @@ class CombatTests(rs.RsBase):
         refused = play.it(ALICE, TABLE)
         self.arun(offer["view"].luck_button.callback(refused))
         self.assertIn("Only the roller of the side", play.text_of(refused.response.calls[0]))
+        tick = next(iter(answer.response.calls[0][2]["view"].buttons.values()))     # Ada ticks Brawl as the winner
+        self.arun(tick.callback(play.it(ALICE, TABLE, message=Message())))
         spent = play.it(ERIN, TABLE, message=Message())
         self.arun(offer["view"].luck_button.callback(spent))
         self.assertIn("**Erin · User** fights back and hits **Ada · User**", play.text_of(spent.response.calls[0]))
+        self.assertIn("The tick on **Brawl** this roll had set is taken back", play.text_of(spent.response.calls[0]))
+        from cocbot.rolls.improvement import ticks                  # FX13C, C-4: the defeated attacker's tick goes
+        with self.conn() as c:
+            self.assertEqual(ticks(c, self.ada_id), {})
         old = answer.followup.calls[0][1]["view"]                   # Ada's damage buttons, below the first comparison
         late = play.it(ALICE, TABLE, message=Message())
         self.arun(old.damage_buttons[0].callback(late))
         self.assertIn("no longer wins", play.text_of(late.response.calls[0]))
+        self.assertIn("the tie was broken with Luck", play.text_of(late.response.calls[0]))    # FX13C, C-5
 
 
 if __name__ == "__main__":

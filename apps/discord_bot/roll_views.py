@@ -1008,7 +1008,7 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str) -> discord
     with get_conn(db_path) as conn:
         talents = roll_talent_field(chain_rows(conn, roll.id), roll, lang)     # lane T2, U6
         side = opposed_earns(conn, roll)                                        # lane B3: the comparison decides
-    for n, v in detail_fields(roll, events, status, lang, name, opposed_earns=side):
+    for n, v in detail_fields(roll, events, status, lang, name, opposed_earns=side, verdict_note=note):
         e.add_field(name=n, value=v or "—", inline=False)
     if talents:
         e.add_field(name=render("rt_field", lang)[:256], value=talents[:1024], inline=False)

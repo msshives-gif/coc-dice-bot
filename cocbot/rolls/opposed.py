@@ -7,7 +7,7 @@ answer, from the stored rows (and the unique index on the answer refuses a secon
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Optional, Tuple
 
 from cocbot.campaigns.checks import CheckPlan
@@ -35,6 +35,7 @@ class Opposed:
     combat: Optional[str] = None        # sweep C: "dodge", "fight_back" or "ask" for an attack (cocbot.combat)
     attacker_id: Optional[int] = None   # sweep C: the attacking side's roll
     assumed: Optional[str] = None       # fx12b: "started" (the attacker taken as the side that started) or "swapped"
+    ticks_back: Tuple[str, ...] = ()    # fx13c: skills whose tick the tie's Luck took back (from spend_tie_luck)
 
 
 def compare(first: Roll, second: Roll) -> Tuple[Optional[Roll], str]:
@@ -158,11 +159,14 @@ def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_
              SuccessLevel.EXTREME.name, before, after, None if request_id is None else str(request_id)))
         from cocbot.rolls.improvement import withdraw_unearned      # Luck spent: no tick from this roll
         withdraw_unearned(conn, roll.id)
+        other = out.second if roll.id == out.first.id else out.first
+        back = withdraw_unearned(conn, other.id)     # fx13c: the old winner's tick, as the attacker swap takes it
     except Exception:
         conn.rollback()
         raise
     conn.commit()
-    return answered(svc, first_id)  # type: ignore[return-value]
+    now = answered(svc, first_id)
+    return replace(now, ticks_back=(back,)) if back and now is not None else now  # type: ignore[return-value]
 
 
 def _result(svc: RollService, first_id: int, second_id: int, already: bool = False) -> Opposed:

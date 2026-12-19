@@ -1,5 +1,5 @@
 {
- "_about": "Sweep D: the weapons tables of the Keeper Rulebook (pp. 401-405) and Pulp Cthulhu (pp. 256-261) as names and numbers, for the weapon form's Pick from the list (cocbot/weapon_list.py; docs/ROLLS.md section 13). Each weapon: its name in English and Chinese (ours), its kind, the bot's skill key, damage, base range, attacks per round, ammunition (a magazine with several sizes: the first), malfunction (null: none), impales yes/no and the share of the damage bonus it adds, the book(s) and pages, the era (1920s: the Keeper Rulebook only; 1930s: Pulp Cthulhu only; 1920s-1930s: both) and rare where the Keeper Rulebook says so. Where both books list a weapon the values are Pulp Cthulhu's; k holds the Keeper Rulebook's where it differs, used for a standard 7e investigator. Our readings: a bow impales (the tables leave it unmarked; an arrow is a point), a heavy sword, a hatchet and a wood axe impale (one book marks each), the double-barrelled 12-gauge fires 1 or 2 (the Keeper Rulebook; Pulp Cthulhu's 1 is taken as a slip), a flare does not impale, burn and stun are left to the Keeper. Weapons of modern days only are left out.",
+ "_about": "Sweep D: the weapons tables of the Keeper Rulebook (pp. 401-405) and Pulp Cthulhu (pp. 256-261) as names and numbers, for the weapon form's Pick from the list (cocbot/weapon_list.py; docs/ROLLS.md section 13). Each weapon: its name in English and Chinese (ours), its kind, the bot's skill key, damage, base range, attacks per round, ammunition (a magazine with several sizes: the first), malfunction (null: none), impales yes/no and the share of the damage bonus it adds, the book(s) and pages, the era (1920s: the Keeper Rulebook only; 1930s: Pulp Cthulhu only; 1920s-1930s: both) and rare where the Keeper Rulebook says so. Where both books list a weapon the values are Pulp Cthulhu's; k holds the Keeper Rulebook's where it differs, used for a standard 7e investigator. Our readings: a bow impales (the tables leave it unmarked; an arrow is a point), a heavy sword, a hatchet and a wood axe impale (one book marks each), each ruleset gets its own book's values where the two differ (fx13c: the double-barrelled 12-gauge is 1 under Pulp, P p. 259, and 1 or 2 in k, K p. 403), a flare does not impale, burn and stun are left to the Keeper. Weapons of modern days only are left out. aliases: a few other names a search finds (ours).",
  "kinds": [
   "melee",
   "handgun",
@@ -561,7 +561,10 @@
    "db": "none",
    "books": "P",
    "pages": "P258",
-   "era": "1930s"
+   "era": "1930s",
+   "aliases": [
+    "broomhandle"
+   ]
   },
   {
    "id": "luger_p08",
@@ -578,7 +581,11 @@
    "db": "none",
    "books": "K",
    "pages": "K402",
-   "era": "1920s"
+   "era": "1920s",
+   "aliases": [
+    "luger",
+    "parabellum"
+   ]
   },
   {
    "id": "revolver_41",
@@ -807,7 +814,10 @@
    "db": "none",
    "books": "KP",
    "pages": "K403 P259",
-   "era": "1920s-1930s"
+   "era": "1920s-1930s",
+   "aliases": [
+    "double rifle"
+   ]
   },
   {
    "id": "g20",
@@ -851,14 +861,17 @@
    "skill": "rifle_shotgun",
    "damage": "4D6/2D6/1D6",
    "range": "10/20/50 yards",
-   "attacks": "1 or 2",
+   "attacks": "1",
    "ammo": "2",
    "malfunction": 100,
    "impales": "no",
    "db": "none",
    "books": "KP",
    "pages": "K403 P259",
-   "era": "1920s-1930s"
+   "era": "1920s-1930s",
+   "k": {
+    "attacks": "1 or 2"
+   }
   },
   {
    "id": "g12_pump",
@@ -912,7 +925,11 @@
    "db": "none",
    "books": "KP",
    "pages": "K403 P259",
-   "era": "1920s-1930s"
+   "era": "1920s-1930s",
+   "aliases": [
+    "sawn-off",
+    "sawn off"
+   ]
   },
   {
    "id": "g10",
@@ -1018,7 +1035,14 @@
    "db": "none",
    "books": "KP",
    "pages": "K404 P260",
-   "era": "1920s-1930s"
+   "era": "1920s-1930s",
+   "aliases": [
+    "tommy gun",
+    "tommy",
+    "chicago typewriter",
+    "汤米枪",
+    "芝加哥打字机"
+   ]
   },
   {
    "id": "gatling",
@@ -1053,7 +1077,10 @@
    "db": "none",
    "books": "KP",
    "pages": "K404 P260",
-   "era": "1920s-1930s"
+   "era": "1920s-1930s",
+   "aliases": [
+    "browning automatic rifle"
+   ]
   },
   {
    "id": "browning_30",
@@ -1158,7 +1185,10 @@
    "db": "none",
    "books": "KP",
    "pages": "K405 P260",
-   "era": "1920s-1930s"
+   "era": "1920s-1930s",
+   "aliases": [
+    "petrol bomb"
+   ]
   },
   {
    "id": "flare_gun",

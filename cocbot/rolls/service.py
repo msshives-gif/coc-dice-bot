@@ -357,7 +357,7 @@ class RollService:
         if reason is None and roll.luck_scope == "personal" and playing_campaign(self.conn, roll.investigator_id):
             reason, options = "un_luck_in_campaign", []     # its Luck changes in the campaign's channels only
         if roll.opposed_of is not None:                      # lane Po: no Luck on either side of an opposed roll
-            reason, options = "po_no_luck", []
+            reason, options = "fx13c_po_no_luck", []         # fx13c: says where the tie's Luck is offered
         if reason is None:                                   # lane CB: damage rolled from it, or a volley
             from cocbot.combat import luck_refusal
             why = luck_refusal(self.conn, roll.id)

@@ -553,6 +553,9 @@ def confirm_text(p, lang: str, talents: Sequence[str] = ()) -> str:
         key = p.talent_key or ""
         lines = [render("pp_confirm_talent", data_lang(lang), tag=tag("auto"), talent=talent_display(key), name=name,
                         luck=luck, cost=cost, after=after)]
+        if getattr(p, "talent_roll", None) is not None:      # fx13c: Heavy Hitter names the attack it goes to
+            lines.append(render("fx13c_hh_for", lang, id=p.talent_roll, subject=p.talent_roll_subject or "?",
+                                natural=f"{int(p.talent_roll_natural or 0):02d}"))
         rest = talent_luck_lines(key, lang, campaign)
         if rest:
             lines += [render("pp_confirm_talent_yours", lang)] + rest
@@ -618,8 +621,10 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: S
             text += "\n" + render("sw_w_conscious_kept", lang, name=res.investigator_name)
     elif k == "talent_spend":
         key = res.talent_key or ""
-        text = "\n".join([render("pp_done_talent", data_lang(lang), tag=tag("auto"), talent=talent_display(key),
-                                 **common)] + talent_luck_lines(key, lang, keeper_applies(context=campaign_name)))
+        done = [render("pp_done_talent", data_lang(lang), tag=tag("auto"), talent=talent_display(key), **common)]
+        if getattr(res, "talent_roll", None) is not None:    # fx13c: the attack the payment went to
+            done.append(render("fx13c_hh_done_for", lang, id=res.talent_roll))
+        text = "\n".join(done + talent_luck_lines(key, lang, keeper_applies(context=campaign_name)))
     else:  # pragma: no cover - programming error
         raise ValueError(k)
     text += state_lines(getattr(res, "states", ()), lang)       # lane S1: e.g. Avoiding Certain Death ends Dying

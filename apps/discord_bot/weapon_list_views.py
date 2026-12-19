@@ -52,14 +52,20 @@ def card_text(conn, entry: dict, ruleset: Optional[str], lang: str) -> str:
                     db=render(f"sw_d_card_db_{v['db']}", lang)),
              render("sw_d_card_source", lang, books=_book_pages(v["pages"], lang), era=v["era"])
              + (" · " + render("sw_d_card_rare", lang) if v.get("rare") else "")]
-    if ruleset != "pulp" and entry.get("k"):
-        lines.append(render("sw_d_card_keeper_values", lang))
+    if entry.get("k"):                                   # fx13c: the books differ: whose values these are, and where
+        pages = entry.get("pages", "").split()
+        own = next((p for p in pages if p.startswith("P" if ruleset == "pulp" else "K")), None)
+        other = next((p for p in pages if p != own), None)
+        if own is not None and other is not None:
+            lines.append(render("fx13c_card_values", lang, book=_book_pages(own, lang), other=_book_pages(other, lang),
+                                rules=render("fx13c_rules_pulp" if ruleset == "pulp" else "fx13c_rules_7e", lang)))
     lines.append(render("sw_d_card_editable", lang))
     return "\n".join(lines)
 
 
-def _option(entry: dict, lang: str) -> discord.SelectOption:
-    desc = f"{entry['damage']} · {entry['range']} · {entry['attacks']}"
+def _option(entry: dict, lang: str, ruleset: Optional[str] = None) -> discord.SelectOption:
+    v = WL.values(entry, ruleset)                       # fx13c: the viewer's book's values, as the card shows them
+    desc = f"{v['damage']} · {v['range']} · {v['attacks']}"
     if entry.get("rare"):
         desc += " · " + render("sw_d_card_rare", lang)
     return discord.SelectOption(label=_name(entry, lang)[:100], value=entry["id"], description=desc[:100])
@@ -107,7 +113,7 @@ class WeaponListView(OwnedView):
         if found:
             self.weapon_select = discord.ui.Select(
                 placeholder=label("sw_d_pick_weapon", lang, 150), row=1,
-                options=[_option(w, lang) for w in found[:WL.RESULTS_MAX]])
+                options=[_option(w, lang, inv.ruleset) for w in found[:WL.RESULTS_MAX]])
             for o in self.weapon_select.options:
                 o.default = o.value == picked
             self.weapon_select.callback = self._weapon  # type: ignore[assignment]

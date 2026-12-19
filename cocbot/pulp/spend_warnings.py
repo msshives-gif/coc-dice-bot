@@ -15,7 +15,7 @@ The bot informs and refuses nothing here. Each function reads only what the bot 
 * halving a Sanity loss: the hero's latest Sanity roll in the window; none, a success (halving, not Resilient alone),
   a reduction already made since it, or (in a campaign) a loss the Keeper already took on it.
 * talents with a Luck cost: Master of Disguise's die is bought on the roll (/check declare:), so a spend alone adds it
-  to no roll; Heavy Hitter when the hero's latest roll in the window was a melee roll that failed. The other talents'
+  to no roll (Heavy Hitter with no melee hit to go to is refused, not warned: cocbot.combat). The other talents'
   moments (a drink, a poison, a round's damage, a fight, an item found) are not recorded: nothing is said.
 * /pulp heal, said on its result (it has no confirmation): First Aid or Medicine with no success of that skill in the
   window (the caller's own rolls outside a campaign, any participant's in it), or a success whose Heal button was used
@@ -180,14 +180,10 @@ ON_MELEE_HIT = ("heavy_hitter",)                  # its Luck part answers a mele
 
 def talent_spend(conn: sqlite3.Connection, hero, key: str, cost: int) -> List[Msg]:
     from cocbot.ui.pulp_text import talent_display
-    inv, cid = hero.inv, hero.ctx.campaign.id if hero.ctx is not None else None
     if key in DECLARED_ON_ROLL:
         return [Msg("wn_talent_declare", talent=talent_display(key), cost=cost)]
-    if key in ON_MELEE_HIT:
-        roll = latest_roll(conn, inv.id, cid)
-        if roll is not None and roll.opposed_of is None and _category(conn, roll) == MELEE and not roll.met:
-            return [Msg("wn_talent_missed", name=inv.name, id=roll.id, subject=roll.subject_label,
-                        natural=f"{roll.natural:02d}", talent=talent_display(key), cost=cost)]
+    # fx13c: Heavy Hitter (ON_MELEE_HIT) is no longer warned about here: a payment with no melee hit to go to is
+    # refused before any Luck is taken (cocbot.combat.heavy_hitter_target)
     return []
 
 

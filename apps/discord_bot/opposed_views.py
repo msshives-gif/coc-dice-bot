@@ -68,7 +68,7 @@ class OpposedView(discord.ui.View):
         self.add_item(self.against_button)
 
     def embed(self, roll: Roll, started: bool = False) -> discord.Embed:
-        lines = ([render("po_started", self.lang)] if started else []) + [render("sw_d_opp_luck_line", self.lang)]
+        lines = ([render("po_started", self.lang)] if started else []) + [render("fx13c_opp_luck_line", self.lang)]
         return roll_embed(self.db_path, roll, self.names[roll.id], self.lang, lines)
 
     def text(self, out: Opposed, lang: str) -> str:
@@ -139,8 +139,10 @@ class OpposedModal(discord.ui.Modal):
 async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Opposed, send) -> None:
     """The comparison message with what follows it: the side that earns a tick (lane B3), the winner's damage buttons
     (fix Z), or (sweep C) the Keeper's Dodged / Fought back buttons for an attack against a typed value."""
-    from apps.discord_bot.improvement_views import opposed_tick_view
+    from apps.discord_bot.improvement_views import opposed_tick_view, withdrawn_line
     text = p.text(out, p.lang)
+    for key in out.ticks_back:                  # fx13c: the tie's Luck changed who succeeded: the old tick goes
+        text += "\n" + withdrawn_line(p.db_path, key, p.lang)
     if out.by == "ask":
         view = DefenceView(p, out)
         sent = await send(content=text[:2000], view=view, allowed_mentions=discord.AllowedMentions.none())

@@ -103,9 +103,11 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None, ve
 
 
 def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[LuckStatus], lang: str,
-                  campaign_name: Optional[str], opposed_earns: Optional[bool] = None) -> List[Tuple[str, str]]:
+                  campaign_name: Optional[str], opposed_earns: Optional[bool] = None,
+                  verdict_note: Optional[str] = None) -> List[Tuple[str, str]]:
     """``opposed_earns``: on an opposed roll, whether the comparison lets this side earn the check
-    (cocbot.rolls.improvement.opposed_earns); None for any other roll."""
+    (cocbot.rolls.improvement.opposed_earns); None for any other roll. ``verdict_note`` (fx13c): as recent_line's;
+    a malfunction earns no check (the gun did not fire), as the Tick button already refuses."""
     d = roll.dice
     if roll.bonus_penalty:
         mode = render("rolls_bonus" if roll.bonus_penalty > 0 else "rolls_penalty", lang)
@@ -131,6 +133,8 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
         if roll.improvement_eligible and opposed_earns is False:     # lane B3: lost, an impasse, or not answered
             code = "b3_improvement_opposed_failure" if roll.rules.improvement_on == "failure" \
                 else "b3_improvement_opposed"
+        elif roll.improvement_eligible and verdict_note == "malfunction":
+            code = "fx13c_improvement_malf"
         elif roll.improvement_eligible:
             code = "rolls_improvement_yes"
         elif roll.replaced_by:                                   # lane T2: the talent rows decide these two

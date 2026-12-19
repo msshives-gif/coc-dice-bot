@@ -55,7 +55,7 @@ class LanePoTests(unittest.TestCase):
         kw = self.start(ALICE, "Spot Hidden", 10)
         view = kw["view"]
         self.assertIn("Roll against", kw["embed"].description)
-        self.assertIn("No Luck spending", kw["embed"].description)
+        self.assertIn("offers Luck on an opposed roll only", kw["embed"].description)
         self.assertFalse(hasattr(view, "push_button") or hasattr(view, "luck_button"))
         own = it(ALICE)
         self.arun(view.against_button.callback(own))

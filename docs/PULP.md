@@ -700,7 +700,7 @@ roll; the bot then adds no die, and the table applies it.
 | Sharp Witted (p. 25) | Bonus die on INT rolls, but not on Idea rolls. | automatic | `/check` (INT) | The bot applies it (not on Idea rolls) |
 | Alert (p. 25) | Cannot be caught by surprise in a fight. | manual | - | Shown, not applied |
 | Heavy Hitter (p. 25) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
-| Heavy Hitter (p. 25) | One more damage die, of the weapon's own type (1D3 unarmed, 1D6 for a sword...), on a melee hit. | manual | `/pulp talent_luck` | Costs 10 Luck, paid with `/pulp talent_luck`. Sweep D: paid at or after a melee hit and before its **Roll damage**, the bot adds one die of the weapon's first die's sides to that damage, once per payment (docs/ROLLS.md section 13) |
+| Heavy Hitter (p. 25) | One more damage die, of the weapon's own type (1D3 unarmed, 1D6 for a sword...), on a melee hit. | manual | `/pulp talent_luck` | Costs 10 Luck, paid with `/pulp talent_luck`. Sweep D, fx13c: the payment belongs to one melee hit, named in the confirmation (the newest combat roll; refused in words before any Luck is taken when there is no melee hit to go to, it is already paid, or its damage is rolled); **Roll damage** on that hit adds one die of the weapon's first die's sides, and the post says whether Heavy Hitter was used (docs/ROLLS.md section 13) |
 | Fast Load (p. 25) | Pick one Firearms specialization for this talent. | creation | - | Applied when the hero is made |
 | Fast Load (p. 25) | With that firearm, loading and shooting in one round adds no penalty die. | manual | `/check` (every firearm) | A button applies it after the roll (or `/check declare:` before it) |
 | Nimble (p. 25) | Keeps the next action after diving for cover against firearms. | manual | `/check` (dodge) | Shown, not applied |
@@ -712,7 +712,7 @@ roll; the bot then adds no die, and the table applies it.
 | Fleet Footed (p. 25) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
 | Fleet Footed (p. 25) | For one fight, foes get no outnumbering bonus against the hero in hand-to-hand fighting. | manual | `/pulp talent_luck` | Shown, not applied; costs 10 Luck, paid with `/pulp talent_luck` |
 | Quick Draw (p. 25) | Gets the +50 DEX of a readied firearm in the DEX order without having it readied. | manual | - | Shown, not applied |
-| Rapid Fire (p. 25) | No penalty die for firing several handgun shots in one round. | manual | `/check` (handgun) | A button applies it after the roll (or `/check declare:` before it). Sweep D: `/check shots:` takes no penalty die for a hero holding it |
+| Rapid Fire (p. 25) | No penalty die for firing several handgun shots in one round. | manual | `/check` (handgun) | A button applies it after the roll (or `/check declare:` before it). Sweep D: `/check shots:` takes no penalty die for a hero holding it; fx13c: not under standard 7e rules, while talents are suspended, or with `talents:False`, and the post says so |
 | Scary (p. 26) | Intimidate rolls are one difficulty level easier or get a bonus die (picked before the roll). | manual | `/check` (intimidate) | Named before the roll with `/check declare:`; in a campaign whose rule says so the Keeper picks the effect (no button after the roll) |
 | Gadget (p. 26) | Starts play with one weird science gadget. | creation | - | Applied when the hero is made |
 | Gadget (p. 26) | Can also build weird science gadgets, where the Keeper allows them (p. 86). | manual | - | Shown, not applied |
@@ -749,7 +749,7 @@ roll; the bot then adds no die, and the table applies it.
 | Insane vision (insane, p. 78) | Bonus die on one Spot Hidden roll; for it, even total darkness counts as twilight. | manual | `/check` (spot hidden) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
 | Insane hearing (insane, p. 78) | Bonus die on one Listen roll; the faintest sound can be picked out through any noise. | manual | `/check` (listen) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
 | Insane stealth (insane, p. 78) | Bonus die on one Stealth roll; the hero may even try to hide in plain sight. | manual | `/check` (stealth) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
-| Insane brutality (insane, p. 78) | Melee damage is rolled twice and the higher result kept. | manual | `/check` (every melee skill) | Sweep D: **Roll damage** on a melee hit rolls it twice and keeps the higher, showing both (docs/ROLLS.md section 13) |
+| Insane brutality (insane, p. 78) | Melee damage is rolled twice and the higher result kept. | manual | `/check` (every melee skill) | Sweep D: **Roll damage** on a melee hit rolls it twice and keeps the higher, showing both (docs/ROLLS.md section 13); fx13c: not on a roll made under standard 7e rules, said in a line |
 | Insane brutality (insane, p. 78) | Once striking, the hero cannot stop until a killing blow, unless knocked out or talked down by someone who succeeds at a Hard roll of Charm, Fast Talk or Intimidate; only one person may try that each round. | manual | `/check` (every melee skill) | Shown, not applied |
 | Insane skill augmentation (insane, p. 78) | One skill (the player picks, the Keeper agrees) is widened by the Cthulhu Mythos, so its goals can be supernatural. | manual | - | Shown, not applied |
 | Insane skill augmentation (insane, p. 78) | One roll is compared with a fifth of the skill and with Cthulhu Mythos: meeting one gives a partial or flawed result, meeting both the full goal. | manual | - | Shown, not applied |
@@ -1330,8 +1330,8 @@ Other limits:
   side in this first version: no Luck button and no after-roll talent buttons (sweep D's one exception: Luck to break
   a tie of two Extreme successes in an attack, p. 62). Each side gets the automatic talent
   die, as `/check` gives it; the starter's `talents:False` takes it off the first side, and the side that answers
-  cannot turn it off (ours). The book does not forbid Luck there; this is our limit, and the first side's message says
-  so;
+  cannot turn it off (ours). The book does not forbid Luck there (Pulp Cthulhu p. 60's example spends Luck on a Dodge
+  in opposed combat); this is our limit, and the first side's message and `/rolls` say only what the bot does;
 - combat, sweep C (docs/ROLLS.md section 13): an opposed roll of Fighting against Fighting is read as an attack by the
   side that started it (ours), said on the comparison, and a Keeper can say the other side attacked, once, until damage
   is rolled from it; Fighting answered with a typed value asks a Keeper whether the defender dodged or fought
@@ -1346,10 +1346,11 @@ Other limits:
 - combat, sweep D (docs/ROLLS.md section 13): the weapons list holds the 1920s and 1930s weapons of both books'
   tables, not those of modern days, nor demolitions, mines and artillery; a magazine with several sizes is entered at
   the first; a blast's falling off with distance, burn and stun are the Keeper's. Several shots (`/check shots:`) take
-  no Luck (ours, as automatic fire) and go at one target: splitting them, and the penalty die of a second barrel at
-  another target, are the player's to add. Heavy Hitter's payment counts only at or after the attack roll and before
-  its Roll damage; one made earlier, or after the damage, is added by hand. Insane brutality is rolled twice even on a
-  roll made with `talents:False` (ours: the talent is not optional). Luck on a tied Extreme is offered only between two
+  no Luck (ours, as automatic fire); a double barrel's two barrels go at one target on one post (two targets: two
+  `/check` rolls, the second with its penalty die, as the post says); other shots can be split between targets at
+  Apply, hit by hit. Heavy Hitter is paid after its melee hit and before its Roll damage (ours: the book ties the die to
+  dealing the damage); a payment with no such hit is refused, nothing spent. Insane brutality is rolled twice even on a
+  roll made with `talents:False` (ours: the talent is not optional), but not under standard 7e rules. Luck on a tied Extreme is offered only between two
   rolls the bot holds (an opposed `/check`), not between a roll and the Keeper's dice;
 - making a character for a campaign ("Making a character for a campaign"): the campaign lists (the `campaign`
   option's list and the Campaign screen) show at most 24 campaigns besides "No campaign" (the Campaign screen holds
@@ -1674,7 +1675,7 @@ Other limits:
   paid); the moments of Iron Liver, Stout Constitution, Tough Guy, Rapid Attack, Fleet Footed and Resourceful (a
   drink, a poison, a round's damage, a fight, an item found). Master of Disguise's Luck buys a die declared on the
   roll (`/check declare:`), so a spend with `/pulp talent_luck` always says it adds the die to no roll; Heavy Hitter
-  says so after a failed melee roll. Natural healing on the personal sheet has no game days and is never warned
+  with no melee hit to go to is refused instead (fx13c), nothing spent. Natural healing on the personal sheet has no game days and is never warned
   about. A roll the player may not see (a concealed check the Keeper made for them, or any private roll not posted)
   is never looked at, so no warning or heal note names or describes it, and a warning may then say no roll was
   found. Luck on a pushed roll was already refused (2.7, docs/ROLLS.md section 8); nothing was added for it;

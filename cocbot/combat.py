@@ -448,11 +448,12 @@ MAX_SHOTS = 10
 
 
 def max_shots(attacks: Optional[str]) -> Tuple[int, bool]:
-    """Sweep D (Keeper Rulebook pp. 113, 405-406; Pulp Cthulhu p. 261): (the most shots a weapon fires in a round, whether
-    each takes a penalty die when more than one is fired) from its attacks text. A number in brackets is the most,
-    each shot with a penalty die ("1 (3)"); "1 or 2" is two barrels, no penalty die (the second at another target takes
-    one: the player adds it); a plain number above 1 is that many attacks ("2"), no penalty die (ours); anything else
-    (1, 1/2, full auto alone) is one."""
+    """Sweep D; fx13c (Keeper Rulebook pp. 113-114, 405; Pulp Cthulhu p. 261; docs/ROLLS.md "Several shots in a round"):
+    (the most shots a weapon fires in a round, whether each takes a penalty die when more than one is fired) from its
+    attacks text. A number in brackets is the most, each shot with a penalty die ("1 (3)"); a plain number above 1
+    ("2", Pulp's semi-automatic shotgun) is read the same way (ours: the books' rule for several single shots); "1 or 2"
+    is two barrels: both at one target, no penalty die (the bot's shots post; at two targets the player fires them as
+    two /check rolls, the second with a penalty die); anything else (1, 1/2, full auto alone) is one."""
     t = _attacks_normal(attacks or "").casefold().replace("或", " or ")
     m = re.search(r"\(\s*(\d+)\s*\)", t)
     if m:
@@ -462,8 +463,32 @@ def max_shots(attacks: Optional[str]) -> Tuple[int, bool]:
         return max(1, min(MAX_SHOTS, max(int(m.group(1)), int(m.group(2))))), False
     m = re.fullmatch(r"\s*(\d+)\s*", t)
     if m:
-        return max(1, min(MAX_SHOTS, int(m.group(1)))), False
+        return max(1, min(MAX_SHOTS, int(m.group(1)))), True       # fx13c: as "1 (N)"
     return 1, False
+
+
+def barrels(attacks: Optional[str]) -> bool:
+    """fx13c: the attacks value is "1 or 2" (two barrels: Keeper Rulebook p. 405, Pulp Cthulhu p. 261)."""
+    t = _attacks_normal(attacks or "").casefold().replace("或", " or ")
+    return re.search(r"(?<![\d/])(\d+)\s*or\s*(\d+)(?![\d/])", t) is not None and "(" not in t
+
+
+def talent_off(conn: sqlite3.Connection, inv, ruleset: Optional[str], key: str,
+               when: Optional[str] = None) -> Optional[str]:
+    """fx13c: why a talent the hero holds does not act on this combat roll: "rules" (the roll's rules are not Pulp),
+    "suspended" (Amnesia suspends the hero's pulp talents: cocbot.pulp.amnesia; at 'when', a roll's time, else now);
+    None when it acts, or when the hero does not hold it (nothing to say). The one question the several-shots and the
+    damage code ask, as every other talent use does."""
+    if inv is None or key not in tuple(getattr(inv, "talents", None) or ()):
+        return None
+    if ruleset != "pulp":
+        return "rules"
+    from cocbot.pulp import amnesia
+    if amnesia.is_pulp_talent(key):
+        held = amnesia.held_at(conn, inv.id, when) if when else amnesia.held(conn, inv.id)
+        if held is not None:
+            return "suspended"
+    return None
 
 
 def plain_ammo(ammo: Optional[str]) -> Optional[int]:
@@ -489,6 +514,10 @@ def roll_malfunction(conn: sqlite3.Connection, roll) -> Optional[Tuple[str, int]
         d = json.loads(r[1] or "{}")
         if d.get("malfunction") is not None:
             return r[0], int(d["malfunction"])
+    shot = _shot_of(conn, roll.id)
+    if shot is not None:                                 # fx13c: a shot of several; its own post judged it
+        (name, d), v = shot
+        return (name, int(d.get("malfunction_at") or v["natural"])) if v.get("malfunction") else None
     from cocbot.characters.sheet_rest import load_weapons
     weapons = [w for w in load_weapons(conn, roll.investigator_id) if w.skill_key == roll.subject_key]
     if len(weapons) == 1 and malfunctioned(roll.natural, weapons[0].malfunction):
@@ -497,6 +526,80 @@ def roll_malfunction(conn: sqlite3.Connection, roll) -> Optional[Tuple[str, int]
         # fx12b: at or above the number of every weapon for the skill: a malfunction whichever was fired
         return ", ".join(w.name for w in weapons), min(int(w.malfunction) for w in weapons)
     return None
+
+
+def _shot_of(conn: sqlite3.Connection, roll_id: int):
+    """fx13c: ((weapon name, detail), the shot's row) when this roll is one of several shots in a round, else None."""
+    r = conn.execute("SELECT weapon_name, detail_json FROM combat_damage WHERE request_key LIKE 'shots:%' AND roll_id<=? "
+                     "ORDER BY roll_id DESC LIMIT 1", (int(roll_id),)).fetchone()
+    if not r:
+        return None
+    d = json.loads(r[1] or "{}")
+    v = next((v for v in d.get("volleys") or () if v.get("roll_id") == int(roll_id)), None)
+    return ((r[0], d), v) if v is not None else None
+
+
+HH_KEY = "heavy_hitter"
+
+
+def _side_wins(conn: sqlite3.Connection, roll) -> bool:
+    from cocbot.rolls.opposed import answered
+    from cocbot.rolls.service import RollService
+    out = answered(RollService(conn), roll.opposed_of)
+    return out is not None and out.winner is not None and out.winner.id == roll.id
+
+
+def hh_paid_rolls(conn: sqlite3.Connection, investigator_id: int) -> dict:
+    """fx13c: {attack roll id: pulp_events id} of the hero's Heavy Hitter payments tied to an attack."""
+    out = {}
+    for event_id, detail in conn.execute("SELECT event_id, detail_json FROM pulp_events WHERE kind='talent_spend' AND "
+                                         "investigator_id=? ORDER BY event_id", (int(investigator_id),)):
+        d = json.loads(detail or "{}")
+        if d.get("talent_key") == HH_KEY and d.get("talent_roll") is not None:
+            out.setdefault(int(d["talent_roll"]), int(event_id))
+    return out
+
+
+def heavy_hitter_target(conn: sqlite3.Connection, inv, campaign_id: Optional[int], user_id: object):
+    """fx13c (Pulp Cthulhu p. 25): the attack a Heavy Hitter payment goes to: the roller's newest combat roll with this
+    hero in the Luck window (in its campaign, or none), which must be a melee hit (the winning side of an opposed
+    attack counts) whose damage is not rolled yet and not paid for already, the talent acting on it. Paying before the
+    attack is refused (ours: the book ties the die to dealing the damage, so the bot ties it to a hit). Returns the
+    roll; raises InvalidState with the reason, before any Luck is taken."""
+    from cocbot.characters.service import InvalidState
+    from cocbot.i18n import Msg
+    from cocbot.pulp.roll_talents import chain
+    from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+    from cocbot.rolls.service import RollService
+    svc = RollService(conn)
+    rows = conn.execute(
+        "SELECT roll_id FROM rolls WHERE investigator_id=? AND campaign_id IS ? AND user_id=? AND subject_kind='skill' "
+        f"AND created_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-{LUCK_WINDOW_SECONDS // 60} minutes') "
+        "ORDER BY roll_id DESC", (int(inv.id), campaign_id, str(user_id))).fetchall()
+    paid = hh_paid_rolls(conn, inv.id)
+    for (rid,) in rows:
+        roll = svc._get(int(rid))
+        if roll is None or roll.replaced_by is not None:
+            continue
+        fam = family(conn, roll.subject_key)
+        if fam is None:
+            continue
+        args = dict(id=roll.id, subject=roll.subject_label, natural=f"{roll.natural:02d}")
+        if fam != MELEE:
+            raise InvalidState(Msg("fx13c_hh_not_melee", **args))
+        hit = _side_wins(conn, roll) if roll.opposed_of is not None else roll.met
+        if not hit:
+            raise InvalidState(Msg("fx13c_hh_missed", **args))
+        if conn.execute("SELECT 1 FROM combat_damage WHERE roll_id=? AND request_key LIKE 'dmg:%'",
+                        (int(roll.id),)).fetchone():
+            raise InvalidState(Msg("fx13c_hh_after_damage", **args))
+        if any(r in paid for r in chain(conn, roll.id)):
+            raise InvalidState(Msg("fx13c_hh_paid", **args))
+        why = talent_off(conn, inv, roll.rules.ruleset, HH_KEY, roll.created_at)
+        if why is not None:
+            raise InvalidState(Msg("fx13c_hh_off_at_roll", **args, why=Msg(f"fx13c_off_{why}")))
+        return roll
+    raise InvalidState(Msg("fx13c_hh_no_hit"))
 
 
 def partial_jams(conn: sqlite3.Connection, roll) -> list:
@@ -752,7 +855,7 @@ def clean_armour(value: object) -> Optional[int]:
 
 
 __all__ = ["AUTO_SKILLS", "BANDS", "Damage", "IMPALE", "IMPALE_WORDS", "MAXIMUM", "NORMAL", "Volley", "automatic",
-           "brutal_hit", "formula_extras", "heavy_hitter_die", "max_shots",
+           "brutal_hit", "formula_extras", "heavy_hitter_die", "max_shots", "barrels", "talent_off",
            "band_formula", "bonus_for", "claim_apply", "clean_armour", "damage_by_id", "damage_by_key", "db_share",
            "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "parse_formula", "partial_jams", "combat_verdict",
            "assumed_attacker", "attacker_swapped", "swap_attacker",

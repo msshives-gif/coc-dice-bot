@@ -183,8 +183,15 @@ def add_damage_buttons(view, db_path: str, roll, lang: str, choices: Sequence[Tu
             from cocbot.rolls.service import RollService
             r = RollService(conn)._get(view.roll_id)
             current = damage_choices(conn, r, getattr(view, "opposed", False)) if r is not None else []
+            why = None
+            if r is not None and not current:            # fx13c: never an empty chooser; the reason instead
+                why = _not_winner(conn, r) if getattr(view, "opposed", False) and not _still_winner(conn, r) \
+                    else Msg("cb_weapon_gone")
         if r is None or str(interaction.user.id) != str(r.user_id):
             await _say(interaction, f"⚠️ {render('cb_not_roller', plang)}")
+            return
+        if why is not None:
+            await _say(interaction, f"⚠️ {localize(why, plang)}")
             return
         await interaction.response.send_message(render("cb_pick_weapon", plang), ephemeral=True,
                                                 view=WeaponPickView(view, current, plang))
@@ -246,11 +253,11 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
             from cocbot.rolls.opposed import answered
             now = answered(RollService(conn), int(roll.opposed_of))
             if now is None or now.winner is None or int(now.winner.id) != int(roll.id):
-                raise InvalidState(Msg("fx12c_not_winner"))
+                raise InvalidState(_not_winner(conn, roll, now))
         choices = dict(damage_choices(conn, roll, opposed))
         if key not in choices:
             if opposed and not _still_winner(conn, roll):  # sweep D: the tie was broken with Luck
-                raise InvalidState(Msg("sw_d_not_winner"))
+                raise InvalidState(_not_winner(conn, roll))
             raise InvalidState(Msg("cb_weapon_gone"))
         detail, name, weapon = _damage_detail(conn, roll, key, opposed)
         if isinstance(detail.get("ammo"), list):
@@ -281,6 +288,20 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
         raise
     conn.commit()
     return dmg, new
+
+
+def _not_winner(conn, roll, now=None) -> Msg:
+    """fx13c: why this side of an opposed roll no longer wins, as it is true: the other side spent Luck and won a tie
+    of two Extreme successes (sw_d_not_winner), or a Keeper said the other side attacked (fx12c_not_winner)."""
+    if now is None and roll.opposed_of is not None:
+        from cocbot.rolls.opposed import answered
+        from cocbot.rolls.service import RollService
+        now = answered(RollService(conn), int(roll.opposed_of))
+    if now is not None and any(r.luck_spent for r in (now.first, now.second)):
+        return Msg("sw_d_not_winner")
+    if now is not None and C.attacker_swapped(conn, now.first.id):
+        return Msg("fx12c_not_winner")
+    return Msg("fx13c_not_winner")
 
 
 def _round_taken(conn, roll_id: int) -> Optional[Tuple[int, str]]:
@@ -359,12 +380,19 @@ def _damage_detail(conn, roll, key: str, opposed: bool):
     detail["used"] = C.formula_text(terms)
     extra, brutal = None, False
     if fam == C.MELEE and inv is not None:               # sweep D: Heavy Hitter and Insane brutality (P pp. 25, 78)
-        paid = _heavy_hitter_paid(conn, roll)
-        if paid is not None:
+        held = tuple(inv.talents or ())
+        paid = _heavy_hitter_paid(conn, roll) if C.HH_KEY in held else None
+        hh_off = C.talent_off(conn, inv, roll.rules.ruleset, C.HH_KEY, roll.created_at)
+        if paid is not None and hh_off is None:
             extra = C.heavy_hitter_die(terms)
             detail["hh_event"] = paid
             detail["hh_die"] = C.term_text(extra) if extra is not None else None
-        brutal = "insane_brutality" in tuple(inv.talents or ())
+        elif C.HH_KEY in held:                           # fx13c: the post says whether Heavy Hitter was used
+            detail["hh_unused"] = hh_off or "unpaid"
+        brutal = "insane_brutality" in held
+        why = C.talent_off(conn, inv, roll.rules.ruleset, "insane_brutality", roll.created_at)
+        if brutal and why is not None:                   # fx13c: left out, and said why
+            brutal, detail["brutal_off"] = False, why
     if brutal:
         kept, other = C.brutal_hit(terms, bonus, kind, extra)
         detail["hits"] = [kept]
@@ -375,26 +403,12 @@ def _damage_detail(conn, roll, key: str, opposed: bool):
 
 
 def _heavy_hitter_paid(conn, roll) -> Optional[int]:
-    """Sweep D (Pulp Cthulhu p. 25): the hero's Heavy Hitter Luck (`/pulp talent_luck`) paid at or after this attack
-    roll (the first roll of its chain), where the roll's Luck is kept, and not yet added to another damage roll: its
-    pulp_events id, else None."""
+    """Sweep D; fx13c (Pulp Cthulhu p. 25): the hero's Heavy Hitter payment (`/pulp talent_luck`) tied to this attack
+    (to it or to a roll of its chain: cocbot.combat.heavy_hitter_target chose it at the payment): its pulp_events id,
+    else None."""
     from cocbot.pulp.roll_talents import chain
-    first = chain(conn, int(roll.id))[0]
-    r = conn.execute("SELECT created_at FROM rolls WHERE roll_id=?", (int(first),)).fetchone()
-    if r is None:
-        return None
-    camp = roll.campaign_id if roll.luck_scope == "campaign" else None
-    for event_id, detail in conn.execute(
-            "SELECT event_id, detail_json FROM pulp_events WHERE kind='talent_spend' AND investigator_id=? AND "
-            "campaign_id IS ? AND created_at >= ? ORDER BY event_id", (int(roll.investigator_id), camp, r[0])):
-        if json.loads(detail or "{}").get("talent_key") != "heavy_hitter":
-            continue
-        used = conn.execute("SELECT 1 FROM combat_damage WHERE detail_json LIKE ? LIMIT 1",
-                            (f'%"hh_event": {int(event_id)},%',)).fetchone() or conn.execute(
-            "SELECT 1 FROM combat_damage WHERE detail_json LIKE ? LIMIT 1", (f'%"hh_event": {int(event_id)}}}%',)).fetchone()
-        if used is None:
-            return int(event_id)
-    return None
+    paid = C.hh_paid_rolls(conn, int(roll.investigator_id))
+    return next((paid[r] for r in chain(conn, int(roll.id)) if r in paid), None)
 
 
 def _opposed_side(conn, roll) -> Optional[str]:
@@ -483,6 +497,14 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
     if "hh_event" in det:                                # sweep D: Heavy Hitter's die, paid with Luck
         lines.append(render("sw_d_hh_line", lang, die=det["hh_die"]) if det.get("hh_die") else
                      render("sw_d_hh_no_die", lang))
+    elif det.get("hh_unused") == "unpaid":               # fx13c: said either way
+        lines.append(render("fx13c_hh_unpaid", lang))
+    elif det.get("hh_unused"):
+        lines.append(render("fx13c_left_out", lang, talent=render("sw_d_hh_part", lang),
+                            why=render(f"fx13c_off_{det['hh_unused']}", lang)))
+    if det.get("brutal_off"):
+        lines.append(render("fx13c_left_out", lang, talent=render("fx13c_brutal_name", lang),
+                            why=render(f"fx13c_off_{det['brutal_off']}", lang)))
     if det.get("brutal"):                                # sweep D: Insane brutality, the higher of two kept
         lines.append(render("sw_d_brutal_line", lang, kept=hit["total"], other=det["brutal"]["total"],
                             sum=hit_text(det["brutal"], lang)))
@@ -771,7 +793,8 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
     det = d.detail
     skill = (det.get("skill_names") or {}).get(lang) or det.get("skill") or ""
     dice_ = render("sw_d_shots_rapid" if det.get("rapid_fire") else
-                   "sw_d_shots_penalty" if det.get("penalty") else "sw_d_shots_no_penalty", lang)
+                   "sw_d_shots_penalty" if det.get("penalty") else
+                   "fx13c_shots_barrels" if det.get("barrels") else "fx13c_shots_no_penalty", lang)
     lines = [render("sw_d_shots_head", lang, hero=det.get("hero") or "?", weapon=d.weapon_name, n=det["n"],
                     skill=skill, value=det.get("value") or 0, dice=dice_)]
     band = det.get("band")
@@ -779,6 +802,9 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
         where = render("cb_base_range_one", lang, weapon=d.weapon_name, range=det["base_range"]) \
             if det.get("base_range") else render("cb_base_range_none", lang)
         lines.append(render("cb_range_line", lang, band=render(f"cb_band_{band}", lang), where=where))
+    if det.get("rapid_off"):                             # fx13c: Rapid Fire held, left out, and why
+        lines.append(render("fx13c_left_out", lang, talent=render("fx13c_rapid_name", lang),
+                            why=render(f"fx13c_off_{det['rapid_off']}", lang)))
     lines += [_shot_line(v, lang) for v in det["volleys"]]
     if det.get("stopped"):
         lines.append(render("sw_d_shots_stopped", lang, left=det["stopped"]))
@@ -811,10 +837,27 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("sw_d_shots_ammo_hand", lang, used=det.get("fired", 0)))
     elif ammo is not None:
         lines.append(render("cb_ammo_left", lang, before=ammo[0], after=ammo[1]))
-    lines.append(render("sw_d_shots_no_luck", lang))
+    # fx13c: the hint names the dice each shot rolled alone takes, as this post gave them (docs/ROLLS.md)
+    if "barrels" in det:
+        lines.append(render("fx13c_shots_foot_penalty" if det.get("penalty") and not det.get("rapid_fire") else
+                            "fx13c_shots_foot_barrels" if det.get("barrels") else "fx13c_shots_foot_clean", lang))
+    else:                                                # a post rolled before fx13c keeps its own words
+        lines.append(render("sw_d_shots_no_luck", lang))
+    lines += _applied_hit_lines(det, lang)
     if d.applied_to is not None:
         lines.append(render("cb_applied_mark", lang))
     return lines
+
+
+def _applied_hit_lines(det: dict, lang: str) -> List[str]:
+    """fx13c: on a several-shots post applied hit by hit, which shot went to whom so far."""
+    applied = det.get("applied_hits") or {}
+    if not applied:
+        return []
+    hits = det.get("hits") or []
+    parts = [render("fx13c_applied_one", lang, shot=hits[int(n) - 1].get("shot", n) if int(n) <= len(hits) else n,
+                    name=v[1]) for n, v in sorted(applied.items(), key=lambda kv: int(kv[0]))]
+    return [render("fx13c_applied_hits", lang, list=" · ".join(parts))]
 
 
 def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, request_id: object):
@@ -853,7 +896,13 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     if ammo is not None and n > ammo:
         raise InvalidState(Msg("sw_d_shots_ammo", weapon=weapon.name, ammo=ammo, n=n))
     _, penalty = C.max_shots(weapon.attacks)
-    rapid = penalty and target.key == "handgun" and "rapid_fire" in tuple(inv.talents or ())
+    penalty = penalty and n > 1                          # fx13c: one shot alone takes none (K p. 405)
+    two_barrels = C.barrels(weapon.attacks) and n > 1
+    rapid, rapid_off = False, None
+    if penalty and target.key == "handgun" and "rapid_fire" in tuple(inv.talents or ()):
+        # fx13c: the question every talent use asks (cocbot.combat.talent_off), and /check talents:False
+        rapid_off = "switch" if args.talents is False else C.talent_off(conn, inv, plan.rules.ruleset, "rapid_fire")
+        rapid = rapid_off is None
     bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty)
     if penalty and not rapid:
         from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
@@ -901,6 +950,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                   "skill_names": {code: skill_name(conn, target.key, code) for code in ("en", "zh")},
                   "base_range": weapon.range or "", "band": args.range or None, "penalty": penalty,
                   "rapid_fire": bool(rapid), "volleys": rows, "hits": hits,
+                  "barrels": two_barrels, "rapid_off": rapid_off, "malfunction_at": weapon.malfunction,
                   "hit_count": sum(r["hits"] for r in rows), "fired": fired, "stopped": stopped,
                   "formula": weapon.damage or "", "used": C.formula_text(terms) if terms else "",
                   "unreadable": terms is None, "impales": imp, "family": fam, "imp_src": imp_src,
@@ -1245,7 +1295,7 @@ class ApplyPickView(discord.ui.View):
 
     def __init__(self, parent: DamageView, people, lang: str):
         super().__init__(timeout=DAMAGE_WINDOW)
-        self.parent, self.lang, self.used = parent, lang, False
+        self.parent, self.lang, self.used, self.people = parent, lang, False, list(people)
         opts = [discord.SelectOption(label=_armour_option(name, a, lang) if a else name[:100], value=str(iid))
                 for iid, name, a in people[:25]]
         self.select = discord.ui.Select(placeholder=label("cb_apply_pick", lang, 150), options=opts, row=0)
@@ -1253,33 +1303,76 @@ class ApplyPickView(discord.ui.View):
         self.add_item(self.select)
 
     async def _picked(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sanity_day_views import send_parts
         values = getattr(self.select, "values", None) or []
         if not values or self.used:
             if self.used:
                 await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
-        self.used = True
-        try:
-            with get_conn(self.parent.db_path) as conn:
-                outcome = apply_damage(conn, interaction.user.id, self.parent.damage_id, int(values[0]))
-        except CharacterError as e:
-            self.used = False
-            await _say(interaction, _err(e, self.lang))
+        d = self.parent._damage()
+        left = _hits_left(d) if d is not None and d.detail.get("shots") else []
+        if len(left) > 1:                                # fx13c: several shots: which hits go to this participant
+            name = next((n for i, n, _ in self.people if str(i) == str(values[0])), "?")
+            await interaction.response.edit_message(content=render("fx13c_pick_hits", self.lang, name=name),
+                                                    view=HitPickView(self.parent, d, left, int(values[0]), self.lang))
             return
-        self.stop()
-        text, view = applied_post(self.parent.db_path, outcome, self.lang, str(interaction.id))
-        await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
-        try:
-            await send_parts(interaction.followup.send, interaction.followup.send, text, view,
-                             allowed_mentions=discord.AllowedMentions.none())
-        except discord.HTTPException:
-            log.warning("Could not post applied damage %s", self.parent.damage_id)
-            await interaction.followup.send(f"{render('pp_post_failed', self.lang)}\n{text}"[:2000], ephemeral=True)
-        if self.parent.apply_button is not None:
-            self.parent.remove_item(self.parent.apply_button)
-            self.parent.apply_button = None
-        await self.parent.redraw(self.parent.message, interaction.followup.send)
+        await apply_and_post(self, interaction, int(values[0]))
+
+
+def _hits_left(d: C.Damage) -> List[int]:
+    applied = d.detail.get("applied_hits") or {}
+    return [] if d.applied_to is not None else [n for n in range(1, len(d.hits) + 1) if str(n) not in applied]
+
+
+async def apply_and_post(picker, interaction: discord.Interaction, investigator_id: int,
+                         hit_numbers: Optional[Sequence[int]] = None) -> None:
+    """The Keeper's Apply: the hits applied (all, or hit_numbers), the applied post, the damage post drawn again."""
+    from apps.discord_bot.sanity_day_views import send_parts
+    parent, lang = picker.parent, picker.lang
+    picker.used = True
+    try:
+        with get_conn(parent.db_path) as conn:
+            outcome = apply_damage(conn, interaction.user.id, parent.damage_id, investigator_id, hit_numbers)
+    except CharacterError as e:
+        picker.used = False
+        await _say(interaction, _err(e, lang))
+        return
+    picker.stop()
+    text, view = applied_post(parent.db_path, outcome, lang, str(interaction.id))
+    await interaction.response.edit_message(content=render("pp_posted", lang), view=None)
+    try:
+        await send_parts(interaction.followup.send, interaction.followup.send, text, view,
+                         allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException:
+        log.warning("Could not post applied damage %s", parent.damage_id)
+        await interaction.followup.send(f"{render('pp_post_failed', lang)}\n{text}"[:2000], ephemeral=True)
+    if parent.apply_button is not None and outcome.damage.applied_to is not None:   # fx13c: hits left: Apply stays
+        parent.remove_item(parent.apply_button)
+        parent.apply_button = None
+    await parent.redraw(parent.message, interaction.followup.send)
+
+
+class HitPickView(discord.ui.View):
+    """fx13c: several shots, several hits: the Keeper picks which go to the participant chosen (private); the rest
+    stay on the post for another Apply."""
+
+    def __init__(self, parent: DamageView, d: C.Damage, left: Sequence[int], investigator_id: int, lang: str):
+        super().__init__(timeout=DAMAGE_WINDOW)
+        self.parent, self.lang, self.used, self.investigator_id = parent, lang, False, investigator_id
+        opts = [discord.SelectOption(label=label("fx13c_hit_option", lang, 100, shot=d.hits[n - 1].get("shot", n),
+                                                 total=d.hits[n - 1]["total"]), value=str(n), default=True)
+                for n in left[:25]]
+        self.select = discord.ui.Select(placeholder=label("fx13c_pick_hits_ph", lang, 150), options=opts, row=0,
+                                        min_values=1, max_values=len(opts))
+        self.select.callback = self._picked  # type: ignore[assignment]
+        self.add_item(self.select)
+
+    async def _picked(self, interaction: discord.Interaction) -> None:
+        values = getattr(self.select, "values", None) or []
+        if not values or self.used:
+            if self.used:
+                await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            return
+        await apply_and_post(self, interaction, self.investigator_id, [int(v) for v in values])
 
 
 # --- applying the damage --------------------------------------------------------------------------------------------
@@ -1333,11 +1426,13 @@ def _paid_soak(conn, d: C.Damage, investigator_id: int) -> Optional[dict]:
     return None
 
 
-def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int) -> Applied:
+def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
+                 hit_numbers: Optional[Sequence[int]] = None) -> Applied:
     """The damage of a post applied to one active participant by a Keeper of its campaign: each hit, less the armour
     typed on the post and the participant's own armour, one call of the campaign's hit-point writer (quick_adjust, as
-    /keeper adjust), in order, so the wound rules judge each hit. Once per damage post. Rows: (hit number, total,
-    after armour, after own armour, QuickResult or None for nothing that got through)."""
+    /keeper adjust), in order, so the wound rules judge each hit. Once per damage post; fx13c: hit_numbers (1-based)
+    applies only those hits (several shots at several targets), each hit once, the post done when every hit is. Rows:
+    (hit number, total, after armour, after own armour, QuickResult or None for nothing that got through)."""
     from cocbot.campaigns.quick_adjust import quick_adjust
     from cocbot.campaigns.service import CampaignService
     from cocbot.characters.sheet_rest import load
@@ -1352,7 +1447,19 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int) -
         conn.commit()
     conn.execute("BEGIN IMMEDIATE")
     try:
-        if not C.claim_apply(conn, d.id, investigator_id, actor_id):
+        d = C.damage_by_id(conn, d.id) or d
+        before = dict(d.detail)
+        applied = dict(d.detail.get("applied_hits") or {})
+        remaining = [n for n in range(1, len(d.hits) + 1) if str(n) not in applied]
+        chosen = sorted({int(n) for n in hit_numbers}) if hit_numbers else remaining
+        if d.applied_to is None and (not chosen or any(n not in remaining for n in chosen)):
+            raise InvalidState(Msg("fx13c_hits_taken"))
+        if chosen != remaining or applied:               # fx13c: hit by hit; the post is done with its last hit
+            for n in chosen:
+                applied[str(n)] = [int(investigator_id), entry.investigator.name]
+            conn.execute("UPDATE combat_damage SET detail_json=? WHERE damage_id=?",
+                         (json.dumps(dict(d.detail, applied_hits=applied), ensure_ascii=False, sort_keys=True), d.id))
+        if chosen == remaining and not C.claim_apply(conn, d.id, investigator_id, actor_id):
             raise InvalidState(Msg("cb_applied_already", name=_name_of_conn(conn, d.applied_to or investigator_id)))
         soak = _paid_soak(conn, d, investigator_id)       # sweep C: a paid Tough Guy, taken off here once
         if soak is not None and soak.get("receipt"):      # its receipt entered the hit: not a second time
@@ -1371,6 +1478,8 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int) -
     weapon = d.weapon_name or "unarmed"
     taken = 0
     for n, h in enumerate(hits, 1):
+        if n not in chosen:
+            continue
         after = C.through(h["total"], d.armour)
         amount = C.through(after, own)
         if left and amount > 0:
@@ -1388,8 +1497,8 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int) -
             res = quick_adjust(conn, actor_id, resolve, {"hp": f"-{amount}"}, reason=reason)
         except CharacterError:
             if all(r[4] is None for r in rows):         # nothing written yet: the post can be applied again
-                conn.execute("UPDATE combat_damage SET applied_to=NULL, applied_by=NULL, applied_at=NULL "
-                             "WHERE damage_id=?", (d.id,))
+                conn.execute("UPDATE combat_damage SET applied_to=NULL, applied_by=NULL, applied_at=NULL, detail_json=? "
+                             "WHERE damage_id=?", (json.dumps(before, ensure_ascii=False, sort_keys=True), d.id))
                 conn.commit()
             raise
         rows.append((n, h["total"], after, amount, res))

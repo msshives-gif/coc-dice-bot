@@ -111,6 +111,7 @@ class PulpActionResult:
     medicine_success: bool = False            # heal: natural healing with a successful daily Medicine roll
     applied: Optional[bool] = None            # heal: True when the HP were written (False only on events before lane Rs2)
     talent_key: Optional[str] = None
+    talent_roll: Optional[int] = None         # fx13c: Heavy Hitter: the attack roll the payment belongs to
     recovery_roll: Optional[int] = None       # recover_luck: the 1D100
     recovery_beat_luck: Optional[bool] = None
     recovery_dice: Tuple[int, ...] = ()
@@ -140,6 +141,7 @@ class PulpExpectation:
     campaign_id: Optional[int]
     luck: int
     cost: int
+    target_roll: Optional[int] = None         # fx13c: Heavy Hitter: the attack the prompt named
 
 
 @dataclass(frozen=True)
@@ -180,6 +182,9 @@ class PulpPreview:
     round_costs: Tuple[int, ...] = ()         # stay_conscious: costs of rounds 1..max(round, 3)
     next_round_cost: Optional[int] = None
     talent_key: Optional[str] = None          # talent_spend
+    talent_roll: Optional[int] = None         # fx13c: Heavy Hitter: the attack it goes to, its skill and its roll
+    talent_roll_subject: Optional[str] = None
+    talent_roll_natural: Optional[int] = None
     san_before: Optional[int] = None          # halve_sanity (lane Rs2): SAN now and after the remaining loss
     san_after: Optional[int] = None
     held_states: Optional[Tuple[str, ...]] = None   # avoid_death in a campaign (lane S1): the bot's states held now
@@ -187,7 +192,7 @@ class PulpPreview:
 
     def expected(self) -> PulpExpectation:
         """DX1: the expectation a confirmation of this preview carries to its action."""
-        return PulpExpectation(self.investigator_id, self.campaign_id, self.luck, self.cost)
+        return PulpExpectation(self.investigator_id, self.campaign_id, self.luck, self.cost, self.talent_roll)
 
 
 _DETAIL_FIELDS = [f.name for f in dataclasses.fields(PulpActionResult)
@@ -639,7 +644,8 @@ class PulpService:
             return
         luck = int(hero.inv.luck)  # type: ignore[arg-type]
         actual = PulpExpectation(hero.inv.id, hero.ctx.campaign.id if hero.ctx else None, luck,
-                                 luck - int(outcome["luck_after"]))  # type: ignore[call-overload]
+                                 luck - int(outcome["luck_after"]),  # type: ignore[call-overload]
+                                 outcome.get("talent_roll"))  # type: ignore[arg-type]
         if actual != expect:
             raise InvalidState(Msg("pulp_changed"))
 
@@ -814,7 +820,14 @@ class PulpService:
         if why is not None:
             raise InvalidState(why)
         self._need(luck, t.luck_cost)
-        return {"cost": t.luck_cost, "luck_after": luck - t.luck_cost, "talent_key": key}
+        out: Dict[str, object] = {"cost": t.luck_cost, "luck_after": luck - t.luck_cost, "talent_key": key}
+        from cocbot.combat import HH_KEY, heavy_hitter_target
+        if key == HH_KEY:               # fx13c: the payment belongs to one melee hit, or is refused before any Luck
+            roll = heavy_hitter_target(self.conn, hero.inv, hero.ctx.campaign.id if hero.ctx is not None else None,
+                                       hero.inv.owner_user_id)
+            out.update(talent_roll=roll.id, talent_roll_subject=roll.subject_label,
+                       talent_roll_natural=int(roll.natural))
+        return out
 
     @staticmethod
     def _outcome(terms: Dict[str, object], *keys: str) -> Dict[str, object]:
@@ -964,7 +977,7 @@ class PulpService:
         key = str(talent_key or "").strip().lower()
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
-            return self._outcome(self._talent_spend_terms(hero, luck, key), "talent_key")
+            return self._outcome(self._talent_spend_terms(hero, luck, key), "talent_key", "talent_roll")
         return self._run(actor_id, guild_id, channel_id, "talent_spend", request_id, plan, expect, expect_rev)
 
     # --- 2.15 healing --------------------------------------------------------------------------

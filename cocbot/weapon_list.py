@@ -40,7 +40,7 @@ def get(weapon_id: str) -> Optional[dict]:
 def values(entry: dict, ruleset: Optional[str]) -> dict:
     """The entry as written to a sheet of this ruleset: Pulp Cthulhu's values, the Keeper Rulebook's (its "k") for a
     standard 7e investigator."""
-    out = {k: v for k, v in entry.items() if k != "k"}
+    out = {k: v for k, v in entry.items() if k not in ("k", "aliases")}
     if ruleset != "pulp":
         out.update(entry.get("k") or {})
     return out
@@ -55,14 +55,15 @@ def _fold(text: str) -> str:
 
 
 def search(text: str) -> List[dict]:
-    """The weapons whose English or Chinese name holds every word typed (any case, punctuation ignored); a Chinese
-    word anywhere in the Chinese name."""
+    """The weapons whose English or Chinese name, or one of its aliases, holds every word typed (any case, punctuation
+    ignored); a Chinese word anywhere in the Chinese name."""
     words = [w for w in _fold(text).split(" ") if w]
     if not words:
         return []
     out = []
     for w in weapons():
-        hay = f"{_fold(w['en'])} {_fold(w['zh'])} {w['id'].replace('_', ' ')}"
+        hay = f"{_fold(w['en'])} {_fold(w['zh'])} {w['id'].replace('_', ' ')} " \
+              + " ".join(_fold(a) for a in w.get("aliases") or ())          # fx13c: a few other names ("tommy")
         if all(x in hay for x in words):
             out.append(w)
     return out
