@@ -7,6 +7,7 @@ change to HP, MP, Sanity or Luck, so none is refused while the investigator play
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
@@ -44,6 +45,7 @@ class Weapon:
     ammo: Optional[str] = None
     malfunction: Optional[int] = None
     impales: Optional[int] = None          # lane CB: 1 / 0 as the player set it; None: from its skill and name
+    db_share: Optional[str] = None         # sweep D: full / half / none from the weapons list; None: name and family
 
 
 @dataclass(frozen=True)
@@ -124,10 +126,10 @@ def load(conn: sqlite3.Connection, investigator_id: int) -> SheetRest:
 
 
 def load_weapons(conn: sqlite3.Connection, investigator_id: int) -> List[Weapon]:
-    rows = conn.execute("SELECT weapon_id, name, skill_key, damage, attacks, weapon_range, ammo, malfunction, impales "
-                        "FROM investigator_weapons WHERE investigator_id=? ORDER BY weapon_id",
+    rows = conn.execute("SELECT weapon_id, name, skill_key, damage, attacks, weapon_range, ammo, malfunction, impales, "
+                        "db_share FROM investigator_weapons WHERE investigator_id=? ORDER BY weapon_id",
                         (int(investigator_id),)).fetchall()
-    return [Weapon(int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8]) for r in rows]
+    return [Weapon(int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9]) for r in rows]
 
 
 def fellows(conn: sqlite3.Connection, investigator_id: int) -> List[Tuple[str, List[str]]]:
@@ -236,7 +238,9 @@ def split_weapon_tail4(text: Optional[object]) -> Tuple[Optional[str], Optional[
     s = str(text or "").replace("／", "/").strip()
     if not s:
         return None, None, None, None
-    parts = [p.strip() or None for p in s.split("/")]
+    # sweep D: parts set apart by a slash with spaces round it keep a slash of their own ("1/2 / 1 / 96": a crossbow's
+    # attacks, as the form shows a weapon taken from the weapons list)
+    parts = [p.strip() or None for p in (re.split(r"\s+/\s+", s) if re.search(r"\s/\s", s) else s.split("/"))]
     if len(parts) > 4:
         raise ValidationError(Msg("cb_weapon_tail"))
     parts += [None] * (4 - len(parts))
@@ -359,10 +363,12 @@ class SheetRestService:
     def add_weapon(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None, *,
                    name: object, skill: object, damage: object = None, attacks: object = None,
                    weapon_range: object = None, ammo: object = None, malfunction: object = None,
-                   impales: object = None) -> Weapon:
+                   impales: object = None, db_share: Optional[str] = None) -> Weapon:
         svc = self.investigators
         with svc.writing(actor_id, investigator_id, expect_rev) as inv:
             fields = self._weapon_fields(inv, name, skill, damage, attacks, weapon_range, ammo, malfunction, impales)
+            if db_share in ("full", "half", "none"):      # sweep D: a weapon taken from the weapons list
+                fields["db_share"] = db_share
             if len(load_weapons(self.conn, inv.id)) >= WEAPONS_MAX:
                 raise ValidationError(Msg("b1_weapons_full", max=WEAPONS_MAX))
             cols = list(fields)

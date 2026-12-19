@@ -68,7 +68,7 @@ class OpposedView(discord.ui.View):
         self.add_item(self.against_button)
 
     def embed(self, roll: Roll, started: bool = False) -> discord.Embed:
-        lines = ([render("po_started", self.lang)] if started else []) + [render("po_no_luck_line", self.lang)]
+        lines = ([render("po_started", self.lang)] if started else []) + [render("sw_d_opp_luck_line", self.lang)]
         return roll_embed(self.db_path, roll, self.names[roll.id], self.lang, lines)
 
     def text(self, out: Opposed, lang: str) -> str:
@@ -171,6 +171,63 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
         more = await interaction.followup.send(content=extra[:2000], view=damage, wait=True,
                                                allowed_mentions=discord.AllowedMentions.none())
         hold(damage, more)
+    await _offer_tie_luck(p, interaction, out)
+
+
+async def _offer_tie_luck(p: OpposedView, interaction: discord.Interaction, out: Opposed) -> None:
+    """Sweep D (Pulp Cthulhu p. 62): both sides of an attack hold an Extreme success: the side the tie goes against may
+    spend Luck to lower the roll to 01 and win it; offered just below, to that side's roller."""
+    from cocbot.rolls.opposed import tie_luck
+    with get_conn(p.db_path) as conn:
+        offer = tie_luck(RollService(conn), out)
+    if offer is None:
+        return
+    view = TieLuckView(p, out.first.id, offer, p.lang)
+    text = render("sw_d_tie_offer", p.lang, name=offer.roll.investigator_name or "?", cost=offer.cost,
+                  natural=f"{offer.roll.natural:02d}", luck=offer.luck)
+    sent = await interaction.followup.send(content=text[:2000], view=view, wait=True,
+                                           allowed_mentions=discord.AllowedMentions.none())
+    from apps.discord_bot.pulp_next import hold
+    hold(view, sent)
+
+
+class TieLuckView(discord.ui.View):
+    """Sweep D: one button, "Spend N Luck: 01 wins the tie", for the roller of the side it helps; once. The result is
+    judged again and posted below (with the new winner's damage buttons); the old winner's buttons no longer roll."""
+
+    def __init__(self, parent: OpposedView, first_id: int, offer, lang: str):
+        super().__init__(timeout=OPPOSED_WINDOW_SECONDS)
+        self.parent, self.first_id, self.user_id, self.message = parent, first_id, str(offer.roll.user_id), None
+        self.luck_button = discord.ui.Button(label=label("sw_d_btn_tie", lang, 80, cost=offer.cost), emoji="🍀",
+                                             style=discord.ButtonStyle.success)
+        self.luck_button.callback = self._press  # type: ignore[assignment]
+        self.add_item(self.luck_button)
+
+    async def _press(self, interaction: discord.Interaction) -> None:
+        from cocbot.rolls.opposed import spend_tie_luck
+        lang = _lang(self.parent.db_path, interaction.user.id, getattr(interaction, "locale", None))
+        if str(interaction.user.id) != self.user_id:
+            await _reply(interaction, f"⚠️ {render('sw_d_tie_not_yours', lang)}")
+            return
+        try:
+            with get_conn(self.parent.db_path) as conn:
+                out = spend_tie_luck(RollService(conn), self.first_id, interaction.user.id,
+                                     request_id=f"tie:{getattr(interaction, 'id', '')}")
+        except CharacterError as e:
+            await _reply(interaction, _err(e, lang))
+            return
+        self.stop()
+        message = getattr(interaction, "message", None)
+        if message is not None:
+            try:
+                await message.edit(view=None)
+            except discord.HTTPException:           # pragma: no cover - message gone
+                log.warning("Could not remove the tie Luck button of opposed roll %s", self.first_id)
+        await post_outcome(self.parent, interaction, out, interaction.response.send_message)
+
+    async def on_timeout(self) -> None:
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
 
 
 class DefenceView(discord.ui.View):
@@ -290,4 +347,5 @@ def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None
     view.swap_button = b  # type: ignore[attr-defined]
 
 
-__all__ = ["DefenceView", "OpposedModal", "OpposedView", "add_swap_button", "post_outcome", "start_opposed"]
+__all__ = ["add_swap_button", "DefenceView", "OpposedModal", "OpposedView", "post_outcome", "start_opposed",
+           "TieLuckView"]

@@ -629,7 +629,7 @@
      "on": [
       "talent_luck"
      ],
-     "how": "Roll that extra die with the damage (/roll) and add it."
+     "how": "Pay it after the hit and before pressing Roll damage: the bot adds the die there (by hand with /roll only where no Roll damage is offered)."
     }
    ],
    "effects": {},

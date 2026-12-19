@@ -188,6 +188,7 @@ def register_commands(bot: CocBot) -> None:
         opposed="Start an opposed roll: anyone else presses Roll against to roll the other side (no difficulty)",
         range="Firearms, Throw, bows: the range band (long: Hard, very long: Extreme, point-blank: a bonus die)",
         bullets="Automatic fire (Submachine Gun, Machine Gun, burst or auto weapons): how many bullets",
+        shots="Several shots in one round with one weapon (a handgun's 1 (3), a shotgun's 1 or 2): how many",
     )
     @app_commands.choices(difficulty=DIFFICULTY_CHOICES, range=RANGE_CHOICES)
     async def check(
@@ -201,6 +202,7 @@ def register_commands(bot: CocBot) -> None:
         opposed: bool = False,
         range: Optional[app_commands.Choice[str]] = None,
         bullets: Optional[app_commands.Range[int, 1, 100]] = None,
+        shots: Optional[app_commands.Range[int, 1, 10]] = None,
     ) -> None:
         from apps.discord_bot.views import Ctx
         from cocbot.i18n import render
@@ -209,7 +211,18 @@ def register_commands(bot: CocBot) -> None:
         lang = "en"
         channel_id = getattr(interaction, "channel_id", None)
         args = CheckArgs(target_or_skill, bonus_penalty, difficulty.value if difficulty else "regular", talents, hidden,
-                         declare, range.value if range else None, int(bullets or 0))
+                         declare, range.value if range else None, int(bullets or 0), int(shots or 0))
+        if shots and shots > 1 and (bullets or opposed):     # sweep D: several shots are neither
+            with get_conn(bot.db_path) as conn:
+                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            await interaction.response.send_message(f"❌ {render('sw_d_shots_not_with', lang)}", ephemeral=True)
+            return
+        if shots and shots > 1:                 # sweep D: several shots in a round, one post as automatic fire
+            from apps.discord_bot.combat_views import several_shots
+            with get_conn(bot.db_path) as conn:
+                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            await several_shots(bot.db_path, interaction, args, lang)
+            return
         if (range or bullets) and opposed:      # lane CB: a range or bullets go with an attack, not an opposed roll
             with get_conn(bot.db_path) as conn:
                 lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))

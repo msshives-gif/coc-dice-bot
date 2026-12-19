@@ -192,7 +192,19 @@ def _normal(text: str) -> str:
     t = (text or "").upper().replace(" ", "").replace("＋", "+").replace("－", "-").replace("–", "-")
     for half in ("½DB", "DB/2", "HALFDB", "1/2DB"):
         t = t.replace(half, "HDB")
+    for word in EXTRA_WORDS:               # sweep D: "+burn", "+stun" are the Keeper's (formula_extras), not dice
+        t = t.replace("+" + word.upper(), "")
     return t
+
+
+EXTRA_WORDS = ("burn", "stun")
+
+
+def formula_extras(text: Optional[str]) -> List[str]:
+    """Sweep D: the words of a weapons-table formula that are not dice ("1D6+burn", "1D3+stun"): the bot rolls the
+    dice and the post says the Keeper applies these."""
+    t = (text or "").upper().replace(" ", "")
+    return [w for w in EXTRA_WORDS if "+" + w.upper() in t]
 
 
 def _parse_one(t: str) -> Optional[List[Term]]:
@@ -297,7 +309,8 @@ def bonus_for(fam: Optional[str], damage_bonus: Optional[str]) -> Tuple[Optional
     return db_terms(damage_bonus, share), share
 
 
-def share_why(fam: Optional[str], terms: Sequence[Term], name: Optional[str]) -> Tuple[str, str]:
+def share_why(fam: Optional[str], terms: Sequence[Term], name: Optional[str],
+              setting: Optional[str] = None) -> Tuple[str, str]:
     """Sweep C: (the share of the damage bonus a weapon adds, why). A firearm adds none, even when its formula writes
     DB ('family'; the post says so). Else a formula that writes its damage bonus is used as written: DB full, half DB
     half ('formula'); a formula that writes none takes the weapon's entry in data/combat_weapons.json by name ('name':
@@ -308,6 +321,8 @@ def share_why(fam: Optional[str], terms: Sequence[Term], name: Optional[str]) ->
     written = next((t.kind for t in terms if t.kind in ("db", "hdb")), None)
     if written is not None:
         return ("full" if written == "db" else "half"), "formula"
+    if setting in ("full", "half", "none"):              # sweep D: the weapon's own (from the weapons list)
+        return setting, "sheet"
     row = weapon_default(name)
     if row is not None and row.get("db") in ("full", "half", "none"):
         return row["db"], "name"
@@ -336,20 +351,39 @@ def _part(kind: str, t: Term, how: str) -> dict:
     return {"k": kind, "how": how, "expr": term_text(t), "dice": rolled, "v": t.sign * total, "neg": t.sign < 0}
 
 
-def roll_hit(weapon: Sequence[Term], bonus: Optional[List[Term]], kind: str = NORMAL) -> dict:
+def roll_hit(weapon: Sequence[Term], bonus: Optional[List[Term]], kind: str = NORMAL,
+             extra_die: Optional[Term] = None) -> dict:
     """One hit: every part shown and the total (never below 0: ours). bonus: the damage bonus at its share ([]: none;
     None: unknown, said on the post). MAXIMUM and IMPALE take the weapon and the bonus at their maximum; IMPALE adds
     another damage roll of the weapon: its dice rolled and its fixed numbers, not the bonus (sweep C: the Keeper
     Rulebook's worked example on p. 118 adds the Thompson's +2 again). A formula that subtracts DB ("1D6-DB")
-    subtracts the bonus."""
+    subtracts the bonus. Sweep D: extra_die is Heavy Hitter's die (heavy_hitter_die), rolled with the weapon's dice (at
+    its maximum on an Extreme hit, ours); an impale's further roll is the weapon's own damage, without it (ours)."""
     how = "roll" if kind == NORMAL else "max"
     own = [t for t in weapon if t.kind not in ("db", "hdb")]
     db_sign = next((t.sign for t in weapon if t.kind in ("db", "hdb")), 1)
     parts = [_part("weapon", t, how) for t in own]
+    if extra_die is not None:
+        parts.append(_part("hh", extra_die, how))
     parts += [_part("db", Term(t.sign * db_sign, t.kind, t.count, t.sides, t.value), how) for t in bonus or ()]
     if kind == IMPALE:
         parts += [_part("extra", t, "roll") for t in own]
     return {"kind": kind, "parts": parts, "total": max(0, sum(p["v"] for p in parts)), "db_unknown": bonus is None}
+
+
+def heavy_hitter_die(weapon: Sequence[Term]) -> Optional[Term]:
+    """Sweep D (Pulp Cthulhu p. 25): one more die of the weapon's own type: the sides of its first die (1D3 unarmed,
+    1D6 a sword); None for a formula with no die."""
+    first = next((t for t in weapon if t.kind == "dice" and t.sign > 0), None)
+    return Term(1, "dice", 1, first.sides) if first is not None else None
+
+
+def brutal_hit(weapon: Sequence[Term], bonus: Optional[List[Term]], kind: str = NORMAL,
+               extra_die: Optional[Term] = None) -> Tuple[dict, dict]:
+    """Sweep D (Pulp Cthulhu p. 78, Insane brutality): the whole hit rolled twice; (the higher, the other). A tie keeps
+    the first."""
+    a, b = roll_hit(weapon, bonus, kind, extra_die), roll_hit(weapon, bonus, kind, extra_die)
+    return (a, b) if a["total"] >= b["total"] else (b, a)
 
 
 def through(total: int, armour: Optional[int]) -> int:
@@ -408,6 +442,28 @@ def volley_hits(bullets: int, met: bool, extreme: bool, difficulty: Optional[str
     if extreme and difficulty not in ("extreme", "critical"):
         return bullets, half
     return half, 0
+
+
+MAX_SHOTS = 10
+
+
+def max_shots(attacks: Optional[str]) -> Tuple[int, bool]:
+    """Sweep D (Keeper Rulebook pp. 113, 405-406; Pulp Cthulhu p. 261): (the most shots a weapon fires in a round, whether
+    each takes a penalty die when more than one is fired) from its attacks text. A number in brackets is the most,
+    each shot with a penalty die ("1 (3)"); "1 or 2" is two barrels, no penalty die (the second at another target takes
+    one: the player adds it); a plain number above 1 is that many attacks ("2"), no penalty die (ours); anything else
+    (1, 1/2, full auto alone) is one."""
+    t = _attacks_normal(attacks or "").casefold().replace("或", " or ")
+    m = re.search(r"\(\s*(\d+)\s*\)", t)
+    if m:
+        return max(1, min(MAX_SHOTS, int(m.group(1)))), True
+    m = re.search(r"(?<![\d/])(\d+)\s*or\s*(\d+)(?![\d/])", t)
+    if m:
+        return max(1, min(MAX_SHOTS, max(int(m.group(1)), int(m.group(2))))), False
+    m = re.fullmatch(r"\s*(\d+)\s*", t)
+    if m:
+        return max(1, min(MAX_SHOTS, int(m.group(1)))), False
+    return 1, False
 
 
 def plain_ammo(ammo: Optional[str]) -> Optional[int]:
@@ -613,6 +669,10 @@ def luck_refusal(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
                      "ORDER BY roll_id DESC LIMIT 1", (int(roll_id),)).fetchone()
     if r and any(v.get("roll_id") == int(roll_id) for v in json.loads(r[0] or "{}").get("volleys") or ()):
         return "cb_luck_auto"
+    r = conn.execute("SELECT detail_json FROM combat_damage WHERE request_key LIKE 'shots:%' AND roll_id<=? "
+                     "ORDER BY roll_id DESC LIMIT 1", (int(roll_id),)).fetchone()
+    if r and any(v.get("roll_id") == int(roll_id) for v in json.loads(r[0] or "{}").get("volleys") or ()):
+        return "sw_d_luck_shots"                         # sweep D: a shot of several in a round, as a volley
     return None
 
 
@@ -692,6 +752,7 @@ def clean_armour(value: object) -> Optional[int]:
 
 
 __all__ = ["AUTO_SKILLS", "BANDS", "Damage", "IMPALE", "IMPALE_WORDS", "MAXIMUM", "NORMAL", "Volley", "automatic",
+           "brutal_hit", "formula_extras", "heavy_hitter_die", "max_shots",
            "band_formula", "bonus_for", "claim_apply", "clean_armour", "damage_by_id", "damage_by_key", "db_share",
            "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "parse_formula", "partial_jams", "combat_verdict",
            "assumed_attacker", "attacker_swapped", "swap_attacker",

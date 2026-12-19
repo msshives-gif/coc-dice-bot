@@ -296,6 +296,11 @@ class WeaponsView(OwnedView):
         armour.callback = self._armour  # type: ignore[assignment]
         for b in (add, edit, remove, armour, back):
             self.add_item(b)
+        # sweep D: the weapons tables as a list to pick from (apps/discord_bot/weapon_list_views.py)
+        self.list_button = _button(ctx, "sw_d_btn_list", 2, "📋", disabled=len(weapons) >= sr.WEAPONS_MAX,
+                                   style=discord.ButtonStyle.success)
+        self.list_button.callback = self._list  # type: ignore[assignment]
+        self.add_item(self.list_button)
         self.armour_button = armour
         self.add_button, self.edit_button, self.remove_button, self.back_button = add, edit, remove, back
 
@@ -312,6 +317,11 @@ class WeaponsView(OwnedView):
 
     async def _add(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(WeaponModal(self.ctx, self._fresh()))
+
+    async def _list(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.weapon_list_views import render_list
+        embed, view = render_list(self.ctx, self.inv.id)
+        await interaction.response.edit_message(content=None, embed=embed, view=view)
 
     async def _edit(self, interaction: discord.Interaction) -> None:
         with get_conn(self.ctx.db_path) as conn:

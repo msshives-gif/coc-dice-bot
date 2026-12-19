@@ -674,7 +674,7 @@ roll; the bot then adds no die, and the table applies it.
 | Sharp Witted (p. 25) | Bonus die on INT rolls, but not on Idea rolls. | automatic | `/check` (INT) | The bot applies it (not on Idea rolls) |
 | Alert (p. 25) | Cannot be caught by surprise in a fight. | manual | - | Shown, not applied |
 | Heavy Hitter (p. 25) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
-| Heavy Hitter (p. 25) | One more damage die, of the weapon's own type (1D3 unarmed, 1D6 for a sword...), on a melee hit. | manual | `/pulp talent_luck` | Shown, not applied; costs 10 Luck, paid with `/pulp talent_luck` |
+| Heavy Hitter (p. 25) | One more damage die, of the weapon's own type (1D3 unarmed, 1D6 for a sword...), on a melee hit. | manual | `/pulp talent_luck` | Costs 10 Luck, paid with `/pulp talent_luck`. Sweep D: paid at or after a melee hit and before its **Roll damage**, the bot adds one die of the weapon's first die's sides to that damage, once per payment (docs/ROLLS.md section 13) |
 | Fast Load (p. 25) | Pick one Firearms specialization for this talent. | creation | - | Applied when the hero is made |
 | Fast Load (p. 25) | With that firearm, loading and shooting in one round adds no penalty die. | manual | `/check` (every firearm) | A button applies it after the roll (or `/check declare:` before it) |
 | Nimble (p. 25) | Keeps the next action after diving for cover against firearms. | manual | `/check` (dodge) | Shown, not applied |
@@ -686,7 +686,7 @@ roll; the bot then adds no die, and the table applies it.
 | Fleet Footed (p. 25) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
 | Fleet Footed (p. 25) | For one fight, foes get no outnumbering bonus against the hero in hand-to-hand fighting. | manual | `/pulp talent_luck` | Shown, not applied; costs 10 Luck, paid with `/pulp talent_luck` |
 | Quick Draw (p. 25) | Gets the +50 DEX of a readied firearm in the DEX order without having it readied. | manual | - | Shown, not applied |
-| Rapid Fire (p. 25) | No penalty die for firing several handgun shots in one round. | manual | `/check` (handgun) | A button applies it after the roll (or `/check declare:` before it) |
+| Rapid Fire (p. 25) | No penalty die for firing several handgun shots in one round. | manual | `/check` (handgun) | A button applies it after the roll (or `/check declare:` before it). Sweep D: `/check shots:` takes no penalty die for a hero holding it |
 | Scary (p. 26) | Intimidate rolls are one difficulty level easier or get a bonus die (picked before the roll). | manual | `/check` (intimidate) | Named before the roll with `/check declare:`; in a campaign whose rule says so the Keeper picks the effect (no button after the roll) |
 | Gadget (p. 26) | Starts play with one weird science gadget. | creation | - | Applied when the hero is made |
 | Gadget (p. 26) | Can also build weird science gadgets, where the Keeper allows them (p. 86). | manual | - | Shown, not applied |
@@ -723,7 +723,7 @@ roll; the bot then adds no die, and the table applies it.
 | Insane vision (insane, p. 78) | Bonus die on one Spot Hidden roll; for it, even total darkness counts as twilight. | manual | `/check` (spot hidden) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
 | Insane hearing (insane, p. 78) | Bonus die on one Listen roll; the faintest sound can be picked out through any noise. | manual | `/check` (listen) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
 | Insane stealth (insane, p. 78) | Bonus die on one Stealth roll; the hero may even try to hide in plain sight. | manual | `/check` (stealth) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
-| Insane brutality (insane, p. 78) | Melee damage is rolled twice and the higher result kept. | manual | `/check` (every melee skill) | Shown, not applied |
+| Insane brutality (insane, p. 78) | Melee damage is rolled twice and the higher result kept. | manual | `/check` (every melee skill) | Sweep D: **Roll damage** on a melee hit rolls it twice and keeps the higher, showing both (docs/ROLLS.md section 13) |
 | Insane brutality (insane, p. 78) | Once striking, the hero cannot stop until a killing blow, unless knocked out or talked down by someone who succeeds at a Hard roll of Charm, Fast Talk or Intimidate; only one person may try that each round. | manual | `/check` (every melee skill) | Shown, not applied |
 | Insane skill augmentation (insane, p. 78) | One skill (the player picks, the Keeper agrees) is widened by the Cthulhu Mythos, so its goals can be supernatural. | manual | - | Shown, not applied |
 | Insane skill augmentation (insane, p. 78) | One roll is compared with a fifth of the skill and with Cthulhu Mythos: meeting one gives a partial or flawed result, meeting both the full goal. | manual | - | Shown, not applied |
@@ -817,7 +817,7 @@ mention them: offering them to Pulp heroes as well is **ours**.
 | 2.7 | Luck cannot be spent on Luck rolls, damage rolls, pushed rolls, Sanity rolls or experience checks | 62 | auto (existing) |
 | 2.8 | A success made with any Luck spent earns no experience check | 62 | auto (pulp: differs from the 7e staff ruling the bot follows for standard rolls) |
 | 2.9 | Luck recovery at the start of each session: roll 1D100; above current Luck gain 2D10+10, otherwise gain 1D10+5; Luck never exceeds 99 | 62 | assist |
-| 2.10 | Only a natural 01 is a critical; a roll lowered to 01 with Luck is an Extreme success. A natural 100 on a non-combat skill cannot be bought off | 62 | auto (existing) |
+| 2.10 | Only a natural 01 is a critical; a roll lowered to 01 with Luck is an Extreme success. A natural 100 on a non-combat skill cannot be bought off | 62 | auto (existing). Sweep D: in an opposed attack where both sides hold an Extreme success, the side the tie goes against is offered the Luck to lower its roll to 01 and win (docs/ROLLS.md section 13) |
 | 2.11 | Skills over 100%: allowed; 100 always fails | 60 | auto (existing) |
 | 2.12 | NPC Luck (equal to POW for major NPCs), NPC Luck spends, Look Out Master | 62-63 | none |
 | 2.13 | Mooks are out of the fight at half hit points; average mook statistics | 63 | ref |
@@ -1138,7 +1138,8 @@ and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets
 ## 5. Keeper-side material (chapters 9 and 15)
 
 NPC hit points stay at (CON+SIZ)/10; NPC versions of talents cost 10 Luck (p. 121). Weapon and
-equipment tables (pp. 254-262). Not modelled: the bot has no NPC sheets or weapon tables.
+equipment tables (pp. 254-262). Not modelled: the bot has no NPC sheets. Sweep D: the weapon tables (pp. 256-261, with
+the Keeper Rulebook's pp. 401-405) are a list to pick from on the weapons page (docs/ROLLS.md section 13).
 
 ## 6. Counts used by the tests
 
@@ -1262,7 +1263,8 @@ Other limits:
   it is a plain number. An Apply interrupted partway (a refusal on a later hit) keeps the hits already written and is
   not offered again: the Keeper finishes by hand;
 - opposed rolls (`/check opposed:True`, docs/ROLLS.md section 9) take no Luck and no after-roll talents on either
-  side in this first version: no Luck button and no after-roll talent buttons. Each side gets the automatic talent
+  side in this first version: no Luck button and no after-roll talent buttons (sweep D's one exception: Luck to break
+  a tie of two Extreme successes in an attack, p. 62). Each side gets the automatic talent
   die, as `/check` gives it; the starter's `talents:False` takes it off the first side, and the side that answers
   cannot turn it off (ours). The book does not forbid Luck there; this is our limit, and the first side's message says
   so;
@@ -1274,11 +1276,17 @@ Other limits:
   even when the other side rolled something that is not a defence (a characteristic, say). `/rolls` judges a past
   shot's malfunction from the sheet as it is now: a gun removed or changed since can change how that roll reads there.
   A single shot uses a round only when its damage is rolled, so a miss leaves the ammo count as it was. A
-  Throw by an investigator with a weapon on the sheet for Throw cannot be pushed (ours: read as an attack). Tough
-  Guy: after a Keeper's Apply has taken a payment off an attack, the payment's own receipt (**Enter the damage**) is
-  still offered and could enter the same hit again; the Apply post says the receipt is not for that hit. Which
+  Throw by an investigator with a weapon on the sheet for Throw cannot be pushed (ours: read as an attack). Which
   weapons the tables treat apart from their family is a short name list (`data/combat_weapons.json`); a weapon not
   on it takes its family's defaults, and every damage post says what it assumed;
+- combat, sweep D (docs/ROLLS.md section 13): the weapons list holds the 1920s and 1930s weapons of both books'
+  tables, not those of modern days, nor demolitions, mines and artillery; a magazine with several sizes is entered at
+  the first; a blast's falling off with distance, burn and stun are the Keeper's. Several shots (`/check shots:`) take
+  no Luck (ours, as automatic fire) and go at one target: splitting them, and the penalty die of a second barrel at
+  another target, are the player's to add. Heavy Hitter's payment counts only at or after the attack roll and before
+  its Roll damage; one made earlier, or after the damage, is added by hand. Insane brutality is rolled twice even on a
+  roll made with `talents:False` (ours: the talent is not optional). Luck on a tied Extreme is offered only between two
+  rolls the bot holds (an opposed `/check`), not between a roll and the Keeper's dice;
 - making a character for a campaign ("Making a character for a campaign"): the campaign lists (the `campaign`
   option's list and the Campaign screen) show at most 24 campaigns besides "No campaign" (the Campaign screen holds
   the draft's own campaign whenever the player may choose it there, and says how many it leaves out; the option's list narrows as a name is typed); a campaign with no channel

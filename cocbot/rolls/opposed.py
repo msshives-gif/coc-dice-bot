@@ -54,9 +54,115 @@ def judge_attack(case: str, attacker: Roll, defender: Roll) -> Tuple[Optional[Ro
     a, d = _RANK[attacker.effective_level], _RANK[defender.effective_level]
     if a == 0 and d == 0:
         return None, "no_hit"
+    if a == d == _RANK[SuccessLevel.EXTREME]:            # sweep D (Pulp Cthulhu p. 62): Luck down to 01 breaks the tie
+        if _lowered_to_01(attacker) and not _lowered_to_01(defender):
+            return attacker, "hit"
+        if _lowered_to_01(defender) and not _lowered_to_01(attacker):
+            return defender, ("dodged" if case == "dodge" else "fought")
     if case == "dodge":
         return (attacker, "hit") if a > d else (defender, "dodged")
     return (attacker, "hit") if a >= d else (defender, "fought")
+
+
+def _lowered_to_01(roll: Roll) -> bool:
+    return bool(roll.luck_spent) and int(roll.effective) == 1
+
+
+# --- sweep D: Luck on a tied Extreme (Pulp Cthulhu p. 62) ------------------------------------------------------------
+
+@dataclass(frozen=True)
+class TieLuck:
+    roll: Roll                  # the side the spend would help (the one the tie goes against)
+    cost: int                   # Luck to lower its roll to 01
+    luck: int                   # its Luck now
+
+
+def tie_luck(svc: RollService, out: Opposed) -> Optional[TieLuck]:
+    """Sweep D (Pulp Cthulhu p. 62): in an attack where both sides hold an Extreme success, a Pulp hero on the side the
+    tie goes against (the attacker against a dodge, the defender against fighting back) may spend Luck to lower the
+    roll to 01: still an Extreme success, but it beats the other's. None when it is not offered: not that tie, either
+    side already spent Luck, damage was rolled from the result, the side is no Pulp hero with the Luck, the campaign's
+    Luck rules forbid it, or the roll's Luck window has passed."""
+    if out.combat not in ("dodge", "fight_back") or out.attacker_id is None or out.winner is None:
+        return None
+    first, second = out.first, out.second
+    if not (first.effective_level == second.effective_level == SuccessLevel.EXTREME):
+        return None
+    if first.luck_spent or second.luck_spent:
+        return None
+    loser = second if out.winner.id == first.id else first
+    if loser.investigator_id is None or loser.subject_kind != "skill" or loser.rules.ruleset != "pulp" \
+            or loser.luck_scope == "none":
+        return None
+    from cocbot.combat import damage_rolled
+    if damage_rolled(svc.conn, first.id) or damage_rolled(svc.conn, second.id):
+        return None
+    cost = int(loser.effective) - 1
+    luck = svc._current_luck(loser)
+    if cost < 1 or luck is None or luck < cost or not svc._spending_allowed_now(loser):
+        return None
+    if loser.rules.luck_cap and cost > int(loser.rules.luck_cap):
+        return None
+    if (svc.clock() - _parse_ts(loser.created_at)).total_seconds() > LUCK_WINDOW_SECONDS:
+        return None
+    from cocbot.characters.service import playing_campaign
+    if loser.luck_scope == "personal" and playing_campaign(svc.conn, loser.investigator_id):
+        return None
+    return TieLuck(loser, cost, int(luck))
+
+
+def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_id: Optional[object] = None) -> Opposed:
+    """Sweep D: the spend tie_luck offers, by the helped side's roller, once (a replay of the request returns the result
+    as it stands); the result judged again."""
+    from cocbot.characters.service import touch
+    conn = svc.conn
+    _begin(conn)
+    try:
+        if request_id is not None and conn.execute("SELECT 1 FROM roll_events WHERE request_id=?",
+                                                   (str(request_id),)).fetchone():
+            conn.rollback()
+            return answered(svc, first_id)  # type: ignore[return-value]
+        out = answered(svc, first_id)
+        if out is None:
+            raise NotFound(Msg("po_not_found"))
+        offer = tie_luck(svc, out)
+        if offer is None:
+            raise InvalidState(Msg("sw_d_tie_gone"))
+        roll = offer.roll
+        if str(user_id) != str(roll.user_id):
+            raise InvalidState(Msg("sw_d_tie_not_yours"))
+        if roll.luck_scope != "campaign":
+            touch(conn, roll.investigator_id, None)
+        cur = conn.execute(
+            "UPDATE rolls SET luck_spent=?, effective=1, effective_level=?, state_version=state_version+1, "
+            "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE roll_id=? AND state_version=? AND luck_spent=0",
+            (offer.cost, SuccessLevel.EXTREME.name, roll.id, roll.state_version))
+        if cur.rowcount != 1:
+            raise InvalidState(Msg("roll_changed"))
+        before = offer.luck
+        if roll.luck_scope == "campaign":
+            after = svc.campaigns.spend_luck_in_tx(user_id, roll.campaign_id, roll.investigator_id, offer.cost,
+                                                   before, roll.id)
+        else:
+            cur = conn.execute(
+                "UPDATE investigators SET luck=luck-?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                "WHERE investigator_id=? AND owner_user_id=? AND luck=? AND luck>=? AND status <> 'archived'",
+                (offer.cost, roll.investigator_id, str(user_id), before, offer.cost))
+            if cur.rowcount != 1:
+                raise InvalidState(Msg("luck_changed"))
+            after = before - offer.cost
+        conn.execute(
+            "INSERT INTO roll_events (roll_id, actor_user_id, kind, old_effective, new_effective, old_level, "
+            "new_level, luck_before, luck_after, request_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (roll.id, str(user_id), "luck_spent", roll.effective, 1, roll.effective_level.name,
+             SuccessLevel.EXTREME.name, before, after, None if request_id is None else str(request_id)))
+        from cocbot.rolls.improvement import withdraw_unearned      # Luck spent: no tick from this roll
+        withdraw_unearned(conn, roll.id)
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return answered(svc, first_id)  # type: ignore[return-value]
 
 
 def _result(svc: RollService, first_id: int, second_id: int, already: bool = False) -> Opposed:
@@ -202,5 +308,5 @@ def swap_attacker(svc: RollService, first_id: int, user_id: object) -> Tuple[Opp
     return answered(svc, first_id), new  # type: ignore[return-value]
 
 
-__all__ = ["OPPOSED_WINDOW_SECONDS", "Opposed", "answer", "answered", "choose_defence", "compare", "judge_attack", "swap_attacker",
-           "start"]
+__all__ = ["answer", "answered", "choose_defence", "compare", "judge_attack", "Opposed", "OPPOSED_WINDOW_SECONDS",
+           "spend_tie_luck", "start", "swap_attacker", "tie_luck", "TieLuck"]

@@ -83,6 +83,11 @@ def _attack_line(out: Opposed, label: Dict[int, str], lang: str) -> str:
     if out.by == "no_hit":
         return render("sw_c_opp_no_hit", lang, **kw)
     tie = _same_rank(attacker, defender)
+    if tie and out.winner is not None and out.by in ("hit", "dodged", "fought"):
+        from cocbot.rolls.opposed import _lowered_to_01       # sweep D: Luck down to 01 broke the tie (P p. 62)
+        if _lowered_to_01(out.winner):
+            return render(f"sw_d_opp_tie_{out.by}", lang, luck=out.winner.luck_spent,
+                          who=label[out.winner.id], **kw)
     if out.by == "hit":
         key = "sw_c_opp_hit_dodge" if out.combat == "dodge" else (
             "sw_c_opp_hit_fight_tie" if tie else "sw_c_opp_hit_fight")

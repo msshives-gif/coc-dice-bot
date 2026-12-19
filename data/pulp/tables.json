@@ -1176,7 +1176,7 @@
         "check:sword",
         "check:whip"
        ],
-       "how": "Roll the damage twice with /roll and keep the higher."
+       "how": "Roll damage on a melee hit rolls it twice and keeps the higher (by hand with /roll only where no Roll damage is offered)."
       },
       {
        "id": "frenzy",

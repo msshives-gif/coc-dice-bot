@@ -180,7 +180,7 @@ Two sides each roll their own skill or characteristic (not necessarily the same 
 * **The other side.** The form asks for a subject and bonus or penalty dice (0 by default). The subject is a skill or characteristic of the presser's own investigator, matched as `/check` matches it, or a plain number for a non-player character's value. In a campaign's channel only a Keeper or assistant may type a number; a player answers with their investigator. Outside a campaign anyone may type a number (there is no Keeper there). The bot posts one message with both sides (name, subject, value, dice, level) and the outcome; the first message loses its button and says which roll answered it.
 * **Once.** `cocbot/rolls/opposed.py` decides in the `BEGIN IMMEDIATE` transaction that writes the answer, from the stored rows: an opposed roll already answered gives the presser the stored result, and the starter cannot answer their own. A unique index refuses a second answer row as well.
 * **Storage.** Both sides are ordinary `rolls` rows. Migration 110 adds one column, `opposed_of`: the starter's own roll id on the side that started it, the starter's id on the answer. `attempt` and `parent_roll_id` stay for pushed rolls. In a campaign both rows carry the campaign, as any roll does; like any roll made since private rolls ended, they write no line of their own in the campaign history (section 6), and they change no HP, MP, Sanity or Luck. `/rolls` tags the first side "opposed, answered by #N" (or "not answered") and the answer "opposes #N".
-* **No Luck, no after-roll talents.** Version one: neither side takes Luck or the after-roll talent buttons, and the first message says so in one line (docs/PULP.md section 7). Each side gets `/check`'s automatic talent die; the starter's `talents:False` takes it off the first side (sweep C), and the side that answers has no such option (ours).
+* **No Luck, no after-roll talents.** Version one: neither side takes Luck or the after-roll talent buttons, and the first message says so in one line (docs/PULP.md section 7). One exception (sweep D, section 13): Luck to break a tie of two Extreme successes in an attack. Each side gets `/check`'s automatic talent die; the starter's `talents:False` takes it off the first side (sweep C), and the side that answers has no such option (ours).
 
 ## 10. Out of scope
 
@@ -431,4 +431,48 @@ What decides what:
   reduction (up to 5, the talent's data) off this attack's hits after armour, once, and the applied post says so. If
   the hero's own player has entered damage since paying (the receipt's **Enter the damage**, or `/adjust`), Apply
   refuses and says why, so the hit is not counted twice; the Keeper uses `/keeper adjust` if it was another hit.
-  Migration 123 holds the payment taken off (and the Keeper's Dodged / Fought back answer).
+  Migration 123 holds the payment taken off (and the Keeper's Dodged / Fought back answer). Sweep D: once an Apply has
+  taken the payment off, the receipt's **Enter the damage** says so and enters nothing.
+- **The weapons list** (sweep D; Keeper Rulebook pp. 401-405, Pulp Cthulhu pp. 256-261): the weapon form's page has
+  **Pick from list**: browse by kind (melee and thrown, handguns, rifles, shotguns, submachine guns, machine guns,
+  explosives and other) or search by name (English or Chinese, any part), see a card of what will be filled in, and
+  **Add to sheet**. `data/combat_weapon_list.json` holds the 70 weapons of the 1920s and 1930s from both books' tables
+  (names and numbers; the Chinese names are ours); weapons of modern days only are left out. Where both books list a
+  weapon the values are Pulp Cthulhu's, and a standard 7e investigator gets the Keeper Rulebook's where they differ
+  (the card says so). The weapon is written with every field, its impale yes/no as the weapon's own setting, and, when
+  its formula writes no damage bonus (a crossbow, a chainsaw, a cavalry lance, a torch, a thrown explosive), its share
+  as the weapon's own setting too (migration 128: `investigator_weapons.db_share`), which comes after a formula that
+  writes DB and before the name list and the family. Every field stays editable (Edit); the hand-typed form stays. A
+  magazine with several sizes is entered at the first (ours). Our readings where the tables leave it open: a bow
+  impales (an arrow is a point; the tables leave it unmarked); a heavy sword, a hatchet and a wood axe impale (one book
+  marks each); the double-barrelled 12-gauge fires 1 or 2 (the Keeper Rulebook; Pulp Cthulhu's 1 taken as a slip); a
+  flare does not impale; a grenade's or dynamite's blast radius is in its name. "+burn" and "+stun" in a formula are
+  not dice: the bot rolls the rest and the post says the Keeper applies them. The weapon form's last box reads parts
+  set apart by " / " as written, so a fraction ("1/2 / 1 / 96") keeps its slash.
+- **Several shots in a round** (sweep D; Keeper Rulebook p. 113, the attacks column pp. 405-406, Pulp Cthulhu p. 261):
+  `/check shots:N` with a Firearms or Throw skill rolls N shots with the first weapon on the sheet for the skill whose
+  attacks allow N: a number in brackets is the most, each shot then with one penalty die ("1 (3)": up to 3); "1 or 2"
+  is two barrels with no penalty die (a second barrel at another target takes one: the player adds it, as the post
+  says); a plain number above 1 is that many attacks, no penalty die (ours). More than the weapon allows, more than a
+  numeric ammo count holds, no weapon on the sheet for the skill, or `shots` with `bullets` or `opposed` is refused
+  in words and nothing is rolled. A hero holding Rapid Fire takes no penalty die on Handgun shots (Pulp Cthulhu p. 25).
+  Each shot is a recorded roll at the dice and difficulty asked (range first, as a single shot); a malfunction (the
+  weapon's number, firearms and bows) fires nothing and stops the rest; each hit's damage is rolled at once, as a
+  single shot's (its own level: Extreme impales or maxes, very long range only on 01; a thrown weapon's share of the
+  damage bonus), in one post shaped as automatic fire's, with Armour and Apply, one hit at a time. Every shot fired
+  comes off a numeric ammo count, hit or miss (not the jammed one). The tick: the first shot that earns one. Luck: not
+  offered on the shots (ours, as on automatic fire: the damage is rolled with the post); the post says to roll the
+  shots one at a time with `/check` for Luck, and a shot's own roll refuses it. A declared talent is refused.
+- **Heavy Hitter and Insane brutality** (sweep D; Pulp Cthulhu pp. 25, 78): **Roll damage** on a melee hit adds Heavy
+  Hitter's die when the hero paid its Luck (`/pulp talent_luck`) at or after the attack roll (the first of its chain)
+  and that payment has not gone into another damage roll: one die of the sides of the weapon's first die (1D3 unarmed,
+  1D4 a knife), maxed with the rest on an Extreme hit; an impale's further roll is the weapon's own damage without it
+  (ours). A hero holding Insane brutality has the whole hit rolled twice and the higher kept; the post shows both. Pay
+  Heavy Hitter before pressing Roll damage: a payment after it is not added (the receipt says to pay first).
+- **Luck on a tied Extreme** (sweep D; Pulp Cthulhu p. 62): in an opposed attack where both sides hold an Extreme
+  success, the side the tie goes against (the attacker against a dodge, the defender against fighting back), when it
+  is a Pulp hero with the Luck, is offered just below the comparison to spend Luck down to 01 (the roll less 1): still
+  an Extreme success, but it beats the other. The spend is that roller's only, once, within the roll's 30 minutes,
+  refused once either side has damage rolled, and within the campaign's Luck rules (spending allowed, the cap per roll).
+  The comparison is posted again with the new winner and its damage buttons; the old winner's buttons then say that
+  side no longer wins. A natural 01 is a critical and beats an Extreme success anyway.

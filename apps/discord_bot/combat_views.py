@@ -89,12 +89,22 @@ def damage_choices(conn, roll, opposed: bool = False) -> List[Tuple[str, str]]:
         return []
     if C.roll_malfunction(conn, roll) is not None:     # sweep C: the gun did not fire
         return []
+    if opposed and not _still_winner(conn, roll):       # sweep D: Luck on a tied Extreme turned the result
+        return []
     weapons = _weapons_for(conn, roll)
     if weapons:
         return [(f"w{w.id}", w.name) for w in weapons]
     if roll.subject_key == "brawl":
         return [(UNARMED_KEY, "")]
     return []
+
+
+def _still_winner(conn, roll) -> bool:
+    """Sweep D: the side of an opposed roll is its winner as the result stands now."""
+    from cocbot.rolls.opposed import answered
+    from cocbot.rolls.service import RollService
+    out = answered(RollService(conn), roll.opposed_of) if roll.opposed_of is not None else None
+    return out is not None and out.winner is not None and out.winner.id == roll.id
 
 
 def _weapon_label(name: str, lang: str) -> str:
@@ -239,6 +249,8 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
                 raise InvalidState(Msg("fx12c_not_winner"))
         choices = dict(damage_choices(conn, roll, opposed))
         if key not in choices:
+            if opposed and not _still_winner(conn, roll):  # sweep D: the tie was broken with Luck
+                raise InvalidState(Msg("sw_d_not_winner"))
             raise InvalidState(Msg("cb_weapon_gone"))
         detail, name, weapon = _damage_detail(conn, roll, key, opposed)
         if isinstance(detail.get("ammo"), list):
@@ -334,7 +346,7 @@ def _damage_detail(conn, roll, key: str, opposed: bool):
     if len(alts) > 1:
         detail["notes"].append(f"alt:{idx}")
     inv = _investigator(conn, roll.investigator_id)
-    share, share_src = C.share_why(fam, terms, name)
+    share, share_src = C.share_why(fam, terms, name, weapon.db_share if weapon is not None else None)
     bonus = C.db_terms(inv.derived().damage_bonus if inv is not None else None, share)
     detail["share"] = share
     detail["share_src"] = share_src
@@ -345,8 +357,44 @@ def _damage_detail(conn, roll, key: str, opposed: bool):
         detail["notes"].append("firearm_db")
     kind = (C.IMPALE if imp else C.MAXIMUM) if extreme else C.NORMAL
     detail["used"] = C.formula_text(terms)
-    detail["hits"] = [C.roll_hit(terms, bonus, kind)]
+    extra, brutal = None, False
+    if fam == C.MELEE and inv is not None:               # sweep D: Heavy Hitter and Insane brutality (P pp. 25, 78)
+        paid = _heavy_hitter_paid(conn, roll)
+        if paid is not None:
+            extra = C.heavy_hitter_die(terms)
+            detail["hh_event"] = paid
+            detail["hh_die"] = C.term_text(extra) if extra is not None else None
+        brutal = "insane_brutality" in tuple(inv.talents or ())
+    if brutal:
+        kept, other = C.brutal_hit(terms, bonus, kind, extra)
+        detail["hits"] = [kept]
+        detail["brutal"] = other
+    else:
+        detail["hits"] = [C.roll_hit(terms, bonus, kind, extra)]
     return detail, name, weapon
+
+
+def _heavy_hitter_paid(conn, roll) -> Optional[int]:
+    """Sweep D (Pulp Cthulhu p. 25): the hero's Heavy Hitter Luck (`/pulp talent_luck`) paid at or after this attack
+    roll (the first roll of its chain), where the roll's Luck is kept, and not yet added to another damage roll: its
+    pulp_events id, else None."""
+    from cocbot.pulp.roll_talents import chain
+    first = chain(conn, int(roll.id))[0]
+    r = conn.execute("SELECT created_at FROM rolls WHERE roll_id=?", (int(first),)).fetchone()
+    if r is None:
+        return None
+    camp = roll.campaign_id if roll.luck_scope == "campaign" else None
+    for event_id, detail in conn.execute(
+            "SELECT event_id, detail_json FROM pulp_events WHERE kind='talent_spend' AND investigator_id=? AND "
+            "campaign_id IS ? AND created_at >= ? ORDER BY event_id", (int(roll.investigator_id), camp, r[0])):
+        if json.loads(detail or "{}").get("talent_key") != "heavy_hitter":
+            continue
+        used = conn.execute("SELECT 1 FROM combat_damage WHERE detail_json LIKE ? LIMIT 1",
+                            (f'%"hh_event": {int(event_id)},%',)).fetchone() or conn.execute(
+            "SELECT 1 FROM combat_damage WHERE detail_json LIKE ? LIMIT 1", (f'%"hh_event": {int(event_id)}}}%',)).fetchone()
+        if used is None:
+            return int(event_id)
+    return None
 
 
 def _opposed_side(conn, roll) -> Optional[str]:
@@ -375,6 +423,8 @@ def _part_text(p: dict, lang: str) -> str:
         body = render("cb_part_least", lang, expr=p["expr"], v=abs(p["v"]))
     else:
         body = f"{p['expr']} [{', '.join(map(str, p['dice']))}]"
+    if p["k"] == "hh":                                   # sweep D: Heavy Hitter's die
+        return f"{render('sw_d_hh_part', lang)} {body}"
     return f"{render('cb_db', lang)} {body}" if p["k"] == "db" else body
 
 
@@ -399,7 +449,8 @@ def _armour_tail(total: int, armour: Optional[int], lang: str, own: bool = False
 
 def damage_text(d: C.Damage, lang: str) -> str:
     """The damage post (one weapon's hit, or automatic fire's summary)."""
-    return "\n".join(per_lang(lang, lambda l: (_auto_lines if d.detail.get("auto") else _damage_lines)(d, l)))
+    return "\n".join(per_lang(lang, lambda l: (_auto_lines if d.detail.get("auto") else
+                                               _shots_lines if d.detail.get("shots") else _damage_lines)(d, l)))
 
 
 def _damage_lines(d: C.Damage, lang: str) -> List[str]:
@@ -429,6 +480,12 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
     elif hit["kind"] == C.MAXIMUM:
         lines.append(render("cb_extreme_blunt", lang))
     lines.append(hit_text(hit, lang) + _armour_tail(hit["total"], d.armour, lang, own=d.campaign_id is not None))
+    if "hh_event" in det:                                # sweep D: Heavy Hitter's die, paid with Luck
+        lines.append(render("sw_d_hh_line", lang, die=det["hh_die"]) if det.get("hh_die") else
+                     render("sw_d_hh_no_die", lang))
+    if det.get("brutal"):                                # sweep D: Insane brutality, the higher of two kept
+        lines.append(render("sw_d_brutal_line", lang, kept=hit["total"], other=det["brutal"]["total"],
+                            sum=hit_text(det["brutal"], lang)))
     lines += _notes(det, lang)
     lines += _ammo_lines(det, d.weapon_name, lang)
     if d.applied_to is not None:
@@ -463,8 +520,9 @@ def assumed_line(det: dict, lang: str) -> Optional[str]:
     share = det.get("share")
     if share:
         sname = (det.get("share_name") or ["", ""])[1 if zh else 0]
+        src_db = det.get('share_src') or 'family'
         parts.append(render(f"sw_c_db_{share}", lang) + gap +
-                     render(f"sw_c_src_db_{det.get('share_src') or 'family'}", lang, name=sname,
+                     render("sw_d_src_db_sheet" if src_db == "sheet" else f"sw_c_src_db_{src_db}", lang, name=sname,
                             family=render(f"sw_c_fam_{det.get('family') or 'melee'}", lang)))
     return render("sw_c_assumed", lang, parts=" · ".join(parts))
 
@@ -479,6 +537,9 @@ def _notes(det: dict, lang: str) -> List[str]:
         out.append(render(f"cb_share_{share}", lang))
     if det.get("hits") and det["hits"][0].get("db_unknown"):
         out.append(render("cb_db_unknown", lang))
+    extras = C.formula_extras(det.get("formula"))
+    if extras and det.get("hits"):                       # sweep D: "+burn", "+stun": not dice, the Keeper's
+        out.append(render("sw_d_note_extras", lang, words=" + ".join(extras)))
     for n in det.get("notes") or ():
         if n == "very_long":
             out.append(render("cb_note_very_long", lang))
@@ -684,6 +745,207 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     return dmg, plan, new
 
 
+# --- sweep D: several shots in a round (Keeper Rulebook p. 113) ----------------------------------------------------
+
+def _shot_line(v: dict, lang: str) -> str:
+    cands = v.get("candidates") or []
+    shown = f"[{', '.join(f'{c:02d}' for c in cands)}] " if len(cands) > 1 else ""
+    roll = render("cb_volley_roll", lang, id=v["roll_id"], shown=shown, natural=f"{v['natural']:02d}",
+                  level=render(f"lvl_{v['level']}", lang))
+    if v.get("malfunction"):
+        what = render("sw_d_shot_malf", lang)
+    elif not v.get("hits"):
+        what = render("sw_d_shot_fumble" if v.get("fumble") else "sw_d_shot_miss", lang)
+    elif v.get("kind") == C.IMPALE:
+        what = render("sw_d_shot_impale", lang)
+    elif v.get("kind") == C.MAXIMUM:
+        what = render("sw_d_shot_max", lang)
+    else:
+        what = render("sw_d_shot_hit", lang)
+    if v.get("vl"):
+        what += " " + render("sw_d_shot_very_long", lang)
+    return render("sw_d_shot_line", lang, n=v["n"], roll=roll, what=what)
+
+
+def _shots_lines(d: C.Damage, lang: str) -> List[str]:
+    det = d.detail
+    skill = (det.get("skill_names") or {}).get(lang) or det.get("skill") or ""
+    dice_ = render("sw_d_shots_rapid" if det.get("rapid_fire") else
+                   "sw_d_shots_penalty" if det.get("penalty") else "sw_d_shots_no_penalty", lang)
+    lines = [render("sw_d_shots_head", lang, hero=det.get("hero") or "?", weapon=d.weapon_name, n=det["n"],
+                    skill=skill, value=det.get("value") or 0, dice=dice_)]
+    band = det.get("band")
+    if band:
+        where = render("cb_base_range_one", lang, weapon=d.weapon_name, range=det["base_range"]) \
+            if det.get("base_range") else render("cb_base_range_none", lang)
+        lines.append(render("cb_range_line", lang, band=render(f"cb_band_{band}", lang), where=where))
+    lines += [_shot_line(v, lang) for v in det["volleys"]]
+    if det.get("stopped"):
+        lines.append(render("sw_d_shots_stopped", lang, left=det["stopped"]))
+    hits = d.hits
+    n_hit = det.get("hit_count", len(hits))
+    if not n_hit:
+        lines.append(render("sw_d_shots_no_hits", lang))
+    elif det.get("unreadable") or not hits:
+        lines.append(render("sw_d_shots_by_hand", lang, n=n_hit, formula=det.get("formula") or "—"))
+    else:
+        lines.append(render("sw_d_shots_damage_head", lang, n=len(hits), formula=det.get("used") or ""))
+        for h in hits:
+            tag = render("cb_bullet_impale", lang) if h["kind"] == C.IMPALE else ""
+            lines.append(render("sw_d_shot_damage", lang, n=h.get("shot", 0), tag=tag, sum=hit_text(h, lang))
+                         + _armour_tail(h["total"], d.armour, lang))
+        total = sum(h["total"] for h in hits)
+        if len(hits) > 1 and d.armour is None:
+            lines.append(render("cb_auto_total", lang, total=total))
+        elif d.armour is not None:
+            lines.append(render("cb_auto_total_armour_own" if d.campaign_id is not None else "cb_auto_total_armour",
+                                lang, total=total, armour=d.armour,
+                                left=sum(C.through(h["total"], d.armour) for h in hits)))
+        if any(h["kind"] in (C.MAXIMUM, C.IMPALE) for h in hits) and det.get("family") != C.FIREARM:
+            lines.append(render("cb_note_fight_back", lang))
+    imp_line = assumed_line(det, lang)
+    if imp_line is not None and n_hit:
+        lines.append(imp_line)
+    ammo = det.get("ammo")
+    if ammo == "hand":
+        lines.append(render("sw_d_shots_ammo_hand", lang, used=det.get("fired", 0)))
+    elif ammo is not None:
+        lines.append(render("cb_ammo_left", lang, before=ammo[0], after=ammo[1]))
+    lines.append(render("sw_d_shots_no_luck", lang))
+    if d.applied_to is not None:
+        lines.append(render("cb_applied_mark", lang))
+    return lines
+
+
+def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, request_id: object):
+    """Sweep D: /check shots: several shots in one round with one weapon (Keeper Rulebook p. 113; the attacks value,
+    pp. 405-406): each a recorded roll at the dice and difficulty asked (range first), with one penalty die each when
+    the weapon's attacks give one (a number in brackets) and the hero has no Rapid Fire for a handgun; a malfunction
+    stops the rest; each hit's damage rolled as a single shot's (its own level, impale, the very-long-range rule); the
+    rounds fired off a numeric ammo count. One transaction keyed to the request. Returns (Damage, plan, new)."""
+    from apps.discord_bot.main import specialization_title
+    from cocbot.campaigns.checks import plan_check
+    from cocbot.characters.sheet_rest import load_weapons
+    from cocbot.pulp.roll_talents import RollTalentService
+    key = f"shots:{request_id}"
+    done = C.damage_by_key(conn, key) if request_id is not None else None
+    plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
+    plan = specialization_title(conn, plan, lang)
+    if done is not None:
+        return done, plan, False
+    target = plan.target
+    inv = target.investigator
+    fam = C.family(conn, target.key) if target.kind == "skill" else None
+    if inv is None or fam not in C.RANGED:
+        raise InvalidState(Msg("sw_d_shots_not_ranged"))
+    if args.declare:
+        raise InvalidState(Msg("sw_d_shots_no_declare"))
+    n = int(args.shots)
+    weapons = [w for w in load_weapons(conn, inv.id) if w.skill_key == target.key]
+    if not weapons:
+        raise InvalidState(Msg("sw_d_shots_no_weapon", skill=target.label))
+    weapon = next((w for w in weapons if C.max_shots(w.attacks)[0] >= n), None)
+    if weapon is None:
+        best = max(weapons, key=lambda w: C.max_shots(w.attacks)[0])
+        raise InvalidState(Msg("sw_d_shots_too_many", weapon=best.name, attacks=best.attacks or "1",
+                               most=C.max_shots(best.attacks)[0], n=n))
+    ammo = C.plain_ammo(weapon.ammo) if fam in (C.FIREARM, C.BOW) else None
+    if ammo is not None and n > ammo:
+        raise InvalidState(Msg("sw_d_shots_ammo", weapon=weapon.name, ammo=ammo, n=n))
+    _, penalty = C.max_shots(weapon.attacks)
+    rapid = penalty and target.key == "handgun" and "rapid_fire" in tuple(inv.talents or ())
+    bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty)
+    if penalty and not rapid:
+        from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
+        bp = max(-MAX_BONUS_PENALTY_DICE, bp - 1)
+    alts = C.parse_formula(weapon.damage)
+    terms = C.band_formula(alts, args.range or None)[0] if alts else None
+    imp, imp_src, imp_row = C.impales_why(fam, target.key, weapon.name, weapon.impales, weapon.damage)
+    share, share_src = C.share_why(fam, terms or [], weapon.name, weapon.db_share)
+    bonus = C.db_terms(inv.derived().damage_bonus, share)
+    svc = RollTalentService(conn)
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        rows, hits, fired, stopped, first_roll = [], [], 0, 0, None
+        for i in range(1, n + 1):
+            roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=bp,
+                                 difficulty=difficulty, talents_on=args.talents is not False)
+            if args.range:
+                conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (roll.id, args.range))
+            first_roll = first_roll if first_roll is not None else roll.id
+            row = {"n": i, "roll_id": roll.id, "natural": roll.natural, "level": roll.effective_level.name,
+                   "candidates": roll.dice.get("candidates") or [], "bp": roll.bonus_penalty, "hits": 0}
+            if fam in (C.FIREARM, C.BOW) and C.malfunctioned(roll.natural, weapon.malfunction):
+                row["malfunction"] = True
+                rows.append(row)
+                stopped = n - i + 1                     # the jammed shot does not fire, nor the rest
+                break
+            fired += 1
+            if roll.natural_level == SuccessLevel.FUMBLE:
+                row["fumble"] = True
+            if roll.met:
+                extreme = roll.effective_level in EXTREME_LEVELS
+                if extreme and args.range == "very_long" and roll.natural != 1:
+                    extreme, row["vl"] = False, True
+                kind = (C.IMPALE if imp else C.MAXIMUM) if extreme else C.NORMAL
+                row["hits"], row["kind"] = 1, kind
+                if terms is not None:
+                    hit = C.roll_hit(terms, bonus, kind)
+                    hit["shot"] = i
+                    hits.append(hit)
+            rows.append(row)
+        from apps.discord_bot.improvement_views import skill_name
+        detail = {"shots": True, "hero": inv.name, "n": n, "skill": target.label, "value": target.value,
+                  "skill_names": {code: skill_name(conn, target.key, code) for code in ("en", "zh")},
+                  "base_range": weapon.range or "", "band": args.range or None, "penalty": penalty,
+                  "rapid_fire": bool(rapid), "volleys": rows, "hits": hits,
+                  "hit_count": sum(r["hits"] for r in rows), "fired": fired, "stopped": stopped,
+                  "formula": weapon.damage or "", "used": C.formula_text(terms) if terms else "",
+                  "unreadable": terms is None, "impales": imp, "family": fam, "imp_src": imp_src,
+                  "share": share, "share_src": share_src,
+                  **({"imp_name": [imp_row["match"], imp_row["match_zh"]]} if imp_row else {})}
+        if ammo is not None:
+            cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
+                               (str(ammo - fired), weapon.id, weapon.ammo))
+            if cur.rowcount != 1:
+                raise InvalidState(Msg("cb_ammo_changed"))
+            detail["ammo"] = [ammo, ammo - fired]
+        elif fam in (C.FIREARM, C.BOW):
+            detail["ammo"] = "hand"
+        dmg, new = C.store_damage(conn, key, first_roll, user_id, plan.campaign.id if plan.campaign else None, inv.id,
+                                  weapon.name, detail, commit=False)
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return dmg, plan, new
+
+
+async def several_shots(db_path: str, interaction: discord.Interaction, args, lang: str) -> None:
+    """Sweep D: /check shots: the shots, then one post (split when long) with Armour and Apply, as automatic fire."""
+    from apps.discord_bot.sanity_day_views import send_post
+    from cocbot.characters.check_target import CheckTargetError
+    channel = getattr(interaction, "channel_id", None)
+    try:
+        with get_conn(db_path) as conn:
+            dmg, plan, new = shots_roll(conn, interaction.user.id, interaction.guild_id, channel, args, lang,
+                                        getattr(interaction, "id", None))
+    except CheckTargetError as e:
+        await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
+        return
+    except CharacterError as e:
+        await _say(interaction, _err(e, lang))
+        return
+    text = damage_text(dmg, lang)
+    if not new:
+        await _say(interaction, f"{render('cb_replayed', lang)}\n{text}")
+        return
+    view = damage_view(db_path, dmg, lang, plan.private)
+    await send_post(interaction, text, view, ephemeral=plan.private, allowed_mentions=discord.AllowedMentions.none())
+
+
 def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str) -> Tuple[int, str]:
     """The dice and the required difficulty a range band gives a check (Keeper Rulebook p. 112): long range Hard, very
     long Extreme (never lower than asked), point-blank a bonus die."""
@@ -762,7 +1024,7 @@ def damage_view(db_path: str, d: C.Damage, lang: str, private: bool = False) -> 
     """Armour and Apply to... for a campaign's Keepers (a roll in a campaign, with damage to act on); on automatic
     fire also the improvement tick of the first volley that earns one. None when there is nothing to press."""
     tick = None
-    if d.detail.get("auto"):
+    if d.detail.get("auto") or d.detail.get("shots"):     # sweep D: several shots, as a volley
         tick = _tick_roll(db_path, d)
     keeper = d.campaign_id is not None and bool(d.hits) and not private
     if not keeper and tick is None:

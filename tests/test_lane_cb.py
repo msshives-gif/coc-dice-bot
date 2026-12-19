@@ -258,5 +258,103 @@ class CombatTests(rs.RsBase):
             self.assertEqual(next(w.ammo for w in load_weapons(c, self.ada_id) if w.name == "Glock"), "15")
 
 
+    # --- sweep D ---------------------------------------------------------------------------------------------------
+
+    def test_a_weapon_from_the_list_fills_every_field(self):
+        """Sweep D: weapons were typed by hand; the list writes the book's values (Pulp Cthulhu p. 258: .38 automatic
+        1D10, 15 yards, 1 (3), 6, 99, impales; p. 256: a crossbow adds no damage bonus, kept when renamed)."""
+        from apps.discord_bot.sheet_rest_views import render_weapons
+        from apps.discord_bot.views import Ctx
+        from cocbot import weapon_list as WL
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_rest import SheetRestService, load_weapons
+        _, view = render_weapons(Ctx(self.db, ALICE, None, "en"), self.ada_id)
+        press = play.it(ALICE, TABLE)
+        self.arun(view.list_button.callback(press))
+        lv = press.response.calls[0][2]["view"]
+        lv.kind_select._values = ["handgun"]
+        press = play.it(ALICE, TABLE)
+        self.arun(lv.kind_select.callback(press))
+        lv = press.response.calls[0][2]["view"]
+        lv.weapon_select._values = ["auto_38"]
+        press = play.it(ALICE, TABLE)
+        self.arun(lv.weapon_select.callback(press))
+        self.arun(press.response.calls[0][2]["view"].add_button.callback(play.it(ALICE, TABLE)))
+        with self.conn() as c:
+            w = load_weapons(c, self.ada_id)[-1]
+            self.assertEqual((w.name, w.skill_key, w.damage, w.range, w.attacks, w.ammo, w.malfunction, w.impales),
+                             (".38 automatic", "handgun", "1D10", "15 yards", "1 (3)", "6", 99, 1))
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Bow", 60)
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, **dict(WL.sheet_fields(WL.get("crossbow"), "pulp", "en"),
+                                                                       name="Old arbalest"))
+        bolt = play.text_of(self.damage(self.check("Bow", 1, 4), "arbalest", 3).response.calls[0])
+        self.assertIn("1D8 [3] + 2 = **5**", bolt)
+        self.assertIn("damage bonus: none (the weapon's own setting, from the weapons list)", bolt)
+
+    def test_several_handgun_shots_in_one_post(self):
+        """Sweep D (Keeper Rulebook p. 113): three shots of a 1 (3) revolver, each with one penalty die, each hit its
+        own damage, the rounds off the sheet; four are refused."""
+        with self.conn() as c:
+            c.execute("UPDATE investigator_weapons SET attacks='1 (3)', ammo='6' WHERE name='.38 revolver'")
+            c.commit()
+        # shot 1: 1 then tens 2, 0: 21 (the penalty die keeps the higher), Hard; its 1D10 [5]; shot 2: 05 or 35: 35,
+        # Regular; its 1D10 [7]; shot 3: 90 or 90, a miss
+        i = self.check("Handgun", 1, 2, 0, 5, 5, 0, 3, 7, 0, 9, 9, shots=3)
+        text = "\n".join(a[0] for _, a, _ in i.response.calls)
+        for line in ("3 shots in one round (Handgun 60; each with one penalty die", "• Shot 1: #1 [21, 01] **21** Hard",
+                     "• Shot 2: #2 [05, 35] **35** Regular success → hit", "• Shot 3: #3 [90, 90] **90** Failure → miss",
+                     "Shot 1: 1D10 [5] = **5**", "Shot 2: 1D10 [7] = **7**", "Total: **12**", "Ammo 6 → 3"):
+            self.assertIn(line, text)
+        refused = self.check("Handgun", shots=4)
+        self.assertIn("fires at most 3 in a round", play.text_of(refused.response.calls[0]))
+
+    def test_heavy_hitter_and_insane_brutality_in_the_damage(self):
+        """Sweep D (Pulp Cthulhu pp. 25, 78): both were left to /roll by hand. Ada's damage bonus is 1D4."""
+        from cocbot.pulp.service import PulpService
+        from tests.test_lane_rs import GUILD
+        play.PulpDiscordTests.give(self, "heavy_hitter")
+        play.PulpDiscordTests.give(self, "insane_brutality", "insane", "insanity")
+        roll = self.check("Brawl", 1, 4)
+        with self.conn() as c:
+            PulpService(c).talent_spend(ALICE, "heavy_hitter", guild_id=GUILD, channel_id=TABLE, request_id="hh")
+        # twice: knife [3] + Heavy Hitter [2] + DB [1] = 6, then [1] + [4] + [2] = 7: 7 kept
+        hit = play.text_of(self.damage(roll, "Kitchen", 3, 2, 1, 1, 4, 2).response.calls[0])
+        self.assertIn("1D4 [1] + Heavy Hitter 1D4 [4] + DB 1D4 [2] = **7**", hit)
+        self.assertIn("rolled twice, **7** and 6", hit)
+        again = play.text_of(self.damage(self.check("Brawl", 1, 4), "Kitchen", 3, 2, 1, 1).response.calls[0])
+        self.assertNotIn("Heavy Hitter", again)                      # the payment went into the first hit
+        self.assertIn("1D4 [3] + DB 1D4 [2] = **5**", again)
+
+    def test_luck_breaks_a_tie_of_two_extreme_successes(self):
+        """Sweep D (Pulp Cthulhu p. 62): fighting back, both Extreme (04 and 05 on Brawl 60): Ada attacks and wins the
+        tie; Erin may spend 4 Luck down to 01 and then hits; Ada's damage button no longer rolls."""
+        from cocbot.characters.service import InvestigatorService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ERIN, self.erin_id, "Brawl", 60)
+        play.feed(4, 0)
+        i = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, "Brawl", opposed=True))
+        press = play.it(ERIN, TABLE, message=Message())
+        self.arun(i.response.calls[0][2]["view"].against_button.callback(press))
+        modal = press.response.calls[0][1][0]
+        set_input(modal.subject, "Brawl")
+        set_input(modal.dice, "0")
+        play.feed(5, 0)
+        answer = play.it(ERIN, TABLE)
+        self.arun(modal.on_submit(answer))
+        offer = answer.followup.calls[-1][1]
+        self.assertIn("**Erin** may spend **4 Luck**", offer["content"])
+        refused = play.it(ALICE, TABLE)
+        self.arun(offer["view"].luck_button.callback(refused))
+        self.assertIn("Only the roller of the side", play.text_of(refused.response.calls[0]))
+        spent = play.it(ERIN, TABLE, message=Message())
+        self.arun(offer["view"].luck_button.callback(spent))
+        self.assertIn("**Erin · User** fights back and hits **Ada · User**", play.text_of(spent.response.calls[0]))
+        old = answer.followup.calls[0][1]["view"]                   # Ada's damage buttons, below the first comparison
+        late = play.it(ALICE, TABLE, message=Message())
+        self.arun(old.damage_buttons[0].callback(late))
+        self.assertIn("no longer wins", play.text_of(late.response.calls[0]))
+
+
 if __name__ == "__main__":
     unittest.main()

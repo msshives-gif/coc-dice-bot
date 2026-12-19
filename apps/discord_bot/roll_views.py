@@ -574,6 +574,7 @@ class CheckArgs:
     declare: Optional[str] = None
     range: Optional[str] = None             # lane CB: normal | long | very_long | point_blank (a ranged check)
     bullets: int = 0                        # lane CB: automatic fire (apps/discord_bot/combat_views.auto_fire)
+    shots: int = 0                          # sweep D: several shots in a round (combat_views.several_shots)
 
 
 class RequestGone(Exception):
