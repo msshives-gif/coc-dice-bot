@@ -91,6 +91,12 @@ class Condition:
     added_by: str
     added_at: str
     state_key: Optional[str] = None     # lane S1: set by the bot (cocbot.pulp.states); None: a Keeper's condition
+    bot_key: Optional[str] = None       # lane S2: an insanity the bot set (cocbot.campaigns.sanity_day)
+
+    def shown(self, lang: str) -> str:
+        """The name the reader sees: a condition the bot set by its key, in the reader's language."""
+        from cocbot.pulp.states import condition_text
+        return condition_text(self.state_key, self.bot_key, self.label, lang)
 
 
 @dataclass(frozen=True)
@@ -112,16 +118,18 @@ class Event:
     pulp_detail: Optional[str] = None
     # lane T4, W10: for a private roll's record, the talent parts declared or applied on that roll (roll_talents)
     roll_detail: Optional[str] = None
+    # a condition line's condition, when the bot set it: (state_key, bot_key), so it is named in the reader's language
+    cond_keys: Optional[Tuple[Optional[str], Optional[str]]] = None
 
     @property
     def revertible(self) -> bool:
-        return (self.kind in ("resource", "condition_add", "condition_remove")
+        return (self.kind in ("resource", "condition_add", "condition_remove", "hp_hit")
                 and self.reverted_by_event_id is None and self.reverts_event_id is None)
 
     @property
     def quiet(self) -> bool:
         """A resource change made with `/keeper adjust quiet:` (marked by ref_id QUIET_REF; its revert posts nothing)."""
-        return self.kind == "resource" and self.ref_id == QUIET_REF
+        return self.kind in ("resource", "hp_hit") and self.ref_id == QUIET_REF
 
 
 @dataclass(frozen=True)
@@ -439,6 +447,10 @@ class CampaignService:
             reason = fit_over_cap_list(lambda skills: str(Msg("ha_join_over_cap_history", name=inv.name, cap=cap,
                                                               skills=skills)), entries, REASON_MAX_LEN)
         self._log(campaign_id, actor_id, "join", investigator_id=inv.id, new=str(user_id), reason=reason)
+        # lane S1: a returning hero's hit points may have changed while away (healed in another campaign or on the
+        # personal sheet): the states follow them
+        from cocbot.pulp.states import reconcile
+        self.last_states = reconcile(self, campaign_id, inv.id, inv.hp, actor_id)
 
     def pending(self, actor_id: object, campaign_id: int) -> List[Tuple[Member, Optional[Investigator]]]:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
@@ -621,10 +633,10 @@ class CampaignService:
     def conditions(self, campaign_id: int, investigator_id: int) -> Tuple[Condition, ...]:
         """Internal read: callers have already authorized (Keeper ``entry`` or the owner's own ``context``)."""
         rows = self.conn.execute(
-            "SELECT condition_id, campaign_id, investigator_id, label, added_by, added_at, state_key "
+            "SELECT condition_id, campaign_id, investigator_id, label, added_by, added_at, state_key, bot_key "
             "FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND removed_at IS NULL "
             "ORDER BY condition_id", (int(campaign_id), int(investigator_id))).fetchall()
-        return tuple(Condition(int(r[0]), int(r[1]), int(r[2]), r[3], r[4], r[5], r[6]) for r in rows)
+        return tuple(Condition(int(r[0]), int(r[1]), int(r[2]), r[3], r[4], r[5], r[6], r[7]) for r in rows)
 
     def roster(self, actor_id: object, campaign_id: int) -> List[RosterEntry]:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
@@ -667,11 +679,14 @@ class CampaignService:
 
     def adjust(self, actor_id: object, campaign_id: int, investigator_id: int, values: Dict[str, int],
                reason: Optional[str] = None, confirmed: bool = False,
-               expected: Optional[Dict[str, Optional[int]]] = None) -> List[ResourceChange]:
+               expected: Optional[Dict[str, Optional[int]]] = None,
+               losses: Optional[Dict[str, int]] = None) -> List[ResourceChange]:
         """Set the investigator's values from the campaign (absolute). Decreases and reaching 0 require ``confirmed``.
 
         ``expected`` holds the values the Keeper saw when previewing; if any has
-        changed since (another Keeper, a revert), nothing is saved.
+        changed since (another Keeper, a revert), nothing is saved. ``losses`` (the Console's relative input): the
+        drop typed for a field, which is the hit for HP (all of it, where it stopped at 0); a hit on a Pulp hero
+        already at 0 is judged (cocbot.pulp.states.hit_at_zero; self.last_zero_hit holds its size).
         """
         reason = self._clean_reason(reason)
         if expected:
@@ -682,20 +697,38 @@ class CampaignService:
                     raise InvalidState(Msg("changed_while_confirming", field=field.upper(), current=current,
                                            expected=seen))
         changes = self.preview_adjust(actor_id, campaign_id, investigator_id, values)
-        if any(c.consequential for c in changes) and not confirmed:
+        zero = self.zero_hit(actor_id, campaign_id, investigator_id, values, losses)
+        if (any(c.consequential for c in changes) or zero) and not confirmed:
             raise InvalidState(Msg("confirm_needed"))
-        if not changes:
+        self.last_states, self.last_zero_hit = (), None
+        if not changes and not zero:
             return []
-        from cocbot.pulp.states import after_hp     # lane S1
-        self.last_states = ()
+        from cocbot.pulp.states import after_hp, hit_at_zero     # lane S1
         with self._tx():
             for c in changes:
                 self._set_value(campaign_id, investigator_id, c.field, c.new)
                 ev = self._log(campaign_id, actor_id, "resource", investigator_id, c.field, c.old, c.new, reason)
                 if c.field == "hp":
                     self.last_states = after_hp(self, campaign_id, investigator_id, c.old, c.new, c.maximum,
-                                                actor_id, ev)
+                                                actor_id, ev, (losses or {}).get("hp"))
+            if zero:
+                self.last_zero_hit = zero
+                inv = self.entry(actor_id, campaign_id, investigator_id).investigator
+                self.last_states, _ = hit_at_zero(self, campaign_id, investigator_id, resource_max(inv, "hp"), zero,
+                                                  actor_id, reason)
         return changes
+
+    def zero_hit(self, actor_id: object, campaign_id: int, investigator_id: int, values: Dict[str, int],
+                 losses: Optional[Dict[str, int]]) -> Optional[int]:
+        """The size of a hit typed for a Pulp hero already at 0 hit points (nothing to write; it is judged), else
+        None."""
+        loss = (losses or {}).get("hp")
+        if not loss or values.get("hp") != 0 or self.channel_rules(campaign_id)[1].ruleset != PULP:
+            return None
+        inv = self.entry(actor_id, campaign_id, investigator_id).investigator
+        return int(loss) if resource_value(inv, "hp") == 0 else None
+
+    last_zero_hit: Optional[int] = None
 
     def add_condition(self, actor_id: object, campaign_id: int, investigator_id: int, label: object,
                       reason: Optional[str] = None) -> Condition:
@@ -745,6 +778,12 @@ class CampaignService:
         if not r:
             return None
         ev = Event(*r)
+        if ev.ref_id is not None and (ev.kind in ("condition_add", "condition_remove")
+                                      or (ev.kind == "revert" and ev.field == "condition")):
+            k = self.conn.execute("SELECT state_key, bot_key FROM campaign_conditions WHERE condition_id=?",
+                                  (int(ev.ref_id),)).fetchone()
+            if k is not None and (k[0] or k[1]):
+                ev = dataclasses.replace(ev, cond_keys=(k[0], k[1]))
         if ev.kind == "roll" and ev.ref_id is not None:     # lane T4, W10: what talents did to the roll
             from cocbot.pulp.roll_talents import keeper_record
             ev = dataclasses.replace(ev, roll_detail=keeper_record(self.conn, ev.ref_id))
@@ -760,6 +799,7 @@ class CampaignService:
         return [self._event(campaign_id, r[0]) for r in self.conn.execute(sql, args)]  # type: ignore[misc]
 
     last_states: tuple = ()     # lane S1: the states the last adjust, revert or Pulp HP change set or removed
+    last_withdrawn: tuple = ()  # lane S2: what the last revert of a Sanity loss withdrew (sanity_day.Withdrawal)
 
     def revert(self, actor_id: object, campaign_id: int, event_id: int, reason: Optional[str] = None) -> Event:
         """Undo one resource/condition event by recording a new, opposite event.
@@ -770,6 +810,7 @@ class CampaignService:
         """
         self._require(campaign_id, actor_id, KEEPER_ROLES)
         reason = self._clean_reason(reason)
+        self.last_states, self.last_withdrawn = (), ()
         ev = self._event(campaign_id, event_id)
         if ev is None:
             raise NotFound(Msg("event_not_found"))
@@ -778,6 +819,7 @@ class CampaignService:
         if not ev.revertible:
             raise InvalidState(Msg("not_revertible"))
         entry = self.entry(actor_id, campaign_id, ev.investigator_id)  # participant must still be active
+        san_loss = False
         with self._tx():
             if ev.kind == "resource":
                 p = self._participant(campaign_id, ev.investigator_id)
@@ -796,6 +838,13 @@ class CampaignService:
                     from cocbot.pulp.states import after_revert
                     self.last_states = after_revert(self, campaign_id, ev.investigator_id, ev.id, current, old,
                                                     actor_id)
+                elif ev.field == "san" and old is not None and current is not None and int(current) < old:
+                    san_loss = True     # lane S2: judged again once it is marked reverted (below)
+            elif ev.kind == "hp_hit":                   # a hit on a hero at 0: the states it set go
+                from cocbot.pulp.states import after_revert
+                new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "hit", ev.new_value, None,
+                                   reason, reverts=ev.id)
+                self.last_states = after_revert(self, campaign_id, ev.investigator_id, ev.id, None, None, actor_id)
             elif ev.kind == "condition_add":
                 n = self.conn.execute("UPDATE campaign_conditions SET removed_by=?, "
                                       "removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
@@ -808,12 +857,19 @@ class CampaignService:
                 active = self.conditions(campaign_id, ev.investigator_id)
                 if any(c.label.lower() == (ev.old_value or "").lower() for c in active):
                     raise InvalidState(Msg("changed_since_condition"))
+                k = self.conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=?",
+                                      (ev.ref_id,)).fetchone()
+                if k is not None and k[0] == "dying" and any(c.state_key == "dead" for c in active):
+                    raise InvalidState(Msg("s1_revert_dying_dead"))     # lane S1: Dying never comes back beside Dead
                 self.conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL "
                                   "WHERE condition_id=?", (ev.ref_id,))
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "condition", None,
                                    ev.old_value, reason, ref_id=ev.ref_id, reverts=ev.id)
             self.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?",
                               (new_id, ev.id))
+            if san_loss:                # lane S2: what the reverted loss alone brought goes with it
+                from cocbot.campaigns.sanity_day import rejudge_in_tx
+                self.last_withdrawn = rejudge_in_tx(self, actor_id, campaign_id, ev.investigator_id, ev.id)
         return self._event(campaign_id, new_id)  # type: ignore[return-value]
 
     # --- rules ---------------------------------------------------------------------------------
@@ -979,9 +1035,15 @@ class CampaignService:
         if luck_after != luck_before:
             self._log(campaign_id, actor_id, f"pulp_{kind}", investigator_id, "luck", luck_before, luck_after, None,
                       ref_id=pulp_event_id)
+        ev = None
         if hp_after is not None and hp_after != hp_before:
             ev = self._log(campaign_id, actor_id, "pulp_hp", investigator_id, "hp", hp_before, hp_after, None,
                            ref_id=pulp_event_id)
+        if kind == "avoid_death":                       # lane S1: Avoiding Certain Death ends Dead too
+            from cocbot.pulp.states import after_avoid_death
+            self.last_states = after_avoid_death(self, campaign_id, investigator_id, hp_before,
+                                                 hp_after if hp_after is not None else hp_before, actor_id, ev)
+        elif ev is not None:
             from cocbot.pulp.states import after_hp     # lane S1: a gain above 0 ends Dying
             self.last_states = after_hp(self, campaign_id, investigator_id, hp_before, hp_after, None, actor_id, ev)
 

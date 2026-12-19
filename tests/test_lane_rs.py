@@ -39,7 +39,8 @@ HURT = "**Just hurt.** Below half the maximum (24 ÷ 2) and still above 0: no ot
 # lane S2: where the post carries Roll INT, the reminder becomes this line (and the day's total comes before it)
 INT_LINE = ("🧠 {n} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. A failure: "
             "they do not take in what they saw and stay sane; a success: temporarily insane, for 1D10 hours. Keeper "
-            "Rulebook pp. 155-156.")
+            "Rulebook pp. 155-156. Once the button has gone, make the ordinary INT check (`/check INT`): the Keeper "
+            "then sets the condition from its result (the bot does not read it).")
 
 
 def invalid(field):

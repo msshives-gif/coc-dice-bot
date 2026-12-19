@@ -135,16 +135,14 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
     try:
         if target is None:
             raise LookupError("no linked channel")
-        extra = {"view": view} if view is not None else {}  # lanes S1, S2: a dying hero's or a Sanity loss's buttons
+        # lanes S1, S2: a dying hero's or a Sanity loss's buttons, on the last message of a long post (send_parts)
+        from apps.discord_bot.sanity_day_views import send_parts
         if here is not None and str(here) == target:
-            sent = await interaction.followup.send(text[:2000], **extra)
+            await send_parts(interaction.followup.send, interaction.followup.send, text, view)
         else:
             client = interaction.client
             channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
-            sent = await channel.send(text[:2000], **extra)
-        if view is not None:
-            from apps.discord_bot.pulp_next import hold
-            hold(view, sent)
+            await send_parts(channel.send, channel.send, text, view)
         return True
     except Exception:                                   # noqa: BLE001 - any failure: the action stands; say so
         logging.getLogger(__name__).info("campaign %s: public line not posted", campaign_id, exc_info=True)
@@ -349,7 +347,8 @@ class DetailView(OwnedView):
         if entry.conditions:
             self.remove_select = discord.ui.Select(
                 placeholder=label("kp_btn_remove_condition", ctx.lang, 150), row=1,
-                options=[discord.SelectOption(label=c.label[:100], value=str(c.id)) for c in entry.conditions[:25]])
+                options=[discord.SelectOption(label=c.shown(ctx.lang)[:100], value=str(c.id))
+                         for c in entry.conditions[:25]])
             self.remove_select.callback = self._remove_condition  # type: ignore[assignment]
             self.add_item(self.remove_select)
         for code, emoji, cb in (("kp_btn_history", "📜", self._history), ("kp_btn_refresh", "🔄", self._refresh),
@@ -436,6 +435,7 @@ class AdjustModal(KeeperModal):
         self.name = entry.investigator.name
         inv = entry.investigator
         self.seen = {f: resource_value(inv, f) for f in RESOURCES}
+        self.maxima = {f: resource_max(inv, f) for f in RESOURCES}
         self.inputs: Dict[str, discord.ui.TextInput] = {}
         hint = label("kp_adjust_hint", ctx.lang, 100)
         for f in RESOURCES:
@@ -452,16 +452,20 @@ class AdjustModal(KeeperModal):
         reason = self.reason.value or None
         detail = lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id)  # noqa: E731
         try:
-            values = parse_adjust({f: ti.value for f, ti in self.inputs.items()}, self.seen)
+            raw = {f: ti.value for f, ti in self.inputs.items()}
+            values = parse_adjust(raw, self.seen)
+            losses = self._relative(raw, values)
             expected = {f: self.seen[f] for f in values}   # lane Rs1, R5: what the form showed when it opened
             with campaigns(self.ctx) as svc:
                 refuse_if_changed(svc, actor, self.campaign_id, self.investigator_id, expected)
                 changes = svc.preview_adjust(actor, self.campaign_id, self.investigator_id, values)
-                if not changes:
+                zero = svc.zero_hit(actor, self.campaign_id, self.investigator_id, values, losses)
+                if not changes and not zero:
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "adjust_nothing"))
                     return
-                if not any(c.consequential for c in changes):
-                    done = svc.adjust(actor, self.campaign_id, self.investigator_id, values, reason, expected=expected)
+                if not any(c.consequential for c in changes) and not zero:
+                    done = svc.adjust(actor, self.campaign_id, self.investigator_id, values, reason, expected=expected,
+                                      losses=losses)
                     post, view = self._post(svc, actor, done, reason, f"kp:{getattr(interaction, 'id', '')}")
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "kp_applied"))
                     await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang, view)
@@ -473,14 +477,34 @@ class AdjustModal(KeeperModal):
         def action():
             with campaigns(self.ctx) as svc:
                 done = svc.adjust(self.ctx.owner_id, self.campaign_id, self.investigator_id, values, reason,
-                                  confirmed=True, expected=expected)
+                                  confirmed=True, expected=expected, losses=losses)
                 post, view = self._post(svc, self.ctx.owner_id, done, reason, f"kp:{getattr(interaction, 'id', '')}")
             return t(self.ctx, "kp_applied"), (self.campaign_id, post, view)
         lines = [t(self.ctx, "kp_confirm_changes", name=self.name), *change_lines(changes, self.ctx.lang)]
+        if zero:
+            lines.append("• " + self._zero_line(zero, self.ctx.lang))
         if reason:
             lines.append(f"_{reason}_")
         await ask_confirmation(interaction, self.ctx, "\n".join(lines), action, detail)
 
+
+    def _relative(self, raw: Dict[str, str], values: Dict[str, int]) -> Dict[str, int]:
+        """A relative input (`-3`, `+2`) stops at 0 or the maximum, as `/keeper adjust`'s does (values is changed in
+        place); returns the drop typed per field (for HP, the hit: all of it, where it stopped at 0)."""
+        losses: Dict[str, int] = {}
+        for f, text in raw.items():
+            typed = (text or "").strip().replace(" ", "")
+            if not typed or typed[0] not in "+-" or f not in values:
+                continue
+            if typed[0] == "-":
+                losses[f] = int(typed[1:])
+            top = self.maxima.get(f)
+            values[f] = max(0, values[f] if top is None else min(top, values[f]))
+        return losses
+
+    def _zero_line(self, zero: int, lang: str) -> str:
+        return render("un_at_zero", lang, field=resource_name("hp", lang), value=0, max=self.maxima.get("hp"),
+                      asked=f"-{zero}")
 
     def _post(self, svc: CampaignService, actor: object, changes, reason: Optional[str], key: str = ""):
         """lane Un-c, C3: the panel's change as one public line, as `/keeper adjust` posts it, with the states it set or
@@ -488,20 +512,30 @@ class AdjustModal(KeeperModal):
         loss's, or both joined (pulp_next.join_views). ``key``: the dying buttons' request key."""
         from cocbot.ui.quick_adjust_text import escape_markdown
         camp = svc._campaign(self.campaign_id)
-        text = {c: "; ".join(line[2:] for line in change_lines(changes, c)) for c in ("en", "zh")}
+        zero = svc.last_zero_hit
+        text = {c: "; ".join([line[2:] for line in change_lines(changes, c)]
+                             + ([self._zero_line(zero, c)] if zero else [])) for c in ("en", "zh")}
         why = f" — _{escape_markdown(svc._clean_reason(reason))}_" if svc._clean_reason(reason) else ""
         post = t(self.ctx, "un_post_adjust", keeper=mention(actor), name=self.name, campaign=camp.name, changes=text,
                  reason=why) + _state_text(svc.last_states, self.ctx.lang)
-        from apps.discord_bot.pulp_next import dying_view, join_views          # lane S1, H2
+        if zero and not svc.last_states:        # a hit on a hero at 0 that changes no state says so
+            post += "\n" + t(self.ctx, "s1_zero_nothing", name=self.name, loss=zero)
+        from apps.discord_bot.pulp_next import con_view, dying_view, join_views          # lane S1, H2
         dying = dying_view(self.ctx.db_path, svc.last_states, self.ctx.lang, key)
+        con = None
+        if any(c.field == "hp" for c in changes):          # a big hit above 0: the player's Roll CON
+            hit = svc.conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND "
+                                   "investigator_id=? AND kind='resource' AND field='hp'",
+                                   (self.campaign_id, self.investigator_id)).fetchone()[0]
+            con = con_view(self.ctx.db_path, self.campaign_id, self.investigator_id, hit, self.ctx.lang, key)
         # lane S2: a Sanity loss's post carries the day's total, any insanity, and Roll INT (sanity_day_views)
         from apps.discord_bot.sanity_day_views import follow
         from cocbot.campaigns.sanity_day import latest_san_event
         if not any(c.field == "san" and c.old is not None and c.new < c.old for c in changes):
-            return post, dying
+            return post, join_views(dying, con)
         lines, view, _ = follow(self.ctx.db_path, actor, self.campaign_id, self.investigator_id,
                                 latest_san_event(svc.conn, self.campaign_id, self.investigator_id), self.ctx.lang)
-        return "\n".join([post, *lines]), join_views(dying, view)
+        return "\n".join([post, *lines]), join_views(dying, con, view)
 
 
 class ConditionModal(KeeperModal):
@@ -562,6 +596,7 @@ class HistoryView(OwnedView):
             with campaigns(self.ctx) as svc:
                 ev = svc.revert(interaction.user.id, self.campaign_id, event_id)
                 states = svc.last_states                                      # lane S1
+                withdrawn = svc.last_withdrawn                                # lane S2
                 quiet = svc._event(self.campaign_id, event_id).quiet          # lane Un fix, F1
                 camp = svc._campaign(self.campaign_id)
             if quiet:                   # a quiet change's revert stays private: the Keeper's confirmation only
@@ -569,6 +604,8 @@ class HistoryView(OwnedView):
             post = t(self.ctx, "un_post_revert", keeper=mention(interaction.user.id),
                      name=self.names.get(ev.investigator_id, "?"), campaign=camp.name,
                      what={c: _revert_what(ev, c) for c in ("en", "zh")}) + _state_text(states, self.ctx.lang)
+            from apps.discord_bot.sanity_day_views import withdrawn_lines
+            post += "".join("\n" + line for line in withdrawn_lines(withdrawn, self.ctx.lang))
             return t(self.ctx, "kp_reverted"), (self.campaign_id, post)
         await ask_confirmation(interaction, self.ctx,
                                t(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}")),
@@ -594,6 +631,13 @@ def _revert_what(ev, lang: str) -> str:
     """What a revert event set back, in words (lane Un-c, C3)."""
     if ev.field in RESOURCES:
         return render("ev_resource", lang, field=resource_name(ev.field, lang), old=ev.old_value, new=ev.new_value)
+    if ev.field == "hit":                       # a hit on a hero at 0
+        return render("ev_hp_hit", lang, new=ev.old_value)
+    if ev.cond_keys is not None:                # a condition the bot set, named in the reader's language
+        from cocbot.pulp.states import condition_text
+        name = condition_text(ev.cond_keys[0], ev.cond_keys[1], ev.new_value or ev.old_value or "", lang)
+        return render("ev_condition_add" if ev.new_value else "ev_condition_remove", lang,
+                      **({"new": f"`{name}`"} if ev.new_value else {"old": f"`{name}`"}))
     if ev.new_value:
         return render("ev_condition_add", lang, new=f"`{ev.new_value}`")
     return render("ev_condition_remove", lang, old=f"`{ev.old_value}`")

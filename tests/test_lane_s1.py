@@ -64,5 +64,38 @@ class LaneS1Tests(rs.RsBase):
         self.assertEqual(self.active(), [])
 
 
+    def test_a_killing_hit_on_a_hero_at_0_marks_dead_and_its_revert_takes_it_away(self):
+        """B8 N1: a hit on a hero already at 0 writes no hit points but is judged, publicly; its own history line."""
+        self.put(hp=10, luck=50)
+        self.adjust(hp="-12")
+        self.assertEqual(self.active(), [("dying",), ("unconscious_zero",)])
+        call = self.kadjust(hp="-30")
+        self.assertFalse(call[2].get("ephemeral"))
+        self.assertIn("marks **Ada**: **Dead**", play.text_of(call))
+        self.assertEqual(self.active(), [("unconscious_zero",), ("dead",)])         # Dead in place of Dying
+        self.assertEqual([b.label for b in call[2]["view"].children], ["Avoid death (all Luck)"])
+        (hit, value), = self.q("SELECT event_id, new_value FROM campaign_events WHERE kind='hp_hit'")
+        self.assertEqual(value, "30")
+        from cocbot.campaigns.service import CampaignService
+        CampaignService(self.reader).revert(KEEPER, self.cid, hit)
+        self.assertEqual(self.active(), [("unconscious_zero",)])
+        self.assertEqual(self.values()[0], 0)
+
+    def test_a_wound_button_pressed_after_its_hit_was_reverted_changes_nothing(self):
+        """B8 N3: the press reads the state now; nothing is rolled and no state is set."""
+        call = self.pulp_cmd("wound", play.it(ALICE, TABLE), 12)              # 24 -> 12: Roll CON to stay conscious
+        view = call[2]["view"]
+        hit = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='hp'")[0][0]
+        from cocbot.campaigns.service import CampaignService
+        CampaignService(self.reader).revert(KEEPER, self.cid, hit)
+        rolls = self.q("SELECT COUNT(*) FROM rolls")
+        play.feed(9, 9)
+        i = play.it(ALICE, TABLE, message=Message())
+        self.arun(view.con_button.callback(i))
+        self.assertIn("was reverted", play.text_of(i.response.calls[0]))
+        self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), rolls)
+        self.assertEqual(self.active(), [])
+        self.assertFalse(view.used)
+
 if __name__ == "__main__":
     unittest.main()

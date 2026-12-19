@@ -537,6 +537,9 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
             plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=args.bonus_penalty,
             difficulty=args.difficulty, talents_on=args.talents, declare=declare if declare is not None else args.declare,
             request_id=request_id, keeper_picked=keeper_picked)
+        if getattr(out, "roll", None) is not None:     # lane S1: a dying hero's CON check is the dying roll
+            from cocbot.pulp.states import judge_dying_roll
+            judge_dying_roll(conn, out.roll)
     return plan, out
 
 

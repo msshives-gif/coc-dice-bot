@@ -84,7 +84,7 @@ class SanityLossModal(discord.ui.Modal):
         # lane S2: the day's total, any insanity, and Roll INT for the player (sanity_day_views)
         from apps.discord_bot.sanity_day_views import follow, send_post, with_lines
         lines, view, news = follow(self.db_path, interaction.user.id, rec.campaign_id, rec.investigator_id,
-                                   rec.event_id, lang, host=view)
+                                   rec.event_id, lang, host=view, reducible=view is not None)
         await send_post(interaction, with_lines(loss_text(rec, lang, insanity_line=news is None), lines), view)
         if self.roll_message is not None and self.refresh is not None:
             try:                                    # the roll's message loses its "Sanity loss" button
@@ -167,15 +167,24 @@ class ReduceView(discord.ui.View):
                                                embed=None, view=None)
                 return
             await it.response.edit_message(content=render("rs3_reduce_done", lang), embed=None, view=None)
-            keep = self._after_reduce(rec, res)
+            text, news = self._rejudged(it.user.id, rec, res)
+            keep = self._after_reduce(news)
             if keep is None:
                 self.stop()
             if message is not None:
+                from cocbot.ui.pulp_text import split_message
+                parts = split_message(text)
                 try:
-                    await message.edit(content=text, view=keep)
+                    await message.edit(content=parts[0], view=keep if len(parts) == 1 else None)
+                    for n, part in enumerate(parts[1:], start=1):     # lane S2: a long post goes on in more messages
+                        sent = await it.followup.send(part, **({"view": keep} if keep is not None and
+                                                                n == len(parts) - 1 else {}))
+                        if keep is not None and n == len(parts) - 1:
+                            from apps.discord_bot.pulp_next import hold
+                            hold(keep, sent)
                 except discord.HTTPException:       # pragma: no cover - message gone
                     log.warning("Could not edit the Sanity loss message after a reduction")
-                    await it.followup.send(text)
+                    await it.followup.send(text[:2000])
 
         async def cancel(it: discord.Interaction) -> None:
             _close(view)
@@ -185,20 +194,40 @@ class ReduceView(discord.ui.View):
         embed = discord.Embed(description=confirm_text(plan, lang, held), color=discord.Color.gold())
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
-    def _after_reduce(self, rec: SL.SanityLoss, res) -> Optional[discord.ui.View]:
+    def _rejudged(self, actor_id: object, rec: SL.SanityLoss, res):
+        """lane S2: the loss judged again on what is left of it (sanity_day.rejudge): an insanity only the full loss
+        brought is withdrawn (and a Mythos gain made for it), and the edited post shows the reduction, the day's line
+        on the day the loss was made, what still stands, and what was withdrawn. (text, the fresh news or None)"""
+        from apps.discord_bot.sanity_day_views import news_lines, withdrawn_lines
+        from cocbot.campaigns import sanity_day as SD
+        news, withdrawn = None, ()
+        if rec.event_id is not None:
+            try:
+                with get_conn(self.db_path) as conn:
+                    withdrawn, news = SD.rejudge(conn, actor_id, rec.campaign_id, rec.investigator_id, rec.event_id,
+                                                 self.lang)
+            except Exception:                           # noqa: BLE001 - the reduction stands whatever happens here
+                log.warning("Could not judge the reduced loss again", exc_info=True)
+        sb = getattr(self, "sanity_buttons", None)
+        int_live = sb is not None and sb.int_button is not None and news is not None and news.int_roll
+        lines = news_lines(news, self.lang, button=int_live) if news is not None else []
+        lines += withdrawn_lines(withdrawn, self.lang)
+        text = loss_text(rec, self.lang, res, insanity_line=news is None)
+        return "\n".join([text, *lines]), news
+
+    def _after_reduce(self, news) -> Optional[discord.ui.View]:
         """lane S2: after the reduction, the post keeps its Sanity buttons (sanity_day_views) that still apply: Roll INT
-        while what is left of the loss is still 5 or more, the Mythos; the spent Reduce button shown disabled. None:
-        nothing left to press."""
-        from cocbot.ui.quick_adjust_text import SANITY_REMINDER_LOSS
+        while what is left of the loss is still 5 or more, the Mythos while the insanity it counts for stands; the
+        spent Reduce button shown disabled. None: nothing left to press."""
         self.reduce_button.disabled = True
         sb = getattr(self, "sanity_buttons", None)
         if sb is None:
             return None
-        left = rec.lost
-        if getattr(res, "san_before", None) is not None and getattr(res, "san_after", None) is not None:
-            left = max(0, rec.lost - (int(res.san_after) - int(res.san_before)))
-        if sb.int_button is not None and left < SANITY_REMINDER_LOSS:
+        if sb.int_button is not None and (news is None or not news.int_roll):
             self.remove_item(sb.int_button)
+        standing = {i.event_id for i in (news.set_now if news is not None else ())}
+        if sb.mythos_button is not None and sb.mythos_event not in standing:
+            self.remove_item(sb.mythos_button)
         live = [i for i in self.children if not getattr(i, "disabled", False)]
         return self if live else None
 

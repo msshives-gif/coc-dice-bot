@@ -2629,8 +2629,9 @@ CATALOG: Dict[str, tuple] = {
     "lp2_blank_pronouns": ("Pronouns", "代词"),
     "lp2_blank_luck_starting": ("Starting Luck", "初始幸运"),
     "lp2_where_bio": ("{boxes} (`/character edit`, Bio)", "{boxes}（`/character edit`，Bio）"),
-    "lp2_where_look": ("{boxes} (`/character edit`, Story & gear, Portrait & pronouns)",
-                       "{boxes}（`/character edit`，故事与装备，肖像与代词）"),
+    "lp2_where_look": ("{boxes} (`/character edit`, Story & gear, then Story & gear again at the top of the page it "
+                       "opens, then Portrait & pronouns)",
+                       "{boxes}（`/character edit`，故事与装备，再在打开的页面顶部点“故事与装备”，然后点肖像与代词）"),
     # --- END lane P2 -----------------------------------------------------------------------------------------------
     # --- BEGIN lane Ut: TEMPORARY test form for the newer Discord form parts (/uitest); remove with the command ---
     "ut_title": ("Form test", "表单测试"),
@@ -2677,14 +2678,14 @@ CATALOG: Dict[str, tuple] = {
                    "🏷️ **{name}** 不再标记：**{states}**（生命值已高于 0）。"),
     "s1_cleared_revert": ("🏷️ No longer marked on **{name}**: **{states}** (the hit that caused it was reverted).",
                           "🏷️ **{name}** 不再标记：**{states}**（造成它的伤害已被撤销）。"),
-    "s1_dying_hint": ("🩸 When the next round ends, and each round after that, **{name}** rolls CON (Roll CON (dying) below): one failure and the hero dies. A First Aid success stabilises them; Avoid death spends all Luck (at least 30) instead.",
-                      "🩸 从下一轮结束起，每轮结束时 **{name}** 进行体质检定（下方的“体质检定（濒死）”）：失败一次即死亡。急救成功可使其稳定；也可以改用“避免死亡”花光全部幸运（至少 30）。"),
-    "s1_dead_hint": ("💀 Dead is removed only by the Keeper, or by reverting the hit.",
-                     "💀 “死亡”只能由守秘人移除，或撤销这次伤害。"),
+    "s1_dying_hint": ("🩸 When the next round ends, and each round after that, **{name}** rolls CON (Roll CON (dying) below, or roll CON with the check command, `/check CON`): one failure and the hero dies. A First Aid success stabilises them; Avoid death spends all Luck (at least 30) instead.",
+                      "🩸 从下一轮结束起，每轮结束时 **{name}** 进行体质检定（下方的“体质检定（濒死）”，或用检定命令 `/check CON` 进行体质检定）：失败一次即死亡。急救成功可使其稳定；也可以改用“避免死亡”花光全部幸运（至少 30）。"),
+    "s1_dead_hint": ("💀 Dead is removed by the Keeper, by reverting the hit, or by Avoiding Certain Death (all Luck, at least 30, where the campaign allows it).",
+                     "💀 “死亡”可由守秘人移除、撤销这次伤害，或通过“避免必死”（花光全部幸运，至少 30，团规允许时）解除。"),
     "s1_con_keeper": ("😵 The CON roll failed: the hero passes out. The Keeper removes Unconscious when the hero comes round.",
                       "😵 体质检定失败：英雄昏了过去。英雄醒来时由守秘人移除“昏迷”。"),
-    "s1_dead_stays": ("💀 **{name}** is still marked **Dead**: only the Keeper removes it.",
-                      "💀 **{name}** 仍标记为 **死亡**：只有守秘人可以移除。"),
+    "s1_dead_stays": ("💀 **{name}** is still marked **Dead**: the Keeper removes it, or Avoiding Certain Death does.",
+                      "💀 **{name}** 仍标记为 **死亡**：由守秘人移除，或通过“避免必死”解除。"),
     "s1_stabilised": ("🩹 **{name}** is stabilised: no longer dying.", "🩹 **{name}** 已稳定：不再濒死。"),
     "s1_btn_con_dying": ("Roll CON (dying)", "体质检定（濒死）"),
     "s1_btn_avoid_death": ("Avoid death (all Luck)", "避免死亡（全部幸运）"),
@@ -2699,6 +2700,30 @@ CATALOG: Dict[str, tuple] = {
     "s1_sheet_states": ("**{states}**", "**{states}**"),
     "s1_avoid_not_dying": ("⚠️ **{name}** is not dying and not dead. Confirming spends all their Luck for no effect on their state.",
                            "⚠️ **{name}** 既没有濒死也没有死亡。确认会花光其全部幸运，而对其状态没有任何作用。"),
+    "s1_cleared_avoid": ("🏷️ No longer marked on **{name}**: **{states}** (Avoiding Certain Death).",
+                         "🏷️ **{name}** 不再标记：**{states}**（避免必死）。"),
+    "s1_zero_nothing": ("🏷️ **{name}** is already at 0 hit points: this hit of {loss} changes nothing on their state.",
+                        "🏷️ **{name}** 的生命值已为 0：这次 {loss} 点伤害不改变其状态。"),
+    "s1_wound_note_zero": ("Hit points were already at 0, so there was nothing to lower: the bot judged what the hit does to the hero's state.",
+                           "生命值已为 0，无可再减：机器人判定了这次伤害对英雄状态的影响。"),
+    "s1_not_pulp": ("This campaign no longer plays Pulp Cthulhu: this button for {name} no longer applies. Nothing was changed.",
+                    "本团已不再使用《Pulp 克苏鲁》规则：{name} 的这个按钮不再适用。未作任何更改。"),
+    "s1_hit_reverted": ("The hit this button belongs to was reverted: nothing was changed for {name}.",
+                        "这个按钮所属的伤害已被撤销：{name} 没有任何更改。"),
+    "s1_dead_now": ("**{name}** is marked Dead now, not dying: no CON roll is needed. Nothing was rolled.",
+                    "**{name}** 现在标记为死亡，而非濒死：不需要体质检定。没有进行检定。"),
+    "s1_avoid_gone": ("**{name}** is neither dying nor dead now: Avoid death no longer applies. No Luck was spent.",
+                      "**{name}** 现在既没有濒死也没有死亡：“避免死亡”不再适用。没有花费幸运。"),
+    "s1_revert_dying_dead": ("The hero is marked Dead: reverting the removal of Dying restores nothing. Remove Dead first if the hero should be dying again.",
+                             "该英雄已标记为死亡：撤销“移除濒死”不会恢复任何状态。如果英雄应当重新濒死，请先移除“死亡”。"),
+    "s1_dying_roll_held": ("🩸 The dying roll: **{name}** holds on this round. Roll CON again at the end of the next round.",
+                           "🩸 濒死检定：**{name}** 撑过了这一轮。下一轮结束时再进行一次体质检定。"),
+    "s1_dying_roll_died": ("💀 The dying roll failed: **{name}** dies. The bot marks **Dead** in place of **Dying** (Avoid death, where allowed: `/pulp cheat_death`).",
+                           "💀 濒死检定失败：**{name}** 死亡。机器人以 **死亡** 取代 **濒死**（团规允许时可用 `/pulp cheat_death` 避免死亡）。"),
+    "s1_ev_dying_held": ("holds on", "撑住"),
+    "s1_ev_dying_died": ("fails: Dead", "失败：死亡"),
+    "ev_dying_roll": ("dying CON roll: {new}", "濒死体质检定：{new}"),
+    "ev_hp_hit": ("a hit of {new} at 0 HP", "生命值为 0 时受到 {new} 点伤害"),
     # --- END lane S1 ----------------------------------------------------------------------------------------------
     # --- BEGIN lane S2: Sanity over a game day (cocbot/campaigns/sanity_day.py; docs/PULP.md "Sanity over a day") ----
     "s2_day_line": ("🧠 Day {day}: Sanity lost today {lost} · indefinite insanity at {at} (a fifth of {start})",
@@ -2710,9 +2735,11 @@ CATALOG: Dict[str, tuple] = {
     "s2_cond_temporary": ("Temporarily insane ({hours} hours)", "临时性疯狂（{hours} 小时）"),
     "s2_int_line": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. "
                     "A failure: they do not take in what they saw and stay sane; a success: temporarily insane, for "
-                    "1D10 hours. Keeper Rulebook pp. 155-156.",
+                    "1D10 hours. Keeper Rulebook pp. 155-156. Once the button has gone, make the ordinary INT check "
+                    "(`/check INT`): the Keeper then sets the condition from its result (the bot does not read it).",
                     "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）"
-                    "检定。失败：未能理解所见之物，保持清醒；成功：陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。"),
+                    "检定。失败：未能理解所见之物，保持清醒；成功：陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。"
+                    "按钮消失后，请进行普通的智力检定（`/check INT`）：由守秘人根据结果设置状态（机器人不会读取该结果）。"),
     "s2_int_line_done": ("🧠 {loss} Sanity lost at once (5 or more): the INT roll for this loss has been made.",
                          "🧠 一次失去 {loss} 点理智（5 点或以上）：此次损失的智力检定已经进行过了。"),
     "s2_indefinite": ("🌀 **{name} is indefinitely insane**: {lost} Sanity lost today, and a fifth of the {start} they "
@@ -2760,6 +2787,32 @@ CATALOG: Dict[str, tuple] = {
     "s2_day_empty": ("No investigator plays in it yet.", "目前还没有调查员参与。"),
     "s2_day_need_channel": ("Run `/keeper day` in one of the campaign's channels: the new day is posted there.",
                             "请在团的某个频道中使用 `/keeper day`：新的一天会公布在那里。"),
+    "s2_int_line_reduce": ("🍀 Reduce with Luck first if {name} means to: once the INT roll is made, this loss can no longer "
+                           "be reduced.",
+                           "🍀 如果 {name} 打算用幸运减少损失，请先减少：一旦进行了智力检定，这次损失就不能再减少了。"),
+    "s2_indefinite_held": ("🌀 **{name}** is still indefinitely insane (*{label}*, from an earlier day): the {lost} Sanity "
+                           "lost today reaches a fifth of the {start} they began the day with ({at}) again. Nothing new "
+                           "was set.",
+                           "🌀 **{name}** 仍处于不定期疯狂（*{label}*，来自之前的某一天）：今日失去的 {lost} 点理智再次达到"
+                           "当天开始时 {start} 点的五分之一（{at}）。没有设置新的状态。"),
+    "s2_withdrawn": ("↩️ Withdrawn from **{name}**: *{label}* (only the full loss brought it).",
+                     "↩️ 已为 **{name}** 撤回：*{label}*（只有完整的损失才会导致它）。"),
+    "s2_mythos_back": ("↩️ The Mythos gain made for it is given back: {name}'s Cthulhu Mythos {old} → {new}, Maximum "
+                       "Sanity {max_old} → {max_new}.",
+                       "↩️ 为此计入的神话提升已退回：{name} 的克苏鲁神话 {old} → {new}，理智上限 {max_old} → {max_new}。"),
+    "s2_int_reverted": ("The Keeper reverted this loss of {name}'s: no INT roll is needed. Nothing was rolled.",
+                        "守秘人已撤销 {name} 的这次损失：不需要智力检定。没有进行检定。"),
+    "s2_int_reduced": ("This loss of {name}'s was reduced to {loss}, under 5: no INT roll is needed. Nothing was rolled.",
+                       "{name} 的这次损失已减少到 {loss}，低于 5：不需要智力检定。没有进行检定。"),
+    "s2_mythos_withdrawn": ("This insanity of {name}'s was withdrawn (its loss was reverted or reduced): the Mythos is "
+                            "not counted.",
+                            "{name} 的这次疯狂已被撤回（其损失已被撤销或减少）：不计入神话。"),
+    "rs3_reduce_int_done": ("{name}'s INT roll for this loss has been made, so the loss can no longer be reduced. No Luck "
+                            "was spent.",
+                            "{name} 已为这次损失进行了智力检定，因此损失不能再减少。没有花费幸运。"),
+    "ev_sanity_withdrawn": ("Insanity withdrawn: {old}", "撤回疯狂：{old}"),
+    "ev_sanity_mythos_back": ("Mythos gain given back: Cthulhu Mythos {old} → {new}",
+                              "退回神话提升：克苏鲁神话 {old} → {new}"),
     "ev_game_day": ("Day {new} began", "第 {new} 天开始"),
     "ev_sanity_insanity": ("Insanity: {new}", "疯狂：{new}"),
     "ev_sanity_int": ("INT roll {new}", "智力检定 {new}"),

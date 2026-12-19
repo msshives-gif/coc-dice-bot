@@ -45,8 +45,15 @@ def news_for(db_path: str, actor_id: object, campaign_id: Optional[int], investi
         return None
 
 
-def news_lines(news: SD.News, lang: str, button: bool) -> List[str]:
-    """The lines a loss's post carries. button: the post carries Roll INT (else the old reminder line)."""
+def _name(ins: SD.Insanity, lang: str):
+    """An insanity's condition named by its key in the reader's language (each language its own, in both)."""
+    from cocbot.pulp.states import condition_name
+    return condition_name(None, ins.key, ins.label, lang)
+
+
+def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False) -> List[str]:
+    """The lines a loss's post carries. button: the post carries Roll INT (else the old reminder line); reducible: it
+    carries Reduce with Luck too (the INT line says which comes first)."""
     st = news.state
     lines = [render("s2_day_line", lang, day=st.day, lost=st.lost, at=st.threshold, start=st.start_san)
              if st.threshold is not None else render("s2_day_line_none", lang, day=st.day, lost=st.lost)]
@@ -55,23 +62,42 @@ def news_lines(news: SD.News, lang: str, button: bool) -> List[str]:
             lines.append(render("s2_int_line_done", lang, loss=news.loss))
         elif button:
             lines.append(render("s2_int_line", lang, loss=news.loss, name=news.name))
+            if reducible:
+                lines.append(render("s2_int_line_reduce", lang, name=news.name))
         else:
             lines.append(render("qa_san_insanity", lang, loss=news.loss))
     ind = news.insanity(SD.INDEFINITE)
-    if ind is not None:
+    if ind is not None and ind.held:
+        lines.append(render("s2_indefinite_held", lang, name=news.name, lost=st.lost, start=st.start_san,
+                            at=st.threshold, label=_name(ind, lang)))
+    elif ind is not None:
         lines.append(render("s2_indefinite", lang, name=news.name, lost=st.lost, start=st.start_san, at=st.threshold,
-                            label=ind.label))
+                            label=_name(ind, lang)))
     perm = news.insanity(SD.PERMANENT)
     if perm is not None:
-        lines.append(render("s2_permanent", lang, name=news.name, label=perm.label))
-    if ind is not None or perm is not None:
+        lines.append(render("s2_permanent", lang, name=news.name, label=_name(perm, lang)))
+    if news.new_insanity:
         lines.append(render("s2_mythos_offer", lang))
     return lines
 
 
+def withdrawn_lines(withdrawn, lang: str) -> List[str]:
+    """What a revert or a reduction took back: each insanity, and a Mythos gain made for it."""
+    from cocbot.pulp.states import condition_name
+    out: List[str] = []
+    for w in withdrawn or ():
+        out.append(render("s2_withdrawn", lang, name=w.name, label=condition_name(None, w.key, w.label, lang)))
+        if w.mythos is not None:
+            cm_old, cm_new, max_old, max_new = w.mythos
+            out.append(render("s2_mythos_back", lang, name=w.name, old=cm_old, new=cm_new, max_old=max_old,
+                              max_new=max_new))
+    return out
+
+
 def _mythos_key(news: SD.News) -> Optional[int]:
-    """The insanity "The Mythos caused it" counts for (one button per post): the first one the loss brought."""
-    found = [i for i in news.set_now if i.key in (SD.INDEFINITE, SD.PERMANENT)]
+    """The insanity "The Mythos caused it" counts for (one button per post): the first one the loss set (one Mythos
+    gain per loss, docs/PULP.md "Sanity over a day")."""
+    found = [i for i in news.set_now if i.key in (SD.INDEFINITE, SD.PERMANENT) and not i.held]
     return found[0].event_id if found else None
 
 
@@ -248,15 +274,16 @@ def buttons_for(db_path: str, news: Optional[SD.News], lang: str, public: bool =
 
 
 def follow(db_path: str, actor_id: object, campaign_id: Optional[int], investigator_id: Optional[int],
-           event_id: Optional[int], lang: str, public: bool = True,
-           host: Optional[discord.ui.View] = None) -> Tuple[List[str], Optional[discord.ui.View], Optional[SD.News]]:
+           event_id: Optional[int], lang: str, public: bool = True, host: Optional[discord.ui.View] = None,
+           reducible: bool = False) -> Tuple[List[str], Optional[discord.ui.View], Optional[SD.News]]:
     """(lines to add to the post, the view to send it with, the news). host: the post's own view, which gets the
-    buttons (returned as the view); else a SanityView when there are buttons. With no news: ([], host, None)."""
+    buttons (returned as the view); else a SanityView when there are buttons. With no news: ([], host, None).
+    reducible: the host carries Reduce with Luck."""
     news = news_for(db_path, actor_id, campaign_id, investigator_id, event_id, lang)
     if news is None:
         return [], host, None
     buttons = buttons_for(db_path, news, lang, public)
-    lines = news_lines(news, lang, button=buttons is not None and buttons.int_button is not None)
+    lines = news_lines(news, lang, button=buttons is not None and buttons.int_button is not None, reducible=reducible)
     if buttons is None:
         return lines, host, news
     if host is not None:
@@ -275,12 +302,29 @@ def with_lines(text: str, lines: List[str], reason: Optional[str] = None) -> str
     return "\n".join([text, *lines])
 
 
-async def send_post(interaction: discord.Interaction, text: str, view: Optional[discord.ui.View], **kw) -> None:
-    """interaction.response.send_message with the view held (its buttons removed when their time is up)."""
+async def send_parts(first, rest, text: str, view: Optional[discord.ui.View], **kw):
+    """The one way a writer's post goes out (lanes S1, S2): a text past Discord's 2,000 characters goes as more than
+    one message, split at a line end (cocbot.ui.pulp_text.split_message: nothing cut), the buttons on the last, which
+    holds them. ``first`` sends the first message, ``rest`` each later one (both: (text, **kw) -> what was sent).
+    Returns what the last send returned."""
     from apps.discord_bot.pulp_next import hold
-    if view is not None:
-        kw["view"] = view
-    hold(view, await interaction.response.send_message(text[:2000], **kw))
+    from cocbot.ui.pulp_text import split_message
+    parts = split_message(text) or [""]
+    sent = None
+    for n, part in enumerate(parts):
+        extra = dict(kw)
+        if view is not None and n == len(parts) - 1:
+            extra["view"] = view
+        sent = await (first if n == 0 else rest)(part, **extra)
+        if "view" in extra:
+            hold(view, sent)
+    return sent
+
+
+async def send_post(interaction: discord.Interaction, text: str, view: Optional[discord.ui.View], **kw) -> None:
+    """The post as the answer to the interaction (send_parts: split at a line when it is long, the view on the last
+    message, held so its buttons are removed when their time is up)."""
+    await send_parts(interaction.response.send_message, interaction.followup.send, text, view, **kw)
 
 
 def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple[str, Optional[discord.ui.View]]:
@@ -288,7 +332,7 @@ def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple
     if not res.success:
         return render("s2_int_fail", lang, name=news.name, roll=res.roll_id), None
     lines = [render("s2_int_success", lang, name=news.name, hours=res.hours, roll=res.roll_id,
-                    label=res.insanity.label if res.insanity else "")]
+                    label=_name(res.insanity, lang) if res.insanity else "")]
     pulp = news.ruleset == PULP
     if pulp:
         lines.append(render("s2_bout_offer", lang))
@@ -300,7 +344,8 @@ def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple
 
 def mythos_text(res: SD.MythosResult, keeper_id: object, lang: str) -> str:
     text = render("s2_mythos_post", lang, keeper=mention(keeper_id), name=res.name, old=res.cm_old, new=res.cm_new,
-                  gain=res.gain, why=render("s2_mythos_why_first" if res.first else "s2_mythos_why_later", lang),
+                  gain=res.gain, why={c: render("s2_mythos_why_first" if res.first else "s2_mythos_why_later", c)
+                                      for c in ("en", "zh")},
                   max_old=res.max_old, max_new=res.max_new)
     if res.san_old is not None and res.san_new is not None and res.san_new != res.san_old:
         text += render("s2_mythos_san", lang, old=res.san_old, new=res.san_new)
@@ -345,4 +390,4 @@ async def day_command(db_path: str, interaction: discord.Interaction) -> None:
 
 
 __all__ = ["SanityButtons", "SanityView", "buttons_for", "day_command", "day_text", "follow", "int_text",
-           "mythos_text", "news_for", "news_lines"]
+           "mythos_text", "news_for", "news_lines", "send_parts", "send_post", "withdrawn_lines"]

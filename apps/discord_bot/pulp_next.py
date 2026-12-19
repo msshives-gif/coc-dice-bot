@@ -22,7 +22,7 @@ from apps.discord_bot.views import Ctx, OwnedView, reply_error
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localize, render
+from cocbot.i18n import Msg, label, localize, render
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
@@ -128,9 +128,12 @@ def result_lines(conn, roll, lang: str):
     """Lines the roll's message adds once a next step was taken on it."""
     from cocbot.pulp.psychic import stored
     out = [render("nb_fumble_ignored", lang)] if _done(conn, fumble_chain_key(conn, roll.id)) else []
-    from cocbot.pulp.states import held_keys, names_text
+    from cocbot.pulp.states import dying_roll_outcome, held_keys, names_text
     keys = held_keys(conn, roll.campaign_id, roll.investigator_id)       # lane S1, H4: informs; never refuses
-    if keys:
+    dying = dying_roll_outcome(conn, roll.id) if roll.campaign_id is not None else None
+    if dying is not None:       # lane S1: a dying hero's ordinary CON check was the dying roll
+        out.append(render(f"s1_dying_roll_{dying}", lang, name=roll.investigator_name or "?"))
+    elif keys:
         out.append(render("s1_roll_line", lang, name=roll.investigator_name or "?", states=names_text(keys, lang)))
     p = stored(conn, roll.id)
     if p is not None:           # lane Np: the cost paid on this roll (and what is still owed)
@@ -557,6 +560,10 @@ class _OnceView(OwnedView):
     async def on_timeout(self) -> None:
         await drop_buttons(self)
 
+    def precheck(self) -> Optional[str]:
+        """Why the buttons no longer apply at all, read before anything else (None: they may)."""
+        return None
+
     def _switched(self, interaction: discord.Interaction) -> Optional[str]:
         if self.about is None:
             return None
@@ -571,6 +578,22 @@ class _OnceView(OwnedView):
             pass
         return render("nb_switched", self.ctx.lang, name=self.about[1])
 
+    def close_on(self, message):
+        """A ``then`` for a confirmation opened by one of these buttons: once it is confirmed, the buttons are used up
+        (a Cancel leaves them live)."""
+        async def then(_result) -> None:
+            self.used = True
+            for item in self.children:
+                if hasattr(item, "disabled"):
+                    item.disabled = True        # type: ignore[attr-defined]
+            self.stop()
+            if message is not None:
+                try:
+                    await message.edit(view=shown_view(self))
+                except discord.HTTPException:
+                    log.warning("Could not disable a next-step button")
+        return then
+
     def button(self, code: str, emoji: str, cb, **params) -> discord.ui.Button:
         b = discord.ui.Button(label=label(code, self.ctx.lang, 80, **params), emoji=emoji,
                               style=discord.ButtonStyle.primary)
@@ -579,7 +602,9 @@ class _OnceView(OwnedView):
             if self.used:
                 await _say(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
                 return
-            why = self._switched(interaction)
+            why = self.precheck()               # lane S1: the reason for the button, read now
+            if why is None:
+                why = self._switched(interaction)
             if why is not None:
                 await _say(interaction, f"⚠️ {why}")
                 return
@@ -703,7 +728,22 @@ class WoundNextView(_OnceView):
         self.con_button = self.button("nb_btn_con", "🎲", self._con)
         self.conscious_button = self.button("nb_btn_conscious", "💪", self._conscious)
 
+    def precheck(self) -> Optional[str]:
+        return self._gone()
+
+    def _gone(self) -> Optional[str]:
+        """Lane S1: why the hit's CON roll no longer applies (None: it does)."""
+        if self.hit is None:
+            return None
+        cid, iid, ev = self.hit
+        why = reason_gone(self.ctx.db_path, cid, iid, self.about[1] if self.about else "?", ev)
+        return None if why is None else localize(why, self.ctx.lang)
+
     async def _con(self, interaction: discord.Interaction) -> bool:
+        why = self._gone()
+        if why is not None:
+            await _say(interaction, f"⚠️ {why}")
+            return False
         roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)
         if roll is None:
             return False
@@ -719,8 +759,42 @@ class WoundNextView(_OnceView):
 
     async def _conscious(self, interaction: discord.Interaction) -> bool:
         from apps.discord_bot.pulp_views import start_spend
-        return await start_spend(interaction, self.ctx, "stay_conscious", round_number=1,
-                                 request_key=f"nb_conscious:{self.key}")
+        why = self._gone()
+        if why is not None:
+            await _say(interaction, f"⚠️ {why}")
+            return False
+        # used up only once confirmed: Cancel leaves the buttons live
+        await start_spend(interaction, ctx_for(self.ctx.db_path, interaction, self.ctx.lang), "stay_conscious",
+                          round_number=1, request_key=f"nb_conscious:{self.key}",
+                          then=self.close_on(getattr(interaction, "message", None)))
+        return False
+
+
+def reason_gone(db_path: str, campaign_id: int, investigator_id: int, name: str, hit: Optional[int] = None,
+                want: tuple = ()) -> Optional[str]:
+    """Lane S1: why a state's button no longer applies, read now (None: it still does): the hero left the campaign,
+    the campaign is no longer Pulp, the hit it belongs to was reverted, or (want: the states one of which must be
+    held) the hero no longer holds them. A Msg: the caller renders it in the reader's language."""
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.pulp.states import DEAD, DYING, held
+    with get_conn(db_path) as conn:
+        svc = CampaignService(conn)
+        p = svc._participant(campaign_id, investigator_id)
+        if p is None or p.status != "active":
+            return Msg("rs3_left", name=name)
+        if svc.channel_rules(campaign_id)[1].ruleset != PULP:
+            return Msg("s1_not_pulp", name=name)
+        if hit is not None:
+            r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE event_id=?", (int(hit),)).fetchone()
+            if r is None or r[0] is not None:
+                return Msg("s1_hit_reverted", name=name)
+        if want:
+            h = held(conn, campaign_id, investigator_id)
+            if not any(k in h for k in want):
+                if DYING in want and DEAD not in want and DEAD in h:
+                    return Msg("s1_dead_now", name=name)
+                return Msg("s1_not_dying" if want == (DYING,) else "s1_avoid_gone", name=name)
+    return None
 
 
 def write_states(db_path: str, fn):
@@ -755,39 +829,55 @@ class DyingView(_OnceView):
     death (all Luck)" (the /pulp cheat_death action, offered when the hero has the Luck for it and the campaign
     allows it)."""
 
-    def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str, key: str):
+    def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str, key: str,
+                 hit: Optional[int] = None, dead: bool = False):
         super().__init__(ctx, (investigator_id, name))
         self.campaign_id, self.investigator_id, self.name, self.key = campaign_id, investigator_id, name, key
-        self.con_button = self.button("s1_btn_con_dying", "🩸", self._con)
+        self.hit = hit          # the hit the state came from (a press after it was reverted changes nothing)
+        if not dead:            # a dead hero's post carries Avoid death only
+            self.con_button = self.button("s1_btn_con_dying", "🩸", self._con)
         if _avoid_offered(ctx.db_path, campaign_id, investigator_id):
             self.avoid_button = self.button("s1_btn_avoid_death", "💀", self._avoid)
 
-    def _dying(self) -> bool:
-        from cocbot.pulp.states import DYING, held
-        with get_conn(self.ctx.db_path) as conn:
-            return DYING in held(conn, self.campaign_id, self.investigator_id)
+    def precheck(self) -> Optional[str]:
+        return self._gone(())
+
+    def _gone(self, want) -> Optional[str]:
+        why = reason_gone(self.ctx.db_path, self.campaign_id, self.investigator_id, self.name, self.hit, want)
+        return None if why is None else localize(why, self.ctx.lang)
 
     async def _con(self, interaction: discord.Interaction) -> bool:
-        from cocbot.pulp.states import dying_failed
-        if not self._dying():
-            await _say(interaction, render("s1_not_dying", self.ctx.lang, name=self.name))
+        from cocbot.pulp.states import DYING, dying_roll_outcome
+        why = self._gone((DYING,))
+        if why is not None:
+            await _say(interaction, f"⚠️ {why}")
             return False
-        roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)
+        roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)     # read as the dying roll
         if roll is None:
             return False
-        if roll.met:
+        with get_conn(self.ctx.db_path) as conn:
+            outcome = dying_roll_outcome(conn, roll.id)
+        if outcome == "held":
             nxt = DyingView(self.ctx, self.campaign_id, self.investigator_id, self.name, f"{self.key}:{roll.id}")
             await post_followup(interaction, render("s1_holds", self.ctx.lang, name=self.name), nxt)
-            return True
-        write_states(self.ctx.db_path,
-                     lambda svc: dying_failed(svc, self.campaign_id, self.investigator_id, interaction.user.id))
-        await post_followup(interaction, render("s1_dies", self.ctx.lang, name=self.name))
+        elif outcome == "died":
+            nxt = DyingView(self.ctx, self.campaign_id, self.investigator_id, self.name, f"{self.key}:{roll.id}",
+                            dead=True)
+            await post_followup(interaction, render("s1_dies", self.ctx.lang, name=self.name),
+                                nxt if nxt.children else None)
         return True
 
     async def _avoid(self, interaction: discord.Interaction) -> bool:
         from apps.discord_bot.pulp_views import start_spend
-        return await start_spend(interaction, ctx_for(self.ctx.db_path, interaction, self.ctx.lang), "avoid_death",
-                                 request_key=f"s1_avoid:{self.key}")
+        from cocbot.pulp.states import DEAD, DYING
+        why = self._gone((DYING, DEAD))
+        if why is not None:
+            await _say(interaction, f"⚠️ {why}")
+            return False
+        # used up only once confirmed: Cancel leaves both buttons live
+        await start_spend(interaction, ctx_for(self.ctx.db_path, interaction, self.ctx.lang), "avoid_death",
+                          request_key=f"s1_avoid:{self.key}", then=self.close_on(getattr(interaction, "message", None)))
+        return False
 
 
 def _avoid_offered(db_path: str, campaign_id: int, investigator_id: int) -> bool:
@@ -799,13 +889,50 @@ def _avoid_offered(db_path: str, campaign_id: int, investigator_id: int) -> bool
 
 
 def dying_view(db_path: str, changes, lang: str, key: str) -> Optional["DyingView"]:
-    """Lane S1: the buttons for the hero a change has just marked dying (None: nobody)."""
-    from cocbot.pulp.states import dying_added
+    """Lane S1: the buttons for the hero a change has just marked dying (Roll CON (dying), Avoid death) or dead
+    (Avoid death, where it is offered) (None: nobody, or nothing to offer)."""
+    from cocbot.pulp.states import DEAD, DYING, dead_added, dying_added, held
     c = dying_added(changes or ())
+    dead = False
+    if c is None:
+        c, dead = dead_added(changes or ()), True
     if c is None or not c.user_id:
         return None
+    with get_conn(db_path) as conn:
+        h = held(conn, c.campaign_id, c.investigator_id).get(DEAD if dead else DYING)
     ctx = Ctx(db_path=db_path, owner_id=int(c.user_id), guild_id=None, lang=lang)
-    return DyingView(ctx, c.campaign_id, c.investigator_id, c.name, key)
+    view = DyingView(ctx, c.campaign_id, c.investigator_id, c.name, key, h.source if h is not None else None, dead)
+    return view if view.children else None
+
+
+def con_view(db_path: str, campaign_id: Optional[int], investigator_id: Optional[int], hit: Optional[int], lang: str,
+             key: str) -> Optional["WoundNextView"]:
+    """Lane S1: a written hit of at least half the maximum that leaves a Pulp hero above 0 (any writer: /adjust,
+    /keeper adjust, the Console, a table's Apply) carries that player's Roll CON and Stay conscious (Luck), as
+    /pulp wound's post does. None: the hit calls for no CON roll."""
+    from cocbot.campaigns.service import CampaignService, resource_max
+    if campaign_id is None or investigator_id is None or hit is None:
+        return None
+    with get_conn(db_path) as conn:
+        svc = CampaignService(conn)
+        r = conn.execute("SELECT kind, field, old_value, new_value FROM campaign_events WHERE event_id=?",
+                         (int(hit),)).fetchone()
+        p = svc._participant(campaign_id, investigator_id)
+        if r is None or r[0] != "resource" or r[1] != "hp" or p is None or \
+                svc.channel_rules(campaign_id)[1].ruleset != PULP:
+            return None
+        inv = svc._view(p)
+        top = resource_max(inv, "hp")
+    try:
+        old, new = int(r[2]), int(r[3])
+    except (TypeError, ValueError):
+        return None
+    if top is None or top < 1 or new >= old or new < 1:
+        return None
+    if R.wound_outcome(top, old, old - new).outcome != "con_roll":
+        return None
+    ctx = Ctx(db_path=db_path, owner_id=int(p.user_id), guild_id=None, lang=lang)
+    return WoundNextView(ctx, key, (inv.id, inv.name), (campaign_id, investigator_id, int(hit)))
 
 
 class SanityRollView(_OnceView):
@@ -836,6 +963,6 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
         log.warning("Could not tell the player the Luck correction was not posted")
 
 
-__all__ = ["DyingView", "JoinedView", "PsychicAmountModal", "SanityRollView", "WoundNextView", "dying_view", "join_views", "shown_view", "write_states", "fumble_cost", "offer_fumble", "offer_heal",
+__all__ = ["DyingView", "JoinedView", "PsychicAmountModal", "SanityRollView", "WoundNextView", "con_view", "dying_view", "join_views", "reason_gone", "shown_view", "write_states", "fumble_cost", "offer_fumble", "offer_heal",
            "offer_psychic", "payment_text", "post_check", "press_fumble", "press_heal", "press_psychic",
            "psychic_label", "result_lines", "tell_luck_unseen"]

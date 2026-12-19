@@ -772,24 +772,42 @@ condition, these and the insanities of "Sanity over a day", are described togeth
 
 | State | Set when | Removed when |
 |---|---|---|
-| Dead | one hit of at least the maximum; or a dying hero's **Roll CON (dying)** fails (in place of Dying) | only by the Keeper (Remove condition, or Revert of its history line), or by reverting the hit |
-| Dying, with Unconscious | one hit of at least half the maximum that takes the hero to 0 | any gain that takes hit points above 0 (a heal, Scratch, Avoiding Certain Death, an adjust, reverting the hit) |
+| Dead | one hit of at least the maximum (on a hero at 0 too); or a dying hero's CON roll fails (in place of Dying) | by the Keeper (Remove condition, or Revert of its history line), by reverting the hit, or by Avoiding Certain Death |
+| Dying, with Unconscious | one hit of at least half the maximum that takes the hero to 0, or that lands on a hero already at 0 | any gain that takes hit points above 0 (a heal, Scratch, Avoiding Certain Death, an adjust, reverting the hit) |
 | Unconscious (from 0) | 0 hit points from a smaller hit | the same as Dying |
 | Unconscious (CON roll) | the wound's **Roll CON** (to stay conscious, above 0) fails; **Stay conscious (Luck)** sets nothing | by the Keeper (the post that set it says so), or by reverting the hit |
 
 - Each state set or removed is a condition line in the campaign history, under whoever made the change; the post
   that made it says so, and the sheets (the player's and the Keeper's), the Console's roster and detail show the
   states beside hit points.
+- A hit on a hero already at 0 hit points writes no hit points but is judged, by every route that applies a hit: at
+  least the maximum marks Dead in place of Dying, at least half the maximum marks Dying, a smaller one changes nothing
+  and the public post says so. A change is logged as a history line of its own ("a hit of N at 0 HP"), which the
+  Keeper can revert to take the state away again.
 - A dying hero's post carries, for that player only, **Roll CON (dying)** (an ordinary CON check: a success holds on
   for the round and posts the button again; a failure marks Dead) and **Avoid death (all Luck)**, offered when the
-  hero has 30 Luck or more and the campaign allows it. The Heal chooser of a First Aid or Medicine roll lists dying
+  hero has 30 Luck or more and the campaign allows it; a dead hero's post carries **Avoid death (all Luck)** under the
+  same conditions. The dying roll does not depend on the button: an ordinary CON check (`/check CON`) made by a hero
+  marked Dying in that campaign is the dying roll, and its result says so (a failure marks Dead in place of Dying).
+- A written hit of at least half the maximum that leaves the hero above 0 carries that player's **Roll CON** and
+  **Stay conscious (Luck)** from every writer (`/pulp wound`, `/adjust`, `/keeper adjust`, the Console's Adjust, a
+  table's **Apply**). The Console's relative input (`-3`, `+2`) stops at 0 or the maximum as `/keeper adjust`'s does.
+- Every press of these buttons reads the state as it is now and changes nothing, saying why, when its reason is gone:
+  the hero left the campaign, the campaign no longer plays Pulp, the hit it belongs to was reverted, or the hero is no
+  longer dying (or, for Avoid death, neither dying nor dead). A confirmation opened from one of them and cancelled
+  leaves the buttons live.
+- A hero who returns to a campaign (a join after leaving it) with hit points above 0, healed meanwhile in another
+  campaign or on the personal sheet, loses Dying and the Unconscious from reaching 0 at the join: the join is the one
+  place a participant's hit points arrive other than through the campaign's writers. Reverting the removal of Dying
+  while Dead is held restores nothing (it is refused). The Heal chooser of a First Aid or Medicine roll lists dying
   participants first, marked, and a heal that ends Dying says the hero is stabilised (First Aid's 1D4, or 4 on an
   Extreme success, as item 2.15 gives).
 - A roll by a participant marked unconscious, dying or dead carries one line saying so; nothing is refused, the
   Keeper decides. Avoiding Certain Death for a hero not marked dying or dead says first that it spends all their
   Luck for no effect on their state; it is still allowed.
-- Dead is not removed by a gain: the post of a gain says it is still marked. Reading ours: a dead hero's later
-  Avoiding Certain Death leaves Dead for the Keeper to remove.
+- Dead is not removed by a gain: the post of a gain says it is still marked. Avoiding Certain Death is the exception
+  the wound text names (only it changes death): used on a dead hero (30 Luck or more, the campaign rule on), it removes
+  Dead as it removes Dying.
 
 ## 3. Sanity (chapter 5)
 
@@ -846,7 +864,23 @@ and buttons); migration 118.
   a loss reduced with Luck afterwards (**Reduce with Luck** on a Sanity roll's loss) counts as what is left of it; a
   new participant's day begins when they join (a returning one too); "the first time" counts this button's own
   record for the investigator, across campaigns, not Cthulhu Mythos gained another way; Roll INT is offered on a loss
-  of 5 or more even when it also takes Sanity to 0.
+  of 5 or more even when it also takes Sanity to 0; one loss that sets two insanities at once (indefinite and
+  permanent) is one episode, so it carries one **The Mythos caused it** (one Mythos gain per loss).
+- **Reduced or reverted.** A loss reduced with Luck (**Reduce with Luck**, halving or Resilient) is judged again on
+  what is left of it: the day's total counts what is left, on the day the loss was made (yesterday's loss reduced
+  today changes yesterday's total, not today's); an indefinite or permanent insanity only the full loss brought is
+  withdrawn, with a line that says so; **Roll INT** goes when what is left is under 5, **The Mythos caused it** when
+  its insanity is withdrawn. The INT roll comes last: once it is made the loss can no longer be reduced (the INT line
+  says so while both are offered). Reverting a loss withdraws what it alone brought (its insanities and a Mythos gain
+  made for one: Cthulhu Mythos and Maximum Sanity back), said in the revert's post; after that, crossing the fifth
+  again the same day sets *Indefinitely insane* again. A condition the Keeper removed by hand is not set again the
+  same day, and a crossing while an earlier day's *Indefinitely insane* is still held says the investigator is still
+  insane and sets nothing new. **Roll INT** and **The Mythos caused it** refuse in words once their loss was reverted,
+  reduced under 5, or their insanity withdrawn.
+- **Names.** A condition the bot set is shown by its key in the reader's language wherever conditions are listed
+  (the sheets, the Console's roster and detail, the history), whatever language it was set in.
+- **Long posts.** A post that would pass Discord's 2,000 characters goes out as more than one message, split at a line
+  end, the buttons on the last.
 
 ## 4. Magic, psychic powers, weird science (chapter 6)
 
@@ -907,12 +941,10 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 - the states the bot holds (Dead, Dying, Unconscious; "States the bot holds") cover Pulp heroes playing in a
   campaign only: a standard 7e investigator's wounds are not covered yet (no major wounds, no dying), and a personal
   hero outside a campaign holds no states (the wound post still says what the hit means);
-- a hit on a hero already at 0 hit points writes nothing, so it sets no state (a hit for the maximum on a dying
-  hero does not mark Dead): the Keeper adds it;
 - the state of a CON roll (to stay conscious, or while dying) is read when the roll is made: Luck spent on that roll
   afterwards does not change it, and the Keeper removes the condition; a dying hero's **Roll CON (dying)** is offered
-  on each post again, not tied to rounds, so the table says when the round ends; a CON check typed with `/check`
-  sets nothing;
+  on each post again, not tied to rounds, so the table says when the round ends (any CON check the dying hero makes in
+  the campaign is read as the dying roll); a CON check to stay conscious typed with `/check` sets nothing;
 - reverting a heal that ended Dying lowers hit points back but does not mark Dying again: the Keeper reverts the
   "removed condition" lines in the history too;
 - `/pulp wound` lowers HP by the damage typed: talents that reduce damage (Stout Constitution, Insane constitution)
@@ -1157,9 +1189,9 @@ Other limits:
   allows other rulesets gets it (on its own 7e hit point maximum), a Pulp hero in a 7e campaign does not. The bot has
   no wound rules for standard 7e. It uses the loss asked for, not the part applied;
 - Sanity over a day ("Sanity over a day", section 3): the INT roll's result is read when it is posted, so Luck spent on
-  it afterwards does not change the reading (the Keeper corrects the conditions by hand); an insanity set before a
-  **Reduce with Luck** stays when the reduction takes the day's total back under the fifth, and the reduced post
-  drops the day's lines (its **Roll INT** stays while 5 or more is left); a `/keeper adjust quiet:` loss shows the
+  it afterwards does not change the reading (the Keeper corrects the conditions by hand); reverting the Sanity a
+  reduction with Luck gave back counts the loss in full again but sets nothing again (the Keeper adds the condition);
+  a `/keeper adjust quiet:` loss shows the
   old reminder line instead of **Roll INT** (only the Keeper sees it); a SAN change no campaign writer made is not in
   the day's total; **Roll INT**, **The Mythos caused it** and the bout buttons are held in memory (15 minutes, gone
   after a restart): then the player types `/check INT` and the Keeper sets the condition and Cthulhu Mythos by hand;

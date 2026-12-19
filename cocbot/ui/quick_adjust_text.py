@@ -33,9 +33,11 @@ def wound(c: QuickChange, ruleset: str):
     participant (its hero's rules are the campaign's), so the two never disagree about the same investigator in the
     same campaign. None for a gain, a change that applied nothing, another field, a standard 7e campaign, or a maximum
     below 1 (/pulp wound refuses it)."""
-    if c.field != "hp" or ruleset != PULP or not c.applied or c.loss <= 0 or c.maximum < 1:
+    if c.field != "hp" or ruleset != PULP or c.loss <= 0 or c.maximum < 1:
         return None
-    return R.wound_outcome(c.maximum, c.old, c.loss)
+    if not c.applied and c.old != 0:            # stopped at the maximum: no hit
+        return None
+    return R.wound_outcome(c.maximum, c.old, c.loss)         # a hit on a hero at 0 too: it is judged
 
 
 def sanity_loss(c: QuickChange) -> int:
@@ -74,6 +76,8 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True) -> List[str]
     if res.states:                          # lane S1: the states the change set or removed
         from cocbot.pulp.states import change_lines
         lines += change_lines(res.states, lang)
+    elif res.zero_hit is not None:          # a hit on a hero at 0 that changes no state says so
+        lines.append(render("s1_zero_nothing", lang, name=inv.name, loss=res.zero_hit))
     return lines
 
 

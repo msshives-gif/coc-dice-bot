@@ -28,6 +28,7 @@ from cocbot.campaigns.service import (
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg
+from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import parse_adjust
 
 
@@ -68,11 +69,18 @@ class QuickResult:
     states: Tuple = ()                  # lane S1: cocbot.pulp.states.StateChange, the states the change set or removed
     hp_event_id: Optional[int] = None   # lane S1: the campaign event of the HP change (the hit), when one was written
     san_event: Optional[int] = None     # lane S2: the SAN change's campaign event (cocbot.campaigns.sanity_day)
+    zero_hit: Optional[int] = None      # a hit on a Pulp hero already at 0 hit points: its size (judged, not written)
 
     @property
     def written(self) -> bool:
         """Whether anything was written (a change fully stopped at a bound writes nothing)."""
         return any(c.applied for c in self.changes)
+
+    @property
+    def posted(self) -> bool:
+        """Whether the change is a table event: something written, or a hit on a hero at 0 that was judged (it may
+        set a state, or say that it changes nothing)."""
+        return self.written or self.zero_hit is not None
 
 
 # (campaign, the campaign view of the investigator) for the caller, decided inside the transaction
@@ -122,8 +130,14 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                 asked, new = None, target
             if new != old or asked:             # lane Un-c: a change fully stopped at a bound is listed too
                 changes.append(QuickChange(field, old, new, maximum, asked))
+        zero_hit: Optional[int] = None
         for c in changes:
             if not c.applied:
+                if c.field == "hp" and c.old == 0 and c.loss > 0 and ruleset == PULP:     # a hit on a hero at 0
+                    from cocbot.pulp.states import hit_at_zero
+                    zero_hit = c.loss
+                    states, hp_event = hit_at_zero(svc, camp.id, inv.id, c.maximum, c.loss, actor_id, clean,
+                                                   QUIET_REF if quiet else None)
                 continue
             if svc._set_value(camp.id, inv.id, c.field, c.new) != 1:                         # cannot happen under the lock; never write half
                 raise InvalidState(Msg("not_in_campaign"))
@@ -141,7 +155,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         conn.rollback()
         raise
     conn.commit()
-    return QuickResult(camp, inv, tuple(changes), clean, ruleset, states, hp_event, san_event)
+    return QuickResult(camp, inv, tuple(changes), clean, ruleset, states, hp_event, san_event, zero_hit)
 
 
 # --- who may act --------------------------------------------------------------------------------------------------

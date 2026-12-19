@@ -163,5 +163,23 @@ class LaneRs3Tests(rs.RsBase):
         self.assertIn("the loss is **5** instead of 8", posted.edits[-1]["content"])
 
 
+    def test_a_reduced_loss_withdraws_the_insanity_only_the_full_loss_brought(self):
+        """B8 N6: SAN 45 (a fifth: 9); a loss of 10 sets Indefinitely insane; halved to 5 the day's total is 5, so it is
+        withdrawn, said on the edited post, and the Mythos button goes with it."""
+        (_, _, kw), posted, _ = self.enter(self.check(80), "10")
+        view = kw["view"]
+        self.assertEqual(self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"), [("indefinite",)])
+        press = play.it(ALICE, TABLE, message=posted)
+        self.arun(view.reduce_button.callback(press))
+        play.PulpDiscordTests.confirm(self, press.response.calls[0], ALICE, channel=TABLE)
+        text = posted.edits[-1]["content"]
+        self.assertIn("Sanity lost today 5", text)
+        self.assertIn("Withdrawn from **Ada**: *Indefinitely insane*", text)
+        self.assertEqual(self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"), [])
+        self.assertNotIn(view.sanity_buttons.mythos_button, view.children)
+        self.assertIn(view.sanity_buttons.int_button, view.children)            # 5 left: Roll INT stays
+
+
 if __name__ == "__main__":
     unittest.main()
+

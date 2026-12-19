@@ -97,7 +97,7 @@ async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, 
     revertible by the Keeper) and posted; a personal hero's sheet privately. ``note``: a line put first (Tough Guy).
     False: refused, nothing written."""
     camp = hero.ctx.campaign.name if hero.ctx is not None else None
-    changes, hit = (), None             # lane S1: the states the hit set, and the hit's campaign event
+    changes, hit, zero = (), None, False     # lane S1: the states the hit set, the hit's event, a hit at 0 judged
     try:
         with get_conn(db_path) as conn:
             if hero.ctx is not None:
@@ -105,6 +105,7 @@ async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, 
                 c = res.changes[0]
                 w, written = R.wound_outcome(c.maximum, c.old, damage), res.written
                 changes = res.states
+                zero = res.zero_hit is not None
                 if res.hp_event_id is not None:
                     hit = (res.campaign.id, hero.inv.id, res.hp_event_id)
             else:
@@ -122,8 +123,10 @@ async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, 
         from apps.discord_bot.pulp_next import dying_view
         nxt = dying_view(db_path, changes, ctx.lang, str(interaction.id))
     from cocbot.ui.pulp_text import state_lines
-    text = wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents, applied=written) + state_lines(changes,
-                                                                                                         ctx.lang)
+    text = wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents, applied=written,
+                      judged=bool(changes) or zero) + state_lines(changes, ctx.lang)
+    if zero and not changes:            # a hit on a hero at 0 that changes no state says so (in the public post)
+        text += "\n" + render("s1_zero_nothing", ctx.lang, name=hero.inv.name, loss=damage)
     await send_parts(interaction, f"{note}\n{text}" if note else text, public=hero.ctx is not None, view=nxt)
     return True
 

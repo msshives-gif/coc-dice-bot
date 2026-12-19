@@ -62,8 +62,9 @@ def role_name(role: str, lang: str) -> str:
 def campaign_sheet_note(campaign_name: str, condition_labels: Sequence[str], lang: str) -> Tuple[str, str]:
     title = label("sheet_campaign_title", lang, 256, name=campaign_name)
     text = render("sheet_campaign_text", lang)
-    if condition_labels:
-        text += "\n" + render("sheet_conditions", lang, labels=", ".join(condition_labels))
+    if condition_labels:            # a dict: each language's own names (both languages)
+        labels = condition_labels if isinstance(condition_labels, dict) else ", ".join(condition_labels)
+        text += "\n" + render("sheet_conditions", lang, labels=labels)
     return title, text[:1024]
 
 
@@ -87,7 +88,7 @@ def roster_line(entry: RosterEntry, lang: str) -> str:
     line = f"**{inv.name}** ({mention(entry.participant.user_id)}) — {hp}"
     others = [c for c in entry.conditions if getattr(c, "state_key", None) is None]
     if others:
-        line += " · " + ", ".join(f"`{c.label}`" for c in others)
+        line += " · " + ", ".join(f"`{c.shown(lang)}`" for c in others)
     return line
 
 
@@ -131,8 +132,20 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
         stored = decode_msgs(ev.new_value)                 # the line in the reader's language
         if stored:
             params["new"] = localize(stored[0], lang)
+    cond_keys = getattr(ev, "cond_keys", None)
+    if cond_keys is not None or ev.kind == "sanity_insanity" or ev.kind == "sanity_withdrawn":
+        # lanes S1, S2: a condition the bot set, named by its key in the reader's language
+        from cocbot.pulp.states import condition_name
+        state_key, bot_key = cond_keys if cond_keys is not None else (None, ev.field)
+        for k in ("old", "new"):
+            if params[k]:
+                params[k] = condition_name(state_key, bot_key, params[k], lang)
+    if ev.kind == "dying_roll" and ev.new_value in ("held", "died"):
+        params["new"] = {c: render(f"s1_ev_dying_{ev.new_value}", c) for c in ("en", "zh")}
     code = f"ev_{ev.kind}"
-    if ev.kind == "revert" and ev.field in RESOURCES:
+    if ev.kind == "revert" and ev.field == "hit":
+        text = f"{render(code, lang, **params)}: {render('ev_hp_hit', lang, new=ev.old_value)}"
+    elif ev.kind == "revert" and ev.field in RESOURCES:
         what = render("ev_resource", lang, field=resource_name(ev.field, lang), old=ev.old_value, new=ev.new_value)
         text = f"{render(code, lang, **params)}: {what}"
     elif ev.kind == "revert":
@@ -197,7 +210,7 @@ def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str,
         resources.append(f"**{resource_name(field, lang)}** {v}" + (f" / {maximum}" if maximum is not None else ""))
     from cocbot.pulp.states import hp_tag, keys_of        # lane S1, H4
     resources[0] += hp_tag(keys_of(entry.conditions), lang)
-    conditions = ", ".join(f"`{c.label}`" for c in entry.conditions) or render("kp_none", lang)
+    conditions = ", ".join(f"`{c.shown(lang)}`" for c in entry.conditions) or render("kp_none", lang)
     title = inv.name + (f" — {inv.occupation}" if inv.occupation else "")
     pulp = keeper_pulp_field(inv, lang)          # Pulp heroes: archetype and talents, built to fit (DX6)
     fields = (

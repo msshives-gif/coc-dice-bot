@@ -160,8 +160,10 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 from apps.discord_bot.sanity_day_views import follow
                 news_lines, view, news = follow(db_path, actor_id, target.campaign_id, inv.id, res.san_event, lang)
                 if views is not None:           # lane MS: a dying hero's buttons too (joined in _apply)
-                    from apps.discord_bot.pulp_next import dying_view
-                    views += [v for v in (dying_view(db_path, res.states, lang, f"nt:{res.hp_event_id}"), view)
+                    from apps.discord_bot.pulp_next import con_view, dying_view
+                    views += [v for v in (dying_view(db_path, res.states, lang, f"nt:{res.hp_event_id}"),
+                                          con_view(db_path, target.campaign_id, inv.id, res.hp_event_id, lang,
+                                                   f"nt:{res.hp_event_id}"), view)
                               if v is not None]
                 text = result_text(res, lang, insanity_line=news is None)
                 if res.reason:
@@ -454,11 +456,8 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         from apps.discord_bot.sanity_day_views import follow, with_lines
         extra, view, news = follow(parent.db_path, interaction.user.id, cid, iid, res.san_event, lang, host=view)
         lines.append(with_lines(result_text(res, lang, insanity_line=news is None), extra, res.reason))
-    kwargs = {"view": view} if view is not None else {}
-    sent = await interaction.response.send_message("\n".join(lines)[:2000], **kwargs)
-    if view is not None:
-        from apps.discord_bot.pulp_next import hold
-        hold(view, sent)
+    from apps.discord_bot.sanity_day_views import send_post       # a long post goes on in more messages
+    await send_post(interaction, "\n".join(lines), view)
     await _redraw_roll(parent, getattr(interaction, "message", None))
 
 

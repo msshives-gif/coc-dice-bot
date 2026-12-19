@@ -677,7 +677,7 @@ def recovery_table(recovery, campaign_name: str, lang: str) -> str:
 # --- wounds (2.16) and healing (2.15) ----------------------------------------------------------------
 
 def wound_text(name: str, w, campaign_name: Optional[str], lang: str, talents: Sequence[str] = (),
-               applied: bool = False) -> str:
+               applied: bool = False, judged: bool = False) -> str:
     """T2c: after the arithmetic, a manual line for every held part at the wound moment (damage the
     player lowers before entering it: Tough Guy, Stout Constitution, Insane constitution). Lane Rs2: ``applied``
     when the hit points were lowered, else the text is a lookup that changed nothing."""
@@ -685,7 +685,8 @@ def wound_text(name: str, w, campaign_name: Optional[str], lang: str, talents: S
                     after=w.hp_after),
              render(f"pp_wound_{w.outcome}", lang, max=w.max_hp),
              render("pp_wound_rule", lang),
-             render("pp_wound_note_applied" if applied else "pp_wound_note_lookup", lang)]
+             render("pp_wound_note_applied" if applied else "s1_wound_note_zero" if judged else "pp_wound_note_lookup",
+                    lang)]
     return "\n".join(lines + moment_lines(talents, "wound", lang, keeper_applies(context=campaign_name)))
 
 

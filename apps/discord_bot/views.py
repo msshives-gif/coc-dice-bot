@@ -92,7 +92,9 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
         embed.add_field(name=made_for[0], value=made_for[1], inline=False)
     if cctx is not None:
         conditions = CampaignService(svc.conn).conditions(cctx.campaign.id, inv.id)
-        title, text = campaign_sheet_note(cctx.campaign.name, [c.label for c in conditions], lang)
+        names = ({c: ", ".join(x.shown(c) for x in conditions) for c in ("en", "zh")} if lang == "both" and conditions
+                 else [x.shown(lang) for x in conditions])      # the bot's conditions in the reader's language
+        title, text = campaign_sheet_note(cctx.campaign.name, names, lang)
         from cocbot.campaigns.sanity_day import day_line     # lane S2: Sanity lost today, for the player too
         text = f"{text}\n{day_line(svc.conn, cctx.campaign.id, inv.id, lang)}"[:1024]
         embed.add_field(name=title, value=text, inline=False)

@@ -40,7 +40,8 @@ def _lines(rec: SanityLoss, lang: str, reduced=None, insanity_line: bool = True)
         if reduced.san_before is not None and reduced.san_after is not None:
             # SAN as it is now: the give-back from the Sanity the reduction found (later changes included)
             old, new = int(reduced.san_before), int(reduced.san_after)
-            lost = max(0, rec.lost - (new - old))
+        if reduced.sanity_loss_after is not None:       # what is left of the loss, as the day's total counts it
+            lost = min(rec.lost, int(reduced.sanity_loss_after))
     if rec.loss == 0:
         lines.append(render("rs3_nothing", lang))
     else:

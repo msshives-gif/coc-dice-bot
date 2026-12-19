@@ -71,12 +71,14 @@ def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: s
         out.append(render("sp_note_font", lang, fields=_listing([_field_label(f, values.kind) for f in result.unencodable], lang),
                           file=sp.CJK_FONT_FILE))
     if values.blank:
-        where: dict = {}                    # route -> the boxes set there, in BLANK_IDENTITY order
-        for k in values.blank:
-            where.setdefault(sp.BLANK_WHERE[k], []).append(render(f"lp2_blank_{k}", lang))
-        sep = "、" if lang == "zh" else ", "
-        items = " · ".join(render(f"lp2_where_{route}", lang, boxes=sep.join(boxes)) for route, boxes in where.items())
-        out.append(render("lp2_left_blank_keeper" if keeper else "lp2_left_blank", lang, items=items))
+        def items(one: str) -> str:         # in one language: each route once, with the boxes set there
+            where: dict = {}                # route -> the boxes set there, in BLANK_IDENTITY order
+            for k in values.blank:
+                where.setdefault(sp.BLANK_WHERE[k], []).append(render(f"lp2_blank_{k}", one))
+            sep = "、" if one == "zh" else ", "
+            return " · ".join(render(f"lp2_where_{route}", one, boxes=sep.join(boxes)) for route, boxes in where.items())
+        listed = {c: items(c) for c in ("en", "zh")} if lang == "both" else items(lang)
+        out.append(render("lp2_left_blank_keeper" if keeper else "lp2_left_blank", lang, items=listed))
     return out
 
 
