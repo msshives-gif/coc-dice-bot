@@ -632,7 +632,21 @@ def _recovery_formula(res) -> str:
 
 
 def recovery_text(res, lang: str) -> str:
-    """One hero's Luck recovery: the 1D100, the comparison, the dice and the total."""
+    """One hero's Luck recovery: the 1D100, the comparison, the dice and the total (lane Lk: the standard 7e roll
+    when the result says so)."""
+    if getattr(res, "recovery_rule", None) == "coc7e":
+        if not res.recovery_beat_luck:
+            return render("lk_recover_line_none", lang, name=res.investigator_name, roll=res.recovery_roll,
+                          luck=res.luck_before)
+        lines = [render("lk_recover_line_gain", lang, name=res.investigator_name, roll=res.recovery_roll,
+                        luck=res.luck_before, die=res.recovery_dice[0] if res.recovery_dice else res.luck_gain)]
+        if res.luck_after < res.luck_before + res.luck_gain:
+            lines.append(render("pp_recover_capped", lang, before=res.luck_before, gain=res.luck_gain,
+                                sum=res.luck_before + res.luck_gain, after=res.luck_after, max=R.LUCK_MAX))
+        else:
+            lines.append(render("pp_recover_total", lang, before=res.luck_before, gain=res.luck_gain,
+                                after=res.luck_after))
+        return "\n".join(lines)
     flat = 10 if res.recovery_beat_luck else 5
     verdict = render("pp_recover_higher" if res.recovery_beat_luck else "pp_recover_not_higher", lang)
     lines = [render("pp_recover_line", lang, name=res.investigator_name, roll=res.recovery_roll,
@@ -649,13 +663,27 @@ def recovery_text(res, lang: str) -> str:
     return "\n".join(lines)
 
 
-def recovery_table(recovery, campaign_name: str, lang: str) -> str:
+def recovery_table(recovery, campaign_name: str, lang: str, standard: bool = False) -> str:
     """The Keeper's table for a CampaignRecovery: one row per hero. Each row's dice show every term of
     its formula, the flat part and the Lucky die included, so they add up to the gain (CX5). The table
-    has no length limit of its own: it is sent through ``split_message`` (CX9)."""
-    lines = [render("pp_recover_table_title", lang, campaign=campaign_name)]
+    has no length limit of its own: it is sent through ``split_message`` (CX9). ``standard`` (lane Lk): the
+    campaign plays standard 7e (also read from the rows), so the title and rows are the 7e roll's."""
+    standard = standard or any(getattr(r, "recovery_rule", None) == "coc7e" for r in recovery.results)
+    lines = [render("lk_recover_table_title" if standard else "pp_recover_table_title", lang, campaign=campaign_name)]
     sides = R.lucky_die_sides()
     for r in recovery.results:
+        if getattr(r, "recovery_rule", None) == "coc7e":
+            if r.recovery_beat_luck:
+                row = render("lk_recover_row_gain", lang, name=r.investigator_name, roll=r.recovery_roll,
+                             luck=r.luck_before, die=r.recovery_dice[0] if r.recovery_dice else r.luck_gain,
+                             gain=r.luck_gain, before=r.luck_before, after=r.luck_after)
+                if r.luck_after < r.luck_before + r.luck_gain:
+                    row += render("lk_recover_row_capped", lang, max=R.LUCK_MAX)
+            else:
+                row = render("lk_recover_row_none", lang, name=r.investigator_name, roll=r.recovery_roll,
+                             luck=r.luck_before)
+            lines.append("• " + row)
+            continue
         terms = [str(d) for d in r.recovery_dice] + [str(10 if r.recovery_beat_luck else 5)]
         formula = _recovery_formula(r)
         if r.lucky_die is not None:
@@ -672,6 +700,22 @@ def recovery_table(recovery, campaign_name: str, lang: str) -> str:
     if recovery.skipped:
         lines.append(render("pp_recover_skipped", lang, n=len(recovery.skipped)))
     return "\n".join(lines)
+
+
+def recent_recovery_text(last, lang: str, *, campaign: Optional[str] = None, name: Optional[str] = None) -> str:
+    """Lane Lk: the warning before a Luck recovery run again within twelve hours: when (Discord shows the time in the
+    reader's own zone) and by whom the last one was made. ``last``: (created_at, user_id) from
+    ``PulpService.last_recovery``."""
+    from datetime import datetime, timezone
+    at, who = last
+    try:
+        stamp = int(datetime.strptime(at, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc).timestamp())
+        when, at_text = f"<t:{stamp}:R>", f"<t:{stamp}:f>"
+    except ValueError:
+        when, at_text = at, at
+    if campaign is not None:
+        return render("lk_recent_campaign", lang, campaign=campaign, when=when, at=at_text, who=f"<@{who}>")
+    return render("lk_recent_hero", lang, name=name, when=when, at=at_text, who=f"<@{who}>")
 
 
 # --- wounds (2.16) and healing (2.15) ----------------------------------------------------------------
@@ -1029,7 +1073,7 @@ __all__ = [
     "split_message", "check_talents", "confirm_text",
     "FIELD_LIMIT", "heal_text", "keeper_pulp_field", "luck_cost_talents", "luck_prompt_lines", "needs_pulp_text",
     "outcome_text", "pulp_event_detail",
-    "random_talents_text", "recovery_table", "recovery_text", "reference_text", "rules_pulp_summary",
+    "random_talents_text", "recent_recovery_text", "recovery_table", "recovery_text", "reference_text", "rules_pulp_summary",
     "ruleset_name", "table_text", "talent_change_text", "talent_display", "talent_kind", "talent_summary",
     "talents_text", "wound_text",
 ]

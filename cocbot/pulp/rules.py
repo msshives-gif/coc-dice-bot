@@ -65,6 +65,20 @@ def luck_recovery(luck: int, rng, lucky: bool = False) -> LuckRecovery:
     return LuckRecovery(int(luck), roll, beat, dice, lucky_die, gain, min(LUCK_MAX, int(luck) + gain))
 
 
+def luck_recovery_7e(luck: int, rng) -> LuckRecovery:
+    """Standard 7e (Keeper Rulebook p. 99, with the optional rule for spending Luck): after a session roll
+    1D100 as for an improvement check; above current Luck gains 1D10, otherwise nothing. Luck is capped at 99.
+    No talent adds to it (lane Lk, our reading: the campaign's 7e rule decides, a Pulp hero's Lucky included).
+
+    Dice order: the D100, then the D10 when it beat Luck.
+    """
+    roll = int(rng.randint(1, 100))
+    beat = roll > int(luck)
+    dice = (_die(rng, 10),) if beat else ()
+    gain = sum(dice)
+    return LuckRecovery(int(luck), roll, beat, dice, None, gain, min(LUCK_MAX, int(luck) + gain))
+
+
 def _talent_effect(talent_key: str, name: str):
     """A value the code uses from a talent's data/pulp effects (the one source, T1)."""
     t = data.talent(talent_key)

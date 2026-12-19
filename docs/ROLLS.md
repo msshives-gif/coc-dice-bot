@@ -76,7 +76,9 @@ Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_opt
 
 Stored targets range from 0 to 999 (migration 014; databases that applied its first 1–100 version are rebuilt by migration 015, see §4): skills and Luck can be 0, and improved skills can exceed 100. The special results are unchanged by the target: 01 is always a Critical (or 01–N under a campaign's critical range), 100 is always a Fumble, and 96–99 are Fumbles under the RAW fumble rule when the number the roll had to reach (target, half or fifth, by the required difficulty) is below 50. A target of 0 has no reachable success level, so Luck is never offered for it.
 
-Out of scope here: Luck to halve Sanity loss, Luck in combat (fumble/malfunction ignore), Luck recovery, Luck rolls themselves.
+**Luck recovery** (standard 7e, Keeper Rulebook p. 99, part of the optional rule for spending Luck; lane Lk): after each session 1D100 for each investigator, as for an improvement check: above current Luck adds 1D10, equal or under adds nothing; Luck never passes 99, and starting Luck plays no part. In a campaign the Keeper rolls it for the whole table with `/keeper luck_recovery` (only while the campaign's Luck spending is on; docs/CAMPAIGNS.md section 5); outside campaigns the player rolls it with `/pulp recover`. Pulp's own recovery (2D10+10 or 1D10+5, at the start of a session) is in docs/PULP.md 2.9.
+
+Out of scope here: Luck to halve Sanity loss, Luck in combat (fumble/malfunction ignore), Luck rolls themselves.
 
 ## 3. Required difficulty
 

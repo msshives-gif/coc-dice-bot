@@ -3026,6 +3026,48 @@ CATALOG: Dict[str, tuple] = {
     "cf_needs_naming": ("{skill} needs naming.", "{skill}需要填写名称。"),
     "cf_next_choices": ("Next: fill in its choices.", "下一步：填写本职技能选择。"),
     # --- END lane U3 ------------------------------------------------------------------------------
+    # --- lane Lk: Luck recovery for standard 7e, and a recovery run twice asks first ----------------------------
+    "lk_recover_off": ("Standard 7e Luck recovery belongs to the optional rule for spending Luck (Keeper Rulebook p. 99), "
+                       "which is off in this campaign, so nothing was rolled. The Keeper can turn it on with "
+                       "`/keeper rules luck_spending:True`.",
+                       "标准 7 版的幸运恢复属于消耗幸运的可选规则（守秘人规则书第 99 页），本团未开启该规则，因此未掷骰。"
+                       "守秘人可用 `/keeper rules luck_spending:True` 开启。"),
+    "lk_recover_campaign_7e": ("In a campaign the Keeper rolls Luck recovery (after each session, Keeper Rulebook p. 99) for "
+                               "the whole table with `/keeper luck_recovery`, so nothing was rolled here.",
+                               "在团中，幸运恢复（每次游戏结束后，守秘人规则书第 99 页）由守秘人用 `/keeper luck_recovery` "
+                               "为全桌统一掷骰，因此此处未掷骰。"),
+    "lk_recover_line_gain": ("🍀 Luck recovery for **{name}** (standard 7e): 1D100 rolled {roll} against Luck {luck} — higher, "
+                             "so the gain is 1D10: {die}.",
+                             "🍀 **{name}** 的幸运恢复（标准 7 版）：1D100 掷出 {roll}，对比幸运 {luck}——更高，恢复 1D10：{die}。"),
+    "lk_recover_line_none": ("🍀 Luck recovery for **{name}** (standard 7e): 1D100 rolled {roll} against Luck {luck} — not "
+                             "higher, so no gain: Luck stays {luck}.",
+                             "🍀 **{name}** 的幸运恢复（标准 7 版）：1D100 掷出 {roll}，对比幸运 {luck}——未更高，"
+                             "没有恢复：幸运仍为 {luck}。"),
+    "lk_recover_table_title": ("🍀 Luck recovery for **{campaign}** (standard 7e, after the session)",
+                               "🍀 **{campaign}** 的幸运恢复（标准 7 版，游戏结束后）"),
+    "lk_recover_row_gain": ("**{name}**: 1D100 {roll} vs Luck {luck} → 1D10 ({die}) = +{gain}: Luck {before} → {after}",
+                            "**{name}**：1D100 {roll} 对比幸运 {luck} → 1D10（{die}）= +{gain}：幸运 {before} → {after}"),
+    "lk_recover_row_capped": (" (Luck never goes above {max})", "（幸运不超过 {max}）"),
+    "lk_recover_row_none": ("**{name}**: 1D100 {roll} vs Luck {luck} → no gain: Luck stays {luck}",
+                            "**{name}**：1D100 {roll} 对比幸运 {luck} → 没有恢复：幸运仍为 {luck}"),
+    "lk_kp_recover_confirm": ("Roll Luck recovery for every active investigator in **{campaign}**? Standard 7e (Keeper "
+                              "Rulebook p. 99): each rolls 1D100; higher than current Luck gains 1D10, otherwise nothing "
+                              "(Luck never goes above 99). The results are posted as one table in this channel (each gain "
+                              "is kept in the campaign history, where the Keeper can revert it).",
+                              "为 **{campaign}** 中所有在团调查员进行幸运恢复？标准 7 版（守秘人规则书第 99 页）：每人掷 "
+                              "1D100，高于当前幸运则恢复 1D10，否则不恢复（幸运不超过 99）。结果以一张表发布在本频道"
+                              "（每次恢复都记录在团的历史中，守秘人可以撤销）。"),
+    "lk_recent_campaign": ("⚠️ Luck recovery was already rolled for **{campaign}** {when} ({at}) by {who}. Run it again "
+                           "only if that was for an earlier session.",
+                           "⚠️ {who} 已于 {when}（{at}）为 **{campaign}** 进行过幸运恢复。只有那次是为之前的游戏所掷时，"
+                           "才应再掷一次。"),
+    "lk_recent_hero": ("⚠️ Luck recovery was already rolled for **{name}** {when} ({at}) by {who}. Run it again only if "
+                       "that was for an earlier session.",
+                       "⚠️ {who} 已于 {when}（{at}）为 **{name}** 进行过幸运恢复。只有那次是为之前的游戏所掷时，才应再掷一次。"),
+    "lk_btn_again": ("Run it again", "再掷一次"),
+    "lk_rules_recovery": ("Luck recovery after each session: `/keeper luck_recovery` (Keeper Rulebook p. 99)",
+                          "每次游戏结束后的幸运恢复：`/keeper luck_recovery`（守秘人规则书第 99 页）"),
+    # --- END lane Lk ------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

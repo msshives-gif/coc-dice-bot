@@ -12,6 +12,7 @@ from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.service import RESOURCES, Event, ResourceChange, RosterEntry, resource_max, resource_value
 from cocbot.characters.service import ValidationError
 from cocbot.i18n import Msg, label, render
+from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import keeper_pulp_field, pulp_event_detail, rules_pulp_summary
 
 
@@ -33,6 +34,8 @@ def rules_summary(rules: CampaignRules, lang: str) -> str:
         text += " · " + render("b3_rules_failure", lang)
     if not rules.experience_packages:                               # lane X: said only when switched off
         text += " · " + render("xp_rules_off", lang)
+    if rules.ruleset != PULP and rules.luck_spending:                # lane Lk: standard 7e Luck recovery comes with it
+        text += " · " + render("lk_rules_recovery", lang)
     return text
 
 

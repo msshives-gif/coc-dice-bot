@@ -37,6 +37,7 @@ from cocbot.i18n import Msg
 ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER = "keeper", "assistant", "player"
 KEEPER_ROLES = (ROLE_KEEPER, ROLE_ASSISTANT)
 RESOURCES = ("hp", "mp", "san", "luck")
+RECOVERY_EVENT = "pulp_recover_luck"    # lane Lk: a Luck recovery's gain (Pulp or standard 7e), Keeper-revertible
 LUCK_MAX = 99
 QUIET_REF = 0       # lane Un fix, F1: ref_id of a `/keeper adjust quiet:` resource event (no real id is 0)
 MAX_CONDITIONS = 10
@@ -123,7 +124,7 @@ class Event:
 
     @property
     def revertible(self) -> bool:
-        return (self.kind in ("resource", "condition_add", "condition_remove", "hp_hit")
+        return (self.kind in ("resource", "condition_add", "condition_remove", "hp_hit", RECOVERY_EVENT)
                 and self.reverted_by_event_id is None and self.reverts_event_id is None)
 
     @property
@@ -821,7 +822,7 @@ class CampaignService:
         entry = self.entry(actor_id, campaign_id, ev.investigator_id)  # participant must still be active
         san_change = None
         with self._tx():
-            if ev.kind == "resource":
+            if ev.kind in ("resource", RECOVERY_EVENT):      # lane Lk: a Luck recovery's gain is set back the same way
                 p = self._participant(campaign_id, ev.investigator_id)
                 current = getattr(p, ev.field)
                 if str(current) != ev.new_value:
@@ -1023,7 +1024,8 @@ class CampaignService:
         Applies only while the participant is active and its Luck still equals
         ``luck_before``; otherwise nothing changes and the caller rolls back. Logged as
         ``pulp_<kind>`` (Luck) and ``pulp_hp`` (hit points, when they change), with the
-        ``pulp_events`` row as ref_id; not Keeper-revertible (the action has been applied at the table).
+        ``pulp_events`` row as ref_id; not Keeper-revertible (the action has been applied at the table), except a
+        Luck recovery's gain (lane Lk, ``RECOVERY_EVENT``): no roll depends on it, so a mistaken run can be set back.
         """
         sets, args = ["luck=?"], [int(luck_after)]
         if hp_after is not None and hp_after != hp_before:

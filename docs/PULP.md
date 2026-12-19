@@ -930,8 +930,10 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 
 - the `/pulp` command group and `/keeper luck_recovery` are listed for everyone. The lookups work for
   anyone, whatever the ruleset, and change no sheet: `/pulp reference`, `/pulp table` (it rolls on a
-  Pulp table and posts the result in the channel) and the talent-name autocomplete. Every other `/pulp` command and
-  `/keeper luck_recovery` refuse politely for a standard 7e hero or campaign and change nothing;
+  Pulp table and posts the result in the channel) and the talent-name autocomplete. `/pulp recover` and
+  `/keeper luck_recovery` roll the standard 7e Luck recovery for a 7e investigator or campaign (lane Lk;
+  docs/CAMPAIGNS.md section 5). Every other `/pulp` command refuses politely for a standard 7e hero or campaign
+  and changes nothing;
 - `/check` has a `talents` option, which does nothing without a Pulp hero;
 - the message after `/character create` names the rules the investigator uses;
 - `/keeper rules` lists the Pulp options among its parameters (on a standard 7e campaign only the
@@ -1141,6 +1143,10 @@ Other limits:
   so with long reasons or in bilingual mode fewer events fit and the oldest drop off the screen first;
 - a Luck recovery line in the history shows the rolled gain, which can be more than the Luck actually
   gained when the result is limited to 99;
+- Luck recovery (lane Lk): the bot knows no sessions, so a recovery made in the last twelve hours asks
+  **Run it again** first and refuses nothing; a recovery's gain is Keeper-revertible from the history (the
+  other Pulp Luck events are not). Our reading: a Pulp hero playing in a standard 7e campaign rolls the 7e
+  recovery, without Lucky's die, since the campaign's rules decide;
 - the sheet editor's labels aim at 14 characters for a phone; **Review & finish** (15) and
   **Occupation & skills** (19) are longer, within 20. The editor's fixed labels (Bio, Roll,
   Skill and the like) are English in every display language, as upstream's were;

@@ -27,7 +27,7 @@ from cocbot.mechanics import dice
 from cocbot.pulp.service import PulpService
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import (
-    confirm_text, needs_pulp_text, outcome_text, recovery_table, split_message,
+    confirm_text, needs_pulp_text, outcome_text, recent_recovery_text, recovery_table, split_message,
 )
 
 log = logging.getLogger(__name__)
@@ -78,13 +78,15 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
                             after: Optional[Callable[[object], Optional[discord.ui.View]]] = None, *,
                             request_key: Optional[str] = None,
                             poster: Optional[Callable[[discord.Interaction, str], Awaitable[bool]]] = None,
-                            then: Optional[Callable[[object], Awaitable[None]]] = None) -> None:
+                            then: Optional[Callable[[object], Awaitable[None]]] = None,
+                            confirm_label: Optional[str] = None) -> None:
     """Ephemeral prompt with Confirm/Cancel. Confirm runs ``run`` with the pressing interaction and the
     prompt's key (``request_key``, by default the id of ``interaction``, the one that opens the prompt;
     CX1). Then the private prompt becomes "done" (with the view ``after`` builds from the result, if any)
     and the outcome is posted publicly (lane Kv: never only in the private reply). A replay shows
     the stored outcome privately and posts nothing new. A refused public post turns the private reply
-    into a notice with the outcome (CX13). Lane Nb: ``then`` runs with a new (not replayed) result once it is posted."""
+    into a notice with the outcome (CX13). Lane Nb: ``then`` runs with a new (not replayed) result once it is posted.
+    ``confirm_label`` (lane Lk): the Confirm button's words, when they are not "Confirm" ("Run it again")."""
     key = request_key if request_key is not None else str(interaction.id)
     view: ConfirmView
 
@@ -118,6 +120,8 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
         await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
 
     view = ConfirmView(ctx, confirm, cancel)
+    if confirm_label is not None:
+        view.confirm_button.label = confirm_label
     embed = discord.Embed(description=prompt, color=discord.Color.gold())   # measured within EMBED_LIMIT (CX4)
     await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
@@ -228,19 +232,24 @@ class NextRoundView(OwnedView):
 async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp: Campaign) -> None:
     """/keeper luck_recovery: Keeper roles only (checked before the prompt, and by the service
     again on Confirm); one table of results posted in the channel (docs/PULP.md 2.9; each hero's change
-    is in the history)."""
+    is in the history). Lane Lk: a standard 7e campaign rolls the 7e recovery (docs/CAMPAIGNS.md) when Luck spending
+    is on; a recovery made for the campaign in the last twelve hours is named first and Confirm reads "Run it again"."""
     try:
         with get_conn(ctx.db_path) as conn:
             svc = CampaignService(conn)
             svc.require_keeper(interaction.user.id, camp.id)
             _, rules = svc.channel_rules(camp.id)
+            last = PulpService(conn).last_recovery(campaign_id=camp.id)     # lane Lk: run twice asks first
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
-    if rules.ruleset != PULP:
-        await interaction.response.send_message(render("pp_needs_pulp_campaign", ctx.lang, campaign=camp.name),
-                                                ephemeral=True)
+    standard = rules.ruleset != PULP           # lane Lk: a standard 7e campaign rolls the 7e recovery
+    if standard and not rules.luck_spending:
+        await interaction.response.send_message(render("lk_recover_off", ctx.lang), ephemeral=True)
         return
+    prompt = render("lk_kp_recover_confirm" if standard else "pp_kp_recover_confirm", ctx.lang, campaign=camp.name)
+    if last is not None:
+        prompt = f"{recent_recovery_text(last, ctx.lang, campaign=camp.name)}\n\n{prompt}"
 
     def run(svc: PulpService, it: discord.Interaction, request_id: str):
         return svc.recover_luck_campaign(it.user.id, camp.id, rng(), request_id=request_id)
@@ -260,8 +269,9 @@ async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp:
                 log.warning("Could not post the Luck recovery in the campaign's channel")
                 return False
             return True
-    await confirm_then_post(interaction, ctx, render("pp_kp_recover_confirm", ctx.lang, campaign=camp.name), run,
-                            lambda rec: recovery_table(rec, camp.name, ctx.lang), poster=poster)
+    await confirm_then_post(interaction, ctx, prompt, run,
+                            lambda rec: recovery_table(rec, camp.name, ctx.lang, standard=standard), poster=poster,
+                            confirm_label=None if last is None else label("lk_btn_again", ctx.lang, 80))
 
 
 __all__ = ["NEXT_ROUND_SEP", "NextRoundView", "SPEND_KINDS", "confirm_then_post", "keeper_luck_recovery",

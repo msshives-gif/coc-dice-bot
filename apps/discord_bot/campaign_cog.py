@@ -442,7 +442,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             text += "\n" + render("pp_kp_rules_luck_on", ctx.lang)
         await _send(interaction, text[:2000])
 
-    @app_commands.command(name="luck_recovery", description="Pulp: roll Luck recovery for every hero at session start")
+    @app_commands.command(name="luck_recovery", description="Roll Luck recovery for every investigator (Pulp: session start; 7e: after a session)")
     @app_commands.describe(campaign=CAMPAIGN_DESC)
     async def luck_recovery(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
         from apps.discord_bot.pulp_views import keeper_luck_recovery

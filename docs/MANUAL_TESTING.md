@@ -579,13 +579,17 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
    - [ ] It points to `/keeper luck_recovery`.
 2. K: `/keeper luck_recovery` → **Confirm**.
    - [ ] One public table, one row per hero: the 1D100 against Luck, 2D10+10 or 1D10+5, and Luck never above 99 [2.9]. Pressing **Confirm** again changes nothing.
+3. K: `/keeper luck_recovery` again at once.
+   - [ ] The prompt first says when (in your own time zone) and by whom the last recovery was made, and the button reads **Run it again**; pressing it rolls again. In the history screen a recovery line can be reverted, and Luck goes back.
+4. K: a standard 7e campaign with B playing: `/keeper rules luck_spending:False`, then `/keeper luck_recovery`; then `luck_spending:True` and `/keeper luck_recovery` → **Confirm**.
+   - [ ] Off: refused, naming the Luck spending rule (KRB p. 99). On: `/keeper rules` names the recovery; the table says standard 7e, each row 1D100 against Luck and either +1D10 or "no gain", never above 99.
 
 ### Other checks
 - [ ] `/pulp wound damage:<n>` names dead / dying / unconscious / CON roll / just hurt and lowers HP (never below 0); by A in the campaign channel it is posted and K's history lists it; with `apply:False` it changes nothing and is private; used by K in the campaign channel it says it shows your own hero and changes nothing [2.16].
 - [ ] `/pulp heal kind:First Aid` saves the new HP (never above the maximum), in the campaign channel too (posted, in the history); at the maximum it says nothing changed [2.15].
 - [ ] `/pulp table` posts each table publicly; "Random talents" rolls the active hero's number of talents and never one it holds.
 - [ ] `/pulp reference` shows each topic in English, 简体中文 and bilingual without being cut off.
-- [ ] Account B gets a polite "standard Call of Cthulhu 7e investigator" refusal for every `/pulp` command except `table` and `reference`.
+- [ ] Account B gets a polite "standard Call of Cthulhu 7e investigator" refusal for every `/pulp` command except `table`, `reference` and `recover` (which rolls the standard 7e Luck recovery: +1D10 or no gain).
 - [ ] Set `COC_DEFAULT_RULESET=nonsense` and start the bot: it exits at once naming `coc7e` and `pulp`.
 
 ### Talents: the two tags (A, a channel not linked to a campaign)

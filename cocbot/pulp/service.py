@@ -39,6 +39,7 @@ TALENT_KINDS = ("pulp", "insane")
 _SOURCES = {"pulp": ("creation", "award"), "insane": ("insanity",)}
 CAMPAIGN_REQUEST_SEP = "#"     # recover_luck_campaign stores request_id + "#" + investigator id per row
 CAMPAIGN_RECOVERY_KIND = "recover_luck_campaign"   # the campaign-level row of one recovery request
+RECOVERY_REPEAT_HOURS = 12      # lane Lk: a recovery this recent asks before it runs again
 CHOICE_TEXT_MAX = 60           # lane Hc: a talent's free-text choice (Gadget, Animal Companion)
 
 
@@ -114,6 +115,7 @@ class PulpActionResult:
     recovery_dice: Tuple[int, ...] = ()
     lucky_die: Optional[int] = None
     luck_gain: int = 0                        # rolled gain (before the 99 limit)
+    recovery_rule: Optional[str] = None       # recover_luck (lane Lk): "coc7e" for the standard 7e roll; None: Pulp
     private: bool = False                     # stored in detail_json; True only on actions made before lane Kv (CX7)
     event_id: int = 0
     replayed: bool = False
@@ -575,10 +577,12 @@ class PulpService:
     def _run(self, actor_id: object, guild_id: Optional[object], channel_id: Optional[object], kind: str,
              request_id: Optional[object], plan: Callable[[_Hero, int], Dict[str, object]],
              expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None,
-             still: Optional[Callable[[sqlite3.Connection], object]] = None) -> PulpActionResult:
+             still: Optional[Callable[[sqlite3.Connection], object]] = None,
+             any_ruleset: bool = False) -> PulpActionResult:
         """One action: resolve the hero, check the Pulp ruleset is in force, let ``plan`` compute
         the outcome (raising before anything is written), compare it with the confirmation's
-        ``expect`` (DX1), then write and apply it atomically. A replay answers before any of this."""
+        ``expect`` (DX1), then write and apply it atomically. A replay answers before any of this.
+        ``any_ruleset``: the action also runs under standard 7e rules (Luck recovery, lane Lk)."""
         if self.conn.in_transaction:
             self.conn.commit()
         self.conn.execute("BEGIN IMMEDIATE")
@@ -594,7 +598,7 @@ class PulpService:
             if hero.ctx is None:              # the personal sheet: an out-of-date screen is told so first
                 check_current(self.conn, hero.inv.id, expect_rev)
                 refuse_if_playing(self.conn, hero.inv)    # a participant's values change in its campaign only
-            if hero.rules.ruleset != PULP:
+            if hero.rules.ruleset != PULP and not any_ruleset:
                 raise InvalidState(Msg("pulp_rules_off"))
             if hero.inv.luck is None:
                 raise InvalidState(Msg("pulp_luck_unknown"))
@@ -980,10 +984,37 @@ class PulpService:
 
     # --- 2.9 Luck recovery ------------------------------------------------------------------------
     @staticmethod
-    def _recovery_outcome(inv: Investigator, luck: int, rng) -> Dict[str, object]:
+    def _recovery_outcome(inv: Investigator, luck: int, rng, rules: CampaignRules) -> Dict[str, object]:
+        """The Pulp roll (2.9) under Pulp rules; the standard 7e roll (Keeper Rulebook p. 99, lane Lk) otherwise."""
+        if rules.ruleset != PULP:
+            rec = R.luck_recovery_7e(luck, rng)
+            return {"luck_after": rec.luck_after, "recovery_roll": rec.roll, "recovery_beat_luck": rec.beat_luck,
+                    "recovery_dice": rec.dice, "lucky_die": None, "luck_gain": rec.gain, "recovery_rule": "coc7e"}
         rec = R.luck_recovery(luck, rng, lucky="lucky" in inv.talents)
         return {"luck_after": rec.luck_after, "recovery_roll": rec.roll, "recovery_beat_luck": rec.beat_luck,
                 "recovery_dice": rec.dice, "lucky_die": rec.lucky_die, "luck_gain": rec.gain}
+
+    @staticmethod
+    def _recovery_allowed(rules: CampaignRules) -> None:
+        """Lane Lk: standard 7e recovery belongs to the optional rule for spending Luck (Keeper Rulebook p. 99), so
+        it follows the campaign's Luck spending switch. Pulp recovery is a core rule and always runs."""
+        if rules.ruleset != PULP and not rules.luck_spending:
+            raise InvalidState(Msg("lk_recover_off"))
+
+    def last_recovery(self, *, investigator_id: Optional[int] = None,
+                      campaign_id: Optional[int] = None) -> Optional[Tuple[str, str]]:
+        """Lane Lk: (created_at, user_id) of the latest Luck recovery made in the last twelve hours, for one
+        investigator (any recovery of it, the Keeper's included) or for a whole campaign (the Keeper's run);
+        None when there is none. The bot knows no sessions: twelve hours stands in for one."""
+        if campaign_id is not None:
+            where, args = "kind=? AND campaign_id=?", (CAMPAIGN_RECOVERY_KIND, int(campaign_id))
+        else:
+            where, args = "kind='recover_luck' AND investigator_id=?", (int(investigator_id),)  # type: ignore[arg-type]
+        row = self.conn.execute(
+            f"SELECT created_at, user_id FROM pulp_events WHERE {where} AND created_at >= "
+            f"strftime('%Y-%m-%dT%H:%M:%fZ','now','-{RECOVERY_REPEAT_HOURS} hours') ORDER BY event_id DESC LIMIT 1",
+            args).fetchone()
+        return None if row is None else (str(row[0]), str(row[1]))
 
     def recover_luck(self, actor_id: object, rng, guild_id: Optional[object] = None,
                      channel_id: Optional[object] = None, request_id: Optional[object] = None,
@@ -993,8 +1024,10 @@ class PulpService:
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             if hero.ctx is not None:
                 raise Forbidden(Msg("pulp_recover_keeper"))
-            return self._recovery_outcome(hero.inv, luck, rng)
-        return self._run(actor_id, guild_id, channel_id, "recover_luck", request_id, plan, expect_rev=expect_rev)
+            self._recovery_allowed(hero.rules)
+            return self._recovery_outcome(hero.inv, luck, rng, hero.rules)
+        return self._run(actor_id, guild_id, channel_id, "recover_luck", request_id, plan, expect_rev=expect_rev,
+                         any_ruleset=True)
 
     def recover_luck_campaign(self, actor_id: object, campaign_id: int, rng,
                               request_id: Optional[object] = None) -> CampaignRecovery:
@@ -1027,8 +1060,7 @@ class PulpService:
                 raise InvalidState(Msg("pulp_campaign_inactive"))
             prefix = None if request_id is None else f"{request_id}{CAMPAIGN_REQUEST_SEP}"
             version, rules = self.campaigns.channel_rules(camp.id)
-            if rules.ruleset != PULP:
-                raise InvalidState(Msg("pulp_rules_off"))
+            self._recovery_allowed(rules)       # lane Lk: a standard 7e campaign rolls the 7e recovery
             results: List[PulpActionResult] = []
             skipped: List[int] = []
             for p in self.campaigns.active_participants(camp.id):
@@ -1038,7 +1070,7 @@ class PulpService:
                     continue
                 ctx = CampaignContext(camp, inv, p, rules, version)
                 hero = _Hero(inv, ctx, rules)
-                outcome = self._recovery_outcome(inv, int(inv.luck), rng)
+                outcome = self._recovery_outcome(inv, int(inv.luck), rng, rules)
                 key = None if prefix is None else f"{prefix}{p.investigator_id}"
                 results.append(self._apply(actor_id, hero, "recover_luck", None, outcome, request_key=key))
             self.conn.execute(

@@ -178,6 +178,18 @@ class PersonalActionTests(Base):
                          (36, True, (3, 7), 20, 24, 0))
         self.assertEqual(self.personal(ALICE, self.ada).luck, 24)
 
+    def test_recover_luck_standard_7e(self):
+        """Lane Lk, Keeper Rulebook p. 99: above current Luck gains 1D10, equal or under nothing; never past 99."""
+        cora = self.ready(CAROL, "Cora", "coc7e")
+        self.inv.set_resources(CAROL, cora.id, luck=40)
+        r = self.svc.recover_luck(CAROL, SeqRandom([41, 6]))
+        self.assertEqual((r.recovery_rule, r.recovery_beat_luck, r.recovery_dice, r.luck_after), ("coc7e", True, (6,), 46))
+        r = self.svc.recover_luck(CAROL, SeqRandom([46, 9]))                       # equal: no die rolled, no gain
+        self.assertEqual((r.recovery_beat_luck, r.recovery_dice, r.luck_gain, r.luck_after), (False, (), 0, 46))
+        self.inv.set_resources(CAROL, cora.id, luck=95)
+        self.assertEqual(self.svc.recover_luck(CAROL, SeqRandom([100, 9])).luck_after, 99)
+        self.assertEqual(self.personal(CAROL, cora).luck, 99)
+
 
 class CampaignActionTests(Base):
     def setUp(self):

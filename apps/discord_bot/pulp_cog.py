@@ -20,7 +20,7 @@ from cocbot.campaigns.quick_adjust import player_adjust
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import localized_names, render
+from cocbot.i18n import label, localized_names, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import PulpService, random_talents
@@ -32,6 +32,7 @@ from cocbot.ui.pulp_text import (
     luck_cost_talents,
     needs_pulp_text,
     random_talents_messages,
+    recent_recovery_text,
     recovery_text,
     reference_text,
     split_message,
@@ -227,24 +228,64 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             return None
 
     # --- Luck recovery (2.9) -------------------------------------------------------------------------
-    @app_commands.command(name="recover", description="Roll Luck recovery for your hero (outside campaigns)")
+    @app_commands.command(name="recover", description="Roll Luck recovery for your investigator (outside campaigns)")
     async def recover(self, interaction: discord.Interaction) -> None:
+        """Pulp heroes roll the Pulp recovery, standard 7e investigators the 7e one (lane Lk). A recovery of the same
+        investigator in the last twelve hours is named first, and only "Run it again" rolls."""
         ctx = self.ctx(interaction)
         try:
             with get_conn(self.db_path) as conn:
-                if CampaignService(conn).campaign_for_channel(ctx.channel_id) is not None:
-                    await self._send(interaction, render("pp_recover_campaign", ctx.lang))
+                camp = CampaignService(conn).campaign_for_channel(ctx.channel_id)
+                if camp is not None:
+                    standard = CampaignService(conn).channel_rules(camp.id)[1].ruleset != PULP
+                    await self._send(interaction, render("lk_recover_campaign_7e" if standard else "pp_recover_campaign",
+                                                         ctx.lang))
                     return
                 hero = self._hero(conn, interaction)
-                if hero.rules.ruleset != PULP:
-                    await self._send(interaction, needs_pulp_text(hero.inv, None, ctx.lang))
-                    return
-                res = PulpService(conn).recover_luck(interaction.user.id, rng(), guild_id=interaction.guild_id,
-                                                     channel_id=ctx.channel_id, request_id=interaction.id)
+                last = PulpService(conn).last_recovery(investigator_id=hero.inv.id)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        await self._send(interaction, recovery_text(res, ctx.lang))
+
+        def roll():
+            with get_conn(self.db_path) as conn:
+                return PulpService(conn).recover_luck(interaction.user.id, rng(), guild_id=interaction.guild_id,
+                                                      channel_id=ctx.channel_id, request_id=interaction.id)
+        if last is None:
+            try:
+                res = roll()
+            except CharacterError as e:
+                await reply_error(interaction, e, ctx)
+                return
+            await self._send(interaction, recovery_text(res, ctx.lang))
+            return
+        from apps.discord_bot.keeper_views import ConfirmView
+        from apps.discord_bot.pulp_views import _close
+        view: ConfirmView
+
+        async def again(it: discord.Interaction) -> None:
+            _close(view)
+            try:
+                res = roll()            # the prompt's key is the command's id: a second press replays it
+            except CharacterError as e:
+                await reply_error(it, e, ctx)
+                return
+            text = recovery_text(res, ctx.lang)
+            if res.replayed:
+                text = f"{render('pp_replayed', ctx.lang)}\n{text}"
+            parts = split_message(text)
+            await it.response.edit_message(content=parts[0], embed=None, view=None)
+            for part in parts[1:]:
+                await it.followup.send(part, ephemeral=True)
+
+        async def cancel(it: discord.Interaction) -> None:
+            _close(view)
+            await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
+
+        view = ConfirmView(ctx, again, cancel)
+        view.confirm_button.label = label("lk_btn_again", ctx.lang, 80)
+        await interaction.response.send_message(recent_recovery_text(last, ctx.lang, name=hero.inv.name), view=view,
+                                                ephemeral=True)
 
     # --- wounds (2.16) and healing (2.15) ------------------------------------------------------------
     @app_commands.command(name="wound", description="Take damage from one hit: lowers your hero's HP and says what it means")
