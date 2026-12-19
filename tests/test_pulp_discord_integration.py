@@ -313,7 +313,7 @@ class IntegrationTests(unittest.TestCase):
         self.camp_cmd("join", it(ALICE, TABLE), str(ada))
         user = SimpleNamespace(id=ALICE)
         text = text_of(self.keeper_cmd("invite", it(KEEPER, TABLE), user))
-        self.assertIn("took 0 pulp talents at creation; this campaign expects 2", text)
+        self.assertIn("number of pulp talents at creation is 0; this campaign expects 2", text)
         # a ruleset change refused because of the mixed table reads clearly too
         text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE), other_rulesets=False))
         self.assertIn("Active participants play another ruleset than Pulp Cthulhu: Bob. Nothing changed.", text)

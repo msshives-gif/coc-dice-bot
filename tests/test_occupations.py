@@ -200,7 +200,7 @@ class ReviewAndFinishTests(Base):
 
     def test_credit_rating_required_to_finish(self):
         c = self.svc.check(ALICE, self.inv.id)
-        self.assertIn("Credit Rating is 0; this occupation requires 30-70.", c.errors)
+        self.assertIn("Credit Rating is 0; this occupation requires 30–70.", c.errors)
         with self.assertRaises(InvalidState) as cm:
             self.inv_svc.finalize(ALICE, self.inv.id)
         self.assertIn("Credit Rating", str(cm.exception))

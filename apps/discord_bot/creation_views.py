@@ -1,9 +1,10 @@
 """Discord UI for occupation-based creation.
 
 Steps: Occupation → Occupation skill choices → Skill points → Review.
-Each step is one ephemeral message that edits itself in place; every action
-is saved immediately, so a player can stop and resume later from the sheet
-editor ("Occupation & skills"). All rules and ownership checks live in
+Each step is one ephemeral message that edits itself in place; what is saved
+stays saved, so a player can stop and resume later from the sheet editor
+("Occupation & skills"). The occupation card and the Skill points boxes show
+what would change before anything is written (occupation_views, points_views). All rules and ownership checks live in
 ``cocbot.occupations.service``; these views only gather input and render.
 
 Text follows the player's display language (``Ctx.lang``: en / zh / both).
@@ -16,6 +17,7 @@ from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot import creation_standing as standing
 from apps.discord_bot.views import (
     PANEL_TIMEOUT,
     Ctx,
@@ -27,9 +29,8 @@ from apps.discord_bot.views import (
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, UnspentPoints, check_current
 from cocbot.db.connection import get_conn
-from cocbot.i18n import CATALOG, Msg, label, localized_names, occupation_name, render, skill_names
-from cocbot.occupations import catalogue
-from cocbot.occupations.rules import MODE_ADD, MODE_SET, CTHULHU_MYTHOS, alternative_stats, pick_positions, suggested_stat
+from cocbot.i18n import CATALOG, Msg, label, localized_names, render, skill_names
+from cocbot.occupations.rules import MODE_ADD, MODE_SET, CTHULHU_MYTHOS, pick_positions
 from cocbot.occupations.rules import choice_count, is_choice, named_slot
 from cocbot import specializations as specs
 from cocbot.occupations.service import (
@@ -38,15 +39,11 @@ from cocbot.occupations.service import (
 from cocbot.ui import skills_panel
 from cocbot.ui.creation_text import (
     STEP_TITLES,  # noqa: F401  (re-exported for compatibility)
-    allocation_pages,
     batch_result_text,
-    budget_line,
     parse_points,
     choices_text,
-    occupation_detail,
     occupation_label,
     slot_text,
-    step_title,
 )
 from cocbot.ui.skill_picker import PickerPage, build_search_index, group_label, picker_page
 
@@ -1100,8 +1097,7 @@ def _interest_picker_step(r: R, check, mode: str, page: int, category: Optional[
     points = load_points(r.svc.conn, r.inv.id)
     e = _base_embed(r, "allocation")
     status = _picker_status(r, pp)
-    e.description = (r.t("interest_pick_header") + "\n" + budget_line(check, r.lang, r.inv.is_pulp,
-                                                                        _archetype_name(r.inv))
+    e.description = (r.t("interest_pick_header") + "\n" + standing.balance(r, check)
                      + (f"\n\n{status}" if status else ""))[:4096]
     extra = {k: f"+{points[k][1]}" for k in pp.keys if points.get(k, (0, 0))[1]}
     return e, InterestPickerView(r.ctx, r.inv.id, pp, r.names, skill_bases(r.svc.conn, r.inv), extra, page, mode,
@@ -1205,7 +1201,7 @@ def _interest_screen(r: R, check, mode: str, page: int, selected: Optional[str],
         selected = None
         confirm_remove = False
     e = _base_embed(r, "allocation")
-    e.description = budget_line(check, r.lang, r.inv.is_pulp, _archetype_name(r.inv))[:4096]
+    e.description = standing.balance(r, check)[:4096]
     bases = skill_bases(r.svc.conn, r.inv)
 
     def value(row) -> object:               # "?" when the base cannot be worked out, as on the skills list
@@ -1358,7 +1354,9 @@ class SkillEditModal(discord.ui.Modal):
         total = None if unknown else (base or 0) + o + i + parent.extra(skill_key)
         super().__init__(title=skill_total_label(name, total, None if unknown else base, lang, 45),
                          timeout=PANEL_TIMEOUT)
-        left_o, left_i = getattr(parent, "left", (None, None))
+        with creation(parent.ctx) as (inv_svc, svc):     # what is left, from the check (any screen may open it)
+            check = svc.check_for(inv_svc.get(parent.ctx.owner_id, parent.investigator_id))
+            left_o, left_i = check.occupation_remaining, check.interest_remaining
         self.parent, self.key = parent, skill_key
         self.current = (o, i)
         set_mode = parent.mode == MODE_SET
@@ -1405,12 +1403,6 @@ def _review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, discord.ui
     """Review (lane U5: apps/discord_bot/review_views.py): the summary, what stops Finish and a button to each fix."""
     from apps.discord_bot.review_views import review_step
     return review_step(r, confirm)
-
-
-def _archetype_name(inv: Investigator) -> Optional[str]:
-    from cocbot.pulp import data as pulp_data
-    arch = pulp_data.archetype(inv.archetype_key) if inv.is_pulp and inv.archetype_key else None
-    return arch.name if arch else None
 
 
 def check_bases(svc: CreationService, inv: Investigator, keys) -> dict:

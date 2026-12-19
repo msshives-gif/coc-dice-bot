@@ -31,7 +31,7 @@ from cocbot.pulp import data as pulp_data
 from cocbot.pulp import rules as pulp_rules
 from cocbot.pulp.service import PulpService, random_talents
 from cocbot.rulesets import COC7E, PULP
-from cocbot.ui.creation_text import ALLOC_PAGE, archetype_result_text, budget_line, parse_points
+from cocbot.ui.creation_text import ALLOC_PAGE, archetype_result_text, parse_points
 from cocbot.ui.pulp_text import data_lang
 from cocbot.ui.sheet_text import hp_rule_text
 from apps.discord_bot.creation_standing import each, joined      # lane U1: parts said in each language once
@@ -559,8 +559,10 @@ def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mo
         occ, interest = points.get(k, (0, 0))
         a = arch_points.get(k, 0)
         total = rows[k].total if k in rows else (base or 0) + occ + interest + a
-        lines.append(r.t("u1_ap_row", skill=r.names.get(k, k), base="?" if base is None else base, occ=occ,
-                         int=interest, arch=a, total="?" if base is None else total))      # lane U1: total first
+        pkg = rows[k].package_points if k in rows else 0          # every pool the total has points from
+        lines.append(once("u1_ap_row_pkg" if pkg else "u1_ap_row", r.lang, skill=r.names.get(k, k),   # name: both
+                          base="?" if base is None else base, occ=occ, int=interest, arch=a, pkg=pkg,
+                          total="?" if base is None else total))      # lane U1: total first
         values[k] = (0 if base is None else base, a, None if base is None else total)
     e.add_field(name=r.t("pc_ap_page_field", p=apage + 1, pages=len(pages))[:256],
                 value=_clip("\n".join(lines) or "—", FIELD_LIMIT), inline=False)
@@ -698,17 +700,6 @@ class ArchetypePointsModal(OwnedModal):
         return self.parent.redraw()          # the archetype points screen the form was opened from
 
 
-# --- review: the hero summary --------------------------------------------------------------------
-
-def hero_summary_field(r: R) -> dict:
-    arch = pulp_data.archetype(r.inv.archetype_key) if r.inv.archetype_key else None
-    arch_text = f"{arch.name} ({r.inv.core_characteristic})" if arch and r.inv.core_characteristic else "—"
-    talents = _talent_names(creation_talents(r.svc.conn, r.inv.id)) or "—"
-    return {"name": r.t("pc_review_hero"),
-            "value": _clip(r.t("pc_review_hero_value", arch=arch_text, talents=talents), FIELD_LIMIT),
-            "inline": False}
-
-
 PULP_STEPS = {"archetype": archetype_step, "talents": talents_step}
 
 
@@ -768,7 +759,7 @@ class PulpOptionsView(OwnedView):
                   else label("ha_talents_ph_campaign", lang, 150, n=shown))
             sel = discord.ui.Select(
                 placeholder=ph, row=1, disabled=campaign_talents is not None,
-                options=[discord.SelectOption(label=label("pc_talents_allowed_opt", lang, 100, n=n), value=str(n),
+                options=[discord.SelectOption(label=label("pc_talents_allowed_opt_1" if n == 1 else "pc_talents_allowed_opt", lang, 100, n=n), value=str(n),
                                               default=n == shown) for n in range(0, 5)])
             sel.callback = self._on_talents  # type: ignore[assignment]
             self.talents_select = sel
@@ -949,6 +940,6 @@ def characteristic_input(inv: Investigator, key: str, lang: str) -> Tuple[str, s
 __all__ = [
     "ArchetypePointsModal", "ArchetypePointsView", "ArchetypeStepView", "PULP_STEPS", "PulpOptionsView",
     "RulesetView", "TalentsStepView", "apply_pulp_nav", "archetype_points_screen", "archetype_step",
-    "characteristic_input", "creation_talents", "hero_summary_field", "pulp_next_step", "render_options",
+    "characteristic_input", "creation_talents", "pulp_next_step", "render_options",
     "render_ruleset", "rolled_text", "show_options", "show_ruleset", "talents_number", "talents_step",
 ]

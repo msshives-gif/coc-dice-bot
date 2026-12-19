@@ -17,7 +17,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.creation_views import (
-    EMBED_ROOM, PANEL_FIELDS, R, StepView, _archetype_name, _base_embed, _carry, _receipt_names, _with_pending,
+    EMBED_ROOM, PANEL_FIELDS, R, StepView, _base_embed, _carry, _receipt_names, _with_pending,
     creation, set_show_all_skills, show_all_skills, submit_batch,
 )
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, _text, error_text, reply_error
@@ -31,11 +31,12 @@ from cocbot.occupations.service import (
     ArchetypeRejected, BatchRejected, ChoicesChanged, all_skill_keys, archetype_skill_keys, load_archetype_points,
     load_package_points, load_points, skill_bases, skill_offered,
 )
-from cocbot.ui.creation_text import budget_line
+from apps.discord_bot.creation_standing import balance, fit
 
-POOLS = ("occupation", "interest", "archetype", "package")
 BOTH = "both"                       # /character allocate: occupation and interest points in one batch
 BOX_MAX = 4000                      # Discord's longest text box
+MESSAGE = 2000                      # Discord's longest message
+PREVIEW_FIELDS = 6                  # fields a preview may run on into after its description
 POINTS_MAX = 999                    # a longer number is not read (the services refuse far smaller ones)
 _SIGN = "+-−"                       # a sign: the number would be a change, which these boxes never take
 _LINE = re.compile(r"(?P<name>.*?)\s*[:=]?\s*(?P<sign>[" + re.escape(_SIGN) + r"]?)\s*(?P<num>\d+)")
@@ -329,7 +330,8 @@ def balance_lines(lang: str, outcome: Outcome) -> List[str]:
             for p, total, before, after in outcome.balances]
 
 
-def preview_text(r: R, outcome: Outcome, unread: Sequence[Tuple[int, str, object]], nbl) -> Tuple[str, bool]:
+def preview_text(r: R, outcome: Outcome, unread: Sequence[Tuple[int, str, object]], nbl,
+                 source: str = "screen") -> Tuple[str, bool]:
     """(the preview's text, whether it can be saved: something changes, and nothing is refused or unread)."""
     if outcome.pool == BOTH:
         pool_name = r.t("pts_label_occupation") + " · " + r.t("pts_label_interest")
@@ -351,7 +353,7 @@ def preview_text(r: R, outcome: Outcome, unread: Sequence[Tuple[int, str, object
     if ready:
         parts.append(r.t("pts_ready"))
     elif outcome.errors or unread:
-        parts.append(r.t("pts_blocked"))
+        parts.append(r.t("pts_blocked_command" if source == "command" else "pts_blocked"))
     return "\n\n".join(parts), ready
 
 
@@ -376,10 +378,22 @@ def preview_screen(ctx: Ctx, investigator_id: int, pool: str, *, text: Optional[
         carry = _carry(svc.conn, list(outcome.proposals), outcome.pending)
         r = _r(ctx, svc, inv, carry)
         _, nbl = _receipt_names(svc.conn, ctx.lang, carry)
-        body, ready = preview_text(r, outcome, reading.unread, nbl)
-        e = _base_embed(r, "allocation")
-        check = svc.check_for(inv)
-        e.description = (budget_line(check, r.lang, inv.is_pulp, _archetype_name(inv)) + "\n\n" + body)[:4096]
+        body, ready = preview_text(r, outcome, reading.unread, nbl, source)
+        e = _base_embed(r, "allocation", "pts_footer_preview")
+        head = balance(r, svc.check_for(inv))
+        if head:
+            head += "\n\n"
+        more = r.t("sp_continued")[:256]
+        limits = (4096 - len(head),) + (1024,) * PREVIEW_FIELDS
+        room = EMBED_ROOM - len(e) - len(head) - PREVIEW_FIELDS * len(more)
+        blocks, left = fit(body.split("\n"), limits, room)
+        if left:        # every change, refusal and unread line Save depends on is shown, or Save is off
+            ready = False
+            body = r.t("pts_too_long") + "\n\n" + body
+            blocks, _ = fit(body.split("\n"), limits, room, render("pts_more", r.lang, n="{n}"))
+        e.description = (head + blocks[0])[:4096]
+        for extra in blocks[1:]:
+            e.add_field(name=more, value=extra, inline=False)
         view = PointsPreviewView(ctx, investigator_id, pool, text, outcome, reading, ready, source)
         view.rev = inv.rev if rev is None else rev           # type: ignore[attr-defined]
         view.drawn = ("allocation", {})                       # type: ignore[attr-defined]
@@ -426,6 +440,7 @@ class PointsPreviewView(StepView):
 
     async def _save(self, interaction: discord.Interaction) -> None:
         try:
+            names = receipt_names(self.ctx, self.investigator_id, self.outcome)    # before: a save may remove one
             saved, fresh = save(self.ctx, self.investigator_id, getattr(self, "rev", None), self.outcome)
         except ChoicesChanged as e:                 # the points shown changed: the same text, judged again
             await show_preview(self, interaction, self.pool, self.text, content=error_text(e, self.ctx),
@@ -438,23 +453,34 @@ class PointsPreviewView(StepView):
             await show_preview(self, interaction, self.pool, self.text, reading=self.reading, outcome=fresh,
                                rev=None)
             return
-        content = receipt(self.ctx, self.investigator_id, self.outcome)[:2000]
+        content = receipt(self.ctx, self.investigator_id, self.outcome, names)
         if self.source == "command":
             await interaction.response.edit_message(content=content, embed=None, view=None)
             return
         await self.show(interaction, "allocation", content=content, rev=None)
 
 
-def receipt(ctx: Ctx, investigator_id: int, outcome: Outcome) -> str:
-    """After a save: what changed, then the balance block as it is now."""
+def receipt_names(ctx: Ctx, investigator_id: int, outcome: Outcome) -> Dict[str, str]:
+    """The names a receipt gives the skills of a save, read before it: the save may remove a specialization's
+    definition (its last points), and the receipt still names it as it was."""
     with creation(ctx) as (inv_svc, svc):
         inv = inv_svc.get(ctx.owner_id, investigator_id)
         names, _ = _receipt_names(svc.conn, ctx.lang, _carry(svc.conn, list(outcome.proposals), outcome.pending))
         names.update(specs.own_language_names(svc.conn, inv, ctx.lang))
-        lines = change_lines(ctx.lang, names, outcome.changes)
-        check = svc.check_for(inv)
-        return "\n".join([render("pts_saved", ctx.lang), *lines,
-                          budget_line(check, ctx.lang, inv.is_pulp, _archetype_name(inv))])
+    return names
+
+
+def receipt(ctx: Ctx, investigator_id: int, outcome: Outcome, names: Dict[str, str]) -> str:
+    """After a save: what changed (whole lines, "… N more" when they do not all fit one message), then the
+    balance block as it is now."""
+    with creation(ctx) as (inv_svc, svc):
+        inv = inv_svc.get(ctx.owner_id, investigator_id)
+        block = balance(_r(ctx, svc, inv), svc.check_for(inv))
+    head = render("pts_saved", ctx.lang)
+    room = MESSAGE - len(head) - len(block) - 2
+    shown, _ = fit(change_lines(ctx.lang, names, outcome.changes), (room,), room,
+                   render("pts_more", ctx.lang, n="{n}"))
+    return "\n".join(x for x in (head, *shown, block) if x)[:MESSAGE]
 
 
 _KEEP = object()
@@ -573,34 +599,13 @@ def overview_lines(r: R, check, occ, full: bool) -> List[str]:
 def _pack(lines: Sequence[str], limits: Sequence[int], total: int, more: str) -> List[str]:
     """Lines in order into blocks within limits (one block each) and total together; what does not fit is
     counted at the end ("… N more"), never dropped silently."""
-    blocks: List[List[str]] = []
-    rest = list(lines)
-    left = total
-    for limit in limits:
-        room = min(limit, left) - len(more) - 8
-        block: List[str] = []
-        while rest and len(rest[0]) + 1 <= room:
-            room -= len(rest[0]) + 1
-            block.append(rest.pop(0))
-        if not block:
-            break
-        blocks.append(block)
-        left -= sum(len(x) + 1 for x in block)
-        if not rest:
-            break
-    if rest:
-        tail = more.format(n=len(rest))
-        if blocks:
-            blocks[-1].append(tail)
-        else:
-            blocks = [[tail]]
-    return ["\n".join(b) for b in blocks] or ["—"]
+    return fit(lines, limits, total, more)[0] or ["—"]
 
 
 def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
     """The Skill points overview: the balance block, the skills that matter with where their points came from,
     and one box per pool."""
-    e = _base_embed(r, "allocation")
+    e = _base_embed(r, "allocation", "pts_footer_overview")
     pulp = r.inv.is_pulp
     occ = r.svc.occupation_of(r.inv)
     cap = r.svc.creation_cap(r.inv)     # lane Ha: the campaign's cap in force says itself (7e: within 99)
@@ -624,7 +629,7 @@ def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
             r.t("formula_choose", formula=occ.formula_text())
             + (r.t("formula_chosen", stat=chosen) if chosen else r.t("formula_suggested", stat=suggested)))[:1024],
             inline=False)
-    budgets = budget_line(check, r.lang, pulp, _archetype_name(r.inv))
+    budgets = balance(r, check)
     full = show_all_skills(r.ctx)
     more = r.t("sp_continued")[:256]
     blocks = _pack(overview_lines(r, check, occ, full), (4096 - len(budgets) - 2,) + (1024,) * PANEL_FIELDS,

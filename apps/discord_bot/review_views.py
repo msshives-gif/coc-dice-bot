@@ -14,7 +14,7 @@ from typing import List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.creation_views import (
-    EMBED_ROOM, PANEL_FIELDS, R, ReviewStepView, _archetype_name, _base_embed, _skills_blocks, choice_slots, creation,
+    EMBED_ROOM, PANEL_FIELDS, R, ReviewStepView, _base_embed, _skills_blocks, choice_slots, creation,
     render_step,
 )
 from apps.discord_bot.views import BioModal, Ctx, reply_error, service
@@ -22,9 +22,11 @@ from cocbot.characters.service import CharacterError
 from cocbot.i18n import label, localize, render
 from cocbot.occupations.rules import choice_count, named_slot
 from cocbot.occupations.service import load_picks, skill_bases
-from cocbot.ui.creation_text import budget_line, occupation_label
+from apps.discord_bot.creation_standing import balance, fit
+from cocbot.ui.creation_text import occupation_label
 
-LINES_ROOM = 3000            # the description's share for the list; the skills follow in what is left
+DESCRIPTION = 4096           # Discord's longest embed description
+SKILLS_ROOM = 120            # kept for the skills list at least (its field name and "… N more")
 BUTTON_ROWS = (0, 1, 2, 3)   # row 4 is the navigation row
 
 
@@ -44,6 +46,7 @@ class Findings:
     notes: List[Fix] = field(default_factory=list)       # only worth knowing
     optional: List[Fix] = field(default_factory=list)    # optional and not done
     keeper_notes: int = 0                                # the check's warnings: notes for the Keeper
+    finish_ok: bool = False                              # Finish would accept it now (nothing in stops)
 
 
 def _step(step: str, **state) -> tuple:
@@ -106,7 +109,7 @@ def _error_fix(r: R, m) -> Optional[Fix]:
         return Fix(line, _btn(r, "u5_fix_archetype"), _step("archetype"), 1)
     if code == "core_pending":
         return Fix(line, _btn(r, "u5_fix_core", stat=p.get("stat")), _step("archetype"), 1)
-    if code == "talents_too_few":
+    if code in ("talents_too_few", "u1_talents_too_few_1"):
         n = int(p.get("n", 0)) - int(p.get("have", 0))
         return Fix(line, _btn(r, "u5_fix_talent_1" if n == 1 else "u5_fix_talent_n", n=n), _step("talents"), 2)
     if code == "talent_required_missing":
@@ -131,8 +134,8 @@ def _error_fix(r: R, m) -> Optional[Fix]:
         return Fix(line, _btn(r, "u5_fix_drop_pkg"), PACKAGE, 7)
     if code in ("xp_age_unset", "xp_age_low"):
         return Fix(line, _btn(r, "u5_fix_age", min=p.get("min"), package=p.get("package")), ("bio",), 8, True)
-    if code is not None and (code.startswith("over_max") or code in ("not_occ_skill_has_points", "mythos_no_raise",
-                                                                     "ha_over_cap_review")):
+    if code is not None and (code.startswith("over_max") or code in ("pulp_over_limit", "not_occ_skill_has_points",
+                                                                     "mythos_no_raise", "ha_over_cap_review")):
         return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
     return Fix(line, None, None, 9)
 
@@ -173,21 +176,20 @@ def _choice_fixes(r: R) -> List[Fix]:
 
 
 def _story_fixes(r: R) -> Tuple[List[Fix], List[Fix]]:
-    """(the package's backstory reminder while its boxes are empty, the optional parts of the sheet not done)."""
+    """(the package's backstory reminder while it still asks for entries, the optional parts of the sheet not
+    done)."""
     from cocbot.characters import experience as xp
     from cocbot.characters import sheet_rest as sr
     rest = sr.load(r.svc.conn, r.inv.id)
     t = xp.taken(r.svc.conn, r.inv)
     reminders: List[Fix] = []
-    if t is not None:
-        boxes = [*t.package.backstory_of, *(("tomes",) if t.package.how_known else ())]
-        if boxes and not any(rest.backstory.get(b) for b in boxes):
-            from apps.discord_bot.experience_views import reminder_text
-            forms = xp.backstory_asks(t)
-            for n, form in enumerate(forms):
-                text = (_btn(r, "u5_fix_pkg_story") if len(forms) == 1
-                        else _btn(r, "u5_fix_pkg_story_form", form=_both(f"b1_btn_form_{form}")))
-                reminders.append(Fix("📖 " + reminder_text(r, t) if n == 0 else "", text, ("form", form), 8, True))
+    if t is not None and story_owed(t, rest):        # every button stays until what the package asks is there
+        from apps.discord_bot.experience_views import reminder_text
+        forms = xp.backstory_asks(t)
+        for n, form in enumerate(forms):
+            text = (_btn(r, "u5_fix_pkg_story") if len(forms) == 1
+                    else _btn(r, "u5_fix_pkg_story_form", form=_both(f"b1_btn_form_{form}")))
+            reminders.append(Fix("📖 " + reminder_text(r, t) if n == 0 else "", text, ("form", form), 8, True))
     optional: List[Fix] = []
     if t is None and xp.campaign_allows(r.svc.conn, r.inv)[0]:
         optional.append(Fix("• " + r.t("u5_opt_package"), _btn(r, "u5_fix_take_pkg"), PACKAGE, 7))
@@ -200,11 +202,35 @@ def _story_fixes(r: R) -> Tuple[List[Fix], List[Fix]]:
     return reminders, optional
 
 
+def story_owed(t, rest) -> bool:
+    """Whether the package still asks something of the backstory: fewer of its boxes filled than it asks for, or
+    (Mythos) how the investigator knows of the Mythos not written yet."""
+    filled = sum(1 for b in t.package.backstory_of if (rest.backstory.get(b) or "").strip())
+    if t.package.backstory_of and filled < max(1, t.package.backstory_count):
+        return True
+    return bool(t.package.how_known and not (rest.backstory.get("tomes") or "").strip())
+
+
+def finish_errors(r: R, check) -> list:
+    """Everything Finish would refuse now (InvestigatorService.finalize): a characteristic or Luck not entered
+    yet, then the creation check's errors. The one list Review shows and enables Finish by."""
+    from cocbot.i18n import Msg
+    errors = list(check.errors)
+    if not r.inv.is_complete:          # finalize's first refusal, which the creation check does not make
+        errors = [e for e in errors if getattr(e, "code", None) != "enter_characteristics"]
+        errors.insert(0, Msg("enter_characteristics", stats=", ".join(r.inv.missing_characteristics)))
+    return errors
+
+
 def findings(r: R, check) -> Findings:
     occ = r.svc.occupation_of(r.inv)
     f = Findings()
-    stops = _pick_fixes(r, occ) if any(getattr(e, "code", None) == "picks_missing" for e in check.errors) else []
-    stops += [x for x in (_error_fix(r, e) for e in check.errors) if x is not None]
+    errors = finish_errors(r, check)
+    f.finish_ok = not errors
+    stops = _pick_fixes(r, occ) if any(getattr(e, "code", None) == "picks_missing" for e in errors) else []
+    stops += [x for x in (_error_fix(r, e) for e in errors) if x is not None]
+    if errors and not stops:          # a refusal with no line of its own still says so
+        stops = [Fix("❌ " + localize(errors[0], r.lang, r.nbl))]
     f.stops = sorted(stops, key=lambda x: x.order)                  # in the order next_step would visit them
     warnings = [_warning_fix(r, w) for w in check.warnings]
     reminders, f.optional = _story_fixes(r)
@@ -216,10 +242,9 @@ def findings(r: R, check) -> Findings:
 # --- the summary ----------------------------------------------------------------------------------------------
 
 def summary_lines(r: R, check) -> List[str]:
-    """The investigator in a few lines: name and occupation, archetype and talents (Pulp), package, the budgets,
-    and the money its Credit Rating gives."""
+    """The investigator in a few lines: name and occupation, archetype and talents (Pulp), package, and the
+    balance block (the budgets, Credit Rating and the money it gives, once)."""
     from cocbot.characters import experience as xp
-    from cocbot.characters import sheet_rest as sr
     occ = r.svc.occupation_of(r.inv)
     lines = [r.t("u5_sum_name", name=r.inv.name, occupation=occupation_label(occ, r.lang) if occ else "—")]
     if r.inv.is_pulp:
@@ -235,11 +260,9 @@ def summary_lines(r: R, check) -> List[str]:
     t = xp.taken(r.svc.conn, r.inv)
     if t is not None:
         lines.append(r.t("u5_sum_package", package=t.label))
-    lines.append(budget_line(check, r.lang, r.inv.is_pulp, _archetype_name(r.inv)))
-    cr = sr.credit_rating(r.svc.conn, r.inv)
-    money = sr.money_for(cr)
-    lines.append(r.t("u5_sum_money", cr=cr, spending=money.spending, cash=money.cash,
-                     assets=money.assets or _both("b1_money_none")))
+    block = balance(r, check)
+    if block:
+        lines.append(block)
     return lines
 
 
@@ -247,18 +270,28 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def list_text(r: R, f: Findings) -> str:
-    parts: List[str] = []
+def list_text(r: R, f: Findings, room: int = DESCRIPTION) -> str:
+    """What stops Finish, then what is worth knowing, then what is optional, in whole lines within room: a list
+    cut short ends "… and N more"; the stopping items come first and are given the room first."""
+    sections: List[Tuple[str, List[str]]] = []
     if f.stops:
-        parts.append(r.t("u5_head_stops_1" if len(f.stops) == 1 else "u5_head_stops", n=len(f.stops)) + "\n"
-                     + "\n".join(x.line for x in f.stops if x.line))
+        sections.append((r.t("u5_head_stops_1" if len(f.stops) == 1 else "u5_head_stops", n=len(f.stops)),
+                         [x.line for x in f.stops if x.line]))
     else:
-        parts.append(r.t("u5_head_ok_notes" if f.keeper_notes else "u5_head_ok"))
+        sections.append((r.t("u5_head_ok_notes" if f.keeper_notes else "u5_head_ok"), []))
     if f.notes:
-        parts.append(r.t("u5_head_notes") + "\n" + "\n".join(x.line for x in f.notes if x.line))
+        sections.append((r.t("u5_head_notes"), [x.line for x in f.notes if x.line]))
     if f.optional and not f.stops:
-        parts.append(r.t("u5_head_optional") + "\n" + "\n".join(x.line for x in f.optional if x.line))
-    return _clip("\n\n".join(parts), LINES_ROOM)
+        sections.append((r.t("u5_head_optional"), [x.line for x in f.optional if x.line]))
+    more = r.t("u5_more", n="{n}")
+    parts: List[str] = []
+    for head, lines in sections:
+        left = room - sum(len(p) + 2 for p in parts)
+        if left < len(head) + len(more) + 8:
+            break
+        blocks, _ = fit([head, *lines], (left,), left, more)
+        parts.append(blocks[0] if blocks else head)
+    return "\n\n".join(parts)
 
 
 def review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, "ReviewFixView"]:
@@ -270,27 +303,36 @@ def review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, "ReviewFixV
     manual = r.svc.unreconciled(r.inv)
     f = findings(r, check)
     e = _base_embed(r, "review")
-    e.description = _clip("\n".join(summary_lines(r, check)) + "\n\n" + list_text(r, f), 4096)
+    fields = []
     if manual:
         bases = skill_bases(r.svc.conn, r.inv)
         lines = [r.t("manual_line", skill=r.names.get(k, k), value=v, base=bases.get(k, "?"))
                  for k, v in sorted(manual.items())]
-        e.add_field(name=r.t("review_manual_title")[:256],
-                    value=(r.t("review_manual_body") + "\n" + "\n".join(lines))[:1024], inline=False)
+        blocks, _ = fit([r.t("review_manual_body"), *lines], (1024,), 1024, r.t("u5_more", n="{n}"))
+        fields.append({"name": r.t("review_manual_title")[:256], "value": blocks[0], "inline": False})
     if xp.taken(r.svc.conn, r.inv) is not None:        # the package's roll and note (its name: the summary)
-        e.add_field(**experience_views.summary_field(r))
+        fields.append(experience_views.summary_field(r))
     first, more = r.t("review_skills")[:256], r.t("sp_continued")[:256]
+    # the room: what Discord takes in one embed, less the title, footer, these fields and the skills' least
+    room = min(DESCRIPTION, EMBED_ROOM - len(e) - sum(len(x["name"]) + len(x["value"]) for x in fields)
+               - len(first) - SKILLS_ROOM)
+    summary = "\n".join(summary_lines(r, check))
+    if len(summary) + 2 > room // 2:          # the summary never takes the stopping items' room
+        summary = fit(summary.split("\n"), (room // 2,), room // 2)[0][0]
+    e.description = summary + "\n\n" + list_text(r, f, room - len(summary) - 2)
+    for x in fields:
+        e.add_field(**x)
     review_fields = PANEL_FIELDS + 2
     blocks = _skills_blocks(r, check, occ, False, (), limits=(1024,) * review_fields,
                             total=EMBED_ROOM - len(e) - len(first) - (review_fields - 1) * len(more))
     for n, block in enumerate(blocks):
         e.insert_field_at(n, name=first if n == 0 else more, value=block, inline=False)
-    unspent = check.unspent if check.ok else (0, 0)
-    if r.inv.is_pulp and check.ok:
+    unspent = check.unspent if f.finish_ok else (0, 0)
+    if r.inv.is_pulp and f.finish_ok:
         unspent = (*check.unspent, check.archetype_unspent)      # three budgets (docs/PULP.md 1.13)
-    if check.ok and check.package_budget is not None:           # lane X: the experience package's points
+    if f.finish_ok and check.package_budget is not None:           # lane X: the experience package's points
         unspent = (*unspent, check.package_unspent)
-    view = ReviewFixView(r.ctx, r.inv.id, check.ok, unspent, confirm,
+    view = ReviewFixView(r.ctx, r.inv.id, f.finish_ok, unspent, confirm,
                          [(k, r.names.get(k, k), v) for k, v in sorted(manual.items())])
     view.add_fixes([x for x in (*f.stops, *f.notes, *(() if f.stops else f.optional)) if x.button])
     return e, view

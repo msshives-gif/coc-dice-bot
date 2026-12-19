@@ -364,8 +364,7 @@ class DiscordTests(unittest.TestCase):
         with self.conn() as conn:
             before = conn.execute("SELECT rev FROM investigators WHERE investigator_id=?", (i,)).fetchone()[0]
         embed, _ = self.build(lambda: render_step(self.ctx(), i, "allocation"))
-        self.assertEqual(embed.footer.text, "Changes save immediately · resume any time from the sheet editor"
-                         "\nMade for campaign Night · starting skills capped at 80")        # Ha3: written by hand
+        self.assertTrue(embed.footer.text.endswith("\nMade for campaign Night · starting skills capped at 80"))  # Ha3
         how = next(f.value for f in embed.fields if f.name == "How")
         self.assertIn("Max 80 per skill with points (campaign **Night**)", how)
         self.assertNotIn("Max 99", how)
@@ -380,7 +379,7 @@ class DiscordTests(unittest.TestCase):
                              before)
         plain = self.draft(None, name="Bea", occupation="government_officials")
         embed, _ = self.build(lambda: render_step(self.ctx(), plain, "allocation"))
-        self.assertEqual(embed.footer.text, "Changes save immediately · resume any time from the sheet editor")
+        self.assertNotIn("Made for", embed.footer.text)
         how = next(f.value for f in embed.fields if f.name == "How")
         self.assertIn("Max 99 per skill", how)
 

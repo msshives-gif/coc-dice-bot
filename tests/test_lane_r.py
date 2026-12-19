@@ -698,9 +698,13 @@ class ScreenTests(spec_tests.ScreenTests):
         self.assertEqual(self.homebrews("Glassblower"), 1)
         self.assertEqual(self.picks(a), {})
 
-    def test_homebrew_form_without_progress_sets_at_once(self):
+    def test_homebrew_form_without_progress_shows_its_card_first(self):
+        """B7 M12: a custom occupation shows its card like any other, also with nothing to return."""
         a = self.hero(occupation="antiquarian")
         _, _, kw = self.use(self.homebrew(a), ())
+        self.assertIsNotNone(kw["view"].pending)
+        self.assertEqual(self.homebrews("Glassblower"), 0)
+        kw = self.click(kw["view"].take)[2]
         self.assertIn("Glassblower", kw["content"])
         self.assertEqual(self.get(a).occupation, "Glassblower")
 

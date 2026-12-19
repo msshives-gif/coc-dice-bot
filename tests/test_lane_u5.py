@@ -84,5 +84,37 @@ class ReviewFixTests(unittest.TestCase):
         self.assertIn("Nothing stops Finish", kw["content"])
 
 
+    def test_a_long_box_shows_every_change_or_cannot_be_saved(self):
+        """B7 M1: Save writes every change of a box, so the preview shows every one, or Save is off and the
+        preview says to split the box."""
+        from apps.discord_bot.points_views import preview_screen
+        inv_id = self.seven(credit=40)
+        for n, lang in ((30, "both"), (120, "en")):
+            names = [f"Language (Ancient Dialect No {i:03d})" for i in range(n)]
+            text = "\n".join(f"{name}: 1" for name in names)
+            embed, view = self.build(lambda: preview_screen(self.ctx(lang), inv_id, "interest", text=text))
+            check_embed_limits(self, embed)
+            check_view_limits(self, view)
+            self.assertEqual(len(view.outcome.changes), n)
+            shown = "\n".join([embed.description, *(f.value for f in embed.fields)])
+            if view.save_button.disabled:
+                self.assertIn("Too much to show at once", shown)
+            else:
+                self.assertTrue(all(name in shown for name in names), lang)
+            self.assertEqual(view.save_button.disabled, n == 120)
+
+    def test_review_does_not_offer_finish_that_finish_would_refuse(self):
+        """B7 M2: Luck left blank, everything else done: Review lists it as stopping Finish, Finish is off."""
+        from cocbot.characters.service import InvestigatorService
+        inv_id = self.seven(credit=40)
+        with self.svc() as conn:
+            InvestigatorService(conn).set_characteristics(ALICE, inv_id, {"LUCK": None})
+            self.assertIsNone(InvestigatorService(conn).get(ALICE, inv_id).luck)
+        embed, view = self.step(inv_id, "review")
+        self.assertNotIn("Nothing stops Finish", embed.description)
+        self.assertIn("LUCK", embed.description)
+        self.assertTrue(view.finish_btn.disabled)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -382,8 +382,9 @@ class PackageSpecView(SpecNameView):
 
 
 def naming_screen(r: R, check, family: str, ppage: int, alloc_page: int, mode: str, named, named_specs):
+    from apps.discord_bot.creation_standing import balance      # the balance block, as on every screen
     e = _base_embed(r, "allocation")
-    e.description = "\n".join(spec_lines(r, family, "xp_spec_intro"))[:4096]
+    e.description = (balance(r, check) + "\n\n" + "\n".join(spec_lines(r, family, "xp_spec_intro")))[:4096]
     return e, PackageSpecView(r.ctx, r.inv.id, family, spec_options(r, family), ppage, alloc_page, mode, named,
                               named_specs)
 

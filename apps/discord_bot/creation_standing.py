@@ -3,14 +3,15 @@
 * step_heading: "Step 3 of 6: Talents", from the step lists the code has (cocbot.occupations.service.STEPS for a
   standard investigator, pulp_creation_views.NAV_STEPS for a Pulp hero);
 * balance: the balance block (cocbot.ui.creation_text.budget_line) for a screen's investigator, with the
-  occupation's Credit Rating range;
+  occupation's Credit Rating range and the Credit Rating the sheet has now;
+* fit: whole lines into the room a screen has, counting what does not fit;
 * skill_values / relabel: a skill a player may spend on, listed with what they would roll first and its base;
 * once / counted: a line carrying English-only data said once in both-languages mode, and a count of one in the
   singular.
 """
 from __future__ import annotations
 
-from typing import Callable, Dict, Mapping, Optional, Tuple
+from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.i18n import render
 from cocbot.occupations.service import skill_bases
@@ -40,13 +41,50 @@ def archetype_name(inv) -> Optional[str]:
 
 
 def balance(r, check=None) -> str:
-    """The balance block for the investigator of a screen (r: creation_views.R); "" before an occupation."""
+    """The balance block for the investigator of a screen (r: creation_views.R); "" before an occupation. The one
+    call every creation screen that shows the balance makes: the occupation's Credit Rating range, and the Credit
+    Rating the sheet has now (also a value typed on the sheet by hand) with the money for it, once."""
+    from cocbot.characters.sheet_rest import credit_rating
     occ = r.svc.occupation_of(r.inv)
     if occ is None:
         return ""
     check = check if check is not None else r.svc.check_for(r.inv)
     return budget_line(check, r.lang, r.inv.is_pulp, archetype_name(r.inv),
-                       credit_range=(occ.credit_min, occ.credit_max))
+                       credit_range=(occ.credit_min, occ.credit_max), credit=credit_rating(r.svc.conn, r.inv))
+
+
+def fit(lines: Sequence[str], limits: Sequence[int], total: int, more: Optional[str] = None
+        ) -> Tuple[List[str], int]:
+    """Whole lines, in order, into blocks no longer than ``limits`` (one block per limit) and ``total`` together:
+    (the blocks, how many lines did not fit). With ``more`` (a text with {n}), room for it is kept and it ends
+    the last block when lines are left out. A blank line does not start a block."""
+    blocks: List[List[str]] = []
+    rest = list(lines)
+    left = total
+    note = len(more.format(n=len(rest))) + 1 if more else 0
+    for limit in limits:
+        while rest and not rest[0].strip() and blocks:
+            rest.pop(0)
+        room = min(limit, left) - note
+        block: List[str] = []
+        used = 0
+        while rest and used + len(rest[0]) + (1 if block else 0) <= room:
+            used += len(rest[0]) + (1 if block else 0)
+            block.append(rest.pop(0))
+        if not block:
+            break
+        blocks.append(block)
+        left -= used
+        if not rest:
+            break
+    while rest and not rest[0].strip():
+        rest.pop(0)
+    if rest and more:
+        if blocks:
+            blocks[-1].append(more.format(n=len(rest)))
+        else:
+            blocks = [[more.format(n=len(rest))]]
+    return ["\n".join(b) for b in blocks], len(rest)
 
 
 def skill_values(r, check=None, extra_bases: Optional[Mapping[str, Optional[int]]] = None
@@ -105,4 +143,5 @@ def counted(code: str, n: int) -> str:
     return _SINGULAR.get(code, code) if n == 1 else code
 
 
-__all__ = ["archetype_name", "balance", "counted", "each", "joined", "once", "relabel", "skill_values", "step_heading"]
+__all__ = ["archetype_name", "balance", "counted", "each", "fit", "joined", "once", "relabel", "skill_values",
+           "step_heading"]

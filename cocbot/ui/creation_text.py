@@ -31,10 +31,6 @@ def _n(names: Mapping[str, str], key: str) -> str:
     return names.get(key, key)
 
 
-def step_title(step: str, lang: str = "en") -> str:
-    return render(STEP_CODES[step], lang)
-
-
 def occupation_label(occ: Occupation, lang: str = "en") -> str:
     from cocbot.i18n import occupation_name
     tags = []
@@ -120,19 +116,22 @@ def budget_explanation(b: Budget, lang: str = "en") -> str:
 
 
 def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
-                archetype_name: Optional[str] = None, credit_range: Optional[Tuple[int, int]] = None) -> str:
+                archetype_name: Optional[str] = None, credit_range: Optional[Tuple[int, int]] = None,
+                credit: Optional[int] = None) -> str:
     """The balance block (lane U1), the same on every creation screen: one line per pool the investigator has
     (occupation, interest, archetype for a Pulp hero (docs/PULP.md 1.13), an experience package's when one with
     points is taken), each "spent of total, left" with ✓ when spent exactly and ⚠ when overspent; then Credit
     Rating, with ⚠ outside credit_range (the occupation's (min, max); without it the value alone) and what it
-    buys (money_line); then how the budgets are worked out."""
+    buys (money_line); credit: the Credit Rating the sheet has (without it, the check's row); then how the
+    budgets are worked out."""
     lines = [_pool("budget_occ", check.occupation_budget.total, check.occupation_spent, lang),
              _pool("budget_int", check.interest_budget.total, check.interest_spent, lang)]
     if pulp:
         lines.append(_pool("pc_budget_arch", check.archetype_budget, check.archetype_spent, lang))
     if check.package_budget is not None:
         lines.append(_pool("xp_budget_label", check.package_budget, check.package_spent, lang))
-    credit = next((row.total for row in check.rows if row.key == "credit_rating"), None)
+    if credit is None:
+        credit = next((row.total for row in check.rows if row.key == "credit_rating"), None)
     if credit is not None:
         if credit_range is None:
             lines.append(render("u1_credit_bare", lang, value=credit))
