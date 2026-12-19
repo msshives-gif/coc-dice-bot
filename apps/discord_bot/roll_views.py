@@ -501,10 +501,13 @@ class LuckConfirmView(discord.ui.View):
     """Private confirmation: one button per reachable difficulty, plus Cancel."""
 
     def __init__(self, db_path: str, status: LuckStatus, display_name: str, lang: str,
-                 public_message: Optional[discord.Message] = None, extra_lines: Sequence[str] = ()):
+                 public_message: Optional[discord.Message] = None, extra_lines: Sequence[str] = (), after=None):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.display_name, self.lang = db_path, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
+        # batch 15, lane L: a roll posted inside another post (a side of an opposed roll, a shot of several, a volley):
+        # after(interaction, roll, follow) redraws that post in place of the roll's own message
+        self.after = after
         self.roll = status.roll
         self.owner = status.roll.user_id
         self.version = status.roll.state_version
@@ -552,6 +555,8 @@ class LuckConfirmView(discord.ui.View):
                     rec = WD.luck_resettle(tx, r, user, actor_lang(self.db_path, interaction))
                     psy = psychic_resettle(tx, user, interaction.guild_id, channel, r,
                                            reason=render("b14l_ps_reason", self.lang, id=r.id))
+                    from cocbot.combat_luck import after_spend      # batch 15, lane L: an opposed side, a set's roll
+                    follow = after_spend(tx, r, user)
             except CharacterError as e:
                 await _reply(interaction, settled_already(self.db_path, self.roll.id, user, self.lang) or _err(e, self.lang))
                 return
@@ -567,7 +572,7 @@ class LuckConfirmView(discord.ui.View):
             from apps.discord_bot.pulp_next import post_undone
             from apps.discord_bot.pulp_psychic import post_psychic_luck
             from apps.discord_bot.wound_views import post_recovery_luck
-            private = self.public_message is None
+            private = self.public_message is None and self.after is None
             try:
                 if private:
                     await interaction.response.edit_message(content=done, embed=embed, view=view)
@@ -578,6 +583,9 @@ class LuckConfirmView(discord.ui.View):
             await post_undone(interaction, self.db_path, undone, self.lang, private=private)
             await post_recovery_luck(interaction, rec, self.lang)          # B14 L-2: a week's recovery roll
             await post_psychic_luck(interaction, self.db_path, psy, r, self.lang)   # B14 L-3: a psychic cost's CON
+            if self.after is not None:
+                await self.after(interaction, r, follow)
+                return
             if private:
                 return
             try:

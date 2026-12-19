@@ -187,7 +187,8 @@ class CombatTests(rs.RsBase):
             c.commit()
         roll = self.check("Handgun", 6, 9, weapon=".38 revolver")                  # 96 on 60, the skill's one weapon: no Luck, tick, damage
         self.assertIn("**96** is a malfunction for the .38 revolver", play.text_of(roll.response.calls[0]))
-        self.assertIsNone(roll.response.calls[0][2].get("view"))
+        jam = roll.response.calls[0][2]["view"]       # batch 15, lane L: only the Pulp 10 Luck (Pulp Cthulhu p. 61)
+        self.assertEqual(jam.children, [jam.fumble_button])
         with self.conn() as c:
             self.assertEqual(RollService(c).luck_status(ALICE, 1).reason, "sw_c_luck_malf")
         roll = self.check("Handgun", 1, 4, weapon=".38 revolver")      # 41: the jam fired nothing; this takes the round
@@ -327,6 +328,20 @@ class CombatTests(rs.RsBase):
         for line in ("3 shots in one round (Handgun 60; each with one penalty die", "• Shot 1: #1 [21, 01] **21** Hard",
                      "• Shot 2: #2 [05, 35] **35** Regular success → hit", "• Shot 3: #3 [90, 90] **90** Failure → miss",
                      "Shot 1: 1D10 [5] = **5**", "Shot 2: 1D10 [7] = **7**", "Total: **12**", "Ammo 6 → 3"):
+            self.assertIn(line, text)
+        # batch 15, lane L: Luck on shot 3 (90 bought to 60 for 30): its damage rolled then (1D10 [4]), the others kept
+        post = Message()
+        press = play.it(ALICE, TABLE, message=post)
+        self.arun(i.response.calls[0][2]["view"].set_luck_button.callback(press))
+        chooser = press.response.calls[0][2]["view"]                 # all three can take Luck: which one
+        chooser.select._values = ["3"]
+        picked = play.it(ALICE, TABLE)
+        self.arun(chooser.select.callback(picked))
+        play.feed(4)
+        self.arun(picked.response.calls[0][2]["view"].option_buttons[0].callback(play.it(ALICE, TABLE)))
+        text = post.edits[-1]["content"]
+        for line in ("• Shot 3: #3 [90, 90] **90 → 60 🍀30** Regular success → hit", "Shot 1: 1D10 [5] = **5**", "Shot 3: 1D10 [4] = **4**",
+                     "Total: **16**"):
             self.assertIn(line, text)
         refused = self.check("Handgun", shots=4, weapon=".38 revolver")
         self.assertIn("fires at most 3 in a round", play.text_of(refused.response.calls[0]))

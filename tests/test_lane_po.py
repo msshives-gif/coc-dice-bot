@@ -68,8 +68,9 @@ class LanePoTests(unittest.TestCase):
         kw = self.start(ALICE, "Spot Hidden", 10)
         view = kw["view"]
         self.assertIn("Roll against", kw["embed"].description)
-        self.assertIn("offers Luck on an opposed roll only", kw["embed"].description)
-        self.assertFalse(hasattr(view, "push_button") or hasattr(view, "luck_button"))
+        self.assertIn("Each side's player may spend Luck on their own roll", kw["embed"].description)
+        self.assertFalse(hasattr(view, "push_button"))
+        self.assertIsNotNone(view.luck_button)                       # batch 15, lane L: the starter's, before the answer
         own = it(ALICE)
         self.arun(view.against_button.callback(own))
         self.assertIn("You started this opposed roll", own.response.calls[0][1][0])
@@ -90,6 +91,18 @@ class LanePoTests(unittest.TestCase):
         from apps.discord_bot.roll_views import recent_embed
         self.assertIn("opposed, answered by #2", recent_embed(self.db, ALICE, "en").description)
         self.assertIn("opposes #1", recent_embed(self.db, BOB, "en").description)
+        # batch 15, lane L (Keeper Rulebook p. 99, Pulp Cthulhu p. 60): Bob buys his 40 up to Extreme (14) for 26 Luck
+        # on the comparison: judged again and posted again, the old comparison's buttons gone
+        side = next(b for b in reply["view"].side_luck_buttons if "Bob" in b.label)
+        opened = it(BOB, LOUNGE, message=FakeMessage())
+        self.arun(side.callback(opened))
+        spend = it(BOB, LOUNGE)
+        self.arun(opened.response.calls[0][2]["view"].option_buttons[-1].callback(spend))
+        again = "\n".join(k.get("content") or "" for _, k in spend.followup.calls)
+        self.assertIn("**Bob** spent 26 Luck on roll #2: 40 → 14, now Extreme success", again)
+        self.assertIn("**Bob · User**: DEX (characteristic) 70, rolled 40 → 14 🍀26 → **Extreme success**", again)
+        self.assertIn("🏆 **Bob · User** wins: Extreme success beats Hard success.", again)
+        self.assertIsNone(opened.message.edits[-1]["view"])
 
     def test_same_level_higher_value_wins_equal_value_is_an_impasse(self):
         view = self.start(ALICE, "STR", 50)["view"]
@@ -199,7 +212,7 @@ class LanePoTests(unittest.TestCase):
         self.assertIn("not an opposed roll", reply["content"])
         self.assertIn("counts as diving for cover: the shot gets one penalty die", reply["content"])
         self.assertNotIn("🏆", reply["content"])
-        self.assertIsNone(reply.get("view"))
+        self.assertEqual(reply["view"].children, reply["view"].side_luck_buttons)     # lane L: Luck only, no damage
         # 42 on Brawl 60 against 20 on Brawl 25: both Regular; Ada assumed the attacker, then Bob
         reply, _ = self.against(self.start(ALICE, "Brawl", 42, weapon="Club")["view"], BOB, "Brawl", 20)
         self.assertIn("Assumed: **Ada · User** attacks", reply["content"])

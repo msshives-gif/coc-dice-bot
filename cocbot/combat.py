@@ -870,22 +870,18 @@ def combat_verdict(conn: sqlite3.Connection, roll) -> Optional[str]:
 
 def luck_refusal(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     """Why Luck cannot change this roll (a message code; None: nothing here stops it): a firearm's malfunction (sweep
-    C: Keeper Rulebook p. 99), its damage was already rolled from this result, or it is a volley of automatic fire (no
-    Luck there: ours)."""
+    C: Keeper Rulebook p. 99), its damage was already rolled from this result (batch 15, lane L: on an opposed roll,
+    from either side's), or a roll of a set of shots or volleys that no longer takes it (cocbot.combat_luck.refusal)."""
     from cocbot.rolls.service import RollService
-    if roll_malfunction(conn, RollService(conn)._get(int(roll_id))) is not None:
+    roll = RollService(conn)._get(int(roll_id))
+    if roll_malfunction(conn, roll) is not None:
         return "sw_c_luck_malf"
-    if damage_rolled(conn, roll_id):
+    sides = [int(roll_id)] if roll is None or roll.opposed_of is None else [int(r[0]) for r in conn.execute(
+        "SELECT roll_id FROM rolls WHERE opposed_of=?", (int(roll.opposed_of),))]
+    if any(damage_rolled(conn, rid) for rid in sides):
         return "cb_luck_after_damage"
-    r = conn.execute("SELECT detail_json FROM combat_damage WHERE request_key LIKE 'auto:%' AND roll_id<=? "
-                     "ORDER BY roll_id DESC LIMIT 1", (int(roll_id),)).fetchone()
-    if r and any(v.get("roll_id") == int(roll_id) for v in json.loads(r[0] or "{}").get("volleys") or ()):
-        return "cb_luck_auto"
-    r = conn.execute("SELECT detail_json FROM combat_damage WHERE request_key LIKE 'shots:%' AND roll_id<=? "
-                     "ORDER BY roll_id DESC LIMIT 1", (int(roll_id),)).fetchone()
-    if r and any(v.get("roll_id") == int(roll_id) for v in json.loads(r[0] or "{}").get("volleys") or ()):
-        return "sw_d_luck_shots"                         # sweep D: a shot of several in a round, as a volley
-    return None
+    from cocbot.combat_luck import refusal
+    return refusal(conn, roll_id)
 
 
 @dataclass
@@ -901,6 +897,7 @@ class Damage:
     armour: Optional[int] = None
     applied_to: Optional[int] = None
     applied_by: Optional[str] = None
+    ignored: Tuple[int, ...] = ()      # batch 15, lane L: rolls of a set whose jam or fumble was ignored with Luck (read)
 
     @property
     def hits(self) -> List[dict]:
@@ -915,14 +912,27 @@ def _damage(r) -> Damage:
     return Damage(int(r[0]), r[1], r[2], str(r[3]), r[4], r[5], r[6], json.loads(r[7] or "{}"), r[8], r[9], r[10])
 
 
+def _ignored(conn: sqlite3.Connection, d: Optional[Damage]) -> Optional[Damage]:
+    """Batch 15, lane L (Pulp Cthulhu p. 61): the rolls of a set of shots or volleys whose fumble or jam was ignored
+    with Luck (the spend's request id, apps/discord_bot/pulp_next.fumble_key), read as they stand."""
+    if d is None or not (d.detail.get("shots") or d.detail.get("auto")):
+        return d
+    keys = [f"nb_fumble:{int(v['roll_id'])}" for v in d.detail.get("volleys") or () if v.get("roll_id") is not None]
+    if keys:
+        rows = conn.execute(f"SELECT request_id FROM pulp_events WHERE request_id IN ({','.join('?' * len(keys))})",
+                            keys).fetchall()
+        d.ignored = tuple(int(str(r[0]).split(":")[1]) for r in rows)
+    return d
+
+
 def damage_by_key(conn: sqlite3.Connection, key: str) -> Optional[Damage]:
     r = conn.execute(f"SELECT {_DCOLS} FROM combat_damage WHERE request_key=?", (key,)).fetchone()
-    return _damage(r) if r else None
+    return _ignored(conn, _damage(r)) if r else None
 
 
 def damage_by_id(conn: sqlite3.Connection, damage_id: int) -> Optional[Damage]:
     r = conn.execute(f"SELECT {_DCOLS} FROM combat_damage WHERE damage_id=?", (int(damage_id),)).fetchone()
-    return _damage(r) if r else None
+    return _ignored(conn, _damage(r)) if r else None
 
 
 def store_damage(conn: sqlite3.Connection, key: str, roll_id: Optional[int], user_id: object,

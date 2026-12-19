@@ -51,7 +51,9 @@ The books' lists, by ruleset (checked against the books):
 * **Standard 7e** (spending Luck is an optional rule, the campaign's `/keeper rules luck_spending`; Keeper Rulebook p. 99): Luck changes no Luck roll, no roll for damage, no Sanity roll and no dice of a Sanity loss, and no roll that was pushed; a critical, a fumble or a gun's malfunction stands whatever Luck is spent; only on one's own rolls. Staying conscious (p. 125) comes with the same optional rule.
 * **Pulp Cthulhu** (spending Luck is standard; pp. 60-62): not on Luck rolls, damage rolls, a pushed roll's result, Sanity rolls (the loss may be halved after a failed roll, p. 61) or skill experience checks; a weapon's fumble or a firearm's malfunction in combat may be bought off for 10 Luck (the roll still fails), a natural 100 on any other roll cannot; a roll lowered to 01 is an Extreme success.
 
-The bot's own protective limits (ours, not the books'): Luck once per roll, on the latest roll only, within 30 minutes; not after a roll's damage was rolled from it or its Heal given; not on a roll the bot judges (a wound's or a recovery's CON roll) once a later hit-point or wound change stands; not on a typed number (`/check 40`), a Keeper's concealed check or a bare `/roll`; not on the INT roll after a Sanity loss (a success would make the investigator insane); a campaign participant's Luck only in the campaign's channels.
+Every other skill or characteristic roll can take Luck, combat rolls included (batch 15, lane L; the owner's rule; Keeper Rulebook p. 99 and Pulp Cthulhu p. 60 both spend it on a Dodge in a fight): either side of an opposed roll of any kind, each shot of several in a round and each volley of automatic fire (section 13). A side typed as a number (a non-player character) has no Luck.
+
+The bot's own protective limits (ours, not the books'): Luck once per roll, on the latest roll only, within 30 minutes (every roll of the roller's newest set of shots or volleys counts as the latest); not after a roll's damage was rolled from it (on an opposed roll, from either side) or its Heal given; not on a roll of a set of shots or volleys once any hit of the set was applied, nor on a volley that needed a critical (Luck never buys one); not on a roll the bot judges (a wound's or a recovery's CON roll) once a later hit-point or wound change stands; not on a typed number (`/check 40`), a Keeper's concealed check or a bare `/roll`; not on the INT roll after a Sanity loss (a success would make the investigator insane); a campaign participant's Luck only in the campaign's channels.
 
 Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_options`, `luck_eligibility`, `improvement_check_earned`) with a test, so a correction is a small change.
 
@@ -191,7 +193,7 @@ Two sides each roll their own skill or characteristic (not necessarily the same 
 * **The other side.** The form asks for a subject and bonus or penalty dice (0 by default). The subject is a skill or characteristic of the presser's own investigator, matched as `/check` matches it, or a plain number for a non-player character's value. In a campaign's channel only a Keeper or assistant may type a number; a player answers with their investigator. Outside a campaign anyone may type a number (there is no Keeper there). The bot posts one message with both sides (name, subject, value, dice, level) and the outcome; the first message loses its button and says which roll answered it.
 * **Once.** `cocbot/rolls/opposed.py` decides in the `BEGIN IMMEDIATE` transaction that writes the answer, from the stored rows: an opposed roll already answered gives the presser the stored result, and the starter cannot answer their own. A unique index refuses a second answer row as well.
 * **Storage.** Both sides are ordinary `rolls` rows. Migration 110 adds one column, `opposed_of`: the starter's own roll id on the side that started it, the starter's id on the answer. `attempt` and `parent_roll_id` stay for pushed rolls. In a campaign both rows carry the campaign, as any roll does; like any roll made since private rolls ended, they write no line of their own in the campaign history (section 6), and they change no HP, MP, Sanity or Luck. `/rolls` tags the first side "opposed, answered by #N" (or "not answered") and the answer "opposes #N".
-* **No Luck, no after-roll talents.** Version one: neither side takes Luck or the after-roll talent buttons, and the first message says so in one line (docs/PULP.md section 7). One exception (sweep D, section 13): Luck to break a tie of two Extreme successes in an attack. That limit is the bot's own, and the line and a side's `/rolls` say only what the bot does (fx13c: the book does not forbid it; Pulp Cthulhu p. 60's example spends Luck on a Dodge in opposed combat). Each side gets `/check`'s automatic talent die; the starter's `talents:False` takes it off the first side (sweep C), and the side that answers has no such option (ours).
+* **Luck, no after-roll talents.** Neither side takes the after-roll talent buttons (ours, docs/PULP.md section 7). Batch 15, lane L (Keeper Rulebook p. 99, Pulp Cthulhu p. 60): each side's player may spend Luck on their own roll under the ordinary rules: the starter on its own post before the answer, both sides on the comparison (**Spend Luck: name**) until damage is rolled from it. After a spend the comparison is judged again from the stored results and posted again below, its first line saying whose Luck changed what; the old comparison loses its buttons, and the old winner's damage button refuses. A tick the other side no longer earns is taken back and a Heavy Hitter payment whose hit no longer stands is given back, as the tie's Luck does (section 13); the spender's own roll earns no tick. A side typed as a number has no Luck. Luck to break a tie of two Extreme successes (section 13) stays its own offer. Each side gets `/check`'s automatic talent die; the starter's `talents:False` takes it off the first side (sweep C), and the side that answers has no such option (ours).
 
 ## 10. Out of scope
 
@@ -374,7 +376,8 @@ What decides what:
   malfunction number (the weapon picked before the roll, as it was then; batch 15) is judged at the roll: a roll at or
   above the number does not fire, whatever the level: the post says so, and it offers no Luck (Luck buys no hit off a
   malfunction), no tick and no damage. A Keeper's number roll made with a list gun is judged the same way. The Pulp spend of 10 Luck
-  (`/pulp shrug_fumble`) stops the jam's trouble and leaves the shot a miss.
+  (`/pulp shrug_fumble`) stops the jam's trouble and leaves the shot a miss; since batch 15, lane L, a Pulp hero's post of
+  that roll carries it as **Ignore the fumble** (section 13, "The Pulp 10 Luck on a fumble or a jam").
 - **Ammunition** (batch 15, lane A; `cocbot/combat_ammo.py`): a single attack (a `/check`, either side of an opposed
   roll) with a gun or bow picked from the sheet takes one round off the weapon's count at the roll, hit or miss, in the
   roll's own transaction, and the roll's post says so ("Ammo 6 → 5 on the sheet"). A roll that is its weapon's
@@ -439,9 +442,13 @@ What decides what:
   before the volleys is used (batch 15; the post names it): it must fire bursts, and **No weapon** is taken only with
   Submachine Gun or Machine Gun (its rounds counted by hand, no damage). The ammo is taken off when it is a plain number; more bullets
   than it holds is refused in words naming what is left, and at 0 the fire is refused with **Reload**, as a single
-  shot (batch 15, lane A); a gun from the list keeps no count, and the post says so. Luck: an ordinary firearm roll can take Luck and cannot be pushed; on automatic fire the
-  summary offers no Luck (ours: one button per volley would flood the channel) and says so, and a volley's own roll
-  refuses it (`/rolls` says so). The post names the range and the weapon's base range as a ranged check does. The
+  shot (batch 15, lane A); a gun from the list keeps no count, and the post says so. Luck: an ordinary firearm roll can take Luck and cannot be pushed; on automatic fire
+  (batch 15, lane L) the post's **Spend Luck on a roll…** lets the roller pick a volley (asked only when more than one
+  can take it) and spend Luck on its roll, under the limits of section 2 ("What Luck cannot be spent on") (each volley of the newest set counts as the
+  latest roll; refused once any hit of the post was applied, and on a volley that needed a critical). That volley alone
+  is settled again by p. 116 (how many of its bullets hit, how many impale, their damage rolled again); the other
+  volleys, the bullets fired, a jam and the ammunition stay as rolled, and the post is redrawn with the volley's roll
+  shown as natural → bought (🍀 cost). The post names the range and the weapon's base range as a ranged check does. The
   improvement tick is offered for the first volley that earns one. A declared talent is refused on automatic fire.
 - **Luck and damage** (ours): damage is worked out from the roll that stands when it is rolled (its level after Luck,
   its range). Once damage has been rolled from a result, Luck on that roll is refused in words, and so is a talent
@@ -559,9 +566,12 @@ What decides what:
   ("Already applied: hit 1 (to Erin)") and nothing is written for it. Every shot fired comes off a
   numeric ammo count, hit or miss (not the jammed one), in the shots' own transaction; a gun from the list keeps no
   count. A jammed shot is a malfunction in `/rolls` too and earns no
-  improvement check. The tick: the first shot that earns one. Luck: not offered on the shots (ours, as on automatic
-  fire: the damage is rolled with the post); the post's last line says how to roll a shot alone with `/check` for
-  Luck, with the dice this post gave it, and a shot's own roll refuses it. A declared talent is refused.
+  improvement check. The tick: the first shot that earns one. Luck (batch 15, lane L): the post's **Spend Luck on a
+  roll…** lets the roller pick a shot and spend Luck on it, under the limits of section 2 ("What Luck cannot be spent on") (every shot of the newest set
+  counts as the latest roll; refused once any hit of the post was applied). A shot Luck turns into a hit, or raises to
+  an Extreme success (an impale, or maximum damage; at very long range the plain hit, as at the roll), has its damage
+  rolled then, for that shot only; the other shots' damage stays as rolled, and the post is redrawn. A malfunction
+  still ends the set where it did and the rounds taken stay taken. A declared talent is refused.
 - **Heavy Hitter and Insane brutality** (sweep D, fx13c; Pulp Cthulhu pp. 25, 78): a Heavy Hitter payment
   (`/pulp talent_luck`) belongs to one attack: the roller's newest combat roll with that hero in the Luck window,
   named in the confirmation and on the receipt. It must be a melee hit (the winning side of an opposed attack counts)
@@ -586,6 +596,13 @@ What decides what:
   side no longer wins because the other side spent Luck and won the tie, and a tick the old winner had set from that
   roll is taken back, the post saying so (as
   a Keeper's attacker swap takes it). A natural 01 is a critical and beats an Extreme success anyway.
+- **The Pulp 10 Luck on a fumble or a jam, in context** (batch 15, lane L; Pulp Cthulhu p. 61): a Pulp hero's
+  Fighting or Firearms roll that is a fumble or its weapon's malfunction carries **Ignore the fumble** (or **the jam**)
+  wherever it is posted: a single attack's own post (a malfunction too, since this batch), a side of an opposed roll on
+  the comparison, a shot or a volley on its set's post. It is the `/pulp shrug_fumble` spend keyed to that roll, once;
+  it removes the consequence only, and the roll still fails. On a set the post then says so, and for a jam: the shots
+  or bullets the jam stopped were not fired and took no rounds; the bot fires nothing by itself, and the player fires
+  them with a new `/check` while the round allows (ours).
 
 ## 14. Point buy and quick fire (sweep P, `cocbot/mechanics/methods.py`)
 

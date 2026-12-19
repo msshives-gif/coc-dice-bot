@@ -362,7 +362,10 @@ class RollService:
     def _is_latest(self, roll: Roll) -> bool:
         r = self.conn.execute("SELECT 1 FROM rolls WHERE user_id=? AND investigator_id IS ? AND roll_id > ? LIMIT 1",
                               (roll.user_id, roll.investigator_id, roll.id)).fetchone()
-        return r is None
+        if r is None:
+            return True
+        from cocbot.combat_luck import in_newest_set     # batch 15, lane L: every roll of the newest set of shots
+        return in_newest_set(self.conn, roll)
 
     def _status(self, roll: Roll) -> LuckStatus:
         luck = self._current_luck(roll)
@@ -379,8 +382,6 @@ class RollService:
                                            is_latest=self._is_latest(roll), age_seconds=age)
         if reason is None and roll.luck_scope == "personal" and playing_campaign(self.conn, roll.investigator_id):
             reason, options = "un_luck_in_campaign", []     # its Luck changes in the campaign's channels only
-        if roll.opposed_of is not None:                      # lane Po: no Luck on either side of an opposed roll
-            reason, options = "fx13c_po_no_luck", []         # fx13c: says where the tie's Luck is offered
         if reason is None:                                   # lane CB: damage rolled from it, or a volley
             from cocbot.combat import luck_refusal
             why = luck_refusal(self.conn, roll.id)

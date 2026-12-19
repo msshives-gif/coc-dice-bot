@@ -18,6 +18,8 @@ def who(roll: Roll, display_name: str, lang: str) -> str:
 
 def _dice(roll: Roll, lang: str) -> str:
     chosen = f"{roll.natural:02d}"
+    if roll.luck_spent:                     # batch 15, lane L: a side's Luck, as /rolls shows it
+        chosen += f" → {roll.effective:02d} 🍀{roll.luck_spent}"
     if not roll.bonus_penalty:
         return chosen
     shown = ", ".join(f"{c:02d}" for c in roll.dice.get("candidates") or ())

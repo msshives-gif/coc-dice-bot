@@ -74,9 +74,27 @@ class OpposedView(discord.ui.View):
                                                 style=discord.ButtonStyle.primary)
         self.against_button.callback = self._press  # type: ignore[assignment]
         self.add_item(self.against_button)
+        self.luck_button = None
+        with get_conn(db_path) as conn:             # batch 15, lane L: the starter's Luck, before the answer too
+            luck = roll.investigator_id is not None and RollService(conn)._status(roll).eligible
+        if luck:
+            self.luck_button = discord.ui.Button(label=label("luck_button", lang, 80), emoji="🍀",
+                                                 style=discord.ButtonStyle.secondary)
+            self.luck_button.callback = self._luck  # type: ignore[assignment]
+            self.add_item(self.luck_button)
+
+    def drop_luck(self) -> None:
+        if self.luck_button is not None:
+            self.remove_item(self.luck_button)
+            self.luck_button = None
+
+    async def _luck(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.combat_luck_views import open_luck, side_after
+        await open_luck(interaction, self.db_path, self.roll_id,
+                        side_after(self, self.roll_id, getattr(interaction, "message", None)))
 
     def embed(self, roll: Roll, started: bool = False) -> discord.Embed:
-        lines = ([render("po_started", self.lang)] if started else []) + [render("fx13c_opp_luck_line", self.lang)]
+        lines = ([render("po_started", self.lang)] if started else []) + [render("b15l_opp_line", self.lang)]
         return roll_embed(self.db_path, roll, self.names[roll.id], self.lang, lines)
 
     def text(self, out: Opposed, lang: str) -> str:
@@ -172,17 +190,20 @@ class OpposedModal(discord.ui.Modal):
                 log.warning("Could not update opposed roll %s after it was answered", out.first.id)
 
 
-async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Opposed, send) -> None:
+async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Opposed, send, lead: str = "") -> None:
     """The comparison message with what follows it: the side that earns a tick (lane B3), the winner's damage buttons
-    (fix Z), or (sweep C) the Keeper's Dodged / Fought back buttons for an attack against a typed value."""
+    (fix Z), or (sweep C) the Keeper's Dodged / Fought back buttons for an attack against a typed value. Batch 15, lane
+    L: each side's Spend Luck and fumble or jam offer (combat_luck_views.side_buttons); lead: the line saying whose
+    Luck changed what, above the comparison posted again."""
+    from apps.discord_bot.combat_luck_views import side_buttons
     from apps.discord_bot.improvement_views import opposed_tick_view, withdrawn_line
-    text = p.text(out, p.lang)
+    text = (f"{lead}\n" if lead else "") + p.text(out, p.lang)
     for key in out.ticks_back:                  # fx13c: the tie's Luck changed who succeeded: the old tick goes
         text += "\n" + withdrawn_line(p.db_path, key, p.lang)
     for b in getattr(out, "hh_back", ()):       # fx13y: a Heavy Hitter payment whose hit was taken away
         text += "\n" + render("fx13y_hh_back_failed" if b.get("failed") else "fx13y_hh_back", p.lang, **b)
     if out.by == "ask":
-        view = DefenceView(p, out)
+        view = side_buttons(DefenceView(p, out), p, out)
         sent = await send(content=text[:2000], view=view, allowed_mentions=discord.AllowedMentions.none())
         from apps.discord_bot.pulp_next import hold
         hold(view, sent)
@@ -199,7 +220,7 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
         if tick is not None:
             tick.text = text[:2000]
     text = text[:2000]
-    view = tick if tick is not None else damage
+    view = side_buttons(tick if tick is not None else damage, p, out)
     if out.assumed == "started":                # fx12b: a Keeper can say the other side attacked, once
         view = view if view is not None else _Holder()
         add_swap_button(view, p, out)

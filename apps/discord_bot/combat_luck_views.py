@@ -1,0 +1,278 @@
+"""Batch 15, lane L: Luck on the rolls that are posted inside another post (docs/ROLLS.md "Luck in combat"): a side of an
+opposed roll (on the starter's post before the answer, then on the comparison), a shot of several in a round and a
+volley of automatic fire (on their one post). The spend is the ordinary one (roll_views.LuckConfirmView: one
+transaction with what follows from it, cocbot/combat_luck.py); here are only the buttons and the redraw of the post
+afterwards. Also the Pulp 10 Luck to ignore a weapon's fumble or a gun's jam (Pulp Cthulhu p. 61) on those posts, the
+offer a single attack's own post already carries (pulp_next.offer_fumble)."""
+from __future__ import annotations
+
+import logging
+from functools import partial
+from typing import Awaitable, Callable, List, Optional
+
+import discord
+
+from apps.discord_bot.roll_views import LuckConfirmView, _err, _lang, _reply, campaign_name
+from cocbot import combat as C
+from cocbot.characters.service import CharacterError, NotFound
+from cocbot.db.connection import get_conn
+from cocbot.i18n import label, render
+from cocbot.rolls.service import RollService
+from cocbot.ui.roll_text import luck_prompt
+
+log = logging.getLogger(__name__)
+
+After = Callable[[discord.Interaction, object, dict], Awaitable[None]]
+
+
+async def open_luck(interaction: discord.Interaction, db_path: str, roll_id: int, after: After, edit: bool = False):
+    """The private Luck prompt for one roll, for its roller only; ``after`` redraws the post the roll is in."""
+    lang = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
+    try:
+        with get_conn(db_path) as conn:
+            status = RollService(conn).luck_status(interaction.user.id, roll_id)
+            name = campaign_name(conn, status.roll)
+    except NotFound:
+        await _reply(interaction, f"⚠️ {render('luck_not_yours', lang)}")
+        return
+    except CharacterError as e:
+        await _reply(interaction, _err(e, lang))
+        return
+    if not status.eligible:
+        from apps.discord_bot.roll_views import settled_already
+        settled = settled_already(db_path, roll_id, interaction.user.id, lang) \
+            if status.reason == "luck_already_spent" else None
+        await _reply(interaction, settled or f"⚠️ {render(status.reason, lang)}")
+        return
+    view = LuckConfirmView(db_path, status, interaction.user.display_name, lang, after=after)
+    embed = discord.Embed(description=luck_prompt(status, lang, name)[:4000], color=discord.Color.green())
+    if edit:
+        await interaction.response.edit_message(content=None, embed=embed, view=view)
+    else:
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+
+def _eligible(conn, roll) -> bool:
+    return roll is not None and roll.investigator_id is not None and RollService(conn)._status(roll).eligible
+
+
+def fumble_button(view: discord.ui.View, db_path: str, roll, lang: str, text: str, then) -> None:
+    """The Pulp 10 Luck on a fumble or a jam (Pulp Cthulhu p. 61) for this roll, its roller's only: the usual private
+    confirmation of /pulp shrug_fumble, keyed to the roll (charged once); ``then(interaction, button, message)``
+    redraws the post once paid."""
+    b = discord.ui.Button(label=text[:80], emoji="🍀", style=discord.ButtonStyle.primary)
+    roll_id = roll.id
+
+    async def cb(interaction: discord.Interaction) -> None:
+        from apps.discord_bot.pulp_next import _same_hero, ctx_for, fumble_chain_key
+        from apps.discord_bot.pulp_views import start_spend
+        plang = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
+        with get_conn(db_path) as conn:
+            now = RollService(conn)._get(roll_id)
+            key = fumble_chain_key(conn, roll_id)
+        why = _same_hero(db_path, interaction, now)
+        if why is not None:
+            await _reply(interaction, f"⚠️ {render(why, plang)}")
+            return
+        message = getattr(interaction, "message", None)
+
+        async def paid(_result) -> None:
+            await then(interaction, b, message)
+        await start_spend(interaction, ctx_for(db_path, interaction, plang), "ignore_fumble", request_key=key, then=paid)
+    b.callback = cb  # type: ignore[assignment]
+    view.add_item(b)
+
+
+def _fumble_text(conn, roll, lang: str, n: Optional[int] = None, auto: bool = False) -> str:
+    from apps.discord_bot.pulp_next import fumble_cost
+    jam = C.roll_malfunction(conn, roll) is not None
+    if n is None:
+        return label("b15l_btn_jam" if jam else "nb_btn_fumble", lang, 80, cost=fumble_cost(roll))
+    key = f"b15l_btn_{'jam' if jam else 'fumble'}_{'volley' if auto else 'shot'}"
+    return label(key, lang, 80, cost=fumble_cost(roll), n=n)
+
+
+# --- opposed rolls ---------------------------------------------------------------------------------------------------
+
+def side_buttons(view: Optional[discord.ui.View], p, out) -> Optional[discord.ui.View]:
+    """On the comparison post: Spend Luck for each side whose roll can take it now, and the Pulp fumble or jam offer for
+    a side's fumbled or jammed weapon roll. Returns the view to send (a holder when ``view`` was None and something
+    was added)."""
+    from apps.discord_bot.pulp_next import offer_fumble
+    luck, fumbles = [], []
+    with get_conn(p.db_path) as conn:
+        svc = RollService(conn)
+        for side in (out.first, out.second):
+            roll = svc._get(side.id)
+            if _eligible(conn, roll):
+                luck.append(roll)
+            if roll is not None and offer_fumble(conn, roll):
+                fumbles.append((roll, _fumble_text(conn, roll, p.lang)))
+    if not luck and not fumbles:
+        return view
+    if view is None:
+        from apps.discord_bot.opposed_views import _Holder
+        view = _Holder()
+    first_id = out.first.id
+    for roll in luck:
+        b = discord.ui.Button(label=label("b15l_btn_side_luck", p.lang, 80, name=roll.investigator_name or "?"),
+                              emoji="🍀", style=discord.ButtonStyle.secondary)
+
+        async def cb(interaction: discord.Interaction, rid=roll.id) -> None:
+            await open_luck(interaction, p.db_path, rid, side_after(p, first_id, getattr(interaction, "message", None)))
+        b.callback = cb  # type: ignore[assignment]
+        view.add_item(b)
+        view.__dict__.setdefault("side_luck_buttons", []).append(b)
+    for roll, text in fumbles:
+        fumble_button(view, p.db_path, roll, p.lang, text, partial(_drop_one, view))
+    return view
+
+
+async def _drop_one(view: discord.ui.View, interaction, button, message) -> None:
+    """A paid offer's button goes from the post it was on."""
+    view.remove_item(button)
+    if message is not None:
+        try:
+            await message.edit(view=view if view.children else None)
+        except discord.HTTPException:       # pragma: no cover - message gone
+            log.warning("Could not remove a paid fumble button")
+
+
+def side_after(p, first_id: int, message) -> After:
+    """After a side's Luck: before the answer, the starter's post drawn again (the answer reads the new result); after
+    it, the comparison posted again, judged from the final results, with a line saying whose Luck changed what, and
+    the old comparison's buttons gone."""
+    async def after(interaction: discord.Interaction, roll, follow: dict) -> None:
+        from dataclasses import replace
+        from apps.discord_bot.opposed_views import post_outcome
+        from cocbot.rolls.opposed import answered
+        lead = render("b15l_opp_luck", p.lang, name=roll.investigator_name or "?", id=roll.id, cost=roll.luck_spent,
+                      natural=f"{roll.natural:02d}", effective=f"{roll.effective:02d}",
+                      level=render(f"lvl_{roll.effective_level.name}", p.lang))
+        with get_conn(p.db_path) as conn:
+            out = answered(RollService(conn), first_id)
+        if out is None:                     # the starter, before anyone answered
+            p.drop_luck()
+            if message is not None:
+                try:
+                    await message.edit(embed=p.embed(roll, started=True), view=p)
+                except discord.HTTPException:       # pragma: no cover - message gone
+                    log.warning("Could not redraw opposed roll %s after its Luck", first_id)
+            return
+        opp = (follow or {}).get("opposed") or {}
+        out = replace(out, ticks_back=tuple(opp.get("ticks_back") or ()), hh_back=tuple(opp.get("hh_back") or ()))
+        old = getattr(p, "damage_views", {}).pop(first_id, None)
+        if old is not None:                 # the old winner's damage buttons posted below the old comparison
+            old.stop()
+            from apps.discord_bot.pulp_next import drop_buttons
+            await drop_buttons(old)
+        if message is not None:
+            try:
+                await message.edit(view=None)
+            except discord.HTTPException:   # pragma: no cover - message gone
+                log.warning("Could not clear the old comparison of opposed roll %s", first_id)
+        await post_outcome(p, interaction, out, partial(interaction.followup.send, wait=True), lead=lead)
+    return after
+
+
+# --- several shots and automatic fire --------------------------------------------------------------------------------
+
+def set_buttons(db_path: str, d, lang: str):
+    """For a post of several shots or of automatic fire: a callable adding its buttons to the post's view (Spend Luck on
+    a shot or a volley; the Pulp fumble or jam offer per roll), or None when there is nothing to add."""
+    from apps.discord_bot.pulp_next import offer_fumble
+    rows = [v for v in d.detail.get("volleys") or () if v.get("roll_id") is not None]
+    with get_conn(db_path) as conn:
+        svc = RollService(conn)
+        rolls = [(v, svc._get(int(v["roll_id"]))) for v in rows]
+        luck = any(_eligible(conn, r) for _, r in rolls)
+        auto = bool(d.detail.get("auto"))
+        fumbles = [(r, _fumble_text(conn, r, lang, v["n"], auto)) for v, r in rolls
+                   if r is not None and offer_fumble(conn, r)]
+    if not luck and not fumbles:
+        return None
+
+    def add(view) -> None:
+        if luck:
+            b = discord.ui.Button(label=label("b15l_btn_set_luck", lang, 80), emoji="🍀",
+                                  style=discord.ButtonStyle.secondary)
+            b.callback = partial(_press_set_luck, view)  # type: ignore[assignment]
+            view.add_item(b)
+            view.set_luck_button = b
+        for roll, text in fumbles:
+            fumble_button(view, db_path, roll, lang, text,
+                          lambda it, _b, message: redraw_fresh(view, message, it.followup.send))
+    return add
+
+
+def _row_label(v: dict, auto: bool, lang: str) -> str:
+    return label("b15l_pick_volley" if auto else "b15l_pick_shot", lang, 100, n=v["n"], natural=f"{v['natural']:02d}",
+                 level=render(f"lvl_{v['level']}", lang))
+
+
+async def _press_set_luck(view, interaction: discord.Interaction) -> None:
+    """The roller picks which shot or volley takes Luck (asked only when more than one can), then the ordinary
+    prompt; afterwards the post is drawn again with what changed."""
+    lang = _lang(view.db_path, interaction.user.id, getattr(interaction, "locale", None))
+    auto = False
+    with get_conn(view.db_path) as conn:
+        d = C.damage_by_id(conn, view.damage_id)
+        if d is None or str(interaction.user.id) != str(d.user_id):
+            ok, why = [], "b15l_set_not_yours"
+        else:
+            auto = bool(d.detail.get("auto"))
+            svc = RollService(conn)
+            rows = [v for v in d.detail.get("volleys") or () if v.get("roll_id") is not None]
+            stats = [(v, svc._status(svc._get(int(v["roll_id"])))) for v in rows]
+            ok = [v for v, st in stats if st.eligible]
+            why = next((st.reason for _, st in reversed(stats) if st.reason), "luck_not_latest")
+    if not ok:
+        await _reply(interaction, f"⚠️ {render(why, lang)}")
+        return
+    message = getattr(interaction, "message", None)
+
+    async def after(it, _roll, _follow) -> None:
+        await redraw_fresh(view, message, it.followup.send)
+    if len(ok) == 1:
+        await open_luck(interaction, view.db_path, int(ok[0]["roll_id"]), after)
+        return
+    pick = _SetPick(view.db_path, ok, auto, lang, after)
+    await interaction.response.send_message(render("b15l_pick_which", lang), view=pick, ephemeral=True)
+
+
+class _SetPick(discord.ui.View):
+    """Private: which shot or volley takes Luck."""
+
+    def __init__(self, db_path: str, rows: List[dict], auto: bool, lang: str, after: After):
+        super().__init__(timeout=600)
+        self.db_path, self.after = db_path, after
+        self.select = discord.ui.Select(options=[discord.SelectOption(label=_row_label(v, auto, lang)[:100],
+                                                                      value=str(v["roll_id"])) for v in rows[:25]])
+        self.select.callback = self._pick  # type: ignore[assignment]
+        self.add_item(self.select)
+
+    async def _pick(self, interaction: discord.Interaction) -> None:
+        await open_luck(interaction, self.db_path, int(self.select.values[0]), self.after, edit=True)
+
+
+async def redraw_fresh(view, message, send) -> None:
+    """The set's post drawn again as it now stands, with the buttons it now earns (Apply may appear with a first hit;
+    a Luck or jam button goes once nothing is left for it)."""
+    from apps.discord_bot.combat_views import damage_view
+    from apps.discord_bot.pulp_next import hold
+    with get_conn(view.db_path) as conn:
+        d = C.damage_by_id(conn, view.damage_id)
+    if d is None or message is None:
+        return
+    fresh = damage_view(view.db_path, d, view.lang)
+    view.stop()
+    if fresh is None:
+        view.clear_items()
+        fresh = view
+    else:
+        fresh.earlier_messages = list(getattr(view, "earlier_messages", []))
+    await fresh.redraw(message, send)
+    hold(fresh, fresh.message)
+
+
+__all__ = ["fumble_button", "open_luck", "redraw_fresh", "set_buttons", "side_after", "side_buttons"]

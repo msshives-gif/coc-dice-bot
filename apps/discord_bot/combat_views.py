@@ -588,6 +588,12 @@ def _crit_range(v: dict) -> str:
     return "01" if n <= 1 else f"01–{n:02d}"
 
 
+def _luck_tail(v: dict, lang: str) -> str:
+    """Batch 15, lane L: a shot's or a volley's Luck, after its roll."""
+    luck = v.get("luck")
+    return " " + render("b15l_row_luck", lang, cost=luck["cost"], effective=f"{luck['effective']:02d}") if luck else ""
+
+
 def _volley_line(v: dict, lang: str) -> str:
     dice_ = render("cb_volley_penalty", lang, n=-v["bp"]) if v["bp"] < 0 else \
         render("cb_volley_bonus", lang, n=v["bp"]) if v["bp"] > 0 else ""
@@ -598,7 +604,7 @@ def _volley_line(v: dict, lang: str) -> str:
         return head + " " + render("cb_volley_cannot", lang)
     cands = v.get("candidates") or []
     shown = f"[{', '.join(f'{c:02d}' for c in cands)}] " if len(cands) > 1 else ""
-    roll = render("cb_volley_roll", lang, id=v["roll_id"], shown=shown, natural=f"{v['natural']:02d}",
+    roll = render("cb_volley_roll", lang, id=v["roll_id"], shown=shown, natural=f"{v['natural']:02d}{_luck_tail(v, lang)}",
                   level=render(f"lvl_{v['level']}", lang))
     if v.get("malfunction"):
         return f"{head} {roll} {render('cb_volley_malf', lang)}"
@@ -623,6 +629,7 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
             if d.weapon_name and det.get("base_range") else render("cb_base_range_none", lang)
         lines.append(render("cb_range_line", lang, band=render(f"cb_band_{band}", lang), where=where))
     lines += [_volley_line(v, lang) for v in det["volleys"]]
+    lines += _ignored_lines(d, lang)
     if det.get("stopped"):
         lines.append(render("cb_auto_stopped", lang, left=det["stopped"]))
     hits = d.hits
@@ -654,7 +661,7 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("b15a_list_no_count", lang, weapon=d.weapon_name))
     elif ammo is not None:
         lines.append(render("cb_ammo_left", lang, before=ammo[0], after=ammo[1]))
-    lines.append(render("cb_auto_no_luck", lang))
+    lines.append(render("b15l_auto_foot", lang))
     if d.applied_to is not None:
         lines.append(render("cb_applied_mark", lang))
     return lines
@@ -745,8 +752,8 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             extreme_any = extreme_any or (n_hit and extreme)
             hit_count += n_hit
             if terms is not None:
-                for i in range(n_hit):
-                    hits.append(C.roll_hit(terms, [], C.IMPALE if i < n_imp else C.NORMAL))
+                for i in range(n_hit):          # batch 15, lane L: tagged by volley, so Luck re-settles one volley
+                    hits.append(dict(C.roll_hit(terms, [], C.IMPALE if i < n_imp else C.NORMAL), volley=v.number))
             volleys_out.append(row)
         from apps.discord_bot.improvement_views import skill_name
         detail = {"auto": True, "hero": inv.name, "bullets": bullets, "skill": target.label, "value": target.value,
@@ -789,7 +796,7 @@ def _plan_campaign(plan) -> Optional[int]:
 def _shot_line(v: dict, lang: str) -> str:
     cands = v.get("candidates") or []
     shown = f"[{', '.join(f'{c:02d}' for c in cands)}] " if len(cands) > 1 else ""
-    roll = render("cb_volley_roll", lang, id=v["roll_id"], shown=shown, natural=f"{v['natural']:02d}",
+    roll = render("cb_volley_roll", lang, id=v["roll_id"], shown=shown, natural=f"{v['natural']:02d}{_luck_tail(v, lang)}",
                   level=render(f"lvl_{v['level']}", lang))
     if v.get("malfunction"):
         what = render("sw_d_shot_malf", lang)
@@ -825,6 +832,7 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("fx13c_left_out", lang, talent=render("fx13c_rapid_name", lang),
                             why=render(f"fx13c_off_{det['rapid_off']}", lang)))
     lines += [_shot_line(v, lang) for v in det["volleys"]]
+    lines += _ignored_lines(d, lang)
     if det.get("stopped"):
         lines.append(render("sw_d_shots_stopped", lang, left=det["stopped"]))
     hits = d.hits
@@ -862,18 +870,30 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("b15a_list_no_count", lang, weapon=d.weapon_name))
     elif ammo is not None:
         lines.append(render("cb_ammo_left", lang, before=ammo[0], after=ammo[1]))
-    # fx13c: the hint names the dice each shot rolled alone takes, as this post gave them (docs/ROLLS.md)
-    if "same_target" in det:                             # batch 15, lane A: a shotgun's two shots
-        lines.append(render("fx13c_shots_foot_clean" if det["same_target"] else "b15a_shots_foot_two", lang))
-    elif "barrels" in det:
-        lines.append(render("fx13c_shots_foot_penalty" if det.get("penalty") and not det.get("rapid_fire") else
-                            "fx13c_shots_foot_barrels" if det.get("barrels") else "fx13c_shots_foot_clean", lang))
-    else:                                                # a post rolled before fx13c keeps its own words
-        lines.append(render("sw_d_shots_no_luck", lang))
+    lines.append(render("b15l_shots_foot", lang))       # batch 15, lane L: Luck on each shot, from the button
     lines += _applied_hit_lines(det, lang)
     if d.applied_to is not None:
         lines.append(render("cb_applied_mark", lang))
     return lines
+
+
+def _ignored_lines(d: C.Damage, lang: str) -> List[str]:
+    """Batch 15, lane L (Pulp Cthulhu p. 61): a shot's or a volley's fumble or jam ignored with Luck: the roll still
+    misses; a jam no longer stops the set, but what it stopped was not fired and took no rounds (ours: the bot fires
+    nothing afterwards; the player fires them with a new /check while the round allows)."""
+    out = []
+    for v in d.detail.get("volleys") or ():
+        if v.get("roll_id") not in d.ignored:
+            continue
+        auto, left = bool(d.detail.get("auto")), 0
+        if v.get("malfunction") and d.detail.get("stopped"):
+            left = int(d.detail["stopped"]) - (int(v.get("bullets") or 0) if auto else 1)
+            key = ("b15l_ignored_jam_auto" if auto else "b15l_ignored_jam_shots") if left > 0 else "b15l_ignored_jam"
+        else:
+            key = "b15l_ignored_jam" if v.get("malfunction") else "b15l_ignored_fumble"
+        what = render("b15l_what_volley" if auto else "b15l_what_shot", lang, n=v["n"])
+        out.append(render(key, lang, n=v["n"], left=left, what=what))
+    return out
 
 
 def hit_armours(d: C.Damage) -> list:
@@ -1142,9 +1162,16 @@ def damage_view(db_path: str, d: C.Damage, lang: str, private: bool = False) -> 
     if d.detail.get("auto") or d.detail.get("shots"):     # sweep D: several shots, as a volley
         tick = _tick_roll(db_path, d)
     keeper = d.campaign_id is not None and bool(d.hits) and not private
-    if not keeper and tick is None:
+    more = None                 # batch 15, lane L: Luck on a shot or a volley, the Pulp jam offer (public posts)
+    if (d.detail.get("auto") or d.detail.get("shots")) and not private:
+        from apps.discord_bot.combat_luck_views import set_buttons
+        more = set_buttons(db_path, d, lang)
+    if not keeper and tick is None and more is None:
         return None
-    return DamageView(db_path, d.id, lang, keeper=keeper, tick_roll=tick)
+    view = DamageView(db_path, d.id, lang, keeper=keeper, tick_roll=tick)
+    if more is not None:
+        more(view)
+    return view
 
 
 def _tick_roll(db_path: str, d: C.Damage) -> Optional[int]:

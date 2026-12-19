@@ -2,7 +2,8 @@
 
 The side that starts is a /check with ``opposed:True``: a ``rolls`` row whose ``opposed_of`` is its own id (migration
 110). The answer is another ``rolls`` row, rolled by someone else, whose ``opposed_of`` is the starter's id. Neither
-side takes Luck, after-roll talents or a push; each side gets /check's automatic talent die. "Once" is decided inside the ``BEGIN IMMEDIATE`` transaction that writes the
+side takes after-roll talents or a push; each side gets /check's automatic talent die. Batch 15, lane L: each side's
+player may spend Luck on their own roll as on any roll (after_side_luck). "Once" is decided inside the ``BEGIN IMMEDIATE`` transaction that writes the
 answer, from the stored rows (and the unique index on the answer refuses a second one).
 """
 from __future__ import annotations
@@ -160,10 +161,7 @@ def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_
              SuccessLevel.EXTREME.name, before, after, None if request_id is None else str(request_id)))
         from cocbot.rolls.improvement import withdraw_unearned      # Luck spent: no tick from this roll
         withdraw_unearned(conn, roll.id)
-        other = out.second if roll.id == out.first.id else out.first
-        back = withdraw_unearned(conn, other.id)     # fx13c: the old winner's tick, as the attacker swap takes it
-        from cocbot.combat import give_back_heavy_hitter
-        hh = give_back_heavy_hitter(conn, [other.id], user_id, "tie")     # fx13y: its paid die has no hit left
+        back, hh = _other_side(conn, out, roll, user_id, "tie")
     except Exception:
         conn.rollback()
         raise
@@ -172,6 +170,30 @@ def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_
     if now is None:
         return now  # type: ignore[return-value]
     return replace(now, ticks_back=(back,) if back else (), hh_back=tuple(hh))
+
+
+def _other_side(conn, out: Opposed, roll: Roll, user_id: object, why: str):
+    """What a side's Luck takes from the other side, in the caller's transaction: the tick it had set and no longer
+    earns (fx13c, as the attacker swap takes it) and its Heavy Hitter payment whose hit no longer stands (fx13y).
+    Returns (the skill key whose tick went or None, the give-backs)."""
+    from cocbot.combat import give_back_heavy_hitter
+    from cocbot.rolls.improvement import withdraw_unearned
+    other = out.second if roll.id == out.first.id else out.first
+    back = withdraw_unearned(conn, other.id)
+    return back, give_back_heavy_hitter(conn, [other.id], user_id, why)
+
+
+def after_side_luck(conn, roll: Roll, user_id: object) -> Optional[dict]:
+    """Batch 15, lane L: Luck spent on one side of an opposed roll (RollService.spend_luck, in its transaction): the
+    comparison is judged again from the stored results, and what the other side loses by it is taken back, as the
+    tie's Luck does. None while the roll is unanswered (the answer reads the new result). Returns {"first",
+    "ticks_back", "hh_back"}."""
+    first = int(roll.opposed_of)
+    out = answered(RollService(conn), first)
+    if out is None:
+        return None
+    back, hh = _other_side(conn, out, roll, user_id, "luck")
+    return {"first": first, "ticks_back": (back,) if back else (), "hh_back": tuple(hh)}
 
 
 def _result(svc: RollService, first_id: int, second_id: int, already: bool = False) -> Opposed:
@@ -323,5 +345,5 @@ def swap_attacker(svc: RollService, first_id: int, user_id: object) -> Tuple[Opp
     return (replace(now, hh_back=tuple(hh)) if now is not None and hh else now), new  # type: ignore[return-value]
 
 
-__all__ = ["answer", "answered", "choose_defence", "compare", "judge_attack", "Opposed", "OPPOSED_WINDOW_SECONDS",
+__all__ = ["after_side_luck", "answer", "answered", "choose_defence", "compare", "judge_attack", "Opposed", "OPPOSED_WINDOW_SECONDS",
            "spend_tie_luck", "start", "swap_attacker", "tie_luck", "TieLuck"]

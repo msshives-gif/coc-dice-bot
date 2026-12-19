@@ -75,12 +75,13 @@ def _melee_or_firearm(conn, roll) -> bool:
     return r is not None and r[0] in ("combat", "shooting")
 
 
-def _ours(conn, roll) -> bool:
+def _ours(conn, roll, sides: bool = False) -> bool:
     """A Pulp hero's own roll whose Luck is the hero's (not a Keeper's or an outsider's roll in a campaign channel, nor
-    a campaign participant's roll outside the campaign's channels, where its numbers cannot change)."""
+    a campaign participant's roll outside the campaign's channels, where its numbers cannot change). ``sides`` (batch
+    15, lane L): a side of an opposed roll counts too."""
     from cocbot.characters.service import playing_campaign
     return (roll.rules.ruleset == PULP and roll.investigator_id is not None and roll.luck_scope != "none"
-            and roll.replaced_by is None and roll.opposed_of is None
+            and roll.replaced_by is None and (sides or roll.opposed_of is None)
             and not (roll.luck_scope == "personal" and playing_campaign(conn, roll.investigator_id)))
 
 
@@ -90,8 +91,12 @@ def fumble_cost(roll) -> int:
 
 
 def offer_fumble(conn, roll) -> bool:
-    return (_ours(conn, roll) and roll.natural_level == SuccessLevel.FUMBLE and fumble_cost(roll) > 0
-            and _melee_or_firearm(conn, roll) and not _done(conn, fumble_chain_key(conn, roll.id)))
+    """The Pulp 10 Luck (Pulp Cthulhu p. 61) on a hero's Fighting or Firearms roll that is a fumble or (batch 15, lane
+    L) its weapon's malfunction; on a side of an opposed roll and on a shot or volley of a set too."""
+    from cocbot.combat import roll_malfunction
+    return (_ours(conn, roll, sides=True) and fumble_cost(roll) > 0 and _melee_or_firearm(conn, roll)
+            and (roll.natural_level == SuccessLevel.FUMBLE or roll_malfunction(conn, roll) is not None)
+            and not _done(conn, fumble_chain_key(conn, roll.id)))
 
 
 def _std_campaign_roll(roll) -> bool:
