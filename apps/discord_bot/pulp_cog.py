@@ -71,6 +71,52 @@ _NO_ENTRY = data.TableEntry(0, 0, "", "")
 _SOURCE = {"pulp": "award", "insane": "insanity"}
 
 
+async def send_parts(interaction: discord.Interaction, text: str, public: bool = False, parts=None, view=None) -> None:
+    """The whole text, in as many messages as it needs (CX4): the first answers the command, the rest follow, with the
+    same visibility. ``parts``: the messages already split (lane T3, V9). ``view``: buttons on the last message (lane
+    Nb), which the view holds (to remove them when it times out)."""
+    from apps.discord_bot.pulp_next import hold
+    parts = parts or split_message(text)
+    last = len(parts) - 1
+    extra = {"view": view} if view is not None and last == 0 else {}
+    sent = await interaction.response.send_message(parts[0], ephemeral=not public, **extra)
+    if extra:
+        hold(view, sent)
+    for n, part in enumerate(parts[1:], start=1):
+        extra = {"view": view} if view is not None and n == last else {}
+        sent = await interaction.followup.send(part, ephemeral=not public, **extra)
+        if extra:
+            hold(view, sent)
+
+
+async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, hero, damage: int,
+                      note: Optional[str] = None) -> bool:
+    """An applied /pulp wound (lane Rs2): a participant's through /adjust's writer (logged in the campaign history,
+    revertible by the Keeper) and posted; a personal hero's sheet privately. ``note``: a line put first (Tough Guy).
+    False: refused, nothing written."""
+    camp = hero.ctx.campaign.name if hero.ctx is not None else None
+    try:
+        with get_conn(db_path) as conn:
+            if hero.ctx is not None:
+                res = player_adjust(conn, interaction.user.id, ctx.channel_id, {"hp": f"-{damage}"})
+                c = res.changes[0]
+                w, written = R.wound_outcome(c.maximum, c.old, damage), res.written
+            else:
+                w, new = PulpService(conn).wound_personal(interaction.user.id, damage, interaction.guild_id,
+                                                          ctx.channel_id)
+                written = new != w.hp_before
+    except CharacterError as e:
+        await reply_error(interaction, e, ctx)
+        return False
+    nxt = None
+    if written and w.outcome == "con_roll":     # lane Nb, N3: the CON roll, and staying conscious with Luck
+        from apps.discord_bot.pulp_next import WoundNextView
+        nxt = WoundNextView(ctx, str(interaction.id), (hero.inv.id, hero.inv.name))
+    text = wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents, applied=written)
+    await send_parts(interaction, f"{note}\n{text}" if note else text, public=hero.ctx is not None, view=nxt)
+    return True
+
+
 class PulpCog(commands.GroupCog, group_name="pulp",
               group_description="Pulp Cthulhu: Luck spends, healing, wounds, tables, talents"):
     def __init__(self, bot: commands.Bot, db_path: str) -> None:
@@ -93,16 +139,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
 
     @staticmethod
     async def _send(interaction: discord.Interaction, text: str, public: bool = False, parts=None, view=None) -> None:
-        """The whole text, in as many messages as it needs (CX4): the first answers the command, the
-        rest follow, with the same visibility. ``parts``: the messages already split (lane T3, V9). ``view``: buttons
-        on the last message (lane Nb)."""
-        parts = parts or split_message(text)
-        last = len(parts) - 1
-        extra = {"view": view} if view is not None and last == 0 else {}
-        await interaction.response.send_message(parts[0], ephemeral=not public, **extra)
-        for n, part in enumerate(parts[1:], start=1):
-            extra = {"view": view} if view is not None and n == last else {}
-            await interaction.followup.send(part, ephemeral=not public, **extra)
+        await send_parts(interaction, text, public, parts, view)
 
     def _table_scope(self, interaction: discord.Interaction):
         """The participant context for a table roll here: set when the caller plays in this channel's active
@@ -222,27 +259,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             w = R.wound_outcome(hp_max, hp, damage)
             await self._send(interaction, wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents))
             return
-        # lane Rs2: the hit is applied. A participant's through /adjust's writer (logged in the campaign history,
-        # revertible by the Keeper) and posted; a personal hero's sheet privately, as before.
-        try:
-            with get_conn(self.db_path) as conn:
-                if hero.ctx is not None:
-                    res = player_adjust(conn, interaction.user.id, ctx.channel_id, {"hp": f"-{damage}"})
-                    c = res.changes[0]
-                    w, written = R.wound_outcome(c.maximum, c.old, damage), res.written
-                else:
-                    w, new = PulpService(conn).wound_personal(interaction.user.id, damage, interaction.guild_id,
-                                                              ctx.channel_id)
-                    written = new != w.hp_before
-        except CharacterError as e:
-            await reply_error(interaction, e, ctx)
-            return
-        nxt = None
-        if written and w.outcome == "con_roll":     # lane Nb, N3: the CON roll, and staying conscious with Luck
-            from apps.discord_bot.pulp_next import WoundNextView
-            nxt = WoundNextView(ctx, str(interaction.id))
-        await self._send(interaction, wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents, applied=written),
-                         public=hero.ctx is not None, view=nxt)
+        await apply_wound(self.db_path, interaction, ctx, hero, damage)
 
     @app_commands.command(name="heal", description="Roll First Aid, Medicine or a day of natural healing")
     @app_commands.describe(kind="How the hero is healed",

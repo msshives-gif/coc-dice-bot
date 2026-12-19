@@ -44,6 +44,27 @@ def _done(conn, key: str) -> bool:
     return conn.execute("SELECT 1 FROM pulp_events WHERE request_id=?", (key,)).fetchone() is not None
 
 
+def fumble_chain_key(conn, roll_id: int) -> str:
+    """The fumble key of the first roll of the roll's chain of after-roll talent replacements: ignoring the fumble is
+    charged once per chain (a talent applied after the fumble was ignored keeps it ignored)."""
+    from cocbot.pulp.roll_talents import replaces
+    rid, seen = int(roll_id), {int(roll_id)}
+    while True:
+        prev = replaces(conn, rid)
+        if prev is None or prev in seen:
+            return fumble_key(rid)
+        seen.add(prev)
+        rid = prev
+
+
+HEAL_EVENT = "pulp_heal"        # the campaign event that says a roll's healing was given (ref_id: the roll)
+
+
+def heal_done(conn, roll_id: int) -> bool:
+    return _done(conn, heal_key(roll_id)) or conn.execute(
+        "SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (HEAL_EVENT, int(roll_id))).fetchone() is not None
+
+
 def _melee_or_firearm(conn, roll) -> bool:
     """A Fighting or Firearms skill (their categories); Dodge is neither."""
     if roll.subject_kind != "skill" or not roll.subject_key:
@@ -52,10 +73,13 @@ def _melee_or_firearm(conn, roll) -> bool:
     return r is not None and r[0] in ("combat", "shooting")
 
 
-def _ours(roll) -> bool:
-    """A Pulp hero's own roll whose Luck is the hero's (not a Keeper's or an outsider's roll in a campaign channel)."""
+def _ours(conn, roll) -> bool:
+    """A Pulp hero's own roll whose Luck is the hero's (not a Keeper's or an outsider's roll in a campaign channel, nor
+    a campaign participant's roll outside the campaign's channels, where its numbers cannot change)."""
+    from cocbot.characters.service import playing_campaign
     return (roll.rules.ruleset == PULP and roll.investigator_id is not None and roll.luck_scope != "none"
-            and roll.replaced_by is None and roll.opposed_of is None)
+            and roll.replaced_by is None and roll.opposed_of is None
+            and not (roll.luck_scope == "personal" and playing_campaign(conn, roll.investigator_id)))
 
 
 def fumble_cost(roll) -> int:
@@ -64,22 +88,45 @@ def fumble_cost(roll) -> int:
 
 
 def offer_fumble(conn, roll) -> bool:
-    return (_ours(roll) and roll.natural_level == SuccessLevel.FUMBLE and fumble_cost(roll) > 0
-            and _melee_or_firearm(conn, roll) and not _done(conn, fumble_key(roll.id)))
+    return (_ours(conn, roll) and roll.natural_level == SuccessLevel.FUMBLE and fumble_cost(roll) > 0
+            and _melee_or_firearm(conn, roll) and not _done(conn, fumble_chain_key(conn, roll.id)))
 
 
 def offer_heal(conn, roll) -> bool:
-    return (_ours(roll) and roll.subject_kind == "skill" and roll.subject_key in HEAL_SKILLS and roll.met
-            and not _done(conn, heal_key(roll.id)))
+    if not (_ours(conn, roll) and roll.subject_kind == "skill" and roll.subject_key in HEAL_SKILLS and roll.met
+            and not heal_done(conn, roll.id)):
+        return False
+    return roll.luck_scope != "campaign" or bool(heal_candidates(conn, roll))
+
+
+def heal_candidates(conn, roll):
+    """In a campaign: the investigators the roll's healing can go to: the roller's own and every other active
+    participant, those below their HP maximum only, the roller's own first."""
+    from cocbot.campaigns.service import CampaignService, resource_max, resource_value
+    svc = CampaignService(conn)
+    rows = conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND status='active' "
+                        "ORDER BY joined_at", (int(roll.campaign_id),)).fetchall()
+    out = []
+    for (iid,) in rows:
+        inv = svc._view(svc._participant(roll.campaign_id, iid))
+        hp, top = resource_value(inv, "hp"), resource_max(inv, "hp")
+        if hp is not None and top is not None and hp < top:
+            out.append(inv)
+    out.sort(key=lambda i: i.id != roll.investigator_id)
+    return out
 
 
 def result_lines(conn, roll, lang: str):
     """Lines the roll's message adds once a next step was taken on it."""
     from cocbot.pulp.psychic import stored
-    out = [render("nb_fumble_ignored", lang)] if _done(conn, fumble_key(roll.id)) else []
+    out = [render("nb_fumble_ignored", lang)] if _done(conn, fumble_chain_key(conn, roll.id)) else []
     p = stored(conn, roll.id)
-    if p is not None:           # lane Np: the cost paid on this roll
-        out.append(render("np_line_paid", lang, cost=p.cost, old=p.old, new=p.new))
+    if p is not None:           # lane Np: the cost paid on this roll (and what is still owed)
+        if p.owed:
+            out.append(render("np_line_paid_owed", lang, cost=p.cost, spent=p.spent, owed=p.owed, old=p.old,
+                              new=p.new))
+        else:
+            out.append(render("np_line_paid", lang, cost=p.cost, old=p.old, new=p.new))
     return out
 
 
@@ -170,8 +217,10 @@ async def press_fumble(parent, interaction: discord.Interaction, lang: str) -> N
 
     async def then(_result) -> None:
         await _redraw_roll(parent, message)
+    with get_conn(parent.db_path) as conn:
+        key = fumble_chain_key(conn, roll.id)
     await start_spend(interaction, ctx_for(parent.db_path, interaction, lang), "ignore_fumble",
-                      request_key=fumble_key(roll.id), then=then)
+                      request_key=key, then=then)
 
 
 async def press_heal(parent, interaction: discord.Interaction, lang: str) -> None:
@@ -188,6 +237,20 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
         await _say(interaction, f"⚠️ {render(why, lang)}")
         return
     extreme = roll.effective_level in (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
+    if roll.luck_scope == "campaign":           # in a campaign: whom to heal (the roller's own or another participant)
+        with get_conn(parent.db_path) as conn:
+            done = heal_done(conn, roll.id)
+            people = [] if done else heal_candidates(conn, roll)
+        if done:
+            await _say(interaction, f"⚠️ {render('nb_heal_done', lang)}")
+            return
+        if not people:
+            await _say(interaction, f"⚠️ {render('nb_heal_nobody', lang)}")
+            return
+        await interaction.response.send_message(render("nb_heal_pick", lang), ephemeral=True,
+                                                view=HealPickView(parent, roll, people, lang,
+                                                                  getattr(interaction, "message", None)))
+        return
     try:
         with get_conn(parent.db_path) as conn:
             res = PulpService(conn).heal(interaction.user.id, roll.subject_key, rng(), extreme=extreme,
@@ -207,6 +270,86 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
     for part in parts[1:]:
         await interaction.followup.send(part, ephemeral=not public)
     await _redraw_roll(parent, getattr(interaction, "message", None))
+
+
+def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_id: int, rng):
+    """The roll's healing given to one active participant of its campaign (the roller's own investigator or another),
+    through the campaign's writer with the roller as actor: a history line for the HP and one that keys the healing to
+    the roll, so a roll heals once. Returns (QuickResult, dice)."""
+    from cocbot.campaigns.quick_adjust import quick_adjust
+    from cocbot.characters.service import InvalidState, NotFound
+    from cocbot.i18n import Msg
+    from cocbot.rolls.service import RollService
+    roll = RollService(conn)._get(int(roll_id))
+    if roll is None or roll.luck_scope != "campaign" or str(roll.user_id) != str(user_id):
+        raise NotFound(Msg("roll_not_found"))
+    extreme = roll.effective_level in (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
+    h = R.healing(roll.subject_key, rng, extreme=extreme)
+
+    def resolve(svc):
+        if heal_done(svc.conn, roll.id):
+            raise InvalidState(Msg("nb_heal_done"))
+        ctx = svc.context(user_id, channel_id)
+        if ctx is None or ctx.campaign.id != roll.campaign_id or ctx.investigator.id != roll.investigator_id:
+            raise InvalidState(Msg("nb_other_hero"))
+        p = svc._participant(roll.campaign_id, int(target_id))
+        if p is None or p.status != "active":
+            raise NotFound(Msg("not_in_campaign"))
+        return ctx.campaign, svc._view(p)
+
+    def after(svc, camp, inv, changes) -> None:
+        svc._log(camp.id, user_id, HEAL_EVENT, inv.id, "heal", None, roll.subject_label, ref_id=roll.id)
+
+    res = quick_adjust(conn, user_id, resolve, {"hp": f"+{h.amount}"}, reason=roll.subject_label, after=after)
+    return res, h.dice
+
+
+class HealPickView(OwnedView):
+    """N2 in a campaign: the roller picks whom the roll heals; the healing is posted in the channel."""
+
+    def __init__(self, parent, roll, people, lang: str, roll_message=None):
+        super().__init__(Ctx(db_path=parent.db_path, owner_id=int(roll.user_id), guild_id=roll.guild_id, lang=lang,
+                             channel_id=roll.channel_id))
+        from cocbot.campaigns.service import resource_max, resource_value
+        self.parent, self.roll_id, self.lang, self.roll_message = parent, roll.id, lang, roll_message
+        self.healer, self.skill = roll.investigator_name or "?", roll.subject_label
+        self.used = False
+        options = [discord.SelectOption(label=render("nb_heal_option", lang, name=i.name, hp=resource_value(i, "hp"),
+                                                     max=resource_max(i, "hp"))[:100], value=str(i.id))
+                   for i in people[:25]]
+        self.select = discord.ui.Select(placeholder=label("nb_heal_pick_short", lang, 100), options=options)
+        self.select.callback = self._picked  # type: ignore[assignment]
+        self.add_item(self.select)
+
+    async def _picked(self, interaction: discord.Interaction) -> None:
+        from apps.discord_bot.pulp_views import rng
+        from cocbot.ui.quick_adjust_text import result_text
+        if self.used:
+            await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            return
+        values = getattr(self.select, "values", None) or []
+        if not values:
+            return
+        self.used = True
+        try:
+            with get_conn(self.parent.db_path) as conn:
+                res, dice = heal_other(conn, interaction.user.id, getattr(interaction, "channel_id", None),
+                                       self.roll_id, int(values[0]), rng())
+        except CharacterError as e:
+            self.used = False
+            await reply_error(interaction, e, ctx_for(self.parent.db_path, interaction, self.lang))
+            return
+        self.stop()
+        how = " + ".join(str(d) for d in dice) if dice else ""
+        text = "\n".join([render("nb_healed", self.lang, healer=self.healer, skill=self.skill,
+                                 name=res.investigator.name, how=how), result_text(res, self.lang)])
+        await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
+        try:
+            await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException:
+            log.warning("Could not post the healing of roll %s", self.roll_id)
+            await interaction.followup.send(f"{render('pp_post_failed', self.lang)}\n{text}"[:2000], ephemeral=True)
+        await _redraw_roll(self.parent, self.roll_message)
 
 
 async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amount: object = None) -> None:
@@ -268,18 +411,19 @@ async def press_psychic(parent, interaction: discord.Interaction, lang: str) -> 
     await _psychic_pay(parent, interaction, lang)
 
 
-async def post_check(interaction: discord.Interaction, db_path: str, subject: str, lang: str) -> None:
-    """An ordinary /check of ``subject`` for the presser, posted as /check posts it (with its usual buttons)."""
+async def post_check(interaction: discord.Interaction, db_path: str, subject: str, lang: str) -> bool:
+    """An ordinary /check of ``subject`` for the presser, posted as /check posts it (with its usual buttons). False:
+    refused, nothing rolled."""
     from apps.discord_bot.roll_views import CheckArgs, roll_embed, roll_view, run_check
     try:
         _, out = run_check(db_path, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
                            CheckArgs(subject), lang, None)
     except CheckTargetError as e:
         await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
-        return
+        return False
     except CharacterError as e:
         await reply_error(interaction, e, ctx_for(db_path, interaction, lang))
-        return
+        return False
     roll = out.roll
     kwargs = {"embed": roll_embed(db_path, roll, interaction.user.display_name, lang)}
     view = roll_view(db_path, roll, interaction.user.display_name, lang)
@@ -288,14 +432,61 @@ async def post_check(interaction: discord.Interaction, db_path: str, subject: st
     if roll.private:
         kwargs["ephemeral"] = True
     await interaction.response.send_message(**kwargs)
+    return True
+
+
+def hold(view, sent) -> None:
+    """Keep the posted message on its view (``view.message``), so the buttons can be removed when the view times out.
+    ``sent``: what sending returned (a message, or an interaction callback holding one); a private message is not
+    held (it cannot be edited once its interaction has expired)."""
+    msg = getattr(sent, "resource", sent)
+    if view is None or msg is None or not hasattr(msg, "edit") or not hasattr(msg, "id"):
+        return
+    if getattr(getattr(msg, "flags", None), "ephemeral", False):
+        return
+    channel = getattr(msg, "channel", None)
+    partial = getattr(channel, "get_partial_message", None)      # edited with the bot's own token, at any time
+    view.message = partial(msg.id) if partial is not None else msg
+
+
+async def drop_buttons(view) -> None:
+    """A next-step view timed out: its buttons are removed from the message it holds, if any."""
+    message = getattr(view, "message", None)
+    if message is None:
+        return
+    try:
+        await message.edit(view=None)
+    except discord.HTTPException:
+        log.warning("Could not remove expired next-step buttons")
 
 
 class _OnceView(OwnedView):
-    """The owner's buttons on a posted result; the first press of any of them closes them all."""
+    """The owner's buttons on a posted result; the first press of any of them that acts closes them all. A refused
+    press uses nothing up. ``about``: (investigator id, name) the result was about; a press while the owner acts
+    with another investigator is refused."""
 
-    def __init__(self, ctx: Ctx):
+    def __init__(self, ctx: Ctx, about: Optional[tuple] = None):
         super().__init__(ctx)
         self.used = False
+        self.about = about
+        self.message = None
+
+    async def on_timeout(self) -> None:
+        await drop_buttons(self)
+
+    def _switched(self, interaction: discord.Interaction) -> Optional[str]:
+        if self.about is None:
+            return None
+        from cocbot.pulp.service import PulpService
+        try:
+            with get_conn(self.ctx.db_path) as conn:
+                hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
+                                                      getattr(interaction, "channel_id", None))
+            if hero.inv.id == self.about[0]:
+                return None
+        except CharacterError:
+            pass
+        return render("nb_switched", self.ctx.lang, name=self.about[1])
 
     def button(self, code: str, emoji: str, cb, **params) -> discord.ui.Button:
         b = discord.ui.Button(label=label(code, self.ctx.lang, 80, **params), emoji=emoji,
@@ -305,13 +496,21 @@ class _OnceView(OwnedView):
             if self.used:
                 await _say(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
                 return
-            self.used = True
+            why = self._switched(interaction)
+            if why is not None:
+                await _say(interaction, f"⚠️ {why}")
+                return
+            self.used = True                    # taken now: a second press while this one runs is refused
+            message = getattr(interaction, "message", None)
+            if message is not None and self.message is None:
+                self.message = message
+            if await cb(interaction) is False:  # refused: nothing used up
+                self.used = False
+                return
             for item in self.children:
                 if hasattr(item, "disabled"):
                     item.disabled = True        # type: ignore[attr-defined]
             self.stop()
-            await cb(interaction)
-            message = getattr(interaction, "message", None)
             if message is not None:
                 try:
                     await message.edit(view=self)
@@ -322,34 +521,122 @@ class _OnceView(OwnedView):
         return b
 
 
+def damage_allowance(talent_key: str) -> int:
+    """How much of one round's damage a talent paid for with Luck takes off (Tough Guy), from its data; 0: none."""
+    from cocbot.pulp import data
+    t = data.talent((talent_key or "").strip().lower())
+    return int(t.effects.get("damage_reduction", 0)) if t is not None else 0
+
+
+class SoakModal(discord.ui.Modal):
+    """Tough Guy: the round's damage and how much of it to take off (0 to the allowance)."""
+
+    def __init__(self, parent: "SoakView"):
+        lang = parent.ctx.lang
+        super().__init__(title=label("tg_modal_title", lang, 45))
+        self.parent = parent
+        self.damage = discord.ui.TextInput(label=label("tg_field_damage", lang, 45), required=True, max_length=3)
+        self.off = discord.ui.TextInput(label=label("tg_field_off", lang, 45, max=parent.allowance), required=True,
+                                        max_length=2, default=str(parent.allowance))
+        self.add_item(self.damage)
+        self.add_item(self.off)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await self.parent.submit(interaction, str(self.damage.value), str(self.off.value))
+
+
+class SoakView(OwnedView):
+    """Tough Guy's receipt: "Enter the damage" opens the form; the wound is then applied with the reduced damage
+    exactly as /pulp wound applies it. Once."""
+
+    def __init__(self, ctx: Ctx, allowance: int, key: str):
+        super().__init__(ctx)
+        self.allowance, self.key, self.used = int(allowance), key, False
+        self.message = None
+        self.soak_button = discord.ui.Button(label=label("tg_btn_damage", ctx.lang, 80), emoji="🛡️",
+                                             style=discord.ButtonStyle.primary)
+        self.soak_button.callback = self._open  # type: ignore[assignment]
+        self.add_item(self.soak_button)
+
+    async def _open(self, interaction: discord.Interaction) -> None:
+        if self.used:
+            await _say(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
+            return
+        self.message = getattr(interaction, "message", None)
+        await interaction.response.send_modal(SoakModal(self))
+
+    async def submit(self, interaction: discord.Interaction, damage_text: str, off_text: str) -> None:
+        from apps.discord_bot.pulp_cog import apply_wound
+        from cocbot.pulp.service import PulpService
+        from cocbot.ui.pulp_text import needs_pulp_text, wound_text
+        lang = self.ctx.lang
+        damage, off = damage_text.strip(), off_text.strip()
+        if not (damage.isdigit() and int(damage) <= 999 and off.isdigit() and int(off) <= self.allowance):
+            await _say(interaction, f"⚠️ {render('tg_invalid', lang, max=self.allowance)}")
+            return
+        if self.used:
+            await _say(interaction, f"⚠️ {render('nb_used', lang)}")
+            return
+        damage, off = int(damage), int(off)
+        taken = max(0, damage - off)
+        ctx = ctx_for(self.ctx.db_path, interaction, lang)
+        try:
+            with get_conn(self.ctx.db_path) as conn:
+                hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
+                                                      getattr(interaction, "channel_id", None))
+            camp = hero.ctx.campaign.name if hero.ctx is not None else None
+            if hero.rules.ruleset != PULP:
+                await _say(interaction, needs_pulp_text(hero.inv, camp, lang))
+                return
+            hp, hp_max = PulpService.hit_points(hero.inv)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        note = render("tg_note", lang, name=hero.inv.name, damage=damage, off=damage - taken, taken=taken)
+        self.used = True
+        if taken == 0:                  # as /pulp wound with no damage: nothing written
+            text = wound_text(hero.inv.name, R.wound_outcome(hp_max, hp, 0), camp, lang, hero.inv.talents)
+            await interaction.response.send_message(f"{note}\n{text}"[:2000], ephemeral=hero.ctx is None)
+        elif not await apply_wound(self.ctx.db_path, interaction, ctx, hero, taken, note=note):
+            self.used = False
+            return
+        self.soak_button.disabled = True
+        self.stop()
+        if self.message is not None:
+            try:
+                await self.message.edit(view=self)
+            except discord.HTTPException:
+                log.warning("Could not disable Enter the damage")
+
+
 class WoundNextView(_OnceView):
     """N3: after an applied /pulp wound that calls for a CON roll: "Roll CON" and "Stay conscious (Luck)" (the
     /pulp conscious action for round 1, keyed to the wound so it is charged once)."""
 
-    def __init__(self, ctx: Ctx, key: str):
-        super().__init__(ctx)
+    def __init__(self, ctx: Ctx, key: str, about: Optional[tuple] = None):
+        super().__init__(ctx, about)
         self.key = key
         self.con_button = self.button("nb_btn_con", "🎲", self._con)
         self.conscious_button = self.button("nb_btn_conscious", "💪", self._conscious)
 
-    async def _con(self, interaction: discord.Interaction) -> None:
-        await post_check(interaction, self.ctx.db_path, "CON", self.ctx.lang)
+    async def _con(self, interaction: discord.Interaction) -> bool:
+        return await post_check(interaction, self.ctx.db_path, "CON", self.ctx.lang)
 
-    async def _conscious(self, interaction: discord.Interaction) -> None:
+    async def _conscious(self, interaction: discord.Interaction) -> bool:
         from apps.discord_bot.pulp_views import start_spend
-        await start_spend(interaction, self.ctx, "stay_conscious", round_number=1,
-                          request_key=f"nb_conscious:{self.key}")
+        return await start_spend(interaction, self.ctx, "stay_conscious", round_number=1,
+                                 request_key=f"nb_conscious:{self.key}")
 
 
 class SanityRollView(_OnceView):
     """N4: after Avoiding Certain Death, "Roll Sanity" for that player (an ordinary SAN check)."""
 
-    def __init__(self, ctx: Ctx):
-        super().__init__(ctx)
+    def __init__(self, ctx: Ctx, about: Optional[tuple] = None):
+        super().__init__(ctx, about)
         self.san_button = self.button("nb_btn_san", "🧠", self._san)
 
-    async def _san(self, interaction: discord.Interaction) -> None:
-        await post_check(interaction, self.ctx.db_path, "SAN", self.ctx.lang)
+    async def _san(self, interaction: discord.Interaction) -> bool:
+        return await post_check(interaction, self.ctx.db_path, "SAN", self.ctx.lang)
 
 
 async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lang: str) -> None:

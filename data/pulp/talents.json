@@ -249,10 +249,12 @@
       "talent_luck",
       "wound"
      ],
-     "how": "Take up to 5 off that round's damage before entering it in /pulp wound."
+     "how": "After paying, press Enter the damage on the receipt: the round's damage and how much of it to take off (up to 5); the wound is then applied as /pulp wound applies it."
     }
    ],
-   "effects": {},
+   "effects": {
+    "damage_reduction": 5
+   },
    "issues": []
   },
   {

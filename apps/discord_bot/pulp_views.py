@@ -54,7 +54,8 @@ async def post_public(interaction: discord.Interaction, text: str, view: Optiona
         parts = split_message(text)
         for n, part in enumerate(parts):
             if view is not None and n == len(parts) - 1:
-                await interaction.followup.send(part, view=view)
+                from apps.discord_bot.pulp_next import hold
+                hold(view, await interaction.followup.send(part, view=view))
             else:
                 await interaction.followup.send(part)
     except discord.HTTPException:
@@ -128,10 +129,10 @@ SPEND_KINDS = ("scratch", "avoid_death", "ignore_fumble", "halve_sanity", "stay_
 
 async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, loss: int = 0, resilient: int = 0,
                       round_number: int = 0, talent_key: str = "", request_key: Optional[str] = None,
-                      halve: bool = True, then: Optional[Callable[[object], Awaitable[None]]] = None) -> None:
+                      halve: bool = True, then: Optional[Callable[[object], Awaitable[None]]] = None) -> bool:
     """One Luck action: the private confirmation from ``PulpService.preview`` (refused there when the
     action would be refused), then Confirm runs the action with the prompt's key as request_id
-    (``request_key``, by default the id of ``interaction``; CX1)."""
+    (``request_key``, by default the id of ``interaction``; CX1). False: refused, no prompt shown."""
     guild, channel = interaction.guild_id, getattr(interaction, "channel_id", None)
     key = request_key if request_key is not None else str(interaction.id)
     try:
@@ -141,13 +142,13 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
             camp = hero.ctx.campaign.name if hero.ctx is not None else None
             if hero.rules.ruleset != PULP:
                 await interaction.response.send_message(needs_pulp_text(hero.inv, camp, ctx.lang), ephemeral=True)
-                return
+                return False
             plan = svc.preview(interaction.user.id, kind, guild, channel, loss=loss, use_resilient=resilient,
                                round_number=round_number, talent_key=talent_key, halve=halve)
             held = tuple(hero.inv.talents)      # lane T3, V3: manual parts at the Sanity loss (Hardened)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
-        return
+        return False
     prompt = confirm_text(plan, ctx.lang, held)
     expect = plan.expected()          # DX1: what the prompt shows is what Confirm may execute
 
@@ -167,6 +168,10 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         return svc.talent_spend(uid, talent_key, **where)
 
     after = (lambda res: NextRoundView(ctx, res, key)) if kind == "stay_conscious" else None
+    from apps.discord_bot.pulp_next import SoakView, damage_allowance
+    soak = damage_allowance(talent_key) if kind == "talent_spend" else 0
+    if soak:                        # Tough Guy: the receipt carries "Enter the damage"
+        after = lambda res: SoakView(ctx, soak, key)  # noqa: E731
     outcome = lambda res: outcome_text(res, ctx.lang, camp, held)  # noqa: E731
     poster = None
     if kind == "avoid_death":       # lane Nb, N4: a Sanity roll follows; the post carries "Roll Sanity"
@@ -174,8 +179,9 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         outcome = lambda res: f"{outcome_text(res, ctx.lang, camp, held)}\n{render('nb_cheat_death_san', ctx.lang)}"  # noqa: E731
 
         async def poster(it: discord.Interaction, text: str) -> bool:
-            return await post_public(it, text, view=SanityRollView(ctx))
+            return await post_public(it, text, view=SanityRollView(ctx, (hero.inv.id, hero.inv.name)))
     await confirm_then_post(interaction, ctx, prompt, run, outcome, after, request_key=key, poster=poster, then=then)
+    return True
 
 
 class NextRoundView(OwnedView):

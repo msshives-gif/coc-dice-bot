@@ -377,7 +377,11 @@ class OwnedView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.ctx.owner_id:
-            await interaction.response.send_message("This panel belongs to someone else.", ephemeral=True)
+            from cocbot.i18n import render
+            from cocbot.preferences import get_language      # in the reader's language, not the panel owner's
+            with get_conn(self.ctx.db_path) as conn:
+                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            await interaction.response.send_message(render("panel_not_yours", lang), ephemeral=True)
             return False
         return True
 

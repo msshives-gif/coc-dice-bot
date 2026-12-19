@@ -108,6 +108,19 @@ async def _say(interaction: discord.Interaction, text: str) -> None:
         await interaction.response.send_message(text, ephemeral=True)
 
 
+def _plays(db_path: str, investigator_id: int) -> bool:
+    from cocbot.characters.service import playing_campaign
+    with get_conn(db_path) as conn:
+        return playing_campaign(conn, investigator_id) is not None
+
+
+def _linked(db_path: str, campaign_id: int, channel_id: object) -> bool:
+    """The channel is still one of the campaign's (as the Sanity-loss button decides it)."""
+    with get_conn(db_path) as conn:
+        here = CampaignService(conn).campaign_for_channel(channel_id)
+    return here is not None and here.id == campaign_id
+
+
 def _is_keeper(db_path: str, campaign_id: int, user_id: object) -> bool:
     with get_conn(db_path) as conn:
         return CampaignService(conn).role_of(campaign_id, user_id) in KEEPER_ROLES
@@ -202,14 +215,17 @@ class TableNextView(discord.ui.View):
         self.used: set = set()
         self.apply_button = self.condition_button = None
         self.talent_buttons: List[discord.ui.Button] = []
+        self.message = None
         self.changes = TE.changes(entry, rolled)
-        if self.changes:
+        # a participant's numbers change only in the campaign's channels: elsewhere nothing is offered for it
+        elsewhere = target.campaign_id is None and _plays(db_path, target.inv.id)
+        if self.changes and not elsewhere:
             self.apply_button = self._button(label("nt_btn_apply", lang, 80, name=target.name), "📝",
                                              self._apply, discord.ButtonStyle.danger)
         if entry.condition is not None and target.campaign_id is not None:
             self.condition_button = self._button(label("nt_btn_condition", lang, 80), "📌", self._condition,
                                                  discord.ButtonStyle.secondary)
-        if target.inv.is_pulp:
+        if target.inv.is_pulp and not elsewhere:
             for key, kind in talents:
                 if key in target.inv.talents:
                     continue
@@ -223,6 +239,10 @@ class TableNextView(discord.ui.View):
     def offers(self) -> bool:
         return bool(self.children)
 
+    async def on_timeout(self) -> None:
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
+
     def _button(self, text: str, emoji: str, cb, style) -> discord.ui.Button:
         b = discord.ui.Button(label=text, emoji=emoji, style=style)
 
@@ -230,6 +250,8 @@ class TableNextView(discord.ui.View):
             if id(b) in self.used:
                 await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
                 return
+            if self.message is None:
+                self.message = getattr(interaction, "message", None)
             await cb(interaction, b)
         b.callback = run  # type: ignore[assignment]
         self.add_item(b)
@@ -248,17 +270,23 @@ class TableNextView(discord.ui.View):
 
     # --- who may press --------------------------------------------------------------------------------------------
     async def _keeper_only(self, interaction: discord.Interaction) -> bool:
-        if self.target.campaign_id is not None and _is_keeper(self.db_path, self.target.campaign_id,
-                                                              interaction.user.id):
-            return True
-        await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
-        return False
+        if not (self.target.campaign_id is not None and _is_keeper(self.db_path, self.target.campaign_id,
+                                                                   interaction.user.id)):
+            await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+            return False
+        if not _linked(self.db_path, self.target.campaign_id, getattr(interaction, "channel_id", None)):
+            await _say(interaction, f"⚠️ {render('nt_unlinked', self.lang)}")
+            return False
+        return True
 
     async def _owner_only(self, interaction: discord.Interaction) -> bool:
-        if str(interaction.user.id) == str(self.target.inv.owner_user_id):
-            return True
-        await _say(interaction, f"⚠️ {render('nt_owner_only', self.lang, name=self.target.name)}")
-        return False
+        if str(interaction.user.id) != str(self.target.inv.owner_user_id):
+            await _say(interaction, f"⚠️ {render('nt_owner_only', self.lang, name=self.target.name)}")
+            return False
+        if self.target.campaign_id is None and _plays(self.db_path, self.target.inv.id):
+            await _say(interaction, f"⚠️ {render('nt_in_campaign', self.lang, name=self.target.name)}")
+            return False
+        return True
 
     def _ctx(self, interaction: discord.Interaction) -> Ctx:
         return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=self.lang,
@@ -371,6 +399,9 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     if not keeper:
         await _say(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
         return
+    if not _linked(parent.db_path, roll.campaign_id, roll.channel_id):
+        await _say(interaction, f"⚠️ {render('rs3_unlinked', lang)}")
+        return
     if due is None or done:
         await _say(interaction, f"⚠️ {render('nb_used', lang)}")
         return
@@ -407,7 +438,10 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         lines.append(result_text(res, lang))
     view = table_view(parent.db_path, lang, target, tr.entry, rolled)
     kwargs = {"view": view} if view is not None else {}
-    await interaction.response.send_message("\n".join(lines)[:2000], **kwargs)
+    sent = await interaction.response.send_message("\n".join(lines)[:2000], **kwargs)
+    if view is not None:
+        from apps.discord_bot.pulp_next import hold
+        hold(view, sent)
     await _redraw_roll(parent, getattr(interaction, "message", None))
 
 

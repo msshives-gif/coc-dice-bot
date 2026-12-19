@@ -543,7 +543,7 @@ roll; the bot then adds no die, and the table applies it.
 | Stout Constitution (p. 24) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
 | Stout Constitution (p. 24) | The damage and other effects of one poison or disease are halved. | manual | `/pulp talent_luck`, `/pulp wound` | Shown, not applied; costs 10 Luck, paid with `/pulp talent_luck` |
 | Tough Guy (p. 24) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
-| Tough Guy (p. 24) | Up to 5 points of the damage taken in one round of a fight are ignored. | manual | `/pulp talent_luck`, `/pulp wound` | Shown, not applied; costs 10 Luck, paid with `/pulp talent_luck` |
+| Tough Guy (p. 24) | Up to 5 points of the damage taken in one round of a fight are ignored. | manual | `/pulp talent_luck`, `/pulp wound` | Costs 10 Luck, paid with `/pulp talent_luck`; its receipt's **Enter the damage** takes the round's damage and how much to take off (0 to 5, data: `damage_reduction`) and applies the wound as `/pulp wound` does, once |
 | Keen Hearing (p. 24) | Bonus die on Listen rolls. | automatic | `/check` (listen) | The bot applies it |
 | Smooth Talker (p. 24) | Bonus die on Charm rolls. | automatic | `/check` (charm) | The bot applies it |
 | Hardened (p. 25) | No Sanity loss from attacking other people or from seeing horrific injuries or the dead. | manual | `/check`, `/pulp sanity` (SAN) | Shown, not applied |
@@ -637,7 +637,7 @@ roll; the bot then adds no die, and the table applies it.
 | 2.12 | NPC Luck (equal to POW for major NPCs), NPC Luck spends, Look Out Master | 62-63 | none |
 | 2.13 | Mooks are out of the fight at half hit points; average mook statistics | 63 | ref |
 | 2.14 | Combat tweaks: escaping melee (Dodge opposed by Fighting), knockout maneuver (1 damage), shooting through cover, prone modifiers, suppressing fire | 63-65 | ref |
-| 2.15 | Natural healing 2 hit points a day (3 with Quick Healer, or after a successful daily Medicine roll); First Aid and Medicine each restore 1D4 (4 on an Extreme success, optional for ordinary First Aid). Our reading, not the book's words: Quick Healer and a Medicine success together give 4 a day | 37-38, 66 | assist (applied to the sheet; in a campaign too, logged in its history. A Pulp hero's successful First Aid or Medicine check carries **Heal**, once: `/pulp heal` for that kind, Extreme read from the roll, for the roller's own investigator; standard 7e has no healing amount in the bot, so no button there) |
+| 2.15 | Natural healing 2 hit points a day (3 with Quick Healer, or after a successful daily Medicine roll); First Aid and Medicine each restore 1D4 (4 on an Extreme success, optional for ordinary First Aid). Our reading, not the book's words: Quick Healer and a Medicine success together give 4 a day | 37-38, 66 | assist (applied to the sheet; in a campaign too, logged in its history. A Pulp hero's successful First Aid or Medicine check carries **Heal**, once: the healing `/pulp heal` gives for that kind, Extreme read from the roll. Outside a campaign it heals the roller's own investigator; in a campaign's channel it asks whom to heal, the roller's own investigator or another active participant, listing only those below their maximum HP (no button when nobody is), and the healing goes through `/adjust`'s writer with the roller as actor, posted and in the history; standard 7e has no healing amount in the bot, so no button there) |
 | 2.16 | No major wounds for heroes. One hit for the hero's full maximum kills; one hit for half the maximum or more that also takes the hero to 0 means dying; otherwise 0 hit points is unconscious; half or more in one hit while still above 0 needs a CON roll to stay conscious | 66 | assist (`/pulp wound` lowers HP by the damage, never below 0, and says what the hit means: in a campaign through `/adjust`'s writer, posted and revertible by the Keeper; `apply:False` only says what it would mean; the outcome is also shown when `/adjust` or `/keeper adjust` lowers HP by a relative amount in a Pulp campaign, exactly when `/pulp wound` would answer) |
 | 2.17 | Dying: CON roll at the end of each round or die; First Aid stabilizes; near-death costs 0/1 SAN | 66 | ref |
 | 2.18 | Blaze of Glory: one final action with a bonus die, then the hero is dead | 69 | ref |
@@ -714,8 +714,8 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   interaction once, so this needs a fault outside the bot;
 - a participant's `/pulp heal` in a campaign is logged in its history as Pulp healing, which the Keeper cannot
   revert (as Scratch); a wrong heal is corrected with `/keeper adjust`;
-- `/pulp wound` lowers HP by the damage typed: talents that reduce damage (Tough Guy, Stout Constitution, Insane
-  constitution) are taken off by the player before typing it;
+- `/pulp wound` lowers HP by the damage typed: talents that reduce damage (Stout Constitution, Insane constitution)
+  are taken off by the player before typing it (Tough Guy's comes from the receipt of its Luck payment);
 - when a roll was stored but its message could not be shown (the warning that points to `/rolls`), the roll's
   detail in `/rolls` can still say Luck may be spent through the roll's button, though no message carries one;
 - the `declare` list still offers the Keeper's choice for Scary, Shadow and Handy while `hidden:True` is typed
@@ -954,7 +954,8 @@ Other limits:
 - lowering a characteristic on the sheet outside the campaign lowers a current value above the new maximum with no
   post or history line (until sheet edits are logged);
 - the next-step buttons (**Roll CON**, **Stay conscious (Luck)**, **Roll Sanity**) are held in memory: after a restart, or
-  30 minutes, they no longer answer and the player types the check. **Ignore the fumble**, **Heal** and **Pay the cost**
+  15 minutes, they no longer answer and the player types the check (at 15 minutes the bot removes them from a posted
+  message it still holds). **Ignore the fumble**, **Heal** and **Pay the cost**
   are keyed to their roll and act at most once whatever is pressed;
 - a psychic power's cost the hero cannot cover is only reported as owed: the bot takes nothing else (HP or anything
   the Keeper rules) for it; past the button's 30 minutes the cost is taken with `/adjust` or on the sheet;
@@ -966,4 +967,6 @@ Other limits:
 - the table next-step buttons are held in memory (15 minutes at most, gone after a restart); **Apply** in a campaign
   writes current values and POW in two steps (a refusal of the second leaves the first); **Roll the bout** is offered
   only on a participant's roll in a campaign, and a failed first roll that was then pushed still offers it once for
-  the chain.
+  the chain;
+- the bout buttons sit beside Push and Luck, so a bout rolled first stays recorded if the player then buys the roll
+  off with Luck (the Keeper can revert the Sanity from the history).

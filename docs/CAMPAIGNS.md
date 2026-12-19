@@ -35,7 +35,7 @@ Campaigns are not bound to one server: they are linked to *channels*, which may 
 |---|---|---|---|
 | Characteristics, skills, maximum HP/MP/SAN (derived) | player | `investigators`, `investigator_skills` | the player (as before) |
 | Current HP/MP/SAN/Luck, in no campaign | player | `investigators.*_current`, `luck` | the player (the sheet editor, play) |
-| The same values while the investigator plays in a campaign | player's investigator | `investigators.*_current`, `luck` | only through the campaign's channels: the player (`/adjust`, posted in the channel; Luck spends and Pulp actions there); Keeper / assistant Keepers (`/keeper adjust`, the panel) |
+| The same values while the investigator plays in a campaign | player's investigator | `investigators.*_current`, `luck` | only through the campaign's channels: the player (`/adjust`, posted in the channel; Luck spends and Pulp actions there); Keeper / assistant Keepers (`/keeper adjust`, the panel); one other case: a participant's First Aid or Medicine roll there heals another participant through **Heal** (posted, in the history, the roller as actor) |
 | Session conditions | campaign | `campaign_conditions` | Keeper / assistant Keepers |
 | Campaign rules | campaign | `campaign_rules` | primary Keeper |
 

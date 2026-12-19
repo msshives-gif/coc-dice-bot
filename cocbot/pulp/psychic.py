@@ -147,8 +147,11 @@ def _expired(conn: sqlite3.Connection, roll) -> bool:
 
 def offer(conn: sqlite3.Connection, roll) -> Optional[str]:
     """The charge the roll's message offers to pay now, or None."""
+    from cocbot.characters.service import playing_campaign
     if not _eligible(conn, roll) or roll.replaced_by is not None or paid(conn, roll) is not None:
         return None
+    if roll.luck_scope == "personal" and playing_campaign(conn, roll.investigator_id):
+        return None                 # a participant's MP change only in the campaign's channels
     return None if _expired(conn, roll) else charge(roll)
 
 

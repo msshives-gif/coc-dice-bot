@@ -104,11 +104,13 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         _, display = _talents(conn, roll)
         from apps.discord_bot.pulp_next import result_lines as next_lines
         steps = next_lines(conn, roll, lang)                  # lane Nb: a next step taken on the roll
+        from cocbot.pulp.table_effects import bout_done
+        bout = roll.campaign_id is not None and bout_done(conn, roll.id)
     if not buttons:
         display = dataclasses.replace(display, buttons=(), overflow=frozenset())
     if outside is not None:              # lane Un-c: no campaign label, no Luck footer
         name = None
-    talent_lines = roll_talent_lines(display, roll, lang)
+    talent_lines = roll_talent_lines(display, roll, lang, bout_done=bout)
     actor = f"{roll.investigator_name} · {display_name}" if roll.investigator_name else display_name
     candidates = roll.dice.get("candidates") if roll.bonus_penalty else None
     inp = CheckEmbedInput(
@@ -414,12 +416,14 @@ class LuckConfirmView(discord.ui.View):
                           effective=f"{r.effective:02d}", level=render(f"lvl_{r.effective_level.name}", self.lang),
                           before=result.luck_before, after=result.luck_after)
             embed = roll_embed(self.db_path, r, self.display_name, self.lang, self.extra_lines)
+            # the roll redrawn with the next-step buttons its new result earns (Heal, Pay the cost, ...)
+            view = roll_view(self.db_path, r, self.display_name, self.lang)
             if self.public_message is None:
-                await interaction.response.edit_message(content=done, embed=embed, view=None)
+                await interaction.response.edit_message(content=done, embed=embed, view=view)
                 return
             await interaction.response.edit_message(content=done, embed=None, view=None)
             try:
-                await self.public_message.edit(content=None, embed=embed, view=None)
+                await self.public_message.edit(content=None, embed=embed, view=view)
             except discord.HTTPException:   # message deleted or not editable: lane Nb, N6 says so in the channel
                 log.warning("Could not update public roll message for roll %s", r.id)
                 from apps.discord_bot.pulp_next import tell_luck_unseen

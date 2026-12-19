@@ -24,7 +24,7 @@ GROUP_TOKENS: Dict[str, str] = {
     "@science": "science",
     "@psychic": "psychic",
 }
-EFFECT_KEYS = ("healing_per_day", "luck_recovery_bonus", "starting_skill", "unlocks", "psychic_costs")
+EFFECT_KEYS = ("healing_per_day", "luck_recovery_bonus", "starting_skill", "unlocks", "psychic_costs", "damage_reduction")
 # lane Np: a psychic power's magic-point cost (Psychic Power's "psychic_costs"): dice like 1D6+1, a number, or "varies"
 # (the amount depends on the task: the player enters it); "push": the extra cost of a pushed roll, when one is given.
 PSYCHIC_COST_RE = r"^(?:[1-9]D[1-9][0-9]*(?:\+[1-9][0-9]?)?|[1-9][0-9]?|varies)$"
@@ -435,6 +435,9 @@ def validate(conn: sqlite3.Connection) -> List[str]:
             check_skill(where, tok)
         if "starting_skill" in eff:
             check_skill(where, eff["starting_skill"]["skill"])
+        if "damage_reduction" in eff and (isinstance(eff["damage_reduction"], bool)
+                                          or not isinstance(eff["damage_reduction"], int) or eff["damage_reduction"] < 1):
+            problems.append(f"{where}: bad damage_reduction")
         for skill, c in eff.get("psychic_costs", {}).items():       # lane Np
             check_skill(where, skill)
             push = c.get("push")

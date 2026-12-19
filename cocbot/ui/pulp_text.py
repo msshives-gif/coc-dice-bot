@@ -317,13 +317,14 @@ def talent_check_lines(talent_keys: Sequence[str], subject_kind: str, subject_ke
     return lines
 
 
-def roll_talent_lines(display, roll, lang: str) -> List[str]:
+def roll_talent_lines(display, roll, lang: str, bout_done: bool = False) -> List[str]:
     """The talent lines of a roll message, from the recorded rows (lane T2, U2): the automatic die, each declared
     part (applied by the bot; its failure consequence, for the Keeper, when the roll did not meet its required
     difficulty), each part applied after the roll (who applied it, the roll it replaces), then the held manual
     parts on the subject not used on the roll, worked out now: press its button / declare it next time / its how.
     ``display`` is a cocbot.pulp.roll_talents.TalentDisplay. Every line that depends on the outcome reads the roll as
-    it stands now (lane T3, V10: after Luck turns a failure into a success, no failure is emphasised)."""
+    it stands now (lane T3, V10: after Luck turns a failure into a success, no failure is emphasised). ``bout_done``: the
+    Keeper rolled the bout of this roll's chain (lane Nt, T6), so a failed part that calls for one says it was applied."""
     from cocbot.pulp.roll_talents import consequence
     dl = data_lang(lang)
     campaign = keeper_applies(roll=roll)                     # lane T4, W4
@@ -349,7 +350,9 @@ def roll_talent_lines(display, roll, lang: str) -> List[str]:
                                     talent=name, effect=effect, luck=t.luck_cost))
             if part is not None and part.on_fail:
                 due, versus, number = consequence(part, roll)
-                if versus:                    # W2: judged by hand against the part's own number, said so
+                if due and bout_done and part.fail_bout:
+                    lines.append(render("nt_rt_bout_applied", dl, tag=tag("manual"), talent=name))
+                elif versus:                    # W2: judged by hand against the part's own number, said so
                     lines.append(render("pp_rt_failed_versus" if due else "pp_rt_met_versus", dl, tag=tag("manual"),
                                         talent=name, versus=versus, number=f"{number:02d}",
                                         difficulty=_difficulty(roll.difficulty), text=part.on_fail))
