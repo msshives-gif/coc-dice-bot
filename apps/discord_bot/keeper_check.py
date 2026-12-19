@@ -27,13 +27,13 @@ def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id
     """The participant's sheet for a Keeper or assistant of the campaign (an active participant only): what the
     player's own sheet view shows (the campaign's values; the campaign note that tells the player how to change them is
     left out, and the panel shows the conditions). Refusals raise as CampaignService.entry's do."""
-    from apps.discord_bot.views import creation_notes_field, made_for_field, mark_ticks
+    from apps.discord_bot.views import creation_notes_field, made_for_field, mark_ticks, with_own_language
     from cocbot.db.repo_skill_defs import skill_display_names
     from cocbot.specializations import names_for
     from cocbot.ui.sheet_embed import build_sheet_embed
     svc = CampaignService(conn)
     entry = svc.entry(actor_id, campaign_id, investigator_id)
-    shown = entry.investigator
+    shown = with_own_language(entry.investigator)
     names = skill_display_names(conn, shown.skills.keys())
     names.update(names_for(conn, list(shown.skills), lang, investigator=shown))
     ticks = mark_ticks(conn, shown.id, names, lang)          # lane B3: as the player's own sheet shows them

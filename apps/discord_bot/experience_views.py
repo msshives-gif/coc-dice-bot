@@ -134,8 +134,8 @@ def package_screen(r: R, check, ppage: int = 0, alloc_page: int = 0, mode: str =
         keys = chunks[ppage]
         pkg = load_package_points(r.svc.conn, inv.id)
         bases = skill_bases(r.svc.conn, inv)
-        for key, family, _ in named_specs:
-            bases.setdefault(key, bases.get(family))
+        for key, family, _, *base in named_specs:      # named, not saved yet: the base given, else the family's
+            bases.setdefault(key, base[0] if base else bases.get(family))
         rows = {row.key: row for row in check.rows}
         out = []
         for k in keys:
@@ -262,7 +262,7 @@ class PackageView(StepView):
                 read = {"rev": None}
                 try:
                     _, result = xp.ExperienceService(svc.conn).allocate(
-                        self.ctx.owner_id, self.investigator_id, proposals, self.mode, pending=named_specs,
+                        self.ctx.owner_id, self.investigator_id, proposals, MODE_SET, pending=named_specs,
                         expect_rev=self.rev)
                 except xp.PackageRejected as e:
                     errors = list(e.result.errors)
@@ -331,12 +331,10 @@ class PackagePointsModal(OwnedModal):
                          parent.investigator_id, rev=parent.rev)
         self.parent = parent
         self.inputs: Dict[str, Tuple[discord.ui.TextInput, int]] = {}
-        set_mode = parent.mode == MODE_SET
-        for key in parent.keys:
+        for key in parent.keys:             # always the number of package points the skill is to hold (set)
             _, current, total = parent.values.get(key, (0, 0, 0))
             field = points_field_label(lang, parent.names.get(key, key), total, "package", current)
-            ti = (_text(field, current, max_length=3, placeholder=label("pc_ap_ph", lang, 100)) if set_mode else
-                  _text(field, None, max_length=4, placeholder=label("field_ph_add", lang, 100)))
+            ti = _text(field, current, max_length=3, placeholder=label("xp_ph", lang, 100))
             self.inputs[key] = (ti, current)
             self.add_item(ti)
 
@@ -345,11 +343,11 @@ class PackagePointsModal(OwnedModal):
         out: Dict[str, Optional[int]] = {}
         errors: List[Msg] = []
         for key, (ti, current) in self.inputs.items():
-            if signed_in_set(ti.value, self.parent.mode):
+            if signed_in_set(ti.value, MODE_SET):
                 errors.append(Msg("batch_signed_in_set", {}, skill=key, text=ti.value.strip()))
                 continue
             try:
-                value = parse_points(ti.value, self.parent.mode, current)
+                value = parse_points(ti.value, MODE_SET, current)
             except ValueError as e:
                 errors.append(Msg("batch_bad_number", {}, skill=key, text=str(e)))
                 continue

@@ -71,6 +71,9 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
         text += "\n" + notes_text(notes, lang)
     post = render("un_post_joined" if status == "active" else "un_post_requested", lang, name=inv.name,
                   user=mention(user_id), campaign=camp.name, keeper=keeper_mention(conn, campaign_id))
+    package = [n for n in notes if getattr(n, "code", None) == "xp_join_note"]   # lane X: the table hears it too
+    if package:
+        post += "\n" + notes_text(package, lang)
     return text[:2000], post
 
 

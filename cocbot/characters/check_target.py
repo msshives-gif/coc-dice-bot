@@ -131,10 +131,11 @@ def resolve_check_target(
 
     from cocbot.occupations.service import skill_offered
     in_force = inv.ruleset if inv is not None else (ruleset or default_ruleset())
-    skill = resolve_skill(text, lang=lang, conn=conn)
     from cocbot.specializations import OWN_LANGUAGE, is_own_language_name
-    if skill is None and is_own_language_name(inv, text):        # "/check English": the hero's own language
-        skill = resolve_skill(OWN_LANGUAGE, lang=lang, conn=conn)
+    if is_own_language_name(inv, text):        # "/check English": the hero's own language, before any skill of
+        skill = resolve_skill(OWN_LANGUAGE, lang=lang, conn=conn)   # that name another player has made
+    else:
+        skill = resolve_skill(text, lang=lang, conn=conn)
     if skill is None or not skill_offered(conn, in_force, skill.key):
         raise CheckTargetError(Msg("ct_unknown", text=text))
 

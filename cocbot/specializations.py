@@ -191,16 +191,16 @@ def display_names(conn: sqlite3.Connection, parent_key: str, label: str) -> Dict
     return {lang: spec_name(conn, parent_key, label, lang) for lang in ("en", "zh")}
 
 
-def carried(conn: sqlite3.Connection, keys: Sequence[str]) -> List[Tuple[str, str, str]]:
-    """(key, family, stored label) of each defined specialization among ``keys``: what a screen carries so
-    that a save after the definition went (its last use removed) makes it again (``ensure_all``), and so
-    that its name can still be shown."""
+def carried(conn: sqlite3.Connection, keys: Sequence[str]) -> List[Tuple]:
+    """(key, family, stored label) of each defined specialization among ``keys``, with its base as a fourth item
+    in a TYPED_BASE family: what a screen carries so that a save after the definition went (its last use
+    removed) makes it again with the same base (``ensure_all``), and so that its name can still be shown."""
     out = []
     for key in dict.fromkeys(k for k in keys if family_of(k)):
-        row = conn.execute("SELECT parent_key, spec_label FROM skill_defs WHERE key = ? AND parent_key IS NOT NULL",
-                           (key,)).fetchone()
+        row = conn.execute("SELECT parent_key, spec_label, base FROM skill_defs WHERE key = ? "
+                           "AND parent_key IS NOT NULL", (key,)).fetchone()
         if row is not None:
-            out.append((key, row[0], row[1]))
+            out.append((key, row[0], row[1], row[2]) if row[0] in TYPED_BASE else (key, row[0], row[1]))
     return out
 
 
@@ -306,8 +306,8 @@ def prepare(conn: sqlite3.Connection, parent_key: str, label: object) -> Tuple[s
 def existing_skill(conn: sqlite3.Connection, parent_key: str, text: object) -> Optional[Tuple[str, str]]:
     """(key, English name) of the skill a label leads to instead of a new specialization: for a FIXED_CATEGORY
     family a fixed member of its category whose name (either language), alias or key has the label's normal
-    form; for Custom skill any skill, specializations included (a specialization also by its spec_label). None
-    otherwise, and for the other families."""
+    form; for Custom skill any skill, specializations included by their names (a specialization's bare label is
+    refused instead, _refuse_taken: two different skills). None otherwise, and for the other families."""
     if parent_key not in FIXED_CATEGORY and parent_key != CUSTOM:
         return None
     nf = normal_form(text)
@@ -318,9 +318,8 @@ def existing_skill(conn: sqlite3.Connection, parent_key: str, text: object) -> O
     rows = conn.execute(
         f"SELECT sd.key, i.name FROM skill_def_i18n i JOIN skill_defs sd ON sd.skill_id = i.skill_id WHERE {where} "
         f"UNION ALL SELECT sd.key, a.alias FROM skill_def_aliases a JOIN skill_defs sd ON sd.skill_id = a.skill_id "
-        f"WHERE {where} UNION ALL SELECT sd.key, sd.key FROM skill_defs sd WHERE {where} "
-        f"UNION ALL SELECT sd.key, sd.spec_label FROM skill_defs sd WHERE sd.spec_label IS NOT NULL AND {where}",
-        args * 4)
+        f"WHERE {where} UNION ALL SELECT sd.key, sd.key FROM skill_defs sd WHERE {where}",
+        args * 3)
     for key, name in rows:
         if normal_form(name) == nf:
             en = conn.execute("SELECT i.name FROM skill_def_i18n i JOIN skill_defs sd ON sd.skill_id = i.skill_id "
@@ -344,7 +343,9 @@ def _refuse_taken(conn: sqlite3.Connection, parent_key: str, key: str, text: str
     """Refuse a label whose names would identify another skill: its normal form equals that of the label
     part of another skill's name or alias in this family ("Language(Own)": Own, Ówn, Own.), or a name or
     alias it would create (either language, with or without the space) has the normal form of another
-    skill's name, alias or key. Compared in Python with ``normal_form``, never with SQL lower()."""
+    skill's name, alias or key. Also refused: a custom skill whose label is the bare label of a specialization of
+    another family, and the other way round ("Pottery" beside "Art/Craft (Pottery)"): two skills a bare name
+    could not tell apart. Compared in Python with ``normal_form``, never with SQL lower()."""
     label_nf = normal_form(text)
     wanted = {normal_form(n) for n in display_names(conn, parent_key, text).values()}
     family = {normal_form(family_name(parent_key))} | {normal_form(r[0]) for r in conn.execute(
@@ -361,6 +362,12 @@ def _refuse_taken(conn: sqlite3.Connection, parent_key: str, key: str, text: str
         if normal_form(name) in wanted or (parts is not None and normal_form(parts[1]) == label_nf
                                            and normal_form(parts[0]) in family):
             raise ValidationError(Msg("spec_label_taken", name=name, skill=other))
+    for other_parent, other_label in conn.execute(
+            "SELECT parent_key, spec_label FROM skill_defs WHERE parent_key IS NOT NULL AND spec_label IS NOT NULL "
+            "AND key <> ?", (key,)):
+        if (parent_key == CUSTOM) != (other_parent == CUSTOM) and normal_form(other_label) == label_nf:
+            raise ValidationError(Msg("spec_twin_taken", name=text,
+                                      skill=display_names(conn, other_parent, other_label)))
 
 
 def ensure(conn: sqlite3.Connection, parent_key: str, label: object, base: object = None) -> str:

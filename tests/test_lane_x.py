@@ -1,8 +1,16 @@
-"""Lane X: experience packages (docs/PULP.md "Experience packages"). Two guards: taking a package lowers Sanity by
+"""Lane X: experience packages (docs/PULP.md "Experience packages"). Guards: taking a package lowers Sanity by
 its kept roll and opens points only for its skills, with a "two of" group refusing a third; dropping it gives the
-points and the Sanity back, and taking it again reuses the roll."""
+points and the Sanity back, and taking it again reuses the roll; what it took from Sanity comes back exactly even when
+current Sanity was stored in between, or when the Mythos package lowered the maximum (fix run B6); a Firearms skill
+named with its base on the package screen takes package points (fix run B6)."""
 import random
 import unittest
+
+try:
+    import discord  # noqa: F401
+    HAVE_DISCORD = True
+except ImportError:  # pragma: no cover
+    HAVE_DISCORD = False
 
 from cocbot.characters.experience import ExperienceService, PackageRejected, taken
 from cocbot.characters.service import InvestigatorService
@@ -46,6 +54,65 @@ class ExperiencePackageTests(unittest.TestCase):
         self.assertEqual((hero.san, hero.skills.get("law"), hero.experience_package), (45, None, None))
         again = self.xp.take(ALICE, self.id, "police")
         self.assertEqual(taken(self.conn, again).roll, first)    # the same roll, not a new one
+
+
+    def test_sanity_comes_back_exactly_after_a_stored_value(self):
+        hero = self.xp.take(ALICE, self.id, "police")
+        roll = taken(self.conn, hero).roll["total"]
+        self.inv.set_resources(ALICE, self.id, san="")          # the editor's form, SAN left blank: stored now
+        self.assertEqual(self.inv.get(ALICE, self.id).san_current, 45 - roll)
+        self.assertEqual(self.xp.drop(ALICE, self.id).san, 45)
+
+    def test_mythos_maximum_falling_is_given_back(self):
+        self.inv.set_characteristics(ALICE, self.id, {**FULL, "POW": 90})
+        self.inv.set_resources(ALICE, self.id, san="90")
+        hero = self.xp.take_mythos(ALICE, self.id, "15", False)  # not a believer: only the maximum falls
+        self.assertEqual((hero.derived().san_max, hero.san), (84, 84))
+        self.assertEqual(self.xp.drop(ALICE, self.id).san, 90)
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class PackageScreenNamingTests(unittest.TestCase):
+    def test_a_firearm_named_with_its_base_takes_package_points(self):
+        import asyncio
+        import os
+        import tempfile
+        from apps.discord_bot import experience_views as xv
+        from apps.discord_bot.creation_views import render_step
+        from apps.discord_bot.views import Ctx
+        from cocbot.db.connection import get_conn
+        from cocbot.occupations.service import load_package_points
+        from tests.test_discord_layer import fake_interaction, set_input
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(dice.set_rng, dice.current_rng())           # its own dice, whatever a test before left
+        dice.set_rng(random.Random(3))
+        db = os.path.join(tmp.name, "bot.sqlite3")
+        fresh_db(db).close()
+        with get_conn(db) as conn:
+            svc = InvestigatorService(conn)
+            iid = svc.create(ALICE, "Ada").id
+            svc.set_characteristics(ALICE, iid, FULL)
+            svc.update_bio(ALICE, iid, age=30)
+            CreationService(conn).set_occupation(ALICE, iid, "police_detective")
+            ExperienceService(conn).take(ALICE, iid, "crime")      # its "one of" combat and firearms skills
+
+        async def run():
+            ctx = Ctx(db_path=db, owner_id=int(ALICE), guild_id=1, lang="en")
+            _, view = render_step(ctx, iid, "allocation", screen="package")
+            it = fake_interaction(int(ALICE))
+            await next(b for b in view.add_buttons if "Firearms" in b.label).callback(it)
+            naming = it.response.calls[-1][2]["view"]
+            it = fake_interaction(int(ALICE))
+            await naming.named(it, "Crossbow", None, "20")           # a new firearm with its base: four values
+            modal = xv.PackagePointsModal(it.response.calls[-1][2]["view"])
+            set_input(modal.inputs["firearms__crossbow"][0], "15")
+            await modal.on_submit(fake_interaction(int(ALICE)))
+
+        asyncio.run(run())
+        with get_conn(db) as conn:
+            self.assertEqual(load_package_points(conn, iid), {"firearms__crossbow": 15})
+            self.assertEqual(InvestigatorService(conn).get(ALICE, iid).skills["firearms__crossbow"], 35)
 
 
 if __name__ == "__main__":

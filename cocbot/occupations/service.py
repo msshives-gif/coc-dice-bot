@@ -252,7 +252,8 @@ def sync_allocated_skills(conn: sqlite3.Connection, inv: Investigator) -> None:
     arch = _extra_points(conn, inv)          # archetype and experience package points (lane X)
     starts = talent_starting_values(inv)
     from cocbot.characters.experience import package_starting_values
-    for k, v in package_starting_values(conn, inv).items():   # lane X: the Mythos package's Cthulhu Mythos
+    package_starts = package_starting_values(conn, inv)
+    for k, v in package_starts.items():                       # lane X: the Mythos package's Cthulhu Mythos
         starts[k] = max(starts.get(k, 0), v)
     values: Dict[str, int] = {}
     for key in dict.fromkeys(list(points) + list(arch) + list(starts)):
@@ -276,6 +277,10 @@ def sync_allocated_skills(conn: sqlite3.Connection, inv: Investigator) -> None:
             """,
             (inv.id, key, value),
         )
+    for key in package_starts:      # lane X: the package's value wins over a lower one entered by hand before it
+        conn.execute("UPDATE investigator_skills SET value=?, source='allocation', "
+                     "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE investigator_id=? AND skill_key=? "
+                     "AND specialization='' AND source='manual' AND value<?", (values[key], inv.id, key, values[key]))
     keep = list(values)
     marks = ",".join("?" for _ in keep) or "''"
     conn.execute(

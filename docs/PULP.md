@@ -1103,7 +1103,8 @@ Other limits:
   Pulp hero with the low-pulp hit points option gets the full hit points back, Move becomes 9 when STR or DEX equals
   SIZ (the bot gives 8), and Sanity's maximum is cleared when the Cthulhu Mythos box is emptied (the bot always writes
   it, 0 included). A previewer with no form layer (some phone and chat previews) shows the sheet empty. The portrait
-  is not placed (the bot keeps only its link), the Own language line has no name (the bot does not store one), the
+  is not placed (the bot keeps only its link), the lines of the boxes that hold several lines follow the font's own
+  spacing rather than the printed rules (so a rule can run through a line of text), the
   fellow investigators' player names, starting Luck and the five status boxes are left blank, and skills past the
   sheet's named and custom lines are listed in the reply instead. Text the sheet's font cannot draw (Chinese) is
   written but shows as blanks unless the bot's operator adds a font (`cjk.ttf`); a player who later types new

@@ -1375,11 +1375,11 @@ CATALOG: Dict[str, tuple] = {
                         "(page {p}/{pages})",
                         "`{occ}` 本职技能 · `{form}` 当前表单中的本职技能（第 {p}/{pages} 页）"),
     "sp_legend_points": ("A skill holding points shows, after its value, its base and the points added "
-                         "(`o` occupation, `i` interest).",
-                         "有点数的技能在数值之后列出基础值和所加点数（`o` 职业，`i` 兴趣）。"),
+                         "(`o` occupation, `i` interest, `p` experience package).",
+                         "有点数的技能在数值之后列出基础值和所加点数（`o` 职业，`i` 兴趣，`p` 经历背景）。"),
     "sp_legend_points_pulp": ("A skill holding points shows, after its value, its base and the points added "
-                              "(`o` occupation, `i` interest, `a` archetype).",
-                              "有点数的技能在数值之后列出基础值和所加点数（`o` 职业，`i` 兴趣，`a` 原型）。"),
+                              "(`o` occupation, `i` interest, `a` archetype, `p` experience package).",
+                              "有点数的技能在数值之后列出基础值和所加点数（`o` 职业，`i` 兴趣，`a` 原型，`p` 经历背景）。"),
     "sp_legend_credit": ("`Credit ({lo}-{hi})` is Credit Rating with the range this occupation allows.",
                          "`Credit ({lo}-{hi})` 即信誉及该职业允许的范围。"),
     "tag_occ": ("occupation", "职业"),
@@ -1393,6 +1393,10 @@ CATALOG: Dict[str, tuple] = {
     "sp_key_field": ("Key", "图例"),
     "edit_one_desc_pulp": ("occupation {occ} · interest {interest} · archetype {arch} · total {total}",
                            "职业 {occ} · 兴趣 {interest} · 原型 {arch} · 合计 {total}"),
+    "edit_one_desc_xp": ("occupation {occ} · interest {interest} · package {pkg} · total {total}",
+                         "职业 {occ} · 兴趣 {interest} · 经历 {pkg} · 合计 {total}"),
+    "edit_one_desc_pulp_xp": ("occ {occ} · int {interest} · arch {arch} · package {pkg} · total {total}",
+                              "职业 {occ} · 兴趣 {interest} · 原型 {arch} · 经历 {pkg} · 合计 {total}"),
     # --- rearranging rolled characteristics (cocbot.mechanics.arrangement) ----------------------
     "arr_btn": ("Rearrange", "调整掷骰分配"),
     "arr_title": ("{name} — Rearrange rolls", "{name} — 调整掷骰分配"),
@@ -1503,6 +1507,8 @@ CATALOG: Dict[str, tuple] = {
                              "专精名称至少要有一个字母或数字。"),
     "spec_label_taken": ("\"{name}\" is already the name of {skill}. Choose another name.",
                          "“{name}”已是{skill}的名称，请换一个名称。"),
+    "spec_twin_taken": ("\"{name}\" is already a skill: **{skill}**. Use that one, or choose another name.",
+                        "“{name}”已是一项技能：**{skill}**。请使用该技能，或换一个名称。"),
     "group_stale": ("These choices changed after this screen was shown (another panel?). Nothing was saved: "
                     "check the points that would be returned below and save again.",
                     "此页面显示之后这些选择已有变动（另一个面板？）。未保存任何内容：请查看下方将退回的点数后再保存。"),
@@ -2379,6 +2385,7 @@ CATALOG: Dict[str, tuple] = {
     "xp_change": ("{skill}: package {old} → {new} (skill now {total})", "{skill}：经历 {old} → {new}（技能现为 {total}）"),
     "xp_left": ("Package points left: {left}.", "剩余经历点数：{left}。"),
     "xp_modal": ("Set package points ({left} left)", "设定经历点数（剩余 {left}）"),
+    "xp_ph": ("Package points this skill holds (blank = 0)", "该技能的经历点数（留空 = 0）"),
     "xp_tag": ("package", "经历"),
     "xp_btn": ("Experience package", "经历背景"),
     "xp_spec_intro": ("Package points go to the specialization you name. It is listed on the package screen until you "

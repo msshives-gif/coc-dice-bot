@@ -47,6 +47,16 @@ class CheckTargetTests(unittest.TestCase):
         t = self.r(ALICE, "listen")
         self.assertEqual((t.value, t.detail, t.base_value), (20, "base", 20))
 
+    def test_own_language_name_is_not_taken_over_by_another_players_skill(self):
+        # fix run B6: Bob's custom skill "English" must not change what Alice's own language "English" rolls
+        svc = InvestigatorService(self.conn)
+        alice = svc.active(ALICE, GUILD)
+        svc.set_skill(ALICE, alice.id, "Language (Own) (English)", 80)
+        bob = svc.active(BOB, GUILD)
+        svc.set_skill(BOB, bob.id, "Custom skill (English)", 30, base=10)
+        t = self.r(ALICE, "English")
+        self.assertEqual((t.key, t.value), ("language_own", 80))
+
     def test_derived_skill_uses_investigator(self):
         self.assertEqual(self.r(ALICE, "dodge").value, 35)
         self.assertEqual(self.r(BOB, "Dodge").value, 20)

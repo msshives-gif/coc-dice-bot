@@ -53,6 +53,15 @@ BACKSTORY_FIELDS = {"description": "background_personal_description", "ideology"
                     "injuries": "background_injuries", "phobias": "background_phobias_manias",
                     "tomes": "background_tomes_spells", "encounters": "background_encounters_with_strange_entities"}
 STORY_FIELDS = ("background_my_story_1", "background_my_story_2")
+# boxes whose printed heading sits on their first line: their text starts on the line below (an empty first line in
+# the drawn look; the field's value keeps the text itself)
+HEADED_FIELDS = frozenset(BACKSTORY_FIELDS.values())
+# single-line fields written on a printed rule: the drawn text is raised by up to RULE_RAISE points (as far as the box
+# leaves room above it) so the rule runs under the letters, not through them
+RULED_FIELD = re.compile(r"skill_.+_name|weapon_\d+(_name|_damage|_number_of_attacks|_range|_ammo|_malfunction)"
+                         r"|associates_character_\d+_name")
+RULE_RAISE = 2.5
+CAP_HEIGHT = 0.73              # of the field font, per point of size: how high the letters reach above the baseline
 GEAR_FIELDS = ("resources_gear_posessions_1", "resources_gear_posessions_2")
 
 
@@ -98,6 +107,12 @@ def _put_char(v: SheetValues, prefix: str, value: Optional[int]) -> None:
     v.text[prefix] = str(value)
     v.text[f"{prefix}_half"] = str(value // 2)
     v.text[f"{prefix}_fifth"] = str(value // 5)
+
+
+def starting_san(inv: Investigator) -> Optional[int]:
+    """Starting Sanity as the sheet prints it: POW, less what an experience package took from it (lane X)."""
+    start = inv.derived().san_start
+    return None if start is None else max(0, int(start) - int(inv.experience_san or 0))
 
 
 def slot_group(key: str, category: Optional[str]) -> str:
@@ -148,7 +163,7 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     d = inv.derived()
     for name, value in (("attribute_hit_point_max", d.hp_max), ("attribute_hit_point_current", inv.hp),
                         ("attribute_magic_points_max", d.mp_max), ("attribute_magic_points_current", inv.mp),
-                        ("attribute_luck_current", inv.luck), ("attribute_sanity_starting", d.san_start),
+                        ("attribute_luck_current", inv.luck), ("attribute_sanity_starting", starting_san(inv)),
                         ("attribute_sanity_current", inv.san), ("attribute_sanity_max", d.san_max),
                         ("attribute_move", d.mov), ("attribute_build", d.build),
                         ("attribute_damage_bonus", d.damage_bonus)):
@@ -157,6 +172,8 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     if inv.san is not None:
         t["attribute_sanity_insane"] = str(inv.san // 5)
 
+    if inv.own_language:                                 # the own language's name on its line (migration 113)
+        t["skill_language_own_name"] = inv.own_language
     # skills: every fixed one (its value, else its base; Cthulhu Mythos always, 0 too)
     bases = skill_bases(conn, inv)
 
@@ -171,10 +188,10 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
         v.slots[key] = part
     rows = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT key, category_key, spec_label FROM skill_defs")}
     en = skill_display_names(conn, list(inv.skills), "en")
-    # named slots: only skills raised above their base, the highest values first; a skill of a group with no slot
-    # left goes to the custom lines, then overflows
+    # named slots: only skills whose value is not their base (raised, or set below it), the highest values first; a
+    # skill of a group with no slot left goes to the custom lines, then overflows
     raised = sorted((k for k in inv.skills if k not in fixed_keys and k in rows
-                     and value_of(k) > int(bases.get(k) or 0)),
+                     and value_of(k) != int(bases.get(k) or 0)),
                     key=lambda k: (-value_of(k), en.get(k, k).casefold(), k))
     leftover: List[str] = []
     free = {g: slot_parts(kind, g) for g in SLOTS if g != "custom"}
@@ -437,6 +454,38 @@ def _vector_ticks(writer, names: Set[str]) -> None:
             normal.get_object()[NameObject("/Yes")] = writer._add_object(s)
 
 
+_TD = re.compile(rb"(BT\s*/\S+\s+([\d.]+)\s+Tf[^\n]*\n\s*)([\d.]+) ([\d.]+) Td")
+
+
+def _raise_ruled(writer, names: Set[str]) -> None:
+    """Lift the one line of text pypdf drew in each single-line RULED_FIELD by up to RULE_RAISE points, as far as the
+    box leaves room above the letters (the drawn look only)."""
+    for page in writer.pages:
+        for a in page.get("/Annots", []) or []:
+            a = a.get_object()
+            parent = a["/Parent"].get_object() if "/Parent" in a else a
+            nm = a.get("/T") or parent.get("/T")
+            if nm not in names or not RULED_FIELD.fullmatch(str(nm)) or "/AP" not in a:
+                continue
+            if int(a.get("/Ff", parent.get("/Ff", 0)) or 0) & 4096:
+                continue                                          # multiline: left as drawn
+            ref = a["/AP"].get("/N")
+            stream = ref.get_object() if ref is not None else None
+            if stream is None or not hasattr(stream, "get_data"):
+                continue
+            data = stream.get_data()
+            height = float(stream["/BBox"][3]) - float(stream["/BBox"][1])
+            found = _TD.search(data)
+            if found is None:
+                continue
+            size, x, y = float(found.group(2)), found.group(3), float(found.group(4))
+            lift = min(RULE_RAISE, max(0.0, height - 0.5 - y - CAP_HEIGHT * size))
+            if lift <= 0:
+                continue
+            new = data[:found.start(3)] + x + b" " + f"{y + lift:.3f}".encode() + b" Td" + data[found.end():]
+            stream.set_data(new)
+
+
 def fill(blank: Path, values: SheetValues, cjk_font: Optional[Path] = None) -> FillResult:
     """The blank sheet with ``values`` filled in, as PDF bytes. ``cjk_font``: a TrueType font for text the sheet's
     font cannot draw (None, or no such file: that text is filled anyway and its fields are named in the result)."""
@@ -502,16 +551,17 @@ def _fill(blank: Path, values: SheetValues, cjk_font: Optional[Path]) -> FillRes
             continue
         box = layout[k]
         ok = True
+        drawn = "\n" + s if k in HEADED_FIELDS and box[3] else s      # below the printed heading
         if k in unencodable and cjk_name:
             if box[3]:
-                out, size, ok = _cjk_fit(s, box)
+                out, size, ok = _cjk_fit(drawn, box)
                 fields[k] = (out, cjk_name, size)
             else:
                 fields[k] = (s, cjk_name, 0)
         elif k in unencodable or box[2] == 0:
             continue                       # drawn as blanks anyway; or the sheet sizes this field itself
         else:
-            out, size, ok = _fit(m, s, box, min(start.get(k, box[2]), box[2]))
+            out, size, ok = _fit(m, drawn, box, min(start.get(k, box[2]), box[2]))
             if out != s or size != box[2]:
                 fields[k] = (out, FIELD_FONT, size)
         if not ok:
@@ -520,6 +570,7 @@ def _fill(blank: Path, values: SheetValues, cjk_font: Optional[Path]) -> FillRes
     if on:
         _vector_ticks(writer, set(on))
     writer.update_page_form_field_values(None, fields, auto_regenerate=False)
+    _raise_ruled(writer, set(fields))
     if on:
         writer.update_page_form_field_values(None, on, auto_regenerate=None)
     # the drawn look holds the wrapped text; the value keeps the text itself, so a viewer that redraws a field on an

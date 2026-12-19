@@ -59,13 +59,23 @@ def campaign_context_for(svc: InvestigatorService, inv: Investigator, channel_id
     return cctx if cctx is not None and cctx.investigator.id == inv.id else None
 
 
+def with_own_language(inv: Investigator) -> Investigator:
+    """The investigator as its sheet lists it: an own language named but given no value is shown at its EDU base."""
+    from cocbot.specializations import OWN_LANGUAGE
+    edu = inv.characteristics.get("EDU")
+    if not inv.own_language or OWN_LANGUAGE in inv.skills or edu is None:
+        return inv
+    import dataclasses
+    return dataclasses.replace(inv, skills={**inv.skills, OWN_LANGUAGE: int(edu)})
+
+
 def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[int],
                 channel_id: Optional[int] = None, lang: str = "en") -> discord.Embed:
     """The sheet; in a campaign channel the investigator plays in, with a note naming the campaign."""
     from cocbot.campaigns.service import CampaignService
     from cocbot.ui.keeper_text import campaign_sheet_note
     cctx = campaign_context_for(svc, inv, channel_id)
-    shown = cctx.investigator if cctx is not None else inv
+    shown = with_own_language(cctx.investigator if cctx is not None else inv)
     names = skill_display_names(svc.conn, shown.skills.keys())
     from cocbot.specializations import names_for         # a specialization: the family in the viewer's language
     names.update(names_for(svc.conn, list(shown.skills), lang, investigator=shown))
@@ -641,7 +651,15 @@ class EditorView(OwnedView):
             embed, _ = render_panel(self.ctx, fresh.id)
             view = EditorView(self.ctx, fresh, confirm="finish", in_campaign=self._in_campaign())
             code = "pc_basic_finish_warning" if fresh.is_pulp else "basic_finish_warning"
-            await interaction.response.edit_message(content=render(code, self.ctx.lang), embed=embed, view=view)
+            content = render(code, self.ctx.lang)
+            if fresh.experience_package:          # lane X: the package's age is checked at Finish
+                from cocbot.characters import experience
+                from cocbot.i18n import localize
+                p = experience.package(fresh.experience_package)
+                age = experience.age_problem(fresh, p) if p is not None else None
+                if age is not None:
+                    content += "\n❌ " + localize(age, self.ctx.lang)
+            await interaction.response.edit_message(content=content[:2000], embed=embed, view=view)
             return
         with service(self.ctx) as svc:
             inv = svc.finalize(self.ctx.owner_id, self.inv.id, expect_rev=self.rev)

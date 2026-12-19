@@ -899,6 +899,15 @@ class InvestigatorService:
             n = int(talents_allowed) if talents_allowed is not None else talents_in_force(self.conn, inv)
             if n != inv.creation_talents:
                 talents["creation_talents"] = n
+        if not inv.occupation_id and inv.experience_package:
+            # lane X: a basic sheet skips the creation checks, but not its experience package's age, which may
+            # have changed since the package was taken (the occupation's checks include it)
+            from cocbot.characters import experience
+            p = experience.package(inv.experience_package)
+            age = experience.age_problem(inv, p) if p is not None else None
+            if age is not None:
+                from cocbot.i18n import Msg
+                raise InvalidState(Msg("not_finished", errors=[age]))
         if inv.occupation_id:
             # Occupation-based creation: the full skill-point rules must pass.
             from cocbot.occupations.service import CreationService, UnspentPulpPoints

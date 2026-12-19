@@ -149,29 +149,29 @@ def _budget_line(check: CreationCheck, lang: str, pulp: bool, archetype_name: Op
 
 
 def rows_table(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = "en", pulp: bool = False) -> str:
-    """Skill rows with their points. pulp=True adds the archetype-point column (docs/PULP.md 1.13)."""
+    """Skill rows with their points. pulp=True adds the archetype-point column (docs/PULP.md 1.13); experience package
+    points (lane X) get theirs when a row holds some."""
+    pkg = any(r.package_points for r in rows)
     if lang != "en":
         # CJK text is double-width in code blocks, so use a list instead of columns.
         occ_l, int_l = ("职", "兴") if lang == "zh" else ("Occ", "Int")
         arc_l = "原" if lang == "zh" else "Arc"
+        pkg_l = "经历" if lang == "zh" else "Pkg"
         lines = [f"**{_n(names, r.key)}** {r.base} + {occ_l}{r.occupation_points} + {int_l}{r.interest_points}"
                  + (f" + {arc_l}{r.archetype_points}" if pulp else "")
+                 + (f" + {pkg_l}{r.package_points}" if r.package_points else "")
                  + f" = **{r.total}**" for r in rows]
         return _clip("\n".join(lines) or "—")
-    if pulp:
-        lines = [f"{'Skill':<20}{'Base':>5}{'Occ':>5}{'Int':>5}{'Arc':>5}{'=':>5}"]
-        for r in rows:
-            nm = _n(names, r.key)
-            nm = nm if len(nm) <= 19 else nm[:18] + "…"
-            lines.append(f"{nm:<20}{r.base:>5}{r.occupation_points or '·':>5}{r.interest_points or '·':>5}"
-                         f"{r.archetype_points or '·':>5}{r.total:>5}")
-        return _clip("```\n" + "\n".join(lines) + "\n```")
-    lines = [f"{'Skill':<20}{'Base':>5}{'Occ':>5}{'Int':>5}{'=':>5}"]
+    head = f"{'Skill':<20}{'Base':>5}{'Occ':>5}{'Int':>5}" + (f"{'Arc':>5}" if pulp else "") + (f"{'Pkg':>5}" if pkg else "")
+    lines = [head + f"{'=':>5}"]
     for r in rows:
         nm = _n(names, r.key)
         nm = nm if len(nm) <= 19 else nm[:18] + "…"
-        lines.append(f"{nm:<20}{r.base:>5}{r.occupation_points or '·':>5}{r.interest_points or '·':>5}{r.total:>5}")
-    return "```\n" + "\n".join(lines) + "\n```"
+        lines.append(f"{nm:<20}{r.base:>5}{r.occupation_points or '·':>5}{r.interest_points or '·':>5}"
+                     + (f"{r.archetype_points or '·':>5}" if pulp else "") + (f"{r.package_points or '·':>5}" if pkg else "")
+                     + f"{r.total:>5}")
+    table = "```\n" + "\n".join(lines) + "\n```"
+    return _clip(table) if pulp else table
 
 
 def allocation_pages(check: CreationCheck) -> Tuple[List[List[SkillRow]], List[SkillRow]]:

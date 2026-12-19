@@ -6,9 +6,14 @@ reminder only), a pool of bonus points spent only on its skills, and a note for 
 package instead sets Cthulhu Mythos to an agreed value and, for a believer, takes that much Sanity.
 
 Storage (migration 115): investigators.experience_package (the key), experience_json (the War variant, the Sanity
-roll of every package taken on this investigator, the Mythos value and "believer") and experience_san (the starting
-Sanity it takes away; Investigator.san subtracts it while current Sanity is still the starting value), and
-investigator_skill_points.package_points. The data is data/experience_packages.json.
+roll of every package taken on this investigator and the Mythos package's kept roll, the Mythos value and "believer",
+and "san_taken": what the package took from current Sanity) and experience_san (the starting Sanity it takes away;
+Investigator.san subtracts it while current Sanity is still the starting value), and
+investigator_skill_points.package_points.
+
+Sanity, one rule: "san_taken" is current Sanity with no package less current Sanity with it (its roll, a believer's
+loss, the maximum falling with Cthulhu Mythos). Changing or dropping the package gives exactly that back to a stored
+current Sanity, whatever was saved in between; a current Sanity still not stored follows by itself. The data is data/experience_packages.json.
 """
 from __future__ import annotations
 
@@ -309,9 +314,9 @@ class ExperienceService:
             raise InvalidState(Msg("xp_campaign_off", campaign=camp))
 
     def _undo(self, inv: Investigator, state: dict) -> Optional[int]:
-        """Take the current package's points and Sanity back (no commit); the current Sanity to store. A current
-        Sanity that was still the starting value follows experience_san by itself (Investigator.san); one stored
-        when the package was taken gets back what was taken from it (state "san_taken")."""
+        """Take the current package's points and Sanity back (no commit); the current Sanity to store. A stored
+        current Sanity gets back what the package took (state "san_taken", module docstring), whether it was stored
+        before the package was taken or after; one still not stored follows experience_san by itself."""
         self.conn.execute("UPDATE investigator_skill_points SET package_points=0 WHERE investigator_id=?", (inv.id,))
         self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
                           "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
@@ -322,23 +327,38 @@ class ExperienceService:
         return san
 
     @staticmethod
-    def _lower(san: Optional[int], loss: int, state: dict) -> Optional[int]:
-        if san is None:
-            return None
-        state["san_taken"] = min(int(san), loss)
-        return int(san) - state["san_taken"]
+    def _lower(san: Optional[int], loss: int) -> Optional[int]:
+        return None if san is None else int(san) - min(int(san), loss)
 
-    def _save(self, actor_id: object, inv: Investigator, changes: Mapping[str, object]) -> Investigator:
-        from cocbot import specializations as specs
+    def _write(self, inv: Investigator, changes: Mapping[str, object]) -> Investigator:
+        """Write the columns, follow them with the skills and clamp a stored current Sanity to the maximum; the
+        investigator as it now reads (no commit)."""
         from cocbot.occupations.service import sync_allocated_skills
+        repo.update(self.conn, inv.id, changes)
+        sync_allocated_skills(self.conn, repo.get(self.conn, inv.id))   # the Mythos package's Cthulhu Mythos, points
+        fresh = repo.get(self.conn, inv.id)
+        top = fresh.derived().san_max                     # Maximum Sanity falls with Cthulhu Mythos
+        if fresh.san_current is not None and top is not None and fresh.san_current > top:
+            repo.update(self.conn, inv.id, {"san_current": top})
+            fresh = repo.get(self.conn, inv.id)
+        return fresh
+
+    def _save(self, actor_id: object, inv: Investigator, changes: Mapping[str, object],
+              state: Optional[dict] = None, undone: Optional[int] = None) -> Investigator:
+        """Save a package change. With ``state`` (taking one): the investigator is first written with no package and
+        ``undone`` as its current Sanity, then with the package, and what that took from current Sanity is kept as
+        state "san_taken" (module docstring)."""
+        from cocbot import specializations as specs
         try:
-            repo.update(self.conn, inv.id, changes)
-            fresh = repo.get(self.conn, inv.id)
-            sync_allocated_skills(self.conn, fresh)           # the Mythos package's Cthulhu Mythos, package points
-            fresh = repo.get(self.conn, inv.id)
-            top = fresh.derived().san_max                     # Maximum Sanity falls with Cthulhu Mythos
-            if fresh.san_current is not None and fresh.san_current > top:
-                repo.update(self.conn, inv.id, {"san_current": top})
+            if state is not None:
+                before = self._write(inv, {"experience_package": None, "experience_san": 0,
+                                           "san_current": undone}).san
+                state.pop("san_taken", None)
+                after = self._write(inv, {**changes, "experience_json": json.dumps(state)}).san
+                state["san_taken"] = max(0, before - after) if before is not None and after is not None else 0
+                repo.update(self.conn, inv.id, {"experience_json": json.dumps(state)})
+            else:
+                self._write(inv, changes)
             specs.drop_unused(self.conn)
             self.conn.commit()
         except Exception:
@@ -374,21 +394,24 @@ class ExperienceService:
             loss = int(rolls[p.key]["total"])
             state["variant"] = v.key if v else None
             state.pop("mythos", None)
-            san = self._lower(san, loss, state)
             return self._save(actor_id, inv, {"experience_package": p.key, "experience_san": min(99, loss),
-                                              "experience_json": json.dumps(state), "san_current": san})
+                                              "san_current": self._lower(san, loss)}, state, san)
 
     def take_mythos(self, actor_id: object, investigator_id: int, value: Optional[object], believer: bool,
                     expect_rev: Optional[int] = None) -> Investigator:
         """The Mythos package: Cthulhu Mythos at the agreed value (None or blank: rolled, 1D10+5), and for a believer
-        as much current Sanity lost. Taken again, the new value and answer replace the old."""
+        as much current Sanity lost. Taken again, the new value and answer replace the old; a blank value uses the
+        roll kept from the first time it was rolled on this investigator, as the other packages keep their Sanity roll."""
         with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
             self._gate(inv)
             state = _state(self.conn, inv.id)
             roll = None
             text = "" if value is None else str(value).strip()
             if not text:
-                roll = _roll(MYTHOS_SUGGESTED)
+                rolls = state.setdefault("rolls", {})
+                if MYTHOS not in rolls:
+                    rolls[MYTHOS] = _roll(MYTHOS_SUGGESTED)
+                roll = rolls[MYTHOS]
                 n = int(roll["total"])
             else:
                 try:
@@ -401,9 +424,8 @@ class ExperienceService:
             loss = n if believer else 0
             state["variant"] = None
             state["mythos"] = {"value": n, "believer": bool(believer), "roll": roll}
-            san = self._lower(san, loss, state)
             return self._save(actor_id, inv, {"experience_package": MYTHOS, "experience_san": loss,
-                                              "experience_json": json.dumps(state), "san_current": san})
+                                              "san_current": self._lower(san, loss)}, state, san)
 
     def drop(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
         """No package: its points and its Sanity back. The Sanity rolls stay, so taking one again reuses its roll."""

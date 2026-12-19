@@ -1148,6 +1148,7 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
                                  stat_options, mode, left,
                                  [(row.key, row.is_occupation_skill) for row in editable][:25], pulp=pulp,
                                  archetype_points={row.key: row.archetype_points for row in check.rows},
+                                 package_points={row.key: row.package_points for row in check.rows},
                                  show_all=full,
                                  unknown={k for k, v in skill_bases(r.svc.conn, r.inv).items() if v is None})
 
@@ -1242,12 +1243,14 @@ class AllocationStepView(StepView):
                  values: dict, stat_options: Optional[list] = None, mode: str = MODE_SET,
                  left: Tuple[Optional[int], Optional[int]] = (None, None),
                  editable: Optional[List[Tuple[str, bool]]] = None, pulp: bool = False,
-                 archetype_points: Optional[dict] = None, show_all: bool = False, unknown=()):
+                 archetype_points: Optional[dict] = None, show_all: bool = False, unknown=(),
+                 package_points: Optional[dict] = None):
         super().__init__(ctx, investigator_id, "allocation")
         self.unknown = set(unknown)                 # skills whose base cannot be worked out: value shown as ?
         self.keys, self.page, self.names, self.values, self.mode, self.left = keys, page, names, values, mode, left
         self.show_all = show_all
         self.archetype_points = dict(archetype_points or {}) if pulp else {}
+        self.package_points = dict(package_points or {})          # lane X: counted in every total shown here
         self.occupation_keys = {k for k, occ in (editable or []) if occ}
         lang = ctx.lang
         if editable:
@@ -1255,9 +1258,10 @@ class AllocationStepView(StepView):
             for key, _ in editable:
                 base, o, i = values.get(key, (0, 0, 0))
                 a = (archetype_points or {}).get(key, 0) if pulp else 0
-                total = "?" if key in self.unknown else (base or 0) + o + i + a
-                text = (label("edit_one_desc_pulp", lang, 100, occ=o, interest=i, arch=a, total=total)
-                        if pulp else render("edit_one_desc", lang, occ=o, interest=i, total=total)[:100])
+                p = self.package_points.get(key, 0)
+                total = "?" if key in self.unknown else (base or 0) + o + i + a + p
+                code = ("edit_one_desc_pulp" if pulp else "edit_one_desc") + ("_xp" if p else "")
+                text = label(code, lang, 100, occ=o, interest=i, arch=a, pkg=p, total=total)
                 opts.append(discord.SelectOption(label=names.get(key, key)[:100], value=key, description=text))
             self.edit_select = discord.ui.Select(placeholder=label("edit_one_ph", lang, 150), row=3, options=opts)
             self.edit_select.callback = self._on_edit_one  # type: ignore[assignment]
@@ -1349,6 +1353,10 @@ class AllocationStepView(StepView):
     async def _archetype_points(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "allocation", page=self.page, mode=self.mode, screen="archetype")
 
+    def extra(self, key: str) -> int:
+        """Points on a skill besides occupation and interest: archetype (Pulp) and experience package (lane X)."""
+        return self.archetype_points.get(key, 0) + self.package_points.get(key, 0)
+
     async def _on_edit_one(self, interaction: discord.Interaction) -> None:
         key = self.edit_select.values[0]
         await interaction.response.send_modal(SkillEditModal(self, key, key in self.occupation_keys))
@@ -1423,7 +1431,7 @@ class PointsModal(discord.ui.Modal):
             base, o, i = parent.values.get(key, (0, 0, 0))
             current = o if budget == "occupation" else i
             name = parent.names.get(key, key)
-            total = None if key in parent.unknown else (base or 0) + o + i + parent.archetype_points.get(key, 0)
+            total = None if key in parent.unknown else (base or 0) + o + i + parent.extra(key)
             field = points_field_label(lang, name, total, budget, current)
             if parent.mode == MODE_SET:
                 ti = _text(field, current, max_length=3, placeholder=label("field_ph_set", lang, 100))
@@ -1732,7 +1740,7 @@ class SkillEditModal(discord.ui.Modal):
         name = parent.names.get(skill_key, skill_key)
         base, o, i = parent.values.get(skill_key, (0, 0, 0))
         value = " = " + ("?" if skill_key in parent.unknown
-                         else str((base or 0) + o + i + parent.archetype_points.get(skill_key, 0)))
+                         else str((base or 0) + o + i + parent.extra(skill_key)))
         super().__init__(title=name[:45 - len(value)] + value, timeout=PANEL_TIMEOUT)
         self.parent, self.key = parent, skill_key
         self.current = (o, i)
