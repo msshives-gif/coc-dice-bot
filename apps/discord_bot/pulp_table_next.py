@@ -59,6 +59,16 @@ def _suspends(db_path: str, target: Target) -> bool:
         return applies(conn, target.campaign_id, target.inv)
 
 
+def no_pulp_talents(db_path: str, target: Optional[Target]) -> bool:
+    """Fix run Y, Y7: whether a bout's Amnesia is worded for an investigator with no pulp talents to lose (a standard 7e
+    investigator anywhere, or anyone in a standard 7e campaign); False with no target (nobody named)."""
+    if target is None:
+        return False
+    if target.campaign_id is None:
+        return not getattr(target.inv, "is_pulp", False)
+    return not _suspends(db_path, target)
+
+
 def _is_named(inv: Investigator, text: str) -> bool:
     value = " ".join(str(text or "").split())
     return value == str(inv.id) or value.casefold() == inv.name.casefold()
@@ -351,7 +361,11 @@ class TableNextView(discord.ui.View):
         if id(b) in self.used:
             await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
-        text = TE.condition_label(self.entry.condition.label, picked, self._length())
+        base = self.entry.condition.label
+        from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia
+        if any(is_amnesia(k, self.entry) for k in _BOUTS) and no_pulp_talents(self.db_path, self.target):
+            base = self.entry.name              # fix run Y, Y7: no pulp talents to lose, none named
+        text = TE.condition_label(base, picked, self._length())
         self.used.add(id(b))
         try:
             with get_conn(self.db_path) as conn:
@@ -459,7 +473,8 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
                                               channel_id=getattr(interaction, "channel_id", None)))
         return
     target = Target(res.investigator, cid)
-    lines = [table_text(tr, lang, campaign=True, rolled=rolled, about=target.name)]
+    lines = [table_text(tr, lang, campaign=True, rolled=rolled, about=target.name,
+                        standard=no_pulp_talents(parent.db_path, target))]
     view = table_view(parent.db_path, lang, target, tr.entry, rolled)
     if res.changes:       # lane S2: the fixed loss's day total, insanity and Roll INT (sanity_day_views)
         from apps.discord_bot.sanity_day_views import follow, with_lines

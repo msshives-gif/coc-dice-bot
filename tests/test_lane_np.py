@@ -7,7 +7,7 @@ import unittest
 
 from tests import test_lane_rs as rs
 from tests import test_pulp_discord_play as play
-from tests.test_discord_layer import HAVE_DISCORD
+from tests.test_discord_layer import HAVE_DISCORD, set_input
 from tests.test_lane_nb import Message
 from tests.test_lane_rs import ALICE, KEEPER, TABLE
 
@@ -84,6 +84,26 @@ class LaneNpTests(rs.RsBase):
         self.assertEqual(self.values()[:2], (24, 0))
         self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL"),
                          [("unconscious_con",)])
+
+
+    def test_fx_y_a_push_while_suspended_and_without_the_talent(self):
+        """Fix run Y, Y6: Amnesia after a failed Divination: its push is refused as a first roll is, nothing rolled.
+        Without Psychic Power, the pushed roll writes the Keeper's history line as the first one did."""
+        from cocbot.pulp import amnesia as A
+        view = self.check("Divination", 80)
+        with self.conn() as c:
+            A.set_from_bout(c, KEEPER, self.cid, self.ada_id, 5)
+        press = self.press(view.push_button)
+        self.assertIn("suspended by Amnesia", play.text_of(press.response.calls[0]))
+        self.reader.execute("DELETE FROM investigator_talents WHERE investigator_id=?", (self.ada_id,))
+        self.reader.commit()
+        view = self.check("Divination", 80)
+        modal = self.press(view.push_button).response.calls[0][1][0]
+        set_input(modal.line, "I try harder")
+        play.feed(0, 9)
+        self.arun(modal.on_submit(play.it(ALICE, TABLE)))
+        rolls = self.q("SELECT ref_id FROM campaign_events WHERE kind='pulp_psychic_untalented' ORDER BY event_id")
+        self.assertEqual(rolls, [(2,), (3,)])
 
 
 if __name__ == "__main__":

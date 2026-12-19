@@ -614,7 +614,10 @@ class HistoryView(OwnedView):
                 quiet = svc._event(self.campaign_id, event_id).quiet          # lane Un fix, F1
                 camp = svc._campaign(self.campaign_id)
             if quiet:                   # a quiet change's revert stays private: the Keeper's confirmation only
-                return t(self.ctx, "kp_reverted")
+                from apps.discord_bot.sanity_day_views import withdrawn_lines     # fix run Y, Y4: what to correct
+                lines = _state_text(states, self.ctx.lang) + "".join(
+                    "\n" + line for line in withdrawn_lines(withdrawn, self.ctx.lang))
+                return t(self.ctx, "kp_reverted") + lines
             post = t(self.ctx, "un_post_revert", keeper=mention(interaction.user.id),
                      name=self.names.get(ev.investigator_id, "?"), campaign=camp.name,
                      what={c: _revert_what(ev, c) for c in ("en", "zh")}) + _state_text(states, self.ctx.lang)

@@ -127,10 +127,11 @@ def tally_line(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
     shown = [t for t in tallies(conn, campaign_id, investigator_id) if t.lost > 0]
     if not shown:
         return None
-    item = "en" if lang == "both" else lang
-    items = " · ".join(render("in_tally_over" if t.lost > t.cap else "in_tally_item", item, name=t.name, lost=t.lost,
-                              cap=t.cap) for t in shown)       # B10 fix, T5: never "15/8"
-    return render("in_tally_line", lang, items=items)
+    def items(one: str) -> str:
+        return " · ".join(render("in_tally_over" if t.lost > t.cap else "in_tally_item", one, name=t.name, lost=t.lost,
+                                 cap=t.cap) for t in shown)    # B10 fix, T5: never "15/8"
+    # fix run Y, Y7: in "both", each half in its own language (not the English explanation under the Chinese)
+    return render("in_tally_line", lang, items={c: items(c) for c in ("en", "zh")} if lang == "both" else items(lang))
 
 
 @dataclass(frozen=True)

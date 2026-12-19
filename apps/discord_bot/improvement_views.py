@@ -228,8 +228,9 @@ def _with_used(text: str, used, lang: str) -> str:
     if not rows:
         return text
     def fell(one: str) -> str:              # B10 fix, T9: in the reader's language, one tally a line (split at lines)
-        items = ["• " + render("in_dev_item", one, name=r.name, creature=r.creature, before=r.before, after=r.after,
-                               cap=r.cap) for r in rows]
+        items = ["• " + render("fx_y_dev_item_over" if r.after > r.cap else "in_dev_item", one, name=r.name,
+                               creature=r.creature, before=r.before, after=r.after, cap=r.cap)
+                 for r in rows]             # fix run Y, Y7: never "14/8"
         return "\n".join([render("in_dev_fell", one, items="").rstrip(), *items])
     said = f"{fell('en')}\n{fell('zh')}" if lang == "both" else fell(lang)
     return f"{text}\n{said}"

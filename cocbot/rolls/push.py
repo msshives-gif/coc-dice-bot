@@ -57,6 +57,10 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
         return Msg("po_no_push")
     if _combat(svc.conn, roll):
         return Msg("push_not_combat")
+    from cocbot.pulp.psychic import suspended_use       # fix run Y, Y6: refused as the first roll would be now
+    why = suspended_use(svc.conn, roll.investigator_id, roll.subject_key, roll.rules.ruleset)
+    if why is not None:
+        return why
     if roll.attempt != "original":
         return Msg("push_not_pushed")
     if roll.pushed_by is not None:
@@ -74,6 +78,29 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
     if (svc.clock() - _parse_ts(roll.created_at)).total_seconds() > LUCK_WINDOW_SECONDS:
         return Msg("push_expired")
     return None
+
+
+def _suspended_die(conn, first: Roll) -> int:
+    """Fix run Y, Y6: 1 when the first roll had a talent's automatic bonus die and the hero's talents are suspended by
+    Amnesia now but were not then (the push is rolled as a first roll would be now: no talent die); else 0."""
+    from cocbot.pulp.amnesia import held, held_at
+    if first.investigator_id is None or held(conn, first.investigator_id) is None:
+        return 0
+    if held_at(conn, first.investigator_id, first.created_at) is not None:
+        return 0
+    r = conn.execute("SELECT 1 FROM roll_talents WHERE roll_id=? AND how='auto' AND effect='bonus_die'",
+                     (int(first.id),)).fetchone()
+    return 1 if r is not None else 0
+
+
+def _psychic_line(svc: RollService, user_id: object, roll_id: int) -> None:
+    """Fix run Y, Y6: a pushed campaign roll of a psychic skill by a hero without the talent writes the Keeper's line,
+    as the first roll does (cocbot.pulp.roll_talents._psychic_line)."""
+    from cocbot.pulp.spend_warnings import PSYCHIC_EVENT, psychic_untalented
+    roll = svc._get(roll_id)
+    if roll is not None and roll.campaign_id is not None and psychic_untalented(svc.conn, roll):
+        svc.campaigns._log(roll.campaign_id, user_id, PSYCHIC_EVENT, roll.investigator_id, "skill", None,
+                           roll.subject_label, ref_id=roll.id)
 
 
 def can_push(svc: RollService, roll: Roll) -> bool:
@@ -95,8 +122,10 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
         why = refusal(svc, first)
         if why is not None:
             raise InvalidState(why)
-        dice = roll_d100_bonus_penalty_candidates(bp=first.bonus_penalty)
-        new_id = svc.insert_replacement(first, dice, first.bonus_penalty, first.difficulty, pushed_from=first.id)
+        bp = first.bonus_penalty - _suspended_die(conn, first)
+        dice = roll_d100_bonus_penalty_candidates(bp=bp)
+        new_id = svc.insert_replacement(first, dice, bp, first.difficulty, pushed_from=first.id)
+        _psychic_line(svc, user_id, new_id)
     except Exception:
         conn.rollback()
         raise

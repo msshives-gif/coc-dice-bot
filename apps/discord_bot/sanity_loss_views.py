@@ -42,10 +42,19 @@ async def _private(interaction: discord.Interaction, text: str) -> None:
         await interaction.response.send_message(text[:2000], ephemeral=True)
 
 
-def _already(rec: SL.SanityLoss, lang: str) -> str:
-    """The press on a roll whose loss stands: the loss, and (one that can be reverted) how to enter it again."""
-    hint = f"\n{render('rs3_reopen_hint', lang)}" if rec.event_id is not None else ""
-    return f"{render('rs3_already', lang)}\n{loss_text(rec, lang)}{hint}"
+def _already(rec: SL.SanityLoss, lang: str, db_path: Optional[str] = None) -> str:
+    """The press on a roll whose loss stands: the loss as it stands now, and (one that can be reverted) how to enter it
+    again. Fix run Y, Y5: one reduced with Luck is shown reduced, and the route named is /keeper adjust (the button
+    cannot take a reduced loss again)."""
+    done = None
+    if db_path is not None:
+        with get_conn(db_path) as conn:
+            done = SL.reduction(conn, rec.roll_id)
+    if done is not None:
+        hint = f"\n{render('fx_y_reopen_reduced_hint', lang)}"
+    else:
+        hint = f"\n{render('rs3_reopen_hint', lang)}" if rec.event_id is not None else ""
+    return f"{render('rs3_already', lang)}\n{loss_text(rec, lang, done)}{hint}"
 
 
 async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: int, refresh=None) -> None:
@@ -58,7 +67,7 @@ async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: in
             from cocbot.campaigns.sanity_used import known_names      # lane IN: the box suggests them
             known = known_names(conn, roll.campaign_id)
     except SL.AlreadyApplied as e:
-        await _private(interaction, _already(e.loss, lang))
+        await _private(interaction, _already(e.loss, lang, db_path))
         return
     except CharacterError as e:
         await reply_error(interaction, e, _ctx(db_path, interaction, lang))
@@ -96,7 +105,7 @@ class SanityLossModal(discord.ui.Modal):
                 rec = SL.apply_loss(conn, interaction.user.id, self.roll_id, self.loss.value, creature=typed)
                 pulp = CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset == PULP
         except SL.AlreadyApplied as e:
-            await _private(interaction, _already(e.loss, lang))
+            await _private(interaction, _already(e.loss, lang, self.db_path))
             return
         except CharacterError as e:
             await reply_error(interaction, e, _ctx(self.db_path, interaction, lang))
@@ -126,6 +135,7 @@ class ReduceView(discord.ui.View):
     def __init__(self, db_path: str, rec: SL.SanityLoss, lang: str):
         super().__init__(timeout=SL.WINDOW_SECONDS)
         self.db_path, self.roll_id, self.lang = db_path, rec.roll_id, lang
+        self.event_id, self.loss = rec.event_id, rec.lost     # fix run Y, Y1: this post's own loss, never a newer one
         self.reduce_button = discord.ui.Button(label=label("rs3_btn_reduce", lang, 80), emoji="🍀",
                                                style=discord.ButtonStyle.success)
         self.reduce_button.callback = self._press  # type: ignore[assignment]
@@ -143,6 +153,7 @@ class ReduceView(discord.ui.View):
         try:
             with get_conn(self.db_path) as conn:
                 rec = SL.check_reduce(conn, interaction.user.id, self.roll_id)
+                self._own(rec)
                 done = SL.reduction(conn, self.roll_id)
                 from cocbot.pulp.service import PulpService
                 hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
@@ -180,6 +191,7 @@ class ReduceView(discord.ui.View):
             _close(view)
             try:
                 with get_conn(self.db_path) as conn:
+                    self._own(SL.stored(conn, self.roll_id))
                     res = SL.reduce(conn, it.user.id, self.roll_id, guild, channel, resilient, expect=expect,
                                     halve=halve)
             except CharacterError as e:
@@ -218,6 +230,14 @@ class ReduceView(discord.ui.View):
         view = ConfirmView(ctx, confirm, cancel)
         embed = discord.Embed(description=confirm_text(plan, lang, held), color=discord.Color.gold())
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+    def _own(self, rec: Optional[SL.SanityLoss]) -> None:
+        """Fix run Y, Y1: the roll's stored loss is this post's (a loss reverted and entered again is on its own post,
+        with its own button): else refused, nothing spent."""
+        if rec is None or rec.event_id != self.event_id:
+            from cocbot.characters.service import InvalidState
+            from cocbot.i18n import Msg
+            raise InvalidState(Msg("fx_y_reduce_stale", loss=self.loss))
 
     async def _strike_earlier(self, it: discord.Interaction) -> None:
         """lane S2: a loss posted as more than one message: each earlier message, which still states the old loss, is

@@ -374,6 +374,12 @@ def pending_gate(conn: sqlite3.Connection, user_id: object, roll_id: int) -> Pay
         raise InvalidState(Msg("nb_not_yours"))
     if not p.pending:
         raise AlreadyPaid(dataclasses.replace(p, replayed=True))
+    skill = _roll(conn, roll_id)        # fix run Y, Y6: a power used while suspended pays nothing, as its use is refused;
+    from cocbot.pulp.amnesia import held_at     # one used before the Amnesia still pays its cost
+    if skill is not None and held_at(conn, p.investigator_id, skill.created_at) is not None:
+        why = suspended_use(conn, p.investigator_id, skill.subject_key, skill.rules.ruleset)
+        if why is not None:
+            raise InvalidState(why)
     return p
 
 

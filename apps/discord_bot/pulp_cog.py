@@ -388,7 +388,10 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         else:
             tr = R.roll_table(table.value, rng())
             extras = TE.roll_extras(tr.entry, rng())           # lane Nt, T1: the dice the entry names
-            text = table_text(tr, ctx.lang, campaign=in_campaign, rolled=extras, about=about)
+            from apps.discord_bot.pulp_table_next import no_pulp_talents     # fix run Y, Y7
+            standard = (no_pulp_talents(self.db_path, target) if target is not None
+                        else inv is not None and not inv.is_pulp)
+            text = table_text(tr, ctx.lang, campaign=in_campaign, rolled=extras, about=about, standard=standard)
             talents = ([(R.insane_talent_key(tr.entry.name), "insane")] if table.value == "insane_talents" else [])
             view = table_view(self.db_path, ctx.lang, target, tr.entry, extras, talents)
             from apps.discord_bot.pulp_amnesia import post as amnesia_post    # lane Am: talents suspended

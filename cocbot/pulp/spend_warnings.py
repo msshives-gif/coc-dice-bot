@@ -259,8 +259,11 @@ def heal_notes(conn: sqlite3.Connection, res, user_id: object) -> List[Msg]:
         if not rolls:
             return [Msg("wn_heal_no_roll", skill=skill, minutes=MINUTES)]
         roll = rolls[0]
+        concealed = conn.execute("SELECT visibility FROM rolls WHERE roll_id=?", (roll.id,)).fetchone()
         used = conn.execute("SELECT 1 FROM pulp_events WHERE request_id=? UNION ALL SELECT 1 FROM campaign_events "
                             "WHERE kind=? AND ref_id=?", (f"nb_heal:{roll.id}", HEAL_EVENT, roll.id)).fetchone()
+        if not used and concealed is not None and concealed[0] != "public":
+            return []                   # fix run Y, Y7: a concealed roll revealed carries no Heal button: nothing to say
         return [Msg("wn_heal_roll_used" if used else "wn_heal_roll_open", skill=skill, id=roll.id)]
     if kind != "natural" or cid is None:
         return []
@@ -280,7 +283,7 @@ def heal_notes(conn: sqlite3.Connection, res, user_id: object) -> List[Msg]:
     rest = conn.execute("SELECT event_id, actor_user_id FROM campaign_events WHERE campaign_id=? AND kind=? AND ref_id=?",
                         (cid, REST_DAY, day_event)).fetchone() if day_event else None
     if rest is not None and _rest_healed(conn, cid, res.investigator_id, int(day_event), int(rest[0]), day):
-        out.append(Msg("wn_heal_rest_given", name=res.investigator_name, day=day))
+        out.append(Msg("fx_y_heal_rest_given", name=res.investigator_name, day=day))     # fix run Y, Y7: a route that works
     return out
 
 

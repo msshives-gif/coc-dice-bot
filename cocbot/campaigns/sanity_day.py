@@ -420,8 +420,9 @@ class Settled:
     name: str
     withdrawn: Tuple[Withdrawal, ...]
     held: Tuple[StillHeld, ...]
-    set_now: Tuple[Insanity, ...]       # set by a revert that raised the day's total to the threshold
+    set_now: Tuple[Insanity, ...]       # set by a revert that raised the day's total to the threshold, or at SAN 0
     state: DayState                     # the participant's day now
+    earlier: Optional[int] = None       # fix run Y, Y3: the change was of this earlier game day: nothing judged for it
 
 
 def _withdraw(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, insanity_event: int,
@@ -468,23 +469,32 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
     * a loss made today, reverted or reduced: its temporary insanity goes when it was reverted; an indefinite insanity
       set today goes when today's total is now under today's threshold, a permanent one set today when Sanity is
       above 0 again (whichever of today's losses was touched); a condition the Keeper already removed is left as it is;
-    * a loss of an earlier day withdraws nothing, and an earlier day's insanity is never withdrawn here;
-    * raised (a gain reverted): the crossing a loss makes is judged again, on the day the total rose.
+    * a change of an earlier day (fix run Y, Y3: for a reduction's give-back, the day of its loss) changes no insanity
+      and announces none: earlier is that day's number, for the post to say the Keeper corrects those marks;
+    * raised (a gain reverted): the crossing a loss makes is judged again, on the day the total rose;
+    * fix run Y, Y2: whatever was withdrawn on the way, Sanity left at 0 holds Permanently insane (set when not held).
     Every bot insanity the hero still holds is listed (held), for the post to say so."""
     conn = svc.conn
     today = _start_point(conn, campaign_id, investigator_id)
     out: List[Withdrawal] = []
     set_now: List[Insanity] = []
+    earlier: Optional[int] = None
     p = svc._participant(campaign_id, investigator_id)
     if raised:
         r = conn.execute("SELECT ref_id FROM campaign_events WHERE event_id=?", (int(event_id),)).fetchone()
         loss = _loss_of_give_back(conn, r[0] if r is not None else None)
-        if loss is not None:
+        if loss is not None and loss <= today:
+            earlier = _window(conn, campaign_id, investigator_id, loss)[2]
+        elif loss is not None:
             lo = conn.execute("SELECT old_value, new_value FROM campaign_events WHERE event_id=?", (loss,)).fetchone()
             o, n = (_int(lo[0]), _int(lo[1])) if lo is not None else (None, None)
             if o is not None and n is not None and n < o and not _reverted(conn, loss):
+                last = conn.execute("SELECT MAX(event_id) FROM campaign_events").fetchone()[0] or 0
                 found, _, _ = _judge(svc, actor_id, campaign_id, investigator_id, loss, o, n, "en")
-                set_now += [i for i in found if not i.held and i.key in (INDEFINITE, PERMANENT)]
+                # only what this judging set: an insanity found again is held already, not news (fix run Y)
+                set_now += [i for i in found if not i.held and i.key in (INDEFINITE, PERMANENT) and i.event_id > last]
+        elif int(event_id) <= today:
+            earlier = _window(conn, campaign_id, investigator_id, int(event_id))[2]
         elif int(event_id) > today:
             st = day_state(conn, campaign_id, investigator_id)
             done = _insanity_event(conn, campaign_id, investigator_id, INDEFINITE, after=st.start_event)
@@ -512,6 +522,14 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
                 gone = san is not None and san > 0
             if gone:
                 out.append(_withdraw(svc, actor_id, campaign_id, investigator_id, int(ins), key, label, int(cond)))
+    else:
+        earlier = _window(conn, campaign_id, investigator_id, int(event_id))[2]
+    p = svc._participant(campaign_id, investigator_id)
+    if p is not None and p.san is not None and int(p.san) <= 0 and not any(i.key == PERMANENT for i in set_now) and \
+            conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND bot_key=? AND "
+                         "removed_at IS NULL", (int(campaign_id), int(investigator_id), PERMANENT)).fetchone() is None:
+        set_now.append(_set(svc, actor_id, campaign_id, investigator_id, PERMANENT, render("s2_cond_permanent", "en"),
+                            int(event_id), True))           # fix run Y, Y2: Sanity 0 means permanent
     held = []
     for cond, key, label in conn.execute("SELECT condition_id, bot_key, label FROM campaign_conditions WHERE "
                                          "campaign_id=? AND investigator_id=? AND bot_key IN ('indefinite', "
@@ -524,7 +542,7 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
         held.append(StillHeld(key, label, day))
     inv = repo.get(conn, int(investigator_id))
     return Settled(inv.name if inv is not None else "?", tuple(out), tuple(held), tuple(set_now),
-                   day_state(conn, campaign_id, investigator_id))
+                   day_state(conn, campaign_id, investigator_id), earlier)
 
 
 def rejudge(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, event_id: int,
@@ -633,6 +651,9 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
         if conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
                         (MYTHOS, int(insanity_event))).fetchone() is not None:
             raise InvalidState(Msg("s2_mythos_done", name=inv.name))
+        why = insanity_refusal(conn, int(insanity_event), inv.name)     # fix run Y, Y1: its loss and its insanity stand
+        if why is not None:
+            raise InvalidState(why)
         before = conn.execute("SELECT COUNT(*) FROM campaign_events m WHERE m.kind=? AND m.investigator_id=? AND NOT "
                               "EXISTS (SELECT 1 FROM campaign_events b WHERE b.kind=? AND b.ref_id=m.event_id)",
                               (MYTHOS, iid, MYTHOS_BACK)).fetchone()[0]
@@ -657,6 +678,38 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
     return MythosResult(inv.name, gain, not before, cm_old, cm_new, int(max_old), int(max_new), san_old, fresh.san)
 
 
+# --- fix run Y, Y1: a loss post's buttons die with their loss -----------------------------------------------------
+
+def insanity_refusal(conn: sqlite3.Connection, insanity_event: int, name: str) -> Optional[Msg]:
+    """Why a button kept for one insanity (The Mythos caused it, the bout after an INT roll's success) no longer acts:
+    the loss that brought it was reverted, or the hero no longer holds it (removed by hand or withdrawn). None: it
+    stands."""
+    r = conn.execute("SELECT ref_id, old_value FROM campaign_events WHERE event_id=? AND kind=?",
+                     (int(insanity_event), INSANITY)).fetchone()
+    if r is None:
+        return Msg("event_not_found")
+    if r[0] is not None and _reverted(conn, int(r[0])):
+        return Msg("fx_y_mythos_reverted", name=name)
+    gone = conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (WITHDRAWN, int(insanity_event)))
+    if gone.fetchone() is not None:
+        return Msg("fx_y_mythos_gone", name=name)
+    cond = _int(r[1])
+    if cond is not None and conn.execute("SELECT 1 FROM campaign_conditions WHERE condition_id=? AND removed_at IS NULL",
+                                         (cond,)).fetchone() is None:
+        return Msg("fx_y_mythos_gone", name=name)
+    return None
+
+
+def bout_refusal(conn: sqlite3.Connection, news: "News", insanity_event: Optional[int] = None) -> Optional[Msg]:
+    """Why a loss post's bout buttons no longer act: the loss was reverted or nothing is left of it; for the bout after
+    an INT roll's success (insanity_event), the hero no longer holds that insanity. None: they act."""
+    if loss_left(conn, news.event_id) <= 0:
+        return Msg("fx_y_bout_reverted", name=news.name)
+    if insanity_event is not None and insanity_refusal(conn, insanity_event, news.name) is not None:
+        return Msg("fx_y_bout_gone", name=news.name)
+    return None
+
+
 def latest_san_event(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) -> Optional[int]:
     """The latest SAN resource event of a participant (for a writer that does not hand back its event's id)."""
     r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
@@ -675,5 +728,5 @@ def pulp_san_event(conn: sqlite3.Connection, pulp_event_id: Optional[int]) -> Op
 
 __all__ = ["BOUT_AGAIN", "DayRow", "DayState", "INDEFINITE", "INT_LOSS", "IntResult", "Insanity", "MythosResult", "News",
            "PERMANENT", "Settled", "StillHeld", "TEMPORARY", "Withdrawal", "assess", "loss_left", "reduced_to", "rejudge",
-           "settle_in_tx", "begin_day", "check_int", "current_day", "day_line", "day_state",
+           "settle_in_tx", "begin_day", "bout_refusal", "insanity_refusal", "check_int", "current_day", "day_line", "day_state",
            "int_result", "int_rolled", "latest_san_event", "mythos", "pulp_san_event"]

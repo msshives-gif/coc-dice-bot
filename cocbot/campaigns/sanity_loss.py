@@ -201,8 +201,8 @@ def can_offer(conn: sqlite3.Connection, roll) -> bool:
     rec = chain_loss(conn, roll.id)
     if rec is None:
         return True
-    if is_standing(conn, rec):
-        return rec.event_id is not None
+    if is_standing(conn, rec):      # fix run Y, Y5: a loss reduced with Luck is corrected with /keeper adjust only
+        return rec.event_id is not None and reduction(conn, rec.roll_id) is None
     return reduction(conn, rec.roll_id) is None
 
 

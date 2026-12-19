@@ -195,6 +195,73 @@ class LaneRs3Tests(rs.RsBase):
         self.assertEqual(self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"), [("indefinite",)])
 
 
+    def test_fx_y_a_loss_posts_buttons_die_with_their_loss(self):
+        """Fix run Y, Y1: the Keeper enters 4, reverts it and enters 6: the first post's Reduce refuses and spends
+        nothing (the new loss has its own post). A loss of 2 while temporarily insane, reverted: its bout buttons refuse
+        and roll nothing."""
+        from cocbot.campaigns.service import CampaignService
+        roll = self.check(80)
+        (_, _, kw), _, _ = self.enter(roll, "4")
+        event = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource'")[0][0]
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.cid, event)
+        self.enter(roll, "6")
+        press = play.it(ALICE, TABLE, message=Message())
+        self.arun(kw["view"].reduce_button.callback(press))
+        self.assertIn("This post's loss of 4 was reverted", play.text_of(press.response.calls[0]))
+        self.assertEqual(self.values()[2:], (39, 50))
+        call = self.adjust(san="-6")
+        play.feed(3, 2, 7)                                       # INT 23 of 80: temporarily insane
+        self.arun(call[2]["view"].buttons.int_button.callback(play.it(ALICE, TABLE, message=Message())))
+        bouts = self.kadjust(san="-2")[2]["view"].buttons.bout_buttons
+        event = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource'")[0][0]
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.cid, event)
+        press = play.it(KEEPER, TABLE, message=Message())
+        self.arun(bouts[0].callback(press))                      # no die is fed: none may be rolled
+        self.assertIn("has been reverted", play.text_of(press.response.calls[0]))
+
+    def test_fx_y_sanity_0_is_permanent_and_an_earlier_day_is_the_keepers(self):
+        """Fix run Y: SAN 12, losses of 8 (a roll) and 4 (to 0), the 8 halved (SAN 4, Permanent withdrawn), its
+        give-back reverted: SAN 0 again, Permanent held and said (Y2). Day 1's loss of 10 halved, day 2 begun, the
+        give-back reverted: nothing set, and the post says an earlier day is the Keeper's (Y3)."""
+        from cocbot.campaigns.service import CampaignService
+        from apps.discord_bot.sanity_day_views import withdrawn_lines
+
+        def revert_give_back():
+            event = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='san'")[0][0]
+            with self.conn() as c:
+                svc = CampaignService(c)
+                svc.revert(KEEPER, self.cid, event)
+                return "\n".join(withdrawn_lines(svc.last_withdrawn, "en"))
+
+        def halve(kw, posted):
+            press = play.it(ALICE, TABLE, message=posted)
+            self.arun(kw["view"].reduce_button.callback(press))
+            play.PulpDiscordTests.confirm(self, press.response.calls[0], ALICE, channel=TABLE)
+
+        self.put(san=12)
+        (_, _, kw), posted, _ = self.enter(self.check(80), "8")
+        self.kadjust(san="-4")
+        halve(kw, posted)
+        self.assertEqual(self.values()[2], 4)
+        self.assertNotIn(("permanent",), self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"))
+        text = revert_give_back()
+        self.assertEqual(self.values()[2], 0)
+        self.assertIn("**Ada is permanently insane**", text)
+        self.assertIn(("permanent",), self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"))
+        self.reader.execute("UPDATE campaign_conditions SET removed_at='2000-01-01T00:00:00.000000Z'")
+        self.reader.commit()
+        self.put(san=45)
+        (_, _, kw), posted, _ = self.enter(self.check(80), "10")
+        halve(kw, posted)                                        # 5 left: under 9, Indefinite withdrawn
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        text = revert_give_back()
+        self.assertEqual(self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"), [])
+        self.assertIn("made on game day 1; today is day 2", text)
+        self.assertNotIn("indefinitely insane", text)
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -129,6 +129,9 @@ def withdrawn_lines(settled: Optional[SD.Settled], lang: str) -> List[str]:
                               labels=labels))
         else:
             out.append(render("s2_still_held_none", lang, name=name, day=st.day, lost=st.lost, labels=labels))
+    if settled.earlier is not None:                 # fix run Y, Y3: an earlier day's marks are the Keeper's
+        out.append(render("fx_y_earlier_day" if settled.held else "fx_y_earlier_day_none", lang,
+                          then=settled.earlier, day=st.day, name=name))
     return out
 
 
@@ -151,8 +154,9 @@ class SanityButtons:
 
     def __init__(self, db_path: str, lang: str, campaign_id: int, investigator_id: int, name: str,
                  news: Optional[SD.News] = None, int_button: bool = False, mythos_event: Optional[int] = None,
-                 bouts: bool = False):
+                 bouts: bool = False, insanity_event: Optional[int] = None):
         self.db_path, self.lang = db_path, lang
+        self.insanity_event = insanity_event        # fix run Y, Y1: the insanity the bouts are for (an INT roll's)
         self.campaign_id, self.investigator_id, self.name = campaign_id, investigator_id, name
         self.news = news
         self.mythos_event = mythos_event
@@ -272,20 +276,29 @@ class SanityButtons:
                 with get_conn(self.db_path) as conn:
                     inv = CampaignService(conn).entry(interaction.user.id, self.campaign_id,
                                                       self.investigator_id).investigator
+                    why = SD.bout_refusal(conn, self.news, self.insanity_event) if self.news is not None else None
             except CharacterError as e:
                 await reply_error(interaction, e, self._ctx(interaction))
                 return
+            if why is not None:                 # fix run Y, Y1: the buttons die with their loss
+                from cocbot.i18n import localize
+                await _say(interaction, f"⚠️ {localize(why, self.lang)}")
+                return
             self.used.update(id(x) for x in self.bout_buttons)      # one bout per insanity
+            from apps.discord_bot.pulp_table_next import no_pulp_talents
+            target = Target(inv, self.campaign_id)
             tr = R.roll_table(key, rng())
             extras = TE.roll_extras(tr.entry, rng())
-            text = table_text(tr, self.lang, campaign=True, rolled=extras, about=inv.name)
-            view = table_view(self.db_path, self.lang, Target(inv, self.campaign_id), tr.entry, extras)
+            text = table_text(tr, self.lang, campaign=True, rolled=extras, about=inv.name,
+                              standard=no_pulp_talents(self.db_path, target))
+            view = table_view(self.db_path, self.lang, target, tr.entry, extras)
             from apps.discord_bot.pulp_amnesia import post as amnesia_post    # lane Am: talents suspended
-            am_lines, am_view = amnesia_post(self.db_path, interaction.user.id, Target(inv, self.campaign_id), key,
+            am_lines, am_view = amnesia_post(self.db_path, interaction.user.id, target, key,
                                              tr.entry, extras, self.lang)
+            text = "\n".join([text] + am_lines)        # fix run Y, Y7: also the line for one with no pulp talents
             if am_view is not None:
                 from apps.discord_bot.pulp_next import join_views
-                text, view = "\n".join([text] + am_lines), join_views(view, am_view)
+                view = join_views(view, am_view)
             hold(view, await interaction.response.send_message(text[:2000], **({"view": view} if view else {})))
             await self._spent(interaction, *self.bout_buttons)
         return cb
@@ -401,7 +414,8 @@ def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple
         lines.append(render("s2_bout_offer", lang))
     lines.append(render("s2_mythos_offer", lang))
     buttons = SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news,
-                            mythos_event=res.insanity.event_id if res.insanity else None, bouts=pulp)
+                            mythos_event=res.insanity.event_id if res.insanity else None, bouts=pulp,
+                            insanity_event=res.insanity.event_id if res.insanity else None)
     return "\n".join(lines), (SanityView(buttons) if buttons.items else None)
 
 

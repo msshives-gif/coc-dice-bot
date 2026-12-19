@@ -3595,6 +3595,49 @@ CATALOG: Dict[str, tuple] = {
     "fx_x_marks_removed": ("🏷️ Pulp has no rules for Major Wound or Stabilised: those marks were removed from these investigators (Dead, Dying and Unconscious stay):",
                            "🏷️ Pulp 没有重伤或稳定的规则：已从以下调查员身上移除这些标记（死亡、濒死与昏迷保留）："),
     # --- END fix run X ------------------------------------------------------------------------------------------------
+    # --- BEGIN fx_y: fix run Y (Sanity buttons, Sanity 0, an earlier day, Amnesia, spend warnings) ---------------
+    "fx_y_bout_reverted": ("The loss of {name}'s this bout was for has been reverted (or nothing is left of it): no bout "
+                           "is rolled. Nothing was changed.",
+                           "这次发作所对应的 {name} 的损失已被撤销（或已不剩任何损失）：不进行发作。没有任何更改。"),
+    "fx_y_bout_gone": ("{name} no longer holds the insanity this bout was for (it was removed or withdrawn): no bout is "
+                       "rolled. Nothing was changed.",
+                       "{name} 已不再处于这次发作所对应的疯狂状态（已被移除或撤回）：不进行发作。没有任何更改。"),
+    "fx_y_mythos_reverted": ("The loss behind this insanity of {name}'s has been reverted: the Mythos is not added. "
+                             "Nothing was changed.",
+                             "造成 {name} 这次疯狂的损失已被撤销：不增加克苏鲁神话。没有任何更改。"),
+    "fx_y_mythos_gone": ("{name} no longer holds this insanity (the condition was removed): the Mythos is not added. "
+                         "Nothing was changed.",
+                         "{name} 已不再处于这次疯狂状态（该状态已被移除）：不增加克苏鲁神话。没有任何更改。"),
+    "fx_y_reduce_stale": ("This post's loss of {loss} was reverted; the loss entered again for this roll is on its own "
+                          "post: reduce it there. No Luck was spent.",
+                          "此消息中 {loss} 点的损失已被撤销；这次检定重新输入的损失在它自己的消息上：请在那里减少。没有花费幸运。"),
+    "fx_y_earlier_day": ("📅 The change was made on game day {then}; today is day {day}. The bot changes no insanity for "
+                         "an earlier day: correcting those marks is the Keeper's (the Console's conditions).",
+                         "📅 这次变化发生在第 {then} 个游戏日；今天是第 {day} 天。机器人不会为之前的游戏日更改任何疯狂状态："
+                         "如需更正，由守秘人在控制台的状态中处理。"),
+    "fx_y_earlier_day_none": ("📅 The change was made on game day {then}; today is day {day}. The bot changes no insanity "
+                              "for an earlier day, and **{name}** holds none it set: any mark for that day is the "
+                              "Keeper's to add or correct (the Console's conditions).",
+                              "📅 这次变化发生在第 {then} 个游戏日；今天是第 {day} 天。机器人不会为之前的游戏日更改任何疯狂状态，"
+                              "**{name}** 目前也没有机器人设置的疯狂状态：那一天的状态由守秘人在控制台中添加或更正。"),
+    "fx_y_reopen_reduced_hint": ("It was reduced with Luck, so this button cannot enter it again. To correct it, the "
+                                 "Keeper sets Sanity right with `/keeper adjust` (and any condition from the Console).",
+                                 "这次损失已用幸运减少过，因此此按钮不能再次输入。如需更正，请守秘人用 `/keeper adjust` "
+                                 "调整理智（状态在控制台中处理）。"),
+    "fx_y_heal_rest_given": ("ℹ️ The Keeper's **A day's rest** already gave game day {day}'s natural healing. This is a "
+                             "second one for **{name}** that day; the Keeper can take the extra hit points back with "
+                             "`/keeper adjust`.",
+                             "ℹ️ 守秘人的 **休息一天** 已经发放了第 {day} 个游戏日的自然恢复。这是 **{name}** 当天的第二次；"
+                             "守秘人可以用 `/keeper adjust` 收回多出的生命值。"),
+    "fx_y_amnesia_std_bout_real_time": ("For 1D10 rounds the investigator forgets who they are; what they forget is the "
+                                        "Keeper's call.",
+                                        "在 1D10 轮内，调查员忘记自己是谁；具体忘记什么由守秘人决定。"),
+    "fx_y_amnesia_std_bout_summary": ("Wakes somewhere unfamiliar with no memory of who they are; the Keeper says when "
+                                      "and how it comes back.",
+                                      "在陌生的地方醒来，不记得自己是谁；何时以及如何恢复记忆由守秘人决定。"),
+    "fx_y_dev_item_over": ("{name}: {creature} {before} → {after} (more than the latest encounter's most, {cap})",
+                           "{name}：{creature} {before} → {after}（超过最近一次遭遇的上限 {cap}）"),
+    # --- END fx_y ------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

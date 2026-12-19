@@ -473,9 +473,15 @@ held (ours: the later bout's duration counts). While it is held:
   roll made while it was held says so on its message), Quick Healer's third hit point at `/pulp heal natural` and at
   the Keeper's **A day's rest**, and Lucky's die at Luck recovery;
 - refused in the same words: a psychic power's check by a hero holding Psychic Power (nothing is rolled) and its
-  **Pay the cost** (not offered on a roll made while it is held).
+  **Pay the cost** (not offered on a roll made while it is held); pushing such a roll is refused the same way. A
+  cost waiting for its **Roll CON** from a power used before the Amnesia is still paid (the power was used); one from
+  a power used while it was held is refused.
+- a push made while it is held is rolled as a first roll would be now: without the automatic talent die the first
+  roll had.
 - Only a Pulp hero in a Pulp campaign: a bout's Amnesia about a standard 7e investigator, or about anyone in a
-  standard 7e campaign, sets nothing of the bot's; the post says so and keeps the plain **Add as condition**.
+  standard 7e campaign, sets nothing of the bot's; the post says so (by every route that rolls the bout, the bout
+  buttons of a loss's post in a campaign that allows other rulesets too), words the result without pulp talents (the
+  investigator forgets who they are) and keeps the plain **Add as condition**, which records it as *Amnesia*.
 - A later Amnesia's post replaces the earlier one's suspension: the earlier post's button then says the talents are
   still suspended by the later bout, and how that one ends. Its buttons on a post that also carries others (the bout
   buttons of an insane hero) leave those alone, and each set of buttons keeps its own time on the post.
@@ -789,7 +795,7 @@ mention them: offering them to Pulp heroes as well is **ours**.
 | 2.12 | NPC Luck (equal to POW for major NPCs), NPC Luck spends, Look Out Master | 62-63 | none |
 | 2.13 | Mooks are out of the fight at half hit points; average mook statistics | 63 | ref |
 | 2.14 | Combat tweaks: escaping melee (Dodge opposed by Fighting), knockout maneuver (1 damage), shooting through cover, prone modifiers, suppressing fire | 63-65 | ref |
-| 2.15 | Natural healing 2 hit points a day (3 with Quick Healer, or after a successful daily Medicine roll); First Aid and Medicine each restore 1D4 (4 on an Extreme success, optional for ordinary First Aid). Our reading, not the book's words: Quick Healer and a Medicine success together give 4 a day | 37-38, 66 | assist (applied to the sheet; in a campaign too, logged in its history. A Pulp hero's successful First Aid or Medicine check carries **Heal**, once: the healing `/pulp heal` gives for that kind, Extreme read from the roll. Outside a campaign it heals the roller's own investigator; in a campaign's channel it asks whom to heal, the roller's own investigator or another active participant, listing only those below their maximum HP (no button when nobody is), and the healing goes through `/adjust`'s writer with the roller as actor, posted and in the history; standard 7e has no healing amount in the bot, so no button there. Lane Wn: a typed `/pulp heal` First Aid or Medicine whose post finds no success of that skill in the last 30 minutes (the caller's own outside a campaign, any participant's in it) says so and asks whether the table rolled it another way; a success whose **Heal** was used, or is still on offer, is named. In a campaign, natural healing a second time in one game day, or after the Keeper's **A day's rest** that day, says so on its post; the Keeper reverts one. Nothing is refused) |
+| 2.15 | Natural healing 2 hit points a day (3 with Quick Healer, or after a successful daily Medicine roll); First Aid and Medicine each restore 1D4 (4 on an Extreme success, optional for ordinary First Aid). Our reading, not the book's words: Quick Healer and a Medicine success together give 4 a day | 37-38, 66 | assist (applied to the sheet; in a campaign too, logged in its history. A Pulp hero's successful First Aid or Medicine check carries **Heal**, once: the healing `/pulp heal` gives for that kind, Extreme read from the roll. Outside a campaign it heals the roller's own investigator; in a campaign's channel it asks whom to heal, the roller's own investigator or another active participant, listing only those below their maximum HP (no button when nobody is), and the healing goes through `/adjust`'s writer with the roller as actor, posted and in the history; standard 7e has no healing amount in the bot, so no button there. Lane Wn: a typed `/pulp heal` First Aid or Medicine whose post finds no success of that skill in the last 30 minutes (the caller's own outside a campaign, any participant's in it) says so and asks whether the table rolled it another way; a success whose **Heal** was used, or is still on offer, is named (a concealed check the Keeper revealed carries no **Heal**, so nothing is said of it). In a campaign, natural healing a second time in one game day, or after the Keeper's **A day's rest** that day, says so on its post; the Keeper takes the extra back with `/keeper adjust` (the rest's line cannot be reverted from the history once a later healing has changed hit points). Nothing is refused) |
 | 2.16 | No major wounds for heroes. One hit for the hero's full maximum kills; one hit for half the maximum or more that also takes the hero to 0 means dying; otherwise 0 hit points is unconscious; half or more in one hit while still above 0 needs a CON roll to stay conscious | 66 | assist (`/pulp wound` lowers HP by the damage, never below 0, and says what the hit means: in a campaign through `/adjust`'s writer, posted and revertible by the Keeper; `apply:False` only says what it would mean; the outcome is also shown when `/adjust` or `/keeper adjust` lowers HP by a relative amount in a Pulp campaign, exactly when `/pulp wound` would answer. In a campaign the outcome is also held: dead, dying and unconscious become conditions the bot sets, see "States the bot holds" below) |
 | 2.17 | Dying: a CON roll when each round ends, or death; First Aid stabilizes; near-death costs 0/1 SAN | 66 | assist (the post for a dying hero carries **Roll CON (dying)** and **Avoid death (all Luck)** for that player; a First Aid heal, or any gain above 0, ends Dying; see "States the bot holds"; the Sanity cost is the Keeper's) |
 | 2.18 | Blaze of Glory: one final action with a bonus die, then the hero is dead | 69 | ref |
@@ -919,23 +925,35 @@ and buttons); migration 118.
     Maximum Sanity keeps current Sanity from rising).
   - *Indefinitely insane* or *Permanently insane* set today (the current game day) goes when today's total is now under
     today's fifth (indefinite) or Sanity is now above 0 (permanent), whichever of today's losses was touched.
-  - An insanity from an earlier game day is never taken back automatically, and reducing or reverting an earlier day's
-    loss takes nothing back.
+  - An insanity from an earlier game day is never taken back automatically. A change of an earlier game day (for a
+    reduction's give-back, the day of its loss), reduced or reverted, changes no insanity and announces none, whichever
+    way it moves that day's total: the post lists the marks the investigator holds now and says that correcting an
+    earlier day's is the Keeper's.
+  - *Sanity 0 means permanent.* After any revert or reduction that leaves Sanity at 0, *Permanently insane* is held
+    and the post says so, whatever was withdrawn or removed on the way (it is set again if it is not held).
   - Whenever the hero still holds an insanity the bot set, the post says so in one line with the day's total and
     fifth now ("still marked *Indefinitely insane* (set on day N): the Keeper removes it if it no longer applies").
     A line says "withdrawn" only when a condition was removed.
   - The Mythos gain made for a withdrawn insanity is given back (Cthulhu Mythos and Maximum Sanity) only while Cthulhu
     Mythos still has the value that gain left it with; otherwise nothing is changed and the post says the Keeper
     adjusts it by hand. It never goes below what it was before the gain.
-  - The other way: a revert that raises the day's total (a Pulp gain undone, a reduction's give-back undone) is judged
-    as a loss is, so *Indefinitely insane* is set when the total is at the fifth and nothing holds it yet.
+  - The other way: a revert that raises today's total (a Pulp gain undone, a reduction's give-back undone) is judged
+    as a loss is, so *Indefinitely insane* is set when the total is at the fifth and nothing holds it yet; an
+    insanity already held is listed as held, not announced as set.
   - A condition the Keeper removed by hand is left as it is (nothing is withdrawn), so it is not set again the same
-    day, after a revert too; a crossing while an earlier day's *Indefinitely insane* is still held says the
-    investigator is still insane and sets nothing new.
+    day, after a revert too (Sanity 0, above, is the one exception); a crossing while an earlier day's *Indefinitely
+    insane* is still held says the investigator is still insane and sets nothing new. One removed by hand on a later
+    day is set again when that day's own losses reach that day's fifth: a new day's crossing.
+  - A quiet change's revert (`/keeper adjust quiet:`) stays private, and the Keeper's confirmation carries the same
+    lines the public post would: an insanity withdrawn, a Mythos gain given back or left to adjust by hand.
   **Roll INT** goes when what is left is under 5, **The Mythos caused it** when its insanity is withdrawn. The INT roll
   comes last: once it is made the loss can no longer be reduced (the INT line says so while both are offered). **Roll
   INT** and **The Mythos caused it** refuse in words once their loss was reverted, reduced under 5, or their insanity
-  withdrawn. A loss whose post went out as more than one message, reduced: the earlier messages are replaced by a line
+  withdrawn or removed by hand. Every button on a loss's post checks its own loss at the press: the bout buttons refuse
+  once that loss was reverted or nothing is left of it (after an INT roll's success, also once its *Temporarily insane*
+  is gone); **Reduce with Luck** acts only on its own post's loss, so after the Keeper reverts the loss and enters it
+  again, the old post's button refuses and the new post carries its own. A refused press spends, rolls and grants
+  nothing. A loss whose post went out as more than one message, reduced: the earlier messages are replaced by a line
   saying the loss was reduced (or, when one cannot be edited, a line in the channel says it still shows the old loss).
 - **Another bout while insane** (Keeper Rulebook pp. 156-158). While a participant holds an insanity the bot set
   (*Temporarily*, *Indefinitely* or *Permanently insane*, still on the Console), any further loss of Sanity, however
@@ -954,9 +972,12 @@ and buttons); migration 118.
   never passes the most it costs in one encounter, the maximum of the failure side of the formula entered (`1/1D8`: 8):
   the loss is cut to what is left under it and the post says so ("Ada has lost 6 of 8 to *Deep ones*: this loss of 5
   becomes 2"); at the cap, the investigator is used to them and no Sanity is lost (one who has already lost more than a
-  later, smaller formula's most is said to have lost more than this encounter's most, never "15 of 8"). Reverting such
-  a loss's Sanity line in the history lets the roll's **Sanity loss** button (it stays on the roll) take it again; the
-  reverted loss then counts for nothing, its name and cap included. The tally is not a stored counter:
+  later, smaller formula's most is said to have lost more than this encounter's most, never "15 of 8"; a development
+  phase lowering such a tally says "15 → 14 (more than the latest encounter's most, 8)"). Reverting such a loss's
+  Sanity line in the history lets the roll's **Sanity loss** button (it stays on the roll) take it again; the reverted
+  loss then counts for nothing, its name and cap included. A loss the player has reduced with Luck is not entered
+  again from the button: pressed, it shows the loss as reduced and says the Keeper corrects it with `/keeper adjust`,
+  and it leaves the roll's message when that message is next redrawn. The tally is not a stored counter:
   it is added up each time from the tagged losses on the rolls' stored Sanity-loss records, each counting what is left
   of it (0 once reverted, what is left after **Reduce with Luck**), in order with the campaign's development phases,
   each of which lowers the running total by 1 (never below 0). `/keeper development` counts the phase and its post
@@ -996,7 +1017,7 @@ Item 3.7 (`cocbot/pulp/psychoanalysis.py`), for a participant's own roll in its 
 | 4.1 | Faster reading and spell learning (1D6 hours from a book, 1D4 from a teacher) | 81-83 | ref |
 | 4.2 | Casting roll is a Hard POW roll, needed only until the spell has been cast once; failed pushed casting multiplies the cost by 1D6 | 83 | ref |
 | 4.3 | Failed casting effects: 1D20 table | 82 | assist (table roll; dice rolled, HP/POW/SAN applied, a condition) |
-| 4.4 | Psychic skill costs in magic points: Clairvoyance 1D6+1 (5 more to push), Divination 1D6, Medium 1D10, Psychometry 1D6+4, Telekinesis 1 per object or per point of armour | 83-85 | assist (the costs are data beside the talent, `data/pulp/talents.json` `psychic_costs`; a psychic-skill check by a hero with Psychic Power, success or failure, carries **Pay the cost** for its roller, 30 minutes, once: the bot rolls the cost in the open, lowers MP (in a campaign through `/adjust`'s writer, posted and in the history; otherwise on the sheet) and posts the cost and MP old → new. Telekinesis's cost depends on the task, so the button asks for the amount. A failed skill roll still costs (p. 83): its button stays, and the roll's message and the payment say the power did not work. A cost above the MP left (p. 83) takes nothing at first: the post gives the cost, the MP left and the part that would come from hit points, and carries **Roll CON** for the roller (an ordinary CON check, posted as `/check` posts it, its result read once). A success: MP to 0 and the rest off HP, in a campaign through the same writer in one transaction (logged, revertible, and one hit for the wound states and their buttons); the power works (after a failed skill roll the post says the HP were lost for nothing). A failure: the hero falls unconscious (in a Pulp campaign the bot marks Unconscious, as a failed wound CON roll does; on a personal sheet in words only), the power does not work, no HP are lost, and MP go to 0 (ours: the book says the points are exhausted and does not say they are kept). The roll's message, its `/rolls roll:N` detail and the history reasons say what was paid in MP and HP, or that the hero passed out. A pushed Clairvoyance roll's button charges the 5 for pushing; a pushed roll of a power with no push cost has no button, the use being paid from the first roll: ours. Lane Wn: a psychic-skill check by a Pulp hero without Psychic Power is rolled as before, gets no button, and its message says the talent is missing; in a campaign it also writes one history line for the Keeper) |
+| 4.4 | Psychic skill costs in magic points: Clairvoyance 1D6+1 (5 more to push), Divination 1D6, Medium 1D10, Psychometry 1D6+4, Telekinesis 1 per object or per point of armour | 83-85 | assist (the costs are data beside the talent, `data/pulp/talents.json` `psychic_costs`; a psychic-skill check by a hero with Psychic Power, success or failure, carries **Pay the cost** for its roller, 30 minutes, once: the bot rolls the cost in the open, lowers MP (in a campaign through `/adjust`'s writer, posted and in the history; otherwise on the sheet) and posts the cost and MP old → new. Telekinesis's cost depends on the task, so the button asks for the amount. A failed skill roll still costs (p. 83): its button stays, and the roll's message and the payment say the power did not work. A cost above the MP left (p. 83) takes nothing at first: the post gives the cost, the MP left and the part that would come from hit points, and carries **Roll CON** for the roller (an ordinary CON check, posted as `/check` posts it, its result read once). A success: MP to 0 and the rest off HP, in a campaign through the same writer in one transaction (logged, revertible, and one hit for the wound states and their buttons); the power works (after a failed skill roll the post says the HP were lost for nothing). A failure: the hero falls unconscious (in a Pulp campaign the bot marks Unconscious, as a failed wound CON roll does; on a personal sheet in words only), the power does not work, no HP are lost, and MP go to 0 (ours: the book says the points are exhausted and does not say they are kept). The roll's message, its `/rolls roll:N` detail and the history reasons say what was paid in MP and HP, or that the hero passed out. A pushed Clairvoyance roll's button charges the 5 for pushing; a pushed roll of a power with no push cost has no button, the use being paid from the first roll: ours. Lane Wn: a psychic-skill check by a Pulp hero without Psychic Power is rolled as before, gets no button, and its message says the talent is missing; in a campaign it also writes one history line for the Keeper, a pushed roll too) |
 | 4.5 | Psychic attacks (POW against POW, 1D10 magic points), possession | 85-86 | ref |
 | 4.6 | Weird science gadgets: build difficulty tiers and sample gadgets | 86-88 | none |
 
@@ -1348,7 +1369,7 @@ Other limits:
   it afterwards does not change the reading (the Keeper corrects the conditions by hand); an earlier day's insanity
   stays after its loss is reduced or reverted (the post says it is still marked; the Keeper removes it); a Mythos gain
   is not given back when Cthulhu Mythos was changed after it (the post says so; the Keeper adjusts it); an insanity a
-  revert sets (the day's total raised again) is posted with the revert but carries no **The Mythos caused it** (the
+  revert sets (the day's total raised again, or Sanity left at 0) is posted with the revert but carries no **The Mythos caused it** (the
   Keeper adds the Mythos by hand); a `/keeper adjust quiet:` loss shows the
   old reminder line instead of **Roll INT** (only the Keeper sees it); a SAN change no campaign writer made is not in
   the day's total; **Roll INT**, **The Mythos caused it** and the bout buttons are held in memory (15 minutes, gone
