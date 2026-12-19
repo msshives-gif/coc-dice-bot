@@ -195,9 +195,11 @@ async def _redraw_roll(parent, message) -> None:
         roll = RollService(conn)._get(parent.roll_id)
     if roll is None:
         return
+    view = roll_view(parent.db_path, roll, parent.display_name, parent.lang)
     try:
         await message.edit(embed=roll_embed(parent.db_path, roll, parent.display_name, parent.lang, parent.extra_lines),
-                           view=roll_view(parent.db_path, roll, parent.display_name, parent.lang))
+                           view=view)
+        hold(view, message)
     except discord.HTTPException:
         log.warning("Could not redraw roll %s after its next step", parent.roll_id)
 
@@ -431,7 +433,7 @@ async def post_check(interaction: discord.Interaction, db_path: str, subject: st
         kwargs["view"] = view
     if roll.private:
         kwargs["ephemeral"] = True
-    await interaction.response.send_message(**kwargs)
+    hold(view, await interaction.response.send_message(**kwargs))
     return True
 
 

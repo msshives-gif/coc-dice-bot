@@ -17,7 +17,7 @@ from cocbot.campaigns.quick_adjust import refuse_if_changed
 from cocbot.campaigns.service import RESOURCES, CampaignService, RosterEntry, resource_max, resource_value
 from cocbot.characters.service import CharacterError, InvalidState, NotFound
 from cocbot.db.connection import get_conn
-from cocbot.i18n import Msg, label, render
+from cocbot.i18n import Msg, label, localized_names, render
 from cocbot.ui.keeper_text import (
     Screen,
     change_lines,
@@ -75,7 +75,8 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int) -> Tuple[dis
         entry = svc.entry(ctx.owner_id, campaign_id, investigator_id)
         recent = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=5)
         notes = creation_notes_field(svc.conn, entry.investigator, ctx.lang)   # the Keeper's language
-    return to_embed(detail_screen(entry, recent, ctx.lang, notes)), DetailView(ctx, campaign_id, entry)
+        skills = localized_names(svc.conn)                  # a sheet line's skill in the Keeper's language
+    return to_embed(detail_screen(entry, recent, ctx.lang, notes, skills)), DetailView(ctx, campaign_id, entry)
 
 
 def render_history(ctx: Ctx, campaign_id: int, investigator_id: Optional[int]) -> Tuple[discord.Embed, "HistoryView"]:
@@ -83,10 +84,11 @@ def render_history(ctx: Ctx, campaign_id: int, investigator_id: Optional[int]) -
         camp, _ = svc.get(ctx.owner_id, campaign_id)
         events = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=15)
         names: Dict[int, str] = {e.investigator.id: e.investigator.name for e in svc.roster(ctx.owner_id, campaign_id)}
+        skills = localized_names(svc.conn)                  # a sheet line's skill in the Keeper's language
     title_name = names.get(investigator_id, camp.name) if investigator_id else camp.name
     screen = Screen(label("kp_history_title", ctx.lang, 256, name=title_name),
-                    history_text(events, ctx.lang, names))
-    return to_embed(screen), HistoryView(ctx, campaign_id, investigator_id, events, names)
+                    history_text(events, ctx.lang, names, skills=skills))
+    return to_embed(screen), HistoryView(ctx, campaign_id, investigator_id, events, names, skills)
 
 
 async def show(interaction: discord.Interaction, ctx: Ctx, builder: Callable[[], Tuple[discord.Embed, discord.ui.View]],
@@ -514,15 +516,15 @@ class ConditionModal(KeeperModal):
 # --- history and reverts ---------------------------------------------------------------------
 
 class HistoryView(OwnedView):
-    def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: Optional[int], events, names):
+    def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: Optional[int], events, names, skills=None):
         super().__init__(ctx)
         self.campaign_id, self.investigator_id, self.names = campaign_id, investigator_id, dict(names or {})
-        self.lines = {str(e.id): event_line(e, ctx.lang, names) for e in events}
+        self.lines = {str(e.id): event_line(e, ctx.lang, names, skills) for e in events}
         revertible = [e for e in events if e.revertible][:25]
         if revertible:
             self.revert_select = discord.ui.Select(
                 placeholder=label("kp_pick_revert", ctx.lang, 150), row=0,
-                options=[discord.SelectOption(label=_plain(event_line(e, ctx.lang, names))[:100], value=str(e.id))
+                options=[discord.SelectOption(label=_plain(event_line(e, ctx.lang, names, skills))[:100], value=str(e.id))
                          for e in revertible])
             self.revert_select.callback = self._revert  # type: ignore[assignment]
             self.add_item(self.revert_select)

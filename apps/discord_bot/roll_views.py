@@ -175,6 +175,7 @@ class LuckButtonView(discord.ui.View):
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
         self.private = roll.private
+        self.message = None         # the public message it is on (pulp_next.hold): its buttons go when time is up
         self.luck_button: Optional[discord.ui.Button] = None
         self.push_button: Optional[discord.ui.Button] = None
         if push:                    # lane Pp: the roller pushes a failed check (PushModal)
@@ -236,6 +237,10 @@ class LuckButtonView(discord.ui.View):
                 b.callback = self._bout(key)  # type: ignore[assignment]
                 self.bout_buttons.append(b)
                 self.add_item(b)
+
+    async def on_timeout(self) -> None:
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
 
     async def _tick(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.improvement_views import press_tick
@@ -312,7 +317,13 @@ class LuckButtonView(discord.ui.View):
             # a pushed roll's message keeps the player's line saying how it was pushed
             message = getattr(interaction, "message", None)
             content = (getattr(message, "content", None) or None) if new.attempt == "pushed" else None
+            if out.tick_withdrawn:               # lane B3: the replaced roll's tick is taken back
+                from apps.discord_bot.improvement_views import withdrawn_line
+                content = "\n".join(x for x in (content, withdrawn_line(self.db_path, out.tick_withdrawn, self.lang))
+                                    if x)
             await interaction.response.edit_message(content=content, embed=embed, view=view)
+            from apps.discord_bot.pulp_next import hold
+            hold(view, message)
             self.stop()
         return cb
 
@@ -377,13 +388,16 @@ class PushModal(discord.ui.Modal):
             kwargs["view"] = view
         if new.private:
             kwargs["ephemeral"] = True
-        await interaction.response.send_message(**kwargs)
+        from apps.discord_bot.pulp_next import hold
+        hold(view, await interaction.response.send_message(**kwargs))
         if self.roll_message is not None and not first.private:
             p.stop()
             try:                                    # the first roll's message: no Push, no Luck; says where it went
+                first_view = roll_view(p.db_path, first, p.display_name, p.lang)
                 await self.roll_message.edit(content=None,
                                              embed=roll_embed(p.db_path, first, p.display_name, p.lang, p.extra_lines),
-                                             view=roll_view(p.db_path, first, p.display_name, p.lang))
+                                             view=first_view)
+                hold(first_view, self.roll_message)
             except discord.HTTPException:           # pragma: no cover - message gone
                 log.warning("Could not update roll %s after it was pushed", first.id)
 
@@ -432,6 +446,9 @@ class LuckConfirmView(discord.ui.View):
             done = render("luck_spent_done", self.lang, cost=r.luck_spent, natural=f"{r.natural:02d}",
                           effective=f"{r.effective:02d}", level=render(f"lvl_{r.effective_level.name}", self.lang),
                           before=result.luck_before, after=result.luck_after)
+            if result.tick_withdrawn:            # lane B3: the Luck cost this roll the tick it had set
+                from apps.discord_bot.improvement_views import withdrawn_line
+                done += "\n" + withdrawn_line(self.db_path, result.tick_withdrawn, self.lang)
             embed = roll_embed(self.db_path, r, self.display_name, self.lang, self.extra_lines)
             # the roll redrawn with the next-step buttons its new result earns (Heal, Pay the cost, ...)
             view = roll_view(self.db_path, r, self.display_name, self.lang)
@@ -441,6 +458,8 @@ class LuckConfirmView(discord.ui.View):
             await interaction.response.edit_message(content=done, embed=None, view=None)
             try:
                 await self.public_message.edit(content=None, embed=embed, view=view)
+                from apps.discord_bot.pulp_next import hold
+                hold(view, self.public_message)
             except discord.HTTPException:   # message deleted or not editable: lane Nb, N6 says so in the channel
                 log.warning("Could not update public roll message for roll %s", r.id)
                 from apps.discord_bot.pulp_next import tell_luck_unseen
@@ -790,7 +809,8 @@ class KeeperPickView(discord.ui.View):
             view = roll_view(self.db_path, roll, self.display_name, self.lang)
             # the request message becomes the roll's result message, with its usual buttons (lane Kv: a
             # participant's roll is never private, so the result is always this public message)
-            await interaction.edit_original_response(content=None, embed=embed, view=view)
+            from apps.discord_bot.pulp_next import hold
+            hold(view, await interaction.edit_original_response(content=None, embed=embed, view=view))
         except Exception:
             if stated:
                 raise                                                   # open as it stands, nothing written
@@ -861,9 +881,11 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str) -> discord
                       color=discord.Color.blurple())
     from cocbot.pulp.roll_talents import chain_rows
     from cocbot.ui.pulp_text import roll_talent_field
+    from cocbot.rolls.improvement import opposed_earns
     with get_conn(db_path) as conn:
         talents = roll_talent_field(chain_rows(conn, roll.id), roll, lang)     # lane T2, U6
-    for n, v in detail_fields(roll, events, status, lang, name):
+        side = opposed_earns(conn, roll)                                        # lane B3: the comparison decides
+    for n, v in detail_fields(roll, events, status, lang, name, opposed_earns=side):
         e.add_field(name=n, value=v or "—", inline=False)
     if talents:
         e.add_field(name=render("rt_field", lang)[:256], value=talents[:1024], inline=False)

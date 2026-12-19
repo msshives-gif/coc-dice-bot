@@ -1019,4 +1019,8 @@ Other limits:
   only on a participant's roll in a campaign, and a failed first roll that was then pushed still offers it once for
   the chain;
 - the bout buttons sit beside Push and Luck, so a bout rolled first stays recorded if the player then buys the roll
-  off with Luck (the Keeper can revert the Sanity from the history).
+  off with Luck (the Keeper can revert the Sanity from the history);
+- the **Tick** button on a roll and the sheet's page buttons are held in memory: when their time is up the bot removes
+  them from a public message it still holds (a private one keeps them); after a restart they no longer answer, so the
+  player ticks with `/character tick` or opens the sheet again (a `/keeper development` post says the same of its
+  buttons; ticks stay until rolled).

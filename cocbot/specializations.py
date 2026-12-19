@@ -8,8 +8,9 @@ another player uses is offered to every player.
 A definition exists only while something uses it (docs/PULP.md "Specializations"): naming one writes
 nothing; the service call that saves the pick, the points or the value that uses it calls ``ensure`` in its
 own transaction, and every writer that can remove a use calls ``drop_unused`` before it commits. A use
-is a row holding the key in ``investigator_occupation_picks``, ``investigator_skill_points`` or
-``investigator_skills`` (for any investigator); roll history keeps its own text and is not a use.
+is a row holding the key in ``investigator_occupation_picks``, ``investigator_skill_points``,
+``investigator_skills``, ``investigator_weapons`` or ``investigator_ticks`` (for any investigator); roll history keeps
+its own text and is not a use.
 
 Identity: two labels name the same specialization exactly when their normal forms (``normal_form``) are
 equal; the key is derived from the normal form alone (``key_for``).
@@ -49,9 +50,11 @@ _BLANK = frozenset(chr(c) for c in (0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800))
 # Scripts whose accents fold away in the identity rule; marks on any other script carry meaning and stay.
 _FOLDED_SCRIPTS = ("LATIN ", "GREEK ", "CYRILLIC ")
 
-# A use of a specialization: a row holding its key for any investigator (module docstring).
+# A use of a specialization: a row holding its key for any investigator (module docstring): a value, points, an
+# occupation pick, a weapon naming it (migration 112) or an improvement tick on it (migration 114).
 _USED = ("SELECT skill_key FROM investigator_occupation_picks UNION SELECT skill_key FROM investigator_skill_points "
-         "UNION SELECT skill_key FROM investigator_skills")
+         "UNION SELECT skill_key FROM investigator_skills UNION SELECT skill_key FROM investigator_weapons "
+         "UNION SELECT skill_key FROM investigator_ticks")
 
 
 def is_family(key: Optional[str]) -> bool:

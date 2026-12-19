@@ -43,5 +43,55 @@ class TalentChoiceTests(_Base):
         self.assertNotIn("Fast Load", self.desc(self.roll("rifle_shotgun", (5, 3, 3))))
 
 
+from tests import test_pulp_discord_creation as creation      # noqa: E402
+
+
+class _CreationBase(unittest.TestCase):
+    pass
+
+
+for _name in ("setUp", "tearDown", "arun", "build", "ctx", "svc", "step", "pulp_hero"):
+    setattr(_CreationBase, _name, getattr(creation.PulpDiscordTests, _name))
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class TalentsStepChoiceTests(_CreationBase):
+    """Lane B5, K1: answering the choice the Talents step asked for leaves that step usable."""
+
+    def press(self, callback, *args):
+        from tests.test_discord_layer import as_discord, fake_interaction
+        i = fake_interaction(ALICE)
+        i.edits = []
+
+        async def edit_original_response(**kw):  # the step's own message, which the press edited
+            i.edits.append(kw)
+        i.edit_original_response = edit_original_response
+        self.arun(as_discord(callback, i, *args))
+        return i
+
+    def test_answer_a_choice_then_pick_another_talent(self):
+        from apps.discord_bot import pulp_creation_views as P
+        inv_id = self.pulp_hero()
+        _, view = self.step(inv_id, "talents")
+        picked = self.press(view.save_table, "combat", ["fast_load"])
+        (_, prompt), = picked.followup.calls                    # the private prompt for Fast Load's firearm
+        menu = prompt["view"].children[0]
+        menu._values = ["handgun"]
+        self.press(menu.callback)
+        (redrawn,) = picked.edits                               # the step drawn again, the choice shown
+        self.assertIn("Fast Load: Handgun", redrawn["embed"].description)
+        choices = next(c for c in redrawn["view"].children if getattr(c, "label", None) == "Talent choices…")
+        second = self.press(redrawn["view"].save_table, "physical", ["keen_vision"])
+        kind, _, kw = second.response.calls[0]
+        self.assertEqual(kind, "edit_message", kw)              # not refused as out of date
+        self.assertIn("Fast Load: Handgun", kw["embed"].description)
+        with self.svc() as conn:
+            self.assertEqual(P.creation_talents(conn, inv_id), ["fast_load", "keen_vision"])
+        # the step's "Talent choices…" menu: an answer there redraws the step the same way
+        opened = self.press(choices.callback)
+        (_, menu_kw), = opened.followup.calls
+        self.assertIn("Now: Handgun", menu_kw["view"].pick.options[0].description)
+
+
 if __name__ == "__main__":
     unittest.main()

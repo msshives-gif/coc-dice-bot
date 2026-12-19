@@ -129,8 +129,10 @@ class OpposedModal(discord.ui.Modal):
         from apps.discord_bot.improvement_views import opposed_tick_view
         text = p.text(out, p.lang)[:2000]
         tick = opposed_tick_view(p.db_path, out, text, p.lang)     # lane B3: the side that earns a tick
-        await interaction.response.send_message(content=text, allowed_mentions=discord.AllowedMentions.none(),
-                                                **({"view": tick} if tick is not None else {}))
+        sent = await interaction.response.send_message(content=text, allowed_mentions=discord.AllowedMentions.none(),
+                                                       **({"view": tick} if tick is not None else {}))
+        from apps.discord_bot.pulp_next import hold
+        hold(tick, sent)                            # the Tick buttons are removed when their time is up
         p.stop()
         if self.roll_message is not None:
             try:                                    # the first side's message: no button; names its answer

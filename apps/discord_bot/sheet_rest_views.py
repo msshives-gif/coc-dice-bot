@@ -103,6 +103,7 @@ def player_loader(ctx: Ctx, investigator_id: int) -> Loader:
             if page == "sheet":
                 return sheet_embed(svc, inv, ctx.guild_id, ctx.channel_id, ctx.lang)
             return page_embed(svc.conn, inv, page, ctx.lang)
+    load.db_path = ctx.db_path              # type: ignore[attr-defined]
     return load
 
 
@@ -116,7 +117,16 @@ def keeper_loader(db_path: str, keeper_id: object, campaign_id: int, investigato
                 return keeper_sheet_embed(conn, keeper_id, campaign_id, investigator_id, lang)
             entry = CampaignService(conn).entry(keeper_id, campaign_id, investigator_id)
             return page_embed(conn, entry.investigator, page, lang)
+    load.db_path = db_path                  # type: ignore[attr-defined]
     return load
+
+
+def _ctx_of(interaction, db_path: Optional[str], lang: str) -> Optional[Ctx]:
+    """For reply_error: the refusal in the viewer's language (None without a database to read names from)."""
+    if not db_path:
+        return None
+    return Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=getattr(interaction, "guild_id", None),
+               lang=lang)
 
 
 class SheetPagesView(discord.ui.View):
@@ -125,6 +135,7 @@ class SheetPagesView(discord.ui.View):
     def __init__(self, viewer_id: object, lang: str, loader: Loader, page: str = "sheet"):
         super().__init__(timeout=PANEL_TIMEOUT)
         self.viewer_id, self.lang, self.loader, self.page = viewer_id, lang, loader, page
+        self.message = None         # a public sheet (pulp_next.hold): the page buttons go when their time is up
         for key, code, emoji in PAGES:
             b = discord.ui.Button(label=label(code, lang, LABEL_MAX), emoji=emoji, disabled=key == page,
                                   style=discord.ButtonStyle.primary if key == page else discord.ButtonStyle.secondary)
@@ -133,19 +144,33 @@ class SheetPagesView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if str(interaction.user.id) != str(self.viewer_id):
-            await interaction.response.send_message("This panel belongs to someone else.", ephemeral=True)
+            from apps.discord_bot.roll_views import _lang          # the presser's language, not the viewer's
+            lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None)) \
+                if self.db_path else self.lang
+            await interaction.response.send_message(render("panel_not_yours", lang), ephemeral=True)
             return False
         return True
 
+    @property
+    def db_path(self) -> Optional[str]:
+        return getattr(self.loader, "db_path", None)
+
+    async def on_timeout(self) -> None:
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
+
     def _go(self, page: str):
         async def go(interaction: discord.Interaction) -> None:
+            from apps.discord_bot.pulp_next import hold
             try:
                 embed = self.loader(page)
             except CharacterError as e:
-                await reply_error(interaction, e)
+                await reply_error(interaction, e, _ctx_of(interaction, self.db_path, self.lang))
                 return
-            await interaction.response.edit_message(embed=embed,
-                                                    view=SheetPagesView(self.viewer_id, self.lang, self.loader, page))
+            view = SheetPagesView(self.viewer_id, self.lang, self.loader, page)
+            await interaction.response.edit_message(embed=embed, view=view)
+            hold(view, getattr(interaction, "message", None))
+            self.stop()                             # the new view holds the message from now on
         return go
 
 

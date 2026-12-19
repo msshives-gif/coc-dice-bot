@@ -2,7 +2,8 @@
 
 The costs are data beside the Psychic Power talent (data/pulp/talents.json, effects.psychic_costs): dice (1D6+1), or
 "varies" where the amount depends on the task (the player enters it). A psychic-skill check by a hero holding the
-talent, success or failure, offers the button to its roller for 30 minutes (the roll's other buttons' window). The
+talent, success or failure, offers the button to its roller for 30 minutes (with the talent's power chosen, only
+that power's checks: the same decision as the roll's talent line, rules.check_parts) (the roll's other buttons' window). The
 bot rolls the cost and lowers magic points: in a campaign through /adjust's writer (cocbot.campaigns.quick_adjust,
 the player as actor, posted and logged in the history), otherwise on the sheet. A cost larger than the magic points
 left spends what there is and records the rest as still owed; what an unpaid cost does is the Keeper's.
@@ -118,9 +119,13 @@ def paid(conn: sqlite3.Connection, roll) -> Optional[Payment]:
     return None
 
 
-def _holds_talent(conn: sqlite3.Connection, investigator_id: int) -> bool:
-    return conn.execute("SELECT 1 FROM investigator_talents WHERE investigator_id=? AND talent_key=?",
-                        (investigator_id, TALENT)).fetchone() is not None
+def _covers(conn: sqlite3.Connection, roll) -> bool:
+    """The hero holds the talent and its cost part is on this roll's skill: the same decision as the roll's talent line
+    (rules.check_parts), so with a power chosen only that power's checks, with none chosen yet every psychic skill."""
+    from cocbot.pulp.rules import check_parts
+    held = [k for k in repo._talent_keys(conn, int(roll.investigator_id)) if k == TALENT]
+    auto, manual = check_parts(held, "skill", roll.subject_key)
+    return any(h.talent == TALENT for h in (*auto, *manual))
 
 
 def charge(roll) -> Optional[str]:
@@ -137,7 +142,7 @@ def charge(roll) -> Optional[str]:
 def _eligible(conn: sqlite3.Connection, roll) -> bool:
     return (roll is not None and roll.rules.ruleset == PULP and roll.investigator_id is not None
             and roll.luck_scope != "none" and roll.opposed_of is None and charge(roll) is not None
-            and _holds_talent(conn, roll.investigator_id))
+            and _covers(conn, roll))
 
 
 def _expired(conn: sqlite3.Connection, roll) -> bool:

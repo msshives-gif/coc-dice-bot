@@ -61,5 +61,74 @@ class LaneB3Tests(unittest.TestCase):
         self.assertFalse(offer(self.conn, roll(30)))
 
 
+    def test_a_tick_is_not_a_skill_value(self):
+        """Lane B5, K5: a tick never changes a value, what is trained or what a base follows; it survives its value
+        being cleared; a copy has none; Luck spent on the roll that set it takes it back."""
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.mechanics import dice
+        from cocbot.pulp.service import PulpService
+        from cocbot.rolls.improvement import set_tick, tick_from_roll, ticked
+        from cocbot.rolls.service import RollService
+        svc = InvestigatorService(self.conn)
+        set_tick(self.conn, ALICE, self.ada, "Dodge", True)
+        set_tick(self.conn, ALICE, self.ada, "Stealth", True)
+        self.assertNotIn("dodge", svc.get(ALICE, self.ada).skills)           # still untrained
+        svc.set_characteristics(ALICE, self.ada, {**FULL, "DEX": 80})
+        self.assertEqual(ticked(self.conn, self.ada), {"dodge": 40, "stealth": 60})   # Dodge follows DEX
+        svc.set_skill(ALICE, self.ada, "Stealth", "")
+        self.assertEqual(ticked(self.conn, self.ada), {"dodge": 40, "stealth": 20})   # at its base, still ticked
+        self.assertEqual(ticked(self.conn, svc.copy(ALICE, self.ada).id), {})
+        # a Pulp hero's natural success, ticked from its button, then bought up with Luck: the tick goes
+        pia = svc.create(ALICE, "Pia", ruleset="pulp")
+        PulpService(self.conn).set_archetype(ALICE, pia.id, "beefcake")
+        svc.set_characteristics(ALICE, pia.id, FULL)
+        pia = svc.finalize(ALICE, pia.id).id
+        svc.select(ALICE, pia, GUILD)
+        from cocbot.campaigns.checks import plan_check
+        dice.set_rng(SeqRandom([5, 1]))                                     # 15 against Stealth 20
+        roll = RollService(self.conn).roll_check(plan_check(self.conn, ALICE, GUILD, None, "Stealth"), ALICE,
+                                                 guild_id=GUILD)
+        tick_from_roll(self.conn, ALICE, roll.id)
+        self.assertEqual(ticked(self.conn, pia), {"stealth": 20})
+        out = RollService(self.conn).spend_luck(ALICE, roll.id, "hard")
+        self.assertEqual((out.tick_withdrawn, ticked(self.conn, pia)), ("stealth", {}))
+
+
+from tests import test_pulp_discord_play as play       # noqa: E402
+from tests.test_discord_layer import HAVE_DISCORD      # noqa: E402
+
+
+class _PlayBase(unittest.TestCase):
+    pass
+
+
+for _name in ("setUp", "tearDown", "arun", "conn", "keeper_cmd", "campaign"):
+    setattr(_PlayBase, _name, getattr(play.PulpDiscordTests, _name))
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class DevelopmentChannelTests(_PlayBase):
+    def test_development_only_in_the_campaigns_channels(self):
+        """Lane B5, K3: refused outside a channel linked to the campaign, and a press there too; nothing changes."""
+        from cocbot.rolls.improvement import set_tick, ticked
+        cid = self.campaign()
+        with self.conn() as c:
+            set_tick(c, play.ALICE, self.ada_id, "Spot Hidden", True)
+        elsewhere = play.it(play.KEEPER, play.LOUNGE)
+        kind, args, kw = self.keeper_cmd("development", elsewhere, str(cid))
+        self.assertEqual((kind, kw.get("ephemeral"), "view" in kw), ("send_message", True, False))
+        self.assertIn("channels", args[0])
+        at_table = play.it(play.KEEPER, play.TABLE)
+        _, _, kw = self.keeper_cmd("development", at_table, str(cid))
+        button, = kw["view"].children
+        press = play.it(play.ALICE, play.LOUNGE)                 # the post seen from a channel not linked
+        self.arun(button.callback(press))
+        kind, args, kw = press.response.calls[0]
+        self.assertEqual((kind, kw.get("ephemeral")), ("send_message", True))
+        self.assertIn("no longer one of the campaign's", args[0])
+        with self.conn() as c:
+            self.assertEqual(list(ticked(c, self.ada_id)), ["spot_hidden"])
+
+
 if __name__ == "__main__":
     unittest.main()

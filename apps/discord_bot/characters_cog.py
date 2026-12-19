@@ -170,7 +170,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             return
         from apps.discord_bot.sheet_rest_views import SheetPagesView, player_loader     # lane B1: the sheet's pages
         view = SheetPagesView(interaction.user.id, ctx.lang, player_loader(ctx, inv.id))
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=not public)
+        from apps.discord_bot.pulp_next import hold         # a public sheet loses its page buttons when time is up
+        hold(view, await interaction.response.send_message(embed=embed, view=view, ephemeral=not public))
 
     @app_commands.command(name="edit", description="Open the sheet editor for an investigator")
     @app_commands.describe(investigator=INVESTIGATOR_DESC)
@@ -282,7 +283,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        await interaction.response.send_message(text[:2000])
+        from apps.discord_bot.pulp_cog import send_parts       # the whole result, in as many messages as it needs
+        await send_parts(interaction, text, public=True, allowed_mentions=discord.AllowedMentions.none())
 
     @app_commands.command(name="archive", description="Archive an investigator (reversible)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC)

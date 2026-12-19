@@ -243,7 +243,8 @@ def register_commands(bot: CocBot) -> None:
             kwargs["view"] = view
         if roll.private:
             kwargs["ephemeral"] = True
-        await interaction.response.send_message(**kwargs)
+        from apps.discord_bot.pulp_next import hold         # its buttons are removed from it when their time is up
+        hold(view, await interaction.response.send_message(**kwargs))
 
     @tree.command(name="rolls", description="Your recent checks (private)")
     @app_commands.describe(roll="Show one roll in detail (its number, e.g. 12)")

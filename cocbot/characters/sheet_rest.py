@@ -313,6 +313,8 @@ class SheetRestService:
                 f"WHERE weapon_id=? AND investigator_id=?", (*fields.values(), int(weapon_id), inv.id)).rowcount
             if n != 1:
                 raise ValidationError(Msg("b1_weapon_gone"))
+            from cocbot.specializations import drop_unused
+            drop_unused(self.conn)              # the specialization the weapon named before, if nothing else uses it
             svc._write(inv, {})
         return next(w for w in load_weapons(self.conn, investigator_id) if w.id == int(weapon_id))
 
@@ -324,6 +326,8 @@ class SheetRestService:
                                   (int(weapon_id), inv.id)).rowcount
             if n != 1:
                 raise ValidationError(Msg("b1_weapon_gone"))
+            from cocbot.specializations import drop_unused
+            drop_unused(self.conn)              # a weapon is a use of the specialization it names
             return svc._write(inv, {})
 
 

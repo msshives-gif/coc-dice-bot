@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Iterator, Optional, Tuple
+from typing import Dict, Iterator, Optional, Tuple
 
 import discord
 
@@ -69,16 +69,11 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     names = skill_display_names(svc.conn, shown.skills.keys())
     from cocbot.specializations import names_for         # a specialization: the family in the viewer's language
     names.update(names_for(svc.conn, list(shown.skills), lang))
-    from cocbot.rolls.improvement import ticked              # lane B3, K3: ticked skills marked in the list
-    ticks = ticked(svc.conn, inv.id)
-    for key in ticks:
-        names[key] = f"{names.get(key, key)} 📈"
+    ticks = mark_ticks(svc.conn, inv.id, names, lang)       # lane B3: ticked skills marked in the list
     active = svc.active(inv.owner_user_id, guild_id)
     embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id), lang=lang)
-    if ticks:
-        from cocbot.i18n import label as _label, render as _render
-        embed.add_field(name=_label("b3_sheet_ticks_title", lang, 256),
-                        value=_render("b3_sheet_ticks", lang, n=len(ticks)), inline=False)
+    if ticks is not None:
+        embed.add_field(name=ticks[0], value=ticks[1], inline=False)
     notes = creation_notes_field(svc.conn, shown, lang)      # stored when creation was finished from Review
     if notes is not None:
         embed.add_field(name=notes[0], value=notes[1], inline=False)
@@ -91,6 +86,23 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
         embed.add_field(name=title, value=text, inline=False)
     from apps.discord_bot.sheet_rest_views import add_main_parts      # lane B1: money, weapons, fellows, portrait
     return add_main_parts(svc.conn, embed, shown, lang)
+
+
+def mark_ticks(conn, investigator_id: int, names: Dict[str, str], lang: str) -> Optional[Tuple[str, str]]:
+    """Lane B3: the investigator's ticked skills marked 📈 in ``names`` (the skills list), and the "Improvement ticks"
+    field naming every ticked skill with its value now (a skill at its base is not in the list); None: no ticks. The
+    player's sheet and the Keeper's draw it the same way."""
+    from apps.discord_bot.improvement_views import skill_name
+    from cocbot.i18n import label, render
+    from cocbot.rolls.improvement import ticked
+    ticks = ticked(conn, investigator_id)
+    if not ticks:
+        return None
+    for key in ticks:
+        if key in names:
+            names[key] = f"{names[key]} 📈"
+    listed = ", ".join(f"{skill_name(conn, k, lang)} {v}" for k, v in ticks.items())
+    return label("b3_sheet_ticks_title", lang, 256), render("b3_sheet_ticks", lang, n=len(ticks), list=listed)[:1024]
 
 
 def made_for_field(conn, inv: Investigator, lang: str) -> Optional[Tuple[str, str]]:

@@ -165,6 +165,7 @@ class SpendResult:
     luck_before: int
     luck_after: int
     replayed: bool = False           # the same request had already been applied
+    tick_withdrawn: Optional[str] = None     # lane B3: the skill whose tick this roll had set, taken back
 
 
 def luck_scope(plan: CheckPlan, investigator: Optional[object] = None) -> str:
@@ -421,7 +422,9 @@ class RollService:
             "new_level, luck_before, luck_after, request_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (roll.id, str(user_id), "luck_spent", roll.effective, option.effective, roll.effective_level.name,
              option.level.name, before, after, None if request_id is None else str(request_id)))
-        return SpendResult(self._get(roll.id), option, before, after)  # type: ignore[arg-type]
+        from cocbot.rolls.improvement import withdraw_unearned      # lane B3: Luck can cost the roll its tick
+        withdrawn = withdraw_unearned(self.conn, roll.id)
+        return SpendResult(self._get(roll.id), option, before, after, tick_withdrawn=withdrawn)  # type: ignore[arg-type]
 
 
 __all__ = ["LuckStatus", "Roll", "RollEvent", "RollService", "SpendResult", "luck_adjusted_level", "luck_scope",

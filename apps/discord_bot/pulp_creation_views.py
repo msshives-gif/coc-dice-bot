@@ -366,9 +366,11 @@ def talents_step(r: R) -> Tuple[discord.Embed, "TalentsStepView"]:
     if chosen:
         lines.append("")
         line_lang = "en" if r.lang == "both" else r.lang      # English data: no doubled lines
+        from cocbot.ui.pulp_text import talent_display
+        held = {str(k): k for k in inv.talents}              # lane Hc: each with its choice ("Fast Load: Handgun")
         for k in chosen:
             t = pulp_data.talent(k)
-            lines.append("• " + render("pc_tal_line", line_lang, name=t.name if t else k,
+            lines.append("• " + render("pc_tal_line", line_lang, name=talent_display(held.get(k, k)) if t else k,
                                        summary=t.summary if t else ""))
     else:
         lines.append(r.t("pc_tal_none"))
@@ -436,11 +438,26 @@ class TalentsStepView(StepView):
             ch.callback = self._choices  # type: ignore[assignment]
             self.add_item(ch)
 
+    def _redrawer(self, interaction: discord.Interaction):
+        """Lane Hc: after a choice this step asked for is answered, this step's message (the one ``interaction`` answered
+        by editing it) is drawn again: the choice shown, the current revision held."""
+        async def redraw() -> None:
+            from apps.discord_bot.creation_views import render_step
+            try:
+                embed, view = render_step(self.ctx, self.investigator_id, "talents")
+                await interaction.edit_original_response(embed=embed, view=view)
+            except (CharacterError, discord.HTTPException):     # the step moved on, or its message is gone
+                return
+            self.stop()
+        return redraw
+
     async def _choices(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.pulp_talent_choice import ChooseTalentView
-        await interaction.response.send_message(
+        await interaction.response.defer()          # this step's message stays the one the answer redraws
+        await interaction.followup.send(
             render("hc_choose_ph", self.ctx.lang),
-            view=ChooseTalentView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id, self.held),
+            view=ChooseTalentView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id, self.held,
+                                  redraw=self._redrawer(interaction)),
             ephemeral=True)
 
     def _on_table(self, table: str):
@@ -470,7 +487,8 @@ class TalentsStepView(StepView):
         from apps.discord_bot.pulp_talent_choice import ask_choice      # lane Hc: a new talent's choice, asked now
         for k in result.talents:
             if k not in self.chosen:
-                await ask_choice(interaction, self.ctx.db_path, lang, self.investigator_id, k)
+                await ask_choice(interaction, self.ctx.db_path, lang, self.investigator_id, k,
+                                 redraw=self._redrawer(interaction))
 
     async def _random(self, interaction: discord.Interaction) -> None:
         """Roll the talents the hero's setting leaves open, never one the hero already holds; the

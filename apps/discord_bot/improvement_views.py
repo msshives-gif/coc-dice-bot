@@ -1,6 +1,7 @@
 """Lane B3 on Discord: the Tick button on a roll, the development phase (`/keeper development`, `/character
-development`) and the text they post. The decisions are in cocbot/rolls/improvement.py. In memory only: after a restart
-the buttons no longer answer (a tick can then be set by hand with `/character tick`)."""
+development`) and the text they post. The decisions are in cocbot/rolls/improvement.py. In memory only: when their time
+is up the buttons are removed from a public message (pulp_next.hold / drop_buttons); after a restart they no longer
+answer (a tick can then be set by hand with `/character tick`, and `/keeper development` posted again)."""
 from __future__ import annotations
 
 import logging
@@ -47,6 +48,12 @@ def tick_button(db_path: str, roll: Roll, lang: str) -> discord.ui.Button:
                              style=discord.ButtonStyle.success)
 
 
+def withdrawn_line(db_path: str, skill_key: str, lang: str) -> str:
+    """The line saying the tick this roll had set is taken back (imp.withdraw_unearned)."""
+    with get_conn(db_path) as conn:
+        return render("b3_tick_withdrawn", lang, skill=skill_name(conn, skill_key, lang))
+
+
 def tick_line(conn, roll: Roll, lang: str) -> Optional[str]:
     """The roll message's line once its skill is ticked (by this roll or before it), else None."""
     if not imp.shows_ticked(conn, roll):
@@ -85,8 +92,10 @@ async def press_tick(view, interaction) -> None:
     embed = roll_embed(view.db_path, roll, view.display_name, view.lang, view.extra_lines)
     new_view = roll_view(view.db_path, roll, view.display_name, view.lang)
     message = getattr(interaction, "message", None)
-    content = (getattr(message, "content", None) or None) if roll.attempt == "pushed" else None
+    content = getattr(message, "content", None) or None          # the text above the embed stays as it was
     await interaction.response.edit_message(content=content, embed=embed, view=new_view)
+    from apps.discord_bot.pulp_next import hold
+    hold(new_view, message)
     view.stop()
 
 
@@ -96,6 +105,7 @@ class OpposedTickView(discord.ui.View):
     def __init__(self, db_path: str, rolls, text: str, lang: str):
         super().__init__(timeout=imp.TICK_WINDOW_SECONDS)
         self.db_path, self.text, self.lang = db_path, text, lang
+        self.message = None                 # held by the sender (pulp_next.hold): the buttons go when time is up
         self.buttons: Dict[int, discord.ui.Button] = {}
         for roll in rolls:
             b = tick_button(db_path, roll, lang)
@@ -117,6 +127,10 @@ class OpposedTickView(discord.ui.View):
                 self.stop()
         return cb
 
+    async def on_timeout(self) -> None:
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
+
 
 def opposed_tick_view(db_path: str, out, text: str, lang: str) -> Optional[OpposedTickView]:
     with get_conn(db_path) as conn:
@@ -137,43 +151,62 @@ def development_text(conn, dev: imp.Development, lang: str) -> str:
         if g.sanity:
             line += render("b3_dev_line_san", lang, san=g.sanity)
         lines.append(f"• {line}")
-    if dev.san_after is not None and dev.san_after != dev.san_before:
-        lines.append(render("b3_dev_san", lang, old=dev.san_before, new=dev.san_after))
+    for key in dev.skipped:
+        lines.append(f"• {render('b3_dev_line_skipped', lang, skill=skill_name(conn, key, lang))}")
+    if dev.san_rolled and dev.san_before is not None:
+        gained = (dev.san_after or 0) - dev.san_before
+        if gained == dev.san_rolled:
+            lines.append(render("b3_dev_san", lang, old=dev.san_before, new=dev.san_after))
+        else:                                   # the maximum stopped it: what was given, and why not the rest
+            lines.append(render("b3_dev_san_max", lang, old=dev.san_before, new=dev.san_after, gained=gained,
+                                rolled=dev.san_rolled, max=dev.san_max))
     lines.append(render("b3_dev_cleared", lang))
     return "\n".join(lines)
 
 
-def run_development(db_path: str, actor_id: object, investigator_id: int, campaign_id: Optional[int], lang: str
-                    ) -> str:
+def run_development(db_path: str, actor_id: object, investigator_id: int, campaign_id: Optional[int], lang: str,
+                    channel_id: object = None) -> str:
     from cocbot.mechanics.dice import current_rng
     with get_conn(db_path) as conn:
-        dev = imp.develop(conn, actor_id, investigator_id, current_rng(), campaign_id=campaign_id)
+        dev = imp.develop(conn, actor_id, investigator_id, current_rng(), campaign_id=campaign_id,
+                          channel_id=channel_id)
         return development_text(conn, dev, lang)
 
 
+BUTTONS_PER_MESSAGE = 25                        # Discord's limit: a phase with more participants posts more messages
+
+
 class DevelopmentView(discord.ui.View):
-    """The phase's public message: one button per participant, for its player (or a Keeper of the campaign)."""
+    """One of the phase's public messages: one button per participant (at most 25), for its player (or a Keeper of
+    the campaign). Its buttons are removed when its time is up (pulp_next.hold, set by the sender)."""
 
     def __init__(self, db_path: str, campaign_id: int, participants, lang: str):
         super().__init__(timeout=DEVELOPMENT_WINDOW_SECONDS)
         self.db_path, self.campaign_id, self.lang = db_path, campaign_id, lang
+        self.message = None
         self.buttons: Dict[int, discord.ui.Button] = {}
-        for inv_id, name in participants[:25]:
+        for inv_id, name in participants[:BUTTONS_PER_MESSAGE]:
             b = discord.ui.Button(label=label("b3_dev_btn", lang, 80, name=name), emoji="📈",
                                   style=discord.ButtonStyle.primary)
             b.callback = self._press(inv_id)  # type: ignore[assignment]
             self.buttons[inv_id] = b
             self.add_item(b)
 
+    async def on_timeout(self) -> None:
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
+
     def _press(self, inv_id: int):
         async def cb(interaction) -> None:
+            from apps.discord_bot.pulp_cog import send_parts
             lang = _lang(self.db_path, interaction)
             try:
-                text = run_development(self.db_path, interaction.user.id, inv_id, self.campaign_id, self.lang)
+                text = run_development(self.db_path, interaction.user.id, inv_id, self.campaign_id, self.lang,
+                                       channel_id=getattr(interaction, "channel_id", None))
             except CharacterError as e:
                 await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
                 return
-            await interaction.response.send_message(text[:2000], allowed_mentions=discord.AllowedMentions.none())
+            await send_parts(interaction, text, public=True, allowed_mentions=discord.AllowedMentions.none())
             button = self.buttons.get(inv_id)
             message = getattr(interaction, "message", None)
             if button is not None and message is not None and not button.disabled:
@@ -186,7 +219,9 @@ class DevelopmentView(discord.ui.View):
 
 
 async def keeper_development(interaction, ctx, camp) -> None:
-    """`/keeper development`: Keeper roles only; one public message with a button per active participant."""
+    """`/keeper development`: Keeper roles only, in a channel linked to the campaign; public messages with a button per
+    active participant (25 to a message)."""
+    from apps.discord_bot.pulp_next import hold
     from apps.discord_bot.views import reply_error
     from cocbot.campaigns.service import CampaignService
     from cocbot.db import repo_investigators as repo
@@ -194,6 +229,7 @@ async def keeper_development(interaction, ctx, camp) -> None:
         with get_conn(ctx.db_path) as conn:
             svc = CampaignService(conn)
             svc.require_keeper(interaction.user.id, camp.id)
+            here = svc.campaign_for_channel(getattr(interaction, "channel_id", None))
             people = []
             for p in svc.active_participants(camp.id):
                 inv = repo.get(conn, p.investigator_id)
@@ -202,14 +238,25 @@ async def keeper_development(interaction, ctx, camp) -> None:
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
+    if here is None or here.id != camp.id:      # its buttons raise skills and Sanity: only at the campaign's table
+        await interaction.response.send_message(render("b3_dev_wrong_channel", ctx.lang, campaign=camp.name),
+                                                ephemeral=True)
+        return
     if not people:
         await interaction.response.send_message(render("b3_dev_no_participants", ctx.lang, campaign=camp.name),
                                                 ephemeral=True)
         return
-    view = DevelopmentView(ctx.db_path, camp.id, people, ctx.lang)
-    await interaction.response.send_message(render("b3_dev_open", ctx.lang, campaign=camp.name), view=view,
-                                            allowed_mentions=discord.AllowedMentions.none())
+    none = discord.AllowedMentions.none()
+    for n in range(0, len(people), BUTTONS_PER_MESSAGE):
+        view = DevelopmentView(ctx.db_path, camp.id, people[n:n + BUTTONS_PER_MESSAGE], ctx.lang)
+        if n == 0:
+            sent = await interaction.response.send_message(render("b3_dev_open", ctx.lang, campaign=camp.name),
+                                                           view=view, allowed_mentions=none)
+        else:
+            sent = await interaction.followup.send(render("b3_dev_more", ctx.lang, campaign=camp.name), view=view,
+                                                   allowed_mentions=none)
+        hold(view, sent)
 
 
 __all__ = ["DevelopmentView", "OpposedTickView", "development_text", "keeper_development", "opposed_tick_view",
-           "press_tick", "run_development", "tick_button", "tick_line"]
+           "press_tick", "run_development", "tick_button", "tick_line", "withdrawn_line"]

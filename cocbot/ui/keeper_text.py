@@ -104,8 +104,10 @@ def roster_screen(campaign_name: str, entries: Sequence[RosterEntry], pending_co
     return Screen(label("kp_roster_title", lang, 256, name=campaign_name), "\n".join(lines)[:4000], (), footer[:2048])
 
 
-def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None) -> str:
-    """One history line: '#12 · 2026-10-21 18:04 · @actor · Ada · HP 12 → 7 — reason'."""
+def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
+               skills: Optional[Mapping[str, Mapping[str, str]]] = None) -> str:
+    """One history line: '#12 · 2026-10-21 18:04 · @actor · Ada · HP 12 → 7 — reason'. ``skills``: skill names by
+    language (cocbot.i18n.localized_names), so a sheet line names its skill in the reader's language."""
     params = {"old": ev.old_value or "", "new": ev.new_value or "", "ref": ev.reverts_event_id or "",
               "kind": ev.kind, "skill": ev.field or "", "field": ev.field or ""}      # lane B3: a sheet line's field
     if ev.kind in ("invite", "deny", "assistant_add"):
@@ -132,7 +134,7 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None) 
                       old=ev.old_value, new=ev.new_value)
     else:
         try:
-            text = render(code, lang, **params)
+            text = render(code, lang, skills, **params)
         except KeyError:
             text = render("ev_other", lang, kind=ev.kind)
     if ev.pulp_detail and ev.field == "luck":
@@ -160,13 +162,13 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None) 
 
 
 def history_text(events: Sequence[Event], lang: str, names: Optional[Mapping[int, str]] = None,
-                 limit: int = 4000) -> str:
+                 limit: int = 4000, skills: Optional[Mapping[str, Mapping[str, str]]] = None) -> str:
     if not events:
         return render("kp_no_history", lang)
     out: List[str] = []
     size = 0
     for ev in events:
-        line = event_line(ev, lang, names)
+        line = event_line(ev, lang, names, skills)
         if size + len(line) + 1 > limit:
             break
         out.append(line)
@@ -175,7 +177,8 @@ def history_text(events: Sequence[Event], lang: str, names: Optional[Mapping[int
 
 
 def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str,
-                  notes: Optional[Tuple[str, str]] = None) -> Screen:
+                  notes: Optional[Tuple[str, str]] = None,
+                  skills: Optional[Mapping[str, Mapping[str, str]]] = None) -> Screen:
     """``notes``: the "Keeper notes (from creation)" field stored when creation was finished from Review
     (apps.discord_bot.views.creation_notes_field: within the field limits, in the viewer's language)."""
     inv = entry.investigator
@@ -192,7 +195,7 @@ def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str,
         *([pulp] if pulp is not None else []),
         (render("kp_detail_conditions", lang), conditions[:1024]),
         *([(notes[0][:256], notes[1][:1024])] if notes is not None else []),
-        (render("kp_recent", lang), history_text(recent, lang, limit=1024)),
+        (render("kp_recent", lang), history_text(recent, lang, limit=1024, skills=skills)),
     )
     return Screen(title[:256], render("kp_detail_player", lang, user=mention(entry.participant.user_id)), fields)
 

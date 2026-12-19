@@ -328,6 +328,7 @@ class ApplyOutcome:
     roll: object                  # the new roll
     replaced: int                 # the roll it replaces
     replayed: bool = False
+    tick_withdrawn: Optional[str] = None    # lane B3: the skill whose tick the replaced roll had set, taken back
 
 
 def _auto_die(plan: CheckPlan, net: int, talents_on: bool) -> Tuple[int, Tuple[R.HeldPart, ...], bool]:
@@ -600,12 +601,15 @@ class RollTalentService:
             dice = D.bp_candidates_from(int(old.dice["ones"]), tens, net)
             new_id = self.rolls.insert_replacement(old, dice, net, difficulty)
             self._insert(new_id, talent_key, part_id, "applied", effect, 0, old.id, user_id, request_id)
+            from cocbot.rolls.improvement import withdraw_unearned      # lane B3: the replaced roll's tick
+            withdrawn = withdraw_unearned(self.conn, old.id)
         except Exception:
             if self.conn.in_transaction:
                 self.conn.rollback()
             raise
         self.conn.commit()
-        return _after_commit(new_id, lambda: ApplyOutcome(self.rolls._get(new_id), old.id))  # lane Kv, V8
+        return _after_commit(new_id, lambda: ApplyOutcome(self.rolls._get(new_id), old.id,
+                                                          tick_withdrawn=withdrawn))  # lane Kv, V8
 
     # --- U2 / U5: what the message shows --------------------------------------------------------------------
     def display(self, roll, *, luck_eligible: bool = False, room: int = MAX_COMPONENTS) -> TalentDisplay:

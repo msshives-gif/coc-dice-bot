@@ -1,11 +1,11 @@
 """Lane B3: improvement ticks and the development phase (docs/ROLLS.md "Improvement").
 
 * A roll that earns an improvement check (``Roll.improvement_eligible``, which follows the campaign's tick rule) offers
-  its roller a "Tick" button for the Luck window; pressing it sets ``investigator_skills.improvement_mark``. On an
-  opposed roll only the winning side offers it (the losing side under the failure house rule). A skill not trained yet
-  gets a row at its base value to hold the mark.
-* The development phase rolls 1D100 for each ticked skill: over the value, or over 95, adds 1D10; then every tick
-  is cleared. A skill that reaches 90 this way gives 2D6 Sanity, up to the maximum (KRB p. 94). In a campaign the
+  its roller a "Tick" button for the Luck window; pressing it writes a row of ``investigator_ticks`` (migration 114)
+  naming the roll, never a skill value. On an opposed roll the book's rule ticks the winning side only; the failure
+  house rule judges each side's own roll. The tick is taken back if that roll stops earning it (withdraw_unearned).
+* The development phase rolls 1D100 for each ticked skill (its value, or its base when it has none): over it, or over
+  95, adds 1D10 and stores the new value; then every tick is cleared. A skill that reaches 90 this way gives 2D6 Sanity, up to the maximum (KRB p. 94). In a campaign the
   gains and the Sanity go to its history (the Sanity as a ``resource`` change, as the campaign's writers log it).
 """
 from __future__ import annotations
@@ -27,41 +27,84 @@ SANITY_SKILL_LEVEL = 90
 
 
 # --- ticks -------------------------------------------------------------------------------------------------------
+# A tick is a row of investigator_ticks (migration 114), never a skill value: ticking or unticking writes no skill row,
+# so it changes no value, no "trained" and no base that follows a characteristic; it outlives its skill's value being
+# changed or cleared; a copy of the investigator has none (repo_investigators.SHEET_TABLES leaves the table out).
+def ticks(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, Optional[int]]:
+    """The investigator's ticked skill keys, each with the roll that set it (None: by hand)."""
+    return {str(r[0]): (None if r[1] is None else int(r[1])) for r in conn.execute(
+        "SELECT skill_key, roll_id FROM investigator_ticks WHERE investigator_id=? ORDER BY skill_key",
+        (int(investigator_id),))}
+
+
 def ticked(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, int]:
-    """The investigator's ticked skills and their values."""
-    return {str(r[0]): int(r[1]) for r in conn.execute(
-        "SELECT skill_key, value FROM investigator_skills WHERE investigator_id=? AND specialization='' "
-        "AND improvement_mark=1 ORDER BY skill_key", (int(investigator_id),))}
+    """The investigator's ticked skills and the value each has now (its own value, else its base): the one reader of
+    ticks, for the sheet, the Keeper's sheet, the roll message and the development phase."""
+    keys = list(ticks(conn, investigator_id))
+    if not keys:
+        return {}
+    from cocbot.occupations.service import skill_bases
+    inv = repo.get(conn, int(investigator_id))
+    if inv is None:
+        return {}
+    bases = skill_bases(conn, inv)
+    return {k: int(inv.skills[k]) if k in inv.skills else int(bases.get(k) or 0) for k in keys}
 
 
 def is_ticked(conn: sqlite3.Connection, investigator_id: int, skill_key: str) -> bool:
-    return conn.execute("SELECT 1 FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
-                        "AND specialization='' AND improvement_mark=1",
-                        (int(investigator_id), skill_key)).fetchone() is not None
+    return skill_key in ticked(conn, investigator_id)
+
+
+def holding_refusal(conn: sqlite3.Connection, inv: Investigator, key: str) -> Optional[Msg]:
+    """Why this investigator cannot hold (so cannot tick, nor develop) the skill, as `/character skill` refuses it;
+    None when it can: a skill of another ruleset (Pulp-only skills for a standard 7e investigator), a family's own
+    skill (the generic Survival: a specialization is named instead), and the skills that never earn a tick."""
+    from cocbot.db.repo_skill_defs import skill_display_names
+    from cocbot.occupations.service import skill_offered
+    from cocbot.specializations import is_family
+    if key in NO_IMPROVEMENT_SKILLS:
+        return Msg("b3_tick_never", skill=key)
+    if not skill_offered(conn, inv.ruleset, key):
+        return Msg("skill_not_in_ruleset", skill_display_names(conn, [key]), skill=key)
+    if is_family(key):
+        from cocbot.occupations.rules import name_first
+        return name_first(key, skill_display_names(conn, [key]))
+    return None
 
 
 def _side_ok(conn: sqlite3.Connection, roll: Roll) -> bool:
-    """An opposed roll: only the winner's side (the loser's under the failure rule); none before the answer or on an
-    impasse."""
+    """An opposed roll, once answered. The book's rule: only the winner's side (none on an impasse). The failure house
+    rule (ours): judged like any other roll, so the side whose own roll failed earns it whoever won, an impasse too
+    (``improvement_eligible`` has already said whether this side's roll failed)."""
     if roll.opposed_of is None:
         return True
     from cocbot.rolls.opposed import answered
     out = answered(RollService(conn), roll.opposed_of)
-    if out is None or out.winner is None:
+    if out is None:
         return False
-    won = out.winner.id == roll.id
-    return won if roll.rules.improvement_on != "failure" else not won
+    if roll.rules.improvement_on == "failure":
+        return True
+    return out.winner is not None and out.winner.id == roll.id
+
+
+def opposed_earns(conn: sqlite3.Connection, roll: Roll) -> Optional[bool]:
+    """For the roll's detail: None when it is not an opposed roll; else whether the comparison lets this side earn it."""
+    return None if roll.opposed_of is None else _side_ok(conn, roll)
+
+
+def earns(conn: sqlite3.Connection, roll: Roll) -> bool:
+    """The roll itself earns a tick now (its result, the campaign's rule, the opposed comparison)."""
+    return bool(roll.improvement_eligible) and _side_ok(conn, roll)
 
 
 def qualifies(conn: sqlite3.Connection, roll: Roll) -> bool:
-    """The roll earns a tick for its roller's own finished investigator."""
+    """The roll earns a tick for its roller's own finished investigator, on a skill it can hold."""
     if not roll.improvement_eligible or roll.investigator_id is None or not roll.subject_key:
         return False
-    r = conn.execute("SELECT owner_user_id, status FROM investigators WHERE investigator_id=?",
-                     (int(roll.investigator_id),)).fetchone()
-    if r is None or str(r[0]) != str(roll.user_id) or r[1] != STATUS_READY:
+    inv = repo.get(conn, int(roll.investigator_id))
+    if inv is None or str(inv.owner_user_id) != str(roll.user_id) or inv.status != STATUS_READY:
         return False
-    if conn.execute("SELECT 1 FROM skill_defs WHERE key=?", (roll.subject_key,)).fetchone() is None:
+    if holding_refusal(conn, inv, roll.subject_key) is not None:
         return False
     return _side_ok(conn, roll)
 
@@ -81,17 +124,35 @@ def shows_ticked(conn: sqlite3.Connection, roll: Roll) -> bool:
     return qualifies(conn, roll) and is_ticked(conn, roll.investigator_id, roll.subject_key)  # type: ignore[arg-type]
 
 
-def _mark(conn: sqlite3.Connection, inv: Investigator, key: str, on: bool) -> bool:
-    """Set or clear the mark; a skill with no row gets one at its base value. Whether anything changed."""
-    cur = conn.execute("UPDATE investigator_skills SET improvement_mark=? WHERE investigator_id=? AND skill_key=? "
-                       "AND specialization='' AND improvement_mark<>?", (int(on), inv.id, key, int(on)))
-    if cur.rowcount or not on or key in inv.skills:
-        return bool(cur.rowcount)
-    from cocbot.occupations.service import skill_bases
-    base = skill_bases(conn, inv).get(key) or 0
-    conn.execute("INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value, improvement_mark) "
-                 "VALUES (?, ?, '', ?, 1)", (inv.id, key, int(base)))
-    return True
+def _mark(conn: sqlite3.Connection, inv: Investigator, key: str, on: bool, roll_id: Optional[int] = None) -> bool:
+    """Set or clear the tick (no skill row is written). Whether anything changed. A tick already there keeps the roll
+    that set it (or none: by hand)."""
+    if on:
+        cur = conn.execute("INSERT OR IGNORE INTO investigator_ticks (investigator_id, skill_key, roll_id) "
+                           "VALUES (?, ?, ?)", (inv.id, key, roll_id))
+    else:
+        cur = conn.execute("DELETE FROM investigator_ticks WHERE investigator_id=? AND skill_key=?", (inv.id, key))
+        from cocbot.specializations import drop_unused
+        drop_unused(conn)                     # a specialization the tick alone kept defined
+    return bool(cur.rowcount)
+
+
+def withdraw_unearned(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
+    """The tick this roll's Tick button set, taken back when the roll no longer earns it (Luck spent on it afterwards,
+    a talent replacing it): the skill key when it was taken back, else None. A tick set by hand or by another roll is
+    not touched. In the caller's transaction; no commit."""
+    r = conn.execute("SELECT investigator_id, skill_key FROM investigator_ticks WHERE roll_id=?",
+                     (int(roll_id),)).fetchone()
+    if r is None:
+        return None
+    roll = RollService(conn)._get(int(roll_id))
+    if roll is not None and earns(conn, roll):
+        return None
+    conn.execute("DELETE FROM investigator_ticks WHERE roll_id=?", (int(roll_id),))
+    touch(conn, int(r[0]))                    # the sheet's tick list changed
+    from cocbot.specializations import drop_unused
+    drop_unused(conn)
+    return str(r[1])
 
 
 def _begin(conn: sqlite3.Connection) -> None:
@@ -112,7 +173,7 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
         if _age(roll, now) > TICK_WINDOW_SECONDS:
             raise InvalidState(Msg("b3_tick_expired"))
         inv = repo.get(conn, int(roll.investigator_id))            # type: ignore[arg-type]
-        new = _mark(conn, inv, roll.subject_key, True)               # type: ignore[arg-type]
+        new = _mark(conn, inv, roll.subject_key, True, roll.id)      # type: ignore[arg-type]
         if new:
             touch(conn, inv.id)
     except Exception:
@@ -124,7 +185,8 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
 
 def set_tick(conn: sqlite3.Connection, actor_id: object, investigator_id: int, skill: str, on: bool
              ) -> Tuple[Investigator, str, bool]:
-    """The player's own tick set or cleared by hand: (investigator, skill key, whether it changed)."""
+    """The player's own tick set or cleared by hand: (investigator, skill key, whether it changed). Setting one is
+    refused for a skill the investigator cannot hold (holding_refusal); clearing one never is."""
     from cocbot.characters.service import InvestigatorService
     from cocbot.db.repo_skill_defs import resolve_skill
     svc = InvestigatorService(conn)
@@ -132,10 +194,11 @@ def set_tick(conn: sqlite3.Connection, actor_id: object, investigator_id: int, s
         sd = resolve_skill(skill, conn=conn)
         if sd is None:
             raise ValidationError(Msg("b3_tick_unknown", skill=str(skill)))
-        if sd.key in NO_IMPROVEMENT_SKILLS:
-            raise ValidationError(Msg("b3_tick_never", skill=sd.key))
         if inv.status != STATUS_READY:
             raise InvalidState(Msg("b3_not_finished", name=inv.name))
+        why = holding_refusal(conn, inv, sd.key) if on else None
+        if why is not None:
+            raise ValidationError(why)
         changed = _mark(conn, inv, sd.key, on)
         conn.commit()
     return svc.get(actor_id, inv.id), sd.key, changed
@@ -159,13 +222,20 @@ class Development:
     san_before: Optional[int] = None
     san_after: Optional[int] = None
     campaign_id: Optional[int] = None
+    skipped: Tuple[str, ...] = ()       # ticks it could not roll (holding_refusal): cleared, nothing rolled
+    san_max: Optional[int] = None
+
+    @property
+    def san_rolled(self) -> int:
+        return sum(g.sanity for g in self.gains)
 
 
 def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rng, *,
-            campaign_id: Optional[int] = None) -> Development:
+            campaign_id: Optional[int] = None, channel_id: object = None) -> Development:
     """Roll every ticked skill of one investigator, write the gains, clear its ticks and give the Sanity; one
     transaction. Outside a campaign only the owner, and not while it plays in one (its campaign's phase does it); in a
-    campaign its player or one of the campaign's Keepers, while it is an active participant there."""
+    campaign only in a channel linked to it (``channel_id``: where the press was made), by its player or one of the
+    campaign's Keepers, while it is an active participant there."""
     from cocbot.campaigns.sheet_log import DEVELOP, log_sheet_change
     _begin(conn)
     try:
@@ -182,6 +252,9 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
         else:
             from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
             svc = CampaignService(conn)
+            here = svc.campaign_for_channel(channel_id)
+            if here is None or here.id != int(campaign_id):     # the channel was unlinked since the post
+                raise InvalidState(Msg("b3_dev_unlinked"))
             camp = svc._campaign(campaign_id)
             p = svc._participant(campaign_id, inv.id)
             if camp is None or camp.status != "active" or p is None or p.status != "active":
@@ -195,25 +268,29 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
             conn.commit()
             return Development(inv, (), campaign_id=campaign_id)
         touch(conn, inv.id)
-        gains = []
+        gains, skipped = [], []
         for key, value in marks.items():
+            if holding_refusal(conn, inv, key) is not None:
+                skipped.append(key)             # a tick it cannot roll (another ruleset's skill, a family's own)
+                continue
             d = int(rng.randint(1, 100))
             die = int(rng.randint(1, 10)) if d > value or d > 95 else 0
             new = value + die
             san = 0
             if die and value < SANITY_SKILL_LEVEL <= new:
                 san = int(rng.randint(1, 6)) + int(rng.randint(1, 6))
-            if die:
-                conn.execute("UPDATE investigator_skills SET value=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                             "WHERE investigator_id=? AND skill_key=? AND specialization=''", (new, inv.id, key))
+            if die:                             # a skill at its base gets its first value here: base + the gain
+                repo.set_skill(conn, inv.id, key, new)
                 log_sheet_change(conn, inv.id, inv.status, actor_id, DEVELOP, key, value, new,
                                  campaign_id=campaign_id)
             gains.append(Gain(key, d, value, new, die, san))
-        conn.execute("UPDATE investigator_skills SET improvement_mark=0 WHERE investigator_id=?", (inv.id,))
+        conn.execute("DELETE FROM investigator_ticks WHERE investigator_id=?", (inv.id,))
+        from cocbot.specializations import drop_unused
+        drop_unused(conn)
         total = sum(g.sanity for g in gains)
         before = after = inv.san
+        maximum = inv.derived().san_max
         if total and before is not None:
-            maximum = inv.derived().san_max
             after = min(maximum, before + total) if maximum is not None else before + total
             if after != before:
                 if svc is not None:
@@ -225,8 +302,9 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
         conn.rollback()
         raise
     conn.commit()
-    return Development(inv, tuple(gains), before, after, campaign_id)
+    return Development(inv, tuple(gains), before, after, campaign_id, tuple(skipped), maximum)
 
 
-__all__ = ["Development", "Gain", "TICK_WINDOW_SECONDS", "develop", "is_ticked", "offer", "qualifies", "set_tick",
-           "shows_ticked", "tick_from_roll", "ticked"]
+__all__ = ["Development", "Gain", "TICK_WINDOW_SECONDS", "develop", "earns", "holding_refusal", "is_ticked", "offer",
+           "opposed_earns", "qualifies", "set_tick", "shows_ticked", "tick_from_roll", "ticked", "ticks",
+           "withdraw_unearned"]

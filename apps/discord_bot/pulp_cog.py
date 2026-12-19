@@ -71,20 +71,22 @@ _NO_ENTRY = data.TableEntry(0, 0, "", "")
 _SOURCE = {"pulp": "award", "insane": "insanity"}
 
 
-async def send_parts(interaction: discord.Interaction, text: str, public: bool = False, parts=None, view=None) -> None:
+async def send_parts(interaction: discord.Interaction, text: str, public: bool = False, parts=None, view=None,
+                     allowed_mentions=None) -> None:
     """The whole text, in as many messages as it needs (CX4): the first answers the command, the rest follow, with the
     same visibility. ``parts``: the messages already split (lane T3, V9). ``view``: buttons on the last message (lane
-    Nb), which the view holds (to remove them when it times out)."""
+    Nb), which the view holds (to remove them when it times out). ``allowed_mentions``: on every message, when given."""
     from apps.discord_bot.pulp_next import hold
     parts = parts or split_message(text)
     last = len(parts) - 1
+    mentions = {"allowed_mentions": allowed_mentions} if allowed_mentions is not None else {}
     extra = {"view": view} if view is not None and last == 0 else {}
-    sent = await interaction.response.send_message(parts[0], ephemeral=not public, **extra)
+    sent = await interaction.response.send_message(parts[0], ephemeral=not public, **extra, **mentions)
     if extra:
         hold(view, sent)
     for n, part in enumerate(parts[1:], start=1):
         extra = {"view": view} if view is not None and n == last else {}
-        sent = await interaction.followup.send(part, ephemeral=not public, **extra)
+        sent = await interaction.followup.send(part, ephemeral=not public, **extra, **mentions)
         if extra:
             hold(view, sent)
 

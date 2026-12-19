@@ -14,7 +14,7 @@ Presentation only.
 """
 from __future__ import annotations
 
-from typing import List, Optional, Sequence
+from typing import Awaitable, Callable, List, Optional, Sequence
 
 import discord
 
@@ -25,6 +25,7 @@ from cocbot.i18n import label, render, skill_names
 from cocbot.pulp import data
 
 OPTIONS_MAX = 25
+Redraw = Optional[Callable[[], Awaitable[None]]]     # the screen that asked for the choice, drawn again after it
 
 
 def choice_kind(key: str) -> Optional[str]:
@@ -54,14 +55,18 @@ def prompt_text(key: str, lang: str) -> str:
 
 
 class _Owned(discord.ui.View):
-    def __init__(self, db_path: str, lang: str, owner_id: int, investigator_id: int, public: bool):
+    def __init__(self, db_path: str, lang: str, owner_id: int, investigator_id: int, public: bool,
+                 redraw: Redraw = None):
         super().__init__(timeout=PANEL_TIMEOUT)
         self.db_path, self.lang, self.owner_id, self.investigator_id, self.public = (
             db_path, lang, owner_id, investigator_id, public)
+        self.redraw = redraw
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
-            await interaction.response.send_message("This panel belongs to someone else.", ephemeral=True)
+            from apps.discord_bot.roll_views import _lang      # the presser's language
+            lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+            await interaction.response.send_message(render("panel_not_yours", lang), ephemeral=True)
             return False
         return True
 
@@ -70,8 +75,8 @@ class TalentChoiceView(_Owned):
     """One talent's choice: a menu (a skill; a Lore name) and, for a Lore name or a free text, **Type it…**."""
 
     def __init__(self, db_path: str, lang: str, owner_id: int, investigator_id: int, talent_key: str,
-                 public: bool = False):
-        super().__init__(db_path, lang, owner_id, investigator_id, public)
+                 public: bool = False, redraw: Redraw = None):
+        super().__init__(db_path, lang, owner_id, investigator_id, public, redraw)
         self.talent_key = str(talent_key)
         kind = choice_kind(talent_key)
         options: List[discord.SelectOption] = []
@@ -105,7 +110,7 @@ class TalentChoiceView(_Owned):
 
     async def choose(self, interaction: discord.Interaction, value: str) -> None:
         await set_choice(interaction, self.db_path, self.lang, self.investigator_id, self.talent_key, value,
-                         self.public)
+                         self.public, self.redraw)
 
 
 class TalentChoiceModal(discord.ui.Modal):
@@ -128,8 +133,11 @@ class TalentChoiceModal(discord.ui.Modal):
 
 
 async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, investigator_id: int,
-                     talent_key: str, value: str, public: bool) -> None:
-    """Store the choice and say so: posted where talent changes are posted (``public``), else privately."""
+                     talent_key: str, value: str, public: bool, redraw: Redraw = None) -> None:
+    """Store the choice and say so: posted where talent changes are posted (``public``), else privately. ``redraw``:
+    the screen that asked for it (the creation Talents step) is drawn again, with the choice and the revision it now
+    has, so it stays usable."""
+    from apps.discord_bot.views import Ctx
     from cocbot.pulp.service import PulpService
     from cocbot.ui.pulp_text import talent_display
     try:
@@ -137,7 +145,8 @@ async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, 
             inv, key, before, _ = PulpService(conn).set_talent_choice(interaction.user.id, investigator_id,
                                                                       talent_key, value)
     except CharacterError as e:
-        await reply_error(interaction, e)
+        await reply_error(interaction, e, Ctx(db_path=db_path, owner_id=interaction.user.id,
+                                              guild_id=getattr(interaction, "guild_id", None), lang=lang))
         return
     now = next(k for k in inv.talents if k == key)
     if before:
@@ -145,15 +154,17 @@ async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, 
     else:
         text = render("hc_set", _dl(lang), name=inv.name, talent=talent_display(now))
     await interaction.response.send_message(text[:2000], ephemeral=not public)
+    if redraw is not None:
+        await redraw()
 
 
 async def ask_choice(interaction: discord.Interaction, db_path: str, lang: str, investigator_id: int,
-                     talent_key: str, public: bool = False) -> None:
+                     talent_key: str, public: bool = False, redraw: Redraw = None) -> None:
     """After a talent is added (the interaction already answered): a private prompt for its choice, when it asks for
-    one."""
+    one. ``redraw``: see set_choice."""
     if not choice_kind(talent_key):
         return
-    view = TalentChoiceView(db_path, lang, interaction.user.id, investigator_id, talent_key, public)
+    view = TalentChoiceView(db_path, lang, interaction.user.id, investigator_id, talent_key, public, redraw)
     await interaction.followup.send(prompt_text(talent_key, lang), view=view, ephemeral=True)
 
 
@@ -162,8 +173,8 @@ class ChooseTalentView(_Owned):
     chosen yet"); picking one asks for its choice (a free text opens its form at once)."""
 
     def __init__(self, db_path: str, lang: str, owner_id: int, investigator_id: int, talents: Sequence[str],
-                 public: bool = False):
-        super().__init__(db_path, lang, owner_id, investigator_id, public)
+                 public: bool = False, redraw: Redraw = None):
+        super().__init__(db_path, lang, owner_id, investigator_id, public, redraw)
         keys = choosable(talents)[:OPTIONS_MAX]
         options = [discord.SelectOption(
             label=data.talent(str(k)).name[:100], value=str(k),
@@ -176,7 +187,8 @@ class ChooseTalentView(_Owned):
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         key = self.pick.values[0]
-        view = TalentChoiceView(self.db_path, self.lang, self.owner_id, self.investigator_id, key, self.public)
+        view = TalentChoiceView(self.db_path, self.lang, self.owner_id, self.investigator_id, key, self.public,
+                                self.redraw)
         if choice_kind(key) == "text":
             await interaction.response.send_modal(TalentChoiceModal(view))
             return

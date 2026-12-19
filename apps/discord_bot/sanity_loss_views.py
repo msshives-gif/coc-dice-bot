@@ -85,7 +85,10 @@ class SanityLossModal(discord.ui.Modal):
         await interaction.response.send_message(loss_text(rec, lang), **kwargs)
         if self.roll_message is not None and self.refresh is not None:
             try:                                    # the roll's message loses its "Sanity loss" button
-                await self.roll_message.edit(view=self.refresh())
+                view = self.refresh()
+                await self.roll_message.edit(view=view)
+                from apps.discord_bot.pulp_next import hold
+                hold(view, self.roll_message)
             except discord.HTTPException:           # pragma: no cover - message gone
                 log.warning("Could not update the roll message after its Sanity loss")
 
