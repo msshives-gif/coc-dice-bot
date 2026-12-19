@@ -66,6 +66,7 @@ class Investigator:
     talents: Tuple[str, ...] = ()                 # pulp and insane talent keys, in insertion order
     rev: int = 0                                  # revision: +1 with every write (characters.service.touch)
     creation_campaign_id: Optional[int] = None    # lane Ha: the campaign it is made for (cocbot.campaigns.creation)
+    own_language: Optional[str] = None            # the own language's name, shown with Language (Own) (migration 113)
 
     # --- derived ---------------------------------------------------------
     @property

@@ -85,7 +85,7 @@ class TalentChoiceView(_Owned):
                 from cocbot.pulp.service import PulpService
                 names = skill_names(conn, lang)
                 options = [discord.SelectOption(label=names.get(k, k)[:100], value=k)
-                           for k in PulpService(conn).choice_options(self.talent_key)]
+                           for k in PulpService(conn).choice_options(self.talent_key, investigator_id)]
             elif kind == "lore":
                 from cocbot.specializations import name_options
                 options = [discord.SelectOption(label=text[:100], value=text[:100])

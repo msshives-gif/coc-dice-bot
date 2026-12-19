@@ -1,4 +1,6 @@
-"""Skill specializations: Language (French), Pilot (Aircraft), Survival (Arctic), Lore (Dream).
+"""Skill specializations: Language (French), Pilot (Aircraft), Survival (Arctic), Lore (Dream), Art/Craft
+(Pottery), Science (Linguistics), Fighting (Bayonet), Firearms (Crossbow), and a custom skill on no list
+("Etiquette", the family Custom skill, shown under its own name).
 
 A specialization is an ordinary row of ``skill_defs`` (migration 104: ``parent_key``, ``spec_label``), so every
 reader of skill definitions (points, occupation picks, the sheet, the creation panel, /check) treats it
@@ -13,7 +15,12 @@ is a row holding the key in ``investigator_occupation_picks``, ``investigator_sk
 its own text and is not a use.
 
 Identity: two labels name the same specialization exactly when their normal forms (``normal_form``) are
-equal; the key is derived from the normal form alone (``key_for``).
+equal; the key is derived from the normal form alone (``key_for``). For Art/Craft, Science, Fighting and
+Firearms a label with the normal form of a fixed member's name, alias or key ("Photography") is that fixed
+skill (``prepare`` returns its key), never a twin; for Custom skill the same holds for any skill.
+
+Bases: a specialization copies its family's base, except that one of a TYPED_BASE family takes the base the
+person naming it gives (Custom skill: 01 when none is given). The first definition's base stands for everyone.
 
 The family's own skill (``language_foreign``, ``pilot``, ``survival``, ``lore``) stays in the catalogue
 as the "name one" entry: no writer raises it above its base, and a fixed occupation slot naming it is a
@@ -25,7 +32,7 @@ import functools
 import hashlib
 import sqlite3
 import unicodedata
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.characters.service import ValidationError
 from cocbot.i18n import Msg
@@ -37,7 +44,22 @@ FAMILIES: Dict[str, Tuple[str, str, Tuple[str, ...]]] = {
     "pilot": ("Pilot", "Pilot", ("Aircraft", "Boat", "Dirigible", "Balloon")),          # pp. 71-72
     "survival": ("Survival", "Surv", ("Desert", "Sea", "Arctic")),                      # p. 77
     "lore": ("Lore", "Lore", ("Dream", "Necronomicon", "UFO", "Vampire", "Werewolf", "Yaddithian")),  # pp. 68-69
+    # migration 113: the fixed members stay their own skills (category FIXED_CATEGORY)
+    "art_craft": ("Art/Craft", "Art", ()),                                               # p. 58
+    "science": ("Science", "Sci", ()),                                                   # p. 73
+    "fighting": ("Fighting", "Fight", ()),                                               # p. 64
+    "firearms": ("Firearms", "Guns", ()),                                                # p. 64
+    "custom_skill": ("Custom skill", "Custom", ()),     # a skill on no list: shown under its own name (BARE)
 }
+CUSTOM = "custom_skill"
+BARE = frozenset({CUSTOM})
+# family -> the category of its fixed members: a label naming one of them leads to it (module docstring)
+FIXED_CATEGORY: Dict[str, str] = {"art_craft": "craft", "science": "science", "fighting": "combat",
+                                  "firearms": "shooting"}
+# family -> the base used when the person naming a new one gives none (None: a base must be given). Ours:
+# the book gives these no single base (docs/PULP.md "Specializations").
+TYPED_BASE: Dict[str, Optional[int]] = {"fighting": None, "firearms": None, CUSTOM: 1}
+BASE_MAX = 99
 LABEL_MAX = 24
 KEY_MAX = 64
 CHILDREN_MAX = 200                     # per family, counting definitions in use
@@ -154,6 +176,8 @@ def spec_name(conn: sqlite3.Connection, parent_key: str, label: str, lang: str =
     """The one display name of a specialization for a viewer's language: the family's name in that
     language, then the stored label in brackets ("Language (French)", "外语 (French)"; "both": the two
     joined with " · " when they differ). Every screen, receipt and title shows this (docs/PULP.md)."""
+    if parent_key in BARE:                     # a custom skill: its own name only, in every language
+        return label
     en = f"{family_name(parent_key)} ({label})"
     zh_parent = conn.execute("SELECT i.name FROM skill_def_i18n i JOIN skill_defs sd ON sd.skill_id = i.skill_id "
                              "WHERE sd.key = ? AND i.lang = 'zh'", (parent_key,)).fetchone()
@@ -181,13 +205,80 @@ def carried(conn: sqlite3.Connection, keys: Sequence[str]) -> List[Tuple[str, st
 
 
 def names_for(conn: sqlite3.Connection, keys: Sequence[str], lang: str,
-              pending: Sequence[Tuple[str, str, str]] = ()) -> Dict[str, str]:
+              pending: Sequence[Tuple[str, str, str]] = (), investigator: object = None) -> Dict[str, str]:
     """``spec_name`` in ``lang`` for each specialization among ``keys`` that is defined, or carried in
-    ``pending`` as (key, family, label)."""
+    ``pending`` as (key, family, label); with ``investigator``, also Language (Own) with its name
+    (``own_language_names``) when it is among ``keys``."""
     have = {p[0]: p for p in carried(conn, keys)}
     for p in pending:
         have.setdefault(p[0], tuple(p))
-    return {k: spec_name(conn, p[1], p[2], lang) for k, p in have.items() if k in keys}
+    out = {k: spec_name(conn, p[1], p[2], lang) for k, p in have.items() if k in keys}
+    if OWN_LANGUAGE in keys:
+        out.update(own_language_names(conn, investigator, lang))
+    return out
+
+
+# --- the investigator's own language: one skill (language_own, EDU base), a name stored per investigator ----
+
+OWN_LANGUAGE = "language_own"
+
+
+def own_language_names(conn: sqlite3.Connection, investigator: object, lang: str) -> Dict[str, str]:
+    """{"language_own": "Language(Own): English"} in ``lang`` ("both": the two joined with " · " when they
+    differ) when the investigator's own language is named; {} otherwise."""
+    from cocbot.i18n import render
+    text = getattr(investigator, "own_language", None)
+    if not text:
+        return {}
+    shown = {}
+    for code in ("en", "zh"):
+        row = conn.execute("SELECT i.name FROM skill_def_i18n i JOIN skill_defs sd ON sd.skill_id = i.skill_id "
+                           "WHERE sd.key = ? AND i.lang = ?", (OWN_LANGUAGE, code)).fetchone()
+        shown[code] = render("own_lang_name", code, own=row[0] if row else OWN_LANGUAGE, name=text)
+    if lang == "both":
+        return {OWN_LANGUAGE: shown["en"] if shown["en"] == shown["zh"] else f"{shown['en']} · {shown['zh']}"}
+    return {OWN_LANGUAGE: shown.get(lang, shown["en"])}
+
+
+def own_language_label(conn: sqlite3.Connection, text: object) -> Optional[str]:
+    """The name given to the own language when ``text`` is Language (Own) in either language followed by a
+    name in brackets ("Language (Own) (English)", "母语(English)"): the name as stored (``clean_label``'s
+    rules). None for any other text."""
+    parts = split_name(text)
+    if parts is None or not normal_form(parts[1]):
+        return None
+    names = {normal_form(r[0]) for r in conn.execute(
+        "SELECT i.name FROM skill_def_i18n i JOIN skill_defs sd ON sd.skill_id = i.skill_id WHERE sd.key = ? "
+        "UNION ALL SELECT a.alias FROM skill_def_aliases a JOIN skill_defs sd ON sd.skill_id = a.skill_id "
+        "WHERE sd.key = ?", (OWN_LANGUAGE, OWN_LANGUAGE))}
+    if normal_form(parts[0]) not in names:
+        return None
+    return clean_label(parts[1])
+
+
+def is_own_language_name(investigator: object, text: object) -> bool:
+    """Whether ``text`` is the investigator's own language's name by the identity rule (``/check English``)."""
+    name = getattr(investigator, "own_language", None)
+    return bool(name) and normal_form(name) == normal_form(text)
+
+
+# --- "any Art/Craft" and the like ------------------------------------------------------------------
+
+def slot_families(conn: sqlite3.Connection) -> Dict[str, frozenset]:
+    """FIXED_CATEGORY family -> its fixed members (the catalogue's skills of its category). A list naming every
+    one of them is "any" of that family (occupation slots, talent choices): it offers the family too."""
+    out = {}
+    for family, category in FIXED_CATEGORY.items():
+        out[family] = frozenset(r[0] for r in conn.execute(
+            "SELECT key FROM skill_defs WHERE category_key = ? AND parent_key IS NULL AND key <> ?",
+            (category, family)))
+    return out
+
+
+def families_listed(options: Sequence[str], families: Mapping[str, frozenset]) -> List[str]:
+    """The families of ``families`` (slot_families) whose fixed members are all in ``options``."""
+    have = set(options)
+    return [f for f, members in families.items() if members and members <= have]
 
 
 def prepare(conn: sqlite3.Connection, parent_key: str, label: object) -> Tuple[str, str, bool]:
@@ -201,12 +292,52 @@ def prepare(conn: sqlite3.Connection, parent_key: str, label: object) -> Tuple[s
     row = conn.execute("SELECT spec_label FROM skill_defs WHERE key = ?", (key,)).fetchone()
     if row is not None:
         return key, (row[0] or text), True
+    fixed = existing_skill(conn, parent_key, text)
+    if fixed is not None:                      # "Photography" in Art/Craft: that skill, never a twin
+        return fixed[0], fixed[1], True
     _refuse_taken(conn, parent_key, key, text)
     live = conn.execute(f"SELECT COUNT(*) FROM skill_defs WHERE parent_key = ? AND key IN ({_USED})",
                         (parent_key,)).fetchone()[0]
     if live >= CHILDREN_MAX:
         raise ValidationError(Msg("spec_too_many", n=CHILDREN_MAX, skill=parent_key))
     return key, text, False
+
+
+def existing_skill(conn: sqlite3.Connection, parent_key: str, text: object) -> Optional[Tuple[str, str]]:
+    """(key, English name) of the skill a label leads to instead of a new specialization: for a FIXED_CATEGORY
+    family a fixed member of its category whose name (either language), alias or key has the label's normal
+    form; for Custom skill any skill, specializations included (a specialization also by its spec_label). None
+    otherwise, and for the other families."""
+    if parent_key not in FIXED_CATEGORY and parent_key != CUSTOM:
+        return None
+    nf = normal_form(text)
+    if not nf:
+        return None
+    where, args = ("sd.parent_key IS NULL AND sd.category_key = ? AND sd.key <> ?",
+                   (FIXED_CATEGORY[parent_key], parent_key)) if parent_key in FIXED_CATEGORY else ("1", ())
+    rows = conn.execute(
+        f"SELECT sd.key, i.name FROM skill_def_i18n i JOIN skill_defs sd ON sd.skill_id = i.skill_id WHERE {where} "
+        f"UNION ALL SELECT sd.key, a.alias FROM skill_def_aliases a JOIN skill_defs sd ON sd.skill_id = a.skill_id "
+        f"WHERE {where} UNION ALL SELECT sd.key, sd.key FROM skill_defs sd WHERE {where} "
+        f"UNION ALL SELECT sd.key, sd.spec_label FROM skill_defs sd WHERE sd.spec_label IS NOT NULL AND {where}",
+        args * 4)
+    for key, name in rows:
+        if normal_form(name) == nf:
+            en = conn.execute("SELECT i.name FROM skill_def_i18n i JOIN skill_defs sd ON sd.skill_id = i.skill_id "
+                              "WHERE sd.key = ? AND i.lang = 'en'", (key,)).fetchone()
+            return key, (en[0] if en else key)
+    return None
+
+
+def clean_base(value: object) -> int:
+    """A base typed with a new name (TYPED_BASE families): a whole number 0-BASE_MAX."""
+    try:
+        n = int(str(value).strip())
+    except (TypeError, ValueError):
+        n = -1
+    if isinstance(value, bool) or not 0 <= n <= BASE_MAX:
+        raise ValidationError(Msg("spec_base_range", max=BASE_MAX))
+    return n
 
 
 def _refuse_taken(conn: sqlite3.Connection, parent_key: str, key: str, text: str) -> None:
@@ -232,21 +363,31 @@ def _refuse_taken(conn: sqlite3.Connection, parent_key: str, key: str, text: str
             raise ValidationError(Msg("spec_label_taken", name=name, skill=other))
 
 
-def ensure(conn: sqlite3.Connection, parent_key: str, label: object) -> str:
+def ensure(conn: sqlite3.Connection, parent_key: str, label: object, base: object = None) -> str:
     """The key of ``parent_key``'s specialization named ``label``: the existing definition with the same
-    normal form, or a new one with its names and aliases. Writes without committing: the caller is the
-    service call that saves the use, and commits (or rolls back) both together. Two requests naming the
-    same one at once get the same row."""
+    normal form (or the skill the label leads to, ``existing_skill``), or a new one with its names and aliases.
+    ``base``: a new one's base in a TYPED_BASE family (ignored otherwise, and when it exists). Writes without
+    committing: the caller is the service call that saves the use, and commits (or rolls back) both together.
+    Two requests naming the same one at once get the same row."""
     key, text, exists = prepare(conn, parent_key, label)
     if exists:
         return key
+    if parent_key in TYPED_BASE:
+        if base is None or str(base).strip() == "":
+            base = TYPED_BASE[parent_key]
+        if base is None:
+            raise ValidationError(Msg("spec_base_needed", skill=parent_key))
+        base = clean_base(base)
+    else:
+        base = None
     parent = conn.execute("SELECT category_key, base, is_derived, derived_formula, ruleset FROM skill_defs "
                           "WHERE key = ?", (parent_key,)).fetchone()
     if parent is None:
         raise ValidationError(Msg("spec_not_family"))
     conn.execute("INSERT OR IGNORE INTO skill_defs (key, category_key, base, is_derived, derived_formula, "
                  "ruleset, parent_key, spec_label) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                 (key, parent["category_key"], parent["base"], parent["is_derived"], parent["derived_formula"],
+                 (key, parent["category_key"], parent["base"] if base is None else base, parent["is_derived"],
+                  parent["derived_formula"],
                   parent["ruleset"], parent_key, text))
     skill_id = conn.execute("SELECT skill_id FROM skill_defs WHERE key = ?", (key,)).fetchone()[0]
     for lang, name in display_names(conn, parent_key, text).items():
@@ -259,10 +400,10 @@ def ensure(conn: sqlite3.Connection, parent_key: str, label: object) -> str:
 
 
 def ensure_all(conn: sqlite3.Connection, pending: Optional[Sequence[Tuple[str, str, str]]]) -> None:
-    """``ensure`` each (key, family, label) a screen carried for a specialization named but not saved yet;
-    the key it gets must be the one the screen showed."""
-    for key, parent_key, label in pending or ():
-        if ensure(conn, parent_key, label) != key:
+    """``ensure`` each (key, family, label[, base]) a screen carried for a specialization named but not saved
+    yet; the key it gets must be the one the screen showed."""
+    for key, parent_key, label, *base in pending or ():
+        if ensure(conn, parent_key, label, base[0] if base else None) != key:
             raise ValidationError(Msg("spec_not_family"))
 
 
@@ -375,7 +516,10 @@ def name_options(conn: sqlite3.Connection, parent_key: str, investigator_id: Opt
     return (out + rest)[:limit]
 
 
-__all__ = ["CHILDREN_MAX", "FAMILIES", "KEY_MAX", "LABEL_MAX", "carried", "children", "clean_label", "display_names",
+__all__ = ["BARE", "BASE_MAX", "CUSTOM", "FIXED_CATEGORY", "OWN_LANGUAGE", "TYPED_BASE", "clean_base",
+           "existing_skill", "families_listed", "is_own_language_name", "own_language_label", "own_language_names",
+           "slot_families",
+           "CHILDREN_MAX", "FAMILIES", "KEY_MAX", "LABEL_MAX", "carried", "children", "clean_label", "display_names",
            "drop_unused", "ensure", "ensure_all", "family_name", "family_of", "held", "is_family", "key_for",
            "lookup", "name_options", "names_for", "normal_form", "parent_of", "parse_name", "prepare", "short_name", "slug",
            "spec_name", "split_name", "suggestions"]

@@ -717,18 +717,30 @@ class InvestigatorService:
             return self._write(inv, changes)
 
     def set_skill(self, actor_id: object, investigator_id: int, skill: str, value: object,
-                  expect_rev: Optional[int] = None) -> Investigator:
+                  expect_rev: Optional[int] = None, base: object = None) -> Investigator:
         """Set a trained skill value. ``value`` blank/None removes it (back to base).
 
         A specialization may be written "<family> (<label>)" in either language: one not defined yet is
         defined for this hero in the same transaction. A family's own skill (Language, Pilot, Survival,
         Lore) is never raised above its base (or above a value it already holds from before specializations,
-        which may be lowered or cleared): the player names the specialization (docs/PULP.md)."""
+        which may be lowered or cleared): the player names the specialization (docs/PULP.md). ``base``: the base of a
+        new Fighting, Firearms or custom skill ("Custom skill (Etiquette)") defined here.
+
+        "Language (Own) (English)" names the investigator's own language (stored per investigator, also during
+        creation); with a value it also sets Language (Own), without one it changes only the name."""
         from cocbot import specializations as specs
         with self.writing(actor_id, investigator_id, expect_rev) as inv:   # before a new specialization's definition
-            return self._set_skill(inv, actor_id, skill, value, specs)
+            own = specs.own_language_label(self.conn, skill)
+            if own is not None:
+                repo.update(self.conn, inv.id, {"own_language": own})
+                if value is None or str(value).strip() == "":
+                    self.conn.commit()
+                    return self.get(actor_id, inv.id)
+                skill = specs.OWN_LANGUAGE
+            return self._set_skill(inv, actor_id, skill, value, specs, base)
 
-    def _set_skill(self, inv: Investigator, actor_id: object, skill: str, value: object, specs) -> Investigator:
+    def _set_skill(self, inv: Investigator, actor_id: object, skill: str, value: object, specs,
+                   base: object = None) -> Investigator:
         # A refusal names the skill in the viewer's language, not in the language it was typed in (sd.display_name):
         # the English names here, the others when the message is shown; a specialization by spec_name. The
         # value's own refusals too (_skill_value).
@@ -736,10 +748,11 @@ class InvestigatorService:
         if sd is None:
             parsed = specs.parse_name(self.conn, skill)
             if parsed is None:
-                raise ValidationError(f"Unknown skill {skill!r}.")
+                from cocbot.i18n import Msg
+                raise ValidationError(Msg("b2_unknown_skill", text=str(skill).strip()))
             if _skill_value(value, specs.display_names(self.conn, *parsed), {}) is None:
                 raise ValidationError(f"Unknown skill {skill!r}.")      # nothing to define it for
-            sd = resolve_skill(specs.ensure(self.conn, *parsed), conn=self.conn)
+            sd = resolve_skill(specs.ensure(self.conn, *parsed, base), conn=self.conn)
         names = skill_display_names(self.conn, [sd.key])
         spec = specs.carried(self.conn, [sd.key])
         shown = specs.display_names(self.conn, spec[0][1], spec[0][2]) if spec else sd.key

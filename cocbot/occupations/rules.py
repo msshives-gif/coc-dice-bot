@@ -17,7 +17,7 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.i18n import Msg
 from cocbot.occupations.catalogue import NOT_SELECTABLE, Occupation, SlotDef
-from cocbot.specializations import family_of, is_family, suggestions
+from cocbot.specializations import families_listed, family_of, is_family, suggestions
 
 SKILL_CREATION_MAX = 99
 CREDIT_RATING = "credit_rating"
@@ -176,10 +176,14 @@ def name_first(key: str, names: Optional[Mapping[str, str]] = None) -> Msg:
     return Msg("spec_points_name_free", dict(names or {}), skill=key)
 
 
-def slot_options(slot: SlotDef, all_skills: Sequence[str]) -> List[str]:
+def slot_options(slot: SlotDef, all_skills: Sequence[str],
+                 families: Optional[Mapping[str, frozenset]] = None) -> List[str]:
+    """The skills a slot offers. A choose slot listing every fixed member of a family (all the Art/Crafts:
+    ``families``, cocbot.specializations.slot_families) offers that family too, as the way to name one."""
     if slot.kind == "any":
         return [k for k in all_skills if k not in NOT_SELECTABLE]
-    return [k for k in slot.options if k not in NOT_SELECTABLE]
+    extra = [f for f in families_listed(slot.options, families or {}) if f in all_skills and f not in slot.options]
+    return [k for k in [*slot.options, *extra] if k not in NOT_SELECTABLE]
 
 
 def pick_positions(occ: Occupation) -> List[Tuple[int, int]]:
@@ -204,14 +208,15 @@ def occupation_skills(occ: Occupation, picks: Mapping[Tuple[int, int], str]) -> 
 
 
 def validate_pick(occ: Occupation, picks: Mapping[Tuple[int, int], str], slot_index: int, pick_index: int,
-                  skill_key: str, all_skills: Sequence[str]) -> Optional[str]:
+                  skill_key: str, all_skills: Sequence[str],
+                  families: Optional[Mapping[str, frozenset]] = None) -> Optional[str]:
     """Error message, or None if the pick is allowed."""
     if not 0 <= slot_index < len(occ.slots):
         return Msg("pick_no_such")
     slot = occ.slots[slot_index]
     if not is_choice(slot) or not 0 <= pick_index < choice_count(slot):
         return Msg("pick_no_such")
-    options = slot_options(slot, all_skills)
+    options = slot_options(slot, all_skills, families)
     if skill_key not in options and family_of(skill_key) not in options:    # a specialization of a listed family
         return Msg("pick_not_option")
     if is_family(skill_key):                     # the pick stored is the specialization, never the family

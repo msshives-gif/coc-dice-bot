@@ -168,7 +168,7 @@ class LaneGScreenTests(spec_tests.ScreenTests):
     def test_archetype_screen_remakes_a_named_specialization_set_to_zero(self):
         h = self.hero("pulp", "pulp_archaeologist", archetype="adventurer")
         _, ap = self.step(h, "allocation", screen="archetype")
-        _, _, kw = self.click(ap.add_buttons[0].callback)
+        _, _, kw = self.click(ap.add_buttons[2].callback)                 # Language(Foreign)
         _, (modal,), _ = self.click(kw["view"].type_button.callback)
         set_input(modal.name_input, "Greek")
         _, _, kw = self.click(modal.on_submit)

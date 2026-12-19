@@ -224,27 +224,34 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     @app_commands.command(name="skill", description="Set a trained skill value on an investigator")
     @app_commands.describe(skill="Skill name", value="Skill value (0-200); leave it out to clear the skill (back to base)",
-                           investigator=INVESTIGATOR_DESC + " — defaults to your active one")
+                           investigator=INVESTIGATOR_DESC + " — defaults to your active one",
+                           base="Base (0-99) of a new Fighting, Firearms or custom skill named here")
     async def skill(self, interaction: discord.Interaction, skill: str,
                     value: Optional[app_commands.Range[int, 0, 200]] = None,
-                    investigator: Optional[str] = None) -> None:
+                    investigator: Optional[str] = None,
+                    base: Optional[app_commands.Range[int, 0, 99]] = None) -> None:
         try:
             inv = self._resolve(interaction, investigator)
             lang = self.ctx(interaction).lang
             with service(self.ctx(interaction)) as svc:
-                from cocbot.specializations import names_for
+                from cocbot.specializations import names_for, own_language_label
+                own = own_language_label(svc.conn, skill)     # "Language (Own) (English)": its name
                 # read before the save, which may remove a specialization's definition (its last value)
-                sd = resolve_skill(skill, conn=svc.conn)
-                before = names_for(svc.conn, [sd.key], lang).get(sd.key) if sd is not None else None
-                inv = svc.set_skill(interaction.user.id, inv.id, skill, value)
+                sd = resolve_skill("language_own" if own is not None else skill, conn=svc.conn)
+                before = names_for(svc.conn, [sd.key], lang).get(sd.key) if sd is not None and own is None else None
+                inv = svc.set_skill(interaction.user.id, inv.id, skill, value, base=base)
                 sd = sd or resolve_skill(skill, conn=svc.conn)     # one defined by this save
                 shown = before or (sd.display_name if sd else skill)
                 if sd is not None and before is None:   # a specialization: the family in the viewer's language (G5)
-                    shown = names_for(svc.conn, [sd.key], lang).get(sd.key, shown)
+                    shown = names_for(svc.conn, [sd.key], lang, investigator=inv).get(sd.key, shown)
+                if own is not None:
+                    shown = names_for(svc.conn, ["language_own"], lang, investigator=inv).get("language_own", shown)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx(interaction))
             return
-        if value is None:                     # cleared: the receipt names it as it was stored (R5d)
+        if own is not None and value is None:          # only the own language's name changed
+            text = render("b2_own_named", lang, name=inv.name, skill=shown)
+        elif value is None:                     # cleared: the receipt names it as it was stored (R5d)
             text = render("skill_cleared", lang, name=inv.name, skill=shown)
         else:
             text = f"📚 **{inv.name}**: {shown} = **{value}**"

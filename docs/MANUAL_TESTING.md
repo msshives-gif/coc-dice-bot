@@ -342,6 +342,12 @@ basis: docs/PULP.md, "Specializations".
     - [ ] A language named `example.com` is accepted (Discord may show it as a link).
     - [ ] In the English skills table, a language with a Chinese name takes more width, so that row's numbers may not line up.
     - [ ] The 200-per-family limit is not tried by hand (it needs two saves at the same moment); the docs say it is counted without a shared lock.
+24. Art/Craft, Science, Fighting, Firearms: an Antiquarian's "any Art/Craft" group lists **Art/Craft**; tick it → **Type another…** → `Pottery`. Then do it again with `photography`; then a Bounty Hunter's fighting-or-firearms group → **Fighting** → `Bayonet` with no base, then with base `20`.
+    - [ ] "Saved: Art/Craft (Pottery)"; `photography` saves the catalogue's Photography (no "Art/Craft (photography)" anywhere); Bayonet without a base is refused, with `20` the panel shows Fighting (Bayonet) at 20. `/check Art/Craft (Pottery)` rolls it.
+25. A skill of your own: **Other skill** → **Custom skill** → `Etiquette`, base blank, 20 interest points; then `spot hidden` the same way. On a basic sheet, the **Skill** form with `Custom skill (Radio Operator)`, value `40`, base `5`.
+    - [ ] Etiquette is listed under its own name at 1 + 20; `spot hidden` gives Spot Hidden its points; Radio Operator is on the sheet at 40 and `/check Radio Operator` rolls it. A bare unknown name in `/character skill` is refused with the hint to write `Custom skill (…)`.
+26. Own language: `/character skill skill:Language (Own) (English)` with no value, then `/check English`.
+    - [ ] The reply names "Language(Own): English"; the value is unchanged; the sheet and the check title say "Language(Own): English" (母语：English in Chinese).
 
 ## Two panels: out-of-date screens
 

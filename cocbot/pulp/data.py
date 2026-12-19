@@ -286,7 +286,10 @@ def talent(key: str) -> Optional[Talent]:
 
 
 def _skill_rows(conn: sqlite3.Connection) -> List[Tuple[str, str]]:
-    return [(r[0], r[1]) for r in conn.execute("SELECT key, category_key FROM skill_defs ORDER BY key")]
+    # catalogue skills only: a specialization players named (migration 104) is no group member here; the lists
+    # about one investigator add that investigator's own (cocbot.specializations.held)
+    return [(r[0], r[1]) for r in conn.execute("SELECT key, category_key FROM skill_defs WHERE parent_key IS NULL "
+                                               "ORDER BY key")]
 
 
 def expand_skills(tokens: Iterable[str], conn: sqlite3.Connection) -> List[str]:

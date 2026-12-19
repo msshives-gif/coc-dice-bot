@@ -234,7 +234,7 @@ class AgainstDatabase(unittest.TestCase):
 
     def test_expand_skills(self):
         self.assertEqual(data.expand_skills(["@combat", "brawl", "dodge"], self.conn),
-                         ["axe", "brawl", "chainsaw", "flail", "garrote", "spear", "sword", "whip", "dodge"])
+                         ["axe", "brawl", "chainsaw", "fighting", "flail", "garrote", "spear", "sword", "whip", "dodge"])
         with self.assertRaises(ValueError):
             data.expand_skills(["@nonsense"], self.conn)
 

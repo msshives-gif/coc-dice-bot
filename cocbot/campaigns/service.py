@@ -526,7 +526,7 @@ class CampaignService:
         names = {}
         for lang in ("en", "zh"):
             names[lang] = skill_names(self.conn, lang)
-            names[lang].update(names_for(self.conn, [k for k, _ in over], lang))
+            names[lang].update(names_for(self.conn, [k for k, _ in over], lang, investigator=inv))
         return rules.skill_cap, [({lang: names[lang].get(k, k) for lang in ("en", "zh")}, v) for k, v in over]
 
     def deny(self, actor_id: object, campaign_id: int, user_id: object) -> None:

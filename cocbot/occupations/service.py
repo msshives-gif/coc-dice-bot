@@ -375,7 +375,8 @@ class CreationService:
             if sd is None:
                 raise ValidationError(Msg("unknown_skill", text=repr(str(skill))))
             picks = load_picks(self.conn, inv.id)
-            err = validate_pick(occ, picks, slot_index, pick_index, sd.key, all_skill_keys(self.conn, inv.ruleset))
+            err = validate_pick(occ, picks, slot_index, pick_index, sd.key, all_skill_keys(self.conn, inv.ruleset),
+                                specs.slot_families(self.conn))
             if err:
                 raise ValidationError(err)
             old = picks.get((slot_index, pick_index))
@@ -426,8 +427,9 @@ class CreationService:
         others = {pos: k for pos, k in picks.items() if pos[0] != slot_index}
         new_picks = dict(others)
         all_keys = all_skill_keys(self.conn, inv.ruleset)
+        families = specs.slot_families(self.conn)
         for p, key in enumerate(resolved):
-            err = validate_pick(occ, new_picks, slot_index, p, key, all_keys)
+            err = validate_pick(occ, new_picks, slot_index, p, key, all_keys, families)
             if err:
                 raise ValidationError(err)
             new_picks[(slot_index, p)] = key
@@ -489,7 +491,7 @@ class CreationService:
         """Options still available for one pick (excludes skills used elsewhere)."""
         occ = self._require_occupation(inv)
         picks = load_picks(self.conn, inv.id)
-        opts = slot_options(occ.slots[slot_index], all_skill_keys(self.conn, inv.ruleset))
+        opts = slot_options(occ.slots[slot_index], all_skill_keys(self.conn, inv.ruleset), specs.slot_families(self.conn))
         used = set(fixed_taken(occ)) | {k for pos, k in picks.items() if pos != (slot_index, pick_index)}
         return [k for k in opts if k not in used]
 

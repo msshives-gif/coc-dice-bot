@@ -29,14 +29,14 @@ GROUPS: Tuple[Tuple[str, str, str, Tuple[str, ...]], ...] = (
                                                       "mechanical_repair", "operate_heavy_machinery", "locksmith",
                                                       "sleight_of_hand", "drive_auto", "pilot", "demolitions",
                                                       "artillery")),
-    ("craft", "Art & Craft", "技艺", ("acting", "fine_art", "photography", "forgery", "literature", "calligraphy",
+    ("craft", "Art & Craft", "技艺", ("art_craft", "acting", "fine_art", "photography", "forgery", "literature", "calligraphy",
                                      "music_theory", "cuisine")),
-    ("science", "Science", "科学", ("astronomy", "biology", "botany", "chemistry", "cryptography", "engineering",
+    ("science", "Science", "科学", ("science", "astronomy", "biology", "botany", "chemistry", "cryptography", "engineering",
                                    "forensic", "geology", "mathematics", "meteorology", "pharmacy", "physics",
                                    "zoology")),
     ("psychic", "Psychic", "超能力", ("clairvoyance", "divination", "medium", "psychometry", "telekinesis")),
-    ("fighting", "Fighting", "格斗", ("brawl", "axe", "chainsaw", "flail", "garrote", "spear", "sword", "whip")),
-    ("firearms", "Firearms", "射击", ("handgun", "rifle_shotgun", "submachine_gun", "machine_gun", "bow",
+    ("fighting", "Fighting", "格斗", ("fighting", "brawl", "axe", "chainsaw", "flail", "garrote", "spear", "sword", "whip")),
+    ("firearms", "Firearms", "射击", ("firearms", "handgun", "rifle_shotgun", "submachine_gun", "machine_gun", "bow",
                                      "flamethrower", "heavy_weapon")),
 )
 OTHER_GROUP = ("other", "Other", "其他")

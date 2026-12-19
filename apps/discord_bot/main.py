@@ -98,7 +98,7 @@ def specialization_title(conn, plan: CheckPlan, lang: str) -> CheckPlan:
     import dataclasses
     from cocbot.specializations import names_for
     key = plan.target.key
-    name = names_for(conn, [key], lang).get(key) if key else None
+    name = names_for(conn, [key], lang, investigator=plan.target.investigator).get(key) if key else None
     if name is None:
         return plan
     return dataclasses.replace(plan, target=dataclasses.replace(plan.target, label=name))

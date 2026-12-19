@@ -35,7 +35,7 @@ def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id
     entry = svc.entry(actor_id, campaign_id, investigator_id)
     shown = entry.investigator
     names = skill_display_names(conn, shown.skills.keys())
-    names.update(names_for(conn, list(shown.skills), lang))
+    names.update(names_for(conn, list(shown.skills), lang, investigator=shown))
     ticks = mark_ticks(conn, shown.id, names, lang)          # lane B3: as the player's own sheet shows them
     embed = build_sheet_embed(shown, names, active_here=False, lang=lang)
     for field in (ticks, creation_notes_field(conn, shown, lang), made_for_field(conn, shown, lang)):

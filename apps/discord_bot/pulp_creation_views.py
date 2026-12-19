@@ -533,8 +533,8 @@ def archetype_points_screen(r: R, check, apage: int = 0, alloc_page: int = 0, mo
     arch_points = load_archetype_points(r.svc.conn, inv.id)
     points = load_points(r.svc.conn, inv.id)
     bases = skill_bases(r.svc.conn, inv)
-    for key, family, _ in named_specs:                    # named, not saved yet: the family's base
-        bases.setdefault(key, bases.get(family))
+    for key, family, _, *base in named_specs:             # named, not saved yet: the base given, else the family's
+        bases.setdefault(key, base[0] if base else bases.get(family))
     rows = {row.key: row for row in check.rows}
     e = _base_embed(r, "allocation")
     # the forms here follow the mode too

@@ -162,7 +162,7 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
     return view
 
 
-Pending = Tuple[Tuple[str, str, str], ...]   # (key, family, label): named on a screen, not saved yet
+Pending = Tuple[Tuple, ...]   # (key, family, label[, base]): named on a screen, not saved yet (base: TYPED_BASE)
 
 
 def pending_name(conn, lang: str, family: str, text: str) -> str:
@@ -173,7 +173,11 @@ def pending_name(conn, lang: str, family: str, text: str) -> str:
 def _with_pending(r: R, named_specs: Optional[Pending]) -> R:
     """Add the names of specializations named on a screen and not saved yet (docs/PULP.md "Specializations":
     nothing is written until the pick or the points that use one are saved)."""
-    for key, family, text in named_specs or ():
+    r.names.update(specs.own_language_names(r.svc.conn, r.inv, r.lang))     # Language (Own) with its name
+    for lang in ("en", "zh"):
+        for key, name in specs.own_language_names(r.svc.conn, r.inv, lang).items():
+            r.nbl.setdefault(lang, {})[key] = name
+    for key, family, text, *_ in named_specs or ():
         if key not in r.names:
             r.names[key] = pending_name(r.svc.conn, r.lang, family, text)
             for lang, name in specs.display_names(r.svc.conn, family, text).items():
@@ -615,8 +619,8 @@ def _choices_step(r: R, group: Optional[int] = None, draft: Optional[Sequence[st
         except CharacterError:
             refunds = []
     bases = skill_bases(r.svc.conn, r.inv)
-    for key, family, _ in named_specs:                   # named, not saved yet: the family's base
-        bases.setdefault(key, bases.get(family))
+    for key, family, _, *base in named_specs:            # named, not saved yet: the base given, else the family's
+        bases.setdefault(key, base[0] if base else bases.get(family))
     positions = pick_positions(occ)
     done = sum(1 for p in positions if p in picks)
     lines = [r.t("choices_header", occ=occupation_label(occ, r.lang), done=done, total=len(positions),
@@ -835,17 +839,31 @@ class SpecNameView(StepView):
     async def _on_type(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(SpecNameModal(self))
 
-    async def named(self, interaction: discord.Interaction, text: str, points: Optional[str] = None) -> None:
+    async def named(self, interaction: discord.Interaction, text: str, points: Optional[str] = None,
+                    base: Optional[str] = None) -> None:
         """Check the name (nothing is written: the definition is made by the service call that saves the
-        pick or the points using it) and hand on (key, family, stored label)."""
+        pick or the points using it) and hand on (key, family, stored label[, base]). A name that leads to a
+        fixed skill (Photography in Art/Craft; any skill in Custom skill) hands on that skill, nothing to define.
+        ``base``: typed with a new name in a TYPED_BASE family; an existing one keeps its own."""
         try:
             with creation(self.ctx) as (_, svc):
-                key, label_text, _ = specs.prepare(svc.conn, self.family, text)
-                self.pending_name = pending_name(svc.conn, self.ctx.lang, self.family, label_text)
+                key, label_text, exists = specs.prepare(svc.conn, self.family, text)
+                if specs.family_of(key) is None:
+                    self.pending_name = skill_names(svc.conn, self.ctx.lang).get(key, label_text)
+                    pend: Pending = ()
+                else:
+                    self.pending_name = pending_name(svc.conn, self.ctx.lang, self.family, label_text)
+                    pend = ((key, self.family, label_text),)
+                    if self.family in specs.TYPED_BASE:
+                        row = svc.conn.execute("SELECT base FROM skill_defs WHERE key = ?", (key,)).fetchone()
+                        given = base if base is not None and base.strip() else specs.TYPED_BASE[self.family]
+                        if row is None and given is None:
+                            raise InvalidState(Msg("spec_base_needed", skill=self.family))
+                        pend = ((key, self.family, label_text, int(row[0]) if row else specs.clean_base(given)),)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        await self.use(interaction, key, points, ((key, self.family, label_text),))
+        await self.use(interaction, key, points, pend)
 
     async def use(self, interaction: discord.Interaction, key: str, points: Optional[str],
                   pend: Pending) -> None:  # pragma: no cover - overridden
@@ -861,10 +879,18 @@ class SpecNameModal(discord.ui.Modal):
         super().__init__(title=label("spec_modal_title", lang, 45), timeout=PANEL_TIMEOUT)
         self.parent = parent
         sug = specs.suggestions(parent.family)
-        ph = ", ".join(sug) if sug else label("spec_example_language", "en" if lang == "both" else lang, 100)
+        example = "spec_example_language" if parent.family == "language_foreign" else f"b2_example_{parent.family}"
+        ph = ", ".join(sug) if sug else label(example, "en" if lang == "both" else lang, 100)
         self.name_input = _text(label("spec_modal_label", lang, 45), None, required=True,
                                 max_length=specs.LABEL_MAX, placeholder=ph[:100])
         self.add_item(self.name_input)
+        self.base_input = None                            # a new Fighting, Firearms or custom skill: its base
+        if parent.family in specs.TYPED_BASE:
+            default = specs.TYPED_BASE[parent.family]
+            self.base_input = _text(label("b2_base_label", lang, 45), None, required=False, max_length=2,
+                                    placeholder=label("b2_base_ph" if default is None else "b2_base_ph_default",
+                                                      lang, 100, n=default))
+            self.add_item(self.base_input)
         self.points_input = None
         if parent.two_fields:
             set_mode = getattr(parent, "mode", MODE_SET) == MODE_SET
@@ -875,7 +901,8 @@ class SpecNameModal(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.parent.compare_first()                       # Z2: out of date before what was typed is judged
         await self.parent.named(interaction, self.name_input.value,
-                                None if self.points_input is None else (self.points_input.value or ""))
+                                None if self.points_input is None else (self.points_input.value or ""),
+                                None if self.base_input is None else (self.base_input.value or ""))
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
         await self.parent.on_error(interaction, error, None)
@@ -1333,7 +1360,7 @@ def _receipt_names(conn, lang: str, carry: Pending) -> Tuple[Dict[str, str], Dic
     """(names in ``lang``, names by language) for a receipt, with the carried specializations named by
     cocbot.specializations.spec_name: call it before the save, which may remove a definition."""
     names, nbl = skill_names(conn, lang), localized_names(conn)
-    for key, family, text in carry:
+    for key, family, text, *_ in carry:
         names.setdefault(key, pending_name(conn, lang, family, text))
         for code, name in specs.display_names(conn, family, text).items():
             nbl.setdefault(code, {}).setdefault(key, name)

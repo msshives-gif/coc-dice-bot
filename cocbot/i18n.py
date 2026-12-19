@@ -2280,6 +2280,24 @@ CATALOG: Dict[str, tuple] = {
     "ev_b3_sheet_char": ("sheet edit: {field} {old} → {new}", "角色卡修改：{field} {old} → {new}"),
     "ev_b3_develop": ("development: {skill} {old} → {new}", "成长：{skill} {old} → {new}"),
     # --- END lane B3 -----------------------------------------------------------------------------------------------
+    # --- lane B2: skills the player names (docs/PULP.md "Specializations") ------------------------------------------
+    "own_lang_name": ("{own}: {name}", "{own}：{name}"),
+    "b2_own_named": ("📚 **{name}**: {skill}.", "📚 **{name}**：{skill}。"),
+    "b2_unknown_skill": ("Unknown skill {text}. To add a skill of your own, write it as Custom skill ({text}).",
+                         "未知技能 {text}。要添加自己的技能，请写成 自定义技能({text})。"),
+    "spec_base_range": ("A base is a whole number from 0 to {max}.", "基础值须为 0 到 {max} 之间的整数。"),
+    "spec_base_needed": ("A new {skill} skill needs its base (0-99): give it with the name.",
+                         "新的{skill}技能需要基础值（0-99）：请与名称一起填写。"),
+    "b2_base_label": ("Base (a new skill only)", "基础值（仅限新技能）"),
+    "b2_base_ph": ("0-99: needed when the name is new", "0-99：名称为新时必填"),
+    "b2_base_ph_default": ("0-99; blank: {n}", "0-99；留空：{n}"),
+    "b2_base_form_ph": ("A new Fighting, Firearms or custom skill: 0-99", "新的格斗、射击或自定义技能：0-99"),
+    "b2_example_art_craft": ("e.g. Pottery, Sculpture", "例如：陶艺、雕塑"),
+    "b2_example_science": ("e.g. Linguistics, Psychology", "例如：语言学、心理学"),
+    "b2_example_fighting": ("e.g. Bayonet, Club", "例如：刺刀、棍棒"),
+    "b2_example_firearms": ("e.g. Crossbow, Blowgun", "例如：弩、吹箭"),
+    "b2_example_custom_skill": ("e.g. Etiquette, Radio Operator", "例如：礼仪、无线电操作"),
+    # --- END lane B2 -----------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

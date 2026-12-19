@@ -43,7 +43,8 @@ form); **none** = not modelled (Keeper handles it).
 ### Specializations
 
 The books split some skills by specialization (Keeper Rulebook p. 56; Pulp Cthulhu p. 36). The bot
-names four of them: Language (Other), Pilot, Survival and Lore. A specialization ("Language (French)")
+names eight of them: Language (Other), Pilot, Survival, Lore, Art/Craft, Science, Fighting and Firearms,
+and a ninth family, **Custom skill**, holds skills on no list (below). A specialization ("Language (French)")
 is a skill like any other once it is saved: occupation points, interest points, archetype points, the
 sheet, the creation panel and `/check` all treat it as one, and every player is offered the ones in use.
 
@@ -73,6 +74,33 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   Language(Own) is Own Language, and "Foreign" in any spelling because Language(Foreign) is the
   family's own skill. A name in another script works.
 - **Limit.** A family holds at most 200 specializations in use at once.
+- **Art/Craft, Science, Fighting, Firearms.** The catalogue's own members (Photography, Chemistry, Brawl,
+  Handgun and the rest) stay single skills with their own names and bases; a named one ("Art/Craft (Pottery)",
+  "Science (Linguistics)", "Fighting (Bayonet)", "Firearms (Crossbow)") joins them. A player may put points in
+  any specialization, never in the family's own skill (Keeper Rulebook p. 54). A name that matches a member's
+  name, alias or key by the rule above leads to that member: "photography" in Art/Craft is Photography, never a
+  second skill. Wherever "any" of these is offered the family is offered too, as the way to name one: an
+  occupation group that lists every member of the family (an "any Art/Craft" group), an archetype's
+  "Fighting (any)" and the like, and the Interest picker; Fast Load's choice of firearm lists the hero's own
+  Firearms specializations after the catalogue's. Bases: Art/Craft 05 (p. 58), Science 01 (p. 73). Fighting
+  and Firearms have varying bases (p. 64), so the person naming a new one gives its base (0-99) in the same form
+  (the naming form, the sheet's **Skill** form, or `/character skill`'s `base`); without one the name is
+  refused. Ours: a definition is shared, so the first one saved sets the base for everyone, and a base typed
+  later for a name already in use is ignored.
+- **Custom skill: a skill on no list.** A player can add a skill of their own ("Etiquette", "Radio Operator")
+  with a base (0-99; blank: 01, ours). It is shown under its bare name, with no family in front, and follows
+  every rule of this section. A name that matches any skill already in the catalogue, an alias or a
+  specialization in use leads to that skill ("spot hidden" is Spot Hidden). It is added where skills are
+  added: **Custom skill** in the creation lists (Choices, Interest picker), and written in full as
+  `Custom skill (Etiquette)` (or `自定义技能(Etiquette)`) in `/character skill` or the sheet's **Skill** form;
+  once it exists, its bare name reaches it everywhere. A bare unknown name is refused with a hint to write it
+  that way, so a typo does not make a new skill.
+- **Own Language has a name.** The investigator's own language stays the one Language (Own) skill with its EDU
+  base (p. 56); only its name is stored, per investigator: `/character skill skill:Language (Own) (English)`
+  (or `母语(English)`, also in the sheet's **Skill** form, also during creation) names it, leaving the value as
+  it is unless a value is given too. The sheet, the creation skills list, the `/character skill` reply and the
+  `/check` title then read "Language(Own): English" ("母语：English"), and `/check English` rolls it for that
+  investigator. A copy keeps the name.
 
 - **Where a name is asked for.** One screen does it everywhere: a menu of the book's suggestions
   first, then the specializations in use (the hero's own first), at most 25, and **Type another…**
@@ -811,10 +839,14 @@ Other limits:
   until the characteristics are rolled again. Rearrange first, then apply any typed changes such as
   standard 7e age adjustments. A core moved away and back is still marked as pending on the Archetype
   step, as before;
-- of the skills the books split by specialization, the bot names Language (Other), Pilot, Survival and
-  Lore ("Specializations" in section 1). Not yet named: Art and Craft, Science (its specializations are
-  separate fixed skills here) and Own Language, which stay single skills, and the choice a talent asks
-  for (Fast Load's firearm, Linguist's languages); note these in the investigator's notes;
+- Fast Load's choice lists the hero's own Firearms specializations but cannot name a new one (a definition
+  exists only while points, a pick or a value use it): give the new firearm a value or points first. Linguist's
+  languages are not asked for; note them in the investigator's notes. Fast Load's choice of a specialization whose
+  last use goes later shows its key;
+- the family's own skill of Fighting and Firearms is listed at 00 (Art/Craft at 05, Science and Custom skill at 01)
+  in the full skills list, as the way to name one; a Fighting or Firearms specialization named on a screen and not
+  saved yet shows that 00 in a points form's label until the save, which uses the base given;
+- an own language's name can be changed but not cleared;
 - a specialization in use is shared with every player and is not renamed by the bot; its spelling is
   the first one saved. The naming menu shows at most 25 (the book's suggestions, then the hero's own,
   then others') and **Type another…** reaches the rest. A name that is not plain ASCII letters and

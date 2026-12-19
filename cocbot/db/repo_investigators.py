@@ -17,7 +17,7 @@ _UPDATABLE = {
     "luck", "hp_current", "mp_current", "san_current", "creation_step", "notes", "archived_at",
     "status_before_archive", "occupation_id", "creation_validated", "skill_point_stat",
     "ruleset", "archetype_key", "core_characteristic", "low_pulp_hp", "creation_talents",
-    "core_pending", "char_rolls", "creation_notes", "creation_campaign_id", *CHAR_COLUMNS.values(),
+    "core_pending", "char_rolls", "creation_notes", "creation_campaign_id", "own_language", *CHAR_COLUMNS.values(),
     "backstory", "my_story", "gear", "portrait_url", "cash", "assets",          # migration 112 (lane B1)
 }
 
@@ -59,6 +59,7 @@ def _row_to_investigator(row: sqlite3.Row, skills: Mapping[str, int],
         talents=tuple(talents),
         rev=int(row["rev"]) if "rev" in row.keys() else 0,
         creation_campaign_id=row["creation_campaign_id"] if "creation_campaign_id" in row.keys() else None,
+        own_language=row["own_language"] if "own_language" in row.keys() else None,
     )
 
 

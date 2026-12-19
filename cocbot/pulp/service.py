@@ -435,12 +435,19 @@ class PulpService:
         return TalentChange(fresh, key, row[1], row[2], False, changes, campaigns)
 
     # --- lane Hc: the choice a talent is taken with (talents.json "choice") ---------------------------
-    def choice_options(self, talent_key: str) -> List[str]:
-        """The skill keys a "skill" choice offers, in order ([] for any other talent)."""
+    def choice_options(self, talent_key: str, investigator_id: Optional[int] = None) -> List[str]:
+        """The skill keys a "skill" choice offers, in order ([] for any other talent). Where the list holds every
+        fixed member of a family (Fast Load: all the Firearms), the investigator's own specializations of that
+        family follow (cocbot.specializations; a new one is named where points or a value are given)."""
+        from cocbot import specializations as specs
         t = data.talent(talent_key)
         if t is None or not t.choice or t.choice.get("kind") != "skill":
             return []
-        return data.expand_skills(t.choice.get("from", ()), self.conn)
+        keys = data.expand_skills(t.choice.get("from", ()), self.conn)
+        families = specs.families_listed(keys, specs.slot_families(self.conn))
+        if families and investigator_id is not None:
+            keys += [k for k in specs.held(self.conn, investigator_id) if specs.family_of(k) in families]
+        return [k for k in dict.fromkeys(keys) if not specs.is_family(k)]
 
     def set_talent_choice(self, actor_id: object, investigator_id: int, talent_key: str, value: object,
                           expect_rev: Optional[int] = None) -> Tuple[Investigator, str, Optional[str], str]:
@@ -460,7 +467,7 @@ class PulpService:
             raise ValidationError(Msg("hc_no_choice", talent=t.name if t else key))
         kind, text = t.choice["kind"], " ".join(str(value or "").split())
         if kind == "skill":
-            options = self.choice_options(key)
+            options = self.choice_options(key, inv.id)
             if text not in options:
                 raise ValidationError(Msg("hc_choice_not_offered", talent=t.name))
         elif kind == "lore":

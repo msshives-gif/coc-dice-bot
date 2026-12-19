@@ -288,7 +288,9 @@ class MigrationTests(unittest.TestCase):
                 self.assertEqual(migrate(conn)[:6], ["104_specializations.sql", "105_roll_talents.sql",
                                                   "106_investigator_rev.sql", "107_creation_campaign.sql", "108_one_set_of_values.sql",
                                               "109_sanity_loss.sql"])
-                after = [tuple(r) for r in conn.execute(f"SELECT {', '.join(cols)} FROM skill_defs ORDER BY key")]
+                added = ("art_craft", "science", "fighting", "firearms", "custom_skill")     # 113's family rows
+                after = [tuple(r) for r in conn.execute(f"SELECT {', '.join(cols)} FROM skill_defs ORDER BY key")
+                         if r["key"] not in added]
                 ruleset = cols.index("ruleset")
                 lore_before = next(r for r in before if r[cols.index("key")] == "lore")
                 self.assertEqual(lore_before[ruleset], "pulp")
@@ -297,8 +299,8 @@ class MigrationTests(unittest.TestCase):
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM skill_defs WHERE parent_key IS NOT NULL "
                                               "OR spec_label IS NOT NULL").fetchone()[0], 0)
                 for t, rows in others.items():
-                    self.assertEqual([tuple(r) for r in conn.execute(f"SELECT {old_cols[t]} FROM {t} ORDER BY rowid")],
-                                     rows, t)
+                    self.assertEqual([tuple(r) for r in conn.execute(f"SELECT {old_cols[t]} FROM {t} ORDER BY rowid")
+                                      ][:len(rows)], rows, t)             # later migrations only add rows
                 self.assertEqual(migrate(conn), [])                      # run again: nothing to do
             finally:
                 conn.close()
@@ -307,7 +309,7 @@ class MigrationTests(unittest.TestCase):
             cols = {r[1] for r in conn.execute("PRAGMA table_info(skill_defs)")}
             self.assertTrue({"parent_key", "spec_label"} <= cols)
             self.assertIsNone(conn.execute("SELECT ruleset FROM skill_defs WHERE key='lore'").fetchone()[0])
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM skill_defs").fetchone()[0], 91)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM skill_defs").fetchone()[0], 96)    # 113: five families
         finally:
             conn.close()
 
@@ -484,12 +486,12 @@ class ScreenTests(unittest.TestCase):
         h = self.hero("pulp", "pulp_archaeologist", archetype="adventurer")
         _, ap = self.step(h, "allocation", screen="archetype")
         self.assertEqual([b.label for b in ap.add_buttons],
-                         ["Add Language(Foreign)…", "Add Pilot…", "Add Survival…"])
+                         ["Add Fighting…", "Add Firearms…", "Add Language(Foreign)…", "Add Pilot…", "Add Survival…"])
         all_keys = []
         for p in range(5):
             all_keys += self.step(h, "allocation", screen="archetype", apage=p)[1].keys
         self.assertFalse({"language_foreign", "pilot", "survival"} & set(all_keys))
-        _, _, kw = self.click(ap.add_buttons[0].callback)
+        _, _, kw = self.click(ap.add_buttons[2].callback)                 # Language(Foreign)
         spec = kw["view"]
         self.assertIsInstance(spec, ArchetypeSpecView)
         _, (modal,), _ = self.click(spec.type_button.callback)
@@ -506,7 +508,7 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(self.points(h)[1], {"language_foreign__greek": 20})
         self.assertIn("Language (Greek): archetype 0 → 20 (skill now 21)", kw["content"])
         # a single family gets the plain label
-        b = self.hero("pulp", "pulp_archaeologist", archetype="bon_vivant", owner=BOB, core="SIZ")
+        b = self.hero("pulp", "pulp_archaeologist", archetype="harlequin", owner=BOB, core="APP")
         _, ap = self.step(b, "allocation", screen="archetype", user=BOB)
         self.assertEqual([x.label for x in ap.add_buttons], ["Add a specialization…"])
 

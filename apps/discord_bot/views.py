@@ -68,7 +68,7 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     shown = cctx.investigator if cctx is not None else inv
     names = skill_display_names(svc.conn, shown.skills.keys())
     from cocbot.specializations import names_for         # a specialization: the family in the viewer's language
-    names.update(names_for(svc.conn, list(shown.skills), lang))
+    names.update(names_for(svc.conn, list(shown.skills), lang, investigator=shown))
     ticks = mark_ticks(svc.conn, inv.id, names, lang)       # lane B3: ticked skills marked in the list
     active = svc.active(inv.owner_user_id, guild_id)
     embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id), lang=lang)
@@ -362,12 +362,15 @@ class SkillModal(OwnedModal):
         self.skill_input = _text(label("picker_search_label", ctx.lang, 45), required=True, max_length=60,
                                  placeholder=label("picker_search_example", ctx.lang, 100))
         self.value_input = _text("Value (blank = untrained, use base)", max_length=3, placeholder="0-200")
+        self.base_input = _text(label("b2_base_label", ctx.lang, 45), max_length=2,
+                                placeholder=label("b2_base_form_ph", ctx.lang, 100))
         self.add_item(self.skill_input)
         self.add_item(self.value_input)
+        self.add_item(self.base_input)
 
     async def apply(self, svc: InvestigatorService) -> Investigator:
         return svc.set_skill(self.ctx.owner_id, self.investigator_id, self.skill_input.value, self.value_input.value,
-                             expect_rev=self.rev)
+                             expect_rev=self.rev, base=self.base_input.value or None)
 
 
 class ResourcesModal(OwnedModal):
