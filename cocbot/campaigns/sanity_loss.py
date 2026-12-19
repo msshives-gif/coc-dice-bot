@@ -234,6 +234,8 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime) -> None:
 def check_press(conn: sqlite3.Connection, keeper_id: object, roll_id: int, now: Optional[datetime] = None):
     """The button press, before the form opens: the roll, or the refusal the writer would give."""
     roll = _roll(conn, roll_id)
+    from cocbot.campaigns.standing import require_roll      # fix run FX13X, X-1: an ended campaign, a hero gone
+    require_roll(conn, roll)
     _gate(CampaignService(conn), keeper_id, roll, now or _now())
     return roll
 
@@ -323,6 +325,8 @@ def check_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int,
         raise NotFound(Msg("roll_not_found"))
     if str(player_id) != rec.player_id:
         raise InvalidState(Msg("rs3_reduce_not_yours", name=rec.investigator_name))
+    from cocbot.campaigns.standing import require       # fix run FX13X, X-1: an ended campaign, a hero gone
+    require(conn, rec.campaign_id, rec.investigator_id)
     if (now or _now()) - _parse(rec.at) > timedelta(seconds=WINDOW_SECONDS):
         raise InvalidState(Msg("rs3_reduce_expired"))
     if rec.event_id is not None:

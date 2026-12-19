@@ -11,7 +11,7 @@ import unittest
 from tests import test_pulp_discord_play as play
 from tests import test_lane_rs as rs
 from tests.test_discord_layer import HAVE_DISCORD, set_input
-from tests.test_lane_rs import ALICE, KEEPER, TABLE
+from tests.test_lane_rs import ALICE, CAROL, KEEPER, TABLE
 
 INVOLUNTARY = "Keeper, choose an involuntary action"
 
@@ -260,6 +260,27 @@ class LaneRs3Tests(rs.RsBase):
         self.assertEqual(self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"), [])
         self.assertIn("made on game day 1; today is day 2", text)
         self.assertNotIn("indefinitely insane", text)
+
+    def test_fx13x_old_posts_of_an_ended_campaign_change_nothing(self):
+        # fix run FX13X, X-1: Masks ends and Ada joins another Keeper's campaign at the same table; the old loss's
+        # Reduce and the old roll's Sanity loss button answer in words and charge nothing
+        from cocbot.campaigns.lifecycle import end
+        from cocbot.campaigns.service import CampaignService
+        (_, _, kw), _, _ = self.enter(self.check(80), "0/1D10", 8)
+        roll_view = self.check(80)
+        with self.conn() as c:
+            end(c, KEEPER, self.cid)
+            svc = CampaignService(c)
+            other = svc.create(CAROL, "Next", channel_id=TABLE, guild_id=play.GUILD).id
+            svc.set_rules(CAROL, other, ruleset="pulp")
+            svc.invite(CAROL, other, ALICE)
+            svc.join(ALICE, other, self.ada_id)
+        before = self.values()
+        press = play.it(ALICE, TABLE, message=Message())
+        self.arun(kw["view"].reduce_button.callback(press))
+        self.assertIn("**Masks** has ended", play.text_of(press.response.calls[0]))
+        self.assertIn("**Masks** has ended", play.text_of(self.press(roll_view, uid=CAROL).response.calls[0]))
+        self.assertEqual(self.values(), before)
 
 
 if __name__ == "__main__":

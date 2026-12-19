@@ -193,6 +193,8 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
     _begin(conn)
     try:
         roll = RollService(conn).get(user_id, roll_id)
+        from cocbot.campaigns.standing import require_roll  # fix run FX13X, X-1: an ended campaign, a hero gone
+        require_roll(conn, roll)
         _named_again(conn, roll)
         if not qualifies(conn, roll):
             raise InvalidState(Msg("b3_tick_not_earned"))

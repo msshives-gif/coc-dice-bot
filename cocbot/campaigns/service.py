@@ -835,6 +835,7 @@ class CampaignService:
 
     last_states: tuple = ()     # lane S1: the states the last adjust, revert or Pulp HP change set or removed
     last_withdrawn = None       # lane S2: what the last revert of a SAN change did to the insanities (sanity_day.Settled)
+    last_permanent_set = False  # fix run FX13X, X-2: the last revert set Permanently insane (Sanity 0)
 
     def revert(self, actor_id: object, campaign_id: int, event_id: int, reason: Optional[str] = None) -> Event:
         """Undo one resource/condition event by recording a new, opposite event.
@@ -848,6 +849,7 @@ class CampaignService:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
         reason = self._clean_reason(reason)
         self.last_states, self.last_withdrawn = (), None
+        self.last_permanent_set = False     # fix run FX13X, X-2: this revert set Permanently insane (Sanity 0)
         ev = self._event(campaign_id, event_id)
         if ev is None:
             raise NotFound(Msg("event_not_found"))
@@ -879,12 +881,12 @@ class CampaignService:
                 self._set_value(campaign_id, ev.investigator_id, ev.field, old)
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, ev.field, current, old,
                                    reason, reverts=ev.id)
-                if ev.field == "san" and ev.kind != "resource" and old is not None and old <= 0:
+                if ev.field == "san" and ev.kind != "resource" and old is not None:
                     # fix run FX13K, K-2: Sanity 0 holds Permanently insane (p. 156), once (a resource line's revert
-                    # is settled by sanity_day.settle_in_tx below)
-                    from cocbot.campaigns import sanity_day
-                    sanity_day._set(self, actor_id, campaign_id, ev.investigator_id, sanity_day.PERMANENT,
-                                    render("s2_cond_permanent", "en"), new_id, True)
+                    # is settled by sanity_day.settle_in_tx below). Fix run FX13X, X-2: set only when not held (no
+                    # second line); Sanity above 0 again takes back the mark the bot set for the reverted line
+                    self.last_withdrawn = self._permanent_after_revert(actor_id, campaign_id, ev, new_id, old,
+                                                                       entry.investigator.name)
                 if ev.field == "hp":                    # lane S1: the states the reverted change set go with it
                     from cocbot.pulp.states import after_revert
                     self.last_states = after_revert(self, campaign_id, ev.investigator_id, ev.id, current, old,
@@ -931,6 +933,34 @@ class CampaignService:
                 self.last_withdrawn = settle_in_tx(self, actor_id, campaign_id, ev.investigator_id, ev.id,
                                                    raised=san_change)
         return self._event(campaign_id, new_id)  # type: ignore[return-value]
+
+    def _permanent_after_revert(self, actor_id: object, campaign_id: int, ev: Event, new_id: int, san: int,
+                                name: str):
+        """Fix run FX13X, X-2: after reverting a SAN line other than a game day's (self-help, a Keeper's change): at
+        Sanity 0, Permanently insane is set unless it is held already; above 0, the Permanently insane the bot set for
+        that line (its event's ref_id) and still held is withdrawn, any other stays. The revert's post reads what was
+        done from the Settled returned (sanity_day_views.withdrawn_lines; set_now is not used for this, so no bout is
+        offered for a downtime line). None when nothing changed."""
+        from cocbot.campaigns import sanity_day as SD
+        iid = int(ev.investigator_id)       # type: ignore[arg-type]
+        withdrawn, set_now = [], []
+        if san <= 0:
+            held = self.conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND "
+                                     "bot_key=? AND removed_at IS NULL", (int(campaign_id), iid, SD.PERMANENT)).fetchone()
+            if held is None:
+                set_now.append(SD._set(self, actor_id, campaign_id, iid, SD.PERMANENT, render("s2_cond_permanent", "en"),
+                                       new_id, True))
+        else:
+            for ins, label, cond in self.conn.execute(
+                    "SELECT e.event_id, e.new_value, c.condition_id FROM campaign_events e JOIN campaign_conditions c ON "
+                    "CAST(c.condition_id AS TEXT) = e.old_value WHERE e.campaign_id=? AND e.investigator_id=? AND "
+                    "e.kind=? AND e.field=? AND e.ref_id=? AND c.removed_at IS NULL",
+                    (int(campaign_id), iid, SD.INSANITY, SD.PERMANENT, int(ev.id))).fetchall():
+                withdrawn.append(SD._withdraw(self, actor_id, campaign_id, iid, int(ins), SD.PERMANENT, label, int(cond)))
+        if not withdrawn and not set_now:
+            return None
+        self.last_permanent_set = bool(set_now)
+        return SD.Settled(name, tuple(withdrawn), (), (), SD.day_state(self.conn, campaign_id, iid))
 
     def _unfit_removal_cause(self, campaign_id: int, ev: Event) -> Optional[int]:
         """Fix run FX12A, A-6: a wound mark's removal that cannot be reverted alone because the mark would not fit the

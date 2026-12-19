@@ -577,6 +577,8 @@ def check_int(conn: sqlite3.Connection, user_id: object, news: News) -> None:
     """Refusals of "Roll INT" before anything is rolled: the loss's player only, once per loss, while they play."""
     if str(user_id) != news.user_id:
         raise InvalidState(Msg("s2_int_not_yours", name=news.name))
+    from cocbot.campaigns.standing import require       # fix run FX13X, X-1: an ended campaign, a hero gone
+    require(conn, news.campaign_id, news.investigator_id)
     if int_rolled(conn, news.campaign_id, news.investigator_id, news.event_id):
         raise InvalidState(Msg("s2_int_done", name=news.name))
     if _reverted(conn, news.event_id):
@@ -652,6 +654,8 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
         if r is None:
             raise NotFound(Msg("event_not_found"))
         iid = int(r[0])
+        from cocbot.campaigns.standing import require   # fix run FX13X, X-1: an ended campaign, a hero gone
+        require(conn, campaign_id, iid)
         inv = svc.entry(actor_id, campaign_id, iid).investigator      # still an active participant
         if conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
                         (WITHDRAWN, int(insanity_event))).fetchone() is not None:
@@ -750,6 +754,10 @@ def loss_bout_refusal(conn: sqlite3.Connection, campaign_id: int, investigator_i
     (one horror, one bout, whichever post carried the buttons); or the hero holds no insanity from that loss at the
     press, nor one held before it (the "already insane" bout). None: they act."""
     from cocbot.campaigns.sanity_bouts import bout_rolled
+    from cocbot.campaigns.standing import refusal       # fix run FX13X, X-1: an ended campaign, a hero gone
+    closed = refusal(conn, campaign_id, investigator_id)
+    if closed is not None:
+        return closed
     r = conn.execute("SELECT old_value, new_value FROM campaign_events WHERE event_id=?", (int(loss_event),)).fetchone()
     is_loss = r is not None and r[0] is not None and r[1] is not None and (_int(r[1]) or 0) < (_int(r[0]) or 0)
     if is_loss and loss_left(conn, loss_event) <= 0:

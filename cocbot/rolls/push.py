@@ -138,6 +138,8 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
     conn.execute("BEGIN IMMEDIATE")
     try:
         first = svc.get(user_id, roll_id)
+        from cocbot.campaigns.standing import require_roll  # fix run FX13X, X-1: an ended campaign, a hero gone
+        require_roll(conn, first)
         why = refusal(svc, first)
         if why is not None:
             raise InvalidState(why)

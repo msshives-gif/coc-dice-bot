@@ -249,7 +249,8 @@ def self_help_text(res, lang: str) -> str:
         lines.append("• " + render("qa_line", lang, field=resource_name("san", lang), old=res.san_before,
                                    new=res.san_after, max=res.maximum, diff=f"{res.san_after - res.san_before:+d}"))
         if res.san_after < res.san_before:      # fix run FX13K, K-4: downtime, not a game day's loss
-            lines.append(render("fx13k_sh_downtime", lang))
+            # fix run FX13X, X-3: at 0 it brings Permanently insane (said below), so not "brings no insanity"
+            lines.append(render("fx13k_sh_downtime" if res.san_after > 0 else "fx13x_sh_downtime_zero", lang))
     elif res.success:
         lines.append(render("sw_k_sh_at_max", lang, max=res.maximum))
     if getattr(res, "permanent", False):        # fix run FX13K, K-2

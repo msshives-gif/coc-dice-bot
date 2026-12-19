@@ -948,6 +948,12 @@ class _OnceView(OwnedView):
             if self.used:
                 await _say(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
                 return
+            from apps.discord_bot.post_gate import refused     # fix run FX13X, X-1: an ended campaign, a hero gone
+            closed = refused(self.ctx.db_path, interaction, lambda: (
+                getattr(self, "campaign_id", None) or self.keeper_campaign, self.about[0] if self.about else None))
+            if closed is not None:
+                await _say(interaction, closed)
+                return
             why = self.precheck()               # lane S1: the reason for the button, read now
             if why is None and not keeper:      # a Keeper pressing for the player acts with no investigator of theirs
                 why = self._switched(interaction)

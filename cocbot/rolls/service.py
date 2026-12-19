@@ -390,6 +390,8 @@ class RollService:
 
     def _spend(self, user_id, roll_id, difficulty, request_id, expected_version, expect_rev=None) -> SpendResult:
         roll = self.get(user_id, roll_id)
+        from cocbot.campaigns.standing import require_roll  # fix run FX13X, X-1: an ended campaign, a hero gone
+        require_roll(self.conn, roll)
         if request_id is not None:
             prior = self.conn.execute("SELECT roll_id, luck_before, luck_after FROM roll_events WHERE request_id=?",
                                       (str(request_id),)).fetchone()

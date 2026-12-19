@@ -4672,6 +4672,16 @@ CATALOG: Dict[str, tuple] = {
     "fx13p_low_hp_decided": ("This draft is made for {campaign}, whose rule sets its hit points at Finish: the hero's own low-pulp switch is not used.",
                              "此草稿是为 {campaign} 制作的，其规则会在完成时决定生命值：英雄自己的低 Pulp 开关不起作用。"),
     # --- END fx13p ---------------------------------------------------------------------------------------------------
+    # --- BEGIN fx13x: fix run FX13X (an ended campaign's old posts, a revert that lifts Sanity above 0) ------------
+    "fx13x_ended": ("**{campaign}** has ended: the buttons on its old posts no longer change anything. Nothing was changed.",
+                    "**{campaign}** 已结束：其旧消息上的按钮不再改变任何内容。未作任何更改。"),
+    "fx13x_left": ("**{name}** no longer plays in **{campaign}**: the buttons on that campaign's old posts no longer change anything for them. Nothing was changed.",
+                   "**{name}** 已不在 **{campaign}** 中游戏：该团旧消息上的按钮不再对其改变任何内容。未作任何更改。"),
+    "fx13x_permanent_set": ("🌀 Sanity 0: **{name}** is permanently insane (the bot set *Permanently insane*; Keeper Rulebook p. 156).",
+                            "🌀 理智为 0：**{name}** 永久疯狂（机器人已设置 *永久疯狂*；守秘人规则书第 156 页）。"),
+    "fx13x_sh_downtime_zero": ("Downtime: this point counts toward no game day's Sanity loss.",
+                               "休整期：这一点不计入任何游戏日的理智损失。"),
+    # --- END fx13x ---------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

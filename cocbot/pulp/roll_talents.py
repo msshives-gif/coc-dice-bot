@@ -639,6 +639,8 @@ class RollTalentService:
                     raise InvalidState(Msg("roll_changed"))
                 return ApplyOutcome(self.rolls._get(prior.roll_id), int(roll_id), replayed=True)
             old = self.rolls.get(user_id, roll_id)
+            from cocbot.campaigns.standing import require_roll      # fix run FX13X, X-1: ended, or the hero gone
+            require_roll(self.conn, old)
             why = self.refusal(old, talent_key, part_id, effect)
             if why is not None:
                 raise InvalidState(why)

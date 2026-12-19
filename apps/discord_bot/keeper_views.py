@@ -99,6 +99,12 @@ def render_history(ctx: Ctx, campaign_id: int, investigator_id: Optional[int],
             start, prev = 0, ()
             events = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=HISTORY_PAGE + 1)
         names: Dict[int, str] = {e.investigator.id: e.investigator.name for e in svc.roster(ctx.owner_id, campaign_id)}
+        # fix run FX13X, X-3: a line about an investigator no longer on the roster (left, or the campaign ended)
+        # names them from the line's own investigator id
+        for iid in {e.investigator_id for e in events if e.investigator_id is not None} - set(names):
+            r = svc.conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (int(iid),)).fetchone()
+            if r is not None:
+                names[int(iid)] = r[0]
         skills = localized_names(svc.conn)                  # a sheet line's skill in the Keeper's language
     size, shown = 0, 0
     for e in events[:HISTORY_PAGE]:             # as many lines as fit; at least one
@@ -728,16 +734,19 @@ class HistoryView(OwnedView):
                 withdrawn = svc.last_withdrawn                                # lane S2
                 quiet = svc._event(self.campaign_id, event_id).quiet          # lane Un fix, F1
                 camp = svc._campaign(self.campaign_id)
+                # fix run FX13X, X-2: the revert left Sanity at 0 and set Permanently insane
+                permanent = ("\n" + t(self.ctx, "fx13x_permanent_set", name=self.names.get(ev.investigator_id, "?"))
+                             if svc.last_permanent_set else "")
             if quiet:                   # a quiet change's revert stays private: the Keeper's confirmation only
                 from apps.discord_bot.sanity_day_views import withdrawn_lines     # fix run Y, Y4: what to correct
                 lines = _state_text(states, self.ctx.lang) + "".join(
                     "\n" + line for line in withdrawn_lines(withdrawn, self.ctx.lang))
-                return t(self.ctx, "kp_reverted") + lines
+                return t(self.ctx, "kp_reverted") + lines + permanent
             post = t(self.ctx, "un_post_revert", keeper=mention(interaction.user.id),
                      name=self.names.get(ev.investigator_id, "?"), campaign=camp.name,
                      what={c: _revert_what(ev, c) for c in ("en", "zh")}) + _state_text(states, self.ctx.lang)
             from apps.discord_bot.sanity_day_views import withdrawn_lines
-            post += "".join("\n" + line for line in withdrawn_lines(withdrawn, self.ctx.lang))
+            post += "".join("\n" + line for line in withdrawn_lines(withdrawn, self.ctx.lang)) + permanent
             # lane S3: a mark put back carries its buttons (Roll CON (dying), Roll CON (hourly))
             from apps.discord_bot.pulp_next import dying_view
             view = dying_view(self.ctx.db_path, states, self.ctx.lang, f"rv:{event_id}")

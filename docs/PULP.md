@@ -1072,6 +1072,10 @@ and buttons); migration 118.
     day, except that Sanity is now 0".
   - *Sanity 0 means permanent.* After any revert or reduction that leaves Sanity at 0, *Permanently insane* is held
     and the post says so, whatever was withdrawn or removed on the way (it is set again if it is not held).
+  - Fix run FX13X: a revert of a Sanity line counted toward no game day (self-help, a Keeper's sheet change) that
+    leaves Sanity above 0 withdraws the *Permanently insane* the bot set for that line, and the revert's post says so;
+    a mark set by anything else stays (our reading: the mark follows the line that caused it). One that leaves Sanity
+    at 0 while the mark is held writes no second line; when it sets the mark, its post says so.
   - Whenever the hero still holds an insanity the bot set, the post says so in one line with the day's total and
     fifth now ("still marked *Indefinitely insane* (set on day N): the Keeper removes it if it no longer applies").
     A line says "withdrawn" only when a condition was removed.

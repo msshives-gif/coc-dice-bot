@@ -136,6 +136,24 @@ class SweepKTests(unittest.TestCase):
                                            (self.camp,)).fetchone()[0], "left")
         self.assertTrue(self.camps.history(KEEPER, self.camp))     # its history stays readable
 
+    def test_fx13x_a_revert_above_0_takes_the_permanent_mark_its_line_set(self):
+        from cocbot.campaigns.keeper_sheet import keeper_change
+        from cocbot.campaigns.sanity_day import INSANITY
+
+        def marks():
+            return (len([c for c in self.camps.conditions(self.camp, self.ada) if c.bot_key == "permanent"]),
+                    self.conn.execute("SELECT COUNT(*) FROM campaign_events WHERE kind=? AND field='permanent'",
+                                      (INSANITY,)).fetchone()[0])
+        self.conn.execute("UPDATE investigators SET san_current=1 WHERE investigator_id=?", (self.ada,))
+        self.conn.commit()
+        keeper_change(self.conn, KEEPER, self.camp, self.ada, "Cthulhu Mythos", "99")      # maximum 0: SAN 1 -> 0
+        line = self.conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE field='san'").fetchone()[0]
+        self.assertEqual(marks(), (1, 1))
+        keeper_change(self.conn, KEEPER, self.camp, self.ada, "Cthulhu Mythos", "0")      # the maximum corrected
+        self.camps.revert(KEEPER, self.camp, line)          # SAN back to 1: the mark that line set goes
+        self.assertEqual((self.inv().san, marks()), (1, (0, 1)))
+        self.assertEqual([w.key for w in self.camps.last_withdrawn.withdrawn], ["permanent"])
+
 
 if __name__ == "__main__":
     unittest.main()

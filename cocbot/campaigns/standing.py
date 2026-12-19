@@ -1,0 +1,46 @@
+"""Fix run FX13X, X-1: whether a post's buttons may still act for the investigator a stored roll, loss or damage was
+made for. They act only while the campaign that roll was made in is active AND the investigator is still an active
+participant of it (one campaign at a time: then it is the campaign the hero plays in). Read from the present state at
+the press; otherwise the press is answered in words and nothing is written (docs/CAMPAIGNS.md section 1).
+
+A roll made in no campaign (the personal sheet) is not judged here: its own rules decide (the bot's reading)."""
+from __future__ import annotations
+
+import sqlite3
+from typing import Optional
+
+from cocbot.characters.service import InvalidState
+from cocbot.i18n import Msg
+
+
+def refusal(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_id: Optional[int]) -> Optional[Msg]:
+    """Why a post made in campaign_id for investigator_id no longer acts; None: it may."""
+    if campaign_id is None or investigator_id is None:
+        return None
+    camp = conn.execute("SELECT name, status FROM campaigns WHERE campaign_id=?", (int(campaign_id),)).fetchone()
+    if camp is None:
+        return None                     # gone altogether: the buttons' own readers answer that
+    if camp[1] != "active":
+        return Msg("fx13x_ended", campaign=camp[0])
+    p = conn.execute("SELECT status FROM campaign_investigators WHERE campaign_id=? AND investigator_id=?",
+                     (int(campaign_id), int(investigator_id))).fetchone()
+    if p is None or p[0] != "active":
+        r = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (int(investigator_id),)).fetchone()
+        return Msg("fx13x_left", name=r[0] if r is not None else "?", campaign=camp[0])
+    return None
+
+
+def require(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_id: Optional[int]) -> None:
+    """Raise the refusal in words (InvalidState) when the post no longer acts."""
+    why = refusal(conn, campaign_id, investigator_id)
+    if why is not None:
+        raise InvalidState(why)
+
+
+def require_roll(conn: sqlite3.Connection, roll) -> None:
+    """require for a stored roll (cocbot.rolls.service.Roll)."""
+    if roll is not None:
+        require(conn, getattr(roll, "campaign_id", None), getattr(roll, "investigator_id", None))
+
+
+__all__ = ["refusal", "require", "require_roll"]
