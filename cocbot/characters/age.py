@@ -27,6 +27,7 @@ FLOOR = 1           # our reading: a split leaves every characteristic it takes 
 EDU_MAX = 99
 LANGS = ("en", "zh")
 APPLIED, SKIPPED = "applied", "skipped"
+STALE = "stale"     # B10 fix, T4: the numbers the step was done for were replaced; "was" holds what it had done
 # status(): where an investigator stands
 PULP, OFF, UNSET, OUTSIDE, PENDING = "pulp", "off", "unset", "outside", "pending"
 
@@ -81,6 +82,52 @@ def record(inv) -> Optional[dict]:
     except ValueError:
         return None
     return data if isinstance(data, dict) and data.get("state") in (APPLIED, SKIPPED) else None
+
+
+def stale_of(inv) -> Optional[dict]:
+    """What the Age step had done before the characteristics it was done for were typed again (None: not so)."""
+    raw = getattr(inv, "age_band", None)
+    try:
+        data = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    if isinstance(data, dict) and data.get("state") == STALE and isinstance(data.get("was"), dict):
+        return data["was"]
+    return None
+
+
+def touched(rec: Mapping[str, object]) -> Tuple[str, ...]:
+    """The characteristics an applied band changed (a skip vouches for every one)."""
+    if rec.get("state") != APPLIED:
+        return tuple(CHARACTERISTICS)
+    out = [k for k, n in dict(rec.get("taken") or {}).items() if n]
+    if rec.get("app"):
+        out.append("APP")
+    if rec.get("edu_minus") or any(int(c[3]) for c in rec.get("edu") or ()):
+        out.append("EDU")
+    return tuple(out)
+
+
+def after_new_numbers(inv, new: Mapping[str, Optional[int]]) -> Optional[str]:
+    """B10 fix, T4: the age_band value to write when characteristics are written again (typed, cleared or placed
+    anew), or None when the record stands as it is. A record whose numbers a write changes goes stale: the step is to
+    be done again for the new numbers (the player applies it, or skips it when the new numbers already include age).
+    A change only to characteristics an applied band did not touch leaves it standing: it is still true."""
+    rec = record(inv)
+    if rec is None:
+        return None
+    changed = {k for k, v in new.items() if k in CHARACTERISTICS and v != inv.characteristics.get(k)}
+    if not changed & set(touched(rec)):
+        return None
+    return json.dumps({"state": STALE, "was": rec})
+
+
+def blank_for_undo(inv, rec: Mapping[str, object]) -> List[str]:
+    """The characteristics an undo would write into that are blank now (the undo is refused: it never makes up a
+    value for a blank one)."""
+    if rec.get("state") != APPLIED:
+        return []
+    return [k for k in touched(rec) if inv.characteristics.get(k) is None]
 
 
 def campaign_allows(conn, inv) -> bool:
@@ -259,6 +306,9 @@ def review_note(conn, inv) -> Optional[Msg]:
     s = status(conn, inv)
     if s == PULP:
         return None
+    was = stale_of(inv)
+    if was is not None and s not in (OFF, APPLIED, SKIPPED):
+        return Msg("ag_line_stale", age=inv.age if inv.age is not None else "—", what=stale_what(was))
     if s == APPLIED:
         band = band_by_key(record(inv)["band"])            # type: ignore[index]
         return Msg("ag_line_applied", age=inv.age if inv.age is not None else "?", what=what(band)) if band \
@@ -272,6 +322,14 @@ def review_note(conn, inv) -> Optional[Msg]:
     if s == OUTSIDE:
         return Msg("ag_line_outside", age=inv.age)
     return Msg("ag_line_pending", age=inv.age, what=what(band_for(inv.age)))     # type: ignore[arg-type]
+
+
+def stale_what(was: Mapping[str, object]) -> Msg:
+    """What the step had done, for the line saying it is to be done again."""
+    if was.get("state") == APPLIED:
+        band = band_by_key(was.get("band"))      # type: ignore[arg-type]
+        return Msg("ag_was_applied", age=was.get("age", "?"), what=what(band) if band else "—")
+    return Msg("ag_was_skipped", age=was.get("age", "?"))
 
 
 def change_question(inv, new_age: Optional[int]) -> Optional[Msg]:
@@ -291,6 +349,7 @@ def change_question(inv, new_age: Optional[int]) -> Optional[Msg]:
                band=rec.get("band"), undo=undo_lines(inv, rec) or "—", redo=redo)
 
 
-__all__ = ["APPLIED", "BANDS", "Band", "FLOOR", "SKIPPED", "apply_changes", "band_by_key", "band_for",
+__all__ = ["after_new_numbers", "blank_for_undo", "stale_of", "stale_what", "touched", "STALE",
+           "APPLIED", "BANDS", "Band", "FLOOR", "SKIPPED", "apply_changes", "band_by_key", "band_for",
            "campaign_allows", "change_question", "even_split", "hand_typed", "parse_split", "record", "review_note",
            "room", "status", "undo_changes", "undo_lines", "what"]

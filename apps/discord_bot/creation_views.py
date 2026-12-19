@@ -156,7 +156,31 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
         embed, view = builder(r, **state)
         if inv.is_pulp:
             pulp.apply_pulp_nav(view, step)
+        else:
+            _age_nav(r, view, step)
         return embed, _drawn(view, inv, step, state, origin)
+
+
+def _age_nav(r: R, view: discord.ui.View, step: str) -> None:
+    """B10 fix, T4: a way back to the Age step from the other steps of a standard 7e draft, its label saying where it
+    stands ("Age: applied"). The nav row holds five already, so it goes on row 3 when that row has room (a screen
+    whose row 3 is full has Review's Age line and its button instead)."""
+    from cocbot.characters import age as age_rules
+    if step == "age" or not isinstance(view, StepView) or len(view.children) >= 25:
+        return
+    s = age_rules.status(r.svc.conn, r.inv)
+    if s in (age_rules.PULP, age_rules.OFF):
+        return
+    code = {age_rules.APPLIED: "ag_nav_applied", age_rules.SKIPPED: "ag_nav_skipped",
+            age_rules.PENDING: "ag_nav_pending"}.get(s, "ag_nav_other")
+    b = discord.ui.Button(label=label(code, r.lang, 80), row=3, style=discord.ButtonStyle.secondary)
+    b.callback = view._goto("age")  # type: ignore[assignment]
+    try:
+        view.add_item(b)
+    except ValueError:              # row 3 is full on this screen
+        return
+    view.nav_items.append(b)
+    view.age_nav = b  # type: ignore[attr-defined]
 
 
 def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
@@ -204,7 +228,9 @@ def _base_embed(r: R, step: str, footer_code: str = "footer_saves") -> discord.E
     campaign line (lane Ha; Ha2: a step with its own footer text keeps it too)."""
     from apps.discord_bot.campaign_choice_views import header_line
     from apps.discord_bot.creation_standing import step_heading      # lane U1: which step of how many
-    e = discord.Embed(title=f"{r.inv.name} — {step_heading(step, r.lang, r.inv.is_pulp)}"[:256],
+    from cocbot.characters import age as age_rules
+    age_on = r.inv.is_pulp or age_rules.status(r.svc.conn, r.inv) != age_rules.OFF      # B10 fix, T4
+    e = discord.Embed(title=f"{r.inv.name} — {step_heading(step, r.lang, r.inv.is_pulp, age_on)}"[:256],
                       color=discord.Color.dark_teal())
     footer = r.t(footer_code)
     made_for = header_line(r.svc.conn, r.inv, r.lang)       # lane Ha: the campaign and its cap, read now

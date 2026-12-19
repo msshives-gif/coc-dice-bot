@@ -3102,6 +3102,20 @@ CATALOG: Dict[str, tuple] = {
                 "revert this loss and enter it again with that name.",
                 "🧟 *{typed}* 是本战役中的新怪物。本战役已用过：{known}。若本想填写其中之一，请撤销这次损失并用该名称重新输入。"),
     "in_tally_item": ("{name} {lost}/{cap}", "{name} {lost}/{cap}"),
+    "in_tally_over": ("{name} {lost} (more than the latest encounter's most, {cap})", "{name} {lost}（超过最近一次遭遇的上限 {cap}）"),
+    "in_over": ("🧟 **{name}** has already lost {had} to *{creature}*, more than this encounter's most ({cap}): no Sanity "
+                "is lost. The loss was still rolled, shown above (Keeper Rulebook p. 169).",
+                "🧟 **{name}** 已因 *{creature}* 损失 {had} 点理智，超过这次遭遇的上限（{cap}）：不再损失理智。损失仍照常掷出，见上"
+                "（守秘人规则书第 169 页）。"),
+    "in_near_zero": ("🧟 *{typed}* is a new creature in this campaign. Already used here: {known}. No Sanity was lost, so "
+                     "there is nothing to revert; if one of those was meant, use that name for the next loss.",
+                     "🧟 *{typed}* 是本战役中的新怪物。本战役已用过：{known}。这次没有失去理智，无需撤销；若本想填写其中之一，下次损失请用该名称。"),
+    "rs3_reopen_hint": ("To enter it again (a mistyped loss or creature), revert its Sanity line from the Keeper Console's "
+                        "history first; then this button takes the new loss.",
+                        "如需重新输入（损失或怪物填错），请先在守秘人控制台的记录中撤销这次理智变化；之后此按钮即可输入新的损失。"),
+    "rs3_reopen_reduced": ("The Keeper reverted this roll's loss, but the player had already reduced it with Luck, so the "
+                           "button cannot enter it again. Enter the corrected loss with `/keeper adjust`.",
+                           "守秘人已撤销这次检定的损失，但玩家此前已用幸运减少过它，因此此按钮不能再次输入。请用 `/keeper adjust` 输入更正后的损失。"),
     "in_tally_line": ("🧟 Used to horrors (p. 169): {items}", "🧟 对恐怖的习惯（第 169 页）：{items}"),
     "in_dev_fell": ("🧟 Getting used to horrors (Keeper Rulebook p. 169): each tally fell by 1. {items}",
                     "🧟 对恐怖的习惯（守秘人规则书第 169 页）：每项累计减少 1。{items}"),
@@ -3227,6 +3241,21 @@ CATALOG: Dict[str, tuple] = {
     "ag_line_outside": ("Age {age}: outside the age table (15-89), the Keeper's call",
                         "年龄 {age}：不在年龄表内（15-89），由守密人决定"),
     "ag_fix_age": ("Age step", "年龄步骤"),
+    "ag_line_stale": ("Age {age}: to be done again ({what}, and the characteristics were written again since)",
+                      "年龄 {age}：需重新进行（{what}，此后特征值又被重新填写）"),
+    "ag_was_applied": ("age {age}'s band was applied: {what}", "曾按年龄 {age} 应用：{what}"),
+    "ag_was_skipped": ("age {age} was skipped as already in the typed numbers", "年龄 {age} 曾被跳过（填写的数值已包含年龄）"),
+    "ag_stale_body": ("⚠️ The characteristics were written again after the Age step was done ({was}). That no longer fits "
+                      "these numbers, so the step is to be done again for them: apply the band if they are the numbers "
+                      "before age, or **Skip** if they already include it.",
+                      "⚠️ 年龄步骤完成后（{was}），特征值又被重新填写。原记录已不适用于这些数值，因此需为它们重新进行此步骤：若这些是年龄调整前的数值，请应用该档；若已包含年龄调整，请按 **跳过**。"),
+    "ag_err_undo_blank": ("The Age step cannot be undone: {stats} is blank now, and the undo would have to make up a value. "
+                          "Enter {stats} on the sheet first (the number as it stands with age {age} taken), then undo.",
+                          "无法撤销年龄步骤：{stats} 当前为空，撤销将不得不凭空填入数值。请先在角色卡上填写 {stats}（已计入年龄 {age} 调整后的数值），再撤销。"),
+    "ag_nav_applied": ("Age: applied", "年龄：已应用"),
+    "ag_nav_skipped": ("Age: skipped", "年龄：已跳过"),
+    "ag_nav_pending": ("Age: to do", "年龄：待完成"),
+    "ag_nav_other": ("Age", "年龄"),
     "ag_fix_enter_age": ("Enter an age", "填写年龄"),
     "ag_what_take": ("−{n} from {keys}", "{keys} 共 −{n}"),
     "ag_what_app": ("APP −{n}", "APP −{n}"),
@@ -3265,6 +3294,8 @@ CATALOG: Dict[str, tuple] = {
                       "⚠️ **{name}** 的上一次理智检定 #{id}（{natural}）成功了。减半针对的是理智检定失败的损失：确认会花费规则并不要求的 {cost} 点幸运。"),
     "wn_san_done": ("⚠️ **{name}** already reduced a loss with Luck since their last Sanity roll (#{id}). Confirming spends {cost} Luck on it again.",
                     "⚠️ 自上一次理智检定（#{id}）以来，**{name}** 已经用幸运减少过一次损失。确认会再为此花费 {cost} 点幸运。"),
+    "wn_san_taken_none": ("⚠️ The Keeper already entered the loss of roll #{id} for **{name}**, and it came to nothing: no Sanity was lost. This command takes a loss from Sanity that the roll did not cost.",
+                          "⚠️ 守秘人已为 **{name}** 输入检定 #{id} 的损失，结果为零：没有失去理智。此命令会从理智中扣除一次该检定并未造成的损失。"),
     "wn_san_taken": ("⚠️ The Keeper already took the loss of roll #{id} ({loss}) from **{name}**'s Sanity. **Reduce with Luck** on that post gives Sanity back; this command takes the loss again.",
                      "⚠️ 守秘人已经从 **{name}** 的理智中扣除了检定 #{id} 的损失（{loss}）。那条消息上的 **用幸运减少** 会返还理智；本命令会再扣除一次损失。"),
     "wn_talent_declare": ("⚠️ {talent}'s bonus die is bought on the roll itself: `/check` with `declare:`. Confirming spends {cost} Luck that adds the die to no roll.",
@@ -3279,10 +3310,10 @@ CATALOG: Dict[str, tuple] = {
                           "ℹ️ {skill}检定 #{id} 的治疗已经通过其 **治疗** 按钮发放过：这是同一次检定的第二次治疗。"),
     "wn_heal_roll_open": ("ℹ️ {skill} roll #{id} still carries its **Heal** button: use one or the other, not both.",
                           "ℹ️ {skill}检定 #{id} 上仍有 **治疗** 按钮：两者只用其一。"),
-    "wn_heal_second_day": ("ℹ️ **{name}** already had a day of natural healing in game day {day} ({ago}). This is a second one for the same day; the Keeper can revert one from the history.",
-                           "ℹ️ **{name}** 在第 {day} 个游戏日已经进行过一天的自然恢复（{ago}）。这是同一天的第二次；守秘人可以在记录中撤销其中一次。"),
-    "wn_heal_rest_given": ("ℹ️ The Keeper's **A day's rest** already gave game day {day}'s natural healing. This is a second one for **{name}** that day; the Keeper can revert one from the history.",
-                           "ℹ️ 守秘人的 **休息一天** 已经发放了第 {day} 个游戏日的自然恢复。这是 **{name}** 当天的第二次；守秘人可以在记录中撤销其中一次。"),
+    "wn_heal_second_day": ("ℹ️ **{name}** already had a day of natural healing in game day {day} ({ago}). This is a second one for the same day; the Keeper can take the extra hit points back with `/keeper adjust`.",
+                           "ℹ️ **{name}** 在第 {day} 个游戏日已经进行过一天的自然恢复（{ago}）。这是同一天的第二次；守秘人可以用 `/keeper adjust` 收回多出的生命值。"),
+    "wn_heal_rest_given": ("ℹ️ The Keeper's **A day's rest** already gave game day {day}'s natural healing. This is a second one for **{name}** that day; the Keeper can revert the rest's healing from the history, or take this one back with `/keeper adjust`.",
+                           "ℹ️ 守秘人的 **休息一天** 已经发放了第 {day} 个游戏日的自然恢复。这是 **{name}** 当天的第二次；守秘人可以在记录中撤销休息的恢复，或用 `/keeper adjust` 收回这一次。"),
     "wn_psychic_line": ("ℹ️ **{name}** does not hold the Psychic Power talent: the bot charges no cost for this roll.",
                         "ℹ️ **{name}** 没有“超能力”天赋：机器人不会为此检定收取消耗。"),
     "wn_psychic_line_campaign": ("ℹ️ **{name}** does not hold the Psychic Power talent: the bot charges no cost for this roll. It is in the campaign history for the Keeper.",
@@ -3305,9 +3336,16 @@ CATALOG: Dict[str, tuple] = {
                    "无法使用 {talent}：该英雄的天赋因失忆（疯狂发作）而暂失。{ends}。"),
     "am_heal_quick_off": ("Quick Healer is not counted: **{name}**'s talents are suspended by Amnesia.",
                           "未计入快速痊愈：**{name}** 的天赋因失忆而暂失。"),
+    "am_lucky_off": ("Lucky's die is not added: **{name}**'s talents are suspended by Amnesia.",
+                     "未加入幸运儿的骰子：**{name}** 的天赋因失忆而暂失。"),
+    "am_rest_quick_off": ("Quick Healer is not counted for **{name}**: their talents are suspended by Amnesia.",
+                          "**{name}** 的快速痊愈未计入：其天赋因失忆而暂失。"),
     "am_roll_line": ("🧠 **{name}**'s pulp talents were suspended by Amnesia when this was rolled: none of them added "
                      "a die, and none can be used on it (an insane talent still can).",
                      "🧠 本次检定时 **{name}** 的通俗天赋因失忆而暂失：它们都没有加入奖励骰，也不能对其使用（疯狂天赋仍可使用）。"),
+    "am_not_pulp": ("🧠 **{name}** is not a Pulp hero in a Pulp campaign: the bot sets nothing for this Amnesia. The Keeper "
+                    "says what the investigator forgets; **Add as condition** records it.",
+                    "🧠 **{name}** 不是 Pulp 团中的 Pulp 英雄：机器人不会为这次失忆设置任何状态。由守密人说明调查员忘记了什么；**添加为状态** 可将其记录下来。"),
     "am_set_rounds": ("🧠 **{name}**'s pulp talents are suspended for {rounds} rounds (Amnesia; Pulp Cthulhu p. 75): "
                       "no talent can be used, and none the bot applies by itself counts, until then. The bot keeps no "
                       "round clock: when the rounds are up, the Keeper or {name}'s player presses **Talents return**.",
@@ -3326,6 +3364,8 @@ CATALOG: Dict[str, tuple] = {
     "am_crisis_who": ("Only {name}'s player can make this Luck roll.", "只有 {name} 的玩家可以进行这次幸运检定。"),
     "am_gone": ("**{name}**'s talents are no longer suspended (the condition was removed).",
                 "**{name}** 的天赋已不再暂失（该状态已被移除）。"),
+    "am_replaced": ("A later bout replaced this suspension of **{name}**'s talents, and that one is still held: {ends}.",
+                    "后来的一次疯狂发作取代了 **{name}** 的这次天赋暂失，而那次仍然有效：{ends}。"),
     "am_returned": ("✨ **{name}**'s talents return: they can be used again.", "✨ **{name}** 的天赋恢复了：可以再次使用。"),
     "am_crisis_success": ("✨ Luck roll #{roll} succeeded: **{name}**'s talents return.",
                           "✨ 幸运检定 #{roll} 成功：**{name}** 的天赋恢复了。"),

@@ -107,7 +107,7 @@ class PulpActionResult:
     heal_kind: Optional[str] = None           # heal: first_aid, medicine or natural (2.15)
     heal_amount: int = 0                      # heal: hit points the healing gives (before the maximum)
     quick_healer: bool = False                # heal: the hero's Quick Healer talent counted
-    talents_suspended: bool = False           # lane Am, heal: Quick Healer held but not counted (Amnesia)
+    talents_suspended: bool = False           # lane Am: Quick Healer (heal) or Lucky (recovery) held, not counted
     medicine_success: bool = False            # heal: natural healing with a successful daily Medicine roll
     applied: Optional[bool] = None            # heal: True when the HP were written (False only on events before lane Rs2)
     talent_key: Optional[str] = None
@@ -1003,15 +1003,22 @@ class PulpService:
 
     # --- 2.9 Luck recovery ------------------------------------------------------------------------
     @staticmethod
-    def _recovery_outcome(inv: Investigator, luck: int, rng, rules: CampaignRules) -> Dict[str, object]:
-        """The Pulp roll (2.9) under Pulp rules; the standard 7e roll (Keeper Rulebook p. 99, lane Lk) otherwise."""
+    def _recovery_outcome(inv: Investigator, luck: int, rng, rules: CampaignRules,
+                          suspended: bool = False) -> Dict[str, object]:
+        """The Pulp roll (2.9) under Pulp rules; the standard 7e roll (Keeper Rulebook p. 99, lane Lk) otherwise.
+        suspended (B10 fix, T6): the hero's talents are suspended by Amnesia, so Lucky's die is not added (said)."""
         if rules.ruleset != PULP:
             rec = R.luck_recovery_7e(luck, rng)
             return {"luck_after": rec.luck_after, "recovery_roll": rec.roll, "recovery_beat_luck": rec.beat_luck,
                     "recovery_dice": rec.dice, "lucky_die": None, "luck_gain": rec.gain, "recovery_rule": "coc7e"}
-        rec = R.luck_recovery(luck, rng, lucky="lucky" in inv.talents)
+        off = "lucky" in inv.talents and bool(suspended)
+        rec = R.luck_recovery(luck, rng, lucky="lucky" in inv.talents and not off)
         return {"luck_after": rec.luck_after, "recovery_roll": rec.roll, "recovery_beat_luck": rec.beat_luck,
-                "recovery_dice": rec.dice, "lucky_die": rec.lucky_die, "luck_gain": rec.gain}
+                "recovery_dice": rec.dice, "lucky_die": rec.lucky_die, "luck_gain": rec.gain, "talents_suspended": off}
+
+    def _suspended(self, investigator_id: int) -> bool:
+        from cocbot.pulp.amnesia import held
+        return held(self.conn, investigator_id) is not None
 
     @staticmethod
     def _recovery_allowed(rules: CampaignRules) -> None:
@@ -1048,7 +1055,7 @@ class PulpService:
             if hero.ctx is not None:
                 raise Forbidden(Msg("pulp_recover_keeper"))
             self._recovery_allowed(hero.rules)
-            return self._recovery_outcome(hero.inv, luck, rng, hero.rules)
+            return self._recovery_outcome(hero.inv, luck, rng, hero.rules, self._suspended(hero.inv.id))
         return self._run(actor_id, guild_id, channel_id, "recover_luck", request_id, plan, expect_rev=expect_rev,
                          any_ruleset=True)
 
@@ -1093,7 +1100,7 @@ class PulpService:
                     continue
                 ctx = CampaignContext(camp, inv, p, rules, version)
                 hero = _Hero(inv, ctx, rules)
-                outcome = self._recovery_outcome(inv, int(inv.luck), rng, rules)
+                outcome = self._recovery_outcome(inv, int(inv.luck), rng, rules, self._suspended(inv.id))
                 key = None if prefix is None else f"{prefix}{p.investigator_id}"
                 results.append(self._apply(actor_id, hero, "recover_luck", None, outcome, request_key=key))
             self.conn.execute(

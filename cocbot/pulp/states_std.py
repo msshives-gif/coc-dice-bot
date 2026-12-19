@@ -73,10 +73,12 @@ def _add(svc, campaign_id: int, investigator_id: int, key: str, actor_id: object
 
 
 def _remove(svc, campaign_id: int, investigator_id: int, h: Held, actor_id: object, who: Tuple[str, str],
-            **kw) -> StdChange:
+            by: Optional[int] = None, **kw) -> StdChange:
+    """by: the change (its campaign event) that removes the mark, written as the removal line's new_value so that
+    reverting that change puts back only what it removed (S.removed_by)."""
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                      "WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), h.condition_id))
-    svc._log(campaign_id, actor_id, "condition_remove", investigator_id, "condition", S.LABELS[h.key], None, None,
+    svc._log(campaign_id, actor_id, "condition_remove", investigator_id, "condition", S.LABELS[h.key], by, None,
              ref_id=h.condition_id)
     return StdChange(h.key, False, int(campaign_id), int(investigator_id), *who, **kw)
 
@@ -86,18 +88,21 @@ class _Writer:
 
     def __init__(self, svc, campaign_id: int, investigator_id: int, actor_id: object, source: Optional[int]):
         self.svc, self.cid, self.iid, self.actor, self.source = svc, campaign_id, investigator_id, actor_id, source
+        self.by = source                # the change the marks it removes are tied to (_remove's by)
         self.h = held(svc.conn, campaign_id, investigator_id)
         self.who = S._who(svc.conn, campaign_id, investigator_id)
         self.out: List[StdChange] = []
 
     def add(self, key: str, source: Optional[int] = None, **kw) -> None:
+        if key in (UNCONSCIOUS_ZERO, UNCONSCIOUS_CON) and {UNCONSCIOUS_ZERO, UNCONSCIOUS_CON} & set(self.h):
+            return                                  # one Unconscious mark is held, never two
         if key not in self.h:
             self.out.append(_add(self.svc, self.cid, self.iid, key, self.actor,
                                  self.source if source is None else source, self.who, **kw))
 
     def drop(self, key: str, **kw) -> None:
         if key in self.h:
-            self.out.append(_remove(self.svc, self.cid, self.iid, self.h[key], self.actor, self.who, **kw))
+            self.out.append(_remove(self.svc, self.cid, self.iid, self.h[key], self.actor, self.who, self.by, **kw))
 
     def hit(self, hit: int, new: int, maximum: int) -> Tuple[StdChange, ...]:
         if hit > maximum:
@@ -115,8 +120,7 @@ class _Writer:
                 if DEAD not in self.h:
                     self.add(DYING)
                 self.drop(STABILISED)
-            if UNCONSCIOUS_CON not in self.h:       # one Unconscious mark is held, not two
-                self.add(UNCONSCIOUS_ZERO)
+            self.add(UNCONSCIOUS_ZERO)                 # not beside the Unconscious of a failed CON roll (add)
         return tuple(self.out)
 
 
@@ -184,17 +188,10 @@ def after_revert(svc, campaign_id: int, investigator_id: int, reverted_event: in
 
 def _put_back(svc, campaign_id: int, investigator_id: int, event: int, actor_id: object,
               who: Tuple[str, str]) -> List[StdChange]:
-    """The states the change "event" removed (the condition_remove lines written with it, in the same transaction:
-    the lines right after it, up to the next line of another kind), restored while not held now."""
+    """The states the change "event" removed (the condition_remove lines that name it as their change, S.removed_by),
+    restored while not held now. A mark the Keeper removed by hand names no change and never comes back here."""
     conn = svc.conn
-    rows = conn.execute("SELECT event_id, kind, ref_id FROM campaign_events WHERE campaign_id=? AND event_id > ? "
-                        "ORDER BY event_id LIMIT 12", (int(campaign_id), int(event))).fetchall()
-    removed: List[Tuple[int, int]] = []
-    for ev_id, kind, ref in rows:
-        if kind not in ("condition_add", "condition_remove"):
-            break
-        if kind == "condition_remove" and ref is not None:
-            removed.append((int(ev_id), int(ref)))
+    removed = S.removed_by(conn, campaign_id, investigator_id, event)
     out: List[StdChange] = []
     for ev_id, cond in removed:
         r = conn.execute("SELECT c.state_key, c.investigator_id, c.removed_at, e.reverted_by_event_id FROM "
@@ -268,6 +265,7 @@ def stabilised_failed(svc, campaign_id: int, investigator_id: int, actor_id: obj
         ev = svc._log(campaign_id, actor_id, "resource", investigator_id, "hp", old, new, reason)
     w = _Writer(svc, campaign_id, investigator_id, actor_id, ev if ev is not None else
                 held(svc.conn, campaign_id, investigator_id)[STABILISED].source)
+    w.by = ev                           # a removal is tied to this roll's own lost hit point only
     if new == 0:
         w.drop(STABILISED)
         if DEAD not in w.h:

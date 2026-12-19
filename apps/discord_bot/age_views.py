@@ -118,6 +118,9 @@ def age_step(r: R, ag_split: Optional[Sequence[Tuple[str, int]]] = None,
         lines = [r.t("ag_outside_body", age=inv.age)]
     else:
         lines = _pending_lines(r, band, split)               # type: ignore[arg-type]
+    was = age_rules.stale_of(inv)
+    if was is not None and s not in (age_rules.APPLIED, age_rules.SKIPPED, age_rules.OFF):
+        lines = [localize(Msg("ag_stale_body", was=age_rules.stale_what(was)), r.lang, r.nbl), "", *lines]
     e = _base_embed(r, "age")
     e.description = "\n".join(lines)[:4096]
     can = band is not None and age_rules.room(band, inv.characteristics) >= band.take

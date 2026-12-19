@@ -42,6 +42,17 @@ class LaneWnTests(rs.RsBase):
         play.feed(3)
         self.assertNotIn(NO_HEAL_ROLL, play.text_of(self.pulp_cmd("heal", play.it(ALICE, TABLE), play.choice("first_aid"))))
 
+    def test_a_concealed_roll_is_never_named_to_the_player(self):
+        """B10 fix: a concealed check the Keeper rolled for Ada (a fumble) is left out of her warnings."""
+        from cocbot.campaigns.concealed import concealed_check
+        from tests.test_lane_rs import KEEPER
+        play.feed(9, 9)
+        with self.conn() as c:
+            concealed_check(c, KEEPER, self.cid, self.ada_id, "Spot Hidden")
+        text = play.text_of(self.pulp_cmd("shrug_fumble", play.it(ALICE, TABLE)))
+        self.assertIn(NO_ROLL, text)
+        self.assertNotIn("Spot Hidden", text)
+
 
 if __name__ == "__main__":
     unittest.main()

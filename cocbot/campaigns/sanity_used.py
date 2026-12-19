@@ -42,7 +42,10 @@ class Tally:
 
 def _tagged(conn: sqlite3.Connection, campaign_id: int, investigator_id: Optional[int] = None) -> List[dict]:
     sql = ("SELECT roll_id, investigator_id, sanity_loss_json FROM rolls WHERE campaign_id=? AND sanity_loss_json IS "
-           "NOT NULL AND json_extract(sanity_loss_json, '$.creature') IS NOT NULL")
+           "NOT NULL AND json_extract(sanity_loss_json, '$.creature') IS NOT NULL "
+           # B10 fix, T5: a loss the Keeper reverted counts for nothing, its name and cap included
+           "AND NOT EXISTS (SELECT 1 FROM campaign_events e WHERE e.event_id = json_extract(sanity_loss_json, "
+           "'$.event_id') AND e.reverted_by_event_id IS NOT NULL)")
     args: list = [int(campaign_id)]
     if investigator_id is not None:
         sql += " AND investigator_id=?"
@@ -124,7 +127,9 @@ def tally_line(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
     shown = [t for t in tallies(conn, campaign_id, investigator_id) if t.lost > 0]
     if not shown:
         return None
-    items = " · ".join(render("in_tally_item", "en", name=t.name, lost=t.lost, cap=t.cap) for t in shown)
+    item = "en" if lang == "both" else lang
+    items = " · ".join(render("in_tally_over" if t.lost > t.cap else "in_tally_item", item, name=t.name, lost=t.lost,
+                              cap=t.cap) for t in shown)       # B10 fix, T5: never "15/8"
     return render("in_tally_line", lang, items=items)
 
 

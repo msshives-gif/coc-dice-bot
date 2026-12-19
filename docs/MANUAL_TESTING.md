@@ -177,7 +177,7 @@ Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN a
 
 ### A Sanity roll's loss (K the Keeper and P a player, two accounts; Masks a Pulp campaign at #table)
 - [ ] P: `/check SAN` in #table → the result carries **Sanity loss**. P presses it → only P sees that it is for the Keepers.
-- [ ] K presses it and types `0/1D6` → one post: the die, the loss, "SAN s → s−loss of max", on a failure the involuntary-action line (on a success, 0 lost and nothing changed); the roll's message loses its button. K presses again → only K sees "already been entered" with the result.
+- [ ] K presses it and types `0/1D6` → one post: the die, the loss, "SAN s → s−loss of max", on a failure the involuntary-action line (on a success, 0 lost and nothing changed); the roll's message keeps its button. K presses again → only K sees "already been entered" with the result and how to enter it again (revert first); after K reverts the loss's SAN line in the history, the button takes a new loss.
 - [ ] P: a new `/check SAN`; K types `1/1D6` on a fumble (96-100 under 50) → no die rolled, 6 lost, **Roll INT** for P. Typing `lots` is refused with an example.
 - [ ] K: `/keeper panel` → P's investigator → **History** lists the SAN change under K; **Revert** restores it.
 - [ ] In Masks: after a loss of 8, the post carries **Reduce with Luck**; K pressing it is refused; P presses → the prompt shows 16 Luck and SAN rising by 4 → **Confirm** → the post is edited (loss 4, SAN, no reminder); a second press says it was already reduced. A hero with Resilient is first asked for the extra points.

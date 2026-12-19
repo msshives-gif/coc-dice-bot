@@ -470,12 +470,18 @@ held (ours: the later bout's duration counts). While it is held:
   Luck cost declared on a roll, Resilient's points at `/pulp sanity` and at a Sanity roll's **Reduce with Luck**,
   and Tough Guy's **Enter the damage** taking damage off (a receipt paid before the bout);
 - not applied, and the post says why: the automatic talent die on `/check`, a concealed check and an opposed roll (a
-  roll made while it was held says so on its message), and Quick Healer's third hit point at `/pulp heal natural`.
+  roll made while it was held says so on its message), Quick Healer's third hit point at `/pulp heal natural` and at
+  the Keeper's **A day's rest**, and Lucky's die at Luck recovery;
+- refused in the same words: a psychic power's check by a hero holding Psychic Power (nothing is rolled) and its
+  **Pay the cost** (not offered on a roll made while it is held).
+- Only a Pulp hero in a Pulp campaign: a bout's Amnesia about a standard 7e investigator, or about anyone in a
+  standard 7e campaign, sets nothing of the bot's; the post says so and keeps the plain **Add as condition**.
+- A later Amnesia's post replaces the earlier one's suspension: the earlier post's button then says the talents are
+  still suspended by the later bout, and how that one ends. Its buttons on a post that also carries others (the bout
+  buttons of an insane hero) leave those alone, and each set of buttons keeps its own time on the post.
 - Our reading: Amnesia takes the **pulp** talents (p. 75 names them); insane talents still act. Creation effects
   already on the sheet (a skill a talent raised, Mythos Knowledge's Cthulhu Mythos) stay.
-- Not reached (section 7): Lucky's die at Luck recovery and Quick Healer at a campaign rest (both written by files
-  this lane left alone), a psychic power's **Pay the cost** (the power's skill check itself is not refused), and the
-  reminder lines of manual parts on `/pulp wound`.
+- Not reached (section 7): the reminder lines of manual parts on `/pulp wound`.
 
 #### Declaring a talent before the roll, applying one after it
 
@@ -946,7 +952,10 @@ and buttons); migration 118.
   close to one of them is named on the post with a line to revert and enter again). The total lost to one creature
   never passes the most it costs in one encounter, the maximum of the failure side of the formula entered (`1/1D8`: 8):
   the loss is cut to what is left under it and the post says so ("Ada has lost 6 of 8 to *Deep ones*: this loss of 5
-  becomes 2"); at the cap, the investigator is used to them and no Sanity is lost. The tally is not a stored counter:
+  becomes 2"); at the cap, the investigator is used to them and no Sanity is lost (one who has already lost more than a
+  later, smaller formula's most is said to have lost more than this encounter's most, never "15 of 8"). Reverting such
+  a loss's Sanity line in the history lets the roll's **Sanity loss** button (it stays on the roll) take it again; the
+  reverted loss then counts for nothing, its name and cap included. The tally is not a stored counter:
   it is added up each time from the tagged losses on the rolls' stored Sanity-loss records, each counting what is left
   of it (0 once reverted, what is left after **Reduce with Luck**), in order with the campaign's development phases,
   each of which lowers the running total by 1 (never below 0). `/keeper development` counts the phase and its post
@@ -1044,7 +1053,11 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 - standard 7e: reverting a hit-point change puts back the marks it removed as well as taking away the ones it set
   (the First Aid that stabilised: Dying again, with **Roll CON (dying)** on the revert's post; the hit point lost on a
   failed hourly roll: Stabilised again; a Medicine or a gain to half the maximum: Stabilised, Unconscious or the Major
-  Wound again). A mark the Keeper has put back by hand is not doubled, and nothing comes back beside Dead. A hit on an
+  Wound again). Only the marks that change removed come back: each removal the bot writes names its change (the
+  removal line's new value), so a mark the Keeper removed by hand never returns this way; removals written before
+  this were tied to no change, so reverting an older change puts back nothing (the Keeper reverts the removal's own
+  line). A mark the Keeper has put back by hand is not doubled, nothing comes back beside Dead, and one Unconscious
+  mark at most is held. A hit on an
   investigator already at 0 writes no hit-point line, so what it sets has no hit to revert: the Keeper removes it.
   When a campaign moves to Pulp, Major Wound and Stabilised are removed (the Keeper's reply names whom) and are not
   marked again if it moves back. The week's recovery knows no weeks: posted again within twelve hours it asks first,
@@ -1237,8 +1250,7 @@ Other limits:
   them afterwards. A standard 7e investigator always carries the age-adjustment note, since the bot
   does not apply age adjustments;
 - talents suspended by Amnesia ("Talents in play", "Talents suspended"): the condition is set only for a hero
-  playing in a campaign (a bout rolled outside one changes nothing); Lucky's die at Luck recovery, Quick Healer at a
-  campaign rest, a psychic power's cost and skill check, and the wound text's reminder lines still act or show while
+  playing in a campaign (a bout rolled outside one changes nothing); the wound text's reminder lines still show while
   it is held; its buttons live until the bot restarts, after which the Keeper removes the condition by hand;
 - Psychoanalysis: reverting a **Treat**'s Sanity line in the history leaves the halved insanity as it is (the Keeper
   edits it), and the "can no longer treat" line of a fumble is not undone by reverting the fumble's Sanity loss; the
@@ -1369,7 +1381,9 @@ Other limits:
   (a group is emptied with **Clear** on its own panel, **One group at a time**). When two groups of one form each
   have a family ticked (Science, Firearms), the naming screen opens for the first; the other stays open on the step;
 - getting used to a horror (lane IN, "Sanity over a day"): a creature's name is free text, so a typo starts a
-  new tally (the post names a close match; the Keeper reverts and enters the loss again); a `/keeper development` run
+  new tally (the post names a close match; the Keeper reverts and enters the loss again, within the roll's 30
+  minutes; a loss the player already reduced with Luck cannot be entered again from the button, and a loss of 0 needs
+  no revert: the right name is used next time); a `/keeper development` run
   by mistake still lowers every tally by 1 (it cannot be reverted from the history); a loss entered as a plain
   adjustment counts toward no creature; two tagged losses entered at the same moment for one investigator could each
   read the tally before the other is written. Another bout while insane: a reduction that leaves nothing of a loss
@@ -1386,8 +1400,11 @@ Other limits:
   drink, a poison, a round's damage, a fight, an item found). Master of Disguise's Luck buys a die declared on the
   roll (`/check declare:`), so a spend with `/pulp talent_luck` always says it adds the die to no roll; Heavy Hitter
   says so after a failed melee roll. Natural healing on the personal sheet has no game days and is never warned
-  about. Luck on a pushed roll was already refused (2.7, docs/ROLLS.md section 8); nothing was added for it;
+  about. A roll the player may not see (a concealed check the Keeper made for them, or any private roll not posted)
+  is never looked at, so no warning or heal note names or describes it, and a warning may then say no roll was
+  found. Luck on a pushed roll was already refused (2.7, docs/ROLLS.md section 8); nothing was added for it;
 - things the Keeper should see (lane Wn): a talent added to or removed from a finished hero says on its receipt that
   the campaign history has it (CX6 writes the line); a psychic-skill `/check` by a Pulp hero without Psychic Power is
   rolled as before, its message says the hero lacks the talent and no cost is charged, and in a campaign it writes
-  one history line ("psychic skill rolled without the Psychic Power talent") at the roll.
+  one history line ("psychic skill rolled without the Psychic Power talent") at the roll, a concealed check's and each
+  side of an opposed roll's included.

@@ -86,6 +86,24 @@ class AgeStepTests(unittest.TestCase):
         self.assertEqual((inv.age, inv.characteristics["EDU"], inv.age_band), (61, 75, None))
         self.assertIn("60-69", kw["embed"].description)                      # the step again, for the new band
 
+    def test_typed_characteristics_after_the_step_ask_for_it_again(self):
+        """B10 fix: a new set typed after age 52 was applied left it "applied", and an age change then undid the old
+        band onto the typed numbers."""
+        from cocbot.characters import age as age_rules
+        from cocbot.characters.service import InvestigatorService
+        inv_id = self.draft(52)
+        typed = {"STR": 40, "CON": 45, "SIZ": 50, "DEX": 55, "APP": 45, "INT": 60, "POW": 50, "EDU": 70}
+        with self.svc() as conn:
+            s = InvestigatorService(conn)
+            s.apply_age(ALICE, inv_id, {"STR": 4, "CON": 3, "DEX": 3}, rng=SeqRandom([10, 10, 10]))
+            s.set_characteristics(ALICE, inv_id, typed)
+            inv = s.get(ALICE, inv_id)
+            self.assertEqual((age_rules.status(conn, inv), age_rules.change_question(inv, 30)),
+                             (age_rules.PENDING, None))
+            self.assertEqual(age_rules.review_note(conn, inv).code, "ag_line_stale")
+            s.update_bio(ALICE, inv_id, age=30)
+        self.assertEqual(self.inv(inv_id).characteristics, typed)
+
 
 if __name__ == "__main__":
     unittest.main()

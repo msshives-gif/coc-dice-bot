@@ -14,6 +14,7 @@ Presentation only: every rule and number comes from PulpService and the roll ser
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Optional
 
@@ -562,12 +563,15 @@ def shown_view(view):
 class JoinedView(discord.ui.View):
     """Lane MS: two views' buttons on one message (a change that marks a hero dying and loses Sanity at once). Each
     button keeps its own view's interaction_check (run before its callback), callback and on_error, and a press that
-    closes its own view redraws the message with this whole view (shown_view). The message loses its buttons when
-    the longest of the parts' timeouts is up. Each part's buttons go on a row of their own, in the order given."""
+    closes its own view redraws the message with this whole view (shown_view). Each part keeps its own life (B10 fix,
+    T6): a part whose timeout is shorter than the post's loses its buttons when its own time is up (counted from the
+    post, not from the last press), and a part that lives until a restart (timeout None) keeps the post's buttons
+    alive that long. Each part's buttons go on a row of their own, in the order given."""
 
     def __init__(self, parts):
         timeouts = [p.timeout for p in parts if p.timeout is not None]
-        super().__init__(timeout=max(timeouts) if timeouts else None)
+        forever = any(p.timeout is None for p in parts)
+        super().__init__(timeout=None if forever or not timeouts else max(timeouts))
         self.message = None
         self.parts = tuple(parts)
         self._part_of = {}
@@ -584,6 +588,30 @@ class JoinedView(discord.ui.View):
                         await _inner(interaction)
                 item.callback = run  # type: ignore[assignment]
                 self.add_item(item)
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:                    # built outside the event loop: the post's own timeout only
+            loop = None
+        for part in self.parts:
+            if loop is not None and part.timeout is not None and part.timeout != self.timeout:
+                loop.call_later(part.timeout, lambda p=part: asyncio.ensure_future(self.expire(p)))
+
+    async def expire(self, part) -> None:
+        """One part's time is up: its buttons leave the post, the others' stay (none left: the post has none)."""
+        if self.is_finished():
+            return
+        mine = [i for i in self.children if self._part_of.get(id(i)) is part]
+        if not mine:
+            return
+        for item in mine:
+            self.remove_item(item)
+        if not self.children:
+            self.stop()
+        if self.message is not None:
+            try:
+                await self.message.edit(view=self if self.children else None)
+            except discord.HTTPException:
+                log.warning("Could not remove a joined post's expired buttons")
 
     async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:  # type: ignore[override]
         part = self._part_of.get(id(item))

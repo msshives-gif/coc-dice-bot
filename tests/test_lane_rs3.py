@@ -70,7 +70,8 @@ class LaneRs3Tests(rs.RsBase):
         self.assertNotIn("5 or more", text)
         self.assertEqual(self.values()[2], 41)
         self.assertEqual(self.events(last), [(str(KEEPER), "resource", "san", "45", "41")])
-        self.assertIsNone(roll_msg.edits[-1]["view"])               # the roll message loses its button
+        # B10 fix, T5: the button stays on the roll, so that a reverted loss can be entered again
+        self.assertEqual([c.label for c in roll_msg.edits[-1]["view"].children], ["Sanity loss"])
         # a second press, and the old form sent again, apply nothing
         again = self.press(view)
         self.assertTrue(again.response.calls[0][2].get("ephemeral"))

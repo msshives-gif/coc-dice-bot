@@ -227,9 +227,12 @@ def _with_used(text: str, used, lang: str) -> str:
         return f"{text}\n{render('in_dev_again', lang)}"
     if not rows:
         return text
-    items = "; ".join(render("in_dev_item", "en", name=r.name, creature=r.creature, before=r.before, after=r.after,
-                             cap=r.cap) for r in rows)
-    return f"{text}\n{render('in_dev_fell', lang, items=items)}"
+    def fell(one: str) -> str:              # B10 fix, T9: in the reader's language, one tally a line (split at lines)
+        items = ["• " + render("in_dev_item", one, name=r.name, creature=r.creature, before=r.before, after=r.after,
+                               cap=r.cap) for r in rows]
+        return "\n".join([render("in_dev_fell", one, items="").rstrip(), *items])
+    said = f"{fell('en')}\n{fell('zh')}" if lang == "both" else fell(lang)
+    return f"{text}\n{said}"
 
 
 async def keeper_development(interaction, ctx, camp) -> None:
@@ -267,10 +270,11 @@ async def keeper_development(interaction, ctx, camp) -> None:
     none = discord.AllowedMentions.none()
     for n in range(0, len(people), BUTTONS_PER_MESSAGE):
         view = DevelopmentView(ctx.db_path, camp.id, people[n:n + BUTTONS_PER_MESSAGE], ctx.lang)
-        if n == 0:
-            sent = await interaction.response.send_message(_with_used(render("b3_dev_open", ctx.lang,
-                                                                             campaign=camp.name), used, ctx.lang)[:2000],
-                                                           view=view, allowed_mentions=none)
+        if n == 0:                          # B10 fix, T9: a long list of tallies goes on in more messages, not cut
+            from apps.discord_bot.sanity_day_views import send_parts
+            sent = await send_parts(interaction.response.send_message, interaction.followup.send,
+                                    _with_used(render("b3_dev_open", ctx.lang, campaign=camp.name), used, ctx.lang),
+                                    view, allowed_mentions=none)
         else:
             sent = await interaction.followup.send(render("b3_dev_more", ctx.lang, campaign=camp.name), view=view,
                                                    allowed_mentions=none)

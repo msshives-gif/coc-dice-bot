@@ -47,6 +47,20 @@ class LaneS3Tests(rs.RsBase):
         self.assertIn("**Major Wound** is gone", play.text_of(self.hit("+2")))
         self.assertEqual(self.states(), [])
 
+    def test_a_mark_removed_by_hand_stays_off_when_another_change_is_reverted(self):
+        """B10 fix: reverting a later +1 put back the Major Wound the Keeper had removed by hand after it."""
+        from cocbot.campaigns.service import CampaignService
+        self.fresh(12)
+        self.hit("-8")
+        self.hit("+1")
+        ev = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='hp'")[0][0]
+        cond = self.q("SELECT condition_id FROM campaign_conditions WHERE investigator_id=? AND removed_at IS NULL",
+                      self.bob_id)[0][0]
+        with self.conn() as c:
+            CampaignService(c).remove_condition(KEEPER, self.lamp, cond)
+            CampaignService(c).revert(KEEPER, self.lamp, ev)
+        self.assertEqual((self.values(self.bob_id)[0], self.states()), (4, []))
+
     def test_the_consoles_hit_at_0_is_judged_in_7e(self):
         """The Keeper Console's Adjust judged a hit at 0 in Pulp only: in 7e it said nothing was changed."""
         from cocbot.campaigns.service import CampaignService

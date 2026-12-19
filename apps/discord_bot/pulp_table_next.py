@@ -52,6 +52,13 @@ class Target:
         return self.inv.name
 
 
+def _suspends(db_path: str, target: Target) -> bool:
+    """B10 fix, T6: a bout's Amnesia sets the bot's own condition (its own buttons) for this target."""
+    from cocbot.pulp.amnesia import applies
+    with get_conn(db_path) as conn:
+        return applies(conn, target.campaign_id, target.inv)
+
+
 def _is_named(inv: Investigator, text: str) -> bool:
     value = " ".join(str(text or "").split())
     return value == str(inv.id) or value.casefold() == inv.name.casefold()
@@ -234,7 +241,7 @@ class TableNextView(discord.ui.View):
             self.apply_button = self._button(label("nt_btn_apply", lang, 80, name=target.name), "📝",
                                              self._apply, discord.ButtonStyle.danger)
         from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia     # lane Am: the bot sets its own
-        amnesia = any(is_amnesia(k, entry) for k in _BOUTS)
+        amnesia = any(is_amnesia(k, entry) for k in _BOUTS) and _suspends(db_path, target)
         if entry.condition is not None and target.campaign_id is not None and not amnesia:
             self.condition_button = self._button(label("nt_btn_condition", lang, 80), "📌", self._condition,
                                                  discord.ButtonStyle.secondary)
@@ -460,9 +467,9 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         lines.append(with_lines(result_text(res, lang, insanity_line=news is None), extra, res.reason))
     from apps.discord_bot.pulp_amnesia import post as amnesia_post        # lane Am: talents suspended
     am_lines, am_view = amnesia_post(parent.db_path, interaction.user.id, target, table_key, tr.entry, rolled, lang)
+    lines[1:1] = am_lines
     if am_view is not None:
         from apps.discord_bot.pulp_next import join_views
-        lines[1:1] = am_lines
         view = join_views(view, am_view)
     from apps.discord_bot.sanity_day_views import send_post       # a long post goes on in more messages
     await send_post(interaction, "\n".join(lines), view)

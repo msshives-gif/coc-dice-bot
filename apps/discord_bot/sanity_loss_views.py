@@ -42,6 +42,12 @@ async def _private(interaction: discord.Interaction, text: str) -> None:
         await interaction.response.send_message(text[:2000], ephemeral=True)
 
 
+def _already(rec: SL.SanityLoss, lang: str) -> str:
+    """The press on a roll whose loss stands: the loss, and (one that can be reverted) how to enter it again."""
+    hint = f"\n{render('rs3_reopen_hint', lang)}" if rec.event_id is not None else ""
+    return f"{render('rs3_already', lang)}\n{loss_text(rec, lang)}{hint}"
+
+
 async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: int, refresh=None) -> None:
     """The roll's "Sanity loss" button: Keeper roles only; opens the form. ``refresh`` rebuilds the roll message's
     view once the loss is in (the button leaves it)."""
@@ -52,7 +58,7 @@ async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: in
             from cocbot.campaigns.sanity_used import known_names      # lane IN: the box suggests them
             known = known_names(conn, roll.campaign_id)
     except SL.AlreadyApplied as e:
-        await _private(interaction, f"{render('rs3_already', lang)}\n{loss_text(e.loss, lang)}")
+        await _private(interaction, _already(e.loss, lang))
         return
     except CharacterError as e:
         await reply_error(interaction, e, _ctx(db_path, interaction, lang))
@@ -90,7 +96,7 @@ class SanityLossModal(discord.ui.Modal):
                 rec = SL.apply_loss(conn, interaction.user.id, self.roll_id, self.loss.value, creature=typed)
                 pulp = CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset == PULP
         except SL.AlreadyApplied as e:
-            await _private(interaction, f"{render('rs3_already', lang)}\n{loss_text(e.loss, lang)}")
+            await _private(interaction, _already(e.loss, lang))
             return
         except CharacterError as e:
             await reply_error(interaction, e, _ctx(self.db_path, interaction, lang))
@@ -101,7 +107,8 @@ class SanityLossModal(discord.ui.Modal):
         lines, view, news = follow(self.db_path, interaction.user.id, rec.campaign_id, rec.investigator_id,
                                    rec.event_id, lang, host=view, reducible=view is not None)
         if near:                                    # lane IN: a new creature name close to one already used
-            lines = [render("in_near", lang, typed=rec.creature, known=", ".join(near)), *lines]
+            lines = [render("in_near" if rec.event_id is not None else "in_near_zero", lang, typed=rec.creature,
+                            known=", ".join(near)), *lines]     # B10 fix, T5: a loss of 0 has nothing to revert
         await send_post(interaction, with_lines(loss_text(rec, lang, insanity_line=news is None), lines), view)
         if self.roll_message is not None and self.refresh is not None:
             try:                                    # the roll's message loses its "Sanity loss" button

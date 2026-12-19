@@ -41,7 +41,8 @@ def _lines(rec: SanityLoss, lang: str, reduced=None, insanity_line: bool = True)
             kept = min(rec.lost, int(reduced.sanity_loss_after))
         params = dict(name=rec.investigator_name, creature=rec.creature, had=rec.had, cap=rec.cap, uncut=rec.uncut,
                       loss=rec.loss, now=(rec.had or 0) + kept)
-        code = ("in_used" if rec.loss == 0 and (rec.uncut or 0) > 0 else
+        code = ("in_over" if rec.loss == 0 and (rec.had or 0) > (rec.cap or 0) else     # B10 fix, T5: not "15 of 8"
+                "in_used" if rec.loss == 0 and (rec.uncut or 0) > 0 else
                 "in_cut" if rec.uncut is not None and rec.uncut > rec.loss else "in_under")
         lines.append(render(code, lang, **params))
     old, new, lost = rec.old, rec.new, rec.lost       # this roll's loss; after a reduction, what is left of it

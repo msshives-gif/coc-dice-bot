@@ -657,6 +657,8 @@ def recovery_text(res, lang: str) -> str:
                     dice=" + ".join(str(d) for d in res.recovery_dice), flat=flat)]
     if res.lucky_die is not None:
         lines.append(render("pp_recover_lucky", lang, tag=tag("auto"), sides=R.lucky_die_sides(), die=res.lucky_die))
+    if getattr(res, "talents_suspended", False):        # B10 fix, T6: Lucky held, not added (Amnesia)
+        lines.append(render("am_lucky_off", lang, name=res.investigator_name))
     if res.luck_after < res.luck_before + res.luck_gain:
         lines.append(render("pp_recover_capped", lang, before=res.luck_before, gain=res.luck_gain,
                             sum=res.luck_before + res.luck_gain, after=res.luck_after, max=R.LUCK_MAX))
@@ -698,6 +700,8 @@ def recovery_table(recovery, campaign_name: str, lang: str, standard: bool = Fal
         if r.lucky_die is not None:     # T2d: the Lucky die on its own tagged line (the row keeps every term, CX5)
             lines.append(render("pp_recover_row_lucky", lang, tag=tag("auto"), name=r.investigator_name, sides=sides,
                                 die=r.lucky_die))
+        if getattr(r, "talents_suspended", False):      # B10 fix, T6: Lucky held, not added (Amnesia)
+            lines.append(render("am_lucky_off", lang, name=r.investigator_name))
     if not recovery.results:
         lines.append(render("pp_recover_none", lang))
     if recovery.skipped:

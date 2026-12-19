@@ -21,12 +21,14 @@ from cocbot.ui.pulp_text import data_lang
 Value = Tuple[Optional[int], Optional[int]]          # (what the player would roll, base); None: unknown
 
 
-def step_heading(step: str, lang: str, pulp: bool) -> str:
-    """This step's name with its place among the investigator's steps."""
+def step_heading(step: str, lang: str, pulp: bool, age: bool = True) -> str:
+    """This step's name with its place among the investigator's steps. age False (B10 fix, T4): the campaign has the
+    Age step switched off, so it is not counted."""
     if pulp:
         from apps.discord_bot.pulp_creation_views import NAV_STEPS as steps
     else:
         from cocbot.occupations.service import STEPS as steps
+        steps = tuple(s for s in steps if age or s != "age")
     code = f"u1_step_{step}"
     if step not in steps:
         return render(code, lang)

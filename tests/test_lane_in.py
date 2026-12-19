@@ -52,7 +52,7 @@ class LaneInTests(rs.RsBase):
         self.assertEqual(self.tally(), [("Deep ones", 6, 8)])
         i = play.it(KEEPER, TABLE)
         self.keeper_cmd("development", i)
-        self.assertIn("each tally fell by 1. Ada: Deep ones 6 → 5/8", play.text_of(i.response.calls[0]))
+        self.assertIn("each tally fell by 1.\n• Ada: Deep ones 6 → 5/8", play.text_of(i.response.calls[0]))
         text = self.loss("1/1D8", "Deep ones", 4)
         self.assertIn("has lost 5 of 8 to *Deep ones*: this loss of 4 becomes 3", text)
         text = self.loss("1/1D8", "Deep ones", 1)

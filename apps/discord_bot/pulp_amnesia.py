@@ -72,14 +72,25 @@ class AmnesiaView(discord.ui.View):
         return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=self.lang,
                    channel_id=getattr(interaction, "channel_id", None))
 
+    def _gone(self) -> str:
+        """This post's suspension is no longer held: replaced by a later bout's (B10 fix, T6: still held, say how it
+        ends), or removed."""
+        from cocbot.i18n import Msg, localize
+        with get_conn(self.db_path) as conn:
+            now = A.held_in(conn, self.s.campaign_id, self.s.investigator_id)
+        if now is not None and now.condition_id != self.s.condition_id:
+            return localize(Msg("am_replaced", name=self.name, ends=A.ends(now)), self.lang)
+        return render("am_gone", self.lang, name=self.name)
+
     async def _close(self, interaction: discord.Interaction) -> None:
         for item in self.children:
             item.disabled = True        # type: ignore[attr-defined]
         self.stop()
         message = getattr(interaction, "message", None) or self.message
         if message is not None:
-            try:
-                await message.edit(view=self)
+            from apps.discord_bot.pulp_next import shown_view
+            try:                        # B10 fix, T6: on a joined post the other buttons stay as they are
+                await message.edit(view=shown_view(self))
             except discord.HTTPException:
                 log.warning("Could not disable the Amnesia buttons")
 
@@ -95,7 +106,7 @@ class AmnesiaView(discord.ui.View):
             await reply_error(interaction, e, self._ctx(interaction))
             return
         if not done:
-            await _say(interaction, f"⚠️ {render('am_gone', self.lang, name=self.name)}")
+            await _say(interaction, f"⚠️ {self._gone()}")
             await self._close(interaction)
             return
         await interaction.response.send_message(render("am_returned", self.lang, name=self.name),
@@ -110,7 +121,7 @@ class AmnesiaView(discord.ui.View):
             await _say(interaction, f"⚠️ {render('am_crisis_who', self.lang, name=self.name)}")
             return
         if not _active(self.db_path, self.s.condition_id):
-            await _say(interaction, f"⚠️ {render('am_gone', self.lang, name=self.name)}")
+            await _say(interaction, f"⚠️ {self._gone()}")
             await self._close(interaction)
             return
         try:
@@ -133,7 +144,7 @@ class AmnesiaView(discord.ui.View):
             await reply_error(interaction, e, self._ctx(interaction))
             return
         if removed is None:
-            text = render("am_gone", self.lang, name=self.name)
+            text = self._gone()
         elif removed:
             text = render("am_crisis_success", self.lang, name=self.name, roll=roll.id)
         else:
@@ -149,9 +160,14 @@ class AmnesiaView(discord.ui.View):
 def post(db_path: str, actor_id: object, target, table_key: str, entry, rolled: Sequence, lang: str
          ) -> Tuple[List[str], Optional[AmnesiaView]]:
     """After a bout's result is posted about ``target`` (pulp_table_next.Target): when it is Amnesia and the hero plays in
-    the campaign, the condition set, and (the lines to add to the post, its view). Otherwise ([], None)."""
+    the campaign, the condition set, and (the lines to add to the post, its view). For an investigator who is not a Pulp
+    hero in a Pulp campaign, a line saying the bot sets nothing (no view). Otherwise ([], None)."""
     if target is None or target.campaign_id is None or not A.is_amnesia(table_key, entry):
         return [], None
+    with get_conn(db_path) as conn:
+        pulp = A.applies(conn, target.campaign_id, target.inv)
+    if not pulp:                    # B10 fix, T6: no pulp talents to suspend; the plain condition button stays
+        return [render("am_not_pulp", lang, name=target.name)], None
     from cocbot.pulp import table_effects as TE
     rounds = None
     if table_key == "bout_real_time":

@@ -151,8 +151,9 @@ def _warning_fix(r: R, m) -> Fix:
         return Fix(line, _btn(r, "u5_fix_spend_arch", n=p.get("n")), ARCH_POINTS, 6)
     if code == "xp_warn_unspent":
         return Fix(line, _btn(r, "u5_fix_spend_pkg", n=p.get("n")), PACKAGE, 7)
-    if code in ("ag_line_pending", "ag_line_unset"):      # lane AG: a note with a button to the Age step
-        return Fix(line, _btn(r, "ag_fix_age" if code == "ag_line_pending" else "ag_fix_enter_age"), _step("age"), 0)
+    if code in ("ag_line_pending", "ag_line_unset", "ag_line_stale", "ag_line_applied", "ag_line_skipped"):
+        # lane AG: a note with a button to the Age step (B10 fix, T4: also once done, to look again or undo)
+        return Fix(line, _btn(r, "ag_fix_enter_age" if code == "ag_line_unset" else "ag_fix_age"), _step("age"), 0)
     return Fix(line)
 
 

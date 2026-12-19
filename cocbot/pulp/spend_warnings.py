@@ -36,6 +36,11 @@ _SINCE = f"strftime('%Y-%m-%dT%H:%M:%fZ','now','-{MINUTES} minutes')"
 _AGO = "CAST(ROUND((julianday('now') - julianday({col})) * 1440) AS INTEGER)"
 MELEE, FIREARMS = "combat", "shooting"           # skill_defs categories (as apps/discord_bot/pulp_next.py reads them)
 HEAL_EVENT = "pulp_heal"                          # a roll's campaign healing (apps/discord_bot/pulp_next.py HEAL_EVENT)
+# B10 fix, T1: a roll the player may not see (a concealed check the Keeper rolled for them, or any private roll) is
+# never looked at here, so no warning or heal note names, numbers or describes it; a concealed check once posted is
+# seen by the table, and counts. Every query of rolls below carries this.
+_SEEN = ("(rolls.visibility='public' OR EXISTS (SELECT 1 FROM campaign_events ce WHERE ce.kind='concealed_post' "
+         "AND ce.ref_id=rolls.roll_id))")
 
 
 def _get(conn: sqlite3.Connection, roll_id: int):
@@ -46,7 +51,7 @@ def _get(conn: sqlite3.Connection, roll_id: int):
 def latest_roll(conn: sqlite3.Connection, investigator_id: int, campaign_id: Optional[int], *, subject: str = ""):
     """The hero's latest roll in the Luck window where it acts now (its campaign, or no campaign); 'subject': a
     characteristic key (SAN) to look for that roll only."""
-    sql = f"SELECT roll_id FROM rolls WHERE investigator_id=? AND campaign_id IS ? AND created_at >= {_SINCE}"
+    sql = f"SELECT roll_id FROM rolls WHERE investigator_id=? AND campaign_id IS ? AND created_at >= {_SINCE} AND {_SEEN}"
     args: list = [int(investigator_id), campaign_id]
     if subject:
         sql += " AND subject_kind='characteristic' AND subject_key=?"
@@ -90,7 +95,9 @@ def ignore_fumble(conn: sqlite3.Connection, hero, cost: int) -> List[Msg]:
         return [Msg("wn_fumble_no_roll", name=inv.name, minutes=MINUTES, cost=cost)]
     if roll.natural_level == SuccessLevel.FUMBLE:
         key = f"nb_fumble:{_first_of_chain(conn, roll.id)}"          # the roll's own button (pulp_next.fumble_key)
-        if conn.execute("SELECT 1 FROM pulp_events WHERE request_id=?", (key,)).fetchone() is not None:
+        typed = conn.execute("SELECT 1 FROM pulp_events WHERE kind='ignore_fumble' AND investigator_id=? AND "
+                             "campaign_id IS ? AND created_at >= ? LIMIT 1", (inv.id, cid, roll.created_at)).fetchone()
+        if typed is not None or conn.execute("SELECT 1 FROM pulp_events WHERE request_id=?", (key,)).fetchone():
             return [Msg("wn_fumble_done", name=inv.name, id=roll.id, subject=roll.subject_label, cost=cost)]
         return []
     if _category(conn, roll) == FIREARMS:            # a malfunction the bot cannot see: say nothing
@@ -113,31 +120,35 @@ def _last_round(conn: sqlite3.Connection, investigator_id: int, campaign_id: Opt
 
 
 def _due_hit(conn: sqlite3.Connection, hero):
-    """In a campaign: (damage, created_at, minutes ago) of the hit that calls for a CON roll now, or None."""
+    """In a campaign: (damage, created_at, minutes ago) of the hit that calls for a CON roll now, or None: the latest
+    such hit, looked for past smaller hits and heals made after it, made in the window or kept going by a round paid
+    in it."""
     from cocbot.campaigns.service import resource_max
     from cocbot.pulp import rules as R
     from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_ZERO, held
     cid, inv = hero.ctx.campaign.id, hero.inv
-    r = conn.execute(f"SELECT old_value, new_value, created_at, created_at >= {_SINCE}, "
-                     f"{_AGO.format(col='created_at')} FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
-                     "AND field='hp' AND kind IN ('resource', 'pulp_hp') AND reverted_by_event_id IS NULL "
-                     "ORDER BY event_id DESC LIMIT 1", (cid, inv.id)).fetchone()
-    if r is None:
-        return None
     top = resource_max(inv, "hp")
-    try:
-        old, new = int(r[0]), int(r[1])
-    except (TypeError, ValueError):
-        return None
-    if top is None or top < 1 or new >= old or new < 1 or R.wound_outcome(top, old, old - new).outcome != "con_roll":
+    if top is None or top < 1:
         return None
     if {DEAD, DYING, UNCONSCIOUS_ZERO} & set(held(conn, cid, inv.id)) or (inv.hp is not None and int(inv.hp) < 1):
         return None
-    if not r[3]:                                      # an older hit, kept going by a round paid in the window
-        last = _last_round(conn, inv.id, cid, str(r[2]))
-        if last is None or last[1] > MINUTES:
-            return None
-    return old - new, str(r[2]), int(r[4])
+    rows = conn.execute(f"SELECT old_value, new_value, created_at, created_at >= {_SINCE}, "
+                        f"{_AGO.format(col='created_at')} FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
+                        "AND field='hp' AND kind IN ('resource', 'pulp_hp') AND reverted_by_event_id IS NULL "
+                        "ORDER BY event_id DESC LIMIT 50", (cid, inv.id)).fetchall()
+    for r in rows:
+        try:
+            old, new = int(r[0]), int(r[1])
+        except (TypeError, ValueError):
+            continue
+        if new >= old or new < 1 or R.wound_outcome(top, old, old - new).outcome != "con_roll":
+            continue                                  # a smaller hit or a heal: look further back
+        if not r[3]:                                  # an older hit, kept going by a round paid in the window
+            last = _last_round(conn, inv.id, cid, str(r[2]))
+            if last is None or last[1] > MINUTES:
+                return None
+        return old - new, str(r[2]), int(r[4])
+    return None
 
 
 def stay_conscious(conn: sqlite3.Connection, hero, round_number: int, cost: int) -> List[Msg]:
@@ -157,7 +168,7 @@ def stay_conscious(conn: sqlite3.Connection, hero, round_number: int, cost: int)
     last = _last_round(conn, inv.id, cid, at)
     if last is None:                                  # no round paid yet: a CON roll passed since the hit needs none
         con = conn.execute("SELECT roll_id FROM rolls WHERE investigator_id=? AND campaign_id=? AND "
-                           "subject_kind='characteristic' AND subject_key='CON' AND created_at >= ? "
+                           f"subject_kind='characteristic' AND subject_key='CON' AND created_at >= ? AND {_SEEN} "
                            "ORDER BY roll_id DESC LIMIT 1", (inv.id, cid, at)).fetchone()
         roll = _get(conn, int(con[0])) if con is not None else None
         if roll is not None and roll.met:
@@ -177,20 +188,22 @@ def halve_sanity(conn: sqlite3.Connection, hero, cost: int, halved: bool) -> Lis
     roll = latest_roll(conn, inv.id, cid, subject="SAN")
     if roll is None:
         return [Msg("wn_san_no_roll", name=inv.name, minutes=MINUTES, cost=cost)]
+    out: List[Msg] = []
+    if cid is not None:                               # B10 fix, T2: a loss the Keeper's form already took, any result
+        from cocbot.campaigns.sanity_loss import standing_loss
+        taken = standing_loss(conn, roll.id)
+        if taken is not None:
+            out.append(Msg("wn_san_taken", name=inv.name, id=taken.roll_id, loss=taken.lost) if taken.lost > 0 else
+                       Msg("wn_san_taken_none", name=inv.name, id=taken.roll_id))
     if roll.met:
         # halving answers a failed roll; Resilient alone cancels any loss, a success's too
-        return [Msg("wn_san_passed", name=inv.name, id=roll.id, natural=f"{roll.natural:02d}", cost=cost)] if halved \
-            else []
-    out: List[Msg] = []
+        if halved:
+            out.insert(0, Msg("wn_san_passed", name=inv.name, id=roll.id, natural=f"{roll.natural:02d}", cost=cost))
+        return out
     done = conn.execute("SELECT 1 FROM pulp_events WHERE kind='halve_sanity' AND investigator_id=? AND campaign_id IS ? "
                         "AND created_at >= ? LIMIT 1", (inv.id, cid, roll.created_at)).fetchone()
     if done is not None:
-        out.append(Msg("wn_san_done", name=inv.name, id=roll.id, cost=cost))
-    if cid is not None:
-        from cocbot.campaigns.sanity_loss import chain_loss
-        taken = chain_loss(conn, roll.id)
-        if taken is not None and taken.lost > 0:
-            out.append(Msg("wn_san_taken", name=inv.name, id=taken.roll_id, loss=taken.lost))
+        out.insert(0, Msg("wn_san_done", name=inv.name, id=roll.id, cost=cost))
     return out
 
 
@@ -241,7 +254,7 @@ def heal_notes(conn: sqlite3.Connection, res, user_id: object) -> List[Msg]:
         else:
             where, args = "campaign_id IS NULL AND user_id=?", [str(user_id)]
         rows = conn.execute(f"SELECT roll_id FROM rolls WHERE {where} AND subject_kind='skill' AND subject_key=? AND "
-                            f"created_at >= {_SINCE} ORDER BY roll_id DESC", (*args, kind)).fetchall()
+                            f"created_at >= {_SINCE} AND {_SEEN} ORDER BY roll_id DESC", (*args, kind)).fetchall()
         rolls = [r for r in (_get(conn, int(x[0])) for x in rows) if r is not None and r.met and r.replaced_by is None]
         if not rolls:
             return [Msg("wn_heal_no_roll", skill=skill, minutes=MINUTES)]
@@ -264,10 +277,24 @@ def heal_notes(conn: sqlite3.Connection, res, user_id: object) -> List[Msg]:
                              (res.investigator_id, cid, res.event_id, r[0])).fetchone()
         if prior is not None:
             out.append(Msg("wn_heal_second_day", name=res.investigator_name, day=day, ago=_ago(int(prior[0]))))
-    if day_event and conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND kind=? AND ref_id=?",
-                                  (cid, REST_DAY, day_event)).fetchone() is not None:
+    rest = conn.execute("SELECT event_id, actor_user_id FROM campaign_events WHERE campaign_id=? AND kind=? AND ref_id=?",
+                        (cid, REST_DAY, day_event)).fetchone() if day_event else None
+    if rest is not None and _rest_healed(conn, cid, res.investigator_id, int(day_event), int(rest[0]), day):
         out.append(Msg("wn_heal_rest_given", name=res.investigator_name, day=day))
     return out
+
+
+def _rest_healed(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, day_event: int, rest_event: int,
+                 day: int) -> bool:
+    """B10 fix, T7: whether that day's rest healed this hero (its hit-point line, still standing, written with the rest:
+    after the game day began and before the rest's own line, with the rest's reason in any reader's language). A hero
+    the rest skipped (full health, a wound it does not heal) was not healed by it."""
+    from cocbot.i18n import render
+    reasons = {render("s3_rest_reason", lang, day=day)[:200] for lang in ("en", "zh", "both")}
+    rows = conn.execute("SELECT reason FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND kind='resource' "
+                        "AND field='hp' AND event_id > ? AND event_id < ? AND reverted_by_event_id IS NULL",
+                        (int(campaign_id), int(investigator_id), int(day_event), int(rest_event))).fetchall()
+    return any(r[0] in reasons for r in rows)
 
 
 # --- W4: things the Keeper should see -----------------------------------------------------------------------------

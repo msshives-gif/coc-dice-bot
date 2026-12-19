@@ -8,6 +8,8 @@ the Keeper as actor, so it is logged as a ``resource`` event the panel can rever
 Once: the outcome is stored on the roll (``rolls.sanity_loss_json``, migration 109) in the transaction that writes the
 loss, and that transaction refuses a roll whose stored loss is already there (or whose chain of talent replacements
 already carries one). The button works for 30 minutes after the roll, and only while the investigator still plays.
+Once the Keeper reverts that loss's Sanity line, the roll takes a loss again (its record replaced; B10 fix, T5), unless
+the reverted loss was reduced with Luck.
 
 In a Pulp campaign the player may then reduce the loss with Luck (``reduce``): PulpService.halve_sanity prices and
 reduces it exactly as /pulp sanity does (halving, the Resilient talent), with ``already_lost`` so that it gives
@@ -171,16 +173,37 @@ def chain_loss(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
     while later is not None and later not in ids:
         ids.append(later)
         later = replaced_by(conn, later)
-    for rid in ids:
-        found = stored(conn, rid)
-        if found is not None:
-            return found
-    return None
+    found = [x for x in (stored(conn, rid) for rid in ids) if x is not None]
+    return next((x for x in found if is_standing(conn, x)), found[0] if found else None)
+
+
+def is_standing(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
+    """B10 fix, T5: whether a stored loss still stands: a loss of 0 (no event: nothing to revert) always does; any other
+    until the Keeper reverts its Sanity line."""
+    if rec.event_id is None:
+        return True
+    r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE event_id=?", (int(rec.event_id),)).fetchone()
+    return r is not None and r[0] is None
+
+
+def standing_loss(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
+    """The loss the Keeper's form took for this roll (or its chain) that still stands, or None."""
+    rec = chain_loss(conn, roll_id)
+    return rec if rec is not None and is_standing(conn, rec) else None
 
 
 def can_offer(conn: sqlite3.Connection, roll) -> bool:
-    """Whether the roll's message carries the "Sanity loss" button now."""
-    return is_sanity_roll(roll) and roll.replaced_by is None and chain_loss(conn, roll.id) is None
+    """Whether the roll's message carries the "Sanity loss" button now: no loss yet, or one the Keeper can still
+    revert and enter again (B10 fix, T5: the button stays on the roll for that; pressed while the loss stands it says
+    so). A loss of 0 cannot be reverted, so its button goes; so does that of a reverted loss already reduced with Luck."""
+    if not is_sanity_roll(roll) or roll.replaced_by is not None:
+        return False
+    rec = chain_loss(conn, roll.id)
+    if rec is None:
+        return True
+    if is_standing(conn, rec):
+        return rec.event_id is not None
+    return reduction(conn, rec.roll_id) is None
 
 
 def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime) -> None:
@@ -190,8 +213,12 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime) -> None:
     if svc.role_of(roll.campaign_id, keeper_id) not in KEEPER_ROLES:
         raise InvalidState(Msg("rs3_keeper_only"))
     done = chain_loss(svc.conn, roll.id)
-    if done is not None:
+    if done is not None and is_standing(svc.conn, done):
         raise AlreadyApplied(done)
+    if done is not None and reduction(svc.conn, done.roll_id) is not None:
+        # B10 fix, T5: the reverted loss was reduced with Luck: a second loss on this roll would meet that reduction's
+        # request id; the Keeper enters the corrected loss by hand
+        raise InvalidState(Msg("rs3_reopen_reduced"))
     if roll.replaced_by is not None:
         raise InvalidState(Msg("rs3_replaced", id=roll.replaced_by))
     here = svc.campaign_for_channel(roll.channel_id)
@@ -258,8 +285,13 @@ def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed:
             if d[k] is None:
                 d.pop(k)
         d["dice"] = list(rec.dice)
-        cur = svc.conn.execute("UPDATE rolls SET sanity_loss_json=? WHERE roll_id=? AND sanity_loss_json IS NULL",
-                               (json.dumps(d, ensure_ascii=False, sort_keys=True), roll.id))
+        # B10 fix, T5: a loss entered again after the Keeper reverted the first one replaces that record (the reverted
+        # Sanity line stays in the history); _gate decided under this lock that the stored one no longer stands
+        prior = svc.conn.execute("SELECT sanity_loss_json FROM rolls WHERE roll_id=?", (roll.id,)).fetchone()[0]
+        if prior is not None and is_standing(svc.conn, stored(svc.conn, roll.id)):
+            raise InvalidState(Msg("rs3_already"))
+        cur = svc.conn.execute("UPDATE rolls SET sanity_loss_json=? WHERE roll_id=? AND sanity_loss_json IS ?",
+                               (json.dumps(d, ensure_ascii=False, sort_keys=True), roll.id, prior))
         if cur.rowcount != 1:                           # cannot happen under the lock; never write half
             raise InvalidState(Msg("rs3_already"))
         out.append(rec)
@@ -342,5 +374,5 @@ def preview_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int, gu
 
 
 __all__ = ["AlreadyApplied", "SanityLoss", "Side", "WINDOW_SECONDS", "apply_loss", "can_offer", "chain_loss",
-           "check_press", "check_reduce", "is_sanity_roll", "parse_loss", "preview_reduce", "reduce", "reduce_key",
+           "check_press", "check_reduce", "is_sanity_roll", "is_standing", "standing_loss", "parse_loss", "preview_reduce", "reduce", "reduce_key",
            "reduction", "stored"]

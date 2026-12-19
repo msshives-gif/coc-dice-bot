@@ -145,6 +145,18 @@ def _covers(conn: sqlite3.Connection, roll) -> bool:
     return any(h.talent == TALENT for h in (*auto, *manual))
 
 
+def suspended_use(conn: sqlite3.Connection, investigator_id: Optional[int], subject_key: Optional[str],
+                  ruleset: str) -> Optional[Msg]:
+    """B10 fix, T6: the refusal of a psychic power's check or cost while the hero holding Psychic Power has its talents
+    suspended by Amnesia (amnesia.refusal's words); None: allowed (a hero without the talent is never refused here)."""
+    if investigator_id is None or ruleset != PULP or subject_key not in costs():
+        return None
+    if TALENT not in repo._talent_keys(conn, int(investigator_id)):
+        return None
+    from cocbot.pulp.amnesia import refusal
+    return refusal(conn, int(investigator_id), TALENT)
+
+
 def charge(roll) -> Optional[str]:
     """What this roll's button charges ("1D6+1", "5", "varies"), or None: not a psychic skill with a cost, or a pushed
     roll of a power with no extra cost for pushing."""
@@ -175,6 +187,8 @@ def offer(conn: sqlite3.Connection, roll) -> Optional[str]:
     from cocbot.characters.service import playing_campaign
     if not _eligible(conn, roll) or roll.replaced_by is not None:
         return None
+    if paid(conn, roll) is None and suspended_use(conn, roll.investigator_id, roll.subject_key, PULP) is not None:
+        return None                 # B10 fix, T6: talents suspended: no Pay the cost offered
     done = paid(conn, roll)
     if done is not None:
         return CON if done.pending and not _expired(conn, roll) else None
@@ -196,6 +210,9 @@ def _gate(conn: sqlite3.Connection, user_id: object, roll) -> str:
         raise InvalidState(Msg("np_replaced", id=roll.replaced_by))
     if _expired(conn, roll):
         raise InvalidState(Msg("np_expired"))
+    why = suspended_use(conn, roll.investigator_id, roll.subject_key, roll.rules.ruleset)
+    if why is not None:                 # B10 fix, T6: talents suspended by Amnesia
+        raise InvalidState(why)
     return charge(roll)  # type: ignore[return-value]
 
 

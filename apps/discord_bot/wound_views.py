@@ -235,6 +235,8 @@ def rest_text(res: WD.RestResult, keeper_id: object, lang: str) -> str:
              render("s3_rest_pulp_note" if res.pulp else "s3_rest_std_note", lang)]
     for r in res.rows:
         lines.append("• " + render(f"s3_rest_row_{r.outcome}", lang, name=r.name, old=r.old, new=r.new, max=r.maximum))
+        if getattr(r, "quick_off", False):          # B10 fix, T6: Quick Healer not counted (Amnesia)
+            lines.append(render("am_rest_quick_off", lang, name=r.name))
     if not res.rows:
         lines.append(render("s2_day_empty", lang))
     return "\n".join(lines) + state_lines(res.states, lang)

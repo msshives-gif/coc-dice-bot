@@ -48,6 +48,7 @@ class RestRow:
     old: Optional[int] = None
     new: Optional[int] = None
     maximum: Optional[int] = None
+    quick_off: bool = False     # B10 fix, T6: Quick Healer held, not counted (talents suspended by Amnesia)
 
 
 @dataclass(frozen=True)
@@ -93,13 +94,16 @@ def day_rest(conn: sqlite3.Connection, actor_id: object, campaign_id: int, day_e
             elif hp >= top:
                 rows.append(RestRow(inv.name, "full", hp, hp, top))
             else:
-                amount = (R.healing("natural", quick_healer="quick_healer" in inv.talents).amount if pulp
+                from cocbot.pulp.amnesia import held as suspension
+                quick = "quick_healer" in inv.talents
+                off = pulp and quick and suspension(conn, inv.id) is not None
+                amount = (R.healing("natural", quick_healer=quick and not off).amount if pulp
                           else REST_STD)
                 new = min(top, hp + amount)
                 svc._set_value(campaign_id, inv.id, "hp", new)
                 ev = svc._log(campaign_id, actor_id, "resource", inv.id, "hp", hp, new, reason)
                 states += S.after_hp(svc, campaign_id, inv.id, hp, new, top, actor_id, ev)
-                rows.append(RestRow(inv.name, "healed", hp, new, top))
+                rows.append(RestRow(inv.name, "healed", hp, new, top, quick_off=off))
         svc._log(campaign_id, actor_id, REST_DAY, new=number, ref_id=int(ev_id))
     except Exception:
         conn.rollback()

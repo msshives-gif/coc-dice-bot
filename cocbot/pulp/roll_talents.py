@@ -489,6 +489,7 @@ class RollTalentService:
                                            effect=Msg(f"pp_apply_{effect}")))
                 net, difficulty = R.with_effect(effect, net, difficulty)
         inv = plan.target.investigator
+        self._refuse_suspended_power(plan)
         net, auto, added = _auto_die(plan, net, talents_on, self.conn)
         self._begin()
         try:
@@ -513,11 +514,7 @@ class RollTalentService:
             if declared is not None:
                 self._insert(roll.id, declared[0].talent, declared[0].part.id, "declared", declared[1] or None, luck,
                              None, user_id, request_id)
-            if roll.campaign_id is not None:
-                from cocbot.pulp.spend_warnings import PSYCHIC_EVENT, psychic_untalented
-                if psychic_untalented(self.conn, roll):     # lane Wn, W4: a line the Keeper sees; nothing refused
-                    self.rolls.campaigns._log(roll.campaign_id, user_id, PSYCHIC_EVENT, roll.investigator_id, "skill",
-                                              None, roll.subject_label, ref_id=roll.id)
+            self._psychic_line(roll, user_id)
         except Exception:
             self.conn.rollback()
             raise
@@ -528,12 +525,35 @@ class RollTalentService:
                   channel_id: Optional[object] = None, bonus_penalty: int = 0, difficulty: str = "regular"):
         """The roll /check makes with the automatic talent die and nothing else (no declared part, no Luck), inside
         the caller's transaction: a concealed check and both sides of an opposed roll."""
+        self._refuse_suspended_power(plan)
         net, auto, added = _auto_die(plan, int(bonus_penalty), True, self.conn)
         roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=net,
                                      difficulty=difficulty, commit=False)
         for h in auto:
             self._insert(roll.id, h.talent, h.part.id, "auto", "bonus_die" if added else None, 0, None, user_id, None)
+        self._psychic_line(roll, user_id)           # B10 fix, T8: concealed and opposed checks too
         return roll
+
+    def _refuse_suspended_power(self, plan: CheckPlan) -> None:
+        """B10 fix, T6: a psychic power's check by a hero holding Psychic Power whose talents Amnesia suspended is
+        refused (nothing rolled), in the words of the other talents' refusals."""
+        from cocbot.pulp.psychic import suspended_use
+        inv = plan.target.investigator
+        if inv is None or plan.target.kind != "skill":
+            return
+        why = suspended_use(self.conn, inv.id, plan.target.key, plan.rules.ruleset)
+        if why is not None:
+            raise InvalidState(why)
+
+    def _psychic_line(self, roll, user_id: object) -> None:
+        """Lane Wn, W4: a campaign roll of a psychic skill without the talent writes a line the Keeper sees (inside
+        the roll's transaction); nothing is refused."""
+        if roll.campaign_id is None:
+            return
+        from cocbot.pulp.spend_warnings import PSYCHIC_EVENT, psychic_untalented
+        if psychic_untalented(self.conn, roll):
+            self.rolls.campaigns._log(roll.campaign_id, user_id, PSYCHIC_EVENT, roll.investigator_id, "skill",
+                                      None, roll.subject_label, ref_id=roll.id)
 
     def _pay(self, user_id, guild_id, channel_id, inv, key: str, request_id, expect_rev: Optional[int] = None) -> int:
         """The declared part's Luck, through the writer /pulp talent_luck uses (pulp_events; personal or campaign

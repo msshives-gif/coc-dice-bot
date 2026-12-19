@@ -134,10 +134,12 @@ def _add(svc, campaign_id: int, investigator_id: int, key: str, actor_id: object
 
 
 def _remove(svc, campaign_id: int, investigator_id: int, h: Held, actor_id: object,
-            who: Tuple[str, str], reverted: bool = False, avoided: bool = False) -> StateChange:
+            who: Tuple[str, str], reverted: bool = False, avoided: bool = False,
+            by: Optional[int] = None) -> StateChange:
+    """by: the change (its campaign event) that removes the mark, as the removal line's new_value (removed_by)."""
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                      "WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), h.condition_id))
-    svc._log(campaign_id, actor_id, "condition_remove", investigator_id, "condition", LABELS[h.key], None, None,
+    svc._log(campaign_id, actor_id, "condition_remove", investigator_id, "condition", LABELS[h.key], by, None,
              ref_id=h.condition_id)
     return StateChange(h.key, False, int(campaign_id), int(investigator_id), *who, reverted=reverted, avoided=avoided)
 
@@ -161,7 +163,8 @@ def _apply_plan(svc, campaign_id: int, investigator_id: int, h: Dict[str, Held],
                 source: Optional[int], who: Tuple[str, str]) -> List[StateChange]:
     add, remove = plan
     out = [_add(svc, campaign_id, investigator_id, k, actor_id, source, who) for k in add]
-    out += [_remove(svc, campaign_id, investigator_id, h[k], actor_id, who) for k in remove]   # dead in place of dying
+    out += [_remove(svc, campaign_id, investigator_id, h[k], actor_id, who, by=source)      # dead in place of dying
+            for k in remove]
     return out
 
 
@@ -188,7 +191,7 @@ def after_hp(svc, campaign_id: int, investigator_id: int, old: Optional[int], ne
     elif new > 0:
         for key in CLEARED_BY_GAIN:
             if key in h:
-                out.append(_remove(svc, campaign_id, investigator_id, h[key], actor_id, who))
+                out.append(_remove(svc, campaign_id, investigator_id, h[key], actor_id, who, by=source))
         if DEAD in h:
             out.append(StateChange(DEAD, False, int(campaign_id), int(investigator_id), *who, kept=True))
     return tuple(out)
@@ -287,6 +290,17 @@ def after_revert(svc, campaign_id: int, investigator_id: int, reverted_event: in
     return tuple(out)
 
 
+def removed_by(conn, campaign_id: int, investigator_id: int, event: int) -> List[Tuple[int, int]]:
+    """(removal line, condition) of each mark the change "event" removed and that is still off: the condition_remove
+    lines naming that change (their new_value, written by _remove's by), not yet reverted. A Keeper's own removal names
+    none. Lines written before removals named their change name none either (those marks are the Keeper's to put back)."""
+    return [(int(e), int(c)) for e, c in conn.execute(
+        "SELECT e.event_id, e.ref_id FROM campaign_events e JOIN campaign_conditions c ON c.condition_id = e.ref_id "
+        "WHERE e.kind='condition_remove' AND e.campaign_id=? AND e.investigator_id=? AND e.new_value=? "
+        "AND e.reverted_by_event_id IS NULL AND c.removed_at IS NOT NULL ORDER BY e.event_id",
+        (int(campaign_id), int(investigator_id), str(int(event))))]
+
+
 def _dying_back(svc, campaign_id: int, investigator_id: int, hit: int, actor_id: object,
                 who: Tuple[str, str]) -> List[StateChange]:
     """The Dying a hit at 0 removed when it marked Dead, restored (its removal line marked reverted), while the hero is
@@ -299,11 +313,9 @@ def _dying_back(svc, campaign_id: int, investigator_id: int, hit: int, actor_id:
     h = held(conn, campaign_id, investigator_id)
     if p is None or p.hp is None or int(p.hp) != 0 or DYING in h or DEAD in h:
         return []
-    rm = conn.execute("SELECT e.event_id, e.ref_id FROM campaign_events e JOIN campaign_conditions c "
-                      "ON c.condition_id = e.ref_id WHERE e.kind='condition_remove' AND e.investigator_id=? "
-                      "AND e.campaign_id=? AND e.event_id > ? AND e.event_id <= ? AND c.state_key=? "
-                      "AND e.reverted_by_event_id IS NULL AND c.removed_at IS NOT NULL ORDER BY e.event_id LIMIT 1",
-                      (int(investigator_id), int(campaign_id), int(hit), int(hit) + 3, DYING)).fetchone()
+    rm = next((x for x in removed_by(conn, campaign_id, investigator_id, hit)
+               if conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=?",
+                               (x[1],)).fetchone()[0] == DYING), None)
     if rm is None:
         return []
     conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?", (int(rm[1]),))

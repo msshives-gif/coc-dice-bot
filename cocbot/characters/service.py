@@ -271,6 +271,25 @@ def _skill_value(value: Optional[object], skill: object, names) -> Optional[int]
     return n
 
 
+def _age_after_numbers(inv: Investigator, changes: Dict[str, object]) -> None:
+    """B10 fix, T4: characteristics written again: the Age step's record goes stale when the write changes numbers it
+    was done for (cocbot.characters.age.after_new_numbers), so the step asks to be done again."""
+    from cocbot.characters import age as age_rules
+    new = {k: changes[col] for k, col in CHAR_COLUMNS.items() if col in changes}     # type: ignore[misc]
+    stale = age_rules.after_new_numbers(inv, new)
+    if stale is not None:
+        changes["age_band"] = stale
+
+
+def _refuse_blank_undo(inv: Investigator, rec) -> None:
+    """B10 fix, T4: an undo never writes into a characteristic that is blank now: refused, saying what to enter."""
+    from cocbot.characters import age as age_rules
+    from cocbot.i18n import Msg
+    blank = age_rules.blank_for_undo(inv, rec)
+    if blank:
+        raise InvalidState(Msg("ag_err_undo_blank", stats=", ".join(blank), age=rec.get("age", "?")))
+
+
 class InvestigatorService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
@@ -426,10 +445,19 @@ class InvestigatorService:
             if ask is not None:
                 if not undo_age:
                     raise AgeChangeAsks(ask)
+                _refuse_blank_undo(inv, age_rules.record(inv) or {})
                 undo = age_rules.undo_changes(inv, age_rules.record(inv) or {})
                 undo.update(_clamp_resources_for(inv, undo))
                 changes.update(undo)
                 return self._write(inv, changes, sync=True)
+            rec = age_rules.record(inv)
+            if "age" in changes and rec is not None and changes["age"] != rec.get("age"):
+                import json                             # B10 fix, T4: an age moved within the band is shown as moved
+                moved = {**rec, "age": changes["age"]}
+                if rec.get("state") == age_rules.SKIPPED:
+                    band = age_rules.band_for(changes["age"])
+                    moved["band"] = band.key if band else None
+                changes["age_band"] = json.dumps(moved)
             return self._write(inv, changes)
 
     # --- lane AG: the Age step (cocbot.characters.age) ---------------------------------------------------------
@@ -481,6 +509,7 @@ class InvestigatorService:
             rec = age_rules.record(inv)
             if rec is None:
                 raise InvalidState(Msg("ag_err_nothing"))
+            _refuse_blank_undo(inv, rec)
             changes = age_rules.undo_changes(inv, rec)
             changes.update(_clamp_resources_for(inv, changes))
             return self._write(inv, changes, sync=True)
@@ -519,6 +548,7 @@ class InvestigatorService:
             core = inv.core_characteristic if inv.is_pulp else None
             if core and CHAR_COLUMNS[core] in changes and changes[CHAR_COLUMNS[core]] != inv.characteristics.get(core):
                 changes["core_pending"] = 0       # CX12: the core value written by entry (docs/PULP.md 1.3)
+            _age_after_numbers(inv, changes)      # B10 fix, T4: the Age step's record no longer fits the numbers
             changes.update(_clamp_resources_for(inv, changes))
             from cocbot.campaigns.sheet_log import SHEET_CHAR, log_sheet_change     # lane B3, K5: in the history
             for k, column in CHAR_COLUMNS.items():
@@ -619,6 +649,7 @@ class InvestigatorService:
         if arrangement.problems(rolls, wanted, core):
             raise ValidationError(Msg("arr_refused"))
         changes: Dict[str, object] = {CHAR_COLUMNS[k]: wanted[k] for k in CHARACTERISTICS}
+        _age_after_numbers(inv, changes)          # B10 fix, T4
         changes.update(_clamp_resources_for(inv, changes))
         return self._write(inv, changes, sync=True)
 

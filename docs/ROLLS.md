@@ -258,6 +258,15 @@ What the bot does:
   band (or cleared) says what would be undone (each characteristic back to its value) and what is then done again,
   and asks first; the undo is exact from the values the sheet has then. **Undo** on the step does the same without an
   age change. New rolls of the characteristics, or a switch of ruleset, clear the record (the numbers are new).
+  Characteristics typed (or cleared, or placed anew) after the step was done, changing one it took from (any one, for
+  a skip), leave the step to be done again: the step and Review say what was done before, and the player applies the
+  band to the new numbers or skips it when they already include age (ours: the bot cannot tell which the typed
+  numbers are). A change only to characteristics the band did not touch leaves the record as it is. An undo never
+  writes into a characteristic that is blank now: it is refused, saying what to enter. An age moved within the band
+  is kept on the record and shown.
+- The step can be opened again once done: Review's age line carries a button to it, and the other steps carry
+  **Age: applied** (or skipped, or to do) where their screen has room on its fourth row. The step counts ("Step 2 of
+  6") leave Age out where the campaign has switched it off.
 - Characteristics typed by hand (not the numbers the bot rolled) may already include age: the player can skip the
   step; the skip is recorded and Review shows it as a note.
 - MOV is never stored: it is worked out from STR, DEX, SIZ and the age wherever it is shown (the sheet, the Keeper's
