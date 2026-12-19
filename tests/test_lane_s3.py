@@ -47,6 +47,25 @@ class LaneS3Tests(rs.RsBase):
         self.assertIn("**Major Wound** is gone", play.text_of(self.hit("+2")))
         self.assertEqual(self.states(), [])
 
+    def test_fx14x_a_carried_major_wound_owes_its_con_roll_once(self):
+        """Fix run FX14X, X-2: Bob takes 7 of 12 (Major Wound), leaves before rolling CON and rejoins; two 1-point hits
+        each offer the roll still owed: the first press rolls (20 against CON 55: conscious), the second is refused."""
+        from cocbot.campaigns.service import CampaignService
+        self.fresh(12)
+        self.hit("-7")
+        with self.conn() as c:
+            svc = CampaignService(c)
+            svc.leave(BOB, self.lamp)
+            svc.invite(KEEPER, self.lamp, BOB)
+            svc.join(BOB, self.lamp, self.bob_id)
+        first, second = (self.hit("-1")[2]["view"] for _ in range(2))
+        play.feed(0, 2)
+        self.arun(first.con_button.callback(play.it(BOB, LAMP_CH, message=Message())))
+        again = play.it(BOB, LAMP_CH, message=Message())
+        self.arun(second.con_button.callback(again))
+        self.assertIn("already", play.text_of(again.response.calls[0]))
+        self.assertEqual(self.states(), ["major_wound"])
+
     def test_a_mark_removed_by_hand_stays_off_when_another_change_is_reverted(self):
         """B10 fix: reverting a later +1 put back the Major Wound the Keeper had removed by hand after it. Fix run X: the
         removal by hand is a later wound line, so the +1 is not reverted at all (newest first)."""

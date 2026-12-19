@@ -251,7 +251,9 @@ def _tag(conn, campaign_id: int, investigator_id: int, tag: str) -> None:
 
 def _contradictions(svc, campaign_id: int, investigator_id: int, arrival: Arrival) -> None:
     """Fix run FX14M, rule 3: the arrived marks the sheet's numbers contradict (Dying or the Unconscious of 0 hit points
-    above 0; Permanently insane above 0 Sanity): set anyway, named on the join note for the Keeper to correct."""
+    above 0; Permanently insane above 0 Sanity): set anyway, named on the join note for the Keeper to correct. Fix run
+    FX14X, X-3: a wound mark is read against the marks now held by the states' own rule (S.fits), so Unconscious beside
+    Stabilised at the 1 hit point First Aid gave (7e, K pp. 120-121) is not named."""
     from cocbot.campaigns.service import resource_value
     p = svc._participant(campaign_id, investigator_id)
     if p is None:
@@ -259,8 +261,11 @@ def _contradictions(svc, campaign_id: int, investigator_id: int, arrival: Arriva
     view = svc._view(p)
     hp, san = resource_value(view, "hp"), resource_value(view, "san")
     arrival.hp, arrival.san = hp, san
+    h = S.held(svc.conn, campaign_id, investigator_id)
+    pulp = svc.channel_rules(campaign_id)[1].ruleset == PULP
     for m in arrival.set:
-        if (m.state_key in (S.DYING, S.UNCONSCIOUS_ZERO) and hp is not None and int(hp) > 0) or \
+        if (m.state_key in (S.DYING, S.UNCONSCIOUS_ZERO) and hp is not None and int(hp) > 0
+                and not S.fits(svc, campaign_id, investigator_id, m.state_key, int(hp), h, pulp)) or \
                 (m.bot_key == "permanent" and san is not None and int(san) > 0):
             arrival.contradicts.append(m)
 
@@ -323,12 +328,14 @@ def _phobia(m: Mark) -> bool:
 def pdf_marks(conn, investigator_id: int) -> Tuple[Set[str], List[str], Optional[str]]:
     """Fix run FX14M, FM-4: the sheet PDF's marks (in_force: the campaign's for a participant, else the carried ones):
     (the sheet's check boxes to tick, the phobias and manias held as conditions for its Phobias and manias box, the
-    story box's line naming the rest: Dead, Stabilised, Permanently insane, any other typed condition; None: none)."""
+    story box's line naming the rest: Dead, Stabilised, Permanently insane, any other typed condition; None: none).
+    Fix run FX14X, X-4: a temporary insanity ticks its box and is named on the line too, for its hours."""
     from cocbot.i18n import render
     camp, marks = in_force(conn, investigator_id)
     boxes = {PDF_BOXES[k] for m in marks for k in (m.state_key, m.bot_key) if k in PDF_BOXES}
     phobias = [m.label for m in marks if _phobia(m)]
-    rest = [m for m in marks if not _phobia(m) and m.state_key not in PDF_BOXES and m.bot_key not in PDF_BOXES]
+    rest = [m for m in marks if not _phobia(m) and (m.bot_key == TEMPORARY or (m.state_key not in PDF_BOXES
+                                                                             and m.bot_key not in PDF_BOXES))]
     if not rest:
         return boxes, phobias, None
     return boxes, phobias, render("b14m_pdf_marks" if camp is not None else "b14m_pdf_carried", "en",

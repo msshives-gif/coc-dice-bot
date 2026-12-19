@@ -965,15 +965,17 @@ condition, these and the insanities of "Sanity over a day", are described togeth
   dying roll. Batch 14 S-5 (Keeper Rulebook pp. 120-121): after the campaign switches to standard 7e, an old dying
   post's **Roll CON (dying)** makes the standard 7e dying roll, as a plain `/check CON` is read then (a success posts
   the 7e dying button for the next round; a failure marks Dead); only its **Avoid death** refuses, being Pulp's.
-- A hero who returns to a campaign (a join after leaving it) with hit points above 0, healed meanwhile in another
-  campaign or on the personal sheet, loses Dying and the Unconscious from reaching 0 at the join: the join is the one
-  place a participant's hit points arrive other than through the campaign's writers. Reverting the removal of Dying
+- A hero who returns to a campaign (a join after leaving it) brings the marks taken out with them, and they arrive as
+  they were, whatever the hit points now (fix run FX14X, correcting this line: see "Marks that travel"). Dying, or the
+  Unconscious from reaching 0, at hit points above 0 is set anyway and named on the join note for the Keeper to
+  correct; Unconscious beside Stabilised at the 1 hit point First Aid gave is not named (Keeper Rulebook pp. 120-121).
+  Reverting the removal of Dying
   while Dead is held, or of Dead while Dying is held, restores nothing (it is refused). The Heal chooser of a First Aid or Medicine roll lists dying
   participants first, marked, and a heal that ends Dying says the hero is stabilised (First Aid's 1D4, or 4 on an
   Extreme success, as item 2.15 gives). Batch 14 S-4: the roller's own investigator is not the roll's patient while
   marked Unconscious or Dying (left out of the chooser, refused in words when nobody else is hurt, and refused again
-  at the pick); another participant's roll may still heal them. Outside a campaign there are no marks, so nothing
-  changes there.
+  at the pick); another participant's roll may still heal them. Outside a campaign the marks the investigator carries
+  are the ones in force (see "Marks that travel"), so the same refusal holds there for a carried Unconscious or Dying.
 - A roll by a participant marked unconscious, dying or dead carries one line saying so; nothing is refused, the
   Keeper decides. Avoiding Certain Death for a hero not marked dying or dead says first that it spends all their
   Luck for no effect on their state; it is still allowed.

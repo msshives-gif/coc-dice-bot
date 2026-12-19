@@ -161,15 +161,16 @@ class MajorConView(_OnceView):
 def hit_gone(db_path: str, campaign_id: int, investigator_id: int, hit: Optional[int], h) -> Optional[str]:
     """Why a Major Wound's Roll CON no longer belongs to its hit (a string code; None: it does): the hit was reverted,
     the Major Wound held now came from another hit, or a later hit has been taken since."""
-    if hit is None:
-        return None
+    mw = h.get(S.MAJOR_WOUND)
     with get_conn(db_path) as conn:
-        r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE event_id=?", (int(hit),)).fetchone()
-        if r is None or r[0] is not None:
-            return "s1_hit_reverted"
-        mw = h.get(S.MAJOR_WOUND)
-        if mw is not None and mw.source is not None and int(mw.source) != int(hit):
-            return "s3_con_later_hit"
+        if hit is not None:
+            r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE event_id=?", (int(hit),)).fetchone()
+            if r is None or r[0] is not None:
+                return "s1_hit_reverted"
+            if mw is not None and mw.source is not None and int(mw.source) != int(hit):
+                return "s3_con_later_hit"
+        # fix run FX14X, X-2: also a Major Wound with no hit of its own here (one carried in with its roll owed):
+        # the first roll settles it
         # sweep W, W5 (Keeper Rulebook p. 120): a later hit does not cancel the roll; once it is made it is made
         if mw is not None and major_pending(conn, campaign_id, investigator_id) is None:
             return "sw_w_major_rolled"

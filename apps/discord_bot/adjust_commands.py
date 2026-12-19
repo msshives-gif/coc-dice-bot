@@ -63,15 +63,17 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
                 return now.campaign, now.investigator
             return quick_adjust(conn, user, resolve, values, reason)
 
-        async def post(it: discord.Interaction, res, said: str) -> None:
+        async def post(it: discord.Interaction, out, said: str) -> None:
+            res, followed = out if out is not None else (None, None)
             if res is None:
                 await _said(it, said, public=True)
             elif not res.changes:
                 await _said(it, f"{said}\n{render('qa_nothing', ctx.lang)}", public=False)
             else:
-                await _post(db_path, it, res, ctx.lang, public=res.posted or bool(res.states), actor=user, said=said)
+                await _post(db_path, it, res, ctx.lang, public=res.posted or bool(res.states), actor=user, said=said,
+                            followed=followed)
         await _ask_bout(db_path, interaction, ctx, cid, iid, user, here.investigator.name, found, raw, write, post,
-                        public=True)
+                        public=True, ready=_ready(db_path, ctx.lang, user, lambda res: res.posted or bool(res.states)))
         return
     await _player_write(db_path, interaction, ctx, user, channel, raw, reason, None)
 
@@ -120,16 +122,18 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
             values = _without_san(raw, with_san)
             return None if values is None else keeper_adjust(conn, keeper, camp.id, iid, values, reason, quiet)
 
-        async def post(it: discord.Interaction, res, said: str) -> None:
+        async def post(it: discord.Interaction, out, said: str) -> None:
+            res, followed = out if out is not None else (None, None)
             if res is None:
                 await _said(it, said, public=public)
             elif not res.changes:
                 await _said(it, f"{said}\n{render('qa_nothing', ctx.lang)}", public=False)
             else:
                 await _post(db_path, it, res, ctx.lang, public=public and (res.posted or bool(res.states)),
-                            actor=keeper, said=said)
+                            actor=keeper, said=said, followed=followed)
         await _ask_bout(db_path, interaction, ctx, camp.id, iid, entry.participant.user_id, entry.investigator.name,
-                        found, raw, write, post, public=False)
+                        found, raw, write, post, public=False,
+                        ready=_ready(db_path, ctx.lang, keeper, lambda res: public and (res.posted or bool(res.states))))
         return
     await _keeper_write(db_path, interaction, ctx, keeper, channel, camp.id, iid, raw, reason, quiet, None)
 
@@ -173,8 +177,22 @@ async def _said(interaction: discord.Interaction, text: str, public: bool) -> No
         log.warning("Could not say the bout question's answer")
 
 
+def _ready(db_path: str, lang: str, actor: object, public_of):
+    """Fix run FX14X, X-1: what follows from a typed Sanity loss (the day's total, an insanity it sets) is worked out
+    and written as soon as the answer's entry is committed, before any Discord call, as the Console's form does; a
+    failed edit of the question then loses only the message."""
+    from apps.discord_bot.sanity_day_views import follow
+
+    def ready(res):
+        if not res.changes:
+            return res, None
+        return res, follow(db_path, actor, res.campaign.id, res.investigator.id, res.san_event, lang,
+                           public=public_of(res))
+    return ready
+
+
 async def _ask_bout(db_path: str, interaction: discord.Interaction, ctx, campaign_id: int, investigator_id: int,
-                    player_id: object, name: str, found, raw, write, post, public: bool) -> None:
+                    player_id: object, name: str, found, raw, write, post, public: bool, ready=None) -> None:
     """Batch 14 S-2: the Sanity loss form's bout question (sanity_loss_views.BoutQuestionView), asked before the typed
     change is written; "The bout is over" writes it as typed (every field). Fix run FX14L: "Still in the bout: no
     loss" writes the other fields typed (FL-4), the question is pinned to this investigator and player (FL-2), and
@@ -196,13 +214,14 @@ async def _ask_bout(db_path: str, interaction: discord.Interaction, ctx, campaig
         return
     typed = ", ".join(f"{resource_name(f, lang)} {str(v).strip()}" for f, v in given.items())
     entry = TypedLoss(db_path, lang, name, write, post, campaign_id=campaign_id, investigator_id=investigator_id,
-                      player_id=player_id, san=f"{resource_name('san', lang)} {str(raw.get('san') or '').strip()}")
+                      player_id=player_id, san=f"{resource_name('san', lang)} {str(raw.get('san') or '').strip()}",
+                      ready=ready)
     rest = ", ".join(f"{resource_name(f, lang)} {str(v).strip()}" for f, v in given.items() if f != "san")
     await ask_typed_bout(interaction, entry, campaign_id, found, typed, public=public, rest=rest)
 
 
 async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, public: bool,
-                actor: Optional[object] = None, said: Optional[str] = None) -> None:
+                actor: Optional[object] = None, said: Optional[str] = None, followed=None) -> None:
     """The result. Lane S1: a public post that marks a hero dying carries that player's buttons. Lane S2: what a Sanity
     loss brings (the day's total, insanity, Roll INT on a public post). One change that does both carries both
     (pulp_next.join_views). Batch 14 S-2: after the bout question, said (the Keeper's answer) comes first and the post
@@ -210,8 +229,8 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
     from apps.discord_bot.pulp_next import con_view, dying_view, join_views
     from apps.discord_bot.sanity_day_views import follow, send_parts, send_post, with_lines
     actor = interaction.user.id if actor is None else actor
-    lines, view, news = follow(db_path, actor, res.campaign.id, res.investigator.id, res.san_event,
-                               lang, public=public)
+    lines, view, news = followed if followed is not None else follow(
+        db_path, actor, res.campaign.id, res.investigator.id, res.san_event, lang, public=public)
     dying = dying_view(db_path, res.states, lang, str(interaction.id)) if public else None
     con = con_view(db_path, res.campaign.id, res.investigator.id, res.hp_event_id, lang, str(interaction.id)) \
         if public else None                 # a big hit above 0: the player's Roll CON (as /pulp wound's)
