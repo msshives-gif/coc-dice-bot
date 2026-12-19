@@ -5319,6 +5319,18 @@ CATALOG: Dict[str, tuple] = {
     "b15t_on_post": ("🛡️ Paid from the hit's own post: the points come off that hit there (no **Enter the damage** needed).",
                      "🛡️ 在命中的帖子上支付：点数直接从该命中减去（无需 **输入伤害**）。"),
     # --- END b15t ---
+    # --- BEGIN fx15t: fix run FX15T (Tough Guy bound to the hit and the payment it was drawn for) ---
+    "fx15t_changed": ("**{name}**'s Tough Guy changed since these buttons were drawn, so nothing was done and no Luck was taken. The buttons now show what stands.",
+                      "**{name}** 的硬汉在这些按钮显示之后已有变化，因此什么也没做，也没有扣除幸运。按钮现在显示当前状态。"),
+    "fx15t_other_payment": ("This hit of **{name}**'s has already drawn on a Tough Guy payment; one hit draws on one payment only. Nothing was done.",
+                            "**{name}** 的这次命中已经使用过一笔硬汉支付；一次命中只能使用一笔支付。什么也没做。"),
+    "fx15t_settled": ("Already settled: Tough Guy took {off} off **{name}**'s hit here ({left} left of that payment). Nothing more was charged; the buttons now show what stands.",
+                      "已经结算：硬汉已从 **{name}** 在这里的命中中减去 {off}（该笔支付剩 {left}）。没有再扣除任何东西；按钮现在显示当前状态。"),
+    "fx15t_reverted": ("**{name}**'s line for this hit was reverted in the History, so it cannot be taken again with Tough Guy. The points Tough Guy took off it no longer count: they are back in the payment while it is open.",
+                       "**{name}** 这次命中的记录已在历史中撤销，因此不能再用硬汉重新结算。硬汉从中减去的点数不再计算：只要该笔支付未结束，这些点数就回到支付中。"),
+    "fx15t_revert_back": ("🛡️ Tough Guy had taken {off} off that hit: those points no longer count, and are back in **{name}**'s payment while it is open ({left} left; **Apply Tough Guy** on a hit's own post uses them).",
+                          "🛡️ 硬汉曾从这次命中中减去 {off}：这些点数不再计算，只要 **{name}** 的支付未结束就回到支付中（剩 {left}；在命中的帖子上按 **使用硬汉** 即可使用）。"),
+    # --- END fx15t ---
     # --- BEGIN b15j: batch 15 lane J (pushes on judged rolls; Battered; Insane skill augmentation; a Keeper on a prompt) ---
     "b15j_push_rec_later": ("Push can no longer change this week's recovery roll: something has changed this investigator's hit points or wound marks since. Nothing was rolled; the Keeper corrects the healing by hand if the table changes the result.",
         "这次每周恢复检定已不能再孤注一掷：此后该调查员的生命值或伤势标记已有改动。没有掷骰；如果牌桌改变了结果，由守秘人手动修正恢复量。"),

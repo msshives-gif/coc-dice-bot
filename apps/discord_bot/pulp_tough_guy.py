@@ -11,6 +11,10 @@ hero (the Luck is the hero's). When the post cannot tell whose hit it is (before
 Tough Guy, or hits on several of them), it carries one "Tough Guy" button that answers the presser privately with
 their own hero's buttons.
 
+Fix run FX15T: a hit draws on one payment only (its post then offers only what that payment has left); each button
+carries the payment it was drawn for and is refused in words when the post no longer offers it; a payment confirmed from
+a post is held for that post, or its hit taken again, in the Luck's own transaction (cocbot.pulp.tough_guy.pay_in_tx).
+
 ToughGuyButtons puts the buttons on a host view (the damage post's DamageView, row 1; a typed hit's ToughGuyView) and
 draws them again from the database after every press, so the labels follow what is open.
 """
@@ -22,7 +26,7 @@ from typing import Awaitable, Callable, List, Optional
 
 import discord
 
-from cocbot.characters.service import CharacterError, InvalidState
+from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import tough_guy as TG
@@ -58,15 +62,10 @@ async def _say(interaction, text: str) -> None:
         await interaction.response.send_message(text[:2000], ephemeral=True)
 
 
-def _applied_heroes(d) -> List[int]:
-    if d.applied_to is not None:
-        return [int(d.applied_to)]
-    return sorted({int(v[0]) for v in (d.detail.get("applied_hits") or {}).values()})
-
-
 def heroes(conn, about: About) -> List[int]:
-    """The heroes the post's buttons may be for: the ones its hits went to, and while hits are left on a damage post
-    every active participant but the attacker; only those with Tough Guy in force."""
+    """The heroes the post's buttons may be for: the ones its hits went to (fix run FX15T: each hit's own assignment),
+    and while hits are left on a damage post every active participant but the attacker; only those with Tough Guy in
+    force."""
     if about.damage_id is None:
         ids = [int(about.investigator_id)] if about.investigator_id is not None else []
     else:
@@ -74,7 +73,7 @@ def heroes(conn, about: About) -> List[int]:
         d = C.damage_by_id(conn, about.damage_id)
         if d is None or d.campaign_id is None or not d.hits:
             return []
-        ids = _applied_heroes(d)
+        ids = TG.applied_heroes(d)
         applied = d.detail.get("applied_hits") or {}
         if d.applied_to is None and len(applied) < len(d.hits):
             from cocbot.campaigns.service import CampaignService
@@ -85,13 +84,20 @@ def heroes(conn, about: About) -> List[int]:
 
 def hits_of(conn, about: About, investigator_id: int) -> Optional[List[TG.Hit]]:
     """The hero's hits written from this post (None: none applied to the hero yet)."""
-    if about.damage_id is None:
-        return [TG.typed_hit(conn, about.hit_of, about.full)]
-    from cocbot import combat as C
-    d = C.damage_by_id(conn, about.damage_id)
-    if d is None or int(investigator_id) not in _applied_heroes(d):
-        return None
-    return TG.post_hits(d.detail, investigator_id)
+    return TG.target_hits(conn, investigator_id, about.damage_id, about.hit_of, about.full)
+
+
+def offer(conn, about: About, investigator_id: int):
+    """Fix run FX15T: what the post offers the hero now: ("pay", the newest payment's event or 0) when the hit has
+    drawn on no payment and none is open; ("apply", the open payment's event, its points left) when one is open and the
+    hit has drawn on no other; None when the hit drew on a payment that is no longer open (nothing more for it)."""
+    p = TG.payment(conn, about.campaign_id, investigator_id)
+    bound = TG.bound_payment(conn, investigator_id, about.damage_id, about.hit_of)
+    if bound is None and (p is None or p.left <= 0):
+        return "pay", (p.event if p is not None else 0), 0
+    if p is not None and p.left > 0 and bound in (None, p.event):
+        return "apply", p.event, p.left
+    return None
 
 
 def _cost(key: str) -> int:
@@ -105,7 +111,9 @@ Changed = Callable[[object, Callable], Awaitable[None]]       # (the post's mess
 
 class ToughGuyButtons:
     """The Tough Guy buttons of one post, on a host view. fixed: the hero they are for (the private answer to the
-    general button); changed: draws the post again (its message, a send for parts past it)."""
+    general button); changed: draws the post again (its message, a send for parts past it). Fix run FX15T: each
+    button carries the payment it was drawn for (pay: the newest payment then) and its press is refused in words when
+    that is no longer what the post offers."""
 
     def __init__(self, db_path: str, lang: str, about: About, changed: Changed, row: Optional[int] = None,
                  fixed: Optional[int] = None, post_message=None):
@@ -128,15 +136,18 @@ class ToughGuyButtons:
                 return
             iid = who[0]
             key = TG.in_force(conn, self.about.campaign_id, iid)[0]
-            p = TG.open_payment(conn, self.about.campaign_id, iid)
-        if p is None:
+            now = offer(conn, self.about, iid)
+        if now is None:
+            return
+        action, drawn, left = now
+        if action == "pay":
             self._add(host, label("b15t_btn_pay", self.lang, 80, cost=_cost(key or "tough_guy")),
-                      discord.ButtonStyle.primary, lambda i: self._press(i, "pay"))
+                      discord.ButtonStyle.primary, lambda i: self._press(i, "pay", drawn))
         else:
-            self._add(host, label("b15t_btn_apply", self.lang, 80, left=p.left), discord.ButtonStyle.primary,
-                      lambda i: self._press(i, "apply"))
+            self._add(host, label("b15t_btn_apply", self.lang, 80, left=left), discord.ButtonStyle.primary,
+                      lambda i: self._press(i, "apply", drawn))
             self._add(host, label("b15t_btn_end", self.lang, 80), discord.ButtonStyle.secondary,
-                      lambda i: self._press(i, "end"))
+                      lambda i: self._press(i, "end", drawn))
 
     def _add(self, host, text: str, style, callback) -> None:
         b = discord.ui.Button(label=text, emoji="🛡️" if not self.items else None, style=style, row=self.row)
@@ -188,7 +199,18 @@ class ToughGuyButtons:
         await interaction.response.send_message(render("b15t_general_reply", lang), view=view, ephemeral=True)
 
     # --- the presses --------------------------------------------------------------------------------------------
-    async def _press(self, interaction: discord.Interaction, action: str) -> None:
+    def _stale(self, conn, iid: int, name: str) -> Msg:
+        """FX15T: what stands now, said when a button no longer matches it (nothing is written)."""
+        about = self.about
+        bound = TG.bound_payment(conn, iid, about.damage_id, about.hit_of)
+        if bound is not None:
+            p = TG.payment(conn, about.campaign_id, iid)
+            hits = hits_of(conn, about, iid) or []
+            left = p.left if p is not None and p.event == bound else 0
+            return Msg("fx15t_settled", name=name, off=sum(h.off for h in hits), left=left)
+        return Msg("fx15t_changed", name=name)
+
+    async def _press(self, interaction: discord.Interaction, action: str, drawn: int) -> None:
         lang = _lang(self.db_path, interaction)
         cid = self.about.campaign_id
         with get_conn(self.db_path) as conn:
@@ -198,20 +220,23 @@ class ToughGuyButtons:
                 return
             iid, player, by_player = who
             key, why = TG.in_force(conn, cid, iid)
-            p = TG.open_payment(conn, cid, iid)
             hits = hits_of(conn, self.about, iid)
             name = TG._name(conn, iid)
-            if key is not None and hits:
-                why = TG.redo_refusal(conn, cid, iid, hits, name)
+            now = offer(conn, self.about, iid)
+            kind = "pay" if action == "pay" else "apply"           # End is drawn beside Apply
+            stale = None if now is not None and (now[0], now[1]) == (kind, drawn) else self._stale(conn, iid, name)
+            if key is not None and hits and stale is None and action != "end":
+                why = TG.redo_refusal(conn, cid, iid, hits, name,
+                                      TG.own_lines(conn, self.about.damage_id, iid, hits))
         if key is None:
             await _say(interaction, f"⚠️ {localize(why or Msg('b15t_no_talent', name=name), lang)}")
             return
-        if action == "pay" and p is not None or action != "pay" and p is None:
-            await _say(interaction, f"⚠️ {render('b15t_open_now' if p is not None else 'b15t_none_open', lang, name=name)}")
+        if stale is not None:                       # rule 1: the button acts on what it was drawn for, or not at all
+            await _say(interaction, f"⚠️ {localize(stale, lang)}")
             await self._redraw(interaction)
             return
         if action == "end":
-            await self._end(interaction, iid, name, lang)
+            await self._end(interaction, iid, name, drawn, lang)
             return
         if hits is not None and not any(h.full > h.off for h in hits):
             await _say(interaction, f"⚠️ {render('b15t_nothing', lang, name=name)}")
@@ -220,81 +245,72 @@ class ToughGuyButtons:
             await _say(interaction, f"⚠️ {localize(why, lang)}")
             return
         if action == "pay":
-            await self._pay(interaction, iid, player, by_player, key, hits, lang)
-        elif hits is None:
-            await self._hold(interaction, iid, name, lang)
+            await self._pay(interaction, iid, player, by_player, key, drawn, lang)
         else:
-            await self._redo(interaction, iid, by_player, hits, lang)
+            await self._draw(interaction, iid, by_player, drawn, lang)
 
-    async def _pay(self, interaction, iid: int, player, by_player: bool, key: str, hits, lang: str) -> None:
+    def _where(self) -> dict:
+        a = self.about
+        return dict(damage_id=a.damage_id, hit_of=a.hit_of, full=a.full)
+
+    async def _pay(self, interaction, iid: int, player, by_player: bool, key: str, last: int, lang: str) -> None:
+        """FX15T: the Luck, the hold or the hit taken again, and the use are written in the spend's one transaction
+        (TG.pay_in_tx, everything read again at Confirm); the result is posted after."""
         from apps.discord_bot.pulp_views import start_spend
         from apps.discord_bot.views import Ctx
-        with get_conn(self.db_path) as conn:
-            last = TG.payment(conn, self.about.campaign_id, iid)
-        request = f"b15t:{self.about.key}:{iid}:{last.event if last is not None else 0}"
+        request = f"b15t:{self.about.key}:{iid}:{last}"
         ctx = Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
                   channel_id=getattr(interaction, "channel_id", None))
+        box: dict = {}
+        cid, presser = self.about.campaign_id, interaction.user.id
+
+        def in_tx(conn, event_id: int) -> None:
+            box["done"] = TG.pay_in_tx(conn, presser, cid, iid, event_id, last, player=by_player, **self._where())
 
         async def then(result) -> None:
-            if hits:                                    # applied already: taken again with the points off
-                await self._redo(interaction, iid, by_player, hits, lang)
+            done = box.get("done")
+            if done is not None and done[1] is not None:
+                await self._posted(interaction, iid, done, lang)
             else:
                 await self._redraw(interaction)
         await start_spend(interaction, ctx, "talent_spend", talent_key=key, request_key=request, then=then,
-                          actor=None if by_player else player, receipt=False)
+                          actor=None if by_player else player, receipt=False, in_tx=in_tx)
 
-    async def _hold(self, interaction, iid: int, name: str, lang: str) -> None:
+    async def _draw(self, interaction, iid: int, by_player: bool, drawn: int, lang: str) -> None:
+        """FX15T: Apply Tough Guy (N left) for the payment the button was drawn for: held for this post before its
+        Apply, or the hit taken again after it; one transaction (TG.draw)."""
         try:
             with get_conn(self.db_path) as conn:
-                conn.execute("BEGIN IMMEDIATE")
-                try:
-                    p = TG.open_payment(conn, self.about.campaign_id, iid)
-                    if p is None:
-                        raise InvalidState(Msg("b15t_none_open", name=name))
-                    if not TG.held_for(conn, p, iid, self.about.damage_id):
-                        TG.record(conn, TG.HOLD, p, iid, interaction.user.id, damage_id=self.about.damage_id)
-                except Exception:
-                    conn.rollback()
-                    raise
-                conn.commit()
-        except CharacterError as e:
-            await _say(interaction, f"⚠️ {localize(e.args[0] if e.args else e, lang)}")
-            return
-        await _say(interaction, render("b15t_held", lang, name=name, left=p.left))
-        await self._redraw(interaction)
-
-    async def _end(self, interaction, iid: int, name: str, lang: str) -> None:
-        try:
-            with get_conn(self.db_path) as conn:
-                conn.execute("BEGIN IMMEDIATE")
-                try:
-                    p = TG.open_payment(conn, self.about.campaign_id, iid)
-                    if p is None:
-                        raise InvalidState(Msg("b15t_none_open", name=name))
-                    TG.record(conn, TG.END, p, iid, interaction.user.id)
-                except Exception:
-                    conn.rollback()
-                    raise
-                conn.commit()
-        except CharacterError as e:
-            await _say(interaction, f"⚠️ {localize(e.args[0] if e.args else e, lang)}")
-            return
-        await _say(interaction, render("b15t_ended", lang, name=name, left=p.left))
-        await self._redraw(interaction)
-
-    async def _redo(self, interaction, iid: int, by_player: bool, hits, lang: str) -> None:
-        """The hit taken again (cocbot.pulp.tough_guy.redo) and its result posted with its wound buttons; the post
-        drawn again."""
-        about = self.about
-        try:
-            with get_conn(self.db_path) as conn:
-                p, out, taken = TG.redo(conn, interaction.user.id, about.campaign_id, iid, hits, player=by_player,
-                                        damage_id=about.damage_id, hit_of=about.hit_of)
+                done = TG.draw(conn, interaction.user.id, self.about.campaign_id, iid, player=by_player,
+                               payment_event=drawn, **self._where())
                 name = TG._name(conn, iid)
         except CharacterError as e:
             await _say(interaction, f"⚠️ {localize(e.args[0] if e.args else e, lang)}")
             await self._redraw(interaction)
             return
+        if done[1] is None:
+            await _say(interaction, render("b15t_held", lang, name=name, left=done[0].left))
+            await self._redraw(interaction)
+            return
+        await self._posted(interaction, iid, done, lang)
+
+    async def _end(self, interaction, iid: int, name: str, drawn: int, lang: str) -> None:
+        try:
+            with get_conn(self.db_path) as conn:
+                p = TG.end(conn, interaction.user.id, self.about.campaign_id, iid, drawn)
+        except CharacterError as e:
+            await _say(interaction, f"⚠️ {localize(e.args[0] if e.args else e, lang)}")
+            await self._redraw(interaction)
+            return
+        await _say(interaction, render("b15t_ended", lang, name=name, left=p.left))
+        await self._redraw(interaction)
+
+    async def _posted(self, interaction, iid: int, done, lang: str) -> None:
+        """The hit taken again (written already) posted with its wound buttons; the post drawn again."""
+        p, out, taken = done
+        about = self.about
+        with get_conn(self.db_path) as conn:
+            name = TG._name(conn, iid)
         line = render("b15t_redone", lang, name=name, off=taken, left=p.left - taken)
         if about.damage_id is not None:
             await self._post_damage(interaction, iid, name, out, line, lang)

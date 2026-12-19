@@ -92,6 +92,119 @@ class ClosingCTests(rs.RsBase):
         self.assertIn("Nothing is left of this Tough Guy payment", play.text_of(entered.response.calls[0]))
         self.assertEqual(self.values()[0], 13)
 
+    def _tough_helpers(self):
+        play.PulpDiscordTests.give(self, "tough_guy")
+
+        def press(view, words, uid=ALICE):
+            i = play.it(uid, TABLE, message=Message())
+            self.arun(next(b for b in view.children if words in (b.label or "")).callback(i))
+            return i
+
+        def pay(view):
+            asked = press(view, "Tough Guy (10 Luck)")
+            self.arun(asked.response.calls[0][2]["view"].confirm_button.callback(play.it(ALICE, TABLE)))
+        return press, pay
+
+    def test_tough_guy_acts_on_the_hit_and_payment_it_was_drawn_for(self):
+        # fix run FX15T (Pulp Cthulhu p. 24). T-1: a later hit typed while the confirmation is open: refused at Confirm,
+        # no Luck. T-2: a 13 is cut to 8 by one payment, then its post offers nothing more. T-4: an old End pressed
+        # after a new payment is refused, the new one kept. T-8: the Keeper reverts the line Tough Guy wrote: its 3
+        # points are back in the payment.
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.pulp import tough_guy as TG
+        press, pay = self._tough_helpers()
+
+        def hit(n):
+            return self.kadjust("Ada", hp=f"-{n}")[2]["view"]
+
+        def left():
+            with self.conn() as c:
+                return TG.payment(c, self.cid, self.ada_id).left
+        asked = press(hit(7), "Tough Guy (10 Luck)")                        # 24 -> 17
+        hit(1)                                                              # 16
+        self.arun(asked.response.calls[0][2]["view"].confirm_button.callback(play.it(ALICE, TABLE)))
+        self.assertEqual((self.values()[0], self.values()[3]), (16, 50))
+        big = hit(13)                                                       # 3
+        pay(big)                                                            # 8
+        self.assertEqual((self.values()[0], self.values()[3]), (8, 40))
+        self.assertFalse([b for b in big.children if "Tough Guy" in (b.label or "")])
+        first = hit(2)
+        pay(first)                                                          # 8 again, 3 left, drawn on its post
+        press(hit(1), "End of Tough Guy round")                             # 7
+        pay(hit(2))                                                         # 7 again, a new payment: 3 left
+        refused = press(first, "End of Tough Guy round")
+        self.assertIn("Already settled", play.text_of(refused.response.calls[0]))
+        self.assertEqual((left(), self.values()[3]), (3, 20))
+        press(hit(4), "Apply Tough Guy (3 left)")                           # 6
+        self.assertEqual((self.values()[0], left()), (6, 0))
+        line = self.q("SELECT MAX(event_id) FROM campaign_events WHERE investigator_id=? AND field='hp' "
+                      "AND kind != 'revert'", self.ada_id)[0][0]
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.cid, line)
+            self.assertEqual(TG.revert_note(c, line), (self.ada_id, 3, 3))
+        self.assertEqual((self.values()[0], left()), (7, 3))
+
+    def test_tough_guy_held_for_its_post_and_a_volley_to_zero(self):
+        # fix run FX15T (Pulp Cthulhu p. 24). T-3: paid on the 7's post, the 2's Apply takes nothing and the 7's takes 5.
+        # T-5: at 6 HP a volley of 4, 3 and 2 ends at 0 (the last a hit at 0's line); Tough Guy takes it again: 2.
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_rest import SheetRestService
+        press, pay = self._tough_helpers()
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ERIN, self.erin_id, "Brawl", 60)
+            InvestigatorService(c).set_skill(ERIN, self.erin_id, "Handgun", 60)
+            SheetRestService(c).add_weapon(ERIN, self.erin_id, name=".38 revolver", skill="Handgun", damage="1D10",
+                                           attacks="1 (3)", ammo="6")
+
+        def post(skill, *dice, **opts):
+            i = play.it(ERIN, TABLE)
+            play.feed(*dice)
+            self.arun(self.bot.tree.get_command("check").callback(i, skill, **opts))
+            calls = list(i.response.calls) + [(None, a, k) for a, k in i.followup.calls]
+            view = next((k["view"] for _, _, k in calls if type(k.get("view")).__name__ == "DamageView"), None)
+            if view is None:                                    # one hit: its damage is rolled by its button
+                p = play.it(ERIN, TABLE, message=Message())
+                play.feed(*opts.get("_damage", ()))
+                self.arun(i.response.calls[0][2]["view"].damage_buttons[0].callback(p))
+                view = p.response.calls[0][2]["view"]
+            view.message = Message()
+            return view
+
+        def apply(view):
+            i = play.it(KEEPER, TABLE)
+            self.arun(view.apply_button.callback(i))
+            chooser = i.response.calls[0][2]["view"]
+            chooser.select._values = [str(self.ada_id)]
+            i = play.it(KEEPER, TABLE)
+            self.arun(chooser.select.callback(i))
+            if getattr(i.response.calls[0][2].get("view"), "investigator_id", None) is not None:   # which hits: all
+                hits = i.response.calls[0][2]["view"]
+                hits.select._values = [o.value for o in hits.select.options]
+                self.arun(hits.select.callback(play.it(KEEPER, TABLE)))
+
+        def brawl(d3, d4):
+            play.feed(1, 2)
+            i = play.it(ERIN, TABLE)
+            self.arun(self.bot.tree.get_command("check").callback(i, "Brawl", weapon="unarmed"))
+            p = play.it(ERIN, TABLE, message=Message())
+            play.feed(d3, d4)
+            self.arun(i.response.calls[0][2]["view"].damage_buttons[0].callback(p))
+            view = p.response.calls[0][2]["view"]
+            view.message = Message()
+            return view
+        two, seven = brawl(1, 1), brawl(3, 4)                               # 1D3 + DB 1D4: 2 and 7
+        pay(seven)
+        apply(two)
+        self.assertEqual(self.values()[0], 22)
+        apply(seven)
+        self.assertEqual(self.values()[0], 20)
+        self.put(hp=6)
+        volley = post("Handgun", 3, 3, 3, 4, 3, 3, 3, 3, 3, 3, 3, 2, shots=3, weapon=".38 revolver")   # 33s: 4, 3, 2
+        apply(volley)
+        self.assertEqual(self.values()[0], 0)
+        pay(volley)
+        self.assertEqual((self.values()[0], self.values()[3]), (2, 30))
+
     def test_heavy_hitter_paid_again_after_its_give_back_counts_once(self):
         # C-6: Ada (04) and Erin (05) fight back with Brawl 60; Ada pays Heavy Hitter, a Keeper says Erin attacked, so
         # the 10 Luck comes back; Ada wins the tie with 3 Luck and pays again (37): that payment counts and a third is

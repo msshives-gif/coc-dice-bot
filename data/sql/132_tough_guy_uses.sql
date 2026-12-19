@@ -7,6 +7,9 @@ PRAGMA foreign_keys = ON;
 --         Enter the damage)
 --   hold  "Apply Tough Guy" pressed on a damage post before the Keeper applied it (damage_id)
 --   end   "End of Tough Guy round": what is left is given up
+-- lines (fix run FX15T, on a use): JSON [[hit number, the hit-point line the hit stands as (null: nothing written),
+--   the points taken off it in all]]; a payment's use is read from the newest row of each hit whose line stands, so
+--   a line the Keeper reverts gives its points back. Empty on rows copied from combat_soak (their amount counts).
 -- combat_soak (migration 123) is no longer written. Every payment made before this migration is closed with an
 -- "end" row, so no old payment is drawn on again; the points combat_soak recorded are copied as "use" rows.
 
@@ -22,6 +25,7 @@ CREATE TABLE IF NOT EXISTS tough_guy_uses (
   hit_of          INTEGER,
   hp_event_id     INTEGER,
   actor_user_id   TEXT,
+  lines           TEXT,
   created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 

@@ -135,14 +135,15 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
                       round_number: int = 0, talent_key: str = "", request_key: Optional[str] = None,
                       halve: bool = True, then: Optional[Callable[[object], Awaitable[None]]] = None,
                       still: Optional[Callable[[object], object]] = None, actor: Optional[object] = None,
-                      receipt: bool = True) -> bool:
+                      receipt: bool = True, in_tx: Optional[Callable[[object, int], None]] = None) -> bool:
     """One Luck action: the private confirmation from ``PulpService.preview`` (refused there when the
     action would be refused), then Confirm runs the action with the prompt's key as request_id
     (``request_key``, by default the id of ``interaction``; CX1). False: refused, no prompt shown. ``still`` (Avoid death,
     Stay conscious from a button): read at Confirm inside the spend's transaction; a Msg refuses, spending nothing.
     Batch 15, lane T: ``actor``: whose spend it is when not the presser's (a Keeper pressing Tough Guy on a hit's post
     for the hero's player: the player's spend, as a Keeper's CON press is the player's roll); ``receipt`` False: no
-    Enter the damage (the hit's own post takes the points off)."""
+    Enter the damage (the hit's own post takes the points off). Fix run FX15T: ``in_tx`` (talent spends): run at Confirm
+    inside the spend's transaction with the payment's event; a refusal there spends nothing."""
     guild, channel = interaction.guild_id, getattr(interaction, "channel_id", None)
     who = interaction.user.id if actor is None else actor
     key = request_key if request_key is not None else str(interaction.id)
@@ -180,7 +181,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
             return svc.halve_sanity(uid, loss, resilient, halve=halve, **where)
         if kind == "stay_conscious":
             return svc.stay_conscious(uid, round_number, still=still, **where)
-        return svc.talent_spend(uid, talent_key, **where)
+        return svc.talent_spend(uid, talent_key, in_tx=in_tx, **where)
 
     after = None
     poster = None
@@ -201,6 +202,21 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
     if soak and not receipt:        # batch 15, lane T: paid on the hit's own post, which takes the points off
         prompt += "\n\n" + render("b15t_on_post", ctx.lang)
         outcome = lambda res: f"{outcome_text(res, ctx.lang, camp, held)}\n{render('b15t_on_post', ctx.lang)}"  # noqa: E731
+    if soak and receipt and in_tx is None and hero.ctx is not None:   # fix run FX15T, T-2: one payment open at a time
+        from cocbot.characters.service import InvalidState
+        from cocbot.i18n import Msg
+        from cocbot.pulp import tough_guy as TG
+        cid_, iid_, name_ = hero.ctx.campaign.id, hero.inv.id, hero.inv.name
+        with get_conn(ctx.db_path) as conn:
+            if TG.open_payment(conn, cid_, iid_) is not None:
+                await interaction.response.send_message(f"⚠️ {render('b15t_open_now', ctx.lang, name=name_)}",
+                                                        ephemeral=True)
+                return False
+
+        def in_tx(conn, event_id: int) -> None:     # noqa: F811 - read again at Confirm
+            before = TG.payment(conn, cid_, iid_, before=event_id)
+            if before is not None and before.left > 0:
+                raise InvalidState(Msg("b15t_open_now", name=name_))
     if soak and receipt and hero.ctx is not None:   # batch 15 T: a hit already applied: its own post's buttons
         from cocbot.pulp.tough_guy import latest_is_loss
         with get_conn(ctx.db_path) as conn:

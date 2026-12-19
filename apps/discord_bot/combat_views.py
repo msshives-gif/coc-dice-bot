@@ -1551,10 +1551,14 @@ def _paid_soak(conn, d: C.Damage, investigator_id: int) -> Optional[dict]:
     """Batch 15, lane T (Pulp Cthulhu p. 24): the target's open Tough Guy payment this Apply draws on: one paid at or
     after the attack roll and not drawn on yet (paying first), or one held for this post (Apply Tough Guy pressed
     before the Apply) or already drawn on by another of its hits. A leftover from an earlier hit is not taken here on
-    its own: the player chooses on the post (ours). {"event", "allowance", "cost", "key", "left", "payment"}; None."""
+    its own: the player chooses on the post (ours). Fix run FX15T: "not drawn on yet" means not held or used anywhere
+    (paid by the command): a payment made on another post is held for that post and is not taken here. {"event", "allowance", "cost", "key", "left", "payment"}; None."""
     from cocbot.pulp import tough_guy as TG
     p = TG.open_payment(conn, d.campaign_id, investigator_id)
     if p is None:
+        return None
+    bound = TG.bound_payment(conn, investigator_id, damage_id=d.id)  # fix run FX15T: a hit draws on one payment
+    if bound is not None and bound != p.event:
         return None
     since = None
     if d.roll_id is not None:
@@ -1654,13 +1658,15 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
                 amount = C.through(C.through(d.hits[n - 1]["total"], d.armour), own)
                 planned, room = planned + min(room, max(0, amount)), room - min(room, max(0, amount))
             if planned:
-                TG.record(conn, TG.USE, soak["payment"], investigator_id, actor_id, planned, damage_id=d.id)
-                reserved = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+                reserved = TG.record(conn, TG.USE, soak["payment"], investigator_id, actor_id, planned,
+                                     damage_id=d.id)
             left = soak["left"]
     except Exception:
         conn.rollback()
         raise
     conn.commit()
+    from cocbot.pulp.tough_guy import mark
+    since = mark(conn)                                    # fix run FX15T: every line this Apply writes is the post's
     rows = []
     hits = d.hits
     weapon = d.weapon_name or "unarmed"
@@ -1699,9 +1705,12 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
         tough.append((n, res.hp_event_id, full, full - amount))
     if tough:                                             # batch 15 T: the post learns the lines it wrote
         from cocbot.pulp import tough_guy as TG
-        TG.store_hits(conn, d.id, investigator_id, [TG.Hit(n, ev, f, off, (f"{weapon}: hit {n} of {len(hits)}" if
-                                                                            len(hits) > 1 else f"{weapon}: damage"))
-                                                     for n, ev, f, off in tough])
+        written = [TG.Hit(n, ev, f, off, (f"{weapon}: hit {n} of {len(hits)}" if len(hits) > 1 else f"{weapon}: damage"))
+                   for n, ev, f, off in tough]
+        TG.store_hits(conn, d.id, investigator_id, written,
+                      TG.lines_since(conn, d.campaign_id, investigator_id, since))   # FX15T: a hit at 0's line too
+        if reserved is not None:                          # FX15T: the use row says what each hit really took
+            TG.finish_use(conn, reserved, written)
         conn.commit()
     if soak is not None and soak.get("left_out") is None:
         soak = dict(soak, taken=taken)

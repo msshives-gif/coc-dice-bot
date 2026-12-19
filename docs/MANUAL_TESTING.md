@@ -1006,7 +1006,7 @@ Follow the steps in order: each leaves things as the next one expects.
 1. K, in C: `/keeper adjust investigator:Ada hp:-3`.
    - [ ] The public post carries **Tough Guy (10 Luck)** (K's press would open the confirmation for Ada's Luck, the hit being applied to one hero). A presses it and confirms: Luck 50 → 40, a post says the hit was taken back and applied again with 3 off (2 left); Ada is at 24; the post's buttons are now **Apply Tough Guy (2 left)** and **End of Tough Guy round**; History shows the -3, its revert "Tough Guy", and no new line (nothing got through).
 2. K: `/keeper adjust investigator:Ada hp:-6`; K presses **Apply Tough Guy (2 left)** (for an absent player).
-   - [ ] Ada 24 → 20; the new post names 2 off, 0 left; the buttons go back to **Tough Guy (10 Luck)**.
+   - [ ] Ada 24 → 20; the new post names 2 off, 0 left; that post then has no Tough Guy buttons (fix run FX15T: its hit drew on a payment now used up); a new hit's post offers **Tough Guy (10 Luck)**.
 3. K: `/keeper adjust investigator:Ada hp:-4`, then `hp:-1`; A presses **Tough Guy (10 Luck)** on the -4 post.
    - [ ] Refused in words (a later change to Ada's hit points stands); no Luck taken. After K reverts the -1 in History, the same press works.
 4. Erin attacks Ada (`/check Brawl weapon:unarmed`, **Roll damage**); A presses **Tough Guy (10 Luck)** on the damage post before K's Apply, confirms; K **Apply to…** Ada.
@@ -1017,6 +1017,12 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] The confirmation (when Ada's last HP line is a loss) points to the hit's own post. End says the points left are given up. The receipt says nothing is left of the payment.
 7. A quiet `/keeper adjust investigator:Ada hp:-2 quiet:True` and a hit to Erin (no Tough Guy): no Tough Guy buttons. In a standard 7e campaign, or with Ada's talents suspended: none either.
 8. Once more in 简体中文 for steps 1-2.
+9. Fix run FX15T. K: `/keeper adjust investigator:Ada hp:-7`; A presses **Tough Guy (10 Luck)** and leaves the confirmation open; K: `hp:-1`; A confirms.
+   - [ ] Refused in words; Luck unchanged; no new History line.
+10. Two damage posts on Ada (2 and 7), neither applied: A pays on the 7's post; K applies the 2, then the 7.
+   - [ ] The 2 goes in whole; 5 come off the 7. An old **End of Tough Guy round** pressed after a new payment is refused in words and the new payment keeps its points.
+11. K reverts in History the line a Tough Guy press wrote.
+   - [ ] The revert's post says Tough Guy's points for that hit are back in the payment; a later hit's post offers **Apply Tough Guy (n left)** with them.
 ### Batch fifteen, lane J: pushes on judged rolls, Battered, Insane skill augmentation, a Keeper on a prompt (K the Keeper, A and B players; Masks a Pulp campaign at #table C with A's Ada; Lamp a standard 7e campaign with B's Bob)
 1. K: `/keeper adjust investigator:Ada hp:-30` (Ada at 5 HP: Dying); A presses **Roll CON (dying)** until it fails.
    - [ ] Ada is Dead in place of Dying; the roll carries **Push** and **Spend Luck…**, and no line saying it cannot be pushed. A pushes with a line: a success lifts Dead, Dying is back with **Roll CON (dying)**, and the post says the push did it; no Luck is spent. A failed push leaves Dead and carries the Keeper's line about a worse consequence. After a push, Luck is refused on either roll; after Luck, Push is gone.

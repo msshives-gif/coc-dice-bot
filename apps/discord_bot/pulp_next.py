@@ -1250,7 +1250,8 @@ class SoakView(OwnedView):
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        reserved = self._take(hero, off) if self.event_id is not None and off else None
+        absorbed = damage - taken          # fix run FX15T, T-7: only what this hit really lost is used of the payment
+        reserved = self._take(hero, absorbed) if self.event_id is not None and absorbed else None
         if reserved is False:           # batch 15, lane T: the post's buttons drew on the payment meanwhile
             await _say(interaction, f"⚠️ {render('b15t_receipt_used', lang)}")
             return
@@ -1286,8 +1287,7 @@ class SoakView(OwnedView):
                 if p is None or p.event != int(self.event_id) or p.left < off:
                     conn.rollback()
                     return False
-                TG.record(conn, TG.USE, p, hero.inv.id, self.ctx.owner_id, off)
-                use = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+                use = TG.record(conn, TG.USE, p, hero.inv.id, self.ctx.owner_id, off)
             except Exception:
                 conn.rollback()
                 raise

@@ -608,7 +608,7 @@ class PulpService:
              request_id: Optional[object], plan: Callable[[_Hero, int], Dict[str, object]],
              expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None,
              still: Optional[Callable[[sqlite3.Connection], object]] = None,
-             any_ruleset: bool = False) -> PulpActionResult:
+             any_ruleset: bool = False, in_tx: Optional[Callable[[object, int], None]] = None) -> PulpActionResult:
         """One action: resolve the hero, check the Pulp ruleset is in force, let ``plan`` compute
         the outcome (raising before anything is written), compare it with the confirmation's
         ``expect`` (DX1), then write and apply it atomically. A replay answers before any of this.
@@ -635,6 +635,9 @@ class PulpService:
             outcome = plan(hero, int(hero.inv.luck))
             self._check_expected(expect, hero, outcome)
             result = self._apply(actor_id, hero, kind, request_id, outcome, expect_rev=expect_rev)
+            if in_tx is not None:         # fix run FX15T: what the spend pays for, in this transaction or not at all
+                from cocbot.pulp.one_tx import Shared
+                in_tx(Shared(self.conn), result.event_id)
         except Exception:
             self.conn.rollback()
             raise
@@ -1006,13 +1009,16 @@ class PulpService:
     # --- talents with a fixed Luck cost (1.8) -----------------------------------------------------
     def talent_spend(self, actor_id: object, talent_key: str, guild_id: Optional[object] = None,
                      channel_id: Optional[object] = None, request_id: Optional[object] = None,
-                     expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None) -> PulpActionResult:
-        """Spend a talent's fixed Luck cost (e.g. Tough Guy 10); the hero must have the talent."""
+                     expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None,
+                     in_tx: Optional[Callable[[object, int], None]] = None) -> PulpActionResult:
+        """Spend a talent's fixed Luck cost (e.g. Tough Guy 10); the hero must have the talent. Fix run FX15T: in_tx
+        (connection, the payment's event) runs inside the spend's transaction; its refusal undoes the Luck too."""
         key = str(talent_key or "").strip().lower()
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             return self._outcome(self._talent_spend_terms(hero, luck, key), "talent_key", "talent_roll")
-        return self._run(actor_id, guild_id, channel_id, "talent_spend", request_id, plan, expect, expect_rev)
+        return self._run(actor_id, guild_id, channel_id, "talent_spend", request_id, plan, expect, expect_rev,
+                         in_tx=in_tx)
 
     # --- 2.15 healing --------------------------------------------------------------------------
     def heal(self, actor_id: object, kind: str, rng=None, extreme: bool = False, medicine_success: bool = False,

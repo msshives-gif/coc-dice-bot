@@ -497,9 +497,10 @@ What decides what:
   nothing.
 - **The applied post**: after several hits it carries the buttons of the states held after the last hit only, said
   once at its end; a hit's own line does not point to a button. **Apply to…** does not list the attacker.
-- **Tough Guy and Apply** (Pulp Cthulhu p. 24; sweep C, batch 15 lane T): when the target's Tough Guy payment
-  (`/pulp talent_luck`, or the post's own button) was made in the campaign at or after the attack roll and nothing has
-  been taken off it yet, or its player pressed **Apply Tough Guy** on this post before the Apply, **Apply to…** takes
+- **Tough Guy and Apply** (Pulp Cthulhu p. 24; sweep C, batch 15 lane T, fix run FX15T): when the target's Tough Guy
+  payment was made with `/pulp talent_luck` in the campaign at or after the attack roll and is not yet held or drawn on
+  anywhere, or was paid or **Apply Tough Guy** pressed on this post before the Apply (a payment made on another post is
+  held for that post and is not taken here), **Apply to…** takes
   what is left of it (up to 5 in all, the talent's data) off this attack's hits after armour, and the applied post
   says so. A hit of 2 leaves 3 of the payment for the hero's next hit. Apply leaves out a payment of a hero whose
   talents are suspended (Amnesia), or in a campaign that does not play Pulp Cthulhu (not taken off, not used up), and
@@ -517,7 +518,15 @@ What decides what:
   hero's own player; a Keeper may press them for an absent player once the hit is applied to one hero. When a damage
   post cannot tell whose hit it is (before the Apply with several heroes holding Tough Guy) it carries one **Tough
   Guy** button that answers each player privately with their own hero's buttons. The receipt's **Enter the damage**
-  takes off at most what is left of its payment, and says so when nothing is.
+  takes off at most what is left of its payment, and says so when nothing is; it uses only what the hit really lost.
+  Fix run FX15T: a hit draws on one payment only, so once it has, its post offers only what that payment has left and
+  never a new payment; each button carries the payment it was drawn for and is refused in words, nothing written, when
+  that changed; at Confirm the Luck, the hold or the hit written again, and the use are one transaction, read again
+  there (a hit applied meanwhile is taken again; a later hit-point change refuses, no Luck taken). The post keeps every
+  hit-point line its Apply wrote for the hero, a hit at 0's line too, and does not count them as a later change.
+  Buttons are worked out per hero from each hit's own target. A line Tough Guy wrote that a Keeper reverts in the
+  History no longer counts against the payment (its points are back while the payment is open) and the revert's post
+  says so.
 - **The weapons list** (sweep D; Keeper Rulebook pp. 401-405, Pulp Cthulhu pp. 256-261): the weapon form's page has
   **Pick from list**: browse by kind (melee and thrown, handguns, rifles, shotguns, submachine guns, machine guns,
   explosives and other) or search by name (English or Chinese, any part), see a card of what will be filled in, and
