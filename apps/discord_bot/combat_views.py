@@ -186,7 +186,7 @@ def chainsaw_line(conn, roll, lang: str) -> Optional[str]:
         return None
     if len(saws) == len(ws):
         return render("cs_c_saw_fumble", lang, name=roll.investigator_name or "?", weapon=saws[0].name, low=low)
-    return render("cs_c_saw_maybe", lang, weapon=saws[0].name, low=low, natural=f"{roll.natural:02d}")
+    return render("fxclc_saw_maybe", lang, weapon=saws[0].name, low=low, natural=f"{roll.natural:02d}")
 
 
 def heavy_hitter_line(conn, roll, lang: str) -> Optional[str]:
@@ -818,13 +818,20 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             detail["ammo"] = [ammo, ammo - fired]
         else:
             detail["ammo"] = "hand"
-        dmg, new = C.store_damage(conn, key, first_roll, user_id, plan.campaign.id if plan.campaign else None, inv.id,
+        dmg, new = C.store_damage(conn, key, first_roll, user_id, _plan_campaign(plan), inv.id,
                                   weapon.name if weapon else "", detail, commit=False)
     except Exception:
         conn.rollback()
         raise
     conn.commit()
     return dmg, plan, new
+
+
+def _plan_campaign(plan) -> Optional[int]:
+    """Fix run FXCLC, C-3: the campaign of a roll planned here, as cocbot.campaigns.standing.roll_campaign reads a stored
+    one: None when the roll took no campaign scope (an outsider's roll in a campaign channel is a personal roll)."""
+    from cocbot.rolls.service import luck_scope
+    return plan.campaign.id if plan.campaign is not None and luck_scope(plan) == "campaign" else None
 
 
 # --- sweep D: several shots in a round (Keeper Rulebook p. 113) ----------------------------------------------------
@@ -1039,7 +1046,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
             detail["ammo"] = [ammo, ammo - fired]
         elif fam in (C.FIREARM, C.BOW):
             detail["ammo"] = "hand"
-        dmg, new = C.store_damage(conn, key, first_roll, user_id, plan.campaign.id if plan.campaign else None, inv.id,
+        dmg, new = C.store_damage(conn, key, first_roll, user_id, _plan_campaign(plan), inv.id,
                                   weapon.name, detail, commit=False)
     except Exception:
         conn.rollback()

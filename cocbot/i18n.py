@@ -4780,12 +4780,6 @@ CATALOG: Dict[str, tuple] = {
                                  "经历包本身仍保留（其理智损失也保留）；只清除其点数。"),
     # --- END cs_p ---------------------------------------------------------------------------------------------------
     # --- BEGIN cs_c: closing sweep C (combat) ---
-    "cs_c_tg_prompt": ("🛡️ The hit of {loss} applied to **{name}** since their last own roll: Tough Guy gives back {back} of it on Confirm (a logged hit-point change; Pulp Cthulhu p. 24). Do not enter that hit again.",
-                       "🛡️ 自 **{name}** 上次自己的检定以来结算了 {loss} 点的命中：确认后“硬汉”退还其中 {back} 点（作为记录在案的生命值变更；《Pulp 克苏鲁》第 24 页）。请不要再次输入这次命中。"),
-    "cs_c_tg_given": ("🛡️ The hit of {loss} applied to **{name}**: {back} of it is given back (Tough Guy; logged). The receipt's **Enter the damage** is not offered for that hit.",
-                      "🛡️ 结算给 **{name}** 的 {loss} 点命中：其中 {back} 点已退还（硬汉；已记录）。该次命中不再提供收据的 **输入伤害**。"),
-    "cs_c_tg_marked": ("The hit of {loss} applied to **{name}** did more than take hit points (it reached 0, took half or more of the maximum, or set a mark), and the bot does not undo that. Keeper: revert the hit in History and enter what is left after Tough Guy with `/keeper adjust`; then pay. Nothing was spent.",
-                       "结算给 **{name}** 的 {loss} 点命中不只扣除了生命值（降到 0、达到最大值的一半或以上，或设置了标记），机器人不会撤销这些。守秘人：请在历史中撤销这次命中，再用 `/keeper adjust` 输入“硬汉”之后剩下的伤害；然后再支付。未花费任何幸运。"),
     "cs_c_soak_no_talents": ("this campaign does not play Pulp Cthulhu, so **{name}** has no talents in it.",
                              "本团不使用《Pulp 克苏鲁》规则，因此 **{name}** 在其中没有天赋。"),
     "cs_c_soak_left_out": ("🛡️ Tough Guy ({cost} Luck paid) was left out of this hit: {why} The whole hit is applied.",
@@ -4796,11 +4790,15 @@ CATALOG: Dict[str, tuple] = {
                          "合计：{total}；穿透 **{left}** 点（已结算的命中保留结算时的护甲；现在输入的护甲只用于尚未结算的命中）。"),
     "cs_c_saw_fumble": ("🪚 **Fumble with the {weapon}**: a chainsaw fumbles on {low}-100 for this roll, twice the usual chance (Keeper Rulebook p. 406, Pulp Cthulhu p. 262). It turns on **{name}**: 2D8 damage to them, and a major wound from a chainsaw takes off a random limb. For the Keeper to apply. No damage to the target.",
                         "🪚 **{weapon} 大失败**：本次检定中电锯在 {low}-100 即为大失败，是平常几率的两倍（《守秘人规则书》第 406 页，《Pulp 克苏鲁》第 262 页）。电锯反伤 **{name}**：对其造成 2D8 伤害，电锯造成的重伤会切断一条随机肢体。由守秘人结算。目标不受伤害。"),
-    "cs_c_saw_maybe": ("🪚 {natural} is in the {weapon}'s fumble range ({low}-100, twice the usual chance; Keeper Rulebook p. 406): if the {weapon} was the weapon used, this is a fumble (its damage button says so).",
-                       "🪚 {natural} 落在 {weapon} 的大失败范围内（{low}-100，平常几率的两倍；《守秘人规则书》第 406 页）：如果使用的是 {weapon}，这就是大失败（其伤害按钮会说明）。"),
     "cs_c_push_not_combat": ("A combat roll (Fighting, Firearms, Artillery, Dodge) cannot be pushed (Keeper Rulebook pp. 59, 85).",
                              "战斗检定（格斗、射击、炮术、闪避）不能孤注一掷（《守秘人规则书》第 59、85 页）。"),
     # --- END cs_c ---
+    # --- BEGIN fxclc: fix run FXCLC (Tough Guy after a hit, the chainsaw's warning before Luck) ---
+    "fxclc_tg_applied": ("🛡️ If that hit was already applied, the Keeper reverts it in History first; then enter the whole hit here with the receipt's **Enter the damage**, which takes Tough Guy's part off.",
+                         "🛡️ 如果这次命中已经结算，请守秘人先在历史中撤销它；然后在这里用收据的 **输入伤害** 输入整次命中，它会扣除“硬汉”的部分。"),
+    "fxclc_saw_maybe": ("🪚 {natural} is in the {weapon}'s fumble range ({low}-100, twice the usual chance; Keeper Rulebook p. 406): if the {weapon} was the weapon used, this is a fumble (its damage button says so), and Luck spent on this roll does not change that. Spend Luck on it only if another weapon was used.",
+                        "🪚 {natural} 落在 {weapon} 的大失败范围内（{low}-100，平常几率的两倍；《守秘人规则书》第 406 页）：如果使用的是 {weapon}，这就是大失败（其伤害按钮会说明），在本次检定上花费幸运也不会改变这一点。只有使用的是其他武器时才在本次检定上花费幸运。"),
+    # --- END fxclc ---
     # --- BEGIN cs_s: closing sweep S (Sanity and healing) -------------------------------------------------------------
     "cs_s_reduce_later_loss": ("A later Sanity loss of **{name}** stands, so this earlier loss can no longer be reduced with Luck: giving Sanity back now could undo what that later loss did (an insanity it caused, or Sanity 0). Nothing was spent. The bot's own rule; the Keeper corrects by hand with `/keeper adjust` if the table agrees.",
                                "**{name}** 之后又有一次理智损失仍然有效，所以这次较早的损失不能再用幸运减免：现在返还理智可能抵消那次之后的损失造成的结果（它引发的疯狂，或理智归零）。未花费任何幸运。这是本机器人的规则；如果全桌同意，由守秘人用 `/keeper adjust` 手动修正。"),

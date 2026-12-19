@@ -137,9 +137,10 @@ def _over_cap(facts: RollFacts, cost: int) -> bool:
 def _luck_threshold(facts: RollFacts, difficulty: str) -> int:
     """The number Luck buys the roll down to for this difficulty. Closing sweep C, C-10 (Pulp Cthulhu p. 62): under
     Pulp rules a roll bought down to 01 is an Extreme success, so a level whose threshold rounds down to 0 is met by
-    01."""
+    01. Fix run FXCLC, C-4: not for a target of 0 (Cthulhu Mythos 0, Credit Rating 0), which has no success level to
+    buy (docs/ROLLS.md, "Target values"; Pulp Cthulhu p. 62 does not settle it: ours)."""
     th = threshold(facts.target, difficulty)
-    return 1 if facts.pulp and th < 1 else th
+    return 1 if facts.pulp and th < 1 and int(facts.target) >= 1 else th
 
 
 def luck_options(facts: RollFacts, luck_available: Optional[int]) -> List[LuckOption]:

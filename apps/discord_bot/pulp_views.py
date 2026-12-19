@@ -194,49 +194,11 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
     if soak:                        # Tough Guy: the receipt carries "Enter the damage"
         after = lambda res: SoakView(ctx, soak, key, getattr(res, "event_id", None))  # noqa: E731
     outcome = lambda res: outcome_text(res, ctx.lang, camp, held)  # noqa: E731
-    if soak and hero.ctx is not None:   # closing sweep C, C-3: paid after the hit was applied (cocbot/pulp/tough_guy.py)
-        from cocbot.pulp import tough_guy
-        from cocbot.pulp.amnesia import refusal as suspended
-        cid, iid, name = hero.ctx.campaign.id, hero.inv.id, hero.inv.name
-
-        def hit_now(conn):
-            if suspended(conn, iid, talent_key) is not None:    # the receipt's own route says why
-                return None
-            return tough_guy.applied_hit(conn, cid, iid, interaction.user.id)
+    if soak and hero.ctx is not None:   # fix run FXCLC, C-1: a hit already applied is reverted, then entered whole
+        from cocbot.pulp.tough_guy import latest_is_loss
         with get_conn(ctx.db_path) as conn:
-            hit = hit_now(conn)
-        why = tough_guy.refusal(hit, name)
-        if why is not None:
-            await interaction.response.send_message(f"⚠️ {localize(why, ctx.lang)}", ephemeral=True)
-            return False
-        if hit is not None:
-            prompt += "\n\n" + render("cs_c_tg_prompt", ctx.lang, name=name, loss=hit.loss, back=min(soak, hit.loss))
-            gave: dict = {}
-            spend = run
-
-            def run(svc: PulpService, it: discord.Interaction, request_id: str):     # noqa: F811
-                from cocbot.characters.service import InvalidState
-                now = hit_now(svc.conn)
-                stop = tough_guy.refusal(now, name)
-                if stop is not None:
-                    raise InvalidState(stop)
-                res = spend(svc, it, request_id)
-                if now is not None and now.event_id == hit.event_id and not getattr(res, "replayed", False):
-                    try:
-                        gave["n"] = tough_guy.give_back(svc.conn, it.user.id, channel, res.event_id, now, soak)
-                        gave["loss"] = now.loss
-                    except CharacterError:
-                        log.warning("Tough Guy: the points could not be given back")
-                return res
-
-            def after(res):                 # noqa: F811 - given back: no Enter the damage for that hit
-                return None if gave.get("n") else SoakView(ctx, soak, key, getattr(res, "event_id", None))
-
-            def outcome(res) -> str:        # noqa: F811
-                text = outcome_text(res, ctx.lang, camp, held)
-                if gave.get("n"):
-                    text += "\n" + render("cs_c_tg_given", ctx.lang, name=name, loss=gave["loss"], back=gave["n"])
-                return text
+            if latest_is_loss(conn, hero.ctx.campaign.id, hero.inv.id):
+                prompt += "\n\n" + render("fxclc_tg_applied", ctx.lang)
     if kind == "avoid_death":       # lane Nb, N4: a Sanity roll follows; the post carries "Roll Sanity"
         from apps.discord_bot.pulp_next import SanityRollView
         outcome = lambda res: f"{outcome_text(res, ctx.lang, camp, held)}\n{render('nb_cheat_death_san', ctx.lang)}"  # noqa: E731

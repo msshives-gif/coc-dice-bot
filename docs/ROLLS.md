@@ -75,7 +75,7 @@ Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_opt
 
 ### Target values
 
-Stored targets range from 0 to 999 (migration 014; databases that applied its first 1–100 version are rebuilt by migration 015, see §4): skills and Luck can be 0, and improved skills can exceed 100. The special results are unchanged by the target: 01 is always a Critical (or 01–N under a campaign's critical range), 100 is always a Fumble, and 96–99 are Fumbles under the RAW fumble rule when the number the roll had to reach (target, half or fifth, by the required difficulty) is below 50. A target of 0 has no reachable success level, so Luck is never offered for it. Closing sweep C (Pulp Cthulhu p. 62): under Pulp rules a roll Luck lowers to 01 is an Extreme success, so a required Hard or Extreme level whose threshold rounds down to 0 (a skill of 1 to 4, or 1 to 9 for Extreme) can still be bought, with 01; two levels bought with the same 01 are one offer.
+Stored targets range from 0 to 999 (migration 014; databases that applied its first 1–100 version are rebuilt by migration 015, see §4): skills and Luck can be 0, and improved skills can exceed 100. The special results are unchanged by the target: 01 is always a Critical (or 01–N under a campaign's critical range), 100 is always a Fumble, and 96–99 are Fumbles under the RAW fumble rule when the number the roll had to reach (target, half or fifth, by the required difficulty) is below 50. A target of 0 has no reachable success level, so Luck is never offered for it (under Pulp rules too: fix run FXCLC, ours, Pulp Cthulhu p. 62 not settling it). Closing sweep C (Pulp Cthulhu p. 62): under Pulp rules a roll Luck lowers to 01 is an Extreme success, so a required Hard or Extreme level whose threshold rounds down to 0 (a skill of 1 to 4, or 1 to 9 for Extreme) can still be bought, with 01; two levels bought with the same 01 are one offer.
 
 **Luck recovery** (standard 7e, Keeper Rulebook p. 99, part of the optional rule for spending Luck; lane Lk): after each session 1D100 for each investigator, as for an improvement check: above current Luck adds 1D10, equal or under adds nothing; Luck never passes 99, and starting Luck plays no part. In a campaign the Keeper rolls it for the whole table with `/keeper luck_recovery` (only while the campaign's Luck spending is on; docs/CAMPAIGNS.md section 5); outside campaigns the player rolls it with `/pulp recover`. Pulp's own recovery (2D10+10 or 1D10+5, at the start of a session) is in docs/PULP.md 2.9.
 
@@ -355,13 +355,15 @@ What decides what:
   round here (ours: the bot knows the weapon only when its damage is rolled). One attack takes one round: a roll that
   replaces another (a talent applied after the roll) takes none when the roll it replaces already took one, and its
   post says so (fixes FX12B).
-- **The chainsaw** (Keeper Rulebook p. 406, Pulp Cthulhu p. 262; closing sweep C): a weapon whose name
-  `data/combat_weapons.json` or the weapons list marks `"fumble": "double"` has twice the usual fumble chance: the
+- **The chainsaw** (Keeper Rulebook p. 406, Pulp Cthulhu p. 262; closing sweep C): a weapon whose whole name is one of
+  the names of the `data/combat_weapons.json` or weapons-list entry marked `"fumble": "double"` (fix run FXCLC: by
+  identity, so "Chainsaw Charlie's knife" is not one) has twice the usual fumble chance: the
   usual band counted downward from 100 and doubled (96-100 becomes 91-100; 100 alone becomes 99-100: the counting is
   ours). When every weapon on the sheet for the skill is a chainsaw it is judged at the roll: the roll is a fumble
   (no Luck to raise it, as on any fumble), and the post says what the fumble does, for the Keeper to apply (2D8 to the
   wielder; a major wound from a chainsaw takes off a limb). With other weapons for the skill the roll's post says the
-  number is in the chainsaw's range, and the chainsaw's damage button judges it as malfunctions are: no damage, the
+  number is in the chainsaw's range and, before any Luck is spent, that Luck does not change it if the chainsaw was
+  used (fix run FXCLC: a fumble is judged on the number rolled), and the chainsaw's damage button judges it as malfunctions are: no damage, the
   fumble said, a tick the roll had set taken back. The chainsaw's malfunction number (an engine stall) is not judged:
   the Keeper says it.
 - **A Throw made as an attack** (p. 85): it cannot be pushed: a check asked with `range:`, or a Throw by an
@@ -450,15 +452,12 @@ What decides what:
   taken the payment off, the receipt's **Enter the damage** says so and enters nothing. Closing sweep C: Apply asks
   the receipt's own question first: a payment of a hero whose talents are suspended (Amnesia), or in a campaign that
   does not play Pulp Cthulhu, is left out (not taken off, not used up), and the applied post says so and why.
-- **Tough Guy paid after the hit** (closing sweep C; Pulp Cthulhu p. 24): the ordinary order at a table, the Keeper
-  applying the hit before the player says "Tough Guy". The window is the bot's own reading of "one combat round": the
-  hero's latest hit-point change in the campaign, a loss not reverted, made at or after the player's last own roll in
-  the campaign, with no Tough Guy payment of the hero's since that roll. The payment's confirmation names that hit and
-  how much of it comes back; Confirm gives it back as a logged hit-point change (`/adjust`'s writer) and marks the
-  payment used, so no Apply takes it off again, and the receipt carries no **Enter the damage**. A hit that did more
-  than take hit points (it reached 0, took half the maximum or more, or a mark was set since) is not repaired: the
-  payment is refused in words, spending nothing, and the Keeper reverts the hit in History and enters what is left
-  (`cocbot/pulp/tough_guy.py`).
+- **Tough Guy paid after the hit** (Pulp Cthulhu p. 24; fix run FXCLC, replacing closing sweep C's give-back): the
+  ordinary order at a table, the Keeper applying the hit before the player says "Tough Guy". The bot gives nothing
+  back from a hit already applied: when the hero's latest hit-point line in the campaign is a loss not reverted, the
+  payment's confirmation says that such a hit is reverted by the Keeper in History first and then entered whole with
+  the receipt's **Enter the damage**, which takes Tough Guy's part off (`cocbot/pulp/tough_guy.py`). The receipt is
+  the ordinary one in every case.
 - **The weapons list** (sweep D; Keeper Rulebook pp. 401-405, Pulp Cthulhu pp. 256-261): the weapon form's page has
   **Pick from list**: browse by kind (melee and thrown, handguns, rifles, shotguns, submachine guns, machine guns,
   explosives and other) or search by name (English or Chinese, any part), see a card of what will be filled in, and

@@ -147,16 +147,18 @@ def weapon_default(name: Optional[str]) -> Optional[dict]:
 
 def is_chainsaw(name: Optional[str]) -> bool:
     """Closing sweep C, C-9: the weapon is one the weapons tables mark as a chainsaw (Keeper Rulebook p. 406, Pulp
-    Cthulhu p. 262): its name matches a data/combat_weapons.json entry with "fumble": "double", or it is the name of a
-    data/combat_weapon_list.json entry marked so."""
-    row = weapon_default(name)
-    if row is not None and row.get("fumble") == "double":
+    Cthulhu p. 262). Fix run FXCLC, C-2: by identity, not by a word in the name: the weapon's whole name is one of the
+    names of a data/combat_weapons.json entry with "fumble": "double", or of a data/combat_weapon_list.json entry marked
+    so ("Chainsaw Charlie's knife" is not a chainsaw)."""
+    low = (name or "").strip().casefold()
+    if not low:
+        return False
+    if any(row.get("fumble") == "double" and low in (str(w).casefold() for w in row.get("names") or ())
+           for row in _weapon_table()):
         return True
     from cocbot import weapon_list
-    low = (name or "").strip().casefold()
-    return bool(low) and any(w.get("fumble") == "double" and low in (str(w.get("en", "")).casefold(),
-                                                                    str(w.get("zh", "")).casefold())
-                             for w in weapon_list.weapons())
+    return any(w.get("fumble") == "double" and low in (str(w.get("en", "")).casefold(), str(w.get("zh", "")).casefold())
+               for w in weapon_list.weapons())
 
 
 def chainsaw_fumble_min(basis: int, rules) -> int:

@@ -44,27 +44,35 @@ class ClosingCTests(rs.RsBase):
         out = play.text_of(self.press(view.damage_buttons[0], BOB, 2, 2).response.calls[0])
         self.assertIn("= **4**", out)
         self.assertNotIn("no longer plays", out)
+        # fix run FXCLC, C-3: his several shots are a personal roll too: their damage post belongs to no campaign
+        from cocbot.characters.sheet_rest import SheetRestService
+        with self.conn() as c:
+            SheetRestService(c).add_weapon(BOB, self.bob_id, name=".38 revolver", skill="Handgun", damage="1D10",
+                                           attacks="1 (3)", ammo="6")
+        play.feed(1, 2, 0, 5, 5, 0, 3, 7)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(BOB, TABLE), "Handgun", shots=2))
+        self.assertEqual(self.q("SELECT campaign_id FROM combat_damage ORDER BY damage_id DESC LIMIT 1"), [(None,)])
 
-    def test_tough_guy_paid_after_the_keeper_applied_the_hit_gives_it_back(self):
-        # C-3 (Pulp Cthulhu p. 24): the Keeper takes 8 off (24 -> 16), then Ada pays Tough Guy: 5 of that hit come
-        # back (21), Luck 50 -> 40, and no Enter the damage; a second payment in the same round gives nothing back
+    def test_tough_guy_after_an_applied_hit_is_revert_pay_then_enter_it_whole(self):
+        # fix run FXCLC, C-1 (Pulp Cthulhu p. 24): the Keeper takes 12 off (24 -> 12); the confirmation tells the route
+        # and gives nothing back; the Keeper reverts (24), Ada pays (Luck 50 -> 40: no line now) and enters the whole
+        # hit of 12 with 5 off on the receipt: 7 lost, 17 left
+        from cocbot.campaigns.service import CampaignService
         play.PulpDiscordTests.give(self, "tough_guy")
-        self.kadjust("Ada", hp="-8")
-
-        def pay():
-            call = self.pulp_cmd("talent_luck", play.it(ALICE, TABLE), "tough_guy")
-            done = play.it(ALICE, TABLE)
-            self.arun(call[2]["view"].confirm_button.callback(done))
-            return play.text_of(call), done.response.calls[0][2].get("view")
-        prompt, receipt = pay()
-        self.assertIn("The hit of 8", prompt)
-        self.assertEqual(self.values()[0], 21)
+        self.kadjust("Ada", hp="-12")
+        line = "If that hit was already applied, the Keeper reverts it in History first"
+        self.assertIn(line, play.text_of(self.pulp_cmd("talent_luck", play.it(ALICE, TABLE), "tough_guy")))
+        hit = self.q("SELECT MAX(event_id) FROM campaign_events WHERE field='hp'")[0][0]
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.cid, hit)
+        call = self.pulp_cmd("talent_luck", play.it(ALICE, TABLE), "tough_guy")
+        self.assertNotIn(line, play.text_of(call))
+        done = play.it(ALICE, TABLE)
+        self.arun(call[2]["view"].confirm_button.callback(done))
+        self.assertEqual(self.values()[0], 24)
         self.assertEqual(self.values()[3], 40)
-        self.assertIsNone(receipt)
-        prompt, receipt = pay()
-        self.assertNotIn("The hit of 8", prompt)
-        self.assertEqual(self.values()[0], 21)
-        self.assertIsNotNone(receipt)                    # the ordinary receipt, for a hit still to come
+        self.arun(done.response.calls[0][2]["view"].submit(play.it(ALICE, TABLE, message=Message()), "12", "5"))
+        self.assertEqual(self.values()[0], 17)
 
     def test_heavy_hitter_paid_again_after_its_give_back_counts_once(self):
         # C-6: Ada (04) and Erin (05) fight back with Brawl 60; Ada pays Heavy Hitter, a Keeper says Erin attacked, so
@@ -111,3 +119,13 @@ class PulpLuckToOneTests(unittest.TestCase):
                               RAW_RULES, True, "campaign", pulp=True)
             self.assertEqual([(o.cost, o.effective, o.level) for o in luck_options(facts, 50)],
                              [(19, 1, SuccessLevel.EXTREME)], difficulty)
+        # fix run FXCLC, C-4 (docs/ROLLS.md "Target values"): a target of 0 (Cthulhu Mythos 0) has nothing to buy
+        facts = RollFacts("skill", "cthulhu_mythos", True, "original", 20, SuccessLevel.FAIL, 0, "regular", 0,
+                          RAW_RULES, True, "campaign", pulp=True)
+        self.assertEqual(luck_options(facts, 50), [])
+
+    def test_a_chainsaw_by_its_whole_name_only(self):
+        # fix run FXCLC, C-2 (Keeper Rulebook p. 406): a word in a name does not make a chainsaw
+        from cocbot.combat import is_chainsaw
+        self.assertEqual([is_chainsaw(n) for n in ("Chainsaw", "电锯", "Chainsaw Charlie's knife", "Chainsaw prop")],
+                         [True, True, False, False])
