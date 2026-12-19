@@ -168,9 +168,9 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         from cocbot.rolls.improvement import offer as offer_tick
         tick = offer_tick(conn, roll)                 # lane B3: the improvement tick, for the roller
         treat, psyf = offer_treat(conn, roll), offer_psy_fumble(conn, roll)     # lane Am: Psychoanalysis
-        from apps.discord_bot.combat_views import BUTTONS_MAX, damage_choices
-        damage = damage_choices(conn, roll)           # lane CB: Roll damage, for the roller
-        n_damage = len(damage) if len(damage) <= BUTTONS_MAX else 1
+        from apps.discord_bot.combat_views import damage_choices
+        damage = damage_choices(conn, roll)           # lane CB: Roll damage, for the roller (batch 15: one weapon)
+        n_damage = len(damage)
         eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(fatal)
                                      + int(bool(psychic)) + int(tick) + int(treat) + int(psyf) + n_damage)
         sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
@@ -276,7 +276,7 @@ class LuckButtonView(discord.ui.View):
                 self.bout_buttons.append(b)
                 self.add_item(b)
         self.damage_buttons = []
-        if damage:                  # lane CB: Roll damage per weapon (apps/discord_bot/combat_views.py)
+        if damage:                  # lane CB: Roll damage, the weapon picked (apps/discord_bot/combat_views.py)
             from apps.discord_bot.combat_views import add_damage_buttons
             add_damage_buttons(self, db_path, roll, lang, damage)
         # fix run FX13X, X-1: every button here acts only while the roll's campaign is active and its investigator
@@ -410,12 +410,6 @@ class LuckButtonView(discord.ui.View):
                                public_message=None if self.private else getattr(interaction, "message", None),
                                extra_lines=self.extra_lines)
         prompt = luck_prompt(status, lang, name) + ("\n" + render("cb_luck_before_damage", lang) if damage else "")
-        with get_conn(self.db_path) as conn:               # fx12b: a malfunction for some of the skill's weapons
-            from cocbot.combat import partial_jams
-            jams = partial_jams(conn, status.roll)
-        if jams:
-            prompt += "\n" + render("fx12b_luck_jam", lang, natural=f"{status.roll.natural:02d}",
-                                     weapons=", ".join(f"{w.name} ({w.malfunction})" for w in jams))
         embed = discord.Embed(description=prompt[:4000], color=discord.Color.green())
         if self.private:
             await interaction.response.edit_message(content=None, embed=embed, view=view)
@@ -613,6 +607,31 @@ class CheckArgs:
     range: Optional[str] = None             # lane CB: normal | long | very_long | point_blank (a ranged check)
     bullets: int = 0                        # lane CB: automatic fire (apps/discord_bot/combat_views.auto_fire)
     shots: int = 0                          # sweep D: several shots in a round (combat_views.several_shots)
+    weapon: Optional[str] = None            # batch 15, lane W: /check weapon:, the weapon named up front
+    pick: Optional[object] = None           # batch 15, lane W: the weapon picked (cocbot.combat_pick.Pick)
+
+
+class PickNeeded(Exception):
+    """Batch 15, lane W: a weapon-skill roll whose weapon is not picked yet: nothing is rolled; the caller asks
+    (apps/discord_bot/weapon_pick_views.py) and comes back with CheckArgs.pick set."""
+
+    def __init__(self, plan):
+        super().__init__("pick needed")
+        self.plan = plan
+
+
+def args_pick(conn, plan, args: CheckArgs, lang: str):
+    """Batch 15, lane W: the weapon for this roll: the one picked, else the one /check weapon: names (refused in words
+    when it names none that fits), else None for a roll that is not asked; raises PickNeeded for a weapon-skill roll
+    by an investigator with neither."""
+    from cocbot import combat_pick as P
+    if args.pick is not None:
+        return args.pick
+    if args.weapon and str(args.weapon).strip():
+        return P.resolve(conn, plan, str(args.weapon), lang)
+    if P.needs(conn, plan):
+        raise PickNeeded(plan)
+    return None
 
 
 class RequestGone(Exception):
@@ -664,7 +683,8 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
     the stored option (the request's buttons). Returns (plan, CheckOutcome); refusals raise as the command's do.
     Lane Tk2, Z1: ``pin`` (campaign id, investigator id) is what a request was made for: a plan for another campaign
     or investigator raises RequestGone; ``picker`` (the user whose pick "Roll with it" carries) must still be a Keeper
-    or assistant of that campaign, else PickWithdrawn. Both before anything is rolled."""
+    or assistant of that campaign, else PickWithdrawn. Both before anything is rolled. Batch 15, lane W: a weapon-skill
+    roll by an investigator with no weapon picked or named raises PickNeeded, rolling nothing."""
     from apps.discord_bot.main import specialization_title
     from cocbot.campaigns.checks import plan_check
     from cocbot.pulp.roll_talents import RollTalentService
@@ -693,10 +713,11 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
                 from cocbot.i18n import Msg
                 raise InvalidState(Msg("cb_range_not_ranged", skill=plan.target.label))
             bonus_penalty, difficulty = band_dice(args.range, bonus_penalty, difficulty)
+        pick = args_pick(conn, plan, args, lang)     # batch 15, lane W: asked before anything is rolled
         out = RollTalentService(conn).check(
             plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=bonus_penalty,
             difficulty=difficulty, talents_on=args.talents, declare=declare if declare is not None else args.declare,
-            request_id=request_id, keeper_picked=keeper_picked)
+            request_id=request_id, keeper_picked=keeper_picked, pick=pick)
         if args.range and getattr(out, "roll", None) is not None:
             from cocbot import combat
             combat.record_range(conn, out.roll.id, args.range)
@@ -977,6 +998,11 @@ class KeeperPickView(discord.ui.View):
             # participant's roll is never private, so the result is always this public message)
             from apps.discord_bot.pulp_next import hold
             hold(view, await interaction.edit_original_response(content=None, embed=embed, view=view))
+            try:                                                        # batch 15, lane W, W-4: a list weapon
+                from apps.discord_bot.weapon_pick_views import offer_add
+                await offer_add(self.db_path, interaction, roll.id - 1, lang)
+            except Exception:                                           # noqa: BLE001 - the roll is posted
+                log.warning("Keeper request: the add-to-sheet question failed", exc_info=True)
         except Exception:
             if stated:
                 raise                                                   # open as it stands, nothing written
@@ -1066,5 +1092,5 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str) -> discord
     return e
 
 
-__all__ = ["CheckArgs", "KeeperPickView", "LuckButtonView", "LuckConfirmView", "PickWithdrawn", "RequestGone",
+__all__ = ["CheckArgs", "KeeperPickView", "LuckButtonView", "LuckConfirmView", "PickNeeded", "PickWithdrawn", "RequestGone", "args_pick",
            "detail_embed", "keeper_request", "recent_embed", "roll_embed", "roll_view", "run_check"]

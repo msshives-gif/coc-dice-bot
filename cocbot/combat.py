@@ -173,22 +173,11 @@ def chainsaw_fumbled(natural: int, basis: int, rules) -> bool:
     return int(natural) > int(rules.critical_max) and int(natural) >= chainsaw_fumble_min(basis, rules)
 
 
-def chainsaw_only(conn: sqlite3.Connection, investigator_id: Optional[int], skill_key: Optional[str]) -> bool:
-    """C-9: every weapon on the sheet for this skill is a chainsaw (judged at the roll, as malfunctions are)."""
-    if investigator_id is None or not skill_key:
-        return False
-    from cocbot.characters.sheet_rest import load_weapons
-    ws = [w for w in load_weapons(conn, int(investigator_id)) if w.skill_key == skill_key]
-    return bool(ws) and all(is_chainsaw(w.name) for w in ws)
-
-
-def chainsaw_level(conn: sqlite3.Connection, subject_kind: Optional[str], investigator_id: Optional[int],
-                   skill_key: Optional[str], natural: int, required: int, rules, level):
-    """C-9: the level of a roll of a skill whose only weapons are chainsaws: a fumble across the doubled range."""
+def chainsaw_level(pick, natural: int, required: int, rules, level):
+    """C-9: the level of a roll made with a chainsaw (batch 15, lane W: the weapon picked before the roll,
+    cocbot.combat_pick): a fumble across the doubled range."""
     from cocbot.mechanics.checks import SuccessLevel
-    if level in (SuccessLevel.FUMBLE, SuccessLevel.CRITICAL) or subject_kind != "skill":
-        return level
-    if not chainsaw_only(conn, investigator_id, skill_key):
+    if level in (SuccessLevel.FUMBLE, SuccessLevel.CRITICAL) or pick is None or not is_chainsaw(pick.name):
         return level
     return SuccessLevel.FUMBLE if chainsaw_fumbled(natural, required, rules) else level
 
@@ -560,28 +549,22 @@ def malfunctioned(natural: int, malfunction: Optional[int]) -> bool:
 
 
 def roll_malfunction(conn: sqlite3.Connection, roll) -> Optional[Tuple[str, int]]:
-    """Sweep C: (the weapon's name, its malfunction number) when this firearm or bow roll is a malfunction, else None:
-    the skill has exactly one weapon on the sheet and the roll is at or above that weapon's number (judged at the
-    roll), or the damage button of a weapon whose number the roll reached was pressed (judged there, stored)."""
-    if roll is None or roll.subject_kind != "skill" or roll.investigator_id is None \
-            or family(conn, roll.subject_key) not in (FIREARM, BOW):
+    """Sweep C: (the weapon's name, its malfunction number) when this roll is a firearm's or bow's malfunction, else
+    None. Batch 15, lane W: judged at the roll from the weapon picked before it (cocbot.combat_pick); a shot of several
+    in a round from its own post."""
+    if roll is None:
         return None
-    for r in conn.execute("SELECT weapon_name, detail_json FROM combat_damage WHERE roll_id=? AND request_key LIKE "
-                          "'dmg:%'", (int(roll.id),)).fetchall():
-        d = json.loads(r[1] or "{}")
-        if d.get("malfunction") is not None:
-            return r[0], int(d["malfunction"])
-    shot = _shot_of(conn, roll.id)
-    if shot is not None:                                 # fx13c: a shot of several; its own post judged it
-        (name, d), v = shot
-        return (name, int(d.get("malfunction_at") or v["natural"])) if v.get("malfunction") else None
-    from cocbot.characters.sheet_rest import load_weapons
-    weapons = [w for w in load_weapons(conn, roll.investigator_id) if w.skill_key == roll.subject_key]
-    if len(weapons) == 1 and malfunctioned(roll.natural, weapons[0].malfunction):
-        return weapons[0].name, int(weapons[0].malfunction)
-    if len(weapons) > 1 and all(malfunctioned(roll.natural, w.malfunction) for w in weapons):
-        # fx12b: at or above the number of every weapon for the skill: a malfunction whichever was fired
-        return ", ".join(w.name for w in weapons), min(int(w.malfunction) for w in weapons)
+    if roll.subject_kind == "skill" and roll.investigator_id is not None:
+        shot = _shot_of(conn, roll.id)
+        if shot is not None:                             # fx13c: a shot of several; its own post judged it
+            (name, d), v = shot
+            return (name, int(d.get("malfunction_at") or v["natural"])) if v.get("malfunction") else None
+    from cocbot.combat_pick import of_roll
+    pick = of_roll(conn, roll.id)
+    if pick is None or family(conn, pick.skill) not in (FIREARM, BOW):
+        return None
+    if malfunctioned(roll.natural, pick.malfunction):
+        return pick.name, int(pick.malfunction)
     return None
 
 
@@ -729,20 +712,6 @@ def heavy_hitter_target(conn: sqlite3.Connection, inv, campaign_id: Optional[int
     raise InvalidState(Msg("fx13c_hh_no_hit"))
 
 
-def partial_jams(conn: sqlite3.Connection, roll) -> list:
-    """fx12b: the sheet's weapons for this firearm or bow roll's skill whose malfunction number the roll reached, when
-    only some of them did and no damage has been rolled for it yet (which weapon was fired is not known yet); else []."""
-    if roll is None or roll.subject_kind != "skill" or roll.investigator_id is None \
-            or family(conn, roll.subject_key) not in (FIREARM, BOW) or roll_malfunction(conn, roll) is not None:
-        return []
-    if conn.execute("SELECT 1 FROM combat_damage WHERE roll_id=? AND request_key LIKE 'dmg:%'",
-                    (int(roll.id),)).fetchone():
-        return []
-    from cocbot.characters.sheet_rest import load_weapons
-    return [w for w in load_weapons(conn, roll.investigator_id)
-            if w.skill_key == roll.subject_key and malfunctioned(roll.natural, w.malfunction)]
-
-
 # --- sweep C: an opposed roll that is an attack (Keeper Rulebook pp. 103, 106) ------------------------------------
 
 def _side_kind(conn: sqlite3.Connection, roll) -> str:
@@ -872,12 +841,12 @@ def combat_verdict(conn: sqlite3.Connection, roll) -> Optional[str]:
     """fx12b: what a combat roll is shown as when its stored level would read as a success it is not: "malfunction"
     (a single shot at or above the fired weapon's number, or a volley that jammed), "critical_miss" (a volley that
     needed a critical and rolled none); None otherwise."""
-    if roll is None or roll.subject_kind != "skill" or roll.investigator_id is None:
+    if roll is None:
         return None
-    if family(conn, roll.subject_key) not in (FIREARM, BOW):
-        return None
-    if roll_malfunction(conn, roll) is not None:
+    if roll_malfunction(conn, roll) is not None:         # batch 15, lane W: a Keeper's number roll with a gun too
         return "malfunction"
+    if roll.subject_kind != "skill" or roll.investigator_id is None or family(conn, roll.subject_key) not in (FIREARM, BOW):
+        return None
     v = _volley_of(conn, roll.id)
     if v is None:
         return None
@@ -986,7 +955,7 @@ def clean_armour(value: object) -> Optional[int]:
 __all__ = ["AUTO_SKILLS", "BANDS", "Damage", "IMPALE", "IMPALE_WORDS", "MAXIMUM", "NORMAL", "Volley", "automatic",
            "brutal_hit", "formula_extras", "heavy_hitter_die", "max_shots", "barrels", "talent_off",
            "band_formula", "bonus_for", "claim_apply", "clean_armour", "damage_by_id", "damage_by_key", "db_share",
-           "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "parse_formula", "partial_jams", "combat_verdict",
+           "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "parse_formula", "combat_verdict",
            "assumed_attacker", "attacker_swapped", "swap_attacker",
            "plain_ammo", "range_of", "ranged", "record_range", "roll_hit", "set_armour", "store_damage", "through", "volley_hits",
            "volley_size", "volleys"]

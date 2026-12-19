@@ -48,15 +48,17 @@ def _combat(conn, roll: Roll) -> bool:
 
 def _attack(conn, roll: Roll) -> bool:
     """Sweep C: a check made as an attack though its skill is not a combat one: asked at a range (/check range:), or
-    a Throw with a weapon on the sheet for Throw (its damage would be offered: ours)."""
+    a Throw made with a weapon (batch 15, lane W: the weapon picked before the roll, cocbot.combat_pick; "No weapon"
+    is an ordinary Throw: ours)."""
     from cocbot.combat import range_of
     if roll.subject_kind != "skill" or roll.investigator_id is None:
         return False
     if range_of(conn, roll.id) is not None:
         return True
     if roll.subject_key == "throw":
-        from cocbot.characters.sheet_rest import load_weapons
-        return any(w.skill_key == "throw" for w in load_weapons(conn, roll.investigator_id))
+        from cocbot.combat_pick import of_roll
+        pick = of_roll(conn, roll.id)
+        return pick is not None and pick.armed
     return False
 
 

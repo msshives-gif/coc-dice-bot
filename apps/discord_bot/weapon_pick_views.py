@@ -1,0 +1,333 @@
+"""Batch 15, lane W: the weapon pick before a weapon-skill roll (cocbot.combat_pick; docs/ROLLS.md "Combat").
+
+Every start of a participant's or a personal investigator's weapon-skill roll (/check, an opposed roll's start and its
+answer, several shots, automatic fire; a Keeper's request rolls with the pick made at /check) runs through picking():
+when the roll's options name no weapon, the roller is first asked privately which weapon (the sheet's weapons for
+the skill, unarmed for Brawl, "From the full list…" (searchable), "No weapon" behind a warning), and the roll is made
+and posted only once it is answered. An unanswered question rolls nothing and writes nothing. After a roll made with
+a list weapon that is not on the roller's sheet, the roller is asked once, privately, whether to add it.
+"""
+from __future__ import annotations
+
+import dataclasses
+import logging
+from typing import Awaitable, Callable, List, Optional
+
+import discord
+
+from cocbot import combat_pick as P
+from cocbot import weapon_list as WL
+from cocbot.characters.service import CharacterError
+from cocbot.db.connection import get_conn
+from cocbot.i18n import label, localize, render
+
+log = logging.getLogger(__name__)
+
+PICK_WINDOW = 10 * 60           # the question stays open this long; unanswered, nothing is rolled
+LIST_SHOWN = 25                 # a select's options
+
+Go = Callable[[object, object], Awaitable[None]]
+
+
+class _PickedResponse:
+    """The pick's answer standing in for the command's own first response: its first message closes the private
+    question and goes out as a follow-up (public unless it is sent private), as press_damage's chooser did."""
+
+    def __init__(self, inner, lang: str):
+        self._inner, self._lang, self._done = inner, lang, False
+
+    def is_done(self) -> bool:
+        return self._done
+
+    async def send_message(self, content=None, **kw):
+        self._done = True
+        await self._inner.response.edit_message(content=render("b15w_rolled", self._lang), embed=None, view=None)
+        kw = {k: v for k, v in kw.items() if not (k in ("view", "embed") and v is None)}
+        return await self._inner.followup.send(content, wait=True, **kw)
+
+    async def send_modal(self, modal):          # pragma: no cover - no roll path opens a form at its first answer
+        raise RuntimeError("a form cannot follow the weapon pick")
+
+    async def defer(self, *a, **k) -> None:
+        self._done = True
+        await self._inner.response.edit_message(content=render("b15w_rolled", self._lang), view=None)
+
+
+class PickedInteraction:
+    """The command's interaction as the roll path sees it after the pick: the presser's user and the original
+    command's id (the roll's request id), place and options; its first answer as _PickedResponse."""
+
+    def __init__(self, inner, original, lang: str):
+        self._inner = inner
+        self.response = _PickedResponse(inner, lang)
+        self.followup = inner.followup
+        self.user = inner.user
+        self.id = getattr(original, "id", None)
+        self.guild_id = getattr(original, "guild_id", None)
+        self.channel_id = getattr(original, "channel_id", None)
+        self.locale = getattr(inner, "locale", None)
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+
+def _latest_roll(db_path: str, user_id: object) -> int:
+    with get_conn(db_path) as conn:
+        r = conn.execute("SELECT max(roll_id) FROM rolls WHERE user_id=?", (str(user_id),)).fetchone()
+    return int(r[0] or 0)
+
+
+async def picking(db_path: str, interaction, args, lang: str, go: Go) -> None:
+    """W-1: go(interaction, args) makes and posts the roll; a weapon-skill roll with no weapon picked or named raises
+    PickNeeded there (nothing rolled), and the question is asked first, go running again with the pick. Then W-4."""
+    from apps.discord_bot.roll_views import PickNeeded
+    before = _latest_roll(db_path, interaction.user.id)
+    try:
+        await go(interaction, args)
+    except PickNeeded as need:
+        view = PickView(db_path, interaction, need.plan, args, lang, go, before)
+        await interaction.response.send_message(view.text(), view=view, ephemeral=True)
+        return
+    await offer_add(db_path, interaction, before, lang)
+
+
+def _skill_name(conn, key: str, lang: str) -> str:
+    from cocbot.i18n import skill_names
+    return skill_names(conn, lang).get(key, key)
+
+
+class PickView(discord.ui.View):
+    """The private question (W-1): one select (the sheet's weapons, Unarmed, From the full list…, No weapon); the
+    list (a select of the weapons for the skill, or of a search, with Search and Back); No weapon's warning (Roll
+    without a weapon, Back). Each answer is taken once."""
+
+    def __init__(self, db_path: str, interaction, plan, args, lang: str, go: Go, before: int):
+        super().__init__(timeout=PICK_WINDOW)
+        inv = plan.target.investigator
+        self.db_path, self.original, self.args, self.lang, self.go, self.before = \
+            db_path, interaction, args, lang, go, before
+        self.owner = str(interaction.user.id)
+        self.skill, self.skill_label, self.hero = plan.target.key, plan.target.label, inv.name
+        self.investigator_id, self.ruleset = inv.id, getattr(inv, "ruleset", None)
+        self.used = False
+        self.mode, self.query = "main", None
+        with get_conn(db_path) as conn:
+            self.sheet = P.sheet_weapons(conn, inv.id, self.skill)
+        self.select = self.list_select = self.search_button = self.back_button = self.none_button = None
+        self._draw()
+
+    # --- drawing ---------------------------------------------------------------------------------------------
+    def text(self) -> str:
+        if self.mode == "none":
+            return render("b15w_none_warn", self.lang, hero=self.hero)
+        if self.mode == "list":
+            found = self._found()
+            if self.query:
+                return render("b15w_list_search", self.lang, query=self.query[:60], n=len(found))
+            return render("b15w_list_head", self.lang, skill=self.skill_label, n=len(found))
+        return render("b15w_ask", self.lang, hero=self.hero, skill=self.skill_label)
+
+    def _found(self) -> List[dict]:
+        return WL.search(self.query) if self.query else P.list_for_skill(self.skill, self.ruleset)
+
+    def _draw(self) -> None:
+        self.clear_items()
+        lang = self.lang
+        if self.mode == "main":
+            opts = [discord.SelectOption(label=w.name[:100], value=f"{P.SHEET_PREFIX}{w.id}",
+                                         description=(w.damage or "—")[:100]) for w in self.sheet[:21]]
+            if P.unarmed_allowed(self.skill):
+                opts.append(discord.SelectOption(label=label("b15w_opt_unarmed", lang, 100), value=P.UNARMED,
+                                                 description="1D3 + DB"))
+            opts.append(discord.SelectOption(label=label("b15w_opt_list", lang, 100), value="list", emoji="📜"))
+            opts.append(discord.SelectOption(label=label("b15w_opt_none", lang, 100), value=P.NONE, emoji="🚫"))
+            self.select = discord.ui.Select(placeholder=label("b15w_pick_ph", lang, 150), options=opts, row=0)
+            self.select.callback = self._main  # type: ignore[assignment]
+            self.add_item(self.select)
+            return
+        if self.mode == "list":
+            found = self._found()[:LIST_SHOWN]
+            if found:
+                from apps.discord_bot.weapon_list_views import _option
+                self.list_select = discord.ui.Select(placeholder=label("b15w_list_ph", lang, 150), row=0,
+                                                     options=[_option(w, lang, self.ruleset) for w in found])
+                self.list_select.callback = self._listed  # type: ignore[assignment]
+                self.add_item(self.list_select)
+            self.search_button = discord.ui.Button(label=label("sw_d_btn_search", lang, 80), emoji="🔎", row=1,
+                                                   style=discord.ButtonStyle.primary)
+            self.search_button.callback = self._search  # type: ignore[assignment]
+            self.add_item(self.search_button)
+        else:
+            self.none_button = discord.ui.Button(label=label("b15w_btn_none", lang, 80), emoji="🚫", row=1,
+                                                 style=discord.ButtonStyle.danger)
+            self.none_button.callback = self._none  # type: ignore[assignment]
+            self.add_item(self.none_button)
+        self.back_button = discord.ui.Button(label=label("b1_btn_back", lang, 80), emoji="⬅️", row=1,
+                                             style=discord.ButtonStyle.secondary)
+        self.back_button.callback = self._back  # type: ignore[assignment]
+        self.add_item(self.back_button)
+
+    async def _show(self, interaction, mode: str, query: Optional[str] = None) -> None:
+        self.mode, self.query = mode, query
+        self._draw()
+        await interaction.response.edit_message(content=self.text(), view=self)
+
+    # --- answers ---------------------------------------------------------------------------------------------
+    async def interaction_check(self, interaction) -> bool:
+        if str(interaction.user.id) != self.owner:
+            await interaction.response.send_message(render("panel_not_yours", self.lang), ephemeral=True)
+            return False
+        return True
+
+    async def _main(self, interaction) -> None:
+        values = getattr(self.select, "values", None) or []
+        if not values:
+            return
+        v = values[0]
+        if v == "list":
+            await self._show(interaction, "list")
+        elif v == P.NONE:
+            await self._show(interaction, "none")
+        elif v == P.UNARMED:
+            await self._picked(interaction, P.Pick(P.UNARMED, "", skill=self.skill, damage="1D3+DB"))
+        else:
+            w = next((w for w in self.sheet if f"{P.SHEET_PREFIX}{w.id}" == v), None)
+            if w is not None:
+                await self._picked(interaction, P.from_sheet(w))
+
+    async def _listed(self, interaction) -> None:
+        values = getattr(self.list_select, "values", None) or []
+        entry = WL.get(values[0]) if values else None
+        if entry is None:
+            return
+        try:
+            P.check_list_skill(entry, self.ruleset, self.skill)
+        except CharacterError as e:                     # W-1: refused in words naming the skill to roll
+            await interaction.response.send_message(f"⚠️ {localize(e.args[0], self.lang)}", ephemeral=True)
+            return
+        await self._picked(interaction, P.from_list(entry, self.ruleset, self.lang))
+
+    async def _search(self, interaction) -> None:
+        await interaction.response.send_modal(PickSearchModal(self))
+
+    async def _none(self, interaction) -> None:
+        await self._picked(interaction, P.Pick(P.NONE))
+
+    async def _back(self, interaction) -> None:
+        await self._show(interaction, "main")
+
+    async def _picked(self, interaction, pick: P.Pick) -> None:
+        if self.used:
+            await interaction.response.send_message(render("nb_used", self.lang), ephemeral=True)
+            return
+        self.used = True
+        self.stop()
+        proxy = PickedInteraction(interaction, self.original, self.lang)
+        await self.go(proxy, dataclasses.replace(self.args, pick=pick))
+        await offer_add(self.db_path, proxy, self.before, self.lang)
+
+
+class PickSearchModal(discord.ui.Modal):
+    """A weapon's name, or part of one, in English or Chinese (the weapons list's search)."""
+
+    def __init__(self, parent: PickView):
+        super().__init__(title=label("sw_d_search_title", parent.lang, 45))
+        self.parent = parent
+        self.text_input = discord.ui.TextInput(label=label("sw_d_search_label", parent.lang, 45), required=True,
+                                               max_length=60, placeholder=label("sw_d_search_ph", parent.lang, 100))
+        self.add_item(self.text_input)
+
+    async def on_submit(self, interaction) -> None:
+        await self.parent._show(interaction, "list", str(self.text_input.value or "").strip() or None)
+
+
+# --- W-4: a list weapon not on the sheet ---------------------------------------------------------------------
+
+async def offer_add(db_path: str, interaction, before: int, lang: str) -> None:
+    """After the roll is posted: when the roller's first roll since ``before`` was made with a list weapon for an
+    investigator of theirs that has no weapon of that name for that skill, the private question whether to add it
+    (once per roll). Nothing otherwise."""
+    from cocbot.db import repo_investigators
+    from cocbot.rolls.service import RollService
+    try:
+        with get_conn(db_path) as conn:
+            r = conn.execute("SELECT min(roll_id) FROM rolls WHERE user_id=? AND roll_id>?",
+                             (str(interaction.user.id), int(before))).fetchone()
+            roll = RollService(conn)._get(int(r[0])) if r and r[0] is not None else None
+            if roll is None or roll.investigator_id is None:
+                return
+            pick = P.of_roll(conn, roll.id)
+            if pick is None or pick.source != P.LIST or WL.get(pick.list_id or "") is None:
+                return
+            inv = repo_investigators.get(conn, int(roll.investigator_id))
+            if inv is None or str(inv.owner_user_id) != str(interaction.user.id) or \
+                    P.on_sheet(conn, inv.id, pick):
+                return
+    except Exception:                                   # noqa: BLE001 - the roll stands whatever happens here
+        log.warning("Could not read a roll for the add-to-sheet question", exc_info=True)
+        return
+    view = AddView(db_path, interaction.user.id, inv.id, inv.name, pick, lang)
+    try:
+        await interaction.followup.send(render("b15w_add_ask", lang, weapon=pick.name, hero=inv.name), view=view,
+                                        ephemeral=True)
+    except discord.HTTPException:                       # the roll is posted; the question is only a convenience
+        log.warning("Could not ask to add %s to the sheet", pick.name)
+
+
+class AddView(discord.ui.View):
+    """W-4: Add to the sheet (the weapons list's own writer: SheetRestService.add_weapon with weapon_list.sheet_fields)
+    or Not now; answered once."""
+
+    def __init__(self, db_path: str, user_id: object, investigator_id: int, hero: str, pick: P.Pick, lang: str):
+        super().__init__(timeout=PICK_WINDOW)
+        self.db_path, self.owner, self.investigator_id, self.hero, self.pick, self.lang = \
+            db_path, str(user_id), investigator_id, hero, pick, lang
+        self.used = False
+        self.yes_button = discord.ui.Button(label=label("b15w_btn_add", lang, 80), emoji="✅",
+                                            style=discord.ButtonStyle.success)
+        self.yes_button.callback = self._yes  # type: ignore[assignment]
+        self.no_button = discord.ui.Button(label=label("b15w_btn_no_add", lang, 80),
+                                           style=discord.ButtonStyle.secondary)
+        self.no_button.callback = self._no  # type: ignore[assignment]
+        self.add_item(self.yes_button)
+        self.add_item(self.no_button)
+
+    async def interaction_check(self, interaction) -> bool:
+        if str(interaction.user.id) != self.owner:
+            await interaction.response.send_message(render("panel_not_yours", self.lang), ephemeral=True)
+            return False
+        return True
+
+    async def _yes(self, interaction) -> None:
+        if self.used:
+            await interaction.response.send_message(render("nb_used", self.lang), ephemeral=True)
+            return
+        self.used = True
+        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.db import repo_investigators
+        entry = WL.get(self.pick.list_id or "")
+        try:
+            with get_conn(self.db_path) as conn:
+                inv = repo_investigators.get(conn, self.investigator_id)
+                SheetRestService(conn).add_weapon(interaction.user.id, self.investigator_id,
+                                                  **WL.sheet_fields(entry, getattr(inv, "ruleset", None), self.lang))
+        except CharacterError as e:
+            self.used = False
+            await interaction.response.send_message(f"⚠️ {localize(e.args[0] if e.args else str(e), self.lang)}",
+                                                    ephemeral=True)
+            return
+        self.stop()
+        await interaction.response.edit_message(content=render("b15w_added", self.lang, weapon=self.pick.name,
+                                                               hero=self.hero), view=None)
+
+    async def _no(self, interaction) -> None:
+        if self.used:
+            await interaction.response.send_message(render("nb_used", self.lang), ephemeral=True)
+            return
+        self.used = True
+        self.stop()
+        await interaction.response.edit_message(content=render("b15w_not_added", self.lang, weapon=self.pick.name),
+                                                view=None)
+
+
+__all__ = ["AddView", "PickView", "PickedInteraction", "offer_add", "picking"]

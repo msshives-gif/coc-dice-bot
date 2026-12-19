@@ -189,6 +189,7 @@ def register_commands(bot: CocBot) -> None:
         range="Firearms, Throw, bows: the range band (long: Hard, very long: Extreme, point-blank: a bonus die)",
         bullets="Automatic fire (Submachine Gun, Machine Gun, burst or auto weapons): how many bullets",
         shots="Several shots in one round with one weapon (a handgun's 1 (3), a shotgun's 1 or 2): how many",
+        weapon="The weapon (asked otherwise): one of your sheet's weapons, or one from the full list",
     )
     @app_commands.choices(difficulty=DIFFICULTY_CHOICES, range=RANGE_CHOICES)
     async def check(
@@ -203,41 +204,46 @@ def register_commands(bot: CocBot) -> None:
         range: Optional[app_commands.Choice[str]] = None,
         bullets: Optional[app_commands.Range[int, 1, 100]] = None,
         shots: Optional[app_commands.Range[int, 1, 10]] = None,
+        weapon: Optional[str] = None,
     ) -> None:
+        from cocbot.i18n import render
+        from cocbot.preferences import get_language
+        args = CheckArgs(target_or_skill, bonus_penalty, difficulty.value if difficulty else "regular", talents, hidden,
+                         declare, range.value if range else None, int(bullets or 0), int(shots or 0),
+                         (weapon or "").strip() or None)
+        with get_conn(bot.db_path) as conn:
+            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+        if shots and shots > 1 and (bullets or opposed):     # sweep D: several shots are neither
+            await interaction.response.send_message(f"❌ {render('sw_d_shots_not_with', lang)}", ephemeral=True)
+            return
+        if (range or bullets) and opposed:      # lane CB: a range or bullets go with an attack, not an opposed roll
+            await interaction.response.send_message(f"❌ {render('cb_not_opposed', lang)}", ephemeral=True)
+            return
+        from apps.discord_bot.weapon_pick_views import picking      # batch 15, lane W: the weapon before the dice
+
+        async def go(interaction, args) -> None:
+            if shots and shots > 1:             # sweep D: several shots in a round, one post as automatic fire
+                from apps.discord_bot.combat_views import several_shots
+                await several_shots(bot.db_path, interaction, args, lang)
+                return
+            if bullets:                         # lane CB: automatic fire, its volleys and one summary
+                from apps.discord_bot.combat_views import auto_fire
+                await auto_fire(bot.db_path, interaction, args, lang)
+                return
+            if opposed:                         # lane Po: the first side of an opposed roll
+                from apps.discord_bot.opposed_views import start_opposed
+                await start_opposed(bot.db_path, interaction, args)
+                return
+            await plain_check(interaction, args)
+        await picking(bot.db_path, interaction, args, lang, go)
+
+    async def plain_check(interaction, args) -> None:
         from apps.discord_bot.views import Ctx
         from cocbot.i18n import render
         from cocbot.preferences import get_language
         from cocbot.pulp.roll_talents import RollStored
         lang = "en"
         channel_id = getattr(interaction, "channel_id", None)
-        args = CheckArgs(target_or_skill, bonus_penalty, difficulty.value if difficulty else "regular", talents, hidden,
-                         declare, range.value if range else None, int(bullets or 0), int(shots or 0))
-        if shots and shots > 1 and (bullets or opposed):     # sweep D: several shots are neither
-            with get_conn(bot.db_path) as conn:
-                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
-            await interaction.response.send_message(f"❌ {render('sw_d_shots_not_with', lang)}", ephemeral=True)
-            return
-        if shots and shots > 1:                 # sweep D: several shots in a round, one post as automatic fire
-            from apps.discord_bot.combat_views import several_shots
-            with get_conn(bot.db_path) as conn:
-                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
-            await several_shots(bot.db_path, interaction, args, lang)
-            return
-        if (range or bullets) and opposed:      # lane CB: a range or bullets go with an attack, not an opposed roll
-            with get_conn(bot.db_path) as conn:
-                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
-            await interaction.response.send_message(f"❌ {render('cb_not_opposed', lang)}", ephemeral=True)
-            return
-        if bullets:                             # lane CB: automatic fire, its volleys and one summary
-            from apps.discord_bot.combat_views import auto_fire
-            with get_conn(bot.db_path) as conn:
-                lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
-            await auto_fire(bot.db_path, interaction, args, lang)
-            return
-        if opposed:                             # lane Po: the first side of an opposed roll
-            from apps.discord_bot.opposed_views import start_opposed
-            await start_opposed(bot.db_path, interaction, args)
-            return
         try:
             with get_conn(bot.db_path) as conn:
                 lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
@@ -298,6 +304,46 @@ def register_commands(bot: CocBot) -> None:
             await reply_error(interaction, e)
             return
         await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @check.autocomplete("weapon")
+    async def weapon_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
+        """Batch 15, lane W: the roller's sheet weapons for the skill typed (all of them when it cannot be read), then
+        the weapons list (a search of what is typed, else the weapons for the skill)."""
+        from cocbot import combat_pick as P
+        from cocbot import weapon_list as WL
+        from cocbot.campaigns.checks import plan_check
+        from cocbot.characters.sheet_rest import load_weapons
+        from cocbot.preferences import get_language
+        cur = (current or "").strip()
+        out: List[app_commands.Choice[str]] = []
+        with get_conn(bot.db_path) as conn:
+            lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+            skill, inv, ruleset = None, None, None
+            raw = str(getattr(getattr(interaction, "namespace", None), "target_or_skill", "") or "")
+            try:
+                plan = plan_check(conn, interaction.user.id, interaction.guild_id,
+                                  getattr(interaction, "channel_id", None), raw)
+                skill = plan.target.key if plan.target.kind == "skill" else None
+                inv = plan.target.investigator
+                ruleset = getattr(inv, "ruleset", None) if inv is not None else plan.rules.ruleset
+            except Exception:                   # noqa: BLE001 - an unreadable skill: every sheet weapon, the whole list
+                ctx = CampaignService(conn).context(interaction.user.id, getattr(interaction, "channel_id", None))
+                inv = ctx.investigator if ctx is not None else \
+                    InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
+            low = cur.casefold()
+            if inv is not None:
+                for w in load_weapons(conn, inv.id):
+                    if (skill is None or w.skill_key == skill) and (not low or low in w.name.casefold()):
+                        out.append(app_commands.Choice(name=f"🎒 {w.name}"[:100], value=f"{P.SHEET_PREFIX}{w.id}"))
+                if skill == P.UNARMED_SKILL and (not low or low in render("b15w_opt_unarmed", lang).casefold()):
+                    out.append(app_commands.Choice(name=render("b15w_opt_unarmed", lang)[:100], value=P.UNARMED))
+            found = WL.search(cur) if cur else (P.list_for_skill(skill, ruleset) if skill else WL.weapons())
+            for e in found:
+                if len(out) >= 25:
+                    break
+                name = e["zh"] if lang == "zh" else e["en"]
+                out.append(app_commands.Choice(name=f"📜 {name}"[:100], value=f"{P.LIST_PREFIX}{e['id']}"[:100]))
+        return out[:25]
 
     @check.autocomplete("target_or_skill")
     async def check_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:

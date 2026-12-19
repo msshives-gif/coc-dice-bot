@@ -312,6 +312,29 @@ What decides what:
 - **Which kind of attack** (from the weapon's skill): a Fighting skill (skill category `combat`) is melee, a Firearms
   skill (category `shooting`) a firearm, Throw a thrown weapon. Firearms (Bow) takes half the damage bonus like a
   thrown weapon (ours, from the bow's entry in the weapons table).
+- **The weapon, picked before the roll** (batch 15, lane W; `cocbot/combat_pick.py`,
+  `apps/discord_bot/weapon_pick_views.py`): a weapon-skill roll by an investigator (a Fighting or Firearms skill,
+  Bow, Throw; never Dodge or an ordinary skill) asks its roller first, privately, which weapon: the sheet's weapons for
+  that skill, **Unarmed** for Brawl, **From the full list…** (the weapons list, below in this section: its weapons
+  for that skill, or a search by name; a list weapon for another skill is refused in words naming the skill to roll),
+  or **No weapon**, which warns that the roll gets no damage button and nothing is judged from a weapon, and rolls after
+  one more press. Nothing is rolled before the answer, and a question left unanswered (10 minutes) rolls nothing. It is
+  asked every time, also with one weapon on the sheet (a weapon picked up in a fight need not be on the sheet). It
+  is asked at `/check`, at an opposed roll's start and at its answer when the answering skill is a weapon skill
+  (fighting back; a Dodge asks nothing), at `shots:` and `bullets:`; a Keeper's request for a declared talent's effect
+  rolls with the weapon picked at its `/check`. `/check weapon:` answers it up front (its suggestions: the sheet's
+  weapons for the skill, then the list), and nothing is asked. The pick is stored with the roll (migration 130,
+  `combat_picks`, keyed by the roll chain's first roll), so a talent's replacement roll, a push and a Luck spend keep
+  the same weapon; a list weapon is kept as its values for the roller's ruleset. The roll's post names the weapon
+  ("Weapon: .45 revolver (from the weapons list)", "Unarmed", "No weapon: no damage button"), and every judgement
+  below reads the weapon picked: the malfunction number, the chainsaw's fumble, what impales, the damage bonus share,
+  the base range, Push, and the one **Roll damage** button. After a roll made with a list weapon that is not on the
+  roller's sheet (no weapon of that name for that skill), the roller is asked once, privately, whether to add it: the
+  list's own **Add to sheet** writer, every field filled. A Keeper's number roll (`/check 50 weapon:…`, no
+  investigator) asks nothing; with `weapon:` naming a list weapon its success carries **Roll damage**, which asks the
+  attacker's damage bonus in a small form (blank: none) and rolls; in a campaign's channel by a Keeper there the damage
+  post is the campaign's, with Armour and **Apply to…**; elsewhere it is shown without them. Without `weapon:` a
+  number roll is as before.
 - **Damage** (Keeper Rulebook pp. 103-104, 401-406): the weapon's dice, and the damage bonus as the weapon takes it.
   A formula that writes its bonus is used as written: `DB` full, `½DB` (or `1/2DB`, `DB/2`, `HALFDB`) half (the
   bullwhip's 1D3+½DB adds half). A formula that writes none takes the weapon's entry by name in
@@ -344,39 +367,31 @@ What decides what:
 - **What the post assumed** (sweep C): every damage post says in one line whether the weapon impales and how much
   damage bonus it adds, and why ("impales: no (shotgun, from its name) · damage bonus: none (a firearm)"), so a wrong
   guess is seen at the table and put right on the weapon's form (its impale setting) or in its formula (DB, ½DB).
-- **One attack, one damage** (sweep C): a roll's damage is rolled once, with one weapon; on an opposed roll, once per
-  comparison (the side that hits rolls it from its own roll). Once a weapon's damage is
-  rolled for a roll, every other weapon button of that roll answers with that post ("the damage for this attack was
-  rolled with the knife"), and the post is applied once.
+- **One attack, one damage** (sweep C): a roll's damage is rolled once, with the weapon picked before it (batch 15);
+  on an opposed roll, once per comparison (the side that hits rolls it from its own roll). A second press answers with
+  that post, and the post is applied once.
 - **Malfunction and ammunition on single shots** (pp. 99, 118; Pulp Cthulhu p. 61; sweep C): a firearm's or a bow's
-  malfunction number from the sheet is judged on an ordinary check. When the skill has one weapon on the sheet it is
-  judged at the roll: a roll at or above the number does not fire, whatever the level: the post says so, and it offers
-  no Luck (Luck buys no hit off a malfunction), no tick and no damage. With several weapons for the skill the post
-  names those whose number the roll reached, and the damage button of such a weapon rolls nothing ("96 is a
-  malfunction for this revolver: no damage"); Luck and the tick are then refused too. When the roll reached the number
-  of every weapon for the skill it is a malfunction whichever was fired: the roll says so and offers no Luck, no tick
-  and no damage, as with one weapon (fixes FX12B). When it reached only some, the Luck confirmation and the tick line
-  name the weapons it is a malfunction for; choosing one of them afterwards says so on its damage post, says that Luck
-  spent on the roll stays spent, and takes back a tick the roll had set. The Pulp spend of 10 Luck
+  malfunction number (the weapon picked before the roll, as it was then; batch 15) is judged at the roll: a roll at or
+  above the number does not fire, whatever the level: the post says so, and it offers no Luck (Luck buys no hit off a
+  malfunction), no tick and no damage. A Keeper's number roll made with a list gun is judged the same way. The Pulp spend of 10 Luck
   (`/pulp shrug_fumble`) stops the jam's trouble and leaves the shot a miss. A single shot's damage roll takes one
   round off the weapon's ammo when it is a plain number ("Ammo 6 → 5 on the sheet"); at 0 the post says the sheet
   shows the weapon empty and takes nothing (the count may be stale: nothing is refused). A shot that misses uses no
-  round here (ours: the bot knows the weapon only when its damage is rolled). One attack takes one round: a roll that
+  round here (ours: the round comes off with the damage roll). A sheet weapon's count is read from the sheet as it is
+  then; a list weapon not on the sheet has none. One attack takes one round: a roll that
   replaces another (a talent applied after the roll) takes none when the roll it replaces already took one, and its
   post says so (fixes FX12B).
 - **The chainsaw** (Keeper Rulebook p. 406, Pulp Cthulhu p. 262; closing sweep C): a weapon whose whole name is one of
   the names of the `data/combat_weapons.json` or weapons-list entry marked `"fumble": "double"` (fix run FXCLC: by
   identity, so "Chainsaw Charlie's knife" is not one) has twice the usual fumble chance: the
   usual band counted downward from 100 and doubled (96-100 becomes 91-100; 100 alone becomes 99-100: the counting is
-  ours). When every weapon on the sheet for the skill is a chainsaw it is judged at the roll: the roll is a fumble
+  ours). A roll made with a chainsaw picked before it (batch 15) is judged at the roll: in that range it is a fumble
   (no Luck to raise it, as on any fumble), and the post says what the fumble does, for the Keeper to apply (2D8 to the
-  wielder; a major wound from a chainsaw takes off a limb). With other weapons for the skill the roll's post says the
-  number is in the chainsaw's range and, before any Luck is spent, that Luck does not change it if the chainsaw was
-  used (fix run FXCLC: a fumble is judged on the number rolled), and the chainsaw's damage button judges it as malfunctions are: no damage, the
-  fumble said, a tick the roll had set taken back. The chainsaw's malfunction number (an engine stall) is not judged:
-  the Keeper says it.
-- **A Throw made as an attack** (p. 85): it cannot be pushed: a check asked with `range:`, or a Throw by an
-  investigator with a weapon on the sheet for Throw (ours: its damage would be offered). Any other Throw can be.
+  wielder; a major wound from a chainsaw takes off a limb). The chainsaw's malfunction number (an engine stall) is
+  not judged: the Keeper says it.
+- **A Throw made as an attack** (p. 85): it cannot be pushed: a check asked with `range:`, or a Throw made with a
+  weapon picked (or unarmed) before it (batch 15; ours: its damage is offered). A Throw rolled with **No weapon** can
+  be.
 - **Armour** (p. 108): its points come off each hit, each bullet on its own, never below 0. A Keeper types armour on
   a damage post; an investigator's own armour is a number on the sheet (Story & gear → Weapons → Armour). **Apply
   to…** takes off both the typed armour and the participant's own (ours: the typed armour stands for anything else in
@@ -391,7 +406,7 @@ What decides what:
   hits still to apply.
 - **Range** (p. 112): `/check range:` on a Firearms or Throw check (refused on any other): long range requires Hard,
   very long Extreme (never lower than the difficulty asked), point-blank adds a bonus die. The post names the range and
-  the weapon's base range from the sheet (each weapon's when there are several; past six, the rest are counted). At
+  the base range of the weapon picked before the roll (batch 15). At
   very long range an Extreme success impales only on a natural 01; otherwise it is an ordinary hit (ours: not the
   blunt maximum either). A roll that replaces another (a talent applied after the roll) or a pushed roll keeps the
   range of the roll it stands in for, so its difficulty, the very-long impale rule and a damage-by-range band are
@@ -413,8 +428,9 @@ What decides what:
   that is not a malfunction misses, the post says the Keeper says what goes wrong, and the fire goes on (ours). Neither
   a malfunctioned volley nor a Critical one that missed offers the tick, and neither is listed in `/rolls` as a
   success: `/rolls` lists it as a malfunction or as a miss that needed a Critical, with the level the dice reached. A
-  single shot that is a malfunction is headed as a failure on its own post and listed as a malfunction in `/rolls`. The first weapon on the sheet for the
-  skill that fires bursts is used (the post names it). The ammo is taken off when it is a plain number; more bullets
+  single shot that is a malfunction is headed as a failure on its own post and listed as a malfunction in `/rolls`. The weapon picked
+  before the volleys is used (batch 15; the post names it): it must fire bursts, and **No weapon** is taken only with
+  Submachine Gun or Machine Gun (its rounds counted by hand, no damage). The ammo is taken off when it is a plain number; more bullets
   than it holds is refused. Luck: an ordinary firearm roll can take Luck and cannot be pushed; on automatic fire the
   summary offers no Luck (ours: one button per volley would flood the channel) and says so, and a volley's own roll
   refuses it (`/rolls` says so). The post names the range and the weapon's base range as a ranged check does. The
@@ -445,11 +461,11 @@ What decides what:
   FX12B). Judged by the book: two failures hit no one;
   against a dodge the attacker hits only with the better level and a tie dodges (no damage); against fighting back the
   attacker hits with the same level or better, and the defender's better level hits the attacker. Any other opposed
-  roll is judged as before (section 9). The side that hits gets the same **Roll damage** buttons an ordinary success
-  has (each weapon on the sheet for that skill, unarmed for Brawl with none, a chooser past five; just below the
-  comparison when it carries a Tick), for its player only; a defender who hits while fighting back gets no Extreme
-  damage (p. 103), and the post says so. A side that hits with no weapon for the skill gets one line saying to roll
-  the weapon's damage by hand. A successful dodge offers nothing.
+  roll is judged as before (section 9). The side that hits gets the same **Roll damage** button an ordinary success
+  has (the weapon that side picked before rolling, batch 15; just below the comparison when it carries a Tick), for
+  its player only; a defender who hits while fighting back gets no Extreme damage (p. 103), and the post says so. A
+  side that hits after picking **No weapon** gets one line saying no damage is offered. A successful dodge offers
+  nothing.
 - **The applied post**: after several hits it carries the buttons of the states held after the last hit only, said
   once at its end; a hit's own line does not point to a button. **Apply to…** does not list the attacker.
 - **Tough Guy and Apply** (Pulp Cthulhu p. 24; sweep C): when the target paid Tough Guy's Luck (`/pulp talent_luck`)
@@ -494,8 +510,8 @@ What decides what:
   price, K p. 403, not a 1920s one; Col. Moran's row is a 1920s weapon, so its $200 is a 1920s price); "Rare", "N/A" and a dash are no price; the Thompson's "$200+" keeps its plus. The price is not written
   to the sheet and nothing is taken from its cash.
 - **Several shots in a round** (sweep D, fx13c; Keeper Rulebook pp. 113-114, the attacks column p. 405, Pulp Cthulhu
-  p. 261): `/check shots:N` with a Firearms or Throw skill rolls N shots with the first weapon on the sheet for the
-  skill whose attacks allow N. The rule, once: one shot alone takes no penalty die for the number of shots. "1 (N)":
+  p. 261): `/check shots:N` with a Firearms or Throw skill rolls N shots with the weapon picked before them (batch 15:
+  from the sheet or the list; its attacks must allow N). The rule, once: one shot alone takes no penalty die for the number of shots. "1 (N)":
   up to N single shots in the round, and when more than one is fired every shot takes one penalty die (p. 113 for
   handguns; p. 114 the same for semi-automatic single shots; the tables' legend). A plain number above 1 ("2", Pulp
   Cthulhu's semi-automatic 12-gauge, where the Keeper Rulebook prints "1 (2)") is read as "1 (N)" (ours: both books'
@@ -509,7 +525,7 @@ What decides what:
   Fire takes no penalty die on Handgun shots (Pulp Cthulhu p. 25) when the talent acts on the roll: a Pulp campaign,
   talents not suspended by Amnesia, and not `talents:False`; otherwise the post says in a line that Rapid Fire was
   left out and why (cocbot.combat.talent_off, the question every talent use asks). More than the weapon allows, more than a
-  numeric ammo count holds, no weapon on the sheet for the skill, or `shots` with `bullets` or `opposed` is refused
+  numeric ammo count holds, **No weapon**, or `shots` with `bullets` or `opposed` is refused
   in words and nothing is rolled.
   Each shot is a recorded roll at the dice and difficulty asked (range first, as a single shot); a malfunction (the
   weapon's number, firearms and bows) fires nothing and stops the rest; each hit's damage is rolled at once, as a
@@ -545,8 +561,8 @@ What decides what:
   an Extreme success, but it beats the other. The spend is that roller's only, once, within the roll's 30 minutes,
   refused once either side has damage rolled, and within the campaign's Luck rules (spending allowed, the cap per roll).
   The comparison is posted again with the new winner and its damage buttons; the old winner's buttons then say that
-  side no longer wins because the other side spent Luck and won the tie (a chooser of more than five weapons says the
-  same, never an empty list), and a tick the old winner had set from that roll is taken back, the post saying so (as
+  side no longer wins because the other side spent Luck and won the tie, and a tick the old winner had set from that
+  roll is taken back, the post saying so (as
   a Keeper's attacker swap takes it). A natural 01 is a critical and beats an Extreme success anyway.
 
 ## 14. Point buy and quick fire (sweep P, `cocbot/mechanics/methods.py`)

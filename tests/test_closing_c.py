@@ -39,7 +39,7 @@ class ClosingCTests(rs.RsBase):
         # (1D3 [2] + DB 1D4 [2] = 4) instead of saying Bob "no longer plays" in Masks
         play.feed(1, 1)
         i = play.it(BOB, TABLE)
-        self.arun(self.bot.tree.get_command("check").callback(i, "Brawl"))
+        self.arun(self.bot.tree.get_command("check").callback(i, "Brawl", weapon="unarmed"))
         view = i.response.calls[0][2]["view"]
         out = play.text_of(self.press(view.damage_buttons[0], BOB, 2, 2).response.calls[0])
         self.assertIn("= **4**", out)
@@ -50,7 +50,8 @@ class ClosingCTests(rs.RsBase):
             SheetRestService(c).add_weapon(BOB, self.bob_id, name=".38 revolver", skill="Handgun", damage="1D10",
                                            attacks="1 (3)", ammo="6")
         play.feed(1, 2, 0, 5, 5, 0, 3, 7)
-        self.arun(self.bot.tree.get_command("check").callback(play.it(BOB, TABLE), "Handgun", shots=2))
+        self.arun(self.bot.tree.get_command("check").callback(play.it(BOB, TABLE), "Handgun", shots=2,
+                                                              weapon=".38 revolver"))
         self.assertEqual(self.q("SELECT campaign_id FROM combat_damage ORDER BY damage_id DESC LIMIT 1"), [(None,)])
 
     def test_tough_guy_after_an_applied_hit_is_revert_pay_then_enter_it_whole(self):
@@ -91,13 +92,17 @@ class ClosingCTests(rs.RsBase):
         def views(i):
             return [k["view"] for k in [c[2] for c in i.response.calls] + [k for _, k in i.followup.calls]
                     if k.get("view") is not None]
-        first = self.check("Brawl", 4, 0, opposed=True)
+        first = self.check("Brawl", 4, 0, opposed=True, weapon="Kitchen knife")
         modal = self.press(first.response.calls[0][2]["view"].against_button, ERIN).response.calls[0][1][0]
         set_input(modal.subject, "Brawl")
         set_input(modal.dice, "0")
+        asked = play.it(ERIN, TABLE)
+        self.arun(modal.on_submit(asked))                           # batch 15, lane W: Erin fights back unarmed
+        pick = asked.response.calls[0][2]["view"]
+        pick.select._values = ["unarmed"]
         play.feed(5, 0)
         answer = play.it(ERIN, TABLE)
-        self.arun(modal.on_submit(answer))
+        self.arun(pick.select.callback(answer))
         pay("one")
         swap = self.press(next(v.swap_button for v in views(answer) if getattr(v, "swap_button", None)), KEEPER)
         tie = self.press(next(v.luck_button for v in views(swap) if getattr(v, "luck_button", None)))

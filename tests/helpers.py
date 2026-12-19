@@ -142,3 +142,39 @@ async def old_private_check(db_path: str, interaction, raw: str, *, bonus_penalt
     if out.roll is None:
         raise AssertionError("an old private roll is made at once (a hidden roll never asked a Keeper)")
     await interaction.response.send_message(**roll_message(db_path, out.roll, interaction.user.display_name, lang))
+
+
+# --- batch 15, lane W: the weapon question a weapon-skill roll asks before the dice ---------------------------------
+
+def posted(run, i, it, value: str = "none"):
+    """The call that posted a /check (or an opposed roll's start) made through interaction ``i``, in the shape
+    response.calls holds: ("send_message", args, kwargs). A weapon-skill roll is asked its weapon first (i's response
+    is that private question): it is answered with ``value`` (a select value: "none" is No weapon, confirmed past its
+    warning) through interactions made by ``it()``, and the post is that answer's first follow-up. A roll that asks
+    nothing: i's own response."""
+    from apps.discord_bot.weapon_pick_views import PickView
+    call = i.response.calls[0]
+    view = call[2].get("view")
+    if not isinstance(view, PickView):
+        return call
+    answer = it()
+    view.select._values = [value]
+    run(view.select.callback(answer))
+    if value == "none":
+        answer = it()
+        run(view.none_button.callback(answer))
+    a, k = answer.followup.calls[0]
+    posted.rest = answer.followup.calls[1:]
+    return ("send_message", a, k)
+
+
+def as_posted(run, i, it, value: str = "none"):
+    """posted(), as an interaction that answered the command itself: its response.calls hold the post, its
+    followup.calls what came after it (i itself when nothing was asked)."""
+    from types import SimpleNamespace
+    from apps.discord_bot.weapon_pick_views import PickView
+    if not i.response.calls or not isinstance(i.response.calls[0][2].get("view"), PickView):
+        return i
+    call = posted(run, i, it, value)
+    return SimpleNamespace(id=i.id, user=i.user, response=SimpleNamespace(calls=[call]),
+                           followup=SimpleNamespace(calls=list(posted.rest)))

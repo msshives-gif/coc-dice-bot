@@ -19,8 +19,10 @@ class LaneWnTests(rs.RsBase):
 
     def check(self, subject, natural):
         play.feed(natural % 10, natural // 10)
-        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), subject, 0, None, True, False,
-                                                              None))
+        i = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, subject, 0, None, True, False, None))
+        from tests.helpers import posted        # batch 15, lane W: a weapon skill asks its weapon first
+        posted(self.arun, i, lambda: play.it(ALICE, TABLE))
 
     def test_ignoring_a_fumble_warns_only_when_there_is_none(self):
         """No roll: the prompt says the Luck buys nothing and still offers Confirm; after a fumble: no warning."""

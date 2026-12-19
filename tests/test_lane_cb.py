@@ -65,25 +65,21 @@ class CombatTests(rs.RsBase):
 
     def test_damage_and_its_extreme_rules(self):
         # 41 against Brawl 60: Regular. Knife 1D4 [3] + DB 1D4 [2] = 5
-        roll = self.check("Brawl", 1, 4)
+        roll = self.check("Brawl", 1, 4, weapon="Kitchen knife")
         self.assertIn("1D4 [3] + DB 1D4 [2] = **5**", play.text_of(self.damage(roll, "Kitchen", 3, 2).response.calls[0]))
         # 05: Extreme. Knife impales: 4 + DB 4 + another 1D4 [2] = 10
-        roll = self.check("Brawl", 5, 0)
+        roll = self.check("Brawl", 5, 0, weapon="Kitchen knife")
         knife = play.text_of(self.damage(roll, "Kitchen", 2).response.calls[0])
         self.assertIn("1D4 max 4 + DB 1D4 max 4 + 1D4 [2] = **10**", knife)
         self.assertIn("fighting back", knife)
-        # sweep C: one attack, one damage: the club's button answers with the knife's row, which is applied once
-        club = play.text_of(self.damage(roll, "Club").response.calls[0])
-        self.assertIn("rolled with the Kitchen knife", club)
-        self.assertIn("= **10**", club)
         again = self.damage(roll, "Kitchen", uid=ALICE)                    # once per roll
         self.assertIn("already rolled", play.text_of(again.response.calls[0]))
-        roll = self.check("Brawl", 5, 0)                                   # the club: 6 + DB 4 = 10, no extra roll
+        roll = self.check("Brawl", 5, 0, weapon="Club")              # the club: 6 + DB 4 = 10, no extra roll
         self.assertIn("1D6 max 6 + DB 1D4 max 4 = **10**", play.text_of(self.damage(roll, "Club").response.calls[0]))
         refused = self.damage(roll, "Club", uid=ERIN)
         self.assertIn("Only the person who rolled", play.text_of(refused.response.calls[0]))
         # very long range: 05 meets Extreme but is not 01, so an ordinary 1D10 [6]
-        roll = self.check("Handgun", 5, 0, range=play.choice("very_long"))
+        roll = self.check("Handgun", 5, 0, weapon=".38 revolver", range=play.choice("very_long"))
         shot = play.text_of(self.damage(roll, ".38", 6).response.calls[0])
         self.assertIn("1D10 [6] = **6**", shot)
         self.assertIn("impales only on a roll of 01", shot)
@@ -93,7 +89,7 @@ class CombatTests(rs.RsBase):
         # volleys of 4 at Submachine Gun 47: 23 (Hard: 2 hit, 1D10+2: 5+2, 6+2); 80 with a penalty die (miss);
         # 04 with two (Extreme: 4 hit, 2 impale: 10+2+[3]+2, 10+2+[4]+2 (sweep C: the extra roll is the weapon's whole
         # damage, its +2 too: Keeper Rulebook p. 118), then 2+2, 9+2)
-        i = self.check("Submachine Gun", 3, 2, 5, 6, 0, 7, 8, 4, 0, 0, 0, 3, 4, 2, 9, bullets=12)
+        i = self.check("Submachine Gun", 3, 2, 5, 6, 0, 7, 8, 4, 0, 0, 0, 3, 4, 2, 9, bullets=12, weapon="Tommy gun")
         text = "\n".join(a[0] for _, a, _ in i.response.calls)
         for line in ("→ 2 hit", "→ none hit", "→ 4 hit, 2 impale", "1D10 max 10 + 2 + 1D10 [3] + 2 = **17**",
                      "Total: **65**", "Ammo 30 → 18"):
@@ -129,7 +125,7 @@ class CombatTests(rs.RsBase):
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Submachine Gun", 99)
             c.execute("UPDATE investigator_weapons SET ammo='100' WHERE name='Tommy gun'")
             c.commit()
-        i = self.check("Submachine Gun", *([1] * 900), bullets=30)
+        i = self.check("Submachine Gun", *([1] * 900), bullets=30, weapon="Tommy gun")
         self.assertEqual(len(i.response.calls) + len(i.followup.calls), 1)
         view = i.response.calls[0][2]["view"]
         press = play.it(KEEPER, TABLE)
@@ -152,7 +148,7 @@ class CombatTests(rs.RsBase):
         play.PulpDiscordTests.give(self, "beady_eye")
         with self.conn() as c:
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Scatter", skill="Handgun", damage="2D6/1D6/1D3")
-        roll = self.check("Handgun", 2, 0, 7, bonus_penalty=-1, range=play.choice("very_long"))
+        roll = self.check("Handgun", 2, 0, 7, bonus_penalty=-1, weapon="Scatter", range=play.choice("very_long"))
         press = play.it(ALICE, TABLE)
         self.arun(roll.response.calls[0][2]["view"].apply_buttons[0].callback(press))
         shot = play.text_of(self.damage(press, "Scatter", 2).response.calls[0])
@@ -167,12 +163,12 @@ class CombatTests(rs.RsBase):
         play.PulpDiscordTests.give(self, "beady_eye")
         with self.conn() as c:
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Odd pistol", skill="Handgun", damage="special")
-        roll = self.check("Handgun", 1, 4, 2, bonus_penalty=-1)        # 41 and 21: the 41 stands
+        roll = self.check("Handgun", 1, 4, 2, bonus_penalty=-1, weapon="Odd pistol")        # 41 and 21: the 41 stands
         view = roll.response.calls[0][2]["view"]
         self.damage(roll, "Odd")
         with self.conn() as c:
             self.assertIsNone(RollService(c).luck_status(ALICE, view.roll_id).reason)
-        roll = self.check("Handgun", 1, 4, 2, bonus_penalty=-1)        # sweep C: one weapon per attack, so a new one
+        roll = self.check("Handgun", 1, 4, 2, bonus_penalty=-1, weapon=".38 revolver")        # sweep C: one weapon per attack, so a new one
         view = roll.response.calls[0][2]["view"]
         self.damage(roll, ".38", 5)
         press = play.it(ALICE, TABLE)
@@ -187,14 +183,14 @@ class CombatTests(rs.RsBase):
         with self.conn() as c:
             c.execute("UPDATE investigator_weapons SET malfunction=96, ammo='1' WHERE name='.38 revolver'")
             c.commit()
-        roll = self.check("Handgun", 6, 9)                  # 96 on 60, the skill's one weapon: no Luck, tick, damage
+        roll = self.check("Handgun", 6, 9, weapon=".38 revolver")                  # 96 on 60, the skill's one weapon: no Luck, tick, damage
         self.assertIn("**96** is a malfunction for the .38 revolver", play.text_of(roll.response.calls[0]))
         self.assertIsNone(roll.response.calls[0][2].get("view"))
         with self.conn() as c:
             self.assertEqual(RollService(c).luck_status(ALICE, 1).reason, "sw_c_luck_malf")
-        roll = self.check("Handgun", 1, 4)                  # 41: a hit, and the sheet's one round is used
+        roll = self.check("Handgun", 1, 4, weapon=".38 revolver")                  # 41: a hit, and the sheet's one round is used
         self.assertIn("Ammo 1 → 0 on the sheet", play.text_of(self.damage(roll, ".38", 5).response.calls[0]))
-        roll = self.check("Handgun", 1, 4)
+        roll = self.check("Handgun", 1, 4, weapon=".38 revolver")
         self.assertIn("shows the .38 revolver empty", play.text_of(self.damage(roll, ".38", 5).response.calls[0]))
 
     def test_impale_and_damage_bonus_follow_the_weapon(self):
@@ -209,13 +205,13 @@ class CombatTests(rs.RsBase):
             s.add_weapon(ALICE, self.ada_id, name="12-gauge shotgun", skill="Rifle/Shotgun", damage="4D6/2D6/1D6")
             s.add_weapon(ALICE, self.ada_id, name="Crossbow", skill="Bow", damage="1D8+2")
             s.add_weapon(ALICE, self.ada_id, name="Bullwhip", skill="Brawl", damage="1D3+½DB")
-        shot = play.text_of(self.damage(self.check("Rifle/Shotgun", 3, 0), "12-gauge").response.calls[0])
+        shot = play.text_of(self.damage(self.check("Rifle/Shotgun", 3, 0, weapon="12-gauge shotgun"), "12-gauge").response.calls[0])
         self.assertIn("4D6 max 24 = **24**", shot)
         self.assertIn("impales: no (shotgun, from its name)", shot)
-        bolt = play.text_of(self.damage(self.check("Bow", 5, 0), "Crossbow", 3).response.calls[0])
+        bolt = play.text_of(self.damage(self.check("Bow", 5, 0, weapon="Crossbow"), "Crossbow", 3).response.calls[0])
         self.assertIn("1D8 max 8 + 2 + 1D8 [3] + 2 = **15**", bolt)
         self.assertIn("damage bonus: none (crossbow, from its name)", bolt)
-        whip = play.text_of(self.damage(self.check("Brawl", 5, 0), "Bullwhip").response.calls[0])
+        whip = play.text_of(self.damage(self.check("Brawl", 5, 0, weapon="Bullwhip"), "Bullwhip").response.calls[0])
         self.assertIn("1D3 max 3 + DB 1D2 max 2 = **5**", whip)
 
     def test_a_paid_tough_guy_comes_off_the_attack_once(self):
@@ -227,7 +223,7 @@ class CombatTests(rs.RsBase):
         def erin_hits(pay=False):
             play.feed(1, 2)                                 # 21 on Erin's Brawl (base 25): a Regular success
             i = play.it(ERIN, TABLE)
-            self.arun(self.bot.tree.get_command("check").callback(i, "Brawl"))
+            self.arun(self.bot.tree.get_command("check").callback(i, "Brawl", weapon="unarmed"))
             post = self.damage(i, "Unarmed", 3, 2, uid=ERIN)            # 1D3 [3] + DB 1D4 [2] = 5
             if pay:                                         # Ada pays once the blow is coming
                 with self.conn() as c:
@@ -252,7 +248,7 @@ class CombatTests(rs.RsBase):
         with self.conn() as c:
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Glock", skill="Handgun", damage="1D10",
                                            attacks="1 (3) semi-automatic", ammo="15")
-        i = self.check("Handgun", 1, 3, 3, bullets=3)
+        i = self.check("Handgun", 1, 3, 3, bullets=3, weapon="Glock")
         self.assertIn("does not fire bursts", play.text_of(i.response.calls[0]))
         with self.conn() as c:
             self.assertEqual(next(w.ammo for w in load_weapons(c, self.ada_id) if w.name == "Glock"), "15")
@@ -295,7 +291,7 @@ class CombatTests(rs.RsBase):
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Bow", 60)
             SheetRestService(c).add_weapon(ALICE, self.ada_id, **dict(WL.sheet_fields(WL.get("crossbow"), "pulp", "en"),
                                                                        name="Old arbalest"))
-        bolt = play.text_of(self.damage(self.check("Bow", 1, 4), "arbalest", 3).response.calls[0])
+        bolt = play.text_of(self.damage(self.check("Bow", 1, 4, weapon="Old arbalest"), "arbalest", 3).response.calls[0])
         self.assertIn("1D8 [3] + 2 = **5**", bolt)
         self.assertIn("damage bonus: none (the weapon's own setting, from the weapons list)", bolt)
 
@@ -307,13 +303,13 @@ class CombatTests(rs.RsBase):
             c.commit()
         # shot 1: 1 then tens 2, 0: 21 (the penalty die keeps the higher), Hard; its 1D10 [5]; shot 2: 05 or 35: 35,
         # Regular; its 1D10 [7]; shot 3: 90 or 90, a miss
-        i = self.check("Handgun", 1, 2, 0, 5, 5, 0, 3, 7, 0, 9, 9, shots=3)
+        i = self.check("Handgun", 1, 2, 0, 5, 5, 0, 3, 7, 0, 9, 9, shots=3, weapon=".38 revolver")
         text = "\n".join(a[0] for _, a, _ in i.response.calls)
         for line in ("3 shots in one round (Handgun 60; each with one penalty die", "• Shot 1: #1 [21, 01] **21** Hard",
                      "• Shot 2: #2 [05, 35] **35** Regular success → hit", "• Shot 3: #3 [90, 90] **90** Failure → miss",
                      "Shot 1: 1D10 [5] = **5**", "Shot 2: 1D10 [7] = **7**", "Total: **12**", "Ammo 6 → 3"):
             self.assertIn(line, text)
-        refused = self.check("Handgun", shots=4)
+        refused = self.check("Handgun", shots=4, weapon=".38 revolver")
         self.assertIn("fires at most 3 in a round", play.text_of(refused.response.calls[0]))
 
     def test_apply_checks_each_hit_at_the_press(self):
@@ -323,7 +319,7 @@ class CombatTests(rs.RsBase):
         with self.conn() as c:
             c.execute("UPDATE investigator_weapons SET attacks='1 (3)', ammo='6' WHERE name='.38 revolver'")
             c.commit()
-        view = self.check("Handgun", 1, 2, 0, 5, 5, 0, 3, 7, shots=2).response.calls[0][2]["view"]   # hits of 5 and 7
+        view = self.check("Handgun", 1, 2, 0, 5, 5, 0, 3, 7, shots=2, weapon=".38 revolver").response.calls[0][2]["view"]   # hits of 5 and 7
 
         def hits_for(uid, iid):
             press = play.it(uid, TABLE)
@@ -349,14 +345,14 @@ class CombatTests(rs.RsBase):
         from tests.test_lane_rs import GUILD
         play.PulpDiscordTests.give(self, "heavy_hitter")
         play.PulpDiscordTests.give(self, "insane_brutality", "insane", "insanity")
-        roll = self.check("Brawl", 1, 4)
+        roll = self.check("Brawl", 1, 4, weapon="Kitchen knife")
         with self.conn() as c:
             PulpService(c).talent_spend(ALICE, "heavy_hitter", guild_id=GUILD, channel_id=TABLE, request_id="hh")
         # twice: knife [3] + Heavy Hitter [2] + DB [1] = 6, then [1] + [4] + [2] = 7: 7 kept
         hit = play.text_of(self.damage(roll, "Kitchen", 3, 2, 1, 1, 4, 2).response.calls[0])
         self.assertIn("1D4 [1] + Heavy Hitter 1D4 [4] + DB 1D4 [2] = **7**", hit)
         self.assertIn("rolled twice, **7** and 6", hit)
-        again = play.text_of(self.damage(self.check("Brawl", 1, 4), "Kitchen", 3, 2, 1, 1).response.calls[0])
+        again = play.text_of(self.damage(self.check("Brawl", 1, 4, weapon="Kitchen knife"), "Kitchen", 3, 2, 1, 1).response.calls[0])
         self.assertIn("Heavy Hitter: not paid for this hit", again)  # the payment went into the first hit
         self.assertIn("1D4 [3] + DB 1D4 [2] = **5**", again)
 
@@ -376,11 +372,11 @@ class CombatTests(rs.RsBase):
         luck = self.values()[3]
         for before in ("first", "gun"):
             if before == "gun":
-                self.check("Handgun", 1, 4)                          # a firearm hit
+                self.check("Handgun", 1, 4, weapon=".38 revolver")                          # a firearm hit
             with self.assertRaises(CharacterError):
                 pay(before)
         self.assertEqual(self.values()[3], luck)                     # nothing taken
-        older, newer = self.check("Brawl", 1, 4), self.check("Brawl", 2, 4)
+        older, newer = self.check("Brawl", 1, 4, weapon="Kitchen knife"), self.check("Brawl", 2, 4, weapon="Kitchen knife")
         self.assertEqual(pay("hh").talent_roll, 3)                   # the newest hit, #3
         with self.assertRaises(CharacterError):
             pay("twice")
@@ -399,17 +395,17 @@ class CombatTests(rs.RsBase):
             c.execute("UPDATE investigator_weapons SET attacks='2', ammo='6' WHERE name='.38 revolver'")
             c.commit()
             store_rules(c, self.cid, KEEPER, ruleset="coc7e")
-        text = "\n".join(a[0] for _, a, _ in self.check("Handgun", *([3] * 8), shots=2).response.calls)
+        text = "\n".join(a[0] for _, a, _ in self.check("Handgun", *([3] * 8), shots=2, weapon=".38 revolver").response.calls)
         self.assertIn("each with one penalty die", text)
         self.assertIn("Rapid Fire left out: the roll's campaign plays standard 7e rules", text)
-        hit = play.text_of(self.damage(self.check("Brawl", 1, 4), "Kitchen", 3, 2).response.calls[0])
+        hit = play.text_of(self.damage(self.check("Brawl", 1, 4, weapon="Kitchen knife"), "Kitchen", 3, 2).response.calls[0])
         self.assertIn("Insane brutality left out", hit)
         self.assertIn("1D4 [3] + DB 1D4 [2] = **5**", hit)          # rolled once
         with self.conn() as c:
             c.execute("UPDATE investigator_weapons SET attacks='1 or 2' WHERE name='.38 revolver'")
             c.commit()
         # fix run FX13Y, Y-2: "1 or 2" is two barrels only on a Rifle/Shotgun weapon; a handgun's reads as "1 (2)"
-        text = "\n".join(a[0] for _, a, _ in self.check("Handgun", *([3] * 8), shots=2).response.calls)
+        text = "\n".join(a[0] for _, a, _ in self.check("Handgun", *([3] * 8), shots=2, weapon=".38 revolver").response.calls)
         self.assertIn("each with one penalty die", text)
 
     def test_luck_breaks_a_tie_of_two_extreme_successes(self):
@@ -420,21 +416,25 @@ class CombatTests(rs.RsBase):
             InvestigatorService(c).set_skill(ERIN, self.erin_id, "Brawl", 60)
         play.feed(4, 0)
         i = play.it(ALICE, TABLE)
-        self.arun(self.bot.tree.get_command("check").callback(i, "Brawl", opposed=True))
+        self.arun(self.bot.tree.get_command("check").callback(i, "Brawl", opposed=True, weapon="Kitchen knife"))
         press = play.it(ERIN, TABLE, message=Message())
         self.arun(i.response.calls[0][2]["view"].against_button.callback(press))
         modal = press.response.calls[0][1][0]
         set_input(modal.subject, "Brawl")
         set_input(modal.dice, "0")
+        asked = play.it(ERIN, TABLE)
+        self.arun(modal.on_submit(asked))                           # batch 15, lane W: Erin's weapon first
+        pick = asked.response.calls[0][2]["view"]
+        pick.select._values = ["unarmed"]
         play.feed(5, 0)
         answer = play.it(ERIN, TABLE)
-        self.arun(modal.on_submit(answer))
+        self.arun(pick.select.callback(answer))
         offer = answer.followup.calls[-1][1]
         self.assertIn("**Erin** may spend **4 Luck**", offer["content"])
         refused = play.it(ALICE, TABLE)
         self.arun(offer["view"].luck_button.callback(refused))
         self.assertIn("Only the roller of the side", play.text_of(refused.response.calls[0]))
-        tick = next(iter(answer.response.calls[0][2]["view"].buttons.values()))     # Ada ticks Brawl as the winner
+        tick = next(iter(answer.followup.calls[0][1]["view"].buttons.values()))     # Ada ticks Brawl as the winner
         self.arun(tick.callback(play.it(ALICE, TABLE, message=Message())))
         from cocbot.pulp.service import PulpService                 # FX13Y, Y-3: Ada pays Heavy Hitter for the hit
         from tests.test_lane_rs import GUILD
@@ -452,11 +452,104 @@ class CombatTests(rs.RsBase):
         from cocbot.rolls.improvement import ticks                  # FX13C, C-4: the defeated attacker's tick goes
         with self.conn() as c:
             self.assertEqual(ticks(c, self.ada_id), {})
-        old = answer.followup.calls[0][1]["view"]                   # Ada's damage buttons, below the first comparison
+        old = answer.followup.calls[1][1]["view"]                   # Ada's damage button, below the first comparison
         late = play.it(ALICE, TABLE, message=Message())
         self.arun(old.damage_buttons[0].callback(late))
         self.assertIn("no longer wins", play.text_of(late.response.calls[0]))
         self.assertIn("the tie was broken with Luck", play.text_of(late.response.calls[0]))    # FX13C, C-5
+
+    # --- batch 15, lane W: the weapon picked before the roll ------------------------------------------------------------
+
+    def test_the_weapon_is_asked_before_the_dice(self):
+        """Batch 15, lane W: the weapon was guessed after the roll (a button per sheet weapon, "maybe jammed" lines). It
+        is asked first, privately, nothing rolled until then; a list weapon for another skill is refused naming the
+        skill; the post names the weapon with one damage button; a list weapon not on the sheet is offered to it; No
+        weapon rolls past a warning with no damage button; Dodge asks nothing."""
+        from cocbot.characters.sheet_rest import load_weapons
+        i = self.check("Handgun", 1, 4)
+        kw = i.response.calls[0][2]
+        pick = kw["view"]
+        self.assertTrue(kw["ephemeral"])
+        self.assertEqual([o.label for o in pick.select.options], [".38 revolver", "From the full list…", "No weapon"])
+        self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(0,)])
+        pick.select._values = ["list"]
+        self.arun(pick.select.callback(play.it(ALICE, TABLE)))
+
+        def search(text):
+            press = play.it(ALICE, TABLE)
+            self.arun(pick.search_button.callback(press))
+            modal = press.response.calls[0][1][0]
+            set_input(modal.text_input, text)
+            self.arun(modal.on_submit(play.it(ALICE, TABLE)))
+        search("tommy")
+        pick.list_select._values = ["thompson"]
+        refused = play.it(ALICE, TABLE)
+        self.arun(pick.list_select.callback(refused))
+        self.assertIn("is used with Submachine Gun: make a Submachine Gun roll", play.text_of(refused.response.calls[0]))
+        self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(0,)])
+        search(".45")
+        pick.list_select._values = ["revolver_45"]
+        rolled = play.it(ALICE, TABLE)
+        self.arun(pick.list_select.callback(rolled))
+        (_, post), (offer, offer_kw) = rolled.followup.calls
+        self.assertIn("Weapon: **.45 revolver** (from the weapons list)", post["embed"].description)
+        self.assertEqual([b.label for b in post["view"].damage_buttons], ["Roll damage: .45 revolver"])
+        self.assertIn("not on **Ada**'s sheet", offer[0])
+        self.arun(offer_kw["view"].yes_button.callback(play.it(ALICE, TABLE)))
+        with self.conn() as c:
+            self.assertIn((".45 revolver", "1D10+2"), [(w.name, w.damage) for w in load_weapons(c, self.ada_id)])
+        i = self.check("Brawl", 1, 4)
+        pick = i.response.calls[0][2]["view"]
+        pick.select._values = ["none"]
+        warned = play.it(ALICE, TABLE)
+        self.arun(pick.select.callback(warned))
+        self.assertIn("Rolling without a weapon", play.text_of(warned.response.calls[0]))
+        rolled = play.it(ALICE, TABLE)
+        self.arun(pick.none_button.callback(rolled))
+        post = rolled.followup.calls[0][1]
+        self.assertIn("No weapon: no damage button", post["embed"].description)
+        self.assertFalse(getattr(post.get("view"), "damage_buttons", None))
+        self.assertIn("embed", self.check("Dodge", 1, 4).response.calls[0][2])
+
+    def test_a_keepers_number_roll_with_a_list_weapon(self):
+        """Batch 15, lane W, W-5: a Keeper's non-player character had no damage button. /check 50 weapon: carries one;
+        it asks the attacker's damage bonus, and in the campaign's channel the post applies to a participant. Without
+        weapon: nothing is asked and nothing offered."""
+        play.feed(1, 4)                                     # 41 on 50: a hit with a blackjack
+        i = play.it(KEEPER, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, "50", weapon="list:blackjack"))
+        press = play.it(KEEPER, TABLE)
+        self.arun(i.response.calls[0][2]["view"].damage_buttons[0].callback(press))
+        modal = press.response.calls[0][1][0]
+        set_input(modal.bonus, "+1D4")
+        play.feed(5, 3)
+        done = play.it(KEEPER, TABLE)
+        self.arun(modal.on_submit(done))
+        text = play.text_of(done.response.calls[0])
+        self.assertIn("A non-player character", text)
+        self.assertIn("1D8 [5] + DB 1D4 [3] = **8**", text)
+        press = play.it(KEEPER, TABLE)
+        self.arun(done.response.calls[0][2]["view"].apply_button.callback(press))
+        chooser = press.response.calls[0][2]["view"]
+        chooser.select._values = [str(self.erin_id)]
+        self.arun(chooser.select.callback(play.it(KEEPER, TABLE)))
+        self.assertEqual(self.q("SELECT old_value, new_value FROM campaign_events WHERE investigator_id=? AND "
+                                "field='hp'", self.erin_id), [("24", "16")])
+        play.feed(1, 4)
+        i = play.it(KEEPER, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, "50"))
+        self.assertFalse(getattr(i.response.calls[0][2].get("view"), "damage_buttons", None))
+
+    def test_a_chainsaw_picked_fumbles_at_the_roll(self):
+        """Batch 15, lane W (Keeper Rulebook p. 406): the chainsaw's doubled fumble was judged at the roll only when every
+        weapon for the skill was one, else guessed at its damage button. The pick decides it at the roll: 99 on 60."""
+        from cocbot.characters.service import InvestigatorService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Chainsaw", 60)
+        post = self.check("Chainsaw", 9, 9, weapon="list:chainsaw").response.calls[0][2]
+        self.assertIn("Fumble with the Chainsaw", post["embed"].description)
+        self.assertFalse(getattr(post.get("view"), "damage_buttons", None))
+        self.assertEqual(self.q("SELECT natural_level FROM rolls"), [("FUMBLE",)])
 
 
 if __name__ == "__main__":

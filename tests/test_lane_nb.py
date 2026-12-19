@@ -38,8 +38,8 @@ class LaneNbTests(rs.RsBase):
         play.feed(natural % 10, natural // 10)
         i = play.it(ALICE, TABLE)
         self.arun(self.bot.tree.get_command("check").callback(i, subject, 0, None, True, False, None))
-        (call,) = i.response.calls
-        return call[2].get("view")
+        from tests.helpers import posted        # batch 15, lane W: a weapon skill asks its weapon first
+        return posted(self.arun, i, lambda: play.it(ALICE, TABLE))[2].get("view")
 
     def press(self, button, message=None):
         i = play.it(ALICE, TABLE, message=message or Message())
@@ -120,7 +120,8 @@ class LaneNbTests(rs.RsBase):
         play.feed(9, 9, 9)
         i = play.it(ALICE, TABLE)
         self.arun(self.bot.tree.get_command("check").callback(i, "Handgun", -1, None, True, False, None))
-        view = i.response.calls[0][2]["view"]
+        from tests.helpers import posted        # batch 15, lane W: No weapon, past its warning
+        view = posted(self.arun, i, lambda: play.it(ALICE, TABLE))[2]["view"]
         self.confirm(self.press(view.fumble_button).response.calls[0], channel=TABLE)
         self.assertEqual(self.values()[3], 40)
         press = play.it(ALICE, TABLE)

@@ -126,7 +126,8 @@ class CommandTests(_Helpers):
             return i
         self.arun(self.bot.tree.get_command("check").callback(
             i, text, bp, play.choice(difficulty) if difficulty else None, True, hidden, declare))
-        return i
+        from tests.helpers import as_posted     # batch 15, lane W: a weapon skill asks its weapon: No weapon
+        return as_posted(self.arun, i, lambda: play.it(uid, channel))
 
     def desc(self, i):
         return i.response.calls[0][2]["embed"].description

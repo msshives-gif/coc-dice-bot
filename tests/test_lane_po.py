@@ -26,14 +26,17 @@ class LanePoTests(unittest.TestCase):
             svc.set_characteristics(BOB, bob.id, dict(FULL, DEX=70))
             svc.select(BOB, svc.finalize(BOB, bob.id).id, GUILD)
 
-    def start(self, uid, text, natural, channel=LOUNGE):
+    def start(self, uid, text, natural, channel=LOUNGE, weapon=None):
         d100(natural)
         interaction = it(uid, channel)
-        self.arun(self.bot.tree.get_command("check").callback(interaction, text, 0, None, opposed=True))
+        self.arun(self.bot.tree.get_command("check").callback(interaction, text, 0, None, opposed=True,
+                                                              **({"weapon": weapon} if weapon else {})))
         return interaction.response.calls[0][2]
 
-    def against(self, view, uid, subject, natural, channel=LOUNGE, dice="0"):
-        """Press Roll against, fill the form, submit it with the dice given; (the reply's kwargs, the first message)."""
+    def against(self, view, uid, subject, natural, channel=LOUNGE, dice="0", weapon="unarmed"):
+        """Press Roll against, fill the form, submit it with the dice given; (the reply's kwargs, the first message).
+        Batch 15, lane W: a weapon skill asks its weapon first, answered with ``weapon`` (a select value); the
+        comparison is then that answer's first follow-up (``self.submitted``: the follow-ups after it)."""
         msg = FakeMessage()
         press = it(uid, channel, message=msg)
         self.arun(view.against_button.callback(press))
@@ -45,6 +48,16 @@ class LanePoTests(unittest.TestCase):
         submit = it(uid, channel)
         self.arun(modal.on_submit(submit))
         self.submitted = submit
+        from apps.discord_bot.weapon_pick_views import PickView
+        pick = submit.response.calls[0][2].get("view")
+        if isinstance(pick, PickView):
+            pick.select._values = [weapon]
+            answer = it(uid, channel)
+            self.arun(pick.select.callback(answer))
+            (a, k), rest = answer.followup.calls[0], answer.followup.calls[1:]
+            from types import SimpleNamespace
+            self.submitted = SimpleNamespace(followup=SimpleNamespace(calls=rest))
+            return dict(k, content=a[0]), msg
         return submit.response.calls[0][2], msg
 
     def rows(self):
@@ -111,7 +124,8 @@ class LanePoTests(unittest.TestCase):
 
     def test_the_winner_of_an_opposed_combat_roll_gets_damage_buttons(self):
         """Fix Z: the comparison gave `/roll` text without the damage bonus, one a `/roll` could not read, and left out a
-        fourth weapon; it now carries the Roll damage buttons of an ordinary success, below it when a Tick is there."""
+        fourth weapon; it now carries the Roll damage button of an ordinary success, below it when a Tick is there
+        (batch 15, lane W: the one weapon picked before the roll)."""
         from cocbot.characters.service import InvestigatorService
         from cocbot.characters.sheet_rest import SheetRestService
         from tests import test_pulp_discord_play as play
@@ -121,7 +135,7 @@ class LanePoTests(unittest.TestCase):
             InvestigatorService(c).set_skill(ALICE, iid, "Brawl", 60)
             for name, damage in (("Club", "1D6+DB"), ("Scatter", "2D6/1D6/1D3"), ("Half", "1D6+DB/2"), ("Odd", "x")):
                 SheetRestService(c).add_weapon(ALICE, iid, name=name, skill="Brawl", damage=damage)
-        kw = self.start(ALICE, "Brawl", 41)
+        kw = self.start(ALICE, "Brawl", 41, weapon="Club")
         msg = FakeMessage()
         press = it(BOB, LOUNGE, message=msg)
         self.arun(kw["view"].against_button.callback(press))
@@ -133,8 +147,7 @@ class LanePoTests(unittest.TestCase):
         self.arun(modal.on_submit(submit))
         (_, below), = submit.followup.calls                           # the comparison carries the Tick
         view = below["view"]
-        self.assertEqual([b.label for b in view.damage_buttons],
-                         ["Roll damage: Club", "Roll damage: Scatter", "Roll damage: Half", "Roll damage: Odd"])
+        self.assertEqual([b.label for b in view.damage_buttons], ["Roll damage: Club"])
         other = it(BOB, LOUNGE)
         self.arun(view.damage_buttons[0].callback(other))
         self.assertIn("Only the person who rolled", other.response.calls[0][1][0])
@@ -143,8 +156,8 @@ class LanePoTests(unittest.TestCase):
         self.arun(view.damage_buttons[0].callback(mine))
         self.assertIn("1D6 [3] + DB", play.text_of(mine.response.calls[0]))
         other = it(ALICE, LOUNGE)                                     # sweep C: one damage per comparison
-        self.arun(view.damage_buttons[1].callback(other))
-        self.assertIn("rolled with the Club", play.text_of(other.response.calls[0]))
+        self.arun(view.damage_buttons[0].callback(other))
+        self.assertIn("already rolled", play.text_of(other.response.calls[0]))
 
     def test_an_attack_is_judged_by_the_dodge_and_fight_back_tie_rules(self):
         """Sweep C: an attack against a Dodge went to the higher skill on a tie, and two failures named a winner, who
@@ -157,7 +170,7 @@ class LanePoTests(unittest.TestCase):
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Club", skill="Brawl", damage="1D6+DB")
 
         def run(subject, first, second):
-            reply, _ = self.against(self.start(ALICE, "Brawl", first)["view"], BOB, subject, second)
+            reply, _ = self.against(self.start(ALICE, "Brawl", first, weapon="Club")["view"], BOB, subject, second)
             view = reply.get("view")
             outcome = [x for x in reply["content"].splitlines() if not x.startswith("_Assumed")][-1]   # fix run FX12B
             return outcome, getattr(view, "damage_buttons", None)
@@ -182,13 +195,13 @@ class LanePoTests(unittest.TestCase):
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Brawl", 60)
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Club", skill="Brawl", damage="1D6+DB")
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name=".38", skill="Handgun", damage="1D10")
-        reply, _ = self.against(self.start(ALICE, "Handgun", 10)["view"], BOB, "Dodge", 10)
+        reply, _ = self.against(self.start(ALICE, "Handgun", 10, weapon=".38")["view"], BOB, "Dodge", 10)
         self.assertIn("not an opposed roll", reply["content"])
         self.assertIn("counts as diving for cover: the shot gets one penalty die", reply["content"])
         self.assertNotIn("🏆", reply["content"])
         self.assertIsNone(reply.get("view"))
         # 42 on Brawl 60 against 20 on Brawl 25: both Regular; Ada assumed the attacker, then Bob
-        reply, _ = self.against(self.start(ALICE, "Brawl", 42)["view"], BOB, "Brawl", 20)
+        reply, _ = self.against(self.start(ALICE, "Brawl", 42, weapon="Club")["view"], BOB, "Brawl", 20)
         self.assertIn("Assumed: **Ada · User** attacks", reply["content"])
         swap, ada_damage = reply["view"].swap_button, self.submitted.followup.calls[0][1]["view"].damage_buttons[0]
         (tick,) = reply["view"].buttons.values()                       # fix run FX12C: Tick keeps the swap

@@ -205,25 +205,26 @@ def _refuse_kind(plan: CheckPlan) -> None:
 
 
 def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonus_penalty: int,
-          talents: bool = True) -> Roll:
+          talents: bool = True, pick=None) -> Roll:
     """One side, rolled as /check rolls it for that investigator: the automatic talent die included unless the
     starter's /check said talents:False (sweep C)."""
     from cocbot.pulp.roll_talents import RollTalentService
     return RollTalentService(svc.conn, clock=svc.clock).roll_auto(plan, user_id, guild_id=guild_id,
                                                                   channel_id=channel_id, bonus_penalty=bonus_penalty,
-                                                                  talents_on=talents)
+                                                                  talents_on=talents, pick=pick)
 
 
 def start(svc: RollService, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
-          channel_id: Optional[object] = None, bonus_penalty: int = 0, talents: bool = True) -> Roll:
-    """Roll and store the first side (regular difficulty, never private), marked as starting an opposed roll."""
+          channel_id: Optional[object] = None, bonus_penalty: int = 0, talents: bool = True, pick=None) -> Roll:
+    """Roll and store the first side (regular difficulty, never private), marked as starting an opposed roll. Batch 15,
+    lane W: ``pick``, the weapon picked before it (cocbot.combat_pick)."""
     if plan.private:
         raise InvalidState(Msg("po_options"))
     _refuse_kind(plan)
     conn = svc.conn
     _begin(conn)
     try:
-        roll = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, talents)
+        roll = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, talents, pick)
         conn.execute("UPDATE rolls SET opposed_of=roll_id WHERE roll_id=?", (roll.id,))
     except Exception:
         conn.rollback()
@@ -241,11 +242,12 @@ def answered(svc: RollService, first_id: int) -> Optional[Opposed]:
 
 def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[[object], CheckPlan], *,
            guild_id: Optional[object] = None, channel_id: Optional[object] = None,
-           bonus_penalty: int = 0) -> Opposed:
+           bonus_penalty: int = 0, pick=None) -> Opposed:
     """Roll the other side for ``user_id`` with the plan ``plan_for(conn)`` makes (the presser's own investigator, or
     a typed number). Decided in one transaction from what is stored: an opposed roll already answered returns that
     result (``already``); the starter cannot answer; after the window nobody can. A number in a campaign's channel
-    is a non-player character's value: only a Keeper or assistant there may type one."""
+    is a non-player character's value: only a Keeper or assistant there may type one. Batch 15, lane W: ``pick``, the
+    weapon the answering side picked before it (fighting back)."""
     conn = svc.conn
     _begin(conn)
     try:
@@ -269,7 +271,7 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
         if plan.target.kind == "numeric" and plan.campaign is not None and \
                 svc.campaigns.role_of(plan.campaign.id, user_id) not in KEEPER_ROLES:
             raise InvalidState(Msg("po_number_keeper"))
-        second = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty)
+        second = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, pick=pick)
         conn.execute("UPDATE rolls SET opposed_of=? WHERE roll_id=?", (first.id, second.id))
     except Exception:
         conn.rollback()

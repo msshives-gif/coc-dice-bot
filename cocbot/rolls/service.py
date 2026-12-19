@@ -214,9 +214,10 @@ class RollService:
     # --- recording -------------------------------------------------------------------------
     def roll_check(self, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
                    channel_id: Optional[object] = None, bonus_penalty: int = 0,
-                   difficulty: str = REGULAR, commit: bool = True) -> Roll:
+                   difficulty: str = REGULAR, commit: bool = True, pick=None) -> Roll:
         """Roll the dice for ``plan`` and store the result permanently. ``commit=False``: the caller owns the
-        transaction (a talent declared with the roll is paid and recorded in the same one, lane T2)."""
+        transaction (a talent declared with the roll is paid and recorded in the same one, lane T2). Batch 15, lane W:
+        ``pick`` is the weapon picked before the roll (cocbot.combat_pick), stored with it."""
         if difficulty not in DIFFICULTIES:
             raise ValidationError(Msg("difficulty_invalid", modes=", ".join(DIFFICULTIES)))
         dice = roll_d100_bonus_penalty_candidates(bp=bonus_penalty)
@@ -225,8 +226,7 @@ class RollService:
         level = roll_level(dice.chosen, target.value, difficulty, check_rules)
         inv = target.investigator
         from cocbot.combat import chainsaw_level        # closing sweep C, C-9: a chainsaw's doubled fumble range
-        level = chainsaw_level(self.conn, target.kind, inv.id if inv else None, target.key, dice.chosen,
-                               threshold(int(target.value), difficulty), check_rules, level)
+        level = chainsaw_level(pick, dice.chosen, threshold(int(target.value), difficulty), check_rules, level)
         scope = luck_scope(plan)
         dice_json = json.dumps({"candidates": dice.candidates, "tens": dice.tens_candidates, "ones": dice.ones},
                                sort_keys=True)
@@ -245,6 +245,9 @@ class RollService:
                 "bonus_penalty, dice_json, natural, natural_level, rules_json, rules_version, visibility, "
                 "effective, effective_level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", values)
             roll_id = int(cur.lastrowid)
+            if pick is not None:                        # batch 15, lane W: the weapon, with the roll
+                from cocbot.combat_pick import store
+                store(self.conn, roll_id, pick)
             if plan.private and plan.context is not None:
                 self.campaigns.record_roll(
                     plan.context, f"#{roll_id} {target.label} {target.value} ({difficulty}): "
@@ -269,8 +272,9 @@ class RollService:
             raise ValidationError(Msg("difficulty_invalid", modes=", ".join(DIFFICULTIES)))
         level = roll_level(dice.chosen, old.target, difficulty, old.rules.to_check_rules())
         from cocbot.combat import chainsaw_level        # closing sweep C, C-9
-        level = chainsaw_level(self.conn, old.subject_kind, old.investigator_id, old.subject_key, dice.chosen,
-                               threshold(int(old.target), difficulty), old.rules.to_check_rules(), level)
+        from cocbot.combat_pick import of_roll          # batch 15, lane W: the chain's weapon
+        level = chainsaw_level(of_roll(self.conn, old.id), dice.chosen, threshold(int(old.target), difficulty),
+                               old.rules.to_check_rules(), level)
         parent = pushed_from if pushed_from is not None else old.parent_roll_id
         dice_json = json.dumps({"candidates": dice.candidates, "tens": dice.tens_candidates, "ones": dice.ones},
                                sort_keys=True)

@@ -1,8 +1,9 @@
 """Lane CB: weapon damage, armour, range and automatic fire at the table (cocbot.combat; docs/ROLLS.md "Combat").
 
-* A successful Fighting, Firearms or Throw check by an investigator with a sheet weapon for that skill carries
-  "Roll damage: <weapon>" (one per weapon, up to five; more: one "Roll damage..." chooser) for the roller, as long as
-  the roll's other buttons live. A Brawl success with no weapon offers unarmed damage (1D3 + damage bonus).
+* Batch 15, lane W: the weapon is picked before the roll (apps/discord_bot/weapon_pick_views.py, cocbot.combat_pick). A
+  successful Fighting, Firearms, Bow or Throw check made with a weapon (or unarmed) carries one "Roll damage: <weapon>"
+  for the roller, as long as the roll's other buttons live; none after "No weapon". A Keeper's number roll made with
+  a weapon (/check <number> weapon:) carries it too, asking the attacker's damage bonus first.
 * The damage post: every die, the damage bonus where it applies, the total; in a campaign channel "Armour" (a Keeper
   types the armour points, the post is drawn again with what gets through) and "Apply to..." (a Keeper picks a
   participant: each hit, less the armour typed and the participant's own, goes through the campaign's hit-point writer
@@ -28,10 +29,8 @@ from cocbot.mechanics.checks import SuccessLevel
 
 log = logging.getLogger(__name__)
 
-BUTTONS_MAX = 5                 # weapons shown as buttons on a roll; more: one chooser
 DAMAGE_WINDOW = 30 * 60         # the Armour and Apply buttons, as long as a roll's own buttons
-UNARMED_KEY = "unarmed"
-RANGES_SHOWN = 6                # base ranges named on a ranged check's post; more are counted
+PICK_KEY = "pick"               # batch 15, lane W: the damage key of the weapon picked before the roll
 EXTREME_LEVELS = (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
 
 
@@ -68,9 +67,10 @@ def _err(e: Exception, lang: str) -> str:
 
 # --- what a roll offers -----------------------------------------------------------------------------------------
 
-def _weapons_for(conn, roll) -> list:
-    from cocbot.characters.sheet_rest import load_weapons
-    return [w for w in load_weapons(conn, roll.investigator_id) if w.skill_key == roll.subject_key]
+def _pick(conn, roll):
+    """Batch 15, lane W: the weapon picked before the roll (cocbot.combat_pick), None when none was asked."""
+    from cocbot.combat_pick import of_roll
+    return of_roll(conn, roll.id) if roll is not None else None
 
 
 def _combat_roll(conn, roll, opposed: bool = False) -> Optional[str]:
@@ -82,21 +82,29 @@ def _combat_roll(conn, roll, opposed: bool = False) -> Optional[str]:
     return C.family(conn, roll.subject_key)
 
 
+def _number_roll(roll) -> bool:
+    """W-5: a plain number roll with no investigator (a Keeper's non-player character), not a side of an opposed roll."""
+    return roll.subject_kind == "numeric" and roll.investigator_id is None and roll.opposed_of is None \
+        and roll.replaced_by is None
+
+
 def damage_choices(conn, roll, opposed: bool = False) -> List[Tuple[str, str]]:
-    """(key, weapon name) for each weapon a successful combat check can roll damage for ([] when none):
-    the sheet's weapons for the roll's skill; unarmed for a Brawl success with none."""
-    if not roll.met or _combat_roll(conn, roll, opposed) is None:
+    """Batch 15, lane W: [(PICK_KEY, the weapon's name)] for the one weapon picked before a successful combat check
+    ("" for unarmed), or [] when no damage follows: a miss, "No weapon" (or no question asked), a malfunction, a side
+    of an opposed roll that no longer wins. A Keeper's number roll made with a weapon (W-5) too."""
+    if roll is None or not roll.met:
+        return []
+    if opposed or not _number_roll(roll):
+        if _combat_roll(conn, roll, opposed) is None:
+            return []
+    pick = _pick(conn, roll)
+    if pick is None or not pick.armed:
         return []
     if C.roll_malfunction(conn, roll) is not None:     # sweep C: the gun did not fire
         return []
     if opposed and not _still_winner(conn, roll):       # sweep D: Luck on a tied Extreme turned the result
         return []
-    weapons = _weapons_for(conn, roll)
-    if weapons:
-        return [(f"w{w.id}", w.name) for w in weapons]
-    if roll.subject_key == "brawl":
-        return [(UNARMED_KEY, "")]
-    return []
+    return [(PICK_KEY, "" if pick.source == "unarmed" else pick.name)]
 
 
 def _still_winner(conn, roll) -> bool:
@@ -117,51 +125,43 @@ def range_line(conn, roll, lang: str) -> Optional[str]:
 
 
 def _range_line(conn, roll, lang: str) -> Optional[str]:
-    """The range a ranged check was asked at, and the weapon's base range from the sheet (one weapon for the skill),
-    or each weapon's (more than one)."""
+    """The range a ranged check was asked at, and the base range of the weapon picked (batch 15, lane W)."""
     band = C.range_of(conn, roll.id) if roll.subject_kind == "skill" else None
     if band is None:
         return None
-    weapons = [w for w in _weapons_for(conn, roll) if w.range] if roll.investigator_id else []
-    if len(weapons) == 1:
-        where = render("cb_base_range_one", lang, weapon=weapons[0].name, range=weapons[0].range)
-    elif weapons:
-        shown = " · ".join(f"{w.name} {w.range}" for w in weapons[:RANGES_SHOWN])
-        if len(weapons) > RANGES_SHOWN:
-            shown += " " + render("cb_more", lang, n=len(weapons) - RANGES_SHOWN)
-        where = render("cb_base_range_many", lang, list=shown)
+    pick = _pick(conn, roll)
+    if pick is not None and pick.range:
+        where = render("cb_base_range_one", lang, weapon=pick.name, range=pick.range)
     else:
         where = render("cb_base_range_none", lang)
     return render("cb_range_line", lang, band=render(f"cb_band_{band}", lang), where=where)
 
 
+def weapon_line(conn, roll, lang: str) -> Optional[str]:
+    """Batch 15, lane W: the roll's post names the weapon picked before it (None: none was asked)."""
+    pick = _pick(conn, roll)
+    if pick is None:
+        return None
+    if pick.source == "none":
+        return render("b15w_post_none", lang)
+    if pick.source == "unarmed":
+        return render("b15w_post_unarmed", lang)
+    return render("b15w_post_list" if pick.source == "list" else "b15w_post_sheet", lang, weapon=pick.name)
+
+
 def result_lines(conn, roll, lang: str) -> List[str]:
-    """Lines on the roll's post: its range, and a success with no weapon to roll damage for."""
+    """Lines on the roll's post: the weapon picked, its range, a malfunction or a chainsaw's fumble, Heavy Hitter."""
     out: List[str] = []
-    line = range_line(conn, roll, lang)
-    if line:
-        out.append(line)
+    for line in (weapon_line(conn, roll, lang), range_line(conn, roll, lang)):
+        if line:
+            out.append(line)
     choices = damage_choices(conn, roll)
-    malf = C.roll_malfunction(conn, roll) if roll.investigator_id is not None else None
-    every = [w for w in _weapons_for(conn, roll) if C.malfunctioned(roll.natural, w.malfunction)] \
-        if malf is not None and _attack_damage(conn, roll.id) is None else []
-    if malf is not None and len(every) > 1:              # fx12b: every weapon for the skill malfunctions at this roll
-        out.append(render("fx12b_malf_every", lang, natural=f"{roll.natural:02d}",
-                          weapons=", ".join(f"{w.name} ({w.malfunction})" for w in every)))
-    elif malf is not None:                               # sweep C: a malfunction, said once on the roll
+    malf = C.roll_malfunction(conn, roll)
+    saw = chainsaw_line(conn, roll, lang)
+    if malf is not None:                                 # sweep C: a malfunction, said once on the roll
         out.append(render("sw_c_malf_roll", lang, natural=f"{roll.natural:02d}", weapon=malf[0], number=malf[1]))
-    elif roll.investigator_id is not None and C.family(conn, roll.subject_key) in (C.FIREARM, C.BOW) \
-            and roll.subject_kind == "skill":            # several weapons: which one jammed is not known yet
-        jams = [w for w in _weapons_for(conn, roll) if C.malfunctioned(roll.natural, w.malfunction)]
-        if jams:
-            out.append(render("sw_c_malf_maybe", lang, natural=f"{roll.natural:02d}",
-                              weapons=", ".join(f"{w.name} ({w.malfunction})" for w in jams)))
-    elif chainsaw_line(conn, roll, lang) is not None:     # closing sweep C, C-9
-        out.append(chainsaw_line(conn, roll, lang))
-    elif roll.met and _combat_roll(conn, roll) is not None and not choices:
-        out.append(render("cb_no_weapon", lang, name=roll.investigator_name or "?", skill=roll.subject_label))
-    elif choices == [(UNARMED_KEY, "")]:
-        out.append(render("cb_unarmed_offered", lang, name=roll.investigator_name or "?"))
+    elif saw is not None:                                # closing sweep C, C-9
+        out.append(saw)
     hh = heavy_hitter_line(conn, roll, lang) if choices else None
     if hh:
         out.append(hh)
@@ -169,24 +169,21 @@ def result_lines(conn, roll, lang: str) -> List[str]:
 
 
 def chainsaw_line(conn, roll, lang: str) -> Optional[str]:
-    """Closing sweep C, C-9 (Keeper Rulebook p. 406, Pulp Cthulhu p. 262): a roll of a skill whose only weapons are
-    chainsaws that fumbled in the doubled range: what the fumble does, for the Keeper to apply. A roll in that range
-    with a chainsaw among other weapons for the skill: the same, if the chainsaw was the one used (judged at its damage
-    button). None otherwise."""
-    if roll is None or roll.subject_kind != "skill" or roll.investigator_id is None or roll.replaced_by is not None:
+    """Closing sweep C, C-9 (Keeper Rulebook p. 406, Pulp Cthulhu p. 262): a roll made with a chainsaw (batch 15, lane W:
+    the weapon picked before it) that fumbled in the doubled range: what the fumble does, for the Keeper to apply. None
+    otherwise."""
+    if roll is None or roll.replaced_by is not None:
+        return None
+    pick = _pick(conn, roll)
+    if pick is None or not C.is_chainsaw(pick.name):
         return None
     from cocbot.rolls.rules import threshold
-    ws = _weapons_for(conn, roll)
-    saws = [w for w in ws if C.is_chainsaw(w.name)]
-    if not saws:
-        return None
     rules = roll.rules.to_check_rules()
-    low = C.chainsaw_fumble_min(threshold(int(roll.target), roll.difficulty), rules)
-    if not C.chainsaw_fumbled(roll.natural, threshold(int(roll.target), roll.difficulty), rules):
+    basis = threshold(int(roll.target), roll.difficulty)
+    if not C.chainsaw_fumbled(roll.natural, basis, rules):
         return None
-    if len(saws) == len(ws):
-        return render("cs_c_saw_fumble", lang, name=roll.investigator_name or "?", weapon=saws[0].name, low=low)
-    return render("fxclc_saw_maybe", lang, weapon=saws[0].name, low=low, natural=f"{roll.natural:02d}")
+    return render("cs_c_saw_fumble", lang, name=roll.investigator_name or "?", weapon=pick.name,
+                  low=C.chainsaw_fumble_min(basis, rules))
 
 
 def heavy_hitter_line(conn, roll, lang: str) -> Optional[str]:
@@ -207,63 +204,46 @@ def heavy_hitter_line(conn, roll, lang: str) -> Optional[str]:
 
 
 def add_damage_buttons(view, db_path: str, roll, lang: str, choices: Sequence[Tuple[str, str]]) -> None:
-    """The roll's damage buttons on its LuckButtonView (roll_views): one per weapon, or one chooser past five."""
-    if not choices:
-        return
-    if len(choices) <= BUTTONS_MAX:
-        for key, name in choices:
-            b = discord.ui.Button(label=label("cb_btn_damage", lang, 80, weapon=_weapon_label(name, lang)[:60]),
-                                  emoji="💥", style=discord.ButtonStyle.danger)
-            b.callback = _press(view, key)  # type: ignore[assignment]
-            view.add_item(b)
-            view.damage_buttons.append(b)
-        return
-    b = discord.ui.Button(label=label("cb_btn_damage_pick", lang, 80), emoji="💥", style=discord.ButtonStyle.danger)
-
-    async def pick(interaction: discord.Interaction) -> None:
-        plang = _lang(db_path, interaction)
-        with get_conn(db_path) as conn:
-            from cocbot.rolls.service import RollService
-            r = RollService(conn)._get(view.roll_id)
-            current = damage_choices(conn, r, getattr(view, "opposed", False)) if r is not None else []
-            why = None
-            if r is not None and not current:            # fx13c: never an empty chooser; the reason instead
-                why = _not_winner(conn, r) if getattr(view, "opposed", False) and not _still_winner(conn, r) \
-                    else Msg("cb_weapon_gone")
-        if r is None or str(interaction.user.id) != str(r.user_id):
-            await _say(interaction, f"⚠️ {render('cb_not_roller', plang)}")
-            return
-        if why is not None:
-            await _say(interaction, f"⚠️ {localize(why, plang)}")
-            return
-        await interaction.response.send_message(render("cb_pick_weapon", plang), ephemeral=True,
-                                                view=WeaponPickView(view, current, plang))
-    b.callback = pick  # type: ignore[assignment]
-    view.add_item(b)
-    view.damage_buttons.append(b)
+    """Batch 15, lane W: the roll's one damage button, for the weapon picked before the roll, on its view (roll_views'
+    LuckButtonView, OpposedDamageView)."""
+    for key, name in list(choices)[:1]:
+        b = discord.ui.Button(label=label("cb_btn_damage", lang, 80, weapon=_weapon_label(name, lang)[:60]),
+                              emoji="💥", style=discord.ButtonStyle.danger)
+        b.callback = _press(view, key)  # type: ignore[assignment]
+        view.add_item(b)
+        view.damage_buttons.append(b)
 
 
 def _press(parent, key: str):
     async def cb(interaction: discord.Interaction) -> None:
+        with get_conn(parent.db_path) as conn:
+            from cocbot.rolls.service import RollService
+            roll = RollService(conn)._get(parent.roll_id)
+        if roll is not None and _number_roll(roll) and str(interaction.user.id) == str(roll.user_id):
+            # W-5: a Keeper's number roll: the attacker's damage bonus first (blank: none)
+            await interaction.response.send_modal(BonusModal(parent, key, _lang(parent.db_path, interaction)))
+            return
         await press_damage(parent, interaction, key)
     return cb
 
 
-class WeaponPickView(discord.ui.View):
-    """More weapons than buttons: the roller picks one (private)."""
+class BonusModal(discord.ui.Modal):
+    """Batch 15, lane W, W-5: the damage bonus of the non-player character a Keeper's number roll attacked with (blank:
+    none), then the damage is rolled."""
 
-    def __init__(self, parent, choices: Sequence[Tuple[str, str]], lang: str):
-        super().__init__(timeout=DAMAGE_WINDOW)
-        self.parent = parent
-        opts = [discord.SelectOption(label=_weapon_label(name, lang)[:100], value=key) for key, name in choices[:25]]
-        self.select = discord.ui.Select(placeholder=label("cb_pick_weapon", lang, 150), options=opts, row=0)
-        self.select.callback = self._picked  # type: ignore[assignment]
-        self.add_item(self.select)
+    def __init__(self, parent, key: str, lang: str):
+        super().__init__(title=label("b15w_db_title", lang, 45))
+        self.parent, self.key, self.lang = parent, key, lang
+        self.bonus = discord.ui.TextInput(label=label("b15w_db_field", lang, 45), required=False, max_length=8,
+                                          placeholder=label("b15w_db_ph", lang, 100))
+        self.add_item(self.bonus)
 
-    async def _picked(self, interaction: discord.Interaction) -> None:
-        values = getattr(self.select, "values", None) or []
-        if values:
-            await press_damage(self.parent, interaction, values[0], from_chooser=True)
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        text = str(self.bonus.value or "").strip()
+        if text and C.db_terms(text, "full") is None:
+            await _say(interaction, f"⚠️ {render('b15w_db_bad', self.lang, text=text[:20])}")
+            return
+        await press_damage(self.parent, interaction, self.key, bonus=text)
 
 
 # --- rolling damage -----------------------------------------------------------------------------------------------
@@ -273,12 +253,13 @@ def _investigator(conn, investigator_id: int):
     return repo_investigators.get(conn, investigator_id)
 
 
-def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = False) -> Tuple[C.Damage, bool]:
-    """The damage of a successful combat check, rolled once per roll (key "dmg:<roll>:<weapon>"); (the row, whether
-    it was rolled now). Sweep C: one attack, one damage: once a weapon's damage is rolled for the roll, every other
-    weapon's button answers with that row. Only the roller; the weapon must still be on the sheet for that skill. A
-    firearm whose malfunction number the roll reached rolls nothing (the row says so); a single shot takes one round
-    off a numeric ammo count."""
+def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = False,
+                bonus: Optional[str] = None) -> Tuple[C.Damage, bool]:
+    """The damage of a successful combat check, rolled once per roll (key "dmg:<roll>:pick"); (the row, whether it was
+    rolled now). Batch 15, lane W: with the weapon picked before the roll (cocbot.combat_pick), its values as they were
+    then. Only the roller. A single shot takes one round off the sheet weapon's numeric ammo count. W-5: a Keeper's
+    number roll takes the attacker's damage bonus as typed (``bonus``; blank: none), and its damage is the campaign's
+    when the roller keeps the campaign whose channel it was rolled in."""
     from cocbot.rolls.service import RollService
     roll = RollService(conn)._get(int(roll_id))
     if roll is None or str(roll.user_id) != str(user_id):
@@ -290,7 +271,7 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
         conn.commit()
     conn.execute("BEGIN IMMEDIATE")
     try:
-        done = C.damage_by_key(conn, rkey) or _attack_damage(conn, roll.id)
+        done = C.damage_by_key(conn, rkey)
         if done is not None:
             conn.rollback()
             return done, False
@@ -299,41 +280,38 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
             now = answered(RollService(conn), int(roll.opposed_of))
             if now is None or now.winner is None or int(now.winner.id) != int(roll.id):
                 raise InvalidState(_not_winner(conn, roll, now))
-        choices = dict(damage_choices(conn, roll, opposed))
-        if key not in choices:
+        if key not in dict(damage_choices(conn, roll, opposed)):
             if opposed and not _still_winner(conn, roll):  # sweep D: the tie was broken with Luck
                 raise InvalidState(_not_winner(conn, roll))
-            raise InvalidState(Msg("cb_weapon_gone"))
-        detail, name, weapon = _damage_detail(conn, roll, key, opposed)
+            raise InvalidState(Msg("b15w_damage_gone"))
+        detail, name, live = _damage_detail(conn, roll, opposed, bonus)
         if isinstance(detail.get("ammo"), list):
             earlier = _round_taken(conn, roll.id)
             if earlier is not None:                      # fx12b: one attack, one round, along a talent's replacement
                 detail["ammo"], detail["ammo_roll"], detail["ammo_weapon"] = "taken", earlier[0], earlier[1]
-        if detail.get("malfunction") is not None and C.partial_jams(conn, roll):
-            detail["chosen_jam"] = True                  # fx12b: another weapon for the skill would have fired
-            if roll.luck_spent:
-                detail["luck_kept"] = int(roll.luck_spent)
-        from cocbot.campaigns.standing import roll_campaign  # closing sweep C, C-1: an outsider's damage is personal
-        dmg, new = C.store_damage(conn, rkey, roll.id, user_id, roll_campaign(roll), roll.investigator_id, name, detail,
-                                  commit=False)
-        if new and (detail.get("chosen_jam") or detail.get("saw_fumble") is not None):     # C-9: a fumble earns none
-            from cocbot.rolls.improvement import withdraw_unearned
-            back = withdraw_unearned(conn, roll.id)      # fx12b: the gun fired did not fire: the tick goes
-            if back:
-                from apps.discord_bot.improvement_views import skill_name
-                detail["tick_back"] = [skill_name(conn, back, "en"), skill_name(conn, back, "zh")]
-                conn.execute("UPDATE combat_damage SET detail_json=? WHERE damage_id=?",
-                             (json.dumps(detail, ensure_ascii=False, sort_keys=True), dmg.id))
-                dmg = C.damage_by_id(conn, dmg.id)
+        dmg, new = C.store_damage(conn, rkey, roll.id, user_id, _damage_campaign(conn, roll, user_id),
+                                  roll.investigator_id, name, detail, commit=False)
         ammo = detail.get("ammo")
-        if new and weapon is not None and isinstance(ammo, list):
+        if new and live is not None and isinstance(ammo, list):
             conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
-                         (str(ammo[1]), weapon.id, weapon.ammo))
+                         (str(ammo[1]), live.id, live.ammo))
     except Exception:
         conn.rollback()
         raise
     conn.commit()
     return dmg, new
+
+
+def _damage_campaign(conn, roll, user_id: object) -> Optional[int]:
+    """The campaign a damage post acts in: the roll's campaign roll (closing sweep C, C-1); W-5: a Keeper's number roll
+    in the channel of a campaign the roller keeps."""
+    from cocbot.campaigns.standing import roll_campaign
+    camp = roll_campaign(roll)
+    if camp is None and _number_roll(roll) and roll.campaign_id is not None:
+        from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+        if CampaignService(conn).role_of(roll.campaign_id, user_id) in KEEPER_ROLES:
+            camp = int(roll.campaign_id)
+    return camp
 
 
 def _not_winner(conn, roll, now=None) -> Msg:
@@ -362,35 +340,24 @@ def _round_taken(conn, roll_id: int) -> Optional[Tuple[int, str]]:
     return None
 
 
-def _attack_damage(conn, roll_id: int) -> Optional[C.Damage]:
-    """Sweep C: the damage already rolled for this attack roll with any weapon (the first), else None."""
-    r = conn.execute("SELECT request_key FROM combat_damage WHERE roll_id=? AND request_key LIKE 'dmg:%' "
-                     "ORDER BY damage_id LIMIT 1", (int(roll_id),)).fetchone()
-    return C.damage_by_key(conn, r[0]) if r else None
-
-
-def _damage_detail(conn, roll, key: str, opposed: bool):
-    """(the damage row's detail, the weapon's name, the sheet weapon or None) for one weapon of the roll."""
-    fam = C.family(conn, roll.subject_key)
-    weapon = None
-    if key == UNARMED_KEY:
+def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None):
+    """(the damage row's detail, the weapon's name, the sheet weapon as the sheet holds it now or None) for the weapon
+    picked before the roll (batch 15, lane W)."""
+    from cocbot.combat_pick import live_weapon
+    pick = _pick(conn, roll)
+    fam = C.family(conn, pick.skill or roll.subject_key)
+    weapon = pick.weapon()
+    if weapon is None:                                   # unarmed
         name, formula, setting = "", C.UNARMED, 0
     else:
-        weapon = next(w for w in _weapons_for(conn, roll) if f"w{w.id}" == key)
         name, formula, setting = weapon.name, weapon.damage or "", weapon.impales
     band = C.range_of(conn, roll.id)
     extreme = roll.met and roll.effective_level in EXTREME_LEVELS
+    npc = _number_roll(roll)
     detail = {"formula": formula, "family": fam, "band": band, "extreme": extreme, "skill": roll.subject_label,
-              "hero": roll.investigator_name or "", "notes": []}
-    if weapon is not None and fam in (C.FIREARM, C.BOW) and C.malfunctioned(roll.natural, weapon.malfunction):
-        detail.update(malfunction=int(weapon.malfunction), natural=roll.natural, hits=[])     # sweep C: no shot
-        return detail, name, weapon
-    if weapon is not None and C.is_chainsaw(weapon.name):        # closing sweep C, C-9: judged at its button
-        from cocbot.rolls.rules import threshold
-        basis, rules = threshold(int(roll.target), roll.difficulty), roll.rules.to_check_rules()
-        if C.chainsaw_fumbled(roll.natural, basis, rules):
-            detail.update(saw_fumble=C.chainsaw_fumble_min(basis, rules), natural=roll.natural, hits=[])
-            return detail, name, weapon
+              "hero": roll.investigator_name or "", "notes": [], "pick": pick.source}
+    if npc:
+        detail["npc"] = True
     side = _opposed_side(conn, roll) if opposed else None
     if side == "attacker":
         detail["opposed_attack"] = True                  # the attacker's own turn: the Extreme rules apply
@@ -400,27 +367,33 @@ def _damage_detail(conn, roll, key: str, opposed: bool):
     if extreme and band == "very_long" and roll.natural != 1:
         extreme = False
         detail["notes"].append("very_long")
-    imp, imp_src, imp_row = C.impales_why(fam, roll.subject_key, name, setting, formula)
-    if key == UNARMED_KEY:
+    imp, imp_src, imp_row = C.impales_why(fam, pick.skill or roll.subject_key, name, setting, formula)
+    if weapon is None:
         imp_src = "unarmed"
     detail["impales"] = imp
     detail["imp_src"] = imp_src
     if imp_row is not None:
         detail["imp_name"] = [imp_row["match"], imp_row["match_zh"]]
-    ammo = C.plain_ammo(weapon.ammo) if weapon is not None and fam in (C.FIREARM, C.BOW) else None
+    live = live_weapon(conn, roll.investigator_id, pick)
+    ammo = C.plain_ammo(live.ammo) if live is not None and fam in (C.FIREARM, C.BOW) else None
     if ammo is not None:                                 # sweep C: a single shot uses a round (none refused)
         detail["ammo"] = [ammo, ammo - 1] if ammo > 0 else "empty"
     alts = C.parse_formula(formula)
     if alts is None:
         detail["unreadable"] = True
         detail["hits"] = []
-        return detail, name, weapon
+        return detail, name, live
     terms, idx = C.band_formula(alts, band)
     if len(alts) > 1:
         detail["notes"].append(f"alt:{idx}")
-    inv = _investigator(conn, roll.investigator_id)
+    inv = _investigator(conn, roll.investigator_id) if roll.investigator_id is not None else None
     share, share_src = C.share_why(fam, terms, name, weapon.db_share if weapon is not None else None)
-    bonus = C.db_terms(inv.derived().damage_bonus if inv is not None else None, share)
+    if npc:                                              # W-5: the damage bonus the Keeper typed (blank: none)
+        typed = (bonus_text or "").strip()
+        bonus = C.db_terms(typed, share) if typed else []
+        detail["npc_db"] = typed
+    else:
+        bonus = C.db_terms(inv.derived().damage_bonus if inv is not None else None, share)
     detail["share"] = share
     detail["share_src"] = share_src
     row = C.weapon_default(name) if share_src == "name" else None
@@ -451,7 +424,7 @@ def _damage_detail(conn, roll, key: str, opposed: bool):
         detail["brutal"] = other
     else:
         detail["hits"] = [C.roll_hit(terms, bonus, kind, extra)]
-    return detail, name, weapon
+    return detail, name, live
 
 
 def _heavy_hitter_paid(conn, roll) -> Optional[int]:
@@ -522,28 +495,10 @@ def damage_text(d: C.Damage, lang: str) -> str:
 def _damage_lines(d: C.Damage, lang: str) -> List[str]:
     det = d.detail
     weapon = _weapon_label(d.weapon_name, lang)
-    lines = [render("cb_damage_head", lang, hero=det.get("hero") or "?", weapon=weapon,
-                    formula=det.get("formula") or "—")]
-    if det.get("malfunction") is not None:              # sweep C: the gun did not fire
-        lines.append(render("sw_c_malf_damage", lang, natural=f"{int(det.get('natural') or 0):02d}", weapon=weapon,
-                            number=det["malfunction"]))
-        if det.get("chosen_jam"):                        # fx12b: what choosing this weapon after the roll did
-            lines.append(render("fx12b_jam_chosen", lang, weapon=weapon))
-            if det.get("luck_kept"):
-                lines.append(render("fx12b_jam_luck", lang, n=det["luck_kept"]))
-            if det.get("tick_back"):
-                names = det["tick_back"]
-                lines.append(render("b3_tick_withdrawn", lang, skill=names[1] if lang == "zh" and len(names) > 1
-                                    else names[0]))
-        return lines
-    if det.get("saw_fumble") is not None:               # closing sweep C, C-9: the chainsaw fumbled
-        lines.append(render("cs_c_saw_fumble", lang, name=det.get("hero") or "?", weapon=weapon,
-                            low=det["saw_fumble"]))
-        if det.get("tick_back"):
-            names = det["tick_back"]
-            lines.append(render("b3_tick_withdrawn", lang, skill=names[1] if lang == "zh" and len(names) > 1
-                                else names[0]))
-        return lines
+    hero = render("b15w_npc", lang) if det.get("npc") else (det.get("hero") or "?")
+    lines = [render("cb_damage_head", lang, hero=hero, weapon=weapon, formula=det.get("formula") or "—")]
+    if det.get("npc"):                                   # W-5: the damage bonus the Keeper typed
+        lines.append(render("b15w_npc_db", lang, db=det.get("npc_db") or "—"))
     if det.get("unreadable"):
         lines.append(render("cb_unreadable", lang, formula=det.get("formula") or "—"))
         lines += _ammo_lines(det, d.weapon_name, lang)
@@ -721,7 +676,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     one transaction keyed to the request (a replay returns what it stored). Returns (Damage, plan, new)."""
     from apps.discord_bot.main import specialization_title
     from cocbot.campaigns.checks import plan_check
-    from cocbot.characters.sheet_rest import load_weapons
+    from cocbot.combat_pick import live_weapon
     from cocbot.pulp.roll_talents import RollTalentService
     key = f"auto:{request_id}"
     done = C.damage_by_key(conn, key) if request_id is not None else None
@@ -736,14 +691,17 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         raise InvalidState(Msg("cb_auto_not_firearm"))
     if args.declare:
         raise InvalidState(Msg("cb_auto_no_declare"))
-    weapons = [w for w in load_weapons(conn, inv.id) if w.skill_key == target.key and C.automatic(w.skill_key, w.attacks)]
-    if not weapons and target.key not in C.AUTO_SKILLS:
+    from apps.discord_bot.roll_views import args_pick
+    pick = args_pick(conn, plan, args, lang)             # batch 15, lane W: the weapon picked before the volleys
+    weapon = pick.weapon() if pick is not None else None
+    if (weapon is None and target.key not in C.AUTO_SKILLS) or \
+            (weapon is not None and not C.automatic(weapon.skill_key, weapon.attacks)):
         from cocbot.i18n import skill_names                   # fix Z: the skill named in each language
         zh = skill_names(conn, "zh").get(target.key) if target.key else None
         raise InvalidState(Msg("cb_auto_not_auto", skill={"en": target.label, "zh": zh or target.label}))
-    weapon = weapons[0] if weapons else None
     bullets = int(args.bullets)
-    ammo = C.plain_ammo(weapon.ammo) if weapon is not None else None
+    live = live_weapon(conn, inv.id, pick)
+    ammo = C.plain_ammo(live.ammo) if live is not None else None
     if ammo is not None and bullets > ammo:
         raise InvalidState(Msg("cb_ammo_short", weapon=weapon.name, ammo=ammo, bullets=bullets))
     bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty)
@@ -769,7 +727,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             # sweep C: a Critical volley is rolled as Extreme and hits only on a critical (p. 116)
             roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id,
                                  bonus_penalty=v.bonus_penalty,
-                                 difficulty="extreme" if v.difficulty == "critical" else v.difficulty)
+                                 difficulty="extreme" if v.difficulty == "critical" else v.difficulty, pick=pick)
             if args.range:
                 conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (roll.id, args.range))
             first_roll = first_roll if first_roll is not None else roll.id
@@ -812,7 +770,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             detail["ammo"] = "hand"
         elif ammo is not None:
             cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
-                               (str(ammo - fired), weapon.id, weapon.ammo))
+                               (str(ammo - fired), live.id, live.ammo))
             if cur.rowcount != 1:
                 raise InvalidState(Msg("cb_ammo_changed"))
             detail["ammo"] = [ammo, ammo - fired]
@@ -950,7 +908,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     rounds fired off a numeric ammo count. One transaction keyed to the request. Returns (Damage, plan, new)."""
     from apps.discord_bot.main import specialization_title
     from cocbot.campaigns.checks import plan_check
-    from cocbot.characters.sheet_rest import load_weapons
+    from cocbot.combat_pick import live_weapon
     from cocbot.pulp.roll_talents import RollTalentService
     key = f"shots:{request_id}"
     done = C.damage_by_key(conn, key) if request_id is not None else None
@@ -966,15 +924,16 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     if args.declare:
         raise InvalidState(Msg("sw_d_shots_no_declare"))
     n = int(args.shots)
-    weapons = [w for w in load_weapons(conn, inv.id) if w.skill_key == target.key]
-    if not weapons:
-        raise InvalidState(Msg("sw_d_shots_no_weapon", skill=target.label))
-    weapon = next((w for w in weapons if C.max_shots(w.attacks, w.skill_key)[0] >= n), None)
+    from apps.discord_bot.roll_views import args_pick
+    pick = args_pick(conn, plan, args, lang)             # batch 15, lane W: the weapon picked before the shots
+    weapon = pick.weapon() if pick is not None else None
     if weapon is None:
-        best = max(weapons, key=lambda w: C.max_shots(w.attacks, w.skill_key)[0])
-        raise InvalidState(Msg("sw_d_shots_too_many", weapon=best.name, attacks=best.attacks or "1",
-                               most=C.max_shots(best.attacks, best.skill_key)[0], n=n))
-    ammo = C.plain_ammo(weapon.ammo) if fam in (C.FIREARM, C.BOW) else None
+        raise InvalidState(Msg("b15w_shots_weapon"))
+    if C.max_shots(weapon.attacks, weapon.skill_key)[0] < n:
+        raise InvalidState(Msg("sw_d_shots_too_many", weapon=weapon.name, attacks=weapon.attacks or "1",
+                               most=C.max_shots(weapon.attacks, weapon.skill_key)[0], n=n))
+    live = live_weapon(conn, inv.id, pick)
+    ammo = C.plain_ammo(live.ammo) if live is not None and fam in (C.FIREARM, C.BOW) else None
     if ammo is not None and n > ammo:
         raise InvalidState(Msg("sw_d_shots_ammo", weapon=weapon.name, ammo=ammo, n=n))
     _, penalty = C.max_shots(weapon.attacks, weapon.skill_key)
@@ -1002,7 +961,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
         rows, hits, fired, stopped, first_roll = [], [], 0, 0, None
         for i in range(1, n + 1):
             roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=bp,
-                                 difficulty=difficulty, talents_on=args.talents is not False)
+                                 difficulty=difficulty, talents_on=args.talents is not False, pick=pick)
             if args.range:
                 conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (roll.id, args.range))
             first_roll = first_roll if first_roll is not None else roll.id
@@ -1040,7 +999,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                   **({"imp_name": [imp_row["match"], imp_row["match_zh"]]} if imp_row else {})}
         if ammo is not None:
             cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
-                               (str(ammo - fired), weapon.id, weapon.ammo))
+                               (str(ammo - fired), live.id, live.ammo))
             if cur.rowcount != 1:
                 raise InvalidState(Msg("cb_ammo_changed"))
             detail["ammo"] = [ammo, ammo - fired]
@@ -1118,12 +1077,13 @@ async def auto_fire(db_path: str, interaction: discord.Interaction, args, lang: 
 
 # --- pressing Roll damage -----------------------------------------------------------------------------------------
 
-async def press_damage(parent, interaction: discord.Interaction, key: str, from_chooser: bool = False) -> None:
+async def press_damage(parent, interaction: discord.Interaction, key: str, bonus: Optional[str] = None) -> None:
     from apps.discord_bot.sanity_day_views import send_parts
     lang = _lang(parent.db_path, interaction)
     try:
         with get_conn(parent.db_path) as conn:
-            dmg, new = roll_damage(conn, interaction.user.id, parent.roll_id, key, getattr(parent, "opposed", False))
+            dmg, new = roll_damage(conn, interaction.user.id, parent.roll_id, key, getattr(parent, "opposed", False),
+                                   bonus)
             from cocbot.rolls.service import RollService
             private = RollService(conn)._get(parent.roll_id).private
     except NotFound:
@@ -1134,19 +1094,10 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, from_
         return
     text = damage_text(dmg, lang)
     if not new:
-        if dmg.key != f"dmg:{parent.roll_id}:{key}":     # sweep C: one attack, one damage
-            await _say(interaction, f"{render('sw_c_other_weapon', lang, weapon=_weapon_label(dmg.weapon_name, lang))}"
-                                    f"\n{text}")
-            return
         await _say(interaction, f"{render('cb_already', lang)}\n{text}")
         return
     view = damage_view(parent.db_path, dmg, lang, private)
     kw = {"allowed_mentions": discord.AllowedMentions.none()}
-    if from_chooser:
-        await interaction.response.edit_message(content=render("pp_posted", lang), view=None)
-        await send_parts(interaction.followup.send, interaction.followup.send, text, view,
-                         ephemeral=private, **kw)
-        return
     await send_parts(interaction.response.send_message, interaction.followup.send, text, view, ephemeral=private, **kw)
 
 
@@ -1746,25 +1697,21 @@ def _tail_line(tail: Optional[str], kept, name: str, lang: str) -> str:
 # --- an opposed roll with a combat skill ---------------------------------------------------------------------------
 
 def opposed_damage_line(conn, winner, lang: str) -> Optional[str]:
-    """The line on an opposed roll's comparison when its winner rolled a combat skill of their own investigator: the
-    bot offers no damage there, and the dice command rolls it (the weapons on the sheet for that skill, or unarmed for
-    Brawl). None: no such winner."""
+    """Batch 15, lane W: the line on an opposed roll's comparison when its winner rolled a combat skill of their own
+    investigator with "No weapon" picked: no damage is offered. None otherwise."""
     if winner is None or winner.subject_kind != "skill" or winner.investigator_id is None or not winner.met \
             or C.family(conn, winner.subject_key) is None:
         return None
-    weapons = [(w.name, w.damage) for w in _weapons_for(conn, winner) if w.damage]
-
-    def one(l: str) -> str:
-        shown = weapons or ([(render("cb_unarmed", l), C.UNARMED)] if winner.subject_key == "brawl" else [])
-        how = " · ".join(f"`/roll {f}` ({n})" for n, f in shown[:3]) if shown else render("cb_opp_no_weapon", l)
-        return render("cb_opp_damage", l, name=winner.investigator_name or "?", how=how)
-    return "\n".join(per_lang(lang, lambda l: [one(l)]))
+    pick = _pick(conn, winner)
+    if pick is None or pick.armed:
+        return None
+    return "\n".join(per_lang(lang, lambda l: [render("b15w_opp_no_weapon", l, name=winner.investigator_name or "?")]))
 
 
 class OpposedDamageView(discord.ui.View):
-    """Fix Z: the winner's Roll damage buttons on an opposed roll's comparison (or just below it), as an ordinary combat
-    success has them: one per weapon on the sheet for the winning skill, unarmed for Brawl with none, a chooser past
-    five. Only the winner's player can press them."""
+    """Fix Z: the winner's Roll damage button on an opposed roll's comparison (or just below it), as an ordinary combat
+    success has it: batch 15, lane W, for the weapon the winner picked before rolling. Only the winner's player can
+    press it."""
 
     def __init__(self, db_path: str, roll, lang: str, choices: Sequence[Tuple[str, str]]):
         super().__init__(timeout=DAMAGE_WINDOW)
@@ -1778,9 +1725,9 @@ class OpposedDamageView(discord.ui.View):
 
 
 def opposed_damage(conn, db_path: str, winner, lang: str) -> Tuple[Optional[str], Optional[OpposedDamageView]]:
-    """Fix Z: what an opposed roll's comparison offers for its winner's damage: (a line, its buttons). The buttons when
-    the winner rolled a combat skill of their own investigator and has something to roll it with; else the line of
-    opposed_damage_line (None when there is no such winner)."""
+    """Fix Z: what an opposed roll's comparison offers for its winner's damage: (a line, its button). The button when
+    the winner rolled a combat skill of their own investigator with a weapon picked; else the line of
+    opposed_damage_line (None when there is nothing to say)."""
     choices = damage_choices(conn, winner, opposed=True) if winner is not None and winner.met else []
     if not choices:
         return opposed_damage_line(conn, winner, lang), None

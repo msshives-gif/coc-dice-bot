@@ -42,9 +42,15 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
     try:
         with get_conn(db_path) as conn:
             plan = _plan(interaction.user.id, interaction.guild_id, channel_id, args.target_or_skill, lang)(conn)
+            if plan.target.kind == "numeric" and (args.weapon or args.pick):
+                from cocbot.characters.service import InvalidState
+                from cocbot.i18n import Msg
+                raise InvalidState(Msg("b15w_number_opposed"))     # batch 15, lane W: W-5 is a plain number roll
+            from apps.discord_bot.roll_views import args_pick
+            pick = args_pick(conn, plan, args, lang)                # batch 15, lane W: PickNeeded asks first
             roll = start(RollService(conn), plan, interaction.user.id, guild_id=interaction.guild_id,
                          channel_id=channel_id, bonus_penalty=args.bonus_penalty,
-                         talents=getattr(args, "talents", True) is not False)       # sweep C: talents:False
+                         talents=getattr(args, "talents", True) is not False, pick=pick)   # sweep C: talents:False
     except CheckTargetError as e:
         await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
@@ -118,12 +124,31 @@ class OpposedModal(discord.ui.Modal):
         if bp is None or abs(bp) > MAX_BONUS_PENALTY_DICE:
             await _reply(interaction, f"⚠️ {render('po_bp_invalid', lang, n=MAX_BONUS_PENALTY_DICE)}")
             return
+        # batch 15, lane W: fighting back with a weapon skill asks the weapon first (never Dodge)
+        from apps.discord_bot.weapon_pick_views import picking
+        await picking(p.db_path, interaction, CheckArgs(str(self.subject.value), bp), lang, self._answer)
+
+    async def _answer(self, interaction: discord.Interaction, args: CheckArgs) -> None:
+        """The answering side rolled (with the weapon picked, when its skill is a weapon skill) and the comparison
+        posted; PickNeeded (raised before anything is rolled) goes back to picking."""
+        p, lang, bp = self.parent, self.lang, args.bonus_penalty
         channel_id = getattr(interaction, "channel_id", None)
         try:
             with get_conn(p.db_path) as conn:
-                out = answer(RollService(conn), p.roll_id, interaction.user.id,
-                             _plan(interaction.user.id, interaction.guild_id, channel_id, str(self.subject.value), lang),
-                             guild_id=interaction.guild_id, channel_id=channel_id, bonus_penalty=bp)
+                plan = _plan(interaction.user.id, interaction.guild_id, channel_id, args.target_or_skill, lang)
+                pick = args.pick
+                if pick is None:
+                    try:
+                        from cocbot import combat_pick as CP
+                        first_plan = plan(conn)
+                        if CP.needs(conn, first_plan) and str(interaction.user.id) != p.starter \
+                                and answered(RollService(conn), p.roll_id) is None:
+                            from apps.discord_bot.roll_views import PickNeeded
+                            raise PickNeeded(first_plan)
+                    except (CharacterError, CheckTargetError):
+                        pass                        # the answer below refuses it in its own words
+                out = answer(RollService(conn), p.roll_id, interaction.user.id, plan,
+                             guild_id=interaction.guild_id, channel_id=channel_id, bonus_penalty=bp, pick=pick)
         except CheckTargetError as e:
             await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return
