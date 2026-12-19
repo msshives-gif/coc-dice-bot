@@ -58,6 +58,7 @@ class SheetRest:
     assets: Optional[str] = None         # None: from Credit Rating
     weapons: Tuple[Weapon, ...] = ()
     armour: Optional[int] = None         # lane CB: the investigator's own armour points (None: none given)
+    key_connection: Optional[str] = None  # sweep P: the backstory box marked as the key connection (a filled one)
 
     @property
     def backstory_filled(self) -> int:
@@ -113,8 +114,8 @@ def skill_values(conn: sqlite3.Connection, inv: Investigator, keys: Sequence[str
 
 
 def load(conn: sqlite3.Connection, investigator_id: int) -> SheetRest:
-    r = conn.execute("SELECT backstory, my_story, gear, portrait_url, cash, assets, armour FROM investigators "
-                     "WHERE investigator_id=?", (int(investigator_id),)).fetchone()
+    r = conn.execute("SELECT backstory, my_story, gear, portrait_url, cash, assets, armour, key_connection FROM "
+                     "investigators WHERE investigator_id=?", (int(investigator_id),)).fetchone()
     if r is None:
         return SheetRest()
     try:
@@ -122,7 +123,8 @@ def load(conn: sqlite3.Connection, investigator_id: int) -> SheetRest:
     except ValueError:
         boxes = {}
     boxes = {k: str(v) for k, v in boxes.items() if k in BACKSTORY_KEYS and v} if isinstance(boxes, dict) else {}
-    return SheetRest(boxes, r[1], r[2], r[3], r[4], r[5], tuple(load_weapons(conn, investigator_id)), r[6])
+    key = r[7] if r[7] in boxes else None          # sweep P: a mark on a box emptied since is no mark
+    return SheetRest(boxes, r[1], r[2], r[3], r[4], r[5], tuple(load_weapons(conn, investigator_id)), r[6], key)
 
 
 def load_weapons(conn: sqlite3.Connection, investigator_id: int) -> List[Weapon]:
@@ -208,10 +210,12 @@ def clean_luck(value: object) -> Optional[int]:
 
 
 def _malfunction(value: object) -> Optional[int]:
-    """A malfunction number, 1-100; blank is None."""
+    """A malfunction number, 1-100; blank is None; "00" is 100 (the tables' way of writing it; sweep P)."""
     s = str(value if value is not None else "").strip()
     if not s:
         return None
+    if s == "00":
+        return 100
     try:
         n = int(s)
     except ValueError:
@@ -221,30 +225,53 @@ def _malfunction(value: object) -> Optional[int]:
     return n
 
 
-def split_weapon_tail(text: Optional[object]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """"attacks / ammo / malfunction" as typed in the weapon form (a fullwidth slash too); missing parts are None."""
+_TAIL_SEP = re.compile(r"\s*[;；|]\s*")
+_TAIL_SLASH = re.compile(r"\s+/\s*|\s*/\s+")
+
+
+def _tail_parts(text: Optional[object], most: int) -> List[Optional[str]]:
+    """sweep P: the weapon form's packed box. Parts are separated by ";" (also "；" and "|"), or else by a slash with
+    a space on at least one side ("1 / 6 / 100", as before); a slash with no space beside it belongs to the value
+    ("1/2" attacks, "20/30" a magazine), as the weapon tables write them. With neither separator, the box is one
+    part, except that unspaced slashes making three or more pieces ("1/6/100") are refused as unclear."""
     s = str(text or "").replace("／", "/").strip()
     if not s:
-        return None, None, None
-    parts = [p.strip() or None for p in s.split("/")]
-    if len(parts) > 3:
-        raise ValidationError(Msg("b1_weapon_tail"))
-    parts += [None] * (3 - len(parts))
-    return parts[0], parts[1], parts[2]
+        return [None] * most
+    if _TAIL_SEP.search(s):
+        parts = _TAIL_SEP.split(s)
+    elif _TAIL_SLASH.search(s):
+        parts = _TAIL_SLASH.split(s)
+    else:
+        if s.count("/") >= 2:
+            raise ValidationError(Msg("sw_p_weapon_tail_unclear", text=s[:40]))
+        parts = [s]
+    parts = [p.strip() or None for p in parts]
+    if len(parts) > most:
+        raise ValidationError(Msg("sw_p_weapon_tail"))
+    return parts + [None] * (most - len(parts))
+
+
+def tail_text(*values: object) -> str:
+    """sweep P: the packed box as the weapon form shows it again: " / " between the parts, or " ; " when a part holds
+    a slash with a space beside it; trailing blank parts left out."""
+    shown = ["" if v is None else str(v) for v in values]
+    while shown and not shown[-1]:
+        shown.pop()
+    sep = " ; " if any(_TAIL_SLASH.search(v) for v in shown) else " / "
+    return sep.join(shown)
+
+
+def split_weapon_tail(text: Optional[object]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """"attacks / ammo / malfunction" as typed in the weapon form (_tail_parts); missing parts are None."""
+    a, b, c = _tail_parts(text, 3)
+    return a, b, c
 
 
 def split_weapon_tail4(text: Optional[object]) -> Tuple[Optional[str], Optional[str], Optional[str], Optional[str]]:
-    """Lane CB: "attacks / ammo / malfunction / impales" (the weapon form's last box); missing parts are None."""
-    s = str(text or "").replace("／", "/").strip()
-    if not s:
-        return None, None, None, None
-    # sweep D: parts set apart by a slash with spaces round it keep a slash of their own ("1/2 / 1 / 96": a crossbow's
-    # attacks, as the form shows a weapon taken from the weapons list)
-    parts = [p.strip() or None for p in (re.split(r"\s+/\s+", s) if re.search(r"\s/\s", s) else s.split("/"))]
-    if len(parts) > 4:
-        raise ValidationError(Msg("cb_weapon_tail"))
-    parts += [None] * (4 - len(parts))
-    return parts[0], parts[1], parts[2], parts[3]
+    """Lane CB: "attacks / ammo / malfunction / impales" (the weapon form's last box; _tail_parts); missing parts are
+    None."""
+    a, b, c, d = _tail_parts(text, 4)
+    return a, b, c, d
 
 
 _YES = ("y", "yes", "1", "true", "是", "会", "能", "贯穿")
@@ -308,6 +335,17 @@ class SheetRestService:
                     boxes.pop(key, None)
             stored = json.dumps({k: boxes[k] for k in BACKSTORY_KEYS if k in boxes}, ensure_ascii=False) if boxes else None
             return svc._write(inv, {"backstory": stored})
+
+    def set_key_connection(self, actor_id: object, investigator_id: int, box: Optional[str],
+                           expect_rev: Optional[int] = None) -> Investigator:
+        """sweep P: mark one filled backstory box as the key connection (Keeper Rulebook p. 45); None: no mark."""
+        if box is not None and box not in BACKSTORY_KEYS:
+            raise ValidationError(f"Unknown backstory box {box!r}.")
+        svc = self.investigators
+        with svc.writing(actor_id, investigator_id, expect_rev) as inv:
+            if box is not None and not load(self.conn, inv.id).backstory.get(box):
+                raise ValidationError(Msg("sw_p_key_empty", box=Msg("b1_box_" + box)))
+            return svc._write(inv, {"key_connection": box})
 
     def set_story(self, actor_id: object, investigator_id: int, text: object,
                   expect_rev: Optional[int] = None) -> Investigator:
@@ -410,4 +448,4 @@ class SheetRestService:
 
 
 __all__ = ["BACKSTORY_FORMS", "BACKSTORY_KEYS", "Money", "SheetRest", "SheetRestService", "Weapon", "credit_rating",
-           "fellows", "load", "load_weapons", "money_for", "skill_values", "split_weapon_tail", "split_weapon_tail4"]
+           "fellows", "load", "load_weapons", "money_for", "skill_values", "split_weapon_tail", "split_weapon_tail4", "tail_text"]

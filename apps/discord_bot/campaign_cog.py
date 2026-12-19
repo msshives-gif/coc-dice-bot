@@ -71,7 +71,7 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
         text += "\n" + notes_text(notes, lang)
     post = render("un_post_joined" if status == "active" else "un_post_requested", lang, name=inv.name,
                   user=mention(user_id), campaign=camp.name, keeper=keeper_mention(conn, campaign_id))
-    package = [n for n in notes if getattr(n, "code", None) == "xp_join_note"]   # lane X: the table hears it too
+    package = [n for n in notes if getattr(n, "code", None) in ("xp_join_note", "sw_p_join_san_zero")]   # lane X, sweep P: the table hears it too
     if package:
         post += "\n" + notes_text(package, lang)
     return text[:2000], post
@@ -454,7 +454,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                            talent_pick="Pulp: who picks the effect of Scary, Shadow and Handy (default the Keeper)",
                            improvement="Which skill rolls offer an improvement tick (default: successes, the book's rule)",
                            packages="Investigators may take an experience package at creation (default yes)",
-                           age="Standard 7e: the age table changes characteristics at creation (default yes)")
+                           age="Standard 7e: the age table changes characteristics at creation (default yes)",
+                           low_hp="Pulp option: low-pulp hit points, (CON+SIZ)/10, for drafts made for it (default no)")
     @app_commands.choices(fumble=FUMBLE_CHOICES, ruleset=RULESET_CHOICES,
                           luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES, talent_pick=TALENT_PICK_CHOICES,
                           improvement=IMPROVEMENT_CHOICES)
@@ -474,7 +475,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                     talent_pick: Optional[app_commands.Choice[str]] = None,
                     improvement: Optional[app_commands.Choice[str]] = None,
                     packages: Optional[bool] = None,
-                    age: Optional[bool] = None) -> None:
+                    age: Optional[bool] = None,
+                    low_hp: Optional[bool] = None) -> None:
         ctx = self.ctx(interaction)
         pulp = {"ruleset": ruleset.value if ruleset else None, "luck_cap": luck_cap.value if luck_cap else None,
                 "pulp_talents": talents, "pulp_avoid_death": certain_death, "pulp_halve_san": halve_sanity,
@@ -483,7 +485,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 "talent_pick": talent_pick.value if talent_pick else None,         # lane Tk, K2
                 "improvement_on": improvement.value if improvement else None,      # lane B3, K2
                 "experience_packages": packages,                                   # lane X
-                "age_modifiers": age}                                              # lane AG
+                "age_modifiers": age,                                              # lane AG
+                "pulp_low_hp": low_hp}                                             # sweep P
         changing = (critical_max is not None or fumble is not None
                     or luck_spending is not None or any(v is not None for v in pulp.values()))
         try:
@@ -520,6 +523,15 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             if over:
                 text += "\n" + render("sw_o_talents_heroes_over", ctx.lang, n=current.pulp_talents) + "".join(
                     f"\n• {name} ({have})" for name, have in over)
+        if low_hp is not None and before is not None and current.pulp_low_hp != before.pulp_low_hp:
+            # sweep P: finished heroes keep their own hit points until the Keeper applies the setting to each
+            with get_conn(self.db_path) as conn:
+                svc = CampaignService(conn)
+                from cocbot.db.repo_investigators import get as repo_get
+                differ = [inv.name for inv in (repo_get(conn, p.investigator_id) for p in svc.active_participants(camp.id))
+                          if inv is not None and inv.is_pulp and bool(inv.low_pulp_hp) != current.pulp_low_hp]
+            if differ:
+                text += "\n" + render("sw_p_rules_low_hp_heroes", ctx.lang) + "".join(f"\n• {n}" for n in differ)
         if removed:             # fix run X: one name a line, so a long roster splits at a line, nothing cut
             both = {n for n, _, _ in unfit} & set(removed)     # fix FX3: then "Unconscious stays" is not said
             if current.ruleset != PULP:                        # sweep W, W10: marks 7e cannot have produced
@@ -590,6 +602,31 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         return await investigator_choices(self.db_path, interaction, current)
 
     # lane Ks: the bodies are apps.discord_bot.keeper_check
+    @app_commands.command(name="low_hp", description="Pulp: apply or remove low-pulp hit points for one finished hero (posted here)")
+    @app_commands.describe(investigator="Investigator in the campaign",
+                           on="Yes: (CON+SIZ)/10 hit points (Pulp Cthulhu p. 42); no: the usual (CON+SIZ)/5",
+                           campaign=CAMPAIGN_DESC)
+    async def low_hp(self, interaction: discord.Interaction, investigator: str, on: bool,
+                     campaign: Optional[str] = None) -> None:
+        from cocbot.campaigns.quick_adjust import find_investigator
+        from cocbot.pulp.low_hp import keeper_set_low_hp          # sweep P
+        ctx = self.ctx(interaction)
+        channel = getattr(interaction, "channel_id", None)
+        try:
+            camp = self._resolve(interaction, campaign, KEEPER_ROLES)
+            with get_conn(self.db_path) as conn:
+                svc = CampaignService(conn)
+                iid = find_investigator(svc, interaction.user.id, camp.id, investigator)
+                res = keeper_set_low_hp(conn, interaction.user.id, camp.id, iid, on)
+                here = svc.campaign_for_channel(channel)
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        text = render("sw_p_low_hp_done_on" if res.on else "sw_p_low_hp_done_off", ctx.lang, name=res.name,
+                      campaign=res.campaign_name, max_before=res.max_before, max_after=res.max_after,
+                      hp_before=res.hp_before, hp_after=res.hp_after)
+        await interaction.response.send_message(text, ephemeral=not (here is not None and here.id == camp.id))
+
     @app_commands.command(name="sheet", description="See a participant's whole sheet (only you see it)")
     @app_commands.describe(investigator="Investigator in the campaign", campaign=CAMPAIGN_DESC)
     async def sheet(self, interaction: discord.Interaction, investigator: str, campaign: Optional[str] = None) -> None:
@@ -698,11 +735,12 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         await interaction.response.send_message(prompt[:2000], view=ConfirmView(ctx, confirm, cancel), ephemeral=True)
 
     sheet.autocomplete("investigator")(_adjust_investigators)
+    low_hp.autocomplete("investigator")(_adjust_investigators)
     check.autocomplete("investigator")(_adjust_investigators)
     pdf.autocomplete("investigator")(_adjust_investigators)
     change.autocomplete("investigator")(_adjust_investigators)
 
-    for _cmd in (panel, invite, remove, luck_recovery, development, adjust, sheet, check, pdf, change):
+    for _cmd in (panel, invite, remove, luck_recovery, development, adjust, sheet, check, pdf, change, low_hp):
         _cmd.autocomplete("campaign")(_Base.keeper_campaigns)
     for _cmd in (assistant, channel, rename, end):
         _cmd.autocomplete("campaign")(_Base.primary_campaigns)

@@ -22,6 +22,7 @@ _UPDATABLE = {
     "experience_package", "experience_json", "experience_san",                 # migration 115 (lane X)
     "luck_starting",                                                           # migration 119 (lane P2)
     "san_starting",                                                            # migration 127 (sweep K)
+    "key_connection",                                                          # migration 126 (sweep P)
     "age_band",                                                                # migration 120 (lane AG)
     "armour",                                                                  # migration 121 (lane CB)
 }

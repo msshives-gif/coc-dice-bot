@@ -853,3 +853,29 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Below the dodge's comparison: "Both sides hold an Extreme success…" offering A the Luck to 01, with a button; B pressing it is refused; A's press posts the comparison again saying A broke the tie and hits, with damage buttons. Against Brawl the offer goes to B; after B's spend, A's old damage button says that side no longer wins.
 15. Sweep D, Tough Guy's receipt after Apply. B pays Tough Guy; K **Apply to…** B for A's hit; then B presses the receipt's **Enter the damage** and types the hit.
    - [ ] The receipt says the Keeper's Apply already took this payment off and enters nothing.
+
+### Sweep P: the rest of character creation (A the player and K the Keeper, two accounts; Masks a Pulp campaign at #table C, Lamp a standard 7e one at #lamp, and a channel not linked to one)
+1. A, a standard 7e draft with POW 15 and occupation Accountant: take **Mythos experience** at 15 as a believer, then open Review; then a basic draft with CON 0 and **Finish**.
+   - [ ] Review's first stop is "Starting Sanity is 0 …" with **Fix Sanity** (to the package screen); Finish refuses with the same words; the basic draft refuses "CON is 0 …".
+2. A: give an already finished investigator Sanity 0 on the personal sheet, then join Lamp.
+   - [ ] The join reply and the channel's join post say it has Sanity 0 and the bot marks *Permanently insane*; the Console shows the condition.
+3. A, a draft: type Cthulhu Mythos 5 with **Skill**, choose Accountant, take Mythos experience at 12, then choose **No package**.
+   - [ ] The reply says Cthulhu Mythos is back to the 5 entered by hand; the sheet shows 5.
+4. A, Police Detective: take Police experience, spend 60 on Law, then choose Medical experience.
+   - [ ] The screen says it discards "the 60 package points already spent: Law 60" with **Discard them and go on** and **Keep the package**; Keep leaves Law 60, Discard takes Medical.
+5. A, Mythos experience as a believer (POW 45, Mythos 12): type SAN 40 on **HP·MP·SAN**, switch to Police, then drop the package.
+   - [ ] Sanity is POW less the Police roll after the switch and 45 after the drop, never 52.
+6. A: choose Author [Pulp] on a Pulp draft, then change the occupation in **Bio** to Pilot; open Review, the sheet and `/character pdf`. Then a draft whose Bio says "Private eye (ex-army)": choose Antiquarian.
+   - [ ] Review, the sheet and the PDF read "Pilot (rules: Author [Pulp])"; the second keeps "Private eye (ex-army)" and the reply says the title stays and the rules are Antiquarian's. With `/language` 简体中文 a draft with no title of its own shows the occupation's Chinese name.
+7. A: `/character skill skill:Language (Own) (English)`, then `/character skill skill:Language (English) value:55`; then `/check Language (Own)` and `/check Language(Own)`.
+   - [ ] The second is refused, pointing to Language (Own); both checks roll the same skill and value.
+8. A: add a Crossbow with the last box `1/2 ; 1 ; 00`, then a Thompson with `1 or Full auto ; 20/30 ; 96`; open each one's edit form; try `1/6/100`.
+   - [ ] The crossbow shows attacks 1/2, ammo 1, malfunction 100; the Thompson keeps its attacks and magazine as typed; each edit form shows the box as saved; `1/6/100` is refused saying to use `;`. A weapon saved before this change shows its parts as before.
+9. A: fill two backstory boxes, mark **Significant people** as the key connection in the Backstory page's menu; open Review before and after; get the PDF.
+   - [ ] Before marking, Review notes "No key connection marked yet" (Finish not stopped); after, the page stars the box and names it, the note is gone, and the PDF's box starts with "* ".
+10. K: `/keeper rules low_hp:true` in C. A: `/character create campaign:Masks`, a Pulp hero, Review, Finish.
+   - [ ] The rules reply lists finished heroes in Masks that keep their own hit points; Review says Finish sets maximum HP to (CON+SIZ)/10; the finished hero has it. K: `/keeper low_hp investigator:<a finished hero> on:true` in #table: the post shows maximum and current HP before and after, the History has the line, and a second run is refused as already set.
+11. A, a standard 7e draft: **Point buy**, then **Quick fire**; a Pulp draft with an archetype: **Quick fire**.
+   - [ ] Point buy prefills 460 shared out; a total of 490 or a value of 95 is refused in words with Save disabled; 455 saves and says 5 were not used; SIZ 30 is a note. Quick fire refuses a second 80; the Pulp form needs the core at 90; a Pulp draft offers no Point buy.
+12. A, a Pulp draft: on the Archetype step preview each of the 22 archetypes (also with `/language` 简体中文).
+   - [ ] Every preview has a **Suggested traits** field listing that archetype's traits (Adventurer: easily bored, tenacious, glory hunter, egotistical), and nothing is cut off.

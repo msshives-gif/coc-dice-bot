@@ -101,8 +101,12 @@ def backstory_page(inv: Investigator, rest: SheetRest, lang: str) -> Tuple[str, 
     fields: List[Field] = []
     for key in BACKSTORY_KEYS:
         text = rest.backstory.get(key)
-        fields.append((label(f"b1_box_{key}", lang, 256), (text or "—")[:FIELD_MAX]))
+        name = (label("sw_p_key_mark", lang, 256, box=label(f"b1_box_{key}", lang, 200))
+                if key == rest.key_connection else label(f"b1_box_{key}", lang, 256))      # sweep P: the key connection
+        fields.append((name, (text or "—")[:FIELD_MAX]))
     desc = render("b1_backstory_desc", lang, n=rest.backstory_filled)
+    if rest.key_connection:
+        desc += "\n" + render("sw_p_key_line", lang, box=label(f"b1_box_{rest.key_connection}", lang, 200))
     return (label("b1_page_title_backstory", lang, 256, name=inv.name), desc, fields,
             render("b1_pages_footer", lang, id=inv.id))
 

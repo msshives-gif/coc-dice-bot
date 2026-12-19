@@ -320,6 +320,7 @@ class CreationService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
         self.investigators = InvestigatorService(conn)
+        self.kept_title: Optional[str] = None      # sweep P: the typed title the last set_occupation kept
 
     # --- helpers ---------------------------------------------------------------
     def _draft(self, actor_id: object, investigator_id: int) -> Investigator:
@@ -383,8 +384,15 @@ class CreationService:
                               (inv.id,))
             self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? "
                               "AND occupation_points=0 AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
-            repo.update(self.conn, inv.id, {"occupation_id": occ.id, "occupation": occ.name_en[:100],
-                                            "skill_point_stat": None})
+            # sweep P: a title the player typed stays (the sheet shows it with this occupation's name); a blank one,
+            # or the name of the occupation chosen before, becomes this one's
+            typed = (inv.occupation or "").strip()
+            before = catalogue.get(self.conn, inv.occupation_id) if inv.occupation_id else None
+            from cocbot.ui.creation_text import occupation_names
+            auto = not typed or (before is not None and typed in occupation_names(before)) or typed in occupation_names(occ)
+            self.kept_title = None if auto else typed
+            repo.update(self.conn, inv.id, {"occupation_id": occ.id, "skill_point_stat": None,
+                                            **({"occupation": occ.name_en[:100]} if auto else {})})
             return self._commit_and_reload(actor_id, inv, "choices" if pick_positions(occ) else "allocation")
         except Exception:
             self.conn.rollback()
@@ -696,6 +704,7 @@ class CreationService:
             c.warnings += self._family_warnings(inv, points, {}, manual, names)
             c.warnings += self._spec_warnings(occ, load_picks(self.conn, inv.id), names)       # sweep O
             c.warnings += self._campaign_warnings(inv)
+            c.errors += self._own_twins(inv, points, {}, pkg_points, manual)                  # sweep P
             return c
         arch_points = load_archetype_points(self.conn, inv.id)
         names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
@@ -711,7 +720,14 @@ class CreationService:
         c.warnings += self._family_warnings(inv, points, arch_points, manual, names)
         c.warnings += self._spec_warnings(occ, load_picks(self.conn, inv.id), names)           # sweep O
         c.warnings += self._campaign_warnings(inv)
+        c.errors += self._own_twins(inv, points, arch_points, pkg_points, manual)              # sweep P
         return c
+
+    def _own_twins(self, inv: Investigator, *held) -> List[Msg]:
+        """sweep P: a Language (X) picked or given points or a value where X is the own language's name: an error
+        (one language, one score)."""
+        keys = [k for d in (*held, dict.fromkeys(load_picks(self.conn, inv.id).values())) for k in d]
+        return [specs.own_twin_msg(self.conn, inv, k) for k in specs.own_language_twins(self.conn, inv, keys)]
 
     def _spec_warnings(self, occ: Occupation, picks: Dict[Tuple[int, int], str], names: Dict[str, str]) -> List[Msg]:
         """sweep O: a slot for which the occupation names the specialization (the slot's ``spec``: Aviator's Pilot

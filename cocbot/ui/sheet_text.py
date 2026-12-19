@@ -117,11 +117,13 @@ def build_sheet_text(
     skill_names: Mapping[str, str],
     active_here: bool = False,
     lang: str = "en",
+    occupation: Optional[str] = None,
 ) -> SheetText:
-    """Sheet layout. lang is used for the Pulp parts only; a standard 7e sheet is unchanged."""
+    """Sheet layout. lang is used for the Pulp parts only; a standard 7e sheet is unchanged. occupation: the
+    occupation as shown (sweep P: cocbot.ui.creation_text.occupation_title), else the Bio text."""
     d = inv.derived()
     bio_bits = [b for b in (
-        inv.occupation,
+        occupation or inv.occupation,
         f"age {inv.age}" if inv.age is not None else None,
         inv.pronouns,
         f"from {inv.birthplace}" if inv.birthplace else None,

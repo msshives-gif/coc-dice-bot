@@ -171,7 +171,8 @@ def slot_group(key: str, category: Optional[str]) -> str:
     return CATEGORY_SLOT.get(category or "", "custom")
 
 
-def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Sequence[str] = ()) -> SheetValues:
+def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Sequence[str] = (),
+                 lang: str = "en") -> SheetValues:
     """Every field's value for ``inv`` (the values the viewer is shown: a campaign's own where it plays in one);
     ``ticked_keys``: the skills with an improvement tick."""
     from cocbot.characters import sheet_rest as sr
@@ -184,8 +185,10 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     # identity (the Pulp sheet's Birthplace and Residence fields sit under each other's printed label)
     t["investigator_name"] = inv.name or ""
     v.blank = blank_identity(inv)
-    if inv.occupation:
-        t["investigator_occupation"] = inv.occupation
+    from cocbot.ui.creation_text import occupation_title    # sweep P: the title with the occupation checked
+    shown_occupation = occupation_title(conn, inv, lang if lang in ("en", "zh") else "en", tags=False)
+    if shown_occupation:
+        t["investigator_occupation"] = shown_occupation
     if inv.age is not None:
         t["investigator_age"] = str(inv.age)
     if inv.pronouns:
@@ -284,8 +287,9 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
                 t[f"{p}_{suffix}"] = str(value)
     v.extra_weapons = [w.name for w in rest.weapons[WEAPON_ROWS:]]
     for key, fld in BACKSTORY_FIELDS.items():
-        if rest.backstory.get(key):
-            t[fld] = rest.backstory[key]
+
+        if rest.backstory.get(key):        # sweep P: the key connection starred, as the book asks it marked (K p. 45)
+            t[fld] = ("* " if key == rest.key_connection else "") + rest.backstory[key]
     story = "\n\n".join(s for s in (package_line(conn, inv), rest.my_story) if s)    # sweep K: the package first
     if story:
         v.flows.append((story, STORY_FIELDS))

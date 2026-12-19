@@ -81,7 +81,9 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
     names.update(names_for(svc.conn, list(shown.skills), lang, investigator=shown))
     ticks = mark_ticks(svc.conn, inv.id, names, lang)       # lane B3: ticked skills marked in the list
     active = svc.active(inv.owner_user_id, guild_id)
-    embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id), lang=lang)
+    from cocbot.ui.creation_text import occupation_title           # sweep P: the occupation whose rules were checked
+    embed = build_sheet_embed(shown, names, active_here=bool(active and active.id == inv.id), lang=lang,
+                              occupation=occupation_title(svc.conn, shown, lang))
     if ticks is not None:
         embed.add_field(name=ticks[0], value=ticks[1], inline=False)
     notes = creation_notes_field(svc.conn, shown, lang)      # stored when creation was finished from Review
@@ -464,7 +466,7 @@ class EditorView(OwnedView):
         # lane Ha: Campaign (drafts only) fits row 2: a draft shows Rules or Pulp options, never both, and Finish
         # stays last
         ("select_button", "rules_button", "pulp_options_button", "campaign_button", "archive_button", "finish_button"),
-        ("story_button",),          # lane B1: the Backstory and Story & gear pages and their forms
+        ("story_button", "point_buy_button", "quick_fire_button"),   # lane B1; sweep P: drafts' other methods
     )
 
     def __init__(self, ctx: Ctx, inv: Investigator, confirm: Optional[str] = None, in_campaign: bool = False):
@@ -522,6 +524,12 @@ class EditorView(OwnedView):
         self.arrange_button.label = _label("arr_btn", ctx.lang, self.LABEL_MAX)
         self.finish_button.label = _label("btn_finish_unchecked", ctx.lang, self.LABEL_MAX)
         self.story_button.label = _label("b1_btn_story", ctx.lang, self.LABEL_MAX)
+        self.point_buy_button.label = _label("sw_p_btn_point_buy", ctx.lang, self.LABEL_MAX)     # sweep P
+        self.quick_fire_button.label = _label("sw_p_btn_quick_fire", ctx.lang, self.LABEL_MAX)
+        if not draft or inv.is_pulp:
+            self.remove_item(self.point_buy_button)       # the Pulp book gives no point buy (cocbot.mechanics.methods)
+        if not draft:
+            self.remove_item(self.quick_fire_button)
         if not draft or arrangement.live_rolls(inv) is None:
             self.remove_item(self.arrange_button)     # nothing the bot rolled is on the sheet to rearrange
         self.campaign_button.label = _label("ha_btn_campaign", ctx.lang, self.LABEL_MAX)
@@ -618,6 +626,16 @@ class EditorView(OwnedView):
         await refresh_panel(interaction, self.ctx, inv.id,
                             content="🎲 Rolled with the standard method: 3D6×5 (STR, CON, DEX, APP, POW, Luck), "
                                     "(2D6+6)×5 (SIZ, INT, EDU).\n" + render("arr_hint", self.ctx.lang))
+
+    @discord.ui.button(label="Point buy", style=discord.ButtonStyle.secondary, emoji="🧮", row=3)
+    async def point_buy_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        from apps.discord_bot.char_methods import MethodModal       # sweep P
+        await interaction.response.send_modal(MethodModal(self.ctx, self._fresh(), "point_buy"))
+
+    @discord.ui.button(label="Quick fire", style=discord.ButtonStyle.secondary, emoji="⚡", row=3)
+    async def quick_fire_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        from apps.discord_bot.char_methods import MethodModal       # sweep P
+        await interaction.response.send_modal(MethodModal(self.ctx, self._fresh(), "quick_fire"))
 
     @discord.ui.button(label="Rearrange", style=discord.ButtonStyle.secondary, emoji="🔀", row=0)
     async def arrange_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:

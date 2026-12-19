@@ -7,9 +7,8 @@ Standard (RAW) rolling method:
 * Luck                    : 3D6 x 5
 
 Age-based characteristic adjustments and EDU improvement checks are the
-Age step's (cocbot.characters.age, lane AG). Not implemented (docs/ROADMAP.md)
-and therefore *not* applied silently: the quick-fire array and point-buy
-optional rules for standard 7e.
+Age step's (cocbot.characters.age, lane AG). Point buy and the quick-fire
+arrays are cocbot.mechanics.methods (sweep P).
 
 Pulp Cthulhu (docs/PULP.md 1.3, 1.5, 1.18): the hero's core characteristic is
 (1D6+13) x 5, Luck is (2D6+6) x 5, the other characteristics are rolled as

@@ -476,3 +476,26 @@ What decides what:
   refused once either side has damage rolled, and within the campaign's Luck rules (spending allowed, the cap per roll).
   The comparison is posted again with the new winner and its damage buttons; the old winner's buttons then say that
   side no longer wins. A natural 01 is a critical and beats an Extreme success anyway.
+
+## 14. Point buy and quick fire (sweep P, `cocbot/mechanics/methods.py`)
+
+A draft's sheet editor offers two more ways to set the eight characteristics, beside **Roll** and the typing forms.
+Each opens one form with all eight in one box ("STR 60, CON 55, …", the Chinese names too, or eight numbers in the
+order STR CON SIZ DEX APP INT POW EDU), then a preview of each value with **Save these**, **Change them** and **Back
+to the sheet**; nothing is written before Save, and what cannot be saved is said in words with Save disabled. Luck is
+not part of either: it is rolled or typed as before. The Age step and everything after it work on the numbers as with
+any other method.
+
+- **Point buy** (standard 7e only; Keeper Rulebook p. 48, Investigator Handbook p. 60): 460 points, each
+  characteristic from 15 to 90. The preview shows the points left; more than 460, or a value outside 15-90, is
+  refused; fewer may be saved, and the reply says how many were not used (ours: the book says to share the 460, and
+  a player may still be choosing). INT or SIZ under 40 is a note that it needs the Keeper's agreement, not a
+  refusal. The Pulp book gives no point buy, so a Pulp hero is not offered one (ours, the plainer reading).
+- **Quick fire**: standard 7e assigns 40, 50, 50, 50, 60, 60, 70, 80 (Keeper Rulebook p. 48, Investigator Handbook
+  p. 60); a Pulp hero puts 90 in the core characteristic and 80, 70, 60, 60, 50, 50, 40 in the other seven (Pulp
+  Cthulhu p. 41), so the archetype comes first. The numbers must be the array, each used once. The book's quick-fire
+  skill array (values set straight on eight occupation skills and Credit Rating, then +20 on four or five others)
+  is not offered: it sets values outside the occupation, interest and archetype point budgets the creation screens
+  are built on, so it needs its own skills step.
+- A campaign cannot yet limit which methods its drafts use (it would be a new campaign rule with its own checks on
+  every creation screen).

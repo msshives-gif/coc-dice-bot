@@ -256,6 +256,22 @@ def own_language_label(conn: sqlite3.Connection, text: object) -> Optional[str]:
     return clean_label(parts[1])
 
 
+def own_language_twins(conn: sqlite3.Connection, investigator: object, keys: Sequence[str]) -> List[str]:
+    """sweep P: the Language (X) specializations among keys whose name is the investigator's own language by the
+    identity rule (Keeper Rulebook pp. 66-67: the own language is Language (Own), not a second foreign one)."""
+    if not getattr(investigator, "own_language", None):
+        return []
+    return [k for k, fam, label, *_ in carried(conn, list(dict.fromkeys(keys)))
+            if fam == "language_foreign" and is_own_language_name(investigator, label)]
+
+
+def own_twin_msg(conn: sqlite3.Connection, investigator: object, key: str, renaming: bool = False) -> Msg:
+    """sweep P: the refusal for own_language_twins' key (renaming: the own language is being named so)."""
+    fam, label = next((p[1], p[2]) for p in carried(conn, [key]))
+    return Msg("sw_p_own_rename" if renaming else "sw_p_own_twin", name=display_names(conn, fam, label),
+               own=getattr(investigator, "own_language", ""))
+
+
 def is_own_language_name(investigator: object, text: object) -> bool:
     """Whether ``text`` is the investigator's own language's name by the identity rule (``/check English``)."""
     name = getattr(investigator, "own_language", None)

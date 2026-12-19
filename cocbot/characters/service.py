@@ -290,6 +290,19 @@ def _refuse_blank_undo(inv: Investigator, rec) -> None:
         raise InvalidState(Msg("ag_err_undo_blank", stats=", ".join(blank), age=rec.get("age", "?")))
 
 
+def zero_stops(inv: Investigator) -> list:
+    """Sweep P: what stops Finish however the sheet was made: CON 0 (dead, Keeper Rulebook p. 37) or a starting
+    Sanity of 0 (permanently insane, p. 156; Pulp Cthulhu p. 74). Passed only by changing the numbers (ours: a Keeper
+    who wants such a hero sets Sanity after the join, which marks it Permanent)."""
+    from cocbot.i18n import Msg
+    out = []
+    if inv.characteristics.get("CON") is not None and int(inv.characteristics["CON"]) <= 0:
+        out.append(Msg("sw_p_con_zero"))
+    if inv.is_complete and inv.san is not None and int(inv.san) <= 0:
+        out.append(Msg("sw_p_san_zero", san=int(inv.san)))
+    return out
+
+
 class InvestigatorService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
@@ -843,6 +856,13 @@ class InvestigatorService:
         with self.writing(actor_id, investigator_id, expect_rev) as inv:   # before a new specialization's definition
             own = specs.own_language_label(self.conn, skill)
             if own is not None:
+                from dataclasses import replace as _replace
+                twins = specs.own_language_twins(self.conn, _replace(inv, own_language=own), [
+                    *inv.skills, *(r[0] for r in self.conn.execute(
+                        "SELECT skill_key FROM investigator_skill_points WHERE investigator_id=? UNION SELECT "
+                        "skill_key FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id, inv.id)))])
+                if twins:       # sweep P: the own language is not also a foreign one
+                    raise ValidationError(specs.own_twin_msg(self.conn, _replace(inv, own_language=own), twins[0], True))
                 repo.update(self.conn, inv.id, {"own_language": own})
                 if value is None or str(value).strip() == "":
                     self.conn.commit()
@@ -864,6 +884,8 @@ class InvestigatorService:
             if _skill_value(value, specs.display_names(self.conn, *parsed), {}) is None:
                 raise ValidationError(f"Unknown skill {skill!r}.")      # nothing to define it for
             sd = resolve_skill(specs.ensure(self.conn, *parsed, base), conn=self.conn)
+        if specs.own_language_twins(self.conn, inv, [sd.key]) and not (value is None or str(value).strip() == ""):
+            raise ValidationError(specs.own_twin_msg(self.conn, inv, sd.key))      # sweep P: one language, one score
         names = skill_display_names(self.conn, [sd.key])
         spec = specs.carried(self.conn, [sd.key])
         shown = specs.display_names(self.conn, spec[0][1], spec[0][2]) if spec else sd.key
@@ -1003,12 +1025,24 @@ class InvestigatorService:
             return inv
         if not inv.is_complete:
             raise InvalidState("Still missing: " + ", ".join(inv.missing_characteristics) + ".")
+        zero = zero_stops(inv)             # sweep P: a hero who would start dead or permanently insane
+        if zero:
+            from cocbot.i18n import Msg
+            raise InvalidState(Msg("not_finished", errors=zero))
         # the current values as numbers from now on (an empty one would follow later changes of the characteristics)
+        from cocbot.campaigns.creation import low_hp_in_force       # sweep P: the campaign's hit points rule
+        low = low_hp_in_force(self.conn, inv)
+        if low is not None and bool(low) != bool(inv.low_pulp_hp):
+            from dataclasses import replace as _replace
+            inv = _replace(inv, low_pulp_hp=bool(low), hp_current=None if inv.hp_current is None else
+                           min(int(inv.hp_current), int(_replace(inv, low_pulp_hp=bool(low)).derived().hp_max or 0)))
         talents: Dict[str, object] = {"hp_current": inv.hp, "mp_current": inv.mp, "san_current": inv.san,
                                       "luck_starting": inv.luck}      # lane P2: kept apart from later changes
         pow_ = inv.characteristics.get("POW")                   # sweep K: starting Sanity too (migration 127)
         if pow_ is not None:
             talents["san_starting"] = max(0, int(pow_) - int(inv.experience_san or 0))
+        if low is not None:
+            talents["low_pulp_hp"] = 1 if low else 0
         if inv.is_pulp:      # lane Ha: the number of talents in force is kept as the hero's own setting
             from cocbot.campaigns.creation import talents_in_force
             n = int(talents_allowed) if talents_allowed is not None else talents_in_force(self.conn, inv)

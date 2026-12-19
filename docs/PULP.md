@@ -34,8 +34,8 @@ form); **none** = not modelled (Keeper handles it).
 | 1.15 | No cap on points in one skill at creation; skills above 100% are allowed at the Keeper's discretion | 34, 60 | auto (pulp heroes are not held to the 99 creation cap) |
 | 1.16 | Skill list and bases as on the hero sheet. Differences from the bot's 7e list: Computer Use base 00; five psychic skills at 00 (Clairvoyance, Divination, Medium, Psychometry, Telekinesis). Lore (01, by specialization) is on the hero sheet; the Keeper Rulebook lists it too, as an uncommon skill (p. 56, pp. 68-69), so the bot offers it under both rulesets (see "Specializations") | 35-36, 84, 271 | auto |
 | 1.17 | Psychic skills need the Psychic Power talent, one psychic skill per talent; Lore needs the Lore talent; psychic powers suit a Mystic (archetype), an Occultist or a Yogi (occupations) | 25, 86 | auto (warnings, not blocks; the Lore talent covers every Lore specialization; sweep S: points on a psychic skill other than the power the talent names are warned on Review) |
-| 1.18 | Quick-fire creation: 90 in the core characteristic and 80, 70, 60, 60, 50, 50, 40 in the others; skill array 80, 70, 70, 60, 60, 50, 50, 50, 40 over eight occupation skills and Credit Rating; five other skills +20; then archetype points | 41 | ref (the characteristic array is shown as a hint on the entry forms; the skill array is not offered) |
-| 1.19 | Optional: hit points (CON+SIZ)/10 for low pulp | 42 | auto (per-hero switch in Pulp options, drafts only) |
+| 1.18 | Quick-fire creation: 90 in the core characteristic and 80, 70, 60, 60, 50, 50, 40 in the others; skill array 80, 70, 70, 60, 60, 50, 50, 50, 40 over eight occupation skills and Credit Rating; five other skills +20; then archetype points | 41 | assist (the characteristic array is a hint on the entry forms, and the draft editor's **Quick fire** form takes it: the core 90, the other seven each number once, refused in words otherwise (sweep P; docs/ROLLS.md "Point buy and quick fire"). The skill array is not offered: it sets skills straight to values, outside the point budgets the creation screens are built on) |
+| 1.19 | Optional: hit points (CON+SIZ)/10 for low pulp | 42 | auto (the book makes it a choice for the game: a campaign's `/keeper rules low_hp:` (off by default) decides it for the Pulp drafts made for that campaign at Finish, and Review says what Finish will set; the per-hero switch in Pulp options stays for drafts made for no campaign. A hero already finished keeps its own until a Keeper of a campaign it plays in applies the setting with `/keeper low_hp`, one participant at a time, posted where the command runs in the campaign's channel and logged in the history; hit points above the new maximum come down to it, others stay (ours). Sweep P) |
 | 1.20 | Optional: number of talents 0, 1, 3 or (high pulp) 4 instead of 2 | 8, 42 | auto (per-hero setting in Pulp options, 0-4, default 2, drafts only; a draft made for a Pulp campaign follows the campaign's number at Review and Finish (see "Making a character for a campaign"); for any other hero the campaign's number is compared at join and shown as a note, not a block) |
 | 1.21 | Cash and assets by Credit Rating; living standards | 35, 42; Keeper Rulebook 47 | auto (the Pulp book's 1930s table, p. 42, and the Keeper Rulebook's 1920s column, p. 47, hold the same figures, so one set serves both rulesets; the Keeper Rulebook's modern-day column is not in the bot; see "The rest of the sheet") |
 | 1.22 | Backstory tables (description, ideology, significant people, possessions, traits) | 38-41 | none |
@@ -109,7 +109,11 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   (or `母语(English)`, also in the sheet's **Skill** form, also during creation) names it, leaving the value as
   it is unless a value is given too. The sheet, the creation skills list, the `/character skill` reply and the
   `/check` title then read "Language(Own): English" ("母语：English"), and `/check English` rolls it for that
-  investigator. A copy keeps the name.
+  investigator. A copy keeps the name. One language has one score (Keeper Rulebook pp. 66-67; sweep P): a Language
+  (English) value, points or pick on an investigator whose own language is named English is refused in words (the
+  sheet's forms) or stops Finish on Review (points and picks), pointing to Language (Own); naming the own language
+  after a Language skill of that name is held is refused the same way. A skill name written with other spacing or
+  punctuation than the catalogue's ("Language (Own)", "Spot-Hidden") reaches the one skill whose name it matches.
 
 - **Where a name is asked for.** One screen does it everywhere: a menu of the book's suggestions
   first, then the specializations in use (the hero's own first), at most 25, and **Type another…**
@@ -281,6 +285,25 @@ as no campaign.
 Every creation step's footer names the campaign and its cap. The skill-point help says the cap in place of "Max 99"
 for a Pulp draft, and for a 7e draft when the cap is below 99 (a 7e cap of 99 or more leaves "Max 99", which is the
 limit in force).
+
+### What stops Finish whatever the method, and the occupation on the sheet
+
+Sweep P, both rulesets, a basic sheet too:
+
+- **CON 0 or a starting Sanity of 0 stops Finish** (Keeper Rulebook p. 37: CON 0 is dead; p. 156 and Pulp Cthulhu
+  p. 74: Sanity 0 is permanent insanity). Review lists it first with a button to the screen that fixes it (the
+  characteristics, or the experience package that took the Sanity), and Finish refuses with the same words. It is
+  passed only by changing the numbers (ours: the bot has no Keeper's word to take during a draft; a Keeper who wants
+  such a hero sets Sanity after the join with `/keeper adjust`, which marks it). A hero that joins a campaign, or is
+  approved into it, at Sanity 0 (one finished before this, or brought to 0 on the personal sheet) gets *Permanently
+  insane*, set by the bot once with the join as its cause, and the join notes and the campaign channel's join post say
+  so and that the rest is the Keeper's call.
+- **The occupation on the sheet** (Keeper Rulebook pp. 33, 36). The Bio text is the occupation's title; the catalogue
+  occupation is the one whose rules were checked. Review, the sheet (the player's and the Keeper's) and the PDF show
+  the catalogue name in the reader's language while the title is blank or one of that occupation's names, and
+  otherwise both: "Pilot (rules: Author [Pulp])". Choosing a catalogue occupation keeps a title the player typed
+  (anything but the name of the occupation chosen before) and the reply says so; a blank title, or the old
+  occupation's name, becomes the new occupation's.
 
 ### Skills under each ruleset
 
@@ -743,10 +766,22 @@ The paper investigator sheet's other parts are on the bot's sheet too (migration
   tomes, spells and artifacts; strange entities met. Four forms edit them, two or three boxes each. "My story" is a
   longer free text (1,500), gear and possessions a list as text (800). The book's backstory tables (1.22) are not
   rolled.
+- **Key connection** (Keeper Rulebook p. 45; Pulp Cthulhu pp. 38, 41, 69; sweep P, migration 126). The Backstory page's
+  menu marks one filled box as the investigator's key connection, or none. The page shows it starred with a line
+  naming it, the PDF's box starts with "* ", and Review notes once while none is marked (a note, never a stop). A box
+  emptied later carries no mark. The mark is the box (ours: the book asks for one entry; the bot marks the box that
+  holds it, not a part of its text). The development phase does not use it yet.
 - **Weapons.** Any number up to 20, each with a name, the skill it uses (one this investigator's ruleset offers),
-  damage as text (`1D8+DB`), range, attacks, ammo and a malfunction number (1-100); the last three share one box of
-  the form (`attacks / ammo / malfunction`). Each is shown with the skill's value (the investigator's own, else the
-  base) and its half and fifth.
+  damage as text (`1D8+DB`), range, attacks, ammo and a malfunction number (1-100, and "00" is read as 100, as the
+  Pulp table writes it: p. 257); attacks, ammo, malfunction and impales share the form's last box. Sweep P: the parts
+  are separated by `;` (also "；" and "|"), or by a slash with a space on at least one side (`1 / 6 / 100`, as
+  before); a slash with no space beside it belongs to the value, as the weapon tables write attacks (`1/2`) and
+  magazines (`20/30`), so `1/2 ; 1 ; 96` and `1/2 / 1 / 96` both give attacks 1/2, ammo 1, malfunction 96, and
+  "1(3)", "1 or 2" and "Full auto" are kept as typed (an attacks text naming full auto makes the weapon automatic,
+  section 13 of docs/ROLLS.md). A box with no separator is one value, except that unspaced slashes making three or
+  more pieces (`1/6/100`) are refused as unclear, saying to use `;`. The edit form shows a weapon's parts again
+  joined by " / " (or " ; " when a part holds a spaced slash), which reads back the same. Each is shown with the
+  skill's value (the investigator's own, else the base) and its half and fifth.
 - **Money** (Keeper Rulebook p. 47, the 1920s column; Pulp Cthulhu p. 42 gives the same figures for the 1930s): spending level, cash and assets
   follow Credit Rating (0: $0.50 cash and spending, no assets; 1-9: cash x1, assets x10, spending $2; 10-49: x2,
   x50, $10; 50-89: x5, x500, $50; 90-98: x20, x2000, $250; 99: $50,000, $5 million or more, $5,000). The player can
@@ -802,7 +837,13 @@ mention them: offering them to Pulp heroes as well is **ours**.
   agreement. Joining (or being approved into) a campaign that does not allow packages is refused with the reason; a
   hero with one that joins is named with its package in the join notes.
 - Changing or dropping a package returns its points and undoes its Sanity change. A change of occupation or ruleset
-  keeps the package (a ruleset switch that drops the occupation takes every point, the package's too).
+  keeps the package (a ruleset switch that drops the occupation takes every point, the package's too). Sweep P
+  (Investigator Handbook pp. 61-62): with package points spent, choosing another package or none first says what goes
+  ("discards the 60 package points already spent: Law 60") with **Discard them and go on** and **Keep the package**;
+  a Cthulhu Mythos entered by hand that the Mythos package replaced (a lower one) comes back as it was typed when
+  that package is changed or dropped, and the reply says so; and after a change or a drop current Sanity is never
+  above POW, so a Sanity typed while the package was held cannot end above POW less what the next package takes
+  (ours: the give-back stops at POW).
 
 ## 2. Game system (chapter 4)
 
@@ -1400,8 +1441,6 @@ Other limits:
   written, nor that it changed a row;
 - a specialization name typed with the Turkish dotless ı and the same name with the dotted i (or I)
   are two different names: "Language (Istanbul)" does not find "ıstanbul";
-- "Language (Own)" and "Language (Foreign)" written with a space before the bracket find nothing; the
-  catalogue's own spellings, without the space, are the ones that work;
 - a Chinese label meaning "native language" (such as 母语) is accepted as a Language specialization:
   it makes a foreign-language skill of that name, separate from Own Language, which `/check 母语` still
   reaches;
@@ -1629,3 +1668,14 @@ Other limits:
   no hit and no Major Wound, Keeper Rulebook p. 159; the Keeper sets them by hand); a rolled phobia or mania is named
   in the condition in the Keeper's language (English in bilingual mode); Pulp's own bout entries stay English data,
   the 7e tables and the two lists carry Chinese too.
+- the rest of character creation (sweep P): a weapon saved before sweep P with attacks typed as `1/2` was saved as
+  attacks 1 and ammo 2 and stays so until edited (the bot cannot tell it from a weapon really typed that way); a box
+  of two unspaced pieces (`1/6`) is now one attacks value, where it used to be attacks and ammo. A Pulp draft made
+  for a campaign with low-pulp hit points shows its own hit points on the creation screens until Finish (Review
+  says what Finish sets); lowering a finished hero's maximum with `/keeper low_hp` leaves the wound marks the
+  campaign holds as they are. The key connection marks a whole box. A Cthulhu Mythos typed by hand comes back
+  after the Mythos package is changed or dropped, but while the package is taken again with a value lower than the
+  typed one, the package's value is what the sheet holds. A campaign cannot choose which characteristic methods its
+  drafts may use, and the quick-fire skill array is not offered (docs/ROLLS.md "Point buy and quick fire"). A Language
+  skill named in one language and the own language named in the other ("French" and "法语") are not seen as one, and
+  a finished hero that already held both before sweep P keeps both until one is cleared.

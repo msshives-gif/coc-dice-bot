@@ -102,7 +102,7 @@ async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, lo
     try:
         with get_conn(db_path) as conn:
             shown, ticks = load(conn)
-            values = sp.sheet_values(conn, shown, ticks)
+            values = sp.sheet_values(conn, shown, ticks, lang)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return

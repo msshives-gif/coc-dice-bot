@@ -45,6 +45,27 @@ def occupation_label(occ: Occupation, lang: str = "en") -> str:
     return f"{name}{suffix}"
 
 
+def occupation_title(conn, inv, lang: str = "en", tags: bool = True) -> Optional[str]:
+    """sweep P: the occupation the sheet shows. With a catalogue occupation: its name in the reader's language when
+    the Bio text is blank or one of its names; else the Bio text with the occupation whose rules were checked,
+    "Pilot (rules: Author [Pulp])". Without one: the Bio text (None when blank)."""
+    from cocbot.i18n import occupation_name
+    from cocbot.occupations import catalogue
+    text = (getattr(inv, "occupation", None) or "").strip()
+    occ = catalogue.get(conn, inv.occupation_id) if getattr(inv, "occupation_id", None) else None
+    if occ is None:
+        return text or None
+    if not text or text in occupation_names(occ):
+        return occupation_label(occ, lang) if tags else occupation_name(occ, lang)
+    return render("sw_p_occ_title", lang, title=text,
+                  rules=occupation_label(occ, lang) if tags else occupation_name(occ, lang))
+
+
+def occupation_names(occ) -> set:
+    """sweep P: the names a catalogue occupation is known by on a sheet (each language; as set_occupation stores)."""
+    return {n for n in (occ.name_en, occ.name_en[:100], occ.name_zh) if n}
+
+
 def slot_text(slot: SlotDef, names: Mapping[str, str], lang: str = "en") -> str:
     """In both-languages mode the names already carry both languages, so the line around them is said once, in
     English (lane U1: not the same names twice)."""

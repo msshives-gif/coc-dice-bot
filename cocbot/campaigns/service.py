@@ -447,7 +447,13 @@ class CampaignService:
             cap, entries = over
             reason = fit_over_cap_list(lambda skills: str(Msg("ha_join_over_cap_history", name=inv.name, cap=cap,
                                                               skills=skills)), entries, REASON_MAX_LEN)
-        self._log(campaign_id, actor_id, "join", investigator_id=inv.id, new=str(user_id), reason=reason)
+        join_event = self._log(campaign_id, actor_id, "join", investigator_id=inv.id, new=str(user_id), reason=reason)
+        if inv.san is not None and int(inv.san) <= 0 and join_event is not None:
+            # sweep P: a hero joining at Sanity 0 is permanently insane (Keeper Rulebook p. 156): the condition the
+            # bot sets at 0, once (its event's ref_id: the join)
+            from cocbot.campaigns import sanity_day
+            sanity_day._set(self, actor_id, campaign_id, inv.id, sanity_day.PERMANENT,
+                            render("s2_cond_permanent", "en"), int(join_event), True)
         # lane S1: a returning hero's hit points may have changed while away (healed in another campaign or on the
         # personal sheet): the states follow them
         from cocbot.pulp.states import reconcile
@@ -520,6 +526,8 @@ class CampaignService:
         note = self._cap_note(campaign_id, inv)
         if note is not None:
             out.append(note)
+        if inv.san is not None and int(inv.san) <= 0:  # sweep P: joins permanently insane (_activate sets it)
+            out.append(Msg("sw_p_join_san_zero", name=inv.name, label=render("s2_cond_permanent", "en")))
         if inv.experience_package:                    # lane X: the Keeper hears which package the hero has
             from cocbot.characters.experience import package_label
             out.append(Msg("xp_join_note", name=inv.name, package=package_label(self.conn, inv)))

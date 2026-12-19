@@ -490,6 +490,7 @@ class OccupationCardView(StepView):
                                          force=self.force, expect_rev=self.rev)
                 step = svc.next_step(inv)
                 occ = svc.occupation_of(inv)
+                kept = svc.kept_title
         except InvalidState as e:
             if getattr(e.args[0] if e.args else None, "code", None) == "confirm_occupation_change":
                 # something to return that the card did not say: the card again, saying it
@@ -501,7 +502,10 @@ class OccupationCardView(StepView):
             await reply_error(interaction, e, self.ctx)
             return
         name = _names(occ) if occ else inv.occupation
-        await self.show(interaction, step, content=self.t("occ_set", name=name) + " " + next_line(step, self.ctx.lang))
+        content = self.t("occ_set", name=name) + " " + next_line(step, self.ctx.lang)
+        if kept and occ is not None:        # sweep P: the typed title stays, and the reply says so
+            content += "\n" + self.t("sw_p_title_kept", title=kept, rules=occupation_label(occ, self.ctx.lang))
+        await self.show(interaction, step, content=content)
 
 
 class OccupationSearchModal(discord.ui.Modal):
@@ -567,10 +571,14 @@ async def make_homebrew(parent: StepView, interaction: discord.Interaction, name
         with creation(parent.ctx) as (_, svc):
             inv = svc.create_homebrew(parent.ctx.owner_id, parent.investigator_id, name, credit, formula,
                                       force=force, expect_rev=parent.rev)
+            occ, kept = svc.occupation_of(inv), svc.kept_title
     except CharacterError as e:
         await reply_error(interaction, e, parent.ctx)
         return
-    await parent.show(interaction, "choices", content=render("hb_created", parent.ctx.lang, name=inv.occupation))
+    content = render("hb_created", parent.ctx.lang, name=occ.name_en if occ is not None else inv.occupation)
+    if kept and occ is not None:            # sweep P: the typed title stays, and the reply says so
+        content += "\n" + render("sw_p_title_kept", parent.ctx.lang, title=kept, rules=occupation_label(occ, parent.ctx.lang))
+    await parent.show(interaction, "choices", content=content)
 
 
 class HomebrewModal(discord.ui.Modal):

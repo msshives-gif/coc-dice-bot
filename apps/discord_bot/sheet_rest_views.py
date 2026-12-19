@@ -226,6 +226,7 @@ class StoryView(OwnedView):
                 b = _button(ctx, f"b1_btn_form_{i}", 1, style=discord.ButtonStyle.primary)
                 b.callback = self._form(lambda fresh, i=i: BackstoryModal(ctx, fresh, i))  # type: ignore[assignment]
                 self.add_item(b)
+            self._add_key_select(ctx, inv)
         else:
             for code, emoji, row, make in (
                     ("b1_btn_my_story", "📝", 1, lambda fresh: TextModal(ctx, fresh, "story")),
@@ -238,6 +239,35 @@ class StoryView(OwnedView):
             weapons = _button(ctx, "b1_btn_weapons", 1, "🔫", style=discord.ButtonStyle.primary)
             weapons.callback = self._weapons  # type: ignore[assignment]
             self.add_item(weapons)
+
+    def _add_key_select(self, ctx: Ctx, inv: Investigator) -> None:
+        """sweep P: the key connection, one of the filled boxes (Keeper Rulebook p. 45); listed once a box is filled."""
+        with get_conn(ctx.db_path) as conn:
+            rest = sr.load(conn, inv.id)
+        filled = [k for k in sr.BACKSTORY_KEYS if rest.backstory.get(k)]
+        if not filled:
+            return
+        opts = [discord.SelectOption(label=label(f"b1_box_{k}", ctx.lang, 100), value=k, emoji="⭐",
+                                     default=k == rest.key_connection) for k in filled]
+        opts.append(discord.SelectOption(label=label("sw_p_key_none", ctx.lang, 100), value="none",
+                                         default=rest.key_connection is None))
+        self.key_select = discord.ui.Select(placeholder=label("sw_p_key_ph", ctx.lang, 150), row=2, options=opts)
+        self.key_select.callback = self._on_key  # type: ignore[assignment]
+        self.add_item(self.key_select)
+
+    async def _on_key(self, interaction: discord.Interaction) -> None:
+        value = self.key_select.values[0]
+        box = None if value == "none" else value
+        try:
+            with get_conn(self.ctx.db_path) as conn:
+                sr.SheetRestService(conn).set_key_connection(self.ctx.owner_id, self.inv.id, box, expect_rev=self.rev)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        content = (render("sw_p_key_saved", self.ctx.lang, box=label(f"b1_box_{box}", self.ctx.lang, 100)) if box
+                   else render("sw_p_key_cleared", self.ctx.lang))
+        embed, view = render_story(self.ctx, self.inv.id, self.page)
+        await interaction.response.edit_message(content=content, embed=embed, view=view)
 
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
         return render_story(self.ctx, self.inv.id, self.page)
@@ -479,7 +509,7 @@ class WeaponModal(RestModal):
         tail = None
         imp = None if w is None or w.impales is None else render("cb_yes" if w.impales else "cb_no", "en")
         if w is not None and (w.attacks or w.ammo or w.malfunction is not None or imp):     # lane CB: impales last
-            tail = " / ".join(str(x) if x is not None else "" for x in (w.attacks, w.ammo, w.malfunction, imp)).rstrip(" /")
+            tail = sr.tail_text(w.attacks, w.ammo, w.malfunction, imp)        # sweep P: read back as it was saved
         self.name_input = _text(label("b1_w_name", ctx.lang, 45), w.name if w else None, required=True,
                                 max_length=sr.WEAPON_NAME_MAX)
         self.skill_input = _text(label("b1_w_skill_label", ctx.lang, 45), skill_shown, required=True, max_length=60,
@@ -489,7 +519,7 @@ class WeaponModal(RestModal):
         self.range_input = _text(label("b1_w_range_what", ctx.lang, 45), w.range if w else None,
                                  max_length=sr.WEAPON_TEXT_MAX)
         self.tail_input = _text(label("cb_w_tail_label", ctx.lang, 45), tail, max_length=60,
-                                placeholder=label("cb_w_tail_ph", ctx.lang, 100))
+                                placeholder=label("sw_p_w_tail_ph", ctx.lang, 100))
         for item in (self.name_input, self.skill_input, self.damage_input, self.range_input, self.tail_input):
             self.add_item(item)
 

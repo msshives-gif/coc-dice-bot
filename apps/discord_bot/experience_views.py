@@ -225,7 +225,12 @@ class PackageView(StepView):
     async def _on_pick(self, interaction: discord.Interaction) -> None:
         await self.choose(interaction, self.pick.values[0])
 
-    async def choose(self, interaction: discord.Interaction, value: str) -> None:
+    async def choose(self, interaction: discord.Interaction, value: str, confirmed: bool = False) -> None:
+        if not confirmed and value != self.current and not (value == xp.MYTHOS and self.current == xp.MYTHOS):
+            text = self.discard_text(value)          # sweep P: spent package points are not lost without asking
+            if text:
+                await interaction.response.edit_message(content=text, view=DiscardConfirmView(self, value))
+                return
         if value == xp.MYTHOS:
             self.compare_first()
             with creation(self.ctx) as (inv_svc, _):        # sweep O: the Scholar is never asked "believer"
@@ -242,11 +247,31 @@ class PackageView(StepView):
                     inv = service.take(self.ctx.owner_id, self.investigator_id, value, expect_rev=self.rev)
                     t = xp.taken(svc.conn, inv)
                     content = self.t("xp_taken", package=t.label) if t else None
+                content = restored_text(self.ctx.lang, svc.conn, service.restored, content)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
         await self.show(interaction, "allocation", screen="package", page=self.alloc_page, mode=self.mode,
                         content=content, rev=None)
+
+    def discard_text(self, value: str) -> Optional[str]:
+        """sweep P: what changing to the choice value (NONE: dropping) would discard; None when no package points are
+        spent."""
+        with creation(self.ctx) as (_, svc):
+            spent = {k: v for k, v in load_package_points(svc.conn, self.investigator_id).items() if v}
+            if not spent:
+                return None
+            from cocbot.i18n import skill_names
+            from cocbot.specializations import names_for
+            names = skill_names(svc.conn, self.ctx.lang)
+            names.update(names_for(svc.conn, list(spent), self.ctx.lang))
+        skills = ", ".join(f"{names.get(k, k)} {v}" for k, v in spent.items())
+        n = sum(spent.values())
+        if value == NONE:
+            return self.t("sw_p_discard_drop", n=n, skills=skills)
+        p, v = next(((p, v) for c, p, v in xp.choices() if c == value), (None, None))
+        package = localize(Msg("xp_name", package=xp.choice_label(p, v)), self.ctx.lang) if p else value
+        return self.t("sw_p_discard_change", package=package, n=n, skills=skills)
 
     async def submit(self, interaction: discord.Interaction, proposals: Dict[str, Optional[int]],
                      parse_errors: List[Msg]) -> None:
@@ -293,6 +318,41 @@ class PackageView(StepView):
             return
         await self.show(interaction, "allocation", screen="package", page=self.alloc_page, mode=self.mode,
                         content=self.t("xp_taken", package=t.label) if t else None, rev=None)
+
+
+def restored_text(lang: str, conn, restored: Dict[str, int], content: Optional[str]) -> Optional[str]:
+    """sweep P: the package's reply, with a line for each hand-entered value put back (conn: for the skill names)."""
+    if not restored:
+        return content
+    from cocbot.i18n import skill_names
+    names = skill_names(conn, lang) if conn is not None else {}
+    lines = [render("sw_p_restored", lang, skill=names.get(k, k), value=v) for k, v in restored.items()]
+    return "\n".join(x for x in (content, *lines) if x)
+
+
+class DiscardConfirmView(discord.ui.View):
+    """sweep P: changing or dropping a package with points spent: go on (the points go) or keep it."""
+
+    def __init__(self, parent: "PackageView", value: str):
+        super().__init__(timeout=parent.timeout)
+        self.parent, self.value = parent, value
+        lang = parent.ctx.lang
+        go = discord.ui.Button(label=label("sw_p_btn_discard", lang, 80), style=discord.ButtonStyle.danger)
+        go.callback = self._go  # type: ignore[assignment]
+        keep = discord.ui.Button(label=label("sw_p_btn_keep", lang, 80), style=discord.ButtonStyle.secondary)
+        keep.callback = self._keep  # type: ignore[assignment]
+        self.add_item(go)
+        self.add_item(keep)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        return await self.parent.interaction_check(interaction)
+
+    async def _go(self, interaction: discord.Interaction) -> None:
+        await self.parent.choose(interaction, self.value, confirmed=True)
+
+    async def _keep(self, interaction: discord.Interaction) -> None:
+        p = self.parent
+        await p.show(interaction, "allocation", screen="package", page=p.alloc_page, mode=p.mode)
 
 
 YES = {"yes", "y", "是", "信", "true"}

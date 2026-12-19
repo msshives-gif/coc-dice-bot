@@ -37,7 +37,8 @@ def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id
     names = skill_display_names(conn, shown.skills.keys())
     names.update(names_for(conn, list(shown.skills), lang, investigator=shown))
     ticks = mark_ticks(conn, shown.id, names, lang)          # lane B3: as the player's own sheet shows them
-    embed = build_sheet_embed(shown, names, active_here=False, lang=lang)
+    from cocbot.ui.creation_text import occupation_title           # sweep P: as on the player's own sheet
+    embed = build_sheet_embed(shown, names, active_here=False, lang=lang, occupation=occupation_title(conn, shown, lang))
     from cocbot.campaigns.sanity_day import day_line             # lane S2: Sanity lost today
     from cocbot.i18n import label as _label
     from cocbot.campaigns.sanity_used import tally_line             # lane IN: getting used to a horror

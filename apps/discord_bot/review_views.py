@@ -105,6 +105,12 @@ def _error_fix(r: R, m) -> Optional[Fix]:
         return None
     if code == "enter_characteristics":
         return Fix(line, _btn(r, "u5_fix_chars"), _step("archetype") if pulp else ("editor",), 0)
+    if code == "sw_p_con_zero":
+        return Fix(line, _btn(r, "sw_p_fix_con"), _step("archetype") if pulp else ("editor",), 0)
+    if code == "sw_p_san_zero":
+        if r.inv.experience_package:
+            return Fix(line, _btn(r, "sw_p_fix_san"), PACKAGE, 0)
+        return Fix(line, _btn(r, "sw_p_fix_san"), _step("archetype") if pulp else ("editor",), 0)
     if code == "archetype_required":
         return Fix(line, _btn(r, "u5_fix_archetype"), _step("archetype"), 1)
     if code == "core_pending":
@@ -134,6 +140,8 @@ def _error_fix(r: R, m) -> Optional[Fix]:
         return Fix(line, _btn(r, "u5_fix_drop_pkg"), PACKAGE, 7)
     if code in ("xp_age_unset", "xp_age_low"):
         return Fix(line, _btn(r, "u5_fix_age", min=p.get("min"), package=p.get("package")), ("bio",), 8, True)
+    if code == "sw_p_own_twin":                     # sweep P: the points go to Language (Own)
+        return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
     if code is not None and (code.startswith("over_max") or code in ("pulp_over_limit", "not_occ_skill_has_points",
                                                                      "mythos_no_raise", "ha_over_cap_review")):
         return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
@@ -198,11 +206,27 @@ def _story_fixes(r: R) -> Tuple[List[Fix], List[Fix]]:
         optional.append(Fix("• " + r.t("u5_opt_package"), _btn(r, "u5_fix_take_pkg"), PACKAGE, 7))
     if not rest.backstory_filled:
         optional.append(Fix("• " + r.t("u5_opt_backstory"), _btn(r, "u5_fix_backstory"), ("page", "backstory"), 8))
+    if rest.key_connection is None:          # sweep P: a note, once (Keeper Rulebook p. 45)
+        reminders.append(Fix("⭐ " + r.t("sw_p_key_unset"), _btn(r, "sw_p_fix_key"), ("page", "backstory"), 8))
     if not rest.weapons:
         optional.append(Fix("• " + r.t("u5_opt_weapons"), _btn(r, "u5_fix_weapons"), ("weapons",), 8))
     if not (rest.gear or "").strip():
         optional.append(Fix("• " + r.t("u5_opt_gear"), _btn(r, "u5_fix_gear"), ("gear",), 8, True))
     return reminders, optional
+
+
+def _low_hp_notes(r: R) -> List[Fix]:
+    """sweep P: the hit points the campaign the draft is made for gives it at Finish (Pulp Cthulhu p. 42)."""
+    from dataclasses import replace
+    from cocbot.campaigns.creation import creation_rules, low_hp_in_force
+    low = low_hp_in_force(r.svc.conn, r.inv)
+    if low is None or (not low and not r.inv.low_pulp_hp):
+        return []
+    hp = replace(r.inv, low_pulp_hp=low).derived().hp_max
+    if hp is None:
+        return []
+    camp = creation_rules(r.svc.conn, r.inv).campaign
+    return [Fix("• " + r.t("sw_p_low_hp_review" if low else "sw_p_full_hp_review", campaign=camp.name, hp=hp))]
 
 
 def story_owed(t, rest) -> bool:
@@ -222,7 +246,8 @@ def finish_errors(r: R, check) -> list:
     if not r.inv.is_complete:          # finalize's first refusal, which the creation check does not make
         errors = [e for e in errors if getattr(e, "code", None) != "enter_characteristics"]
         errors.insert(0, Msg("enter_characteristics", stats=", ".join(r.inv.missing_characteristics)))
-    return errors
+    from cocbot.characters.service import zero_stops          # sweep P: CON 0 or starting Sanity 0
+    return [*zero_stops(r.inv), *errors]
 
 
 def findings(r: R, check) -> Findings:
@@ -238,6 +263,7 @@ def findings(r: R, check) -> Findings:
     warnings = [_warning_fix(r, w) for w in check.warnings]
     reminders, f.optional = _story_fixes(r)
     f.notes = [x for x in warnings if x.go] + _choice_fixes(r) + reminders + [x for x in warnings if not x.go]
+    f.notes += _low_hp_notes(r)                                     # sweep P
     f.keeper_notes = len(check.warnings)
     return f
 
@@ -249,7 +275,8 @@ def summary_lines(r: R, check) -> List[str]:
     balance block (the budgets, Credit Rating and the money it gives, once)."""
     from cocbot.characters import experience as xp
     occ = r.svc.occupation_of(r.inv)
-    lines = [r.t("u5_sum_name", name=r.inv.name, occupation=occupation_label(occ, r.lang) if occ else "—")]
+    from cocbot.ui.creation_text import occupation_title          # sweep P: the Bio title with the rules' occupation
+    lines = [r.t("u5_sum_name", name=r.inv.name, occupation=occupation_title(r.svc.conn, r.inv, r.lang) or "—")]
     if r.inv.is_pulp:
         from apps.discord_bot.pulp_creation_views import creation_talents
         from cocbot.pulp import data as pulp_data

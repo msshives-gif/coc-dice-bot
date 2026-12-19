@@ -131,13 +131,32 @@ def resolve_skill(
                 row = c.execute(_SELECT + " FROM skill_defs sd LEFT JOIN skill_def_i18n i ON "
                                 "i.skill_id = sd.skill_id AND i.lang = ? WHERE sd.key = ?", (primary, found)).fetchone()
         if row is None:
-            return _in_group(c, q, primary)
+            return _in_group(c, q, primary) or _by_normal_form(c, q, primary)
         return _row_to_def(row) if row is not None else None
 
     if conn is not None:
         return run(conn)
     with get_conn() as c:
         return run(c)
+
+
+def _by_normal_form(c: sqlite3.Connection, q: str, primary: str) -> Optional[SkillDef]:
+    """sweep P: a name or alias written with other spacing or punctuation ("Language (Own)" for "Language(Own)"):
+    the one skill whose name has the same normal form (cocbot.specializations.normal_form); None when none or
+    several do."""
+    from cocbot.specializations import normal_form
+    want = normal_form(q)
+    if not want:
+        return None
+    keys = {key for key, name in c.execute(
+        "SELECT sd.key, i.name FROM skill_defs sd JOIN skill_def_i18n i ON i.skill_id = sd.skill_id "
+        "UNION ALL SELECT sd.key, a.alias FROM skill_defs sd JOIN skill_def_aliases a ON a.skill_id = sd.skill_id")
+        if normal_form(name) == want}
+    if len(keys) != 1:
+        return None
+    row = c.execute(_SELECT + " FROM skill_defs sd LEFT JOIN skill_def_i18n i ON i.skill_id = sd.skill_id AND "
+                    "i.lang = ? WHERE sd.key = ?", (primary, keys.pop())).fetchone()
+    return _row_to_def(row) if row is not None else None
 
 
 def skill_display_names(conn: sqlite3.Connection, keys: Iterable[str], lang: str = "en") -> dict:

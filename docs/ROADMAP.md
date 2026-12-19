@@ -24,7 +24,7 @@ Remaining:
 2. **Specializations**: Art/Craft (Technical Drawing, Instrument, Farming, …), Language (Other) per language, Pilot (Aircraft/Boat), Survival (environment), using the reserved `specialization` column, so the approximations can be removed.
 3. **Age step**: built (lane AG; docs/ROLLS.md, "Age at creation").
 4. **Keeper-shared homebrew** occupations (needs the campaign/Keeper roles of M4).
-5. **Optional rules** behind explicit house-rule flags: creation skill cap (75/80), quick-fire array, point-buy. Never silently applied.
+5. **Optional rules** behind explicit house-rule flags: creation skill cap (75/80) is built (`/keeper rules skill_cap:`); point buy and the quick-fire characteristic arrays are offered on a draft's editor (docs/ROLLS.md section 14); the quick-fire skill array is not. Never silently applied.
 
 ## M3B1 — Persistent rolls and Luck spending (draft PR for `feature/roll-interactions`)
 

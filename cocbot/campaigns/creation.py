@@ -31,6 +31,7 @@ class CreationCampaign:
     pulp_talents: int
     packages: bool = True       # lane X: experience packages allowed (CampaignRules.experience_packages)
     age_modifiers: bool = True  # lane AG: the age table applies at creation (CampaignRules.age_modifiers)
+    low_hp: bool = False        # sweep P: low-pulp hit points (CampaignRules.pulp_low_hp)
 
     def accepts(self, ruleset: str) -> bool:
         """Whether a hero of ``ruleset`` may play in it (the same rule as joining: CampaignService._ruleset_gate)."""
@@ -69,7 +70,7 @@ def campaign_for_creation(conn: sqlite3.Connection, campaign_id: Optional[int]) 
         return None
     _, rules = latest_rules(conn, int(row[0]))
     return CreationCampaign(int(row[0]), row[1], rules.ruleset, rules.allow_other_ruleset, rules.skill_cap,
-                            rules.pulp_talents, rules.experience_packages, rules.age_modifiers)
+                            rules.pulp_talents, rules.experience_packages, rules.age_modifiers, rules.pulp_low_hp)
 
 
 def choosable_campaigns(conn: sqlite3.Connection, user_id: object,
@@ -166,6 +167,17 @@ def talents_in_force(conn: sqlite3.Connection, inv) -> int:
     return int(inv.creation_talents) if decided is None else int(decided)
 
 
+def low_hp_in_force(conn: sqlite3.Connection, inv) -> Optional[bool]:
+    """sweep P: whether a Pulp draft made for a Pulp campaign takes low-pulp hit points, as that campaign says now
+    (CampaignRules.pulp_low_hp; Pulp Cthulhu p. 42); None when no campaign decides it (the hero's own setting)."""
+    if inv.status != STATUS_DRAFT or inv.ruleset != PULP:
+        return None
+    camp = creation_rules(conn, inv).campaign
+    if camp is None or camp.ruleset != PULP:
+        return None
+    return bool(camp.low_hp)
+
+
 def talents_bound(conn: sqlite3.Connection, inv) -> bool:
     """sweep O: whether a draft's talents number is its campaign's (creation_rules decides it), so the campaign's
     number binds it at Review and Finish (cocbot.pulp.rules.talent_problems, ``bound``)."""
@@ -186,4 +198,4 @@ def heroes_over_talents(conn: sqlite3.Connection, campaign_id: int, n: int) -> L
 
 __all__ = ["CreationCampaign", "CreationPlan", "CreationRules", "NO_CAMPAIGN", "NO_CAMPAIGN_OPTION",
            "campaign_for_creation", "channel_campaign", "choosable_campaigns", "creation_rules", "heroes_over_talents",
-           "latest_rules", "plan_creation", "talents_bound", "talents_in_force"]
+           "latest_rules", "low_hp_in_force", "plan_creation", "talents_bound", "talents_in_force"]

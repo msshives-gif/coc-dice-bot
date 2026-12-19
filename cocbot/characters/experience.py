@@ -317,6 +317,8 @@ class ExperienceService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
         self.investigators = InvestigatorService(conn)
+        self.restore: Optional[Dict[str, int]] = None     # sweep P: hand-entered values to put back (_undo)
+        self.restored: Dict[str, int] = {}                # sweep P: what the last write put back
 
     def _gate(self, inv: Investigator) -> None:
         if inv.status != STATUS_DRAFT:
@@ -336,6 +338,12 @@ class ExperienceService:
         taken_from = state.pop("san_taken", None)
         if san is not None and taken_from:
             san = min(99, int(san) + int(taken_from))
+        # sweep P: never above the starting Sanity with no package (POW), a hand-typed Sanity in between or not
+        start = inv.derived().san_start
+        if san is not None and start is not None:
+            san = min(int(san), int(start))
+        # sweep P: a Cthulhu Mythos typed by hand that the Mythos package replaced comes back once it goes
+        self.restore = state.pop("kept_manual", None) if inv.experience_package == MYTHOS else None
         return san
 
     @staticmethod
@@ -371,6 +379,15 @@ class ExperienceService:
                 repo.update(self.conn, inv.id, {"experience_json": json.dumps(state)})
             else:
                 self._write(inv, changes)
+            self.restored = {}
+            if self.restore and changes.get("experience_package") != MYTHOS:
+                for key, value in self.restore.items():     # sweep P: the hand-entered value, as it was typed
+                    self.conn.execute(
+                        "INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value, source) "
+                        "VALUES (?, ?, '', ?, 'manual') ON CONFLICT(investigator_id, skill_key, specialization) DO "
+                        "UPDATE SET value=excluded.value, source='manual', "
+                        "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')", (inv.id, key, int(value)))
+                    self.restored[key] = int(value)
             specs.drop_unused(self.conn)
             self.conn.commit()
         except Exception:
@@ -434,7 +451,13 @@ class ExperienceService:
                     raise ValidationError(Msg("xp_mythos_range", text=text))
             if believer and never_believer(inv):      # sweep O: the Scholar is never a believer
                 raise ValidationError(Msg("sw_o_scholar_believer"))
+            row = self.conn.execute("SELECT value FROM investigator_skills WHERE investigator_id=? AND skill_key=? AND "
+                                    "specialization='' AND source='manual'", (inv.id, CTHULHU_MYTHOS)).fetchone()
             san = self._undo(inv, state)
+            kept = self.restore or ({CTHULHU_MYTHOS: int(row[0])} if row is not None and int(row[0]) < n else None)
+            if kept:                 # sweep P: the package replaces a lower hand-entered value; kept to put back
+                state["kept_manual"] = kept
+                self.restore = None
             loss = n if believer else 0
             state["variant"] = None
             state["mythos"] = {"value": n, "believer": bool(believer), "roll": roll}
