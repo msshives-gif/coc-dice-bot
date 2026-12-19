@@ -18,7 +18,7 @@ form); **none** = not modelled (Keeper handles it).
 | # | Rule | Page | Status |
 |---|---|---|---|
 | 1.1 | Seven steps: archetype, characteristics, talents, occupation, skills, backstory, details | 15 | auto (backstory: the sheet's ten backstory boxes and "My story", see "The rest of the sheet"; details: the bio fields) |
-| 1.2 | 22 archetypes. Each gives a core characteristic (one, or a choice of two), 100 bonus skill points for a fixed skill list, a talent rule and advisory occupations and traits | 15-22 | auto (the suggested traits stay in the book and are not copied into the bot; the archetype preview's talent lines follow the number this draft takes, 0-4: the required talent only when at least one is taken, a recommended one only then too) |
+| 1.2 | 22 archetypes. Each gives a core characteristic (one, or a choice of two), 100 bonus skill points for a fixed skill list, a talent rule and advisory occupations and traits | 15-22 | auto (the suggested traits are shown on the archetype preview as the book prints them, names only, under the owner's narrow exception for single words and short phrases; the archetype preview's talent lines follow the number this draft takes, 0-4: the required talent only when at least one is taken, a recommended one only then too) |
 | 1.3 | Core characteristic is rolled (1D6+13)x5, range 70-95; the other seven use the standard dice (3D6x5 for STR CON DEX APP POW, (2D6+6)x5 for SIZ INT EDU) | 15, 23 | auto (an archetype or core chosen over a filled value marks the core as pending; the Archetype step then offers a core-only re-roll or keeping the value, and entering a new value also settles it; full creation cannot finish while it is pending. A core value the core dice cannot give, anything but 70, 75, 80, 85, 90 or 95, is a warning that names the dice and the quick-fire 90, not an error) |
 | 1.4 | Age 15-90, chosen freely; age modifiers are not used (no characteristic changes, no EDU checks, and MOV is not reduced for age) | 23 | auto (an age outside 15-90 is refused, also when a draft switches to Pulp) |
 | 1.5 | Luck is (2D6+6)x5 | 23 | auto |
@@ -779,7 +779,10 @@ mention them: offering them to Pulp heroes as well is **ours**.
 - **Mythos.** A form takes the Cthulhu Mythos agreed with the Keeper (1-99; blank rolls the book's suggestion,
   1D10+5) and whether the investigator is a believer. The bot sets Cthulhu Mythos (higher than a talent's starting
   value only when it is higher: **ours**), Maximum Sanity falls with it, and a believer loses as much current Sanity.
-  A Pulp Scholar is never a believer (p. 21): the form says so in place of the question (item 1.10).
+  A Pulp Scholar is never a believer (p. 21): the form says so in place of the question (item 1.10). Review counts
+  Cthulhu Mythos as Finish writes it: the package's (or a talent's) value with an Occultist's elective points on top.
+  A total above 99 stops Finish at Review with its parts and the maximum Sanity it would leave (99 minus Mythos,
+  never below 0; fixes FX12B).
   Spells are the Keeper's call; the bot only says so.
 - **Backstory and the note.** Review says what the package still asks of the backstory (an injury or scar, or a phobia
   or mania; Medical a phobia or mania; Mythos two of those or an entity met, and how the investigator knows of the
@@ -1207,8 +1210,10 @@ Other limits:
   cannot turn it off (ours). The book does not forbid Luck there; this is our limit, and the first side's message says
   so;
 - combat, sweep C (docs/ROLLS.md section 13): an opposed roll of Fighting against Fighting is read as an attack by the
-  side that started it (ours); Fighting answered with a typed value asks a Keeper whether the defender dodged or fought
-  back. A single shot uses a round only when its damage is rolled, so a miss leaves the ammo count as it was. A
+  side that started it (ours), said on the comparison, and a Keeper can say the other side attacked, once, until damage
+  is rolled from it; Fighting answered with a typed value asks a Keeper whether the defender dodged or fought
+  back. A Firearms or Bow skill in an opposed roll is not judged at all: the comparison says how the book resolves a
+  shot (the shooter's own `/check`; diving for cover). A single shot uses a round only when its damage is rolled, so a miss leaves the ammo count as it was. A
   Throw by an investigator with a weapon on the sheet for Throw cannot be pushed (ours: read as an attack). Tough
   Guy: after a Keeper's Apply has taken a payment off an attack, the payment's own receipt (**Enter the damage**) is
   still offered and could enter the same hit again; the Apply post says the receipt is not for that hit. Which

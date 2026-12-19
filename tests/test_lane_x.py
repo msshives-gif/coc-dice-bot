@@ -70,6 +70,35 @@ class ExperiencePackageTests(unittest.TestCase):
         self.assertEqual((hero.derived().san_max, hero.san), (84, 84))
         self.assertEqual(self.xp.drop(ALICE, self.id).san, 90)
 
+    def test_an_occultist_s_mythos_counts_the_package_and_stops_above_99(self):
+        """Fix run FX12B: Review showed only the elective's 10 while Finish wrote 25, and with a package of 95 Finish
+        wrote 105 Mythos and a maximum Sanity of -6."""
+        from cocbot.occupations import rules
+        from cocbot.characters.service import InvalidState
+        from cocbot import specializations as sp
+        cs = CreationService(self.conn)
+        cs.set_occupation(ALICE, self.id, "occultist")
+        occ = cs.occupation_of(self.inv.get(ALICE, self.id))
+        for j, p in rules.pick_positions(occ):
+            s = occ.slots[j]
+            key = "cthulhu_mythos" if s.mythos_max else next(
+                (k for k in s.options if not sp.is_family(k) and k != "credit_rating"), None)
+            if key is None:
+                key = sp.ensure(self.conn, "language_foreign", "Latin")
+                self.conn.commit()
+            cs.set_pick(ALICE, self.id, j, p, key)
+        cs.allocate(ALICE, self.id, "credit_rating", 20)
+        cs.allocate(ALICE, self.id, "cthulhu_mythos", 10)
+        self.xp.take_mythos(ALICE, self.id, "15", False)
+        check = cs.check_for(self.inv.get(ALICE, self.id))
+        self.assertEqual([r.total for r in check.rows if r.key == "cthulhu_mythos"], [25])
+        self.xp.take_mythos(ALICE, self.id, "90", False)
+        check = cs.check_for(self.inv.get(ALICE, self.id))
+        self.assertTrue(any(getattr(e, "code", "") == "fx12b_mythos_over" and e.params["san_max"] == -1
+                            for e in check.errors))
+        with self.assertRaises(InvalidState):
+            self.inv.finalize(ALICE, self.id, True)
+
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class PackageScreenNamingTests(unittest.TestCase):

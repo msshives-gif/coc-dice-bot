@@ -133,7 +133,12 @@ def result_lines(conn, roll, lang: str) -> List[str]:
         out.append(line)
     choices = damage_choices(conn, roll)
     malf = C.roll_malfunction(conn, roll) if roll.investigator_id is not None else None
-    if malf is not None:                                 # sweep C: a malfunction, said once on the roll
+    every = [w for w in _weapons_for(conn, roll) if C.malfunctioned(roll.natural, w.malfunction)] \
+        if malf is not None and _attack_damage(conn, roll.id) is None else []
+    if malf is not None and len(every) > 1:              # fx12b: every weapon for the skill malfunctions at this roll
+        out.append(render("fx12b_malf_every", lang, natural=f"{roll.natural:02d}",
+                          weapons=", ".join(f"{w.name} ({w.malfunction})" for w in every)))
+    elif malf is not None:                               # sweep C: a malfunction, said once on the roll
         out.append(render("sw_c_malf_roll", lang, natural=f"{roll.natural:02d}", weapon=malf[0], number=malf[1]))
     elif roll.investigator_id is not None and C.family(conn, roll.subject_key) in (C.FIREARM, C.BOW) \
             and roll.subject_kind == "skill":            # several weapons: which one jammed is not known yet
@@ -231,8 +236,25 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
         if key not in choices:
             raise InvalidState(Msg("cb_weapon_gone"))
         detail, name, weapon = _damage_detail(conn, roll, key, opposed)
+        if isinstance(detail.get("ammo"), list):
+            earlier = _round_taken(conn, roll.id)
+            if earlier is not None:                      # fx12b: one attack, one round, along a talent's replacement
+                detail["ammo"], detail["ammo_roll"], detail["ammo_weapon"] = "taken", earlier[0], earlier[1]
+        if detail.get("malfunction") is not None and C.partial_jams(conn, roll):
+            detail["chosen_jam"] = True                  # fx12b: another weapon for the skill would have fired
+            if roll.luck_spent:
+                detail["luck_kept"] = int(roll.luck_spent)
         dmg, new = C.store_damage(conn, rkey, roll.id, user_id, roll.campaign_id, roll.investigator_id, name, detail,
                                   commit=False)
+        if new and detail.get("chosen_jam"):
+            from cocbot.rolls.improvement import withdraw_unearned
+            back = withdraw_unearned(conn, roll.id)      # fx12b: the gun fired did not fire: the tick goes
+            if back:
+                from apps.discord_bot.improvement_views import skill_name
+                detail["tick_back"] = [skill_name(conn, back, "en"), skill_name(conn, back, "zh")]
+                conn.execute("UPDATE combat_damage SET detail_json=? WHERE damage_id=?",
+                             (json.dumps(detail, ensure_ascii=False, sort_keys=True), dmg.id))
+                dmg = C.damage_by_id(conn, dmg.id)
         ammo = detail.get("ammo")
         if new and weapon is not None and isinstance(ammo, list):
             conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
@@ -242,6 +264,18 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
         raise
     conn.commit()
     return dmg, new
+
+
+def _round_taken(conn, roll_id: int) -> Optional[Tuple[int, str]]:
+    """fx12b: (the roll, the weapon) when an earlier roll of this roll's chain (a roll a talent replaced) already took a
+    round off the sheet for this attack; else None."""
+    from cocbot.pulp.roll_talents import chain
+    for rid in chain(conn, int(roll_id))[:-1]:
+        for r in conn.execute("SELECT weapon_name, detail_json FROM combat_damage WHERE roll_id=? AND request_key LIKE "
+                              "'dmg:%'", (int(rid),)).fetchall():
+            if isinstance(json.loads(r[1] or "{}").get("ammo"), list):
+                return int(rid), r[0]
+    return None
 
 
 def _attack_damage(conn, roll_id: int) -> Optional[C.Damage]:
@@ -371,6 +405,14 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
     if det.get("malfunction") is not None:              # sweep C: the gun did not fire
         lines.append(render("sw_c_malf_damage", lang, natural=f"{int(det.get('natural') or 0):02d}", weapon=weapon,
                             number=det["malfunction"]))
+        if det.get("chosen_jam"):                        # fx12b: what choosing this weapon after the roll did
+            lines.append(render("fx12b_jam_chosen", lang, weapon=weapon))
+            if det.get("luck_kept"):
+                lines.append(render("fx12b_jam_luck", lang, n=det["luck_kept"]))
+            if det.get("tick_back"):
+                names = det["tick_back"]
+                lines.append(render("b3_tick_withdrawn", lang, skill=names[1] if lang == "zh" and len(names) > 1
+                                    else names[0]))
         return lines
     if det.get("unreadable"):
         lines.append(render("cb_unreadable", lang, formula=det.get("formula") or "—"))
@@ -392,6 +434,8 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
 def _ammo_lines(det: dict, weapon: str, lang: str) -> List[str]:
     """Sweep C: a single shot's round taken off the sheet's count, or the count already at 0."""
     ammo = det.get("ammo")
+    if ammo == "taken":                                  # fx12b: the round went with the roll this one replaced
+        return [render("fx12b_ammo_taken", lang, id=det.get("ammo_roll"), weapon=det.get("ammo_weapon") or weapon)]
     if ammo == "empty":
         return [render("sw_c_ammo_empty", lang, weapon=weapon)]
     if isinstance(ammo, list):
@@ -440,18 +484,25 @@ def _notes(det: dict, lang: str) -> List[str]:
         elif n.startswith("alt:"):
             out.append(render("cb_note_alt", lang, formula=det.get("formula") or "", used=det.get("used") or "",
                               band=render(f"cb_band_{det.get('band') or 'normal'}", lang)))
-    if det.get("hits") and det["hits"][0].get("kind") in (C.MAXIMUM, C.IMPALE) and not det.get("opposed_attack"):
+    if det.get("hits") and det["hits"][0].get("kind") in (C.MAXIMUM, C.IMPALE) and not det.get("opposed_attack") \
+            and det.get("family") not in (C.FIREARM, C.BOW):      # fx12b: a shot is never fought back (K p. 113)
         out.append(render("cb_note_fight_back", lang))
     return out
 
 
 # --- automatic fire ------------------------------------------------------------------------------------------------
 
+def _crit_range(v: dict) -> str:
+    """fx12b: the critical range a volley that needs a critical was judged by: the campaign's (01, or 01-05)."""
+    n = int(v.get("crit") or 1)
+    return "01" if n <= 1 else f"01–{n:02d}"
+
+
 def _volley_line(v: dict, lang: str) -> str:
     dice_ = render("cb_volley_penalty", lang, n=-v["bp"]) if v["bp"] < 0 else \
         render("cb_volley_bonus", lang, n=v["bp"]) if v["bp"] > 0 else ""
     head = render("cb_volley_head", lang, n=v["n"], bullets=v["bullets"], dice=dice_,
-                  diff=(render("sw_c_diff_critical", lang) if v.get("difficulty") == "critical" else
+                  diff=(render("fx12b_diff_critical", lang, range=_crit_range(v)) if v.get("difficulty") == "critical" else
                         render(f"diff_{v['difficulty']}", lang)) if v.get("difficulty") else render("cb_diff_past", lang))
     if v.get("not_rolled"):
         return head + " " + render("cb_volley_cannot", lang)
@@ -576,6 +627,8 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             first_roll = first_roll if first_roll is not None else roll.id
             row.update(roll_id=roll.id, natural=roll.natural, level=roll.effective_level.name,
                        candidates=roll.dice.get("candidates") or [], bp=roll.bonus_penalty)
+            if v.difficulty == "critical":      # fx12b: a critical by the campaign's range (Keeper Rulebook p. 116)
+                row["crit"] = int(roll.rules.critical_max)
             if C.malfunctioned(roll.natural, weapon.malfunction if weapon else None):     # sweep C: its number only
                 row["malfunction"] = True
                 row["hits"], row["impales"] = 0, 0

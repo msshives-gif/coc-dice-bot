@@ -64,17 +64,21 @@ def luck_prompt(status: LuckStatus, lang: str, campaign_name: Optional[str]) -> 
     return "\n".join(lines)
 
 
-def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None) -> str:
+def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None, verdict_note: Optional[str] = None) -> str:
+    """``verdict_note`` (fx12b, cocbot.combat.combat_verdict): a malfunction, or a volley that needed a critical, is
+    listed as a miss whatever level the dice reached."""
     stamp = roll.created_at[5:16].replace("T", " ")
     who = f" · {roll.investigator_name}" if roll.investigator_name else ""
     diff = f" ({difficulty_name(roll.difficulty, lang)})" if roll.difficulty != "regular" else ""
     result = f"{roll.natural:02d}"
     if roll.luck_spent:
         result += f" → {roll.effective:02d} 🍀{roll.luck_spent}"
-    verdict = "✅" if roll.met else "❌"
+    verdict = "✅" if roll.met and not verdict_note else "❌"
     level = level_name(roll.headline, lang)
     if roll.headline != roll.effective_level:
         level += f" ({level_name(roll.effective_level, lang)})"
+    if verdict_note:
+        level = render(f"fx12b_rolls_{verdict_note}", lang, level=level_name(roll.effective_level, lang))
     tags = []
     if roll.private:
         tags.append(render("rolls_private", lang))

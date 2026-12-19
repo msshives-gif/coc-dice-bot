@@ -220,6 +220,13 @@ def _upsert_file(conn: sqlite3.Connection, path: Path) -> List[str]:
     for o in data["occupations"]:
         _validate_entry(conn, o)
         keys.append(o["key"])
+        old = conn.execute("SELECT occupation_id, name_en FROM occupations WHERE key=? AND source='builtin'",
+                           (o["key"],)).fetchone()
+        if old is not None and old[1] != o["name_en"]:
+            # fx12b: a renamed entry: an investigator showing its old name (set from the catalogue, not typed by the
+            # player) shows the new one on the sheet and the PDF
+            conn.execute("UPDATE investigators SET occupation=? WHERE occupation_id=? AND occupation=?",
+                         (o["name_en"][:100], int(old[0]), str(old[1])[:100]))
         conn.execute(
             """
             INSERT INTO occupations (key, source, name_en, name_zh, era, rulebook_variant, credit_min, credit_max,

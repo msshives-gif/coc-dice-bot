@@ -34,6 +34,7 @@ class Opposed:
     already: bool = False       # the answer was stored before this press
     combat: Optional[str] = None        # sweep C: "dodge", "fight_back" or "ask" for an attack (cocbot.combat)
     attacker_id: Optional[int] = None   # sweep C: the attacking side's roll
+    assumed: Optional[str] = None       # fx12b: "started" (the attacker taken as the side that started) or "swapped"
 
 
 def compare(first: Roll, second: Roll) -> Tuple[Optional[Roll], str]:
@@ -65,11 +66,15 @@ def _result(svc: RollService, first_id: int, second_id: int, already: bool = Fal
     if case is None:
         winner, by = compare(first, second)  # type: ignore[arg-type]
         return Opposed(first, second, winner, by, already)  # type: ignore[arg-type]
+    if case == "firearm":           # fx12b: no winner, no damage from here: the shooter's own /check decides (K p. 113)
+        return Opposed(first, second, None, "firearm", already, "firearm", attacker.id)  # type: ignore[arg-type,union-attr]
+    from cocbot.combat import assumed_attacker
+    assumed = assumed_attacker(svc.conn, first, second)   # fx12b
     if case == "ask":
-        return Opposed(first, second, None, "ask", already, "ask", attacker.id)  # type: ignore[arg-type,union-attr]
+        return Opposed(first, second, None, "ask", already, "ask", attacker.id, assumed)  # type: ignore[arg-type,union-attr]
     defender = second if attacker.id == first.id else first  # type: ignore[union-attr]
     winner, by = judge_attack(case, attacker, defender)  # type: ignore[arg-type]
-    return Opposed(first, second, winner, by, already, case, attacker.id)  # type: ignore[arg-type,union-attr]
+    return Opposed(first, second, winner, by, already, case, attacker.id, assumed)  # type: ignore[arg-type,union-attr]
 
 
 def _begin(conn) -> None:
@@ -169,5 +174,33 @@ def choose_defence(svc: RollService, first_id: int, defence: str, user_id: objec
     return answered(svc, first_id)  # type: ignore[return-value]
 
 
-__all__ = ["OPPOSED_WINDOW_SECONDS", "Opposed", "answer", "answered", "choose_defence", "compare", "judge_attack",
+def swap_attacker(svc: RollService, first_id: int, user_id: object) -> Tuple[Opposed, bool]:
+    """fx12b: a Keeper's "the other side attacked" for an attack whose attacker was taken as the side that started
+    (Opposed.assumed "started"): stored once, refused once damage was rolled from it; the re-judged result, and
+    whether it was stored now. A tick the old judgement had let a side set and the new one does not is taken back."""
+    from cocbot import combat as C
+    from cocbot.rolls.improvement import withdraw_unearned
+    conn = svc.conn
+    out = answered(svc, first_id)
+    if out is None:
+        raise NotFound(Msg("po_not_found"))
+    if out.assumed == "swapped":
+        return out, False
+    if out.assumed != "started":
+        raise InvalidState(Msg("fx12b_swap_not_here"))
+    if C.damage_rolled(conn, out.first.id) or C.damage_rolled(conn, out.second.id):
+        raise InvalidState(Msg("fx12b_swap_damage_done"))
+    _begin(conn)
+    try:
+        new = C.swap_attacker(conn, first_id, user_id)
+        for rid in (out.first.id, out.second.id):
+            withdraw_unearned(conn, rid)
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return answered(svc, first_id), new  # type: ignore[return-value]
+
+
+__all__ = ["OPPOSED_WINDOW_SECONDS", "Opposed", "answer", "answered", "choose_defence", "compare", "judge_attack", "swap_attacker",
            "start"]

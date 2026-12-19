@@ -83,14 +83,24 @@ def db_share(fam: Optional[str]) -> str:
     return {MELEE: "full", THROWN: "half", BOW: "half"}.get(fam or "", "none")
 
 
+def _plural_forms(word: str) -> Tuple[str, ...]:
+    """fx12b: the plain English plurals of a name word: +s, +es, and f / fe to ves (knife, knives)."""
+    out = [word + "s", word + "es"]
+    if word.endswith("fe"):
+        out.append(word[:-2] + "ves")
+    elif word.endswith("f"):
+        out.append(word[:-1] + "ves")
+    return tuple(out)
+
+
 def name_impales(name: str) -> bool:
-    """A word of IMPALE_WORDS in the name: an English word as a whole word or a word's start ('knives' does not
-    match, 'axes' does), a Chinese one anywhere."""
+    """A word of IMPALE_WORDS in the name: an English word as a whole word, a word's start ('axes') or a plain plural
+    ('knives', fx12b), a Chinese one anywhere."""
     low = (name or "").casefold()
     words = [w for w in re.split(r"[^\w]+", low) if w]
     for w in IMPALE_WORDS:
         if w.isascii():
-            if any(x == w or x.startswith(w) for x in words):
+            if any(x == w or x.startswith(w) or x in _plural_forms(w) for x in words):
                 return True
         elif w in low:
             return True
@@ -116,10 +126,11 @@ def _weapon_table() -> List[dict]:
 
 
 def _name_has(name: str, word: str) -> bool:
-    """An English word as a whole word or its plural ("slug", "slugs", not "slugger"), a Chinese one anywhere."""
+    """An English word as a whole word or its plural ("slug", "slugs", "knives", not "slugger"), a Chinese one
+    anywhere."""
     low = (name or "").casefold()
     if word.isascii():
-        return any(x in (word, word + "s", word + "es") for x in re.split(r"[^\w]+", low) if x)
+        return any(x == word or x in _plural_forms(word) for x in re.split(r"[^\w]+", low) if x)
     return word in low
 
 
@@ -426,7 +437,24 @@ def roll_malfunction(conn: sqlite3.Connection, roll) -> Optional[Tuple[str, int]
     weapons = [w for w in load_weapons(conn, roll.investigator_id) if w.skill_key == roll.subject_key]
     if len(weapons) == 1 and malfunctioned(roll.natural, weapons[0].malfunction):
         return weapons[0].name, int(weapons[0].malfunction)
+    if len(weapons) > 1 and all(malfunctioned(roll.natural, w.malfunction) for w in weapons):
+        # fx12b: at or above the number of every weapon for the skill: a malfunction whichever was fired
+        return ", ".join(w.name for w in weapons), min(int(w.malfunction) for w in weapons)
     return None
+
+
+def partial_jams(conn: sqlite3.Connection, roll) -> list:
+    """fx12b: the sheet's weapons for this firearm or bow roll's skill whose malfunction number the roll reached, when
+    only some of them did and no damage has been rolled for it yet (which weapon was fired is not known yet); else []."""
+    if roll is None or roll.subject_kind != "skill" or roll.investigator_id is None \
+            or family(conn, roll.subject_key) not in (FIREARM, BOW) or roll_malfunction(conn, roll) is not None:
+        return []
+    if conn.execute("SELECT 1 FROM combat_damage WHERE roll_id=? AND request_key LIKE 'dmg:%'",
+                    (int(roll.id),)).fetchone():
+        return []
+    from cocbot.characters.sheet_rest import load_weapons
+    return [w for w in load_weapons(conn, roll.investigator_id)
+            if w.skill_key == roll.subject_key and malfunctioned(roll.natural, w.malfunction)]
 
 
 # --- sweep C: an opposed roll that is an attack (Keeper Rulebook pp. 103, 106) ------------------------------------
@@ -439,7 +467,10 @@ def _side_kind(conn: sqlite3.Connection, roll) -> str:
         return "other"
     if roll.subject_key == "dodge":
         return "dodge"
-    return "fight" if family(conn, roll.subject_key) == MELEE else "other"
+    fam = family(conn, roll.subject_key)
+    if fam in (FIREARM, BOW):
+        return "shot"                                    # fx12b: a firearm or bow attack is not opposed (K p. 113)
+    return "fight" if fam == MELEE else "other"
 
 
 def attack_case(conn: sqlite3.Connection, first, second):
@@ -451,18 +482,53 @@ def attack_case(conn: sqlite3.Connection, first, second):
     back: the Keeper's stored answer (set_defence), else "ask"."""
     a, b = _side_kind(conn, first), _side_kind(conn, second)
     pair = {a, b}
+    if "shot" in pair:              # fx12b: a firearm (or a bow, treated like one: K p. 108) is never opposed
+        return "firearm", (first if a == "shot" else second)
     if pair == {"fight", "dodge"}:
         return "dodge", (first if a == "fight" else second)
     if pair == {"number", "dodge"}:
         return "dodge", (first if a == "number" else second)
     if a == "fight" and b == "fight":
-        return "fight_back", first
+        return "fight_back", (second if attacker_swapped(conn, first.id) else first)     # fx12b: the Keeper's swap
     if a == "number" and b == "fight":
         return "fight_back", first
     if a == "fight" and b == "number":
+        if attacker_swapped(conn, first.id):            # fx12b: the value attacked; the Fighting side fought back
+            return "fight_back", second
         chosen = defence_of(conn, first.id)
         return (chosen or "ask"), first
     return None, None
+
+
+def assumed_attacker(conn: sqlite3.Connection, first, second) -> Optional[str]:
+    """fx12b: for an attack whose attacker the bot took without being told: "started" (Fighting against Fighting, or a
+    Fighting skill answered with a typed value and no defence chosen: the side that started attacks), "swapped" (a
+    Keeper said the other side attacked), else None."""
+    a, b = _side_kind(conn, first), _side_kind(conn, second)
+    if a != "fight" or b not in ("fight", "number"):
+        return None
+    if attacker_swapped(conn, first.id):
+        return "swapped"
+    if b == "number" and defence_of(conn, first.id) is not None:
+        return None
+    return "started"
+
+
+SIDE_KEY = "side:{}"        # fx12b: a combat_damage row with no damage: a Keeper's "the other side attacked", once
+
+
+def attacker_swapped(conn: sqlite3.Connection, first_roll_id: int) -> bool:
+    return conn.execute("SELECT 1 FROM combat_damage WHERE request_key=?",
+                        (SIDE_KEY.format(int(first_roll_id)),)).fetchone() is not None
+
+
+def swap_attacker(conn: sqlite3.Connection, first_roll_id: int, actor: object) -> bool:
+    """fx12b: the other side of this opposed roll attacked; stored once (no migration: a combat_damage row keyed
+    "side:<first roll>", which no damage reader matches). Whether it was stored now."""
+    cur = conn.execute("INSERT OR IGNORE INTO combat_damage (request_key, roll_id, user_id, weapon_name, detail_json) "
+                       "VALUES (?, NULL, ?, '', ?)", (SIDE_KEY.format(int(first_roll_id)), str(actor),
+                                                   json.dumps({"swapped": True})))
+    return bool(cur.rowcount)
 
 
 def defence_of(conn: sqlite3.Connection, first_roll_id: int) -> Optional[str]:
@@ -503,6 +569,35 @@ def damage_rolled(conn: sqlite3.Connection, roll_id: int) -> bool:
     rows = conn.execute("SELECT detail_json FROM combat_damage WHERE roll_id=? AND request_key LIKE 'dmg:%'",
                         (int(roll_id),)).fetchall()
     return any(not json.loads(r[0] or "{}").get("unreadable") for r in rows)
+
+
+def _volley_of(conn: sqlite3.Connection, roll_id: int) -> Optional[dict]:
+    """The volley row (detail "volleys") of the automatic fire this roll was rolled for, else None."""
+    r = conn.execute("SELECT detail_json FROM combat_damage WHERE request_key LIKE 'auto:%' AND roll_id<=? "
+                     "ORDER BY roll_id DESC LIMIT 1", (int(roll_id),)).fetchone()
+    if not r:
+        return None
+    return next((v for v in json.loads(r[0] or "{}").get("volleys") or () if v.get("roll_id") == int(roll_id)), None)
+
+
+def combat_verdict(conn: sqlite3.Connection, roll) -> Optional[str]:
+    """fx12b: what a combat roll is shown as when its stored level would read as a success it is not: "malfunction"
+    (a single shot at or above the fired weapon's number, or a volley that jammed), "critical_miss" (a volley that
+    needed a critical and rolled none); None otherwise."""
+    if roll is None or roll.subject_kind != "skill" or roll.investigator_id is None:
+        return None
+    if family(conn, roll.subject_key) not in (FIREARM, BOW):
+        return None
+    if roll_malfunction(conn, roll) is not None:
+        return "malfunction"
+    v = _volley_of(conn, roll.id)
+    if v is None:
+        return None
+    if v.get("malfunction"):
+        return "malfunction"
+    if v.get("difficulty") == "critical" and v.get("level") != "CRITICAL":
+        return "critical_miss"
+    return None
 
 
 def luck_refusal(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
@@ -598,6 +693,7 @@ def clean_armour(value: object) -> Optional[int]:
 
 __all__ = ["AUTO_SKILLS", "BANDS", "Damage", "IMPALE", "IMPALE_WORDS", "MAXIMUM", "NORMAL", "Volley", "automatic",
            "band_formula", "bonus_for", "claim_apply", "clean_armour", "damage_by_id", "damage_by_key", "db_share",
-           "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "parse_formula",
+           "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "parse_formula", "partial_jams", "combat_verdict",
+           "assumed_attacker", "attacker_swapped", "swap_attacker",
            "plain_ammo", "range_of", "ranged", "record_range", "roll_hit", "set_armour", "store_damage", "through", "volley_hits",
            "volley_size", "volleys"]

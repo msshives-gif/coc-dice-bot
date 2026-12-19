@@ -150,6 +150,8 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     from apps.discord_bot.combat_views import opposed_damage
     with get_conn(p.db_path) as conn:
         extra, damage = opposed_damage(conn, p.db_path, out.winner, p.lang)   # fix Z: the winner's damage buttons
+    if damage is not None:                      # fx12b: a swap of the attacker takes these buttons away
+        p.__dict__.setdefault("damage_views", {})[out.first.id] = damage
     tick = opposed_tick_view(p.db_path, out, text, p.lang)     # lane B3: the side that earns a tick
     below = damage is not None and tick is not None             # one view a message: the damage goes just below
     if extra and not below:
@@ -158,6 +160,9 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
             tick.text = text[:2000]
     text = text[:2000]
     view = tick if tick is not None else damage
+    if out.assumed == "started":                # fx12b: a Keeper can say the other side attacked, once
+        view = view if view is not None else _Holder()
+        add_swap_button(view, p, out)
     sent = await send(content=text, allowed_mentions=discord.AllowedMentions.none(),
                       **({"view": view} if view is not None else {}))
     from apps.discord_bot.pulp_next import hold
@@ -182,6 +187,8 @@ class DefenceView(discord.ui.View):
             b = discord.ui.Button(label=label(key, parent.lang, 80), emoji=emoji, style=discord.ButtonStyle.primary)
             b.callback = self._press(defence)  # type: ignore[assignment]
             self.add_item(b)
+        if out.assumed == "started":            # fx12b: or the value attacked and the Fighting side fought back
+            add_swap_button(self, parent, out)
 
     def _may(self, user_id) -> bool:
         if self.campaign_id is None:
@@ -223,4 +230,64 @@ class DefenceView(discord.ui.View):
         await drop_buttons(self)
 
 
-__all__ = ["DefenceView", "OpposedModal", "OpposedView", "post_outcome", "start_opposed"]
+class _Holder(discord.ui.View):
+    """fx12b: a view for the swap button alone (a comparison message with no tick and no damage buttons)."""
+
+    def __init__(self):
+        super().__init__(timeout=OPPOSED_WINDOW_SECONDS)
+        self.message = None
+
+    async def on_timeout(self) -> None:
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
+
+
+def _may_judge(db_path: str, out: Opposed, user_id) -> bool:
+    """A Keeper or assistant of the roll's campaign; outside a campaign, either side's roller (as DefenceView)."""
+    if out.first.campaign_id is None:
+        return str(user_id) in {str(out.first.user_id), str(out.second.user_id)}
+    from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+    with get_conn(db_path) as conn:
+        return CampaignService(conn).role_of(out.first.campaign_id, user_id) in KEEPER_ROLES
+
+
+def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None:
+    """fx12b: "The other side attacked" on an attack whose attacker was taken as the side that started."""
+    b = discord.ui.Button(label=label("fx12b_btn_swap", p.lang, 80), emoji="🔁", style=discord.ButtonStyle.secondary)
+    first_id = out.first.id
+
+    async def cb(interaction: discord.Interaction) -> None:
+        lang = _lang(p.db_path, interaction.user.id, getattr(interaction, "locale", None))
+        if not _may_judge(p.db_path, out, interaction.user.id):
+            await _reply(interaction, f"⚠️ {render('sw_c_ask_keeper', lang)}")
+            return
+        from cocbot.rolls.opposed import swap_attacker
+        try:
+            with get_conn(p.db_path) as conn:
+                new, stored = swap_attacker(RollService(conn), first_id, interaction.user.id)
+        except CharacterError as e:
+            await _reply(interaction, _err(e, lang))
+            return
+        if not stored:
+            await _reply(interaction, f"{render('fx12b_swap_done', lang)}\n{p.text(new, lang)}")
+            return
+        view.stop()
+        old = getattr(p, "damage_views", {}).pop(first_id, None)
+        if old is not None and old is not view:   # the old winner's damage buttons posted below the comparison
+            old.stop()
+            from apps.discord_bot.pulp_next import drop_buttons
+            await drop_buttons(old)
+        message = getattr(interaction, "message", None)
+        if message is not None:                 # the old judgement's buttons go: its damage and tick no longer stand
+            try:
+                await message.edit(content=f"{p.text(out, p.lang)}\n{render('fx12b_swap_old', p.lang)}"[:2000],
+                                   view=None)
+            except discord.HTTPException:       # pragma: no cover - message gone
+                log.warning("Could not update opposed roll %s after its attacker was swapped", first_id)
+        await post_outcome(p, interaction, new, interaction.response.send_message)
+    b.callback = cb  # type: ignore[assignment]
+    view.add_item(b)
+    view.swap_button = b  # type: ignore[attr-defined]
+
+
+__all__ = ["DefenceView", "OpposedModal", "OpposedView", "add_swap_button", "post_outcome", "start_opposed"]

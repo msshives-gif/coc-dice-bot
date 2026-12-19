@@ -312,16 +312,18 @@ What decides what:
   does that and adds another damage roll of the weapon: its dice and its fixed numbers, not the bonus (p. 118's worked
   example adds the Thompson's 1D10+2 again in full; before sweep C the bot left the +2 out). A
   subtracted part ("1D6-1D4", "1D6-DB") counts at its least, so the hit is at its most. The post of such a hit says
-  that when fighting back an Extreme success brings neither: the Keeper's call.
+  that when fighting back an Extreme success brings neither: the Keeper's call (not on a firearm's or a bow's post:
+  a shot is never fought back, p. 113).
 - **What impales**: the yes/no on the weapon's form when given; else the weapon's entry by name in
   `data/combat_weapons.json` (the weapons the tables treat apart from their family, pp. 401-406 and Pulp Cthulhu pp.
   256-262: shotgun shot, "gauge" and 霰弹 included, does not; a slug does; a crossbow, a chainsaw, a garrote, a
   shuriken, a cavalry lance do; a whip, a torch, a boomerang, explosives and a taser do not; English names as a whole
-  word or its plural, Chinese anywhere, the first entry that matches); else a firearm whose damage goes by range
+  word or its plain plural, "knives" included, Chinese anywhere, the first entry that matches); else a firearm whose damage goes by range
   (`4D6/2D6/1D6`: shot, ours) does not; else firearms and bows (not a flamethrower or a heavy weapon: ours), Sword,
   Spear and Axe, and any weapon whose name holds one of: knife, dagger, sword, sabre, saber,
   rapier, spear, axe, hatchet, arrow, bolt, bayonet, blade, machete, stiletto, pike, lance, javelin, harpoon,
-  trident, cleaver, katana, dart, razor, sickle, scythe (and 刀, 剑, 矛, 斧, 箭, 匕首, 刺刀, 戟). Ours. Where the two books' tables differ (the heavy sword or
+  trident, cleaver, katana, dart, razor, sickle, scythe (and 刀, 剑, 矛, 斧, 箭, 匕首, 刺刀, 戟), or a plain plural
+  of one ("Throwing knives", "Swords"). Ours. Where the two books' tables differ (the heavy sword or
   cavalry sabre, the hatchet and sickle, the wood axe), these words decide and every one of them impales (ours).
 - **A formula the bot reads**: dice, numbers and `DB` (`½DB`, `DB/2` for half) joined by + or -, any case (a plain
   number, "3", is that damage; "-DB" subtracts the bonus);
@@ -339,11 +341,17 @@ What decides what:
   judged at the roll: a roll at or above the number does not fire, whatever the level: the post says so, and it offers
   no Luck (Luck buys no hit off a malfunction), no tick and no damage. With several weapons for the skill the post
   names those whose number the roll reached, and the damage button of such a weapon rolls nothing ("96 is a
-  malfunction for this revolver: no damage"); Luck and the tick are then refused too. The Pulp spend of 10 Luck
+  malfunction for this revolver: no damage"); Luck and the tick are then refused too. When the roll reached the number
+  of every weapon for the skill it is a malfunction whichever was fired: the roll says so and offers no Luck, no tick
+  and no damage, as with one weapon (fixes FX12B). When it reached only some, the Luck confirmation and the tick line
+  name the weapons it is a malfunction for; choosing one of them afterwards says so on its damage post, says that Luck
+  spent on the roll stays spent, and takes back a tick the roll had set. The Pulp spend of 10 Luck
   (`/pulp shrug_fumble`) stops the jam's trouble and leaves the shot a miss. A single shot's damage roll takes one
   round off the weapon's ammo when it is a plain number ("Ammo 6 → 5 on the sheet"); at 0 the post says the sheet
   shows the weapon empty and takes nothing (the count may be stale: nothing is refused). A shot that misses uses no
-  round here (ours: the bot knows the weapon only when its damage is rolled).
+  round here (ours: the bot knows the weapon only when its damage is rolled). One attack takes one round: a roll that
+  replaces another (a talent applied after the roll) takes none when the roll it replaces already took one, and its
+  post says so (fixes FX12B).
 - **A Throw made as an attack** (p. 85): it cannot be pushed: a check asked with `range:`, or a Throw by an
   investigator with a weapon on the sheet for Throw (ours: its damage would be offered). Any other Throw can be.
 - **Armour** (p. 108): its points come off each hit, each bullet on its own, never below 0. A Keeper types armour on
@@ -368,8 +376,9 @@ What decides what:
   semi-auto or autoloading (in Chinese 连发, 点射, 全自动, or 自动 but not 半自动 or 自动装填; traditional forms too).
   The text is read with full-width forms made plain, every hyphen or dash as a hyphen and any spaces as one. Ours. Volleys of the
   skill's tens digit (at least 3; 1 to 3 bullets are one burst); the first at the dice and difficulty asked (range first), each further one a penalty die more; past two penalty dice the roll
-  keeps two and the difficulty goes up a step: Hard, Extreme, then Critical (only a critical, 01, hits: rolled as
-  Extreme and judged on the critical); past Critical the volley cannot hit and is not rolled (its bullets are still
+  keeps two and the difficulty goes up a step: Hard, Extreme, then Critical (only a critical hits: rolled as
+  Extreme and judged on the critical, by the campaign's critical range, 01 unless the Keeper widened it: ours, the
+  book's Critical being the critical level; the volley line shows the range); past Critical the volley cannot hit and is not rolled (its bullets are still
   fired) (p. 116). A success: half the volley hits (rounded down, at least 1); an Extreme success: all, the first half
   impaling; with the difficulty already Extreme or Critical the best is the plain hit, half the volley and no impale, a
   natural 01 too (p. 116; the very-long-range single shot's 01 impale is a different rule). Each volley is a recorded
@@ -377,7 +386,9 @@ What decides what:
   that volley, which fires nothing (its bullets are counted with those not fired): a roll at or above the weapon's
   malfunction number from the sheet (p. 118), and nothing else; a weapon with no number never malfunctions. A fumble
   that is not a malfunction misses, the post says the Keeper says what goes wrong, and the fire goes on (ours). Neither
-  a malfunctioned volley nor a Critical one that missed offers the tick. The first weapon on the sheet for the
+  a malfunctioned volley nor a Critical one that missed offers the tick, and neither is listed in `/rolls` as a
+  success: `/rolls` lists it as a malfunction or as a miss that needed a Critical, with the level the dice reached. A
+  single shot that is a malfunction is headed as a failure on its own post and listed as a malfunction in `/rolls`. The first weapon on the sheet for the
   skill that fires bursts is used (the post names it). The ammo is taken off when it is a plain number; more bullets
   than it holds is refused. Luck: an ordinary firearm roll can take Luck and cannot be pushed; on automatic fire the
   summary offers no Luck (ours: one button per volley would flood the channel) and says so, and a volley's own roll
@@ -393,7 +404,18 @@ What decides what:
   Fighting against Fighting: an attack against fighting back, the side that started the roll attacking (ours). A
   typed value that started, answered with Fighting: the value attacks and is fought back. Fighting that started,
   answered with a typed value: the bot cannot tell, so the comparison asks with **Dodged** and **Fought back**, for a
-  Keeper of the campaign (outside a campaign, either roller), once. Judged by the book: two failures hit no one;
+  Keeper of the campaign (outside a campaign, either roller), once. Where the starter is taken as the attacker
+  (Fighting against Fighting; Fighting against a typed value before anyone answers), the comparison says so ("Assumed:
+  Ada attacks (started the roll)") and carries **The other side attacked**, for the same people, once, refused once
+  damage was rolled from it: the comparison is judged again with the other side attacking (against a typed value: the
+  value attacks and is fought back), the old buttons go, and the new outcome is posted below with its own damage and
+  Tick buttons; a tick the old judgement let a side set and the new one does not is taken back (fixes FX12B; stored
+  as a `combat_damage` row keyed `side:<first roll>`, so no migration). A Firearms or Bow skill on either side
+  (pp. 108, 113): not an opposed roll. A shot cannot be dodged or fought back, so the comparison names no winner,
+  offers no damage, and says that the shooter rolls their own `/check` at the range's difficulty (its damage follows
+  that roll) and that a target diving for cover rolls Dodge: a success gives the shot one penalty die, and the diver
+  loses their next attack. A Dodge on the other side is read as that dive and the line says what it gives (fixes
+  FX12B). Judged by the book: two failures hit no one;
   against a dodge the attacker hits only with the better level and a tie dodges (no damage); against fighting back the
   attacker hits with the same level or better, and the defender's better level hits the attacker. Any other opposed
   roll is judged as before (section 9). The side that hits gets the same **Roll damage** buttons an ordinary success

@@ -58,6 +58,12 @@
     "Soldier",
     "Tribe Member"
    ],
+   "traits": [
+    "easily bored",
+    "tenacious",
+    "glory hunter",
+    "egotistical"
+   ],
    "special": null,
    "issues": []
   },
@@ -100,6 +106,14 @@
     "Soldier",
     "Street Punk",
     "Tribe Member"
+   ],
+   "traits": [
+    "domineering",
+    "brash",
+    "quiet",
+    "soft-centered",
+    "slow to anger",
+    "quick to anger"
    ],
    "special": null,
    "issues": []
@@ -144,6 +158,17 @@
     "Priest",
     "Professor",
     "Zealot"
+   ],
+   "traits": [
+    "excessive",
+    "greedy",
+    "hoarder",
+    "collector",
+    "name-dropper",
+    "boastful",
+    "attention seeking",
+    "kind",
+    "generous"
    ],
    "special": null,
    "issues": []
@@ -198,6 +223,15 @@
     "Tribe Member",
     "Zealot"
    ],
+   "traits": [
+    "rationalist",
+    "sees everything in black and white",
+    "ruthless",
+    "callous",
+    "brutal",
+    "pitiless",
+    "hardnosed"
+   ],
    "special": null,
    "issues": []
   },
@@ -248,6 +282,15 @@
     "Student",
     "Tribe Member"
    ],
+   "traits": [
+    "idealist",
+    "optimist",
+    "lazy",
+    "generous",
+    "quiet",
+    "thoughtful",
+    "always late"
+   ],
    "special": null,
    "issues": []
   },
@@ -286,6 +329,16 @@
     "Mechanic",
     "Priest",
     "Scientist"
+   ],
+   "traits": [
+    "knowledgeable",
+    "focused",
+    "tunnel vision",
+    "information seeker",
+    "oblivious to surroundings",
+    "lack of common sense",
+    "tinkerer",
+    "irresponsible"
    ],
    "special": null,
    "issues": []
@@ -338,6 +391,16 @@
     "Sailor",
     "Soldier",
     "Tribe Member"
+   ],
+   "traits": [
+    "outcast",
+    "brave",
+    "misfit",
+    "loner",
+    "bullish",
+    "strong willed",
+    "leader",
+    "restless"
    ],
    "special": null,
    "issues": []
@@ -394,6 +457,15 @@
     "Spy",
     "Zealot"
    ],
+   "traits": [
+    "alluring",
+    "glamorous",
+    "wicked",
+    "deceitful",
+    "cunning",
+    "focused",
+    "fraudulent"
+   ],
    "special": null,
    "issues": []
   },
@@ -440,6 +512,13 @@
     "Student",
     "Union Activist"
    ],
+   "traits": [
+    "practical",
+    "hands-on",
+    "hard working",
+    "oil-stained",
+    "capable"
+   ],
    "special": null,
    "issues": []
   },
@@ -484,6 +563,14 @@
     "Private Investigator",
     "Ranger",
     "Union Activist"
+   ],
+   "traits": [
+    "cynical",
+    "objective",
+    "practical",
+    "world-weary",
+    "corrupt",
+    "violent"
    ],
    "special": null,
    "issues": []
@@ -533,6 +620,15 @@
     "Union Activist",
     "Zealot"
    ],
+   "traits": [
+    "calculating",
+    "cunning",
+    "two-faced",
+    "manipulative",
+    "chaotic",
+    "wild",
+    "flamboyant"
+   ],
    "special": null,
    "issues": []
   },
@@ -579,6 +675,14 @@
     "Ranger",
     "Union Activist"
    ],
+   "traits": [
+    "relentless",
+    "cunning",
+    "patient",
+    "driven",
+    "calm",
+    "quiet"
+   ],
    "special": null,
    "issues": [
     "Firearms (Rifle and/or Handgun) mapped to rifle_shotgun and handgun (the bot has no Rifle-only skill)",
@@ -623,6 +727,17 @@
     "Occultist",
     "Parapsychologist",
     "Tribe Member"
+   ],
+   "traits": [
+    "collector",
+    "knowledgeable",
+    "irresponsible",
+    "calculating",
+    "opportunist",
+    "shrewd",
+    "studious",
+    "risk taker",
+    "wise"
    ],
    "special": "The prose says the Psychic talent must be taken, the talent bullet says it is recommended; recorded as recommended. The book calls it 'Psychic'; the talent table names it Psychic Power. Bonus points may go to psychic skills only if that talent is taken.",
    "issues": [
@@ -669,6 +784,13 @@
     "Ranger",
     "Tribe Member"
    ],
+   "traits": [
+    "cold",
+    "quiet",
+    "detached",
+    "indifferent",
+    "brutal"
+   ],
    "special": null,
    "issues": [
     "'Navigation' as printed; mapped to navigate"
@@ -713,6 +835,14 @@
     "Spy",
     "Student"
    ],
+   "traits": [
+    "charming",
+    "disarming",
+    "self-absorbed",
+    "crafty",
+    "shrewd",
+    "scheming"
+   ],
    "special": null,
    "issues": []
   },
@@ -750,6 +880,17 @@
     "Professor",
     "Scientist"
    ],
+   "traits": [
+    "studious",
+    "bookish",
+    "superiority complex",
+    "condescending",
+    "loner",
+    "fussy",
+    "speaks too quickly",
+    "pensive"
+   ],
+   "non_believer": true,
    "special": "Always starts play as a non-believer in the Mythos (special rule, p. 21).",
    "issues": []
   },
@@ -792,6 +933,13 @@
     "Reporter",
     "Spy",
     "Student"
+   ],
+   "traits": [
+    "risk taker",
+    "tunnel vision",
+    "deceitful",
+    "boastful",
+    "driven"
    ],
    "special": null,
    "issues": []
@@ -846,6 +994,15 @@
     "Street Punk",
     "Student",
     "Tribe Member"
+   ],
+   "traits": [
+    "helpful",
+    "resourceful",
+    "loyal",
+    "accident-prone",
+    "questioning",
+    "inquisitive",
+    "plucky"
    ],
    "special": null,
    "issues": [
@@ -902,6 +1059,15 @@
     "Soldier",
     "Tribe Member"
    ],
+   "traits": [
+    "unwavering",
+    "loyal",
+    "resolute",
+    "committed",
+    "dedicated",
+    "firm but fair",
+    "faithful"
+   ],
    "special": null,
    "issues": [
     "suggested occupation 'Private Detective' is not a pulp occupation name (Private Investigator is); transcribed as printed"
@@ -952,6 +1118,14 @@
     "Sailor",
     "Soldier",
     "Spy"
+   ],
+   "traits": [
+    "boastful",
+    "gallant",
+    "action-orientated",
+    "romantic",
+    "passionate",
+    "highly-strung"
    ],
    "special": null,
    "issues": [
@@ -1017,6 +1191,14 @@
     "Union Activist",
     "Zealot"
    ],
+   "traits": [
+    "daredevil",
+    "risk taker",
+    "manic",
+    "exhibitionist",
+    "braggart",
+    "trouble maker"
+   ],
    "special": null,
    "issues": []
   },
@@ -1066,6 +1248,16 @@
     "Street Punk",
     "Tribe Member",
     "Union Activist"
+   ],
+   "traits": [
+    "tough",
+    "capable",
+    "determined",
+    "quick to anger",
+    "violent",
+    "dirty",
+    "corrupt",
+    "underhand"
    ],
    "special": null,
    "issues": []

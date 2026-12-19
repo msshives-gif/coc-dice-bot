@@ -92,6 +92,10 @@ def _talents(conn, roll: Roll, push: int = 0):
                                                      room=MAX_COMPONENTS - int(push))
 
 
+from cocbot.mechanics.checks import SuccessLevel as _Level      # fx12b
+_FAIL = _Level.FAIL
+
+
 def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
                extra_lines: Sequence[str] = (), buttons: bool = True) -> discord.Embed:
     """The check result, built only from the stored roll and its talent rows (so it looks the same before and
@@ -112,6 +116,8 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
             steps = steps + [ticked]
         from apps.discord_bot.combat_views import result_lines as combat_lines
         steps = steps + combat_lines(conn, roll, lang)        # lane CB: the range asked; no weapon for damage
+        from cocbot.combat import combat_verdict
+        verdict_note = combat_verdict(conn, roll)             # fx12b: a malfunction is never headed as a success
     if not buttons:
         display = dataclasses.replace(display, buttons=(), overflow=frozenset())
     if outside is not None:              # lane Un-c: no campaign label, no Luck footer
@@ -133,7 +139,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         context_note=(rules_note(name, roll.rules_version, roll.rules,
                                  luck=luck_kind_reason(roll.facts()) is None and roll.opposed_of is None)
                       if name else None),
-        level_override=roll.headline,             # a missed required level is headed as a failure
+        level_override=_FAIL if verdict_note else roll.headline,   # a missed required level: a failure
         extra_lines=([outside] if outside else []) + result_lines(roll, lang) + talent_lines + steps
         + list(extra_lines),
         roll_id=roll.id,
@@ -403,6 +409,12 @@ class LuckButtonView(discord.ui.View):
                                public_message=None if self.private else getattr(interaction, "message", None),
                                extra_lines=self.extra_lines)
         prompt = luck_prompt(status, lang, name) + ("\n" + render("cb_luck_before_damage", lang) if damage else "")
+        with get_conn(self.db_path) as conn:               # fx12b: a malfunction for some of the skill's weapons
+            from cocbot.combat import partial_jams
+            jams = partial_jams(conn, status.roll)
+        if jams:
+            prompt += "\n" + render("fx12b_luck_jam", lang, natural=f"{status.roll.natural:02d}",
+                                     weapons=", ".join(f"{w.name} ({w.malfunction})" for w in jams))
         embed = discord.Embed(description=prompt[:4000], color=discord.Color.green())
         if self.private:
             await interaction.response.edit_message(content=None, embed=embed, view=view)
@@ -947,8 +959,10 @@ def recent_embed(db_path: str, user_id: int, lang: str) -> discord.Embed:
         for r in rolls:
             if r.campaign_id and r.campaign_id not in names:
                 names[r.campaign_id] = campaign_name(conn, r) or "?"
+        from cocbot.combat import combat_verdict
+        notes = {r.id: combat_verdict(conn, r) for r in rolls}          # fx12b: a malfunction or a critical missed
     rolls = [dataclasses.replace(r, campaign_id=None, rules_version=None) if r.id in outside else r for r in rolls]
-    lines = [recent_line(r, lang, names) for r in rolls] or [render("rolls_empty", lang)]
+    lines = [recent_line(r, lang, names, notes.get(r.id)) for r in rolls] or [render("rolls_empty", lang)]
     return discord.Embed(title=render("rolls_title", lang)[:256], description="\n".join(lines)[:4000],
                          color=discord.Color.blurple())
 
@@ -962,8 +976,10 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str) -> discord
         name = campaign_name(conn, roll)
         if outsider_line(conn, roll, "", lang) is not None:     # lane Un fix, F4: shown as the result shows it
             name, roll = None, dataclasses.replace(roll, rules_version=None)
+        from cocbot.combat import combat_verdict
+        note = combat_verdict(conn, roll)                         # fx12b
     e = discord.Embed(title=render("rolls_detail_title", lang, id=roll.id, subject=roll.subject_label)[:256],
-                      description=recent_line(roll, lang, {roll.campaign_id: name} if name else None),
+                      description=recent_line(roll, lang, {roll.campaign_id: name} if name else None, note),
                       color=discord.Color.blurple())
     from cocbot.pulp.roll_talents import chain_rows
     from cocbot.ui.pulp_text import roll_talent_field

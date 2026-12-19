@@ -158,7 +158,8 @@ class LanePoTests(unittest.TestCase):
         def run(subject, first, second):
             reply, _ = self.against(self.start(ALICE, "Brawl", first)["view"], BOB, subject, second)
             view = reply.get("view")
-            return reply["content"].splitlines()[-1], getattr(view, "damage_buttons", None)
+            outcome = [x for x in reply["content"].splitlines() if not x.startswith("_Assumed")][-1]   # fix run FX12B
+            return outcome, getattr(view, "damage_buttons", None)
         # 42 on Brawl 60 against 28 on Dodge 35: both Regular, the dodge wins; no damage
         line, buttons = run("Dodge", 42, 28)
         self.assertIn("**Bob · User** dodges", line)
@@ -170,6 +171,34 @@ class LanePoTests(unittest.TestCase):
         line, buttons = run("Brawl", 90, 80)
         self.assertIn("no one is hit", line)
         self.assertIsNone(buttons)
+
+    def test_a_shot_is_not_opposed_and_a_keeper_can_swap_the_attacker(self):
+        """Fix run FX12B: Handgun against Dodge was judged as an ordinary opposed roll (the higher value "won", damage on
+        a tie), and Fighting against Fighting always took the starter as the attacker, unsaid and uncorrectable."""
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_rest import SheetRestService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Brawl", 60)
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Club", skill="Brawl", damage="1D6+DB")
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, name=".38", skill="Handgun", damage="1D10")
+        reply, _ = self.against(self.start(ALICE, "Handgun", 10)["view"], BOB, "Dodge", 10)
+        self.assertIn("not an opposed roll", reply["content"])
+        self.assertIn("counts as diving for cover: the shot gets one penalty die", reply["content"])
+        self.assertNotIn("🏆", reply["content"])
+        self.assertIsNone(reply.get("view"))
+        # 42 on Brawl 60 against 20 on Brawl 25: both Regular; Ada assumed the attacker, then Bob
+        reply, _ = self.against(self.start(ALICE, "Brawl", 42)["view"], BOB, "Brawl", 20)
+        self.assertIn("Assumed: **Ada · User** attacks", reply["content"])
+        swap = reply["view"].swap_button
+        press = it(KEEPER, LOUNGE, message=FakeMessage())             # outside a campaign: only the two rollers
+        self.arun(swap.callback(press))
+        self.assertIn("Only a Keeper", press.response.calls[0][1][0])
+        press = it(BOB, LOUNGE, message=FakeMessage())
+        self.arun(swap.callback(press))
+        text = press.response.calls[0][2]["content"]
+        self.assertIn("🏆 **Bob · User** hits", text)
+        self.assertIn("the other side attacked: **Bob · User** attacks", text)
+        self.assertIsNone(press.message.edits[-1]["view"])             # the old judgement's buttons are gone
 
 
 if __name__ == "__main__":

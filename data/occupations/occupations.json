@@ -6558,7 +6558,8 @@
    "issues": [],
    "aliases": [
     "Laborer",
-    "Unskilled Laborer"
+    "Unskilled Laborer",
+    "Laborer, Unskilled"
    ]
   },
   {
@@ -9218,7 +9219,8 @@
    "issues": [],
    "aliases": [
     "Naval Sailor",
-    "Sailor"
+    "Sailor",
+    "Sailor, Naval"
    ]
   },
   {
@@ -9325,7 +9327,8 @@
    "issues": [],
    "aliases": [
     "Commercial Sailor",
-    "Sailor"
+    "Sailor",
+    "Sailor, Commercial"
    ]
   },
   {

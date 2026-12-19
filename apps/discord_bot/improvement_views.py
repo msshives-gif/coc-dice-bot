@@ -58,7 +58,13 @@ def tick_line(conn, roll: Roll, lang: str) -> Optional[str]:
     """The roll message's line once its skill is ticked (by this roll or before it), else None."""
     if not imp.shows_ticked(conn, roll):
         return None
-    return render("b3_ticked_line", lang, skill=skill_name(conn, roll.subject_key or "", lang))
+    line = render("b3_ticked_line", lang, skill=skill_name(conn, roll.subject_key or "", lang))
+    from cocbot.combat import partial_jams
+    jams = partial_jams(conn, roll) if imp.ticks(conn, roll.investigator_id).get(roll.subject_key) == roll.id else []
+    if jams:                                   # fx12b: the tick holds only if the weapon fired did not malfunction
+        line += "\n" + render("fx12b_tick_jam", lang, natural=f"{roll.natural:02d}",
+                               weapons=", ".join(f"{w.name} ({w.malfunction})" for w in jams))
+    return line
 
 
 async def _tick(db_path: str, interaction, roll_id: int):

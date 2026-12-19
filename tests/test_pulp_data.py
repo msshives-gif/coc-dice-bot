@@ -118,6 +118,9 @@ class BookValues(unittest.TestCase):
         self.assertEqual(a["dreamer"].recommended_talents, ("strong_willed",))
         self.assertEqual(a["grease_monkey"].recommended_talents, ("weird_science",))
         self.assertIsNotNone(a["scholar"].special)                            # non-believer, p. 21
+        # fix run FX12B: the flag the code reads was dropped from the data, and every archetype lost its traits
+        self.assertTrue(a["scholar"].non_believer)
+        self.assertEqual([k for k, x in a.items() if not x.traits], [])
 
     def test_archetype_skill_lists(self):
         a = data.archetypes()

@@ -36,6 +36,9 @@ def comparison(out: Opposed, names: Dict[int, str], lang: str) -> str:
                             dice=_dice(r, lang), level=level_name(r.effective_level, lang), id=r.id))
     if out.combat is not None:                  # sweep C: an attack, judged by the book's tie rules
         lines.append(_attack_line(out, label, lang))
+        if out.assumed:                         # fx12b: who attacks, when the bot took it without being told
+            attacker = out.first if out.attacker_id == out.first.id else out.second
+            lines.append(render(f"fx12b_assumed_{out.assumed}", lang, attacker=label[attacker.id]))
         return "\n".join(lines)
     if out.winner is None:
         a, b = out.first.effective_level, out.second.effective_level
@@ -70,6 +73,13 @@ def _attack_line(out: Opposed, label: Dict[int, str], lang: str) -> str:
               alevel=level_name(attacker.effective_level, lang), dlevel=level_name(defender.effective_level, lang))
     if out.by == "ask":
         return render("sw_c_opp_ask", lang, **kw)
+    if out.by == "firearm":         # fx12b: a firearm attack is not an opposed roll (Keeper Rulebook p. 113)
+        line = render("fx12b_opp_firearm", lang, **kw)
+        if defender.subject_kind == "skill" and defender.subject_key == "dodge":
+            from cocbot.mechanics.checks import SuccessLevel
+            ok = defender.effective_level not in (SuccessLevel.FAIL, SuccessLevel.FUMBLE)
+            line += "\n" + render("fx12b_opp_cover_ok" if ok else "fx12b_opp_cover_fail", lang, **kw)
+        return line
     if out.by == "no_hit":
         return render("sw_c_opp_no_hit", lang, **kw)
     tie = _same_rank(attacker, defender)

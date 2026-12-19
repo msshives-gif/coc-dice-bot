@@ -149,7 +149,8 @@ def withdraw_unearned(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     if r is None:
         return None
     roll = RollService(conn)._get(int(roll_id))
-    if roll is not None and earns(conn, roll):
+    from cocbot.combat import roll_malfunction
+    if roll is not None and earns(conn, roll) and roll_malfunction(conn, roll) is None:   # fx12b: nor a malfunction
         return None
     conn.execute("DELETE FROM investigator_ticks WHERE roll_id=?", (int(roll_id),))
     touch(conn, int(r[0]))                    # the sheet's tick list changed

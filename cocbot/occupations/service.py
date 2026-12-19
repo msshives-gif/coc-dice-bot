@@ -190,6 +190,32 @@ def talent_starting_values(inv: Investigator) -> Dict[str, int]:
     return out
 
 
+def creation_bases(conn: sqlite3.Connection, inv: Investigator) -> Dict[str, Optional[int]]:
+    """fx12b: the bases Review counts from, as sync_allocated_skills writes them: a talent's starting value
+    (Mythos Knowledge) and the Mythos package's Cthulhu Mythos raise that skill's base, so Review shows the
+    total Finish will write (an Occultist's elective Mythos on top of a package's)."""
+    bases = dict(skill_bases(conn, inv))
+    from cocbot.characters.experience import package_starting_values
+    starts = talent_starting_values(inv)
+    for k, v in package_starting_values(conn, inv).items():
+        starts[k] = max(starts.get(k, 0), v)
+    for k, v in starts.items():
+        bases[k] = max(int(bases.get(k) or 0), int(v))
+    return bases
+
+
+def mythos_ceiling(c: "CreationCheck") -> None:
+    """fx12b: Cthulhu Mythos never starts above 99 and maximum Sanity (99 - Mythos) never below 0, however the
+    total is made up: one error with the numbers, in place of the general limit's line for that skill."""
+    row = next((r for r in c.rows if r.key == CTHULHU_MYTHOS), None)
+    if row is None or row.total <= 99:
+        return
+    c.errors = [e for e in c.errors if not (getattr(e, "code", "") in ("over_max", "pulp_over_limit")
+                                            and getattr(e, "params", {}).get("skill") == CTHULHU_MYTHOS)]
+    c.errors.append(Msg("fx12b_mythos_over", total=row.total, start=row.base,
+                        points=row.total - row.base, san_max=99 - row.total))
+
+
 def archetype_skill_keys(conn: sqlite3.Connection, inv: Investigator, named: Sequence[str] = ()) -> List[str]:
     """Skills the hero's archetype points may go to (group tokens expanded); [] without an archetype.
 
@@ -656,8 +682,9 @@ class CreationService:
             names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
                                         + list(manual) + list(pkg_points))
             c = check_creation(occ, inv.characteristics, load_picks(self.conn, inv.id), points,
-                               skill_bases(self.conn, inv), manual, names, inv.skill_point_stat,
+                               creation_bases(self.conn, inv), manual, names, inv.skill_point_stat,
                                cap=self.creation_cap(inv), package_points=pkg_points)
+            mythos_ceiling(c)                                   # fx12b
             experience.check(self.conn, inv, c, pkg_points, names)
             from cocbot.characters import age as age_rules      # lane AG: the age line in place of warn_age
             note = age_rules.review_note(self.conn, inv)
@@ -674,9 +701,10 @@ class CreationService:
         names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
                                     + list(manual) + list(arch_points) + list(pkg_points))
         c = check_creation(occ, inv.characteristics, load_picks(self.conn, inv.id), points,
-                           skill_bases(self.conn, inv), manual, names, inv.skill_point_stat,
+                           creation_bases(self.conn, inv), manual, names, inv.skill_point_stat,
                            skill_max=SKILL_MAX, archetype_points=arch_points, cap=self.creation_cap(inv),
                            package_points=pkg_points)
+        mythos_ceiling(c)                                       # fx12b
         experience.check(self.conn, inv, c, pkg_points, names)
         c.warnings = [w for w in c.warnings if getattr(w, "code", None) != "warn_age"]   # docs/PULP.md 1.4
         self._pulp_checks(inv, c, points, arch_points, talents_allowed, names, occ.key)
