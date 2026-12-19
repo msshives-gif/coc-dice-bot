@@ -46,10 +46,20 @@ def _already(rec: SL.SanityLoss, lang: str, db_path: Optional[str] = None) -> st
     """The press on a roll whose loss stands: the loss as it stands now, and (one that can be reverted) how to enter it
     again. Fix run Y, Y5: one reduced with Luck is shown reduced, and the route named is /keeper adjust (the button
     cannot take a reduced loss again)."""
-    done = None
+    done, given_back_reverted, san_now = None, False, None
     if db_path is not None:
         with get_conn(db_path) as conn:
             done = SL.reduction(conn, rec.roll_id)
+            if done is not None and rec.event_id is not None:     # fix FX2: its give-back reverted: the full loss
+                from cocbot.campaigns.sanity_day import reduced_to
+                from cocbot.campaigns.service import CampaignService
+                given_back_reverted = reduced_to(conn, rec.event_id) is None
+                p = CampaignService(conn)._participant(rec.campaign_id, rec.investigator_id)
+                san_now = None if p is None else p.san
+    if given_back_reverted:
+        hint = (f"\n{render('fx2_reduce_reverted', lang, loss=rec.loss, san='—' if san_now is None else san_now)}"
+                f"\n{render('fx_y_reopen_reduced_hint', lang)}")
+        return f"{render('rs3_already', lang)}\n{loss_text(rec, lang, None)}{hint}"
     if done is not None:
         hint = f"\n{render('fx_y_reopen_reduced_hint', lang)}"
     else:
@@ -274,7 +284,8 @@ class ReduceView(discord.ui.View):
                 log.warning("Could not judge the reduced loss again", exc_info=True)
         sb = getattr(self, "sanity_buttons", None)
         int_live = sb is not None and sb.int_button is not None and news is not None and news.int_roll
-        lines = news_lines(news, self.lang, button=int_live) if news is not None else []
+        earlier = withdrawn is not None and withdrawn.earlier is not None       # fix FX2: nothing announced for it
+        lines = news_lines(news, self.lang, button=int_live, earlier=earlier) if news is not None else []
         lines += withdrawn_lines(withdrawn, self.lang)
         text = loss_text(rec, self.lang, res, insanity_line=news is None)
         return "\n".join([text, *lines]), news

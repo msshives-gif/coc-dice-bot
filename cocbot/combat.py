@@ -48,7 +48,8 @@ def _attacks_normal(text: str) -> str:
     sign a hyphen, every run of spaces (non-breaking ones too) one space."""
     t = unicodedata.normalize("NFKC", text or "")
     t = _DASHES.sub("-", t)
-    return re.sub(r"\s+", " ", t)
+    t = re.sub(r"\s+", " ", t)
+    return re.sub(r"(?<=[^\W\d_]) ?- ?(?=[^\W\d_])", "-", t)    # fix FX2: "semi - auto" is semi-auto (between words)
 UNARMED = "1D3+DB"
 MAX_ARMOUR = 99
 MAX_BULLETS = 100

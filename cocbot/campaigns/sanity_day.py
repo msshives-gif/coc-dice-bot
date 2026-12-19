@@ -423,6 +423,7 @@ class Settled:
     set_now: Tuple[Insanity, ...]       # set by a revert that raised the day's total to the threshold, or at SAN 0
     state: DayState                     # the participant's day now
     earlier: Optional[int] = None       # fix run Y, Y3: the change was of this earlier game day: nothing judged for it
+    san_zero: bool = False              # fix FX2: Sanity is 0 now (Permanently insane holds, whichever day it was)
 
 
 def _withdraw(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, insanity_event: int,
@@ -542,7 +543,8 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
         held.append(StillHeld(key, label, day))
     inv = repo.get(conn, int(investigator_id))
     return Settled(inv.name if inv is not None else "?", tuple(out), tuple(held), tuple(set_now),
-                   day_state(conn, campaign_id, investigator_id), earlier)
+                   day_state(conn, campaign_id, investigator_id), earlier,
+                   p is not None and p.san is not None and int(p.san) <= 0)
 
 
 def rejudge(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, event_id: int,
@@ -628,11 +630,13 @@ class MythosResult:
     max_new: int
     san_old: Optional[int]
     san_new: Optional[int]
+    permanent: bool = False       # fix FX2: the lowered maximum took Sanity to 0, and Permanently insane was set
 
 
 def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanity_event: int) -> MythosResult:
     """"The Mythos caused it", pressed by a Keeper or assistant: once per insanity."""
     svc = CampaignService(conn)
+    permanent = False
     if conn.in_transaction:
         conn.commit()
     conn.execute("BEGIN IMMEDIATE")
@@ -668,14 +672,18 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
         max_new = fresh.derived().san_max
         if fresh.san_current is not None and max_new is not None and int(fresh.san_current) > max_new:
             svc._set_value(campaign_id, iid, "san", max_new)
-            svc._log(campaign_id, actor_id, MYTHOS_SAN, iid, "san", fresh.san_current, max_new,
-                     ref_id=int(insanity_event))
+            lowered = svc._log(campaign_id, actor_id, MYTHOS_SAN, iid, "san", fresh.san_current, max_new,
+                               ref_id=int(insanity_event))
             fresh = repo.get(conn, iid)
+            if fresh.san is not None and int(fresh.san) <= 0:        # fix FX2: Sanity 0 means permanent here too
+                permanent = not _set(svc, actor_id, campaign_id, iid, PERMANENT, render("s2_cond_permanent", "en"),
+                                     int(lowered), True).held
     except Exception:
         conn.rollback()
         raise
     conn.commit()
-    return MythosResult(inv.name, gain, not before, cm_old, cm_new, int(max_old), int(max_new), san_old, fresh.san)
+    return MythosResult(inv.name, gain, not before, cm_old, cm_new, int(max_old), int(max_new), san_old, fresh.san,
+                        permanent)
 
 
 # --- fix run Y, Y1: a loss post's buttons die with their loss -----------------------------------------------------
@@ -707,6 +715,11 @@ def bout_refusal(conn: sqlite3.Connection, news: "News", insanity_event: Optiona
         return Msg("fx_y_bout_reverted", name=news.name)
     if insanity_event is not None and insanity_refusal(conn, insanity_event, news.name) is not None:
         return Msg("fx_y_bout_gone", name=news.name)
+    if insanity_event is None and conn.execute(          # fix FX2: "already insane" must still be so at the press
+            "SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND removed_at IS NULL AND "
+            "bot_key IN ('indefinite', 'temporary', 'permanent')",
+            (int(news.campaign_id), int(news.investigator_id))).fetchone() is None:
+        return Msg("fx2_bout_not_insane", name=news.name)
     return None
 
 

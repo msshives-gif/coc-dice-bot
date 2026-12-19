@@ -54,9 +54,10 @@ def _name(ins: SD.Insanity, lang: str):
 
 
 def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
-               bouts: Optional[bool] = None) -> List[str]:
+               bouts: Optional[bool] = None, earlier: bool = False) -> List[str]:
     """The lines a loss's post carries. button: the post carries Roll INT (else the old reminder line); reducible: it
-    carries Reduce with Luck too (the INT line says which comes first)."""
+    carries Reduce with Luck too (the INT line says which comes first). earlier (fix FX2): the loss was of an earlier
+    game day, so no insanity is announced for it (withdrawn_lines says what stands)."""
     st = news.state
     lines = [render("s2_day_line", lang, day=st.day, lost=st.lost, at=st.threshold, start=st.start_san)
              if st.threshold is not None else render("s2_day_line_none", lang, day=st.day, lost=st.lost)]
@@ -69,6 +70,8 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
                 lines.append(render("s2_int_line_reduce", lang, name=news.name))
         else:
             lines.append(render("qa_san_insanity", lang, loss=news.loss))
+    if earlier:
+        return lines
     ind = news.insanity(SD.INDEFINITE)
     if ind is not None and ind.held:
         lines.append(render("s2_indefinite_held", lang, name=news.name, lost=st.lost, start=st.start_san,
@@ -130,8 +133,9 @@ def withdrawn_lines(settled: Optional[SD.Settled], lang: str) -> List[str]:
         else:
             out.append(render("s2_still_held_none", lang, name=name, day=st.day, lost=st.lost, labels=labels))
     if settled.earlier is not None:                 # fix run Y, Y3: an earlier day's marks are the Keeper's
-        out.append(render("fx_y_earlier_day" if settled.held else "fx_y_earlier_day_none", lang,
-                          then=settled.earlier, day=st.day, name=name))
+        code = ("fx2_earlier_day_zero" if getattr(settled, "san_zero", False) else
+                "fx_y_earlier_day" if settled.held else "fx_y_earlier_day_none")
+        out.append(render(code, lang, then=settled.earlier, day=st.day, name=name))
     return out
 
 
@@ -426,6 +430,9 @@ def mythos_text(res: SD.MythosResult, keeper_id: object, lang: str) -> str:
                   max_old=res.max_old, max_new=res.max_new)
     if res.san_old is not None and res.san_new is not None and res.san_new != res.san_old:
         text += render("s2_mythos_san", lang, old=res.san_old, new=res.san_new)
+    if getattr(res, "permanent", False):                  # fix FX2: the lowered maximum brought Sanity to 0
+        text += "\n" + render("s2_permanent", lang, name=res.name,
+                              label={c: render("s2_cond_permanent", c) for c in ("en", "zh")})
     return text
 
 

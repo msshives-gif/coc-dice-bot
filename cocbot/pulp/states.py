@@ -229,8 +229,8 @@ def after_avoid_death(svc, campaign_id: int, investigator_id: int, hp_before: Op
         return ()
     h = held(svc.conn, campaign_id, investigator_id)
     who = _who(svc.conn, campaign_id, investigator_id)
-    return tuple(_remove(svc, campaign_id, investigator_id, h[k], actor_id, who, avoided=True)
-                 for k in (DEAD, DYING, UNCONSCIOUS_ZERO) if k in h)
+    return tuple(_remove(svc, campaign_id, investigator_id, h[k], actor_id, who, avoided=True, by=source)
+                 for k in (DEAD, DYING, UNCONSCIOUS_ZERO) if k in h)       # by: tied to its HP line (fix FX2)
 
 
 def reconcile(svc, campaign_id: int, investigator_id: int, hp: Optional[int], actor_id: object
@@ -269,6 +269,18 @@ def ruleset_changed(svc, campaign_id: int, ruleset: str, actor_id: object) -> Tu
         if who[0] not in names:
             names.append(who[0])
     return tuple(names)
+
+
+def drop_unfit_all(svc, campaign_id: int, actor_id: object) -> List[Tuple[str, Optional[int], Tuple[str, ...]]]:
+    """Fix FX2: after a ruleset change, every active participant's wound marks that no longer fit the sheet under the
+    new ruleset (drop_unfit; an Unconscious from 0 that only Stabilised kept, say). (name, hit points, keys) of each."""
+    out = []
+    for (iid,) in svc.conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND "
+                                   "status='active' ORDER BY joined_at, investigator_id", (int(campaign_id),)).fetchall():
+        keys, hp, name = drop_unfit(svc, campaign_id, int(iid), actor_id)
+        if keys:
+            out.append((name, hp, keys))
+    return out
 
 
 def after_revert(svc, campaign_id: int, investigator_id: int, reverted_event: int, old: Optional[int],

@@ -3596,7 +3596,7 @@ CATALOG: Dict[str, tuple] = {
                            "🏷️ Pulp 没有重伤或稳定的规则：已从以下调查员身上移除这些标记（死亡、濒死与昏迷保留）："),
     # --- END fix run X ------------------------------------------------------------------------------------------------
     # --- BEGIN fx_y: fix run Y (Sanity buttons, Sanity 0, an earlier day, Amnesia, spend warnings) ---------------
-    "fx_y_bout_reverted": ("The loss of {name}'s this bout was for has been reverted (or nothing is left of it): no bout "
+    "fx_y_bout_reverted": ("The loss this bout was for, {name}'s, has been reverted (or nothing is left of it): no bout "
                            "is rolled. Nothing was changed.",
                            "这次发作所对应的 {name} 的损失已被撤销（或已不剩任何损失）：不进行发作。没有任何更改。"),
     "fx_y_bout_gone": ("{name} no longer holds the insanity this bout was for (it was removed or withdrawn): no bout is "
@@ -3647,6 +3647,25 @@ CATALOG: Dict[str, tuple] = {
     "fx_z_opp_damage": ("💥 **{name}** wins: roll the damage with the button below.",
                         "💥 **{name}** 获胜：请用下方按钮掷伤害。"),
     # --- END fx_z ---------------------------------------------------------------------------------------------------
+    # --- BEGIN fx2: fix run FX2 (choices queue, History pages, newest-first refusal, Sanity 0, semi-automatic) ------
+    "fx2_group_kept": ("✅ Kept as saved: {skills}.", "✅ 保持已保存的选择：{skills}。"),
+    "fx2_btn_older": ("Older", "更早"),
+    "fx2_btn_newer": ("Newer", "更新"),
+    "fx2_newest_stuck": ("Not reverted: a later change to **{name}**'s hit points or wound marks stands that can no longer be reverted through History:\n- {line}\nSo this change cannot be reverted there either. Set the hit points with `/keeper adjust` and correct the marks on the Console.{luck}",
+                         "未撤销：之后对 **{name}** 的生命值或伤势标记所做的一项更改已无法通过记录撤销：\n- {line}\n因此这项更改也无法在那里撤销。请用 `/keeper adjust` 设定生命值，并在控制台上修正标记。{luck}"),
+    "fx2_newest_stuck_luck": ("The Luck spent to Avoid Certain Death is not given back by any revert: put it back with `/keeper adjust` if it should be.",
+                              "为避免必死而花费的幸运不会因任何撤销而退回：如需退回，请用 `/keeper adjust` 手动加回。"),
+    "fx2_bout_not_insane": ("**{name}** no longer holds an insanity (it was removed or withdrawn), so this loss brings no bout: nothing is rolled.",
+                            "**{name}** 已不再处于疯狂状态（已被移除或撤回），因此这次损失不会引发疯狂发作：不进行掷骰。"),
+    "fx2_earlier_day_zero": ("📅 The change was made on game day {then}; today is day {day}. No insanity is changed for "
+                             "an earlier day, except that Sanity is now 0: **{name}** is *Permanently insane*. Any other "
+                             "mark for that day is the Keeper's to correct (the Console's conditions).",
+                             "📅 这次变化发生在第 {then} 个游戏日；今天是第 {day} 天。机器人不会为之前的游戏日更改任何疯狂状态，"
+                             "但理智现在为 0：**{name}** 处于*永久疯狂*。那一天的其他状态由守秘人在控制台中更正。"),
+    "fx2_reduce_reverted": ("The Sanity the reduction with Luck gave back was reverted, so the full loss of {loss} stands: SAN is {san} now.",
+                            "用幸运减少损失时退回的理智已被撤销，因此完整的 {loss} 点损失仍然有效：当前理智为 {san}。"),
+    "fx2_history_page": ("Page {page}: lines {first}–{last}, newest first.", "第 {page} 页：第 {first}–{last} 条，最新的在前。"),
+    # --- END fx2 ----------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

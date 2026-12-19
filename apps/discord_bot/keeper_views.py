@@ -84,16 +84,33 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int) -> Tuple[dis
     return to_embed(detail_screen(entry, recent, ctx.lang, notes, skills, day)), DetailView(ctx, campaign_id, entry)
 
 
-def render_history(ctx: Ctx, campaign_id: int, investigator_id: Optional[int]) -> Tuple[discord.Embed, "HistoryView"]:
+HISTORY_PAGE = 15          # lines on one page of the History screen (fix FX2: Older / Newer reach every line)
+
+
+def render_history(ctx: Ctx, campaign_id: int, investigator_id: Optional[int],
+                   page: int = 0) -> Tuple[discord.Embed, "HistoryView"]:
+    page = max(0, int(page))
     with campaigns(ctx) as svc:
         camp, _ = svc.get(ctx.owner_id, campaign_id)
-        events = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=15)
+        events = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=HISTORY_PAGE + 1,
+                             offset=page * HISTORY_PAGE)
+        if not events and page:                 # the page emptied since (fewer lines): the last one there is
+            total = len(svc.history(ctx.owner_id, campaign_id, investigator_id, limit=10 ** 9))
+            page = max(0, (total - 1) // HISTORY_PAGE)
+            events = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=HISTORY_PAGE + 1,
+                                 offset=page * HISTORY_PAGE)
+        older = len(events) > HISTORY_PAGE
+        events = events[:HISTORY_PAGE]
         names: Dict[int, str] = {e.investigator.id: e.investigator.name for e in svc.roster(ctx.owner_id, campaign_id)}
         skills = localized_names(svc.conn)                  # a sheet line's skill in the Keeper's language
     title_name = names.get(investigator_id, camp.name) if investigator_id else camp.name
-    screen = Screen(label("kp_history_title", ctx.lang, 256, name=title_name),
-                    history_text(events, ctx.lang, names, skills=skills))
-    return to_embed(screen), HistoryView(ctx, campaign_id, investigator_id, events, names, skills)
+    body = history_text(events, ctx.lang, names, skills=skills, limit=3900)
+    if page or older:
+        body += "\n\n" + t(ctx, "fx2_history_page", page=page + 1, first=page * HISTORY_PAGE + 1,
+                             last=page * HISTORY_PAGE + len(events))
+    screen = Screen(label("kp_history_title", ctx.lang, 256, name=title_name), body)
+    return to_embed(screen), HistoryView(ctx, campaign_id, investigator_id, events, names, skills, page=page,
+                                         older=older)
 
 
 async def show(interaction: discord.Interaction, ctx: Ctx, builder: Callable[[], Tuple[discord.Embed, discord.ui.View]],
@@ -583,9 +600,11 @@ class ConditionModal(KeeperModal):
 # --- history and reverts ---------------------------------------------------------------------
 
 class HistoryView(OwnedView):
-    def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: Optional[int], events, names, skills=None):
+    def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: Optional[int], events, names, skills=None,
+                 page: int = 0, older: bool = False):
         super().__init__(ctx)
         self.campaign_id, self.investigator_id, self.names = campaign_id, investigator_id, dict(names or {})
+        self.page = page
         self.lines = {str(e.id): event_line(e, ctx.lang, names, skills) for e in events}
         revertible = [e for e in events if e.revertible][:25]
         if revertible:
@@ -599,9 +618,22 @@ class HistoryView(OwnedView):
             b = btn(ctx, code, emoji=emoji, row=1)
             b.callback = cb  # type: ignore[assignment]
             self.add_item(b)
+        if page or older:                       # fix FX2: every line can be reached, and so reverted
+            self.newer_button = btn(ctx, "fx2_btn_newer", emoji="◀️", row=2, disabled=not page)
+            self.older_button = btn(ctx, "fx2_btn_older", emoji="▶️", row=2, disabled=not older)
+            self.newer_button.callback = self._goto(page - 1)  # type: ignore[assignment]
+            self.older_button.callback = self._goto(page + 1)  # type: ignore[assignment]
+            self.add_item(self.newer_button)
+            self.add_item(self.older_button)
+
+    def _goto(self, page: int):
+        async def cb(interaction: discord.Interaction) -> None:
+            await show(interaction, self.ctx, lambda: render_history(self.ctx, self.campaign_id, self.investigator_id,
+                                                                     page))
+        return cb
 
     def _self(self):
-        return render_history(self.ctx, self.campaign_id, self.investigator_id)
+        return render_history(self.ctx, self.campaign_id, self.investigator_id, getattr(self, "page", 0))
 
     async def _revert(self, interaction: discord.Interaction) -> None:
         event_id = int(self.revert_select.values[0])

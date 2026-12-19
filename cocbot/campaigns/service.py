@@ -797,12 +797,14 @@ class CampaignService:
         return ev
 
     def history(self, actor_id: object, campaign_id: int, investigator_id: Optional[int] = None,
-                limit: int = 15) -> List[Event]:
+                limit: int = 15, offset: int = 0) -> List[Event]:
+        """Newest first; ``offset``: how many newer lines to skip (the History screen's pages, fix FX2)."""
         self._require(campaign_id, actor_id, KEEPER_ROLES)
         sql = ("SELECT event_id FROM campaign_events WHERE campaign_id=?"
                + (" AND investigator_id=?" if investigator_id is not None else "")
-               + " ORDER BY event_id DESC LIMIT ?")
-        args = (int(campaign_id),) + ((int(investigator_id),) if investigator_id is not None else ()) + (int(limit),)
+               + " ORDER BY event_id DESC LIMIT ? OFFSET ?")
+        args = (int(campaign_id),) + ((int(investigator_id),) if investigator_id is not None else ()) + (
+            int(limit), max(0, int(offset)))
         return [self._event(campaign_id, r[0]) for r in self.conn.execute(sql, args)]  # type: ignore[misc]
 
     last_states: tuple = ()     # lane S1: the states the last adjust, revert or Pulp HP change set or removed
@@ -894,18 +896,51 @@ class CampaignService:
                                                    raised=san_change)
         return self._event(campaign_id, new_id)  # type: ignore[return-value]
 
-    NEWEST_FIRST_SHOWN = 5      # fix run X: the later lines a refused revert names, at most
+    NEWEST_FIRST_SHOWN = 3      # fix run X: the later lines a refused revert names, at most (fix FX2: 3, so one
+    NEWEST_LINE_MAX = 160       # message holds the refusal in every language setting); each line cut to this
+
+    def _stuck_line(self, campaign_id: int, ev: Event) -> Optional[str]:
+        """Fix FX2: why a later line standing in the way cannot itself be reverted through History (None: it can):
+        "avoid_death" for Avoiding Certain Death's hit points, "fixed" for any other line no revert undoes (Pulp
+        healing), or a mark's removal that mark_back_refusal would refuse."""
+        if ev.kind == "pulp_hp":
+            r = self.conn.execute("SELECT kind FROM pulp_events WHERE event_id=?", (ev.ref_id,)).fetchone() \
+                if ev.ref_id is not None else None
+            return "avoid_death" if r is not None and r[0] == "avoid_death" else "fixed"
+        if not ev.revertible:
+            return "fixed"
+        if ev.kind == "condition_remove" and ev.ref_id is not None:
+            from cocbot.pulp.states import mark_back_refusal
+            k = self.conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=?",
+                                  (ev.ref_id,)).fetchone()
+            if k is not None and mark_back_refusal(self, campaign_id, ev.investigator_id, k[0]) is not None:
+                return "fixed"
+        return None
 
     def _newest_first(self, campaign_id: int, name: str, later: Sequence[int]) -> Msg:
-        """The refusal of a hit-point revert while later lines stand: those lines as History shows them (newest
-        first, at most NEWEST_FIRST_SHOWN, then how many more), and what to do."""
+        """The refusal of a hit-point revert while later lines stand: the line to revert next and a few more as History
+        shows them (newest first, at most NEWEST_FIRST_SHOWN, each cut to NEWEST_LINE_MAX, then how many more), and what
+        to do. Fix FX2: when one of them cannot be reverted, it is named alone and the way round is /keeper adjust."""
         from cocbot.ui.keeper_text import event_line
-        events = [e for e in (self._event(campaign_id, i) for i in later[:self.NEWEST_FIRST_SHOWN]) if e is not None]
+        events = [e for e in (self._event(campaign_id, i) for i in later) if e is not None]
+        stuck = [(e, why) for e, why in ((e, self._stuck_line(campaign_id, e)) for e in events) if why]
+
+        def cut(text: str) -> str:
+            if len(text) <= self.NEWEST_LINE_MAX:
+                return text
+            text = text[:self.NEWEST_LINE_MAX - 1] + "…"
+            return text + ("_" if text.count("_") % 2 else "")      # an italic reason cut short is still closed
+        if stuck:
+            e, _ = stuck[0]
+            luck = any(why == "avoid_death" for _, why in stuck)
+            return Msg("fx2_newest_stuck", name=name, line={c: cut(event_line(e, c)) for c in ("en", "zh")},
+                       luck={c: ("\n" + render("fx2_newest_stuck_luck", c)) if luck else "" for c in ("en", "zh")})
+        shown = events[:self.NEWEST_FIRST_SHOWN]
         lines = {}
         for c in ("en", "zh"):
-            text = "\n".join(f"- {event_line(e, c)}" for e in events)
-            if len(later) > len(events):
-                text += "\n" + render("fx_x_newest_more", c, n=len(later) - len(events))
+            text = "\n".join(f"- {cut(event_line(e, c))}" for e in shown)
+            if len(later) > len(shown):
+                text += "\n" + render("fx_x_newest_more", c, n=len(later) - len(shown))
             lines[c] = text
         return Msg("fx_x_newest_first", name=name, lines=lines)
 
@@ -944,17 +979,19 @@ class CampaignService:
             if others:
                 raise InvalidState(Msg("rules_ruleset_mixed", ruleset=new.ruleset,
                                        who=", ".join(inv.name for inv in others)))
-        self.last_marks_removed = ()
+        self.last_marks_removed, self.last_unfit = (), []
         with self._tx():
             self.conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) "
                               "VALUES (?, ?, ?, ?)", (int(campaign_id), version + 1, new.to_json(), str(actor_id)))
             self._log(campaign_id, actor_id, "rules", field="rules", old=current.to_json(), new=new.to_json())
             if new.ruleset != current.ruleset:          # lane S3: no mark the new ruleset has no rules for stays
-                from cocbot.pulp.states import ruleset_changed
+                from cocbot.pulp.states import drop_unfit_all, ruleset_changed
                 self.last_marks_removed = ruleset_changed(self, campaign_id, new.ruleset, actor_id)
+                self.last_unfit = drop_unfit_all(self, campaign_id, actor_id)     # fix FX2: either way
         return version + 1, new
 
     last_marks_removed: Tuple[str, ...] = ()
+    last_unfit: list = []       # fix FX2: (name, hit points, keys) of the marks a ruleset change left unfit
 
     # --- campaign context for players ------------------------------------------------------------
     def context(self, user_id: object, channel_id: Optional[object]) -> Optional[CampaignContext]:

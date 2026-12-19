@@ -235,6 +235,36 @@ class KeeperDiscordTests(unittest.TestCase):
         self.arun(confirm_view.confirm_button.callback(confirm))
         self.assertEqual(self.campaign_hp(cid), 12)
 
+    def test_history_pages_reach_and_revert_every_line(self):
+        """Fix FX2: History showed the newest 15 lines only, so an older line could be neither seen nor reverted."""
+        from apps.discord_bot.keeper_views import render_history
+        from apps.discord_bot.views import Ctx
+        from cocbot.campaigns.service import CampaignService
+        cid = self.setup_campaign()
+        with self.conn() as conn:
+            svc = CampaignService(conn)
+            svc.add_condition(KEEPER, cid, self.ada_id, "Shaken")
+            for luck in range(20, 40):
+                svc.adjust(KEEPER, cid, self.ada_id, {"luck": luck}, confirmed=True)
+        for who in (self.ada_id, None):                 # the investigator's History and the campaign's
+            embed, view = self.build(lambda: render_history(Ctx(self.db, KEEPER, GUILD), cid, who))
+            self.assertNotIn("Shaken", embed.description)
+            self.assertTrue(view.newer_button.disabled)
+            click = it(KEEPER)
+            self.arun(view.older_button.callback(click))
+            embed, view = click.response.calls[0][2]["embed"], click.response.calls[0][2]["view"]
+            self.assertIn("Shaken", embed.description)
+            self.assertIn("lines 16–", embed.description)
+            self.assertTrue(view.older_button.disabled)
+        view.revert_select._values = [next(o.value for o in view.revert_select.options if "Shaken" in o.label)]
+        click = it(KEEPER)
+        self.arun(view.revert_select.callback(click))
+        confirm = it(KEEPER)
+        self.arun(click.response.calls[0][2]["view"].confirm_button.callback(confirm))
+        with self.conn() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM campaign_conditions WHERE removed_at IS NULL"
+                                          ).fetchone()[0], 0)
+
     def test_conditions_add_and_remove(self):
         from apps.discord_bot.keeper_views import ConditionModal, render_detail
         from apps.discord_bot.views import Ctx

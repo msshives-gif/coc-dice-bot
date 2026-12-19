@@ -928,7 +928,9 @@ and buttons); migration 118.
   - An insanity from an earlier game day is never taken back automatically. A change of an earlier game day (for a
     reduction's give-back, the day of its loss), reduced or reverted, changes no insanity and announces none, whichever
     way it moves that day's total: the post lists the marks the investigator holds now and says that correcting an
-    earlier day's is the Keeper's.
+    earlier day's is the Keeper's. The one exception is Sanity 0, which is about the present: when the change leaves
+    Sanity at 0, *Permanently insane* holds (next point) and the same line says "no insanity is changed for an earlier
+    day, except that Sanity is now 0".
   - *Sanity 0 means permanent.* After any revert or reduction that leaves Sanity at 0, *Permanently insane* is held
     and the post says so, whatever was withdrawn or removed on the way (it is set again if it is not held).
   - Whenever the hero still holds an insanity the bot set, the post says so in one line with the day's total and

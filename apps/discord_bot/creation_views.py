@@ -559,7 +559,7 @@ class ChoicesStepView(PickerMixin, StepView):
         if slots:
             self.save_button = discord.ui.Button(label=label("btn_save_group", lang, 80), emoji="✅", row=3,
                                                  style=discord.ButtonStyle.success,
-                                                 disabled=self.draft == self.saved)
+                                                 disabled=self.draft == self.saved and not self.follow)
             self.save_button.callback = self._save  # type: ignore[assignment]
             self.add_item(self.save_button)
             self.clear_button = discord.ui.Button(label=label("btn_clear_group", lang, 80), row=3,
@@ -634,11 +634,21 @@ class ChoicesStepView(PickerMixin, StepView):
 
     async def save_group(self, interaction: discord.Interaction, keys: Sequence[str],
                          shown_refunds: Optional[Sequence[Tuple[str, int]]] = None,
-                         named_specs: Optional[Sequence[Tuple[str, str, str]]] = None) -> None:
+                         named_specs: Optional[Sequence[Tuple[str, str, str]]] = None, settle: bool = False) -> None:
         """Save the group. ``shown_refunds``: the refund the player saw (or [] for a save made without
-        showing one); the service saves only when the saved state still gives exactly that (F5)."""
+        showing one); the service saves only when the saved state still gives exactly that (F5). ``settle``: a
+        family was named with the pick already saved; that settles the group, so the queue moves on (fix FX2)."""
+        follow = tuple(getattr(self, "follow", ()))
         if tuple(keys) == self.saved:
-            await self.show(interaction, "choices", content=self.t("group_unchanged"), **self._state())
+            if not (settle or follow):
+                await self.show(interaction, "choices", content=self.t("group_unchanged"), **self._state())
+                return
+            with creation(self.ctx) as (inv_svc, svc):     # nothing to write: on to the next group to name
+                occ = svc.occupation_of(inv_svc.get(self.ctx.owner_id, self.investigator_id))
+                picks = load_picks(svc.conn, self.investigator_id)
+                names = skill_names(svc.conn, self.ctx.lang)
+            await self._after_save(interaction, self.t("fx2_group_kept", skills=", ".join(names.get(k, k) for k in keys)
+                                                       or "—"), follow, occ, picks)
             return
         slot_i = self.slots[self.group]
         named_specs = _merge_pending(self.named_specs if named_specs is None else named_specs, (), keys)
@@ -659,7 +669,9 @@ class ChoicesStepView(PickerMixin, StepView):
             await reply_error(interaction, e, self.ctx)
             return
         saved = self.t("group_saved_msg", skills=", ".join(names.get(k, k) for k in keys) or "—")
-        follow = tuple(getattr(self, "follow", ()))
+        await self._after_save(interaction, saved, follow, occ, picks)
+
+    async def _after_save(self, interaction: discord.Interaction, saved: str, follow: Sequence, occ, picks) -> None:
         if follow:                                   # another group of the same form send has a family to name
             group, kept, families = follow[0]
             slot_n = self.slots[group]
@@ -860,6 +872,7 @@ class ChoiceSpecView(SpecNameView):
     compare_first = ChoicesStepView.compare_first
     refunds_for = ChoicesStepView.refunds_for
     save_group = ChoicesStepView.save_group
+    _after_save = ChoicesStepView._after_save
 
     def _state(self, **kw):
         state = {"group": self.group, "draft": self.draft, "named_specs": self.named_specs, "before": self.before,
@@ -895,6 +908,9 @@ class ChoiceSpecView(SpecNameView):
         if self.queue:               # more family skills were ticked with this one: name the next (F6)
             await self.show(interaction, "choices", content=content,
                             **self._state(draft=new, named_specs=named_specs, naming=self.queue[0], queue=self.queue[1:]))
+            return
+        if len(new) == self.count and new == self.saved:            # named as saved: settled, the queue moves on
+            await self.save_group(interaction, new, [], named_specs, settle=True)
             return
         if len(new) == self.count and new != self.saved:            # a full group: a save, unless it returns points
             self.compare_first()

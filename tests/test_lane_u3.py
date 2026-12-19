@@ -134,6 +134,33 @@ class ChoicesFormTests(unittest.TestCase):
         self.assertEqual(self.picks(inv.id), {(1, 0): "fast_talk", (2, 0): "sword", (3, 0): "rifle_shotgun"})
         self.assertIn("All occupation skills chosen", kw["content"])
 
+    def test_naming_a_family_with_the_saved_pick_still_moves_the_queue_on(self):
+        """Fix FX2: Fighting named as the Sword already saved changed nothing, so the bot never asked for Firearms and
+        Save answered "Nothing changed"; settling a group, changed or not, moves on to the next family."""
+        from cocbot import specializations as specs
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+        with self.svc() as conn:
+            inv = InvestigatorService(conn).create(ALICE, "Gus", "coc7e")
+            InvestigatorService(conn).set_characteristics(ALICE, inv.id, FULL)
+            svc = CreationService(conn)
+            svc.set_occupation(ALICE, inv.id, "criminal_gangster")
+            for slot, key in ((1, "charm"), (2, "sword"), (3, "bow")):
+                svc.set_slot_picks(ALICE, inv.id, slot, [key])
+        _, view = self.step(inv.id, "choices")
+        _, (modal,), _ = self.click(view.form_buttons[0].callback)
+        for part, item in zip(modal.parts, modal.inputs):
+            if part.slot in (2, 3):
+                item._value = next(k for k in part.options if specs.is_family(k))
+        _, _, kw = self.click(modal.on_submit)
+        asked = []
+        while type(kw["view"]).__name__ == "ChoiceSpecView":
+            asked.append(kw["view"].family)
+            _, _, kw = self.click(kw["view"].named, {"fighting": "Sword", "firearms": "Bow"}[asked[-1]])
+        self.assertEqual(asked, ["fighting", "firearms"])
+        self.assertEqual(self.picks(inv.id), {(1, 0): "charm", (2, 0): "sword", (3, 0): "bow"})
+        self.assertIn("All occupation skills chosen", kw["content"])
+
 
 if __name__ == "__main__":
     unittest.main()

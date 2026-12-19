@@ -422,7 +422,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             camp = self._resolve(interaction, campaign, (ROLE_KEEPER,) if changing else KEEPER_ROLES)
             with get_conn(self.db_path) as conn:
                 svc = CampaignService(conn)
-                before, removed = None, ()
+                before, removed, unfit = None, (), []
                 if changing:
                     _, before = svc.rules(interaction.user.id, camp.id)
                     version, current = svc.set_rules(
@@ -430,6 +430,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                         fumble=fumble.value if fumble else None,
                         luck_spending=luck_spending, **pulp)
                     removed = svc.last_marks_removed            # lane S3: marks the new ruleset has no rules for
+                    unfit = svc.last_unfit                      # fix FX2: marks that no longer fit the sheet
                 else:
                     version, current = svc.rules(interaction.user.id, camp.id)
         except CharacterError as e:
@@ -446,6 +447,9 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             text += "\n" + render("pp_kp_rules_luck_on", ctx.lang)
         if removed:             # fix run X: one name a line, so a long roster splits at a line, nothing cut
             text += "\n" + render("fx_x_marks_removed", ctx.lang) + "".join(f"\n• {n}" for n in removed)
+        if unfit:
+            from cocbot.pulp.states import unfit_line
+            text += "".join("\n" + unfit_line(n, hp, keys, ctx.lang) for n, hp, keys in unfit)
         from apps.discord_bot.sanity_day_views import send_parts
         await send_parts(interaction.response.send_message, interaction.followup.send, text, None, ephemeral=True)
 
