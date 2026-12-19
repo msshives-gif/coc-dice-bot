@@ -99,6 +99,9 @@ def package_reminder(conn, investigator_id: Optional[int], lang: str) -> Optiona
     t = experience.taken(conn, inv) if inv is not None else None
     if t is None or not t.package.note:
         return None
+    if lang == "both":                          # fix FX13S: each language its own package name and note, once
+        return render("sw_k_loss_protection", lang, package={c: t.label[c] for c in ("en", "zh")},
+                      note={c: t.package.note[c] for c in ("en", "zh")})
     code = "zh" if lang == "zh" else "en"
     return render("sw_k_loss_protection", lang, package=t.label[code], note=t.package.note[code])
 
@@ -141,15 +144,21 @@ class SanityLossModal(discord.ui.Modal):
             await reply_error(interaction, e, _ctx(self.db_path, interaction, lang))
             return
         view = ReduceView(self.db_path, rec, lang) if reducible else None
+        bout = running_bout(self.db_path, rec)
+        if view is not None and bout is not None:      # fix FX13S: the bout question first, then Reduce
+            view.hold_for_bout()
         # lane S2: the day's total, any insanity, and Roll INT for the player (sanity_day_views)
         from apps.discord_bot.sanity_day_views import follow, send_post, with_lines
         lines, view, news = follow(self.db_path, interaction.user.id, rec.campaign_id, rec.investigator_id,
-                                   rec.event_id, lang, host=view, reducible=view is not None)
+                                   rec.event_id, lang, host=view, reducible=view is not None and bout is None)
+        if reducible and bout is not None:
+            lines = [*lines, render("fx13s_reduce_waits", lang, name=rec.investigator_name)]
         if near:                                    # lane IN: a new creature name close to one already used
             lines = [render("in_near" if rec.event_id is not None else "in_near_zero", lang, typed=rec.creature,
                             known=", ".join(near)), *lines]     # B10 fix, T5: a loss of 0 has nothing to revert
         await send_post(interaction, with_lines(loss_text(rec, lang, insanity_line=news is None), lines), view)
-        await ask_bout(interaction, self.db_path, rec, lang)          # sweep S, S6
+        await ask_bout(interaction, self.db_path, rec, lang, bout,          # sweep S, S6
+                       view if isinstance(view, ReduceView) and reducible else None)
         if self.roll_message is not None and self.refresh is not None:
             try:                                    # the roll's message loses its "Sanity loss" button
                 view = self.refresh()
@@ -160,22 +169,29 @@ class SanityLossModal(discord.ui.Modal):
                 log.warning("Could not update the roll message after its Sanity loss")
 
 
-async def ask_bout(interaction: discord.Interaction, db_path: str, rec: SL.SanityLoss, lang: str) -> None:
-    """Sweep S, S6: a loss entered while a bout rolled for the investigator today may still be running (the bot keeps no
-    round clock): one line saying no Sanity is lost during a bout (Keeper Rulebook p. 156) and the Keeper's two
-    answers, in a message of its own."""
+def running_bout(db_path: str, rec: SL.SanityLoss):
+    """Sweep S, S6: (event, what) of a bout rolled for the investigator today that may still be running when this loss
+    was entered; None: none (or the reading failed: the loss stands)."""
     if rec.event_id is None:
-        return
+        return None
     from cocbot.campaigns.sanity_bouts import open_bout
     try:
         with get_conn(db_path) as conn:
-            found = open_bout(conn, rec.campaign_id, rec.investigator_id, before=rec.event_id)
+            return open_bout(conn, rec.campaign_id, rec.investigator_id, before=rec.event_id)
     except Exception:                           # noqa: BLE001 - the loss stands whatever happens here
         log.warning("Could not look for a running bout", exc_info=True)
-        return
+        return None
+
+
+async def ask_bout(interaction: discord.Interaction, db_path: str, rec: SL.SanityLoss, lang: str, found=None,
+                   reduce_view: Optional["ReduceView"] = None) -> None:
+    """Sweep S, S6: a loss entered while a bout rolled for the investigator today may still be running (the bot keeps no
+    round clock): one line saying no Sanity is lost during a bout (Keeper Rulebook p. 156) and the Keeper's two
+    answers, in a message of its own. Fix FX13S: reduce_view, the loss post's Reduce with Luck, waits for the answer
+    (opened by "The bout is over")."""
     if found is None:
         return
-    view = BoutQuestionView(db_path, rec, found[0], lang)
+    view = BoutQuestionView(db_path, rec, found[0], lang, reduce_view)
     from apps.discord_bot.pulp_next import hold
     try:
         hold(view, await interaction.followup.send(render("sw_s_bout_question", lang, name=rec.investigator_name,
@@ -188,9 +204,10 @@ class BoutQuestionView(discord.ui.View):
     """Sweep S, S6: "The bout is over" (the loss stands, the bout is marked over) or "Still in the bout: no loss" (the
     loss's Sanity line reverted, as the Keeper's panel reverts it). Keepers only; one answer."""
 
-    def __init__(self, db_path: str, rec: SL.SanityLoss, bout_event: int, lang: str):
+    def __init__(self, db_path: str, rec: SL.SanityLoss, bout_event: int, lang: str, reduce_view=None):
         super().__init__(timeout=SL.WINDOW_SECONDS)
         self.db_path, self.rec, self.bout_event, self.lang = db_path, rec, int(bout_event), lang
+        self.reduce_view = reduce_view          # fix FX13S: the loss post's Reduce, opened by "The bout is over"
         self.message = None
         self.done = False
         self.over_button = discord.ui.Button(label=label("sw_s_btn_bout_over", lang, 80), emoji="✅",
@@ -242,9 +259,34 @@ class BoutQuestionView(discord.ui.View):
         except CharacterError as e:
             await reply_error(interaction, e, _ctx(self.db_path, interaction, self.lang))
             return
-        await interaction.response.send_message(render("sw_s_bout_over_said", self.lang, name=self.rec.investigator_name,
-                                                       loss=self.rec.lost))
+        text = render("sw_s_bout_over_said", self.lang, name=self.rec.investigator_name, loss=self.rec.lost)
+        extra = await self._open_reduce()
+        if extra is not None:
+            text += "\n" + render("fx13s_reduce_open", self.lang, name=self.rec.investigator_name)
+        kw = {"view": extra} if isinstance(extra, discord.ui.View) else {}
+        from apps.discord_bot.pulp_next import hold
+        hold(extra if kw else None, await interaction.response.send_message(text[:2000], **kw))
         await self._close(interaction)
+
+    async def _open_reduce(self):
+        """Fix FX13S: the loss post's Reduce with Luck, held while the bout question was open, is opened on that post
+        (True); where that post cannot be edited, a Reduce button of its own goes on the answer (that view). None: there
+        is none to open."""
+        rv = self.reduce_view
+        if rv is None:
+            return None
+        rv.waiting = False
+        rv.reduce_button.disabled = False
+        msg = getattr(rv, "message", None)
+        if msg is not None:
+            try:
+                await msg.edit(view=rv)
+                return True
+            except discord.HTTPException:
+                log.warning("Could not open Reduce with Luck on the loss post")
+        rv.remove_item(rv.reduce_button)
+        own = ReduceView(self.db_path, self.rec, self.lang)
+        return own
 
     async def _still(self, interaction: discord.Interaction) -> None:
         if not await self._gate(interaction):
@@ -279,6 +321,13 @@ class ReduceView(discord.ui.View):
         self.reduce_button.callback = self._press  # type: ignore[assignment]
         self.add_item(self.reduce_button)
         self.message = None
+        self.waiting = False
+
+    def hold_for_bout(self) -> None:
+        """Fix FX13S: while the Keeper is asked whether a bout is still running, Reduce with Luck waits (shown disabled):
+        a loss made during a bout is no loss, and its Luck would be spent for nothing."""
+        self.waiting = True
+        self.reduce_button.disabled = True
 
     async def on_timeout(self) -> None:
         """lane S2: the Sanity buttons it may carry (and its own, expired too) leave the post when time is up."""
@@ -288,6 +337,9 @@ class ReduceView(discord.ui.View):
     async def _press(self, interaction: discord.Interaction) -> None:
         lang = _lang(self.db_path, interaction)
         message = getattr(interaction, "message", None)
+        if self.waiting:                        # fix FX13S: the bout question is answered first
+            await _private(interaction, f"⚠️ {render('fx13s_reduce_wait_press', lang)}")
+            return
         try:
             with get_conn(self.db_path) as conn:
                 rec = SL.check_reduce(conn, interaction.user.id, self.roll_id)
@@ -437,7 +489,9 @@ class ReduceView(discord.ui.View):
         standing = {i.event_id for i in (news.set_now if news is not None else ())}
         if sb.mythos_button is not None and sb.mythos_event not in standing:
             self.remove_item(sb.mythos_button)
-        if sb.bout_buttons and (news is None or news.loss <= 0):    # lane IN: nothing left of the loss, no extra bout
+        from apps.discord_bot.sanity_day_views import onset_event
+        # lane IN: nothing left of the loss, no extra bout; fix FX13S: nor when the insanity it began was withdrawn
+        if sb.bout_buttons and (news is None or news.loss <= 0 or (news.again is None and onset_event(news) is None)):
             for b in sb.bout_buttons:
                 self.remove_item(b)
         live = [i for i in self.children if not getattr(i, "disabled", False)]

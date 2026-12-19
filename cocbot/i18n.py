@@ -4202,8 +4202,6 @@ CATALOG: Dict[str, tuple] = {
         "守秘人：这次疯狂发作可用下方按钮掷出（《守秘人规则书》第 157-159 页）。"),
     "sw_s_bout_offered_7e": ("Keeper: if the bout was not rolled from this loss's first post, roll it with `/pulp table` (the standard 7e bout tables).",
         "守秘人：若尚未在这次损失的第一条消息中掷出疯狂发作，请用 `/pulp table`（标准第七版的疯狂发作表）掷出。"),
-    "sw_s_bout_on_loss": ("The bout of madness for this horror is the one offered on the post of the loss that made **{name}** indefinitely insane: one horror, one bout.",
-        "这次恐怖的疯狂发作就是使 **{name}** 陷入不定期疯狂的那次损失消息上提供的那一次：一次恐怖，一次发作。"),
     "ev_sanity_bout": ("bout rolled: {new}",
         "掷出疯狂发作：{new}"),
     "ev_sanity_bout_over": ("the Keeper said the bout was over",
@@ -4212,8 +4210,6 @@ CATALOG: Dict[str, tuple] = {
         "掷恐惧症"),
     "sw_s_btn_roll_mania": ("Roll a mania",
         "掷躁狂症"),
-    "sw_s_pick_rolled": ("Keeper: **Add as condition** below records it on **{name}** with the bout's length; you may still name another with the bout's own button (Keeper Rulebook pp. 160-161).",
-        "守秘人：按下方的 **添加为状态** 即可将其连同发作时长记录到 **{name}** 身上；也仍可用疯狂发作消息上的按钮自行填写另一种（《守秘人规则书》第 160-161 页）。"),
     "sw_s_bout_question": ("🌀 A bout of madness was rolled for **{name}** earlier this game day ({bout}), and no Sanity is lost during a bout (Keeper Rulebook p. 156). The bot keeps no round clock: Keeper, is the bout over? If not, the loss of {loss} is given back.",
         "🌀 本游戏日早些时候已为 **{name}** 掷出一次疯狂发作（{bout}），而发作期间不会损失理智（《守秘人规则书》第 156 页）。机器人不计轮数：守秘人，这次发作结束了吗？若未结束，这 {loss} 点损失将被退回。"),
     "sw_s_btn_bout_over": ("The bout is over",
@@ -4400,8 +4396,6 @@ CATALOG: Dict[str, tuple] = {
         "🍀 **{who}** 花费 {luck} 点幸运降到 01，打破双方极难成功的平局：**{defender}** 反击并命中 **{attacker}**（Pulp 克苏鲁第 62 页）。"),
     "sw_d_not_winner": ("This side no longer wins the opposed roll (the tie was broken with Luck): there is no damage to roll here.",
         "这一方已不再赢得这次对抗检定（平局已被幸运打破）：这里没有伤害可掷。"),
-    "sw_d_soak_used": ("The Keeper's **Apply** already took this Tough Guy payment off a hit, so it is not taken off again here. For another hit, the Keeper uses `/keeper adjust`, or pay Tough Guy again in a new round.",
-        "守秘人的 **结算** 已经把这次硬汉支付从一次命中中减去，这里不会再减一次。若是另一次命中，请守秘人使用 `/keeper adjust`，或在新的一轮再次支付硬汉。"),
     # --- END sw_d ---------------------------------------------------------------------------------------------------
     # --- BEGIN sw_p: sweep P (the rest of character creation) -------------------------------------------------
     "sw_p_san_zero": ("Starting Sanity is {san}: the investigator would begin play permanently insane (Keeper Rulebook p. 156; Pulp Cthulhu p. 74). Raise POW, or change what lowers Sanity (a typed Sanity, the experience package), before Finish.",
@@ -4583,6 +4577,26 @@ CATALOG: Dict[str, tuple] = {
     "sw_k_rule_pulp_low_hp": ("low-pulp hit points",
                               "低强度生命值"),
     # --- END fx13k --------------------------------------------------------------------------------------------------
+    # --- BEGIN fx13s: fix run FX13S (Sanity, bouts, the concealed check) -------------------------------------------
+    "fx13s_bout_rolled": ("A bout of madness was rolled already for this horror of **{name}**'s: one horror, one bout. Nothing was rolled.",
+        "这次恐怖已经为 **{name}** 掷过一次疯狂发作：一次恐怖，一次发作。没有掷骰。"),
+    "fx13s_bout_rolled_line": ("The bout of madness for this horror was rolled already for **{name}**: one horror, one bout.",
+        "这次恐怖的疯狂发作已经为 **{name}** 掷过：一次恐怖，一次发作。"),
+    "fx13s_onset_bout_7e": ("🌀 Becoming insane begins with a bout of madness: for its length the Keeper runs **{name}** (Keeper Rulebook p. 156).",
+        "🌀 陷入疯狂时会先经历一次疯狂发作：发作期间由守秘人操控 **{name}**（《守秘人规则书》第 156 页）。"),
+    "fx13s_recall_no_bout": ("The Sanity point Insane recall takes is part of the bout just rolled for **{name}**: it brings no other bout (Pulp Cthulhu p. 77).",
+        "疯狂回忆扣除的那 1 点理智属于刚刚为 **{name}** 掷出的这次疯狂发作：不会再带来另一次发作（《Pulp 克苏鲁》第 77 页）。"),
+    "fx13s_reduce_waits": ("🍀 **{name}** can reduce this loss with Luck once the Keeper answers whether the bout is over: a loss during a bout is no loss, so no Luck goes on it before then.",
+        "🍀 守秘人回答疯狂发作是否已结束后，**{name}** 才能用幸运减少这次损失：发作期间的损失不算损失，所以在那之前不会为它花费幸运。"),
+    "fx13s_reduce_wait_press": ("The Keeper first answers whether the bout is over; Reduce with Luck opens after **The bout is over**. Nothing was spent.",
+        "请守秘人先回答疯狂发作是否已结束；按下 **发作已结束** 后才能用幸运减少。没有花费任何东西。"),
+    "fx13s_reduce_open": ("🍀 **{name}** may now reduce this loss with Luck: the button on the loss's post is open.",
+        "🍀 **{name}** 现在可以用幸运减少这次损失：损失消息上的按钮已开放。"),
+    "fx13s_int_fail_held": ("🧠 The INT roll (#{roll}) failed: **{name}** does not take in what they saw, so this roll brings no temporary insanity. The insanity already marked stands: *{label}*.",
+        "🧠 智力检定（#{roll}）失败：**{name}** 未能理解所见之物，因此这次检定不会带来临时性疯狂。已标记的疯狂仍然有效：*{label}*。"),
+    "fx13s_pick_rolled": ("Keeper: **Add as condition** below records it on **{name}** (named without the bout's length: it outlasts the bout); you may still name another with the bout's own button (Keeper Rulebook pp. 160-161).",
+        "守秘人：按下方的 **添加为状态** 即可将其记录到 **{name}** 身上（不带发作时长：它在发作结束后仍然存在）；也仍可用疯狂发作消息上的按钮自行填写另一种（《守秘人规则书》第 160-161 页）。"),
+    # --- END fx13s --------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

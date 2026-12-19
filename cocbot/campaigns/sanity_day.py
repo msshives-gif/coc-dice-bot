@@ -306,11 +306,12 @@ def _set(svc: CampaignService, actor_id: object, campaign_id: int, investigator_
 
 
 def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int,
-           event_id: Optional[int], lang: str) -> Optional[News]:
+           event_id: Optional[int], lang: str, part_of_bout: bool = False) -> Optional[News]:
     """After a writer logged a SAN change (event_id: its resource event): None unless it is a loss. Sets what the loss
     brings, once: indefinite insanity when it takes the day's total to a fifth of the day's starting Sanity (once a
     day), permanent insanity at 0 (once per loss). Asked again for the same loss, it finds what it set then.
-    actor_id: who made the change (the conditions and events are under their name)."""
+    actor_id: who made the change (the conditions and events are under their name). part_of_bout (fix FX13S): the loss is
+    part of a bout just rolled (Insane recall's point): no "another bout" line is logged for it."""
     if event_id is None:
         return None
     svc = CampaignService(conn)
@@ -330,7 +331,8 @@ def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investi
         ruleset = svc.channel_rules(campaign_id)[1].ruleset
         found, st, left = _judge(svc, actor_id, campaign_id, investigator_id, int(event_id), old, new, lang)
         rolled = int_rolled(conn, campaign_id, investigator_id, event_id)
-        again, first = _bout_again(svc, actor_id, campaign_id, investigator_id, int(event_id), left)
+        again, first = _bout_again(svc, actor_id, campaign_id, investigator_id, int(event_id), left,
+                                   log=not part_of_bout)
     except Exception:
         conn.rollback()
         raise
@@ -340,7 +342,7 @@ def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investi
 
 
 def _bout_again(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, event_id: int,
-                left: int) -> Tuple[Optional[Tuple[str, str]], bool]:
+                left: int, log: bool = True) -> Tuple[Optional[Tuple[str, str]], bool]:
     """lane IN: the insanity (key, label) the participant held before this loss, a bot condition still active (a
     Keeper's own free-text condition does not count), and whether this reading is the first (it logs the extra bout,
     once per loss). (None, False): sane before it, or nothing is left of the loss."""
@@ -356,6 +358,8 @@ def _bout_again(svc: CampaignService, actor_id: object, campaign_id: int, invest
     if r is None:
         return None, False
     if conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (BOUT_AGAIN, int(event_id))).fetchone():
+        return (str(r[0]), str(r[1])), False
+    if not log:
         return (str(r[0]), str(r[1])), False
     svc._log(campaign_id, actor_id, BOUT_AGAIN, investigator_id, str(r[0]), None, str(r[1]), ref_id=int(event_id))
     return (str(r[0]), str(r[1])), True
@@ -735,22 +739,30 @@ def mythos_zero(conn: sqlite3.Connection, investigator_id: int, line: int = 0) -
 
 
 def bout_refusal(conn: sqlite3.Connection, news: "News", insanity_event: Optional[int] = None) -> Optional[Msg]:
-    """Why a loss post's bout buttons no longer act: the loss was reverted or nothing is left of it; for the bout after
-    an INT roll's success (insanity_event), the hero no longer holds that insanity. None: they act."""
-    if loss_left(conn, news.event_id) <= 0:
-        return Msg("fx_y_bout_reverted", name=news.name)
-    if insanity_event is not None and insanity_refusal(conn, insanity_event, news.name) is not None:
-        return Msg("fx_y_bout_gone", name=news.name)
-    if insanity_event is None and conn.execute(          # fix FX2: "already insane" must still be so at the press
+    """Why a loss post's bout buttons no longer act (loss_bout_refusal for the post's loss). None: they act."""
+    return loss_bout_refusal(conn, news.campaign_id, news.investigator_id, news.event_id, news.name, insanity_event)
+
+
+def loss_bout_refusal(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, loss_event: int, name: str,
+                      insanity_event: Optional[int] = None) -> Optional[Msg]:
+    """Why a bout button kept for one loss (or for the reverted change that set an insanity again) no longer acts, read
+    from the present state (fix FX13S): the loss was reverted or nothing is left of it; a bout was rolled for it already
+    (one horror, one bout, whichever post carried the buttons); or the hero holds no insanity from that loss at the
+    press, nor one held before it (the "already insane" bout). None: they act."""
+    from cocbot.campaigns.sanity_bouts import bout_rolled
+    r = conn.execute("SELECT old_value, new_value FROM campaign_events WHERE event_id=?", (int(loss_event),)).fetchone()
+    is_loss = r is not None and r[0] is not None and r[1] is not None and (_int(r[1]) or 0) < (_int(r[0]) or 0)
+    if is_loss and loss_left(conn, loss_event) <= 0:
+        return Msg("fx_y_bout_reverted", name=name)
+    if bout_rolled(conn, loss_event):
+        return Msg("fx13s_bout_rolled", name=name)
+    if conn.execute(                                    # an insanity from this loss, or one held before it, still held
             "SELECT 1 FROM campaign_conditions c JOIN campaign_events e ON e.kind=? AND e.old_value = "
             "CAST(c.condition_id AS TEXT) WHERE c.campaign_id=? AND c.investigator_id=? AND c.removed_at IS NULL AND "
-            "c.bot_key IN ('indefinite', 'temporary', 'permanent') AND e.event_id<? AND IFNULL(e.ref_id, 0)<>?",
-            (INSANITY, int(news.campaign_id), int(news.investigator_id), int(news.event_id),   # fix FX3: held at the
-             int(news.event_id))).fetchone() is None:                                         # loss, as _bout_again
-
-        return Msg("fx2_bout_not_insane", name=news.name)
+            "c.bot_key IN ('indefinite', 'temporary', 'permanent') AND (IFNULL(e.ref_id, 0)=? OR e.event_id<?)",
+            (INSANITY, int(campaign_id), int(investigator_id), int(loss_event), int(loss_event))).fetchone() is None:
+        return Msg("fx_y_bout_gone" if insanity_event is not None else "fx2_bout_not_insane", name=name)
     return None
-
 
 def latest_san_event(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) -> Optional[int]:
     """The latest SAN resource event of a participant (for a writer that does not hand back its event's id)."""
@@ -770,5 +782,5 @@ def pulp_san_event(conn: sqlite3.Connection, pulp_event_id: Optional[int]) -> Op
 
 __all__ = ["BOUT_AGAIN", "DayRow", "DayState", "INDEFINITE", "INT_LOSS", "IntResult", "Insanity", "MythosResult", "News",
            "PERMANENT", "Settled", "StillHeld", "TEMPORARY", "Withdrawal", "assess", "loss_left", "reduced_to", "rejudge",
-           "settle_in_tx", "begin_day", "bout_refusal", "insanity_refusal", "check_int", "current_day", "day_line", "day_state",
+           "settle_in_tx", "begin_day", "bout_refusal", "loss_bout_refusal", "insanity_refusal", "check_int", "current_day", "day_line", "day_state",
            "int_result", "int_rolled", "latest_san_event", "mythos", "pulp_san_event"]

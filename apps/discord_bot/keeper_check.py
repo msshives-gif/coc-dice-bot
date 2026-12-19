@@ -105,11 +105,14 @@ def concealed_notes(db_path: str, roll, lang: str) -> list:
     return out
 
 
-def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: object) -> discord.Embed:
-    from apps.discord_bot.roll_views import roll_embed
+def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: object,
+           asked: str = "regular") -> discord.Embed:
+    from apps.discord_bot.roll_views import difficulty_dropped_line, roll_embed
+    from types import SimpleNamespace
     line = render(code, lang, name=roll.investigator_name or "?", keeper=mention(keeper))
-    return roll_embed(db_path, roll, keeper_name, lang, extra_lines=[line] + concealed_notes(db_path, roll, lang),
-                      buttons=False)
+    dropped = difficulty_dropped_line(SimpleNamespace(difficulty=asked or "regular"), roll, lang)   # fix FX13S
+    return roll_embed(db_path, roll, keeper_name, lang,
+                      extra_lines=[line] + dropped + concealed_notes(db_path, roll, lang), buttons=False)
 
 
 async def check_command(db_path: str, interaction: discord.Interaction, investigator: str, subject: str,
@@ -130,7 +133,7 @@ async def check_command(db_path: str, interaction: discord.Interaction, investig
         await reply_error(interaction, e, ctx)
         return
     name = interaction.user.display_name
-    embed = _embed(db_path, roll, name, ctx.lang, "ks_concealed_line", interaction.user.id)
+    embed = _embed(db_path, roll, name, ctx.lang, "ks_concealed_line", interaction.user.id, difficulty)
     view = PostConcealedView(db_path, roll.id, camp.id, name, ctx.lang)
     await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 

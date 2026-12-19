@@ -393,7 +393,7 @@ who names no one gets a plain result. The result names that investigator. What a
   outside one the investigator's player presses it and the sheet's writers apply it, shown to them.
 - **Add as condition** (campaign only, the Keepers): a Keeper-panel condition from the entry and the rolled duration
   ("Rage, 5 rounds", "Blinded, 4 rounds"); for a phobia or mania the Keeper types which in a one-line form
-  ("Phobia: spiders, 7 rounds"); the summary bout's Phobia and Mania get no duration. Either bout's Amnesia offers
+  ("Phobia: spiders"; fix FX13S, ours: a phobia or mania outlasts the bout, so its condition carries no bout length). Either bout's Amnesia offers
   no such button: in a campaign the bot sets its own condition ("Talents suspended", below in "Talents in play").
 - **Add <talent> to <name>**: an insane talent from the insane-talent table, or each random talent, added as
   `/pulp talent_add` adds it, pressed by the investigator's player.
@@ -402,11 +402,14 @@ who names no one gets a plain result. The result names that investigator. What a
   about the investigator (with its own next steps) and takes the talent's 1 SAN through the campaign's writer, with a
   history line keyed to the roll; once per roll (a pushed or replaced roll shares it). Sweep S: the button does all of
   the talent's failure (p. 77): it also makes a hero who held no insanity the bot set temporarily insane (1D10 hours,
-  the condition set, keyed to that loss), and the roll's line tells the Keeper to take nothing by hand.
+  the condition set, keyed to that loss), and the roll's line tells the Keeper to take nothing by hand. Fix FX13S: that
+  point is part of the bout just rolled (p. 77): its post offers no other bout, also when it is the loss that takes the
+  day's total to a fifth (the indefinite insanity is set and said, its bout is this one), and no "another bout" line is
+  logged for it.
 - **Roll a phobia** / **Roll a mania** (sweep S): a bout result that gives a new phobia or mania (Pulp's and the 7e
   tables') carries, beside **Add as condition**, a button that rolls 1D100 on the Keeper Rulebook's list (pp. 160-161,
   names only, English and Chinese); its post has its own **Add as condition**, which adds the bout's condition named
-  with the rolled one ("Phobia: Claustrophobia, 4 rounds"); the free-text form stays. `/pulp table` also rolls either
+  with the rolled one ("Phobia: Claustrophobia", no bout length: fix FX13S); the free-text form stays. `/pulp table` also rolls either
   list, and the two standard 7e bout tables (item 3.8).
 
 Each button works once.
@@ -854,7 +857,7 @@ mention them: offering them to Pulp heroes as well is **ours**.
 | 2.2 | It's Only a Scratch: 20 Luck for an immediate 1D6 hit points, not above maximum | 61 | assist (refused at maximum hit points) |
 | 2.3 | Avoiding Certain Death: all Luck, needs at least 30; regain 1D6+1 hit points; Luck is 0 afterwards | 61, 67 | assist (the post says a Sanity roll follows and carries **Roll Sanity**, an ordinary SAN check; in a campaign the Keeper's **Sanity loss** follows as on any SAN check. Our reading: the near-death Sanity roll of 2.17 applies) |
 | 2.4 | Ignore a melee weapon fumble or firearm malfunction: 10 Luck; the roll itself is unchanged and still fails | 61 | assist (a Pulp hero's fumbled Fighting or Firearms check carries **Ignore the fumble**, once, where the campaign allows it; the roll's message then says it was ignored. Lane Wn: `/pulp shrug_fumble` typed when the hero's latest roll in the last 30 minutes is not a fumble, or there is none, or its fumble was already ignored, says so on the confirmation and is still allowed; a Firearms roll that is not a fumble says nothing, the bot not knowing the weapon's malfunction number (section 7). Sweep C: a malfunction number on the sheet is judged on the roll or at its damage button, which say the shot does not fire, that Luck cannot buy it and that this spend stops the jam (docs/ROLLS.md section 13) |
-| 2.5 | Halve a Sanity loss after a failed Sanity roll: Luck equal to twice the loss; Resilient may then reduce the remainder 1 for 1. Resilient can also be used alone on the full loss (`/pulp sanity halve:False`): the talent's own entry (p. 25) asks for no halving first | 61, 25 | assist (the bot subtracts the remaining loss from SAN, never below 0, with the reminder for a loss of 5 or more; in a campaign it is logged as a Sanity change the Keeper can revert, the Luck as before. Lane Wn: with no Sanity roll by the hero in the last 30 minutes, after a successful one (halving only), after a reduction already made since it, or (in a campaign) when the Keeper's **Sanity loss** already took it, the confirmation says so first and the spend is still allowed). Sweep S: on a Sanity roll's loss in a campaign, **Reduce with Luck** is offered only after a failed roll, or after a success for a hero with Resilient, whose points it then takes with no halving (p. 25); the reduction gives back the difference between the loss as made and as reduced, added to SAN as it is now, whatever changed it since (never above the maximum) |
+| 2.5 | Halve a Sanity loss after a failed Sanity roll: Luck equal to twice the loss; Resilient may then reduce the remainder 1 for 1. Resilient can also be used alone on the full loss (`/pulp sanity halve:False`): the talent's own entry (p. 25) asks for no halving first | 61, 25 | assist (the bot subtracts the remaining loss from SAN, never below 0, with the reminder for a loss of 5 or more; in a campaign it is logged as a Sanity change the Keeper can revert, the Luck as before. Lane Wn: with no Sanity roll by the hero in the last 30 minutes, after a successful one (halving only), after a reduction already made since it, or (in a campaign) when the Keeper's **Sanity loss** already took it, the confirmation says so first and the spend is still allowed). Sweep S: on a Sanity roll's loss in a campaign, **Reduce with Luck** is offered only after a failed roll, or after a success for a hero with Resilient, whose points it then takes with no halving (p. 25); fix FX13S: with the campaign's halving switched off, only to a hero with Resilient; the reduction gives back the difference between the loss as made and as reduced, added to SAN as it is now, whatever changed it since (never above the maximum) |
 | 2.6 | Stay conscious: 1 Luck for the current round, doubling each further round (2, 4, 8...) | 61 | assist (the spend answers a failed CON roll to stay conscious, or being knocked out: 0 hit points, dying included (ours). A failed wound **Roll CON**'s post, and a post that knocks a Pulp hero out at 0 without dying, carry **Stay conscious (Luck)** for round 1, for that player, once; `/pulp conscious` does the same. In a campaign the round paid lifts the Unconscious mark the bot holds; the public post of the round paid offers the next round at its cost (for the player) and **Falls unconscious** (for the player or a Keeper): the bot does not follow rounds, so one of them presses it when the hero stops paying, and the mark comes back where it still fits; pressed again, it says the mark is already back. Cancelling the next round's confirmation leaves that post's buttons working; a next round the hero has not the Luck for is said, and the bot puts the mark back itself. Nothing is offered before the CON roll is made. A paid round keeps the hero awake only while the wound it answers stands: once the hit that set the mark, the mark or its lifting is reverted, or the mark no longer fits the sheet, the next round's button and Confirm spend nothing and say so. The confirmation says first when the hero holds no Unconscious mark and no paid round keeps them awake, or is marked Dead, or when the round typed is not the one the bot believes (one more than the last round paid since the mark was lifted, else 1), naming that round and why; on the personal sheet the bot keeps no marks: the confirmation says so (the Luck is taken and nothing else changes) and names the round, after a round paid in the last 30 minutes. Still allowed) |
 | 2.7 | Luck cannot be spent on Luck rolls, damage rolls, pushed rolls, Sanity rolls or experience checks | 62 | auto (existing) |
 | 2.8 | A success made with any Luck spent earns no experience check | 62 | auto (pulp: differs from the 7e staff ruling the bot follows for standard rolls) |
@@ -1008,11 +1011,15 @@ and buttons); migration 118.
   campaign rolls Pulp's tables (items 3.1, 3.2), a standard 7e campaign the Keeper Rulebook's (item 3.8).
 - **The INT roll** (pp. 155-156): a loss of 5 or more from one change carries **Roll INT: <name>** for that player, an
   ordinary INT check posted as `/check` posts it. The bot reads its result for them: a failure holds together (no
-  insanity); a success is temporarily insane, for 1D10 hours that the bot rolls and posts, with the condition
+  temporary insanity; fix FX13S: when the investigator already holds an insanity the bot set, the result says that one
+  stands); a success is temporarily insane, for 1D10 hours that the bot rolls and posts, with the condition
   *Temporarily insane (N hours)*; the Keeper is offered the bout-of-madness buttons, Pulp's tables in a Pulp campaign
-  (items 3.1 and 3.2), the 7e tables in a standard 7e one (item 3.8; sweep S). Once per loss. When the same loss also
-  made the investigator indefinitely insane, the bout is the one on the loss's post (one horror, one bout: ours) and
-  the INT post says so. Sweep S: the INT roll is posted with no **Spend Luck** and no **Push**, and a line says why:
+  (items 3.1 and 3.2), the 7e tables in a standard 7e one (item 3.8; sweep S). Once per loss. Fix FX13S (ours): one
+  horror, one bout, read from the present state: every bout a loss's buttons roll is recorded against that loss, so
+  whichever post carries them (the loss's own, the INT success's, a revert's), a second is refused in words and a post
+  made after it says the bout was rolled already; the INT success post carries the bout buttons unless it was. A bout
+  button refuses only when the loss was reverted, its bout was rolled, or the investigator holds no insanity from that
+  loss (nor one held before it) at the press. Sweep S: the INT roll is posted with no **Spend Luck** and no **Push**, and a line says why:
   its success makes the hero insane, so the bot offers neither (ours; the book leaves it open).
 - **Zero** (p. 156): a loss that takes Sanity to 0 says the investigator is permanently insane and sets *Permanently
   insane*.
@@ -1039,6 +1046,9 @@ and buttons); migration 118.
   permanent) is one episode, so it carries one **The Mythos caused it** (one Mythos gain per loss).
 - **Reduced or reverted (ours).** A loss reduced with Luck (**Reduce with Luck**, halving or Resilient) counts as what
   is left of it, on the day the loss was made (yesterday's loss reduced today changes yesterday's total, not today's).
+  Fix FX13S: a reduction that withdraws the insanity a loss began takes its bout buttons off the post (an INT success
+  afterwards carries its own); a revert that puts an insanity back (the reduction's give-back reverted from History, or
+  a gain reverted) carries its bout buttons on the revert's post, unless that horror's bout was rolled already.
   After any revert or reduction of a Sanity loss one rule decides what is taken back, for the day, not per loss:
   - *Temporarily insane* goes when the loss whose INT roll set it is reverted, whatever the numbers show (also when
     Maximum Sanity keeps current Sanity from rising).
@@ -1080,8 +1090,9 @@ and buttons); migration 118.
   (*Temporarily*, *Indefinitely* or *Permanently insane*, still on the Console), any further loss of Sanity, however
   small, brings another bout of madness: the loss's post says so in one line ("already insane: this loss brings another
   bout of madness"), by every route that posts a loss. In a Pulp campaign the post carries the two bout buttons for the
-  Keepers (items 3.1 and 3.2), once per loss (a `sanity_bout_again` line in the history marks it): a loss read again, a
-  private post, or the INT roll's reading of the same loss offer no second set (the line then points to `/pulp table`).
+  Keepers (items 3.1 and 3.2), once per loss (a `sanity_bout_again` line in the history marks it): a loss read again or
+  a private post offers no second set (the line then points to `/pulp table`); the INT roll's reading of the same loss
+  carries them only while no bout was rolled for that loss (fix FX13S, above).
   In a standard 7e campaign the post carries the 7e bout buttons the same way (sweep S, item 3.8). Not on a loss of 0,
   nor once a reduction leaves nothing of it. **Ours:** a Keeper's own free-text condition ("mad", "raving") does not
   count: the bot cannot read it; the bot does not track a temporary insanity's hours, so it counts as held until the
@@ -1093,7 +1104,9 @@ and buttons); migration 118.
   loss** button in that time is written as usual, and a second message says in one line that no Sanity is lost during
   a bout and asks: **The bout is over** (the loss stands; the bout is marked over, so later losses ask nothing) or
   **Still in the bout: no loss** (the loss's Sanity line is reverted, as the Console's Revert does, with what that
-  revert withdraws). Keepers only; one answer. Losses written another way (`/adjust`, `/keeper adjust`, a table's
+  revert withdraws). Keepers only; one answer. Fix FX13S (ours): while the question is open, the loss post's **Reduce
+  with Luck** is shown disabled and its post says it waits; **The bout is over** opens it (on the loss post, or on the
+  answer when that post cannot be edited), so no Luck is spent on a loss that "Still in the bout" then gives back. Losses written another way (`/adjust`, `/keeper adjust`, a table's
   **Apply**) do not ask.
 - **Getting used to a horror** (Keeper Rulebook p. 169). The Keeper's Sanity-loss form has an optional second box,
   **Creature**. Left blank, nothing changes. Filled, the loss is tagged with that creature (matched without regard to

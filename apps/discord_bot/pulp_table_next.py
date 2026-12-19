@@ -370,7 +370,8 @@ class TableNextView(discord.ui.View):
             return
         cond = self.entry.condition
         if cond.pick:
-            await interaction.response.send_modal(PickModal(self, b, cond.pick, TE.pick_room(cond.label, self._length())))
+            # fix FX13S: a phobia or mania outlasts the bout: named without the bout's length
+            await interaction.response.send_modal(PickModal(self, b, cond.pick, TE.pick_room(cond.label, None)))
             return
         await self.add_condition(interaction, b, None)
 
@@ -387,7 +388,7 @@ class TableNextView(discord.ui.View):
         tr = R.roll_table(PICK_TABLES[pick], rng())
         name = pick_name(pick, tr.entry, "en" if self.lang == "both" else self.lang)
         text = "\n".join([table_text(tr, self.lang, about=self.target.name),
-                          render("sw_s_pick_rolled", self.lang, name=self.target.name)])
+                          render("fx13s_pick_rolled", self.lang, name=self.target.name)])
         view = None
         if self.condition_button is not None and id(self.condition_button) not in self.used:
             view = discord.ui.View(timeout=PANEL_TIMEOUT)
@@ -417,7 +418,8 @@ class TableNextView(discord.ui.View):
         from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia
         if any(is_amnesia(k, self.entry) for k in _BOUTS) and no_pulp_talents(self.db_path, self.target):
             base = self.entry.name              # fix run Y, Y7: no pulp talents to lose, none named
-        text = TE.condition_label(base, picked, self._length())
+        # fix FX13S: a phobia or mania (an entry with a pick) outlasts the bout, so its condition carries no bout length
+        text = TE.condition_label(base, picked, None if self.entry.condition.pick else self._length())
         self.used.add(id(b))
         try:
             with get_conn(self.db_path) as conn:
@@ -551,7 +553,9 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     view = table_view(parent.db_path, lang, target, tr.entry, rolled)
     if res.changes:       # lane S2: the fixed loss's day total, insanity and Roll INT (sanity_day_views)
         from apps.discord_bot.sanity_day_views import follow, with_lines
-        extra, view, news = follow(parent.db_path, interaction.user.id, cid, iid, res.san_event, lang, host=view)
+        # fix FX13S: Insane recall's point is part of the bout just rolled (Pulp Cthulhu p. 77): no second bout
+        extra, view, news = follow(parent.db_path, interaction.user.id, cid, iid, res.san_event, lang, host=view,
+                                   part_of_bout=True)
         lines.append(with_lines(result_text(res, lang, insanity_line=news is None), extra, res.reason))
     from apps.discord_bot.pulp_amnesia import post as amnesia_post        # lane Am: talents suspended
     am_lines, am_view = amnesia_post(parent.db_path, interaction.user.id, target, table_key, tr.entry, rolled, lang)

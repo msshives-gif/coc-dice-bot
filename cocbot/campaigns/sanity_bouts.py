@@ -70,13 +70,25 @@ def pick_name(pick: str, entry, lang: str) -> str:
 
 # --- the bout an investigator may still be in ------------------------------------------------------------------
 
-def log_bout(svc, actor_id: object, campaign_id: int, investigator_id: int, table_key: str, entry_name: str) -> int:
-    """Record a bout rolled for a participant (inside the caller's transaction, or committed by the caller)."""
-    return svc._log(campaign_id, actor_id, BOUT_EVENT, investigator_id, "bout", None, f"{table_key}: {entry_name}")
+def log_bout(svc, actor_id: object, campaign_id: int, investigator_id: int, table_key: str, entry_name: str,
+             ref_id: Optional[int] = None) -> int:
+    """Record a bout rolled for a participant (inside the caller's transaction, or committed by the caller). ref_id
+    (fix FX13S): the loss (or reverted change) whose insanity the bout is for, so one horror gets one bout whichever
+    post's buttons are pressed."""
+    return svc._log(campaign_id, actor_id, BOUT_EVENT, investigator_id, "bout", None, f"{table_key}: {entry_name}",
+                    ref_id=None if ref_id is None else int(ref_id))
+
+
+def bout_rolled(conn: sqlite3.Connection, loss_event: Optional[int]) -> bool:
+    """Fix FX13S: a bout was rolled already for this loss (log_bout's ref_id)."""
+    if loss_event is None:
+        return False
+    return conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
+                        (BOUT_EVENT, int(loss_event))).fetchone() is not None
 
 
 def record_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: Optional[int], investigator_id: Optional[int],
-                table_key: str, entry_name: str) -> None:
+                table_key: str, entry_name: str, ref_id: Optional[int] = None) -> None:
     """log_bout in a transaction of its own (a bout's post is out already: a failure here loses only the reminder)."""
     if campaign_id is None or investigator_id is None:
         return
@@ -84,7 +96,7 @@ def record_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: Optiona
     svc = CampaignService(conn)
     if conn.in_transaction:
         conn.commit()
-    log_bout(svc, actor_id, int(campaign_id), int(investigator_id), table_key, entry_name)
+    log_bout(svc, actor_id, int(campaign_id), int(investigator_id), table_key, entry_name, ref_id)
     conn.commit()
 
 
@@ -131,6 +143,6 @@ def end_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inves
     return True
 
 
-__all__ = ["BOUT_EVENT", "BOUT_OVER", "BOUT_TABLES_7E", "BOUT_TABLES_PULP", "PICK_TABLES", "bout_tables",
+__all__ = ["BOUT_EVENT", "BOUT_OVER", "BOUT_TABLES_7E", "BOUT_TABLES_PULP", "PICK_TABLES", "bout_rolled", "bout_tables",
            "button_code", "end_bout", "is_bout_table", "localized", "log_bout", "open_bout", "pick_name",
            "record_bout"]

@@ -348,10 +348,19 @@ def offers_reduce(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
     tied to a failure (p. 25)."""
     if rec.lost <= 0:
         return False
-    if rec.failed:
+    if rec.failed and _halving_on(conn, rec):       # fix FX13S: with the campaign's halving off, Resilient only
         return True
     from cocbot.db import repo_investigators as repo
     return "resilient" in repo._talent_keys(conn, int(rec.investigator_id))
+
+
+def _halving_on(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
+    """Whether the loss's campaign allows halving a Sanity loss with Luck (its rule; on where it cannot be read)."""
+    from cocbot.campaigns.service import CampaignService
+    try:
+        return bool(CampaignService(conn).channel_rules(rec.campaign_id)[1].pulp_halve_san)
+    except Exception:                               # noqa: BLE001 - the button is offered, the press decides
+        return True
 
 
 def _halving_refusal(rec: SanityLoss, halve: bool) -> None:

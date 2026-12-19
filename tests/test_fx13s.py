@@ -1,0 +1,85 @@
+"""Fix run FX13S: the bout a Sanity loss brings, once per horror, read from the present state."""
+import unittest
+
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests.test_discord_layer import set_input
+from tests.test_lane_rs import ALICE, KEEPER, TABLE
+from tests.test_lane_rs3 import Message
+
+
+@unittest.skipUnless(play.HAVE_DISCORD, "discord.py not installed")
+class Fx13sTests(rs.RsBase):
+    def setUp(self):
+        super().setUp()
+        self.put(san=45, luck=50)
+
+    def press(self, button, uid=KEEPER, *dice):
+        if dice:
+            play.feed(*dice)
+        p = play.it(uid, TABLE, message=Message())
+        self.arun(button.callback(p))
+        return p
+
+    def loss(self, typed):
+        """A failed Sanity roll (80 against 45) and the Keeper's loss form: the loss's post and its view."""
+        play.feed(0, 8)
+        i = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, "SAN", 0, None, True, False, None))
+        press = self.press(i.response.calls[0][2]["view"].sanity_button)
+        modal = press.response.calls[0][1][0]
+        set_input(modal.loss, typed)
+        submit = play.it(KEEPER, TABLE)
+        self.arun(modal.on_submit(submit))
+        return submit, submit.response.calls[0][2]["view"]
+
+    def halve(self, view):
+        p = self.press(view.reduce_button, ALICE)
+        confirm = play.it(ALICE, TABLE)
+        self.arun(p.response.calls[0][2]["view"].confirm_button.callback(confirm))
+
+    def test_a_halving_that_withdraws_the_insanity_leaves_the_int_success_its_own_bout(self):
+        """B13 blocker: 10 from 45 halved to 5, INT passed: the temporary-insanity post carries working bout buttons,
+        and once one is rolled the loss post's buttons refuse (one horror, one bout)."""
+        _, view = self.loss("10")
+        sb = view.sanity_buttons
+        self.halve(view)
+        self.assertNotIn(sb.bout_buttons[0], view.children)          # the onset was withdrawn: its bout went too
+        p = self.press(sb.int_button, ALICE, 5, 0, 4)                # INT 05: temporarily insane
+        int_view = p.followup.calls[-1][1]["view"]
+        bout = self.press(int_view.buttons.bout_buttons[0], KEEPER, 3, 3, 3, 3)
+        self.assertIn("Rage", play.text_of(bout.response.calls[0]))
+        again = self.press(sb.bout_buttons[1], KEEPER, 3, 3, 3)
+        self.assertIn("rolled already", play.text_of(again.response.calls[0]))
+        self.assertEqual(self.q("SELECT COUNT(*) FROM campaign_events WHERE kind='sanity_bout'"), [(1,)])
+
+    def test_insane_recall_takes_its_point_inside_its_own_bout(self):
+        """B13 blocker: already insane (9 from 45), a failed declared Insane recall: one bout, none offered after."""
+        from cocbot.pulp.service import PulpService
+        self.adjust(san="-9")
+        PulpService(self.reader).add_talent(ALICE, self.ada_id, "insane_recall", "insane", "insanity")
+        play.feed(0, 9, 8)
+        i = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, "EDU", 0, None, True, False, "insane_recall"))
+        h = self.press(i.response.calls[0][2]["view"].bout_buttons[0], KEEPER, 3, 5, 4)
+        text, view = play.text_of(h.response.calls[0]), h.response.calls[0][2].get("view")
+        self.assertIn("brings no other bout", text)
+        self.assertFalse([b for b in (view.children if view else []) if "bout" in (b.label or "").lower()])
+
+    def test_reduce_waits_for_the_bout_question(self):
+        """B13: during a possibly running bout, Reduce with Luck opens only once the Keeper says the bout is over."""
+        b = self.adjust(san="-9")[2]["view"].buttons
+        self.press(b.bout_buttons[0], KEEPER, 6, 4, 3)
+        submit, view = self.loss("8")
+        refused = self.press(view.reduce_button, ALICE)
+        self.assertIn("first answers", play.text_of(refused.response.calls[0]))
+        self.assertEqual(self.values()[3], 50)                       # no Luck spent
+        view.message = Message()
+        self.press(submit.followup.calls[-1][1]["view"].over_button)
+        self.assertFalse(view.reduce_button.disabled)
+        self.halve(view)
+        self.assertEqual(self.values()[2:], (32, 34))                 # 36 - 4, Luck 50 - 16
+
+
+if __name__ == "__main__":
+    unittest.main()

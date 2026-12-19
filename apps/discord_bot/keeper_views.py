@@ -741,6 +741,12 @@ class HistoryView(OwnedView):
             # lane S3: a mark put back carries its buttons (Roll CON (dying), Roll CON (hourly))
             from apps.discord_bot.pulp_next import dying_view
             view = dying_view(self.ctx.db_path, states, self.ctx.lang, f"rv:{event_id}")
+            from apps.discord_bot.sanity_day_views import revert_bouts     # fix FX13S: an insanity back, its bout
+            bout_lines, bout_view = revert_bouts(self.ctx.db_path, withdrawn, self.ctx.lang)
+            post += "".join("\n" + line for line in bout_lines)
+            if bout_view is not None:
+                from apps.discord_bot.pulp_next import join_views
+                view = join_views(view, bout_view)
             return t(self.ctx, "kp_reverted"), (self.campaign_id, post, view)
         prompt = t(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}"))
         with campaigns(self.ctx) as svc:        # fx12c, R5: a mark's removal reverted with its heal says the HP change

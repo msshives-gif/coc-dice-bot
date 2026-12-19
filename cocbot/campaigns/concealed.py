@@ -44,6 +44,9 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
         if target.investigator is None:                                 # a plain number is not their value
             raise ValidationError(Msg("ks_subject_needed", name=inv.name))
         plan = CheckPlan(target, rules, camp, version, None, hidden=True)
+        from cocbot.rolls.rules import NO_DICE_SUBJECTS     # fix FX13S: SAN and Luck at Regular only, as /check rolls them
+        if getattr(target, "kind", None) == "characteristic" and str(getattr(target, "key", "")).upper() in NO_DICE_SUBJECTS:
+            difficulty = "regular"
         if title is not None:
             plan = title(plan)
         from cocbot.pulp.roll_talents import RollTalentService       # /check's automatic talent die
