@@ -198,8 +198,13 @@ def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
     Rating, with ⚠ outside credit_range (the occupation's (min, max); without it the value alone) and what it
     buys (money_line); credit: the Credit Rating the sheet has (without it, the check's row); then how the
     budgets are worked out."""
-    lines = [_pool("budget_occ", check.occupation_budget.total, check.occupation_spent, lang),
-             _pool("budget_int", check.interest_budget.total, check.interest_spent, lang)]
+    quick = getattr(check, "quick", None)          # batch fifteen C: the quick-fire skill step in place of the budgets
+    if quick is not None:
+        lines = [quick_line(quick, lang),
+                 _pool("b15c_budget_other", check.interest_budget.total, check.interest_spent, lang)]
+    else:
+        lines = [_pool("budget_occ", check.occupation_budget.total, check.occupation_spent, lang),
+                 _pool("budget_int", check.interest_budget.total, check.interest_spent, lang)]
     if pulp:
         lines.append(_pool("pc_budget_arch", check.archetype_budget, check.archetype_spent, lang))
     if check.package_budget is not None:
@@ -215,6 +220,9 @@ def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
                                 hi=hi))
         lines.append(money_line(credit, lang))
     how = f"{budget_explanation(check.occupation_budget, lang)}; {budget_explanation(check.interest_budget, lang)}"
+    if quick is not None:
+        from cocbot.pulp import quick_skills
+        how = render("b15c_how", lang, array=", ".join(map(str, quick_skills.VALUES)))
     if pulp:       # the archetype's name is English-only data: in both languages, said once (lane U1)
         arch_lang = "en" if lang == "both" else lang
         how += "; " + (render("pc_budget_arch_none", arch_lang) if check.archetype_budget is None else
@@ -222,6 +230,19 @@ def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
                               name=archetype_name or "?"))
     lines.append(f"_{how}_")
     return "\n".join(lines)
+
+
+def quick_line(quick, lang: str) -> str:
+    """batch fifteen C: the quick-fire values given and still to give (cocbot.pulp.quick_skills.Fit), and what a low
+    Credit Rating leaves to share."""
+    text = (render("b15c_pool_quick", lang, given=", ".join(map(str, quick.given)) or "—",
+                   left=", ".join(map(str, quick.missing))) if quick.missing
+            else render("b15c_pool_quick_done", lang))
+    if quick.spare:
+        from cocbot.pulp.quick_skills import VALUES
+        text += " · " + render("b15c_pool_spare", lang, cr=min(VALUES) - quick.spare, extra=quick.extra,
+                               spare=quick.spare)
+    return text
 
 
 def _pool(code: str, total: Optional[int], spent: int, lang: str) -> str:

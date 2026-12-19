@@ -175,16 +175,15 @@ class LiveTests(Base):
 
 # --- invariant 8: the campaign's number of talents ---------------------------------------------------------------
 class TalentsTests(Base):
-    def test_sweep_o_fewer_is_a_note_only_where_the_book_says_up_to(self):
-        """sweep O (Pulp pp. 8, 42): at 4 (high pulp, "up to four") two talents are a note; at 2 one stops Finish."""
-        for n, chosen, error in ((4, THREE[:2], False), (2, THREE[:1], True)):
+    def test_b15c_the_campaigns_number_is_exact(self):
+        """batch fifteen C (the owner's decision; Pulp pp. 8, 42): fewer talents than the campaign's number stops Finish
+        at every number, the 1 and 4 once read as "up to" included."""
+        for n, chosen in ((4, THREE[:2]), (1, ())):
             with self.subTest(n=n):
                 i = self.hero(self.campaign(ruleset="pulp", pulp_talents=n), "pulp", "pulp_elected_official",
                               "adventurer")
                 self.pulp.set_creation_talents(ALICE, i, chosen)
-                check = self.review(i)
-                self.assertEqual("sw_o_talents_fewer" in codes(check.warnings), not error)
-                self.assertEqual(bool({"talents_too_few", "u1_talents_too_few_1"} & set(codes(check.errors))), error)
+                self.assertTrue({"talents_too_few", "u1_talents_too_few_1"} & set(codes(self.review(i).errors)))
 
     def test_a_pulp_campaigns_number_decides_the_talents(self):
         cid = self.campaign(ruleset="pulp", pulp_talents=3)

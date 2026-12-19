@@ -275,6 +275,8 @@ class CreationCheck:
     # lane X: an experience package's points (None: no package with points)
     package_budget: Optional[int] = None
     package_spent: int = 0
+    # batch fifteen C: a quick-fire Pulp hero's skill step (cocbot.pulp.quick_skills.Fit); None: the ordinary budgets
+    quick: Optional[object] = None
 
     @property
     def package_unspent(self) -> int:

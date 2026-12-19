@@ -142,6 +142,8 @@ def _error_fix(r: R, m) -> Optional[Fix]:
         return Fix(line, _btn(r, "u5_fix_age", min=p.get("min"), package=p.get("package")), ("bio",), 8, True)
     if code == "sw_p_own_twin":                     # sweep P: the points go to Language (Own)
         return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
+    if code is not None and code.startswith("b15c_err_"):    # batch fifteen C: the quick-fire values and +20s
+        return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
     if code is not None and (code.startswith("over_max") or code in ("pulp_over_limit", "not_occ_skill_has_points",
                                                                      "mythos_no_raise", "ha_over_cap_review")):
         return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
@@ -155,6 +157,8 @@ def _warning_fix(r: R, m) -> Fix:
         return Fix(line, _btn(r, "u5_fix_spend_occ", n=p.get("n")), ALLOC, 5)
     if code == "warn_int_unspent":
         return Fix(line, _btn(r, "u5_fix_spend_int", n=p.get("n")), ALLOC, 5)
+    if code == "b15c_warn_others":                  # batch fifteen C: the five +20s
+        return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
     if code == "warn_arch_unspent":
         return Fix(line, _btn(r, "u5_fix_spend_arch", n=p.get("n")), ARCH_POINTS, 6)
     if code == "xp_warn_unspent":

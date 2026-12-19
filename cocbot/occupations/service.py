@@ -32,12 +32,14 @@ from cocbot.occupations import catalogue
 from cocbot.occupations.catalogue import CatalogueError, Occupation
 from cocbot.rulesets import base_override, normalize
 from cocbot.pulp import data as pulp_data
+from cocbot.pulp import quick_skills as QS
 from cocbot import specializations as specs
 from cocbot.occupations.rules import (
     CTHULHU_MYTHOS,
     MODE_ADD,
     MODE_SET,
     ArchetypeBatchResult,
+    Budget,
     SkillCap,
     BatchResult,
     CreationCheck,
@@ -55,6 +57,7 @@ from cocbot.occupations.rules import (
     pick_positions,
     slot_options,
     validate_pick,
+    name_first,
 )
 
 STEPS = ("characteristics", "age", "occupation", "choices", "allocation", "review")      # age: lane AG
@@ -86,6 +89,14 @@ class BatchRejected(ValidationError):
 class ChoicesChanged(InvalidState):
     """A confirmed change of occupation choices no longer matches the saved state the player was shown
     (another panel saved in between); nothing was saved."""
+
+
+class QuickRejected(ValidationError):
+    """batch fifteen C: quick-fire values refused; nothing saved. ``result``: CreationService.preview_quick's."""
+
+    def __init__(self, result) -> None:
+        super().__init__(result.errors[0])
+        self.result = result
 
 
 class ArchetypeRejected(ValidationError):
@@ -605,18 +616,20 @@ class CreationService:
         if mode not in (MODE_SET, MODE_ADD):
             raise ValidationError(f"Unknown mode {mode!r}.")
         current = load_points(self.conn, inv.id)
-        budgets = (occupation_budget(occ, inv.characteristics, inv.skill_point_stat).total,
-                   interest_budget(inv.characteristics).total)
+        budgets = self._budget_totals(inv, occ, current)
         names = skill_display_names(self.conn, list(proposals))
         for key in proposals:
             if not skill_offered(self.conn, inv.ruleset, key):
                 raise ValidationError(Msg("skill_not_in_ruleset", names, skill=key))
         cap = self.creation_cap(inv)
         if inv.is_pulp:   # archetype points count towards totals; no 99 cap (docs/PULP.md 1.13, 1.15)
-            return evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
-                                  skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names,
-                                  skill_max=SKILL_MAX, archetype_points=_extra_points(self.conn, inv),
-                                  cap=cap)
+            result = evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
+                                    skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names,
+                                    skill_max=SKILL_MAX, archetype_points=_extra_points(self.conn, inv),
+                                    cap=cap)
+            if QS.applies(inv):
+                self._quick_batch(occ, inv, result, names)
+            return result
         return evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
                               skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names, cap=cap,
                               archetype_points=_extra_points(self.conn, inv))    # lane X: package points count
@@ -731,6 +744,7 @@ class CreationService:
                            package_points=pkg_points)
         mythos_ceiling(c)                                       # fx12b
         experience.check(self.conn, inv, c, pkg_points, names)
+        self._quick_check(inv, occ, c, points, names)           # batch fifteen C: the quick-fire skill step
         c.warnings = [w for w in c.warnings if getattr(w, "code", None) != "warn_age"]   # docs/PULP.md 1.4
         self._pulp_checks(inv, c, points, arch_points, talents_allowed, names, occ.key)
         c.warnings += self._family_warnings(inv, points, arch_points, manual, names)
@@ -962,6 +976,126 @@ class CreationService:
             self.conn.commit()
         return self.investigators.get(actor_id, inv.id)
 
+    # --- batch fifteen C: the quick-fire skill step (cocbot.pulp.quick_skills; Pulp Cthulhu p. 41) -------------------
+    def _budget_totals(self, inv: Investigator, occ: Occupation,
+                       points: Dict[str, Tuple[int, int]]) -> Tuple[Optional[int], Optional[int]]:
+        """The (occupation, interest) totals the ordinary writers judge against. A quick-fire hero's occupation points
+        are its quick-fire values (as many as it holds now: none to add here) and its interest the five +20s."""
+        if QS.applies(inv):
+            return sum(o for o, _ in points.values()), QS.INTEREST_BUDGET
+        return (occupation_budget(occ, inv.characteristics, inv.skill_point_stat).total,
+                interest_budget(inv.characteristics).total)
+
+    def _quick_batch(self, occ: Occupation, inv: Investigator, result: BatchResult, names: Dict[str, str]) -> None:
+        """An ordinary points batch of a quick-fire hero: occupation points are refused (the values have their own
+        form), and the +20s are judged as Review judges them."""
+        if any(ch.new[0] != ch.old[0] for ch in result.changes):
+            result.errors[:] = [e for e in result.errors if getattr(e, "code", None) != "batch_occ_over"]
+            result.errors.insert(0, Msg("b15c_occ_by_form"))
+        occ_keys = set(occupation_skills(occ, load_picks(self.conn, inv.id)))
+        rows = [SimpleNamespace(key=ch.key, interest_points=ch.new[1], is_occupation_skill=ch.key in occ_keys)
+                for ch in result.changes if ch.new[1] != ch.old[1]]
+        result.errors.extend(QS.other_problems(rows, names))
+
+    def _quick_check(self, inv: Investigator, occ: Occupation, c: CreationCheck, points: Dict[str, Tuple[int, int]],
+                     names: Dict[str, str]) -> None:
+        """Review and Finish of a quick-fire hero: the values in place of the occupation budget (each once, on the
+        occupation's skills and Credit Rating), the five +20s in place of the interest budget."""
+        if not QS.applies(inv):
+            return
+        drop = ("occ_overspent", "int_overspent", "warn_occ_unspent", "warn_int_unspent")
+        c.errors = [e for e in c.errors if getattr(e, "code", None) not in drop]
+        c.warnings = [w for w in c.warnings if getattr(w, "code", None) not in drop]
+        c.occupation_budget = Budget(c.occupation_spent)
+        c.interest_budget = Budget(QS.INTEREST_BUDGET)
+        if c.interest_spent > QS.INTEREST_BUDGET:
+            c.errors.append(Msg("int_overspent", n=c.interest_spent - QS.INTEREST_BUDGET))
+        elif c.interest_remaining:
+            c.warnings.append(Msg("b15c_warn_others", n=-(-c.interest_remaining // QS.OTHER_BOOST)))
+        f = QS.fit(QS.assigned_values(points, creation_bases(self.conn, inv), occ.credit_max), occ.credit_max)
+        c.errors += QS.problems(f, complete=True)
+        c.errors += QS.other_problems(c.rows, names)
+        import dataclasses
+        c.quick = dataclasses.replace(f, others=sum(1 for r in c.rows if r.interest_points and not r.is_occupation_skill))
+
+    def preview_quick(self, inv: Investigator, values: Dict[str, int]) -> SimpleNamespace:
+        """What saving quick-fire values (skill key -> the value; 0: none) would do, nothing written: changes as
+        (key, occupation points before, after) and the refusals."""
+        occ = self._require_occupation(inv)
+        if not QS.applies(inv):
+            raise InvalidState(Msg("b15c_not_quick"))
+        names = skill_display_names(self.conn, list(values))
+        bases = creation_bases(self.conn, inv)
+        current = load_points(self.conn, inv.id)
+        occ_keys = set(occupation_skills(occ, load_picks(self.conn, inv.id)))
+        manual = self.unreconciled(inv)
+        errors: List[Msg] = []
+        changes: List[Tuple[str, int, int]] = []
+        final = dict(current)
+        for key, value in values.items():
+            v = int(value)
+            if not skill_offered(self.conn, inv.ruleset, key):
+                errors.append(Msg("skill_not_in_ruleset", names, skill=key))
+                continue
+            base = bases.get(key)
+            if v and key not in occ_keys:
+                errors.append(Msg("b15c_err_not_occ", names, skill=key))
+                continue
+            if v and specs.is_family(key):
+                errors.append(name_first(key, names))
+                continue
+            if base is None:
+                errors.append(Msg("base_unknown", names, skill=key))
+                continue
+            if v and v <= int(base):
+                errors.append(Msg("b15c_err_base", names, skill=key, value=v, base=base))
+                continue
+            if key in manual:
+                errors.append(Msg("reconcile_first", names, skill=key, value=manual[key]))
+                continue
+            old_o, old_i = current.get(key, (0, 0))
+            new_o = v - int(base) if v else 0
+            if new_o != old_o:
+                changes.append((key, old_o, new_o))
+                final[key] = (new_o, old_i)
+        f = QS.fit(QS.assigned_values(final, bases, occ.credit_max), occ.credit_max)
+        errors += QS.problems(f, complete=False)
+        return SimpleNamespace(changes=changes, errors=errors, fit=f)
+
+    def set_quick_skills(self, actor_id: object, investigator_id: int, values: Dict[str, int],
+                         pending: Sequence[Tuple[str, str, str]] = (), expect_rev: Optional[int] = None) -> Investigator:
+        """Save quick-fire values (preview_quick): all of them or none (QuickRejected). Stored as occupation points,
+        the value less the skill's base, so every reader of points sees them."""
+        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
+            self._require_draft(inv)
+            specs.ensure_all(self.conn, pending)
+            resolved: Dict[str, int] = {}
+            for skill, value in values.items():
+                sd = resolve_skill(skill, conn=self.conn)
+                if sd is None:
+                    raise ValidationError(Msg("unknown_skill", text=repr(str(skill))))
+                resolved[sd.key] = int(value)
+            result = self.preview_quick(inv, resolved)
+            if result.errors:
+                raise QuickRejected(result)
+        if not result.changes:
+            self.conn.rollback()
+            return inv
+        try:
+            for key, _, new_o in result.changes:
+                self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
+                                  "AND source='manual' AND specialization=''", (inv.id, key))
+                self.conn.execute(
+                    "INSERT INTO investigator_skill_points (investigator_id, skill_key, occupation_points) VALUES (?, ?, ?) "
+                    "ON CONFLICT(investigator_id, skill_key) DO UPDATE SET occupation_points=excluded.occupation_points",
+                    (inv.id, key, new_o))
+            self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
+                              "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
+            return self._commit_and_reload(actor_id, inv, "allocation")
+        except Exception:
+            self.conn.rollback()
+            raise
+
     # --- reconciling hand-entered values ------------------------------------------------
     def unreconciled(self, inv: Investigator) -> Dict[str, int]:
         """Hand-entered values that differ from base and therefore block validation."""
@@ -1015,11 +1149,10 @@ class CreationService:
             cur_o, cur_i = points.get(sd.key, (0, 0))
             spent_o = sum(o for k, (o, _) in points.items() if k != sd.key)
             spent_i = sum(i for k, (_, i) in points.items() if k != sd.key)
-            ob = occupation_budget(occ, inv.characteristics, inv.skill_point_stat).total
-            ib = interest_budget(inv.characteristics).total
+            ob, ib = self._budget_totals(inv, occ, points)
             picks = load_picks(self.conn, inv.id)
             use_o = 0
-            if sd.key in occupation_skills(occ, picks) and ob is not None:
+            if sd.key in occupation_skills(occ, picks) and ob is not None and not QS.applies(inv):   # b15c: values
                 use_o = max(0, min(needed, ob - spent_o))
             use_i = needed - use_o
             cap = self.creation_cap(inv)
@@ -1049,6 +1182,6 @@ class CreationService:
                 raise
 
 
-__all__ = ["ArchetypeRejected", "BatchRejected", "CharacterError", "CreationService", "MODE_ADD", "MODE_SET", "STEPS",
+__all__ = ["ArchetypeRejected", "BatchRejected", "QuickRejected", "CharacterError", "CreationService", "MODE_ADD", "MODE_SET", "STEPS",
            "UnspentPulpPoints", "archetype_skill_keys", "load_archetype_points", "load_package_points", "load_picks", "load_points",
            "skill_bases", "skill_offered", "sync_allocated_skills", "talent_starting_values"]

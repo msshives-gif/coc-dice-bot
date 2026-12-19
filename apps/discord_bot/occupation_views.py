@@ -156,7 +156,15 @@ def _homebrew_occupation(pending: tuple) -> Occupation:
         issues=(), retired=False)
 
 
+def quick_fire(r: R) -> bool:
+    from cocbot.pulp import quick_skills
+    return quick_skills.applies(r.inv)
+
+
 def points_text(r: R, occ: Occupation) -> str:
+    if quick_fire(r):                   # batch fifteen C: no occupation points, the quick-fire values
+        from cocbot.pulp import quick_skills
+        return r.t("b15c_ou_points", array=", ".join(map(str, quick_skills.VALUES)))
     chars = r.inv.characteristics
     formula = occ.formula_text()
     alts = alternative_stats(occ)
@@ -247,7 +255,14 @@ def returned(r: R, occ: Occupation) -> Tuple[int, int, Optional[str]]:
     if picks:
         names = {lang: ", ".join(named(k, lang) for _, k in sorted(picks.items())) for lang in ("en", "zh")}
         lines.append(r.t("ou_return_picks", n=len(picks), skills=names))
-    if spent:
+    from cocbot.pulp import quick_skills
+    if spent and quick_skills.applies(inv):         # batch fifteen C: the quick-fire values go, and it says so
+        from cocbot.occupations.service import creation_bases
+        bases = creation_bases(r.svc.conn, inv)
+        given = sorted(((k, int(bases.get(k) or 0) + o) for k, o in spent.items()), key=lambda kv: -kv[1])
+        lines.append(r.t("b15c_return_quick",
+                         each={lang: ", ".join(f"{named(k, lang)} {v}" for k, v in given) for lang in ("en", "zh")}))
+    elif spent:
         order = sorted(spent.items(), key=lambda kv: -kv[1])
         lines.append(r.t("ou_return_points", n=sum(spent.values()),
                          each={lang: ", ".join(f"{named(k, lang)} {v}" for k, v in order) for lang in ("en", "zh")}))
@@ -296,6 +311,8 @@ def occupation_card(r: R, occ: Occupation, back: dict, pending: Optional[tuple] 
     short = _names(occ) if not pending else pending[1]
     if current:
         take = label("ou_btn_keep_named", r.lang, 80, name=short)
+    elif points and quick_fire(r):
+        take = label("b15c_btn_take_clear", r.lang, 80, name=short)
     elif points:
         take = label("ou_btn_take_return", r.lang, 80, name=short, n=points)
     elif picks:

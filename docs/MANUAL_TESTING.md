@@ -840,7 +840,7 @@ Follow the steps in order: each leaves things as the next one expects.
 6. A: preview **Cold Blooded** and **Dreamer** with the hero's talents set to 0, 1 and 4 (Pulp options).
    - [ ] At 0 it says no talents and names no required or recommended talent; at 1 and 4 Cold Blooded says "Must include: Hardened" and no other talent line.
 7. K: `/keeper rules talents:4` in C. A: `/character create campaign:Masks`, a Pulp draft, two talents, then Review.
-   - [ ] Review notes "2 of up to 4 talents chosen…" and Finish is not stopped. K: `/keeper rules talents:0`: Review now stops Finish naming both talents and "drop 2".
+   - [ ] Review says "2 of 4 pulp talents chosen." and Finish is stopped (the number is exact). K: `/keeper rules talents:0`: Review now stops Finish naming both talents and "drop 2".
 8. A finishes a hero with two talents and joins Masks; K: `/keeper rules talents:1`.
    - [ ] The rules reply lists that hero with "(2)"; the hero keeps both talents.
 9. A, a Pulp hero with Night Vision and Beady Eye and a Firearms (Air Rifle) skill: `/check Firearms (Air Rifle)` with one penalty die; with Outmaneuver, `/check Fighting (Bayonet)` for a hero holding it.
@@ -892,6 +892,13 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] The rules reply lists finished heroes in Masks that keep their own hit points; Review says Finish sets maximum HP to (CON+SIZ)/10; the finished hero has it. K: `/keeper low_hp investigator:<a finished hero> on:true` in #table: the post shows maximum and current HP before and after, the History has the line, and a second run is refused as already set.
 11. A, a standard 7e draft: **Point buy**, then **Quick fire**; a Pulp draft with an archetype: **Quick fire**.
    - [ ] Point buy prefills 460 shared out; a total of 490 or a value of 95 is refused in words with Save disabled; 455 saves and says 5 were not used; SIZ 30 is a note. Quick fire refuses a second 80; the Pulp form needs the core at 90; a Pulp draft offers no Point buy.
+12. Batch fifteen C. A, the Pulp draft of step 11 with its quick-fire characteristics saved: occupation Athlete, then the Skill points step.
+   - [ ] The first button is **Quick-fire values** (no **Type occupation points**, no formula menu); the balance says which of 80, 70, 70, 60, 60, 50, 50, 50, 40 are still to give and "Five other skills at +20".
+   - [ ] **Quick-fire values**: Climb 80, a second skill 80 → refused in words, Save off. The eight skills and Credit Rating with the nine values → saved, the sheet shows those values; **Type occupation points** is gone and **Edit one skill** with occupation points is refused, naming the form.
+   - [ ] **Type interest points**: Dodge 30 refused; Dodge, Stealth, Listen, Psychology, Spot Hidden 20 each saved; Review has no line about either; Finish works.
+   - [ ] A second draft the same way, occupation Hobo: Credit Rating 5 and the eight values plain → Review says 35 are still to share; one skill +35 above its value → the line goes.
+   - [ ] The occupation list's card for another occupation says "Quick-fire values cleared: …" and its button "… clear the quick-fire values"; taking it clears them.
+   - [ ] A Pulp draft with rolled characteristics shows **Type occupation points** as before.
 12. A, a Pulp draft: on the Archetype step preview each of the 22 archetypes (also with `/language` 简体中文).
    - [ ] Every preview has a **Suggested traits** field listing that archetype's traits (Adventurer: easily bored, tenacious, glory hunter, egotistical), and nothing is cut off.
 

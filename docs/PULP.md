@@ -34,7 +34,7 @@ form); **none** = not modelled (Keeper handles it).
 | 1.15 | No cap on points in one skill at creation; skills above 100% are allowed at the Keeper's discretion | 34, 60 | auto (pulp heroes are not held to the 99 creation cap) |
 | 1.16 | Skill list and bases as on the hero sheet. Differences from the bot's 7e list: Computer Use base 00; five psychic skills at 00 (Clairvoyance, Divination, Medium, Psychometry, Telekinesis). Lore (01, by specialization) is on the hero sheet; the Keeper Rulebook lists it too, as an uncommon skill (p. 56, pp. 68-69), so the bot offers it under both rulesets (see "Specializations") | 35-36, 84, 271 | auto |
 | 1.17 | Psychic skills need the Psychic Power talent, one psychic skill per talent; Lore needs the Lore talent; psychic powers suit a Mystic (archetype), an Occultist or a Yogi (occupations) | 25, 86 | auto (warnings, not blocks; the Lore talent covers every Lore specialization; sweep S: points on a psychic skill other than the power the talent names are warned on Review) |
-| 1.18 | Quick-fire creation: 90 in the core characteristic and 80, 70, 60, 60, 50, 50, 40 in the others; skill array 80, 70, 70, 60, 60, 50, 50, 50, 40 over eight occupation skills and Credit Rating; five other skills +20; then archetype points | 41 | assist (the characteristic array is a hint on the entry forms, and the draft editor's **Quick fire** form takes it: the core 90, the other seven each number once, refused in words otherwise (sweep P; docs/ROLLS.md "Point buy and quick fire"). The skill array is not offered: it sets skills straight to values, outside the point budgets the creation screens are built on) |
+| 1.18 | Quick-fire creation: 90 in the core characteristic and 80, 70, 60, 60, 50, 50, 40 in the others; skill array 80, 70, 70, 60, 60, 50, 50, 50, 40 over eight occupation skills and Credit Rating; five other skills +20; then archetype points | 41 | assist (the characteristic array is a hint on the entry forms, and the draft editor's **Quick fire** form takes it: the core 90, the other seven each number once, refused in words otherwise (sweep P; docs/ROLLS.md "Point buy and quick fire"). Batch fifteen C, the skill step: a draft whose characteristics are that array now (read from the characteristics, however they were entered) takes its skills the quick-fire way on the Skill points step. **Quick-fire values** (in place of occupation points; the occupation formula does not apply) takes each skill's value, not points: 80, 70, 70, 60, 60, 50, 50, 50, 40, each once, on the occupation's skills and Credit Rating, set straight whatever the base (kept as occupation points, the value less the base). A value used twice or not in the array, a skill not the occupation's, and a value not above the skill's base (**ours**: it would not raise the skill) are refused in words before anything is saved; Review and Finish list values not given. Where the occupation's Credit Rating range ends below 40 (Hobo 0-5), Credit Rating takes the 40's place at a value in its range and what it leaves of 40 is shared on top of the eight others' values; Review checks the eight carry exactly that much more (**ours**: the book says to share the excess, not how). Personal interest is five other skills at +20 each: the interest box with a budget of 100, a skill not at exactly +20 or an occupation skill refused; fewer than five is a note and Finish asks, as unspent points do. Archetype points as for any Pulp hero. Changing the occupation clears the values, and the occupation card says so before. The book offers the skill step only as part of quick-fire creation, so a draft with other characteristics keeps the point budgets; a standard 7e draft too) |
 | 1.19 | Optional: hit points (CON+SIZ)/10 for low pulp | 42 | auto (the book makes it a choice for the game: a campaign's `/keeper rules low_hp:` (off by default) decides it for the Pulp drafts made for that campaign at Finish, and Review says what Finish will set; the per-hero switch in Pulp options stays for drafts made for no campaign (a draft made for a Pulp campaign has the switch off, and its Pulp options panel says what Finish will set; fix run FX13P). A hero already finished keeps its own until a Keeper of a campaign it plays in applies the setting with `/keeper low_hp`, one participant at a time, posted where the command runs in the campaign's channel and logged in the history; the damage taken is kept across the change (ours, fix run FX13P: 20 of 24 becomes 8 of 12, and back again 20 of 24), never below 1 by this command (the post says when it stopped at 1; a hero at 0 stays at 0), and the new current hit points are logged as an ordinary hit-point change, so History and the rules that look for a later hit-point change see it. Sweep P. Fix run FXCLP: the draft's sheet, Review, its PDF and Finish read the hit points through one function, so the PDF holds the number the sheet shows) |
 | 1.20 | Optional: number of talents 0, 1, 3 or (high pulp) 4 instead of 2 | 8, 42 | auto (per-hero setting in Pulp options, 0-4, default 2, drafts only; a draft made for a Pulp campaign follows the campaign's number at Review and Finish (see "Making a character for a campaign"); for any other hero the campaign's number is compared at join and shown as a note, not a block) |
 | 1.21 | Cash and assets by Credit Rating; living standards | 35, 42; Keeper Rulebook 47 | auto (the Pulp book's 1930s table, p. 42, and the Keeper Rulebook's 1920s column, p. 47, hold the same figures, so one set serves both rulesets; the Keeper Rulebook's modern-day column is not in the bot; see "The rest of the sheet") |
@@ -281,9 +281,10 @@ as no campaign.
   removes is always accepted; one that adds is judged against the number, and while the hero holds more than the
   number the refusal says to take talents away first. At 0 the step asks for no choice. Since sweep O the campaign's
   number binds the draft: more talents than it stops Finish, and the line names the talents held and how many to drop.
-  Fewer stop Finish at 2 (mid pulp, p. 8: two talents) and at 3 (p. 42: three apiece); at 1 and 4 fewer are allowed,
-  with a note, because the book reads those as "up to" (low pulp limits talents to one or none, high pulp lets a hero
-  choose up to four; pp. 8, 42; the reading of 3 as exact is **ours**). When the Keeper changes the number,
+  Fewer stop Finish too, at every number: the campaign's number is exactly the talents a hero takes at creation, 0
+  meaning none (batch fifteen C, the owner's decision; the book gives two as standard, one or none for low pulp and
+  three for high pulp, pp. 8, 42, and reading each as exact is **ours**). Talents a Keeper grants later in play are not
+  creation and are not counted. When the Keeper changes the number,
   `/keeper rules` names the finished heroes playing in the campaign that hold more creation talents than the new
   number; the bot removes none.
 
@@ -1565,8 +1566,8 @@ Other limits:
   on the finished sheet;
 - an occupation's named specialization (Pilot (Aircraft), Latin) is a Review note only where the data names it
   (docs/OCCUPATIONS.md section 8);
-- the "up to" reading of 1 and 4 talents applies to drafts made for a campaign; a hero's own number in Pulp options
-  stays the number to take;
+- a hero's own number of talents in Pulp options (no campaign deciding it) is the number to take: fewer stops Finish,
+  more is a note;
 - a specialization in use is shared with every player and is not renamed by the bot; its spelling is
   the first one saved. The naming menu shows at most 25 (the book's suggestions, then the hero's own,
   then others') and **Type another…** reaches the rest. A name that is not plain ASCII letters and
@@ -1881,9 +1882,16 @@ Other limits:
   campaign holds as they are. The key connection marks a whole box. A Cthulhu Mythos typed by hand comes back
   after the Mythos package is changed or dropped, but while the package is taken again with a value lower than the
   typed one, the package's value is what the sheet holds. A campaign cannot choose which characteristic methods its
-  drafts may use, and the quick-fire skill array is not offered (docs/ROLLS.md "Point buy and quick fire"). A Language
+  drafts may use (docs/ROLLS.md "Point buy and quick fire"). A Language
   skill named in one language and the own language named in the other ("French" and "法语") are not seen as one, and
   a finished hero that already held both before sweep P keeps both until one is cleared.
+- the quick-fire skill step (batch fifteen C, item 1.18) follows the characteristics as they are now: a draft whose
+  characteristics are changed away from the array goes back to the point budgets with its values left as occupation
+  points (Review then judges them by the formula), and rolled characteristics that happen to be exactly the array
+  make a quick-fire hero. The values are kept as occupation points, so the Skill points list shows them as
+  "+N occupation" beside the base. A skill whose base is already at a value cannot take it, a homebrew occupation
+  with fewer than eight skills besides Credit Rating cannot place all nine values (Review says which are left), and
+  an occupation whose Credit Rating range takes none of the values (none in the catalogue) is set by the Keeper;
 - after the closing sweep's review (accepted, not built): the Medicine count reads a hit-point line written because
   a rule or the sheet changed (`/keeper low_hp`, a lower CON or SIZ) as a new wound, so one more full treatment is
   allowed after it; natural healing's own Medicine option is outside that count, so the day's extra point can be taken

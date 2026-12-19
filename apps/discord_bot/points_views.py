@@ -28,7 +28,7 @@ from cocbot.db.repo_skill_defs import resolve_skill
 from cocbot.i18n import Msg, label, localize, localized_names, render, skill_names
 from cocbot.occupations.rules import MODE_SET, alternative_stats, suggested_stat
 from cocbot.occupations.service import (
-    ArchetypeRejected, BatchRejected, ChoicesChanged, all_skill_keys, archetype_skill_keys, load_archetype_points,
+    ArchetypeRejected, BatchRejected, ChoicesChanged, QuickRejected, all_skill_keys, archetype_skill_keys, load_archetype_points,
     load_package_points, load_points, skill_bases, skill_offered,
 )
 from apps.discord_bot.creation_standing import balance, fit
@@ -53,7 +53,7 @@ def _lg(lang: str) -> str:
 def pools_for(inv, check) -> List[str]:
     """The pools this investigator has: occupation and interest always; archetype for a Pulp hero with an
     archetype; package when an experience package with points is taken."""
-    out = ["occupation", "interest"]
+    out = ["quick" if getattr(check, "quick", None) is not None else "occupation", "interest"]   # b15c
     if inv.is_pulp and check.archetype_budget is not None:
         out.append("archetype")
     if check.package_budget is not None:
@@ -61,7 +61,14 @@ def pools_for(inv, check) -> List[str]:
     return out
 
 
+def pool_code(kind: str, pool: str) -> str:
+    """The i18n code of a pool's button, title, label or word (batch fifteen C: the quick-fire values' own)."""
+    return f"b15c_{kind}_quick" if pool == "quick" else f"pts_{kind}_{pool}"
+
+
 def pool_left(check, pool: str) -> Optional[int]:
+    if pool == "quick":
+        return len(check.quick.missing)
     if pool == "occupation":
         return check.occupation_remaining
     if pool == "interest":
@@ -73,6 +80,10 @@ def pool_left(check, pool: str) -> Optional[int]:
 
 def pool_points(conn, inv, pool: str) -> Dict[str, int]:
     """skill key -> the points it has from this pool (only skills holding some)."""
+    if pool == "quick":             # batch fifteen C: the value each skill was given (base + its occupation points)
+        from cocbot.occupations.service import creation_bases
+        bases = creation_bases(conn, inv)
+        return {k: int(bases.get(k) or 0) + o for k, (o, _) in load_points(conn, inv.id).items() if o}
     if pool in ("occupation", "interest"):
         i = 0 if pool == "occupation" else 1
         return {k: v[i] for k, v in load_points(conn, inv.id).items() if v[i]}
@@ -95,7 +106,7 @@ def interest_rows(r: R, check) -> list:
 
 def box_keys(r: R, check, pool: str) -> List[str]:
     """The skills a pool's box is filled with, in the order the overview lists them."""
-    if pool == "occupation":
+    if pool in ("occupation", "quick"):
         return [row.key for row in occupation_rows(check)]
     if pool == "interest":
         return [row.key for row in interest_rows(r, check)]
@@ -113,6 +124,13 @@ def box_text(r: R, check, pool: str) -> str:
     names = skill_names(r.svc.conn, lg)
     have = pool_points(r.svc.conn, r.inv, pool)
     lines = [f"{names.get(k, k)}: {have.get(k, 0)}" for k in box_keys(r, check, pool)]
+    if pool == "quick":             # batch fifteen C
+        from cocbot.pulp import quick_skills
+        lines.append(render("b15c_note_box", lg, array=", ".join(map(str, quick_skills.VALUES))))
+        occ = r.svc.occupation_of(r.inv)
+        if occ is not None and quick_skills.low_credit(occ.credit_max):
+            lines.append(render("b15c_note_low", lg, lo=occ.credit_min, hi=occ.credit_max))
+        return "\n".join(lines)[:BOX_MAX]
     lines.append(render("pts_note_kept", lg))
     if pool == "interest":
         lines.append(render("pts_note_any", lg))
@@ -228,7 +246,7 @@ def _proposals(pool: str, entries: Dict[str, object]) -> dict:
         return {k: (v, None) for k, v in entries.items()}
     if pool == "interest":
         return {k: (None, v) for k, v in entries.items()}
-    return dict(entries)          # archetype and package: one number; BOTH: (occupation, interest) already
+    return dict(entries)          # archetype, package and quick (batch fifteen C: the values): one number;          # archetype and package: one number; BOTH: (occupation, interest) already
 
 
 def _totals(conn, inv):
@@ -258,7 +276,12 @@ def evaluate(svc, inv, pool: str, proposals: dict, pending: Sequence[tuple] = ()
     try:
         specs.ensure_all(conn, pending)
         total = _totals(conn, inv)
-        if pool in ("occupation", "interest", BOTH):
+        if pool == "quick":           # batch fifteen C: the quick-fire values
+            res = svc.preview_quick(inv, proposals)
+            for key, old, new in res.changes:
+                t = total(key)
+                out.changes.append(Change(key, t, None if t is None else t + new - old, [("quick", new - old)]))
+        elif pool in ("occupation", "interest", BOTH):
             res = svc.preview_batch(inv, proposals, MODE_SET)
             for ch in res.changes:
                 deltas = [(p, ch.new[i] - ch.old[i]) for i, p in enumerate(("occupation", "interest"))
@@ -292,7 +315,10 @@ def save(ctx: Ctx, investigator_id: int, rev: Optional[int], shown: Outcome):
     pool = shown.pool
     with creation(ctx) as (_, svc):
         try:
-            if pool in ("occupation", "interest", BOTH):
+            if pool == "quick":
+                svc.set_quick_skills(ctx.owner_id, investigator_id, shown.proposals, pending=shown.pending,
+                                     expect_rev=rev)
+            elif pool in ("occupation", "interest", BOTH):
                 svc.allocate_batch(ctx.owner_id, investigator_id, shown.proposals, MODE_SET, pending=shown.pending,
                                    expect=shown.expect, expect_rev=rev)
             elif pool == "archetype":
@@ -301,7 +327,7 @@ def save(ctx: Ctx, investigator_id: int, rev: Optional[int], shown: Outcome):
             else:
                 ExperienceService(svc.conn).allocate(ctx.owner_id, investigator_id, shown.proposals, MODE_SET,
                                                      pending=shown.pending, expect_rev=rev)
-        except (BatchRejected, ArchetypeRejected, PackageRejected):
+        except (BatchRejected, ArchetypeRejected, PackageRejected, QuickRejected):
             inv = svc.investigators.get(ctx.owner_id, investigator_id)
             return False, evaluate(svc, inv, pool, shown.proposals, shown.pending)
     return True, None
@@ -311,7 +337,7 @@ def save(ctx: Ctx, investigator_id: int, rev: Optional[int], shown: Outcome):
 
 def _delta_text(lang: str, deltas: Sequence[Tuple[str, int]]) -> str:
     sep = "，" if lang == "zh" else ", "
-    return sep.join(f"{d:+d} {render('pts_word_' + p, lang)}" for p, d in deltas)
+    return sep.join(f"{d:+d} {render(pool_code('word', p), lang)}" for p, d in deltas)
 
 
 def change_lines(lang: str, names: Dict[str, str], changes: Sequence[Change]) -> List[str]:
@@ -325,7 +351,7 @@ def change_lines(lang: str, names: Dict[str, str], changes: Sequence[Change]) ->
 
 def balance_lines(lang: str, outcome: Outcome) -> List[str]:
     lang = _lg(lang)
-    return [render("pts_balance", lang, pool=render("pts_label_" + p, lang), total=total, before=before,
+    return [render("pts_balance", lang, pool=render(pool_code("label", p), lang), total=total, before=before,
                    bleft=total - before, after=after, aleft=total - after)
             for p, total, before, after in outcome.balances]
 
@@ -336,7 +362,7 @@ def preview_text(r: R, outcome: Outcome, unread: Sequence[Tuple[int, str, object
     if outcome.pool == BOTH:
         pool_name = r.t("pts_label_occupation") + " · " + r.t("pts_label_interest")
     else:
-        pool_name = r.t("pts_label_" + outcome.pool)
+        pool_name = r.t(pool_code("label", outcome.pool))
     parts = [r.t("pts_preview_head", pool=pool_name)]
     lines = change_lines(r.lang, r.names, outcome.changes)
     parts.append("\n".join(lines) if lines else r.t("pts_no_change"))
@@ -512,7 +538,7 @@ class PointsBoxModal(discord.ui.Modal):
             left = pool_left(check, pool)
             if text is None:
                 text = box_text(_r(parent.ctx, svc, inv), check, pool)
-        super().__init__(title=label("pts_title_" + pool, lang, 45, left="—" if left is None else left),
+        super().__init__(title=label(pool_code("title", pool), lang, 45, left="—" if left is None else left),
                          timeout=PANEL_TIMEOUT)
         self.parent, self.pool = parent, pool
         self.box = _text(label("pts_box_label", lang, 45), text[:BOX_MAX], max_length=BOX_MAX,
@@ -613,7 +639,11 @@ def overview(r: R, check) -> Tuple[discord.Embed, "AllocationStepView"]:
               if cap is not None and (pulp or cap.value < 99)
               else r.t("alloc_how_common_pulp" if pulp else "alloc_how_common"))
     e.add_field(name=r.t("alloc_how_field")[:256], value=(r.t("pts_how") + "\n" + common)[:1024], inline=False)
-    alts = alternative_stats(occ)
+    if getattr(check, "quick", None) is not None:      # batch fifteen C: the quick-fire skill step
+        from cocbot.pulp import quick_skills
+        e.add_field(name=r.t("b15c_how_field")[:256], inline=False,
+                    value=r.t("b15c_how_text", array=", ".join(map(str, quick_skills.VALUES)))[:1024])
+    alts = alternative_stats(occ) if getattr(check, "quick", None) is None else ()    # b15c: no formula to choose
     stat_options = []
     if alts:
         suggested = suggested_stat(occ, r.inv.characteristics)
@@ -666,8 +696,8 @@ class AllocationStepView(StepView):
         self.occupation_keys = {k for k, occ in (editable or []) if occ}
         self.box_buttons: Dict[str, discord.ui.Button] = {}
         for pool in self.pools:
-            b = discord.ui.Button(label=label("pts_btn_" + pool, lang, 80), emoji="📝", row=0,
-                                  style=discord.ButtonStyle.primary if pool == "occupation"
+            b = discord.ui.Button(label=label(pool_code("btn", pool), lang, 80), emoji="📝", row=0,
+                                  style=discord.ButtonStyle.primary if pool in ("occupation", "quick")
                                   else discord.ButtonStyle.secondary)
             b.callback = self._open(pool)  # type: ignore[assignment]
             self.box_buttons[pool] = b

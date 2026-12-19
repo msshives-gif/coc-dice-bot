@@ -581,9 +581,9 @@ any other method.
   refusal. The Pulp book gives no point buy, so a Pulp hero is not offered one (ours, the plainer reading).
 - **Quick fire**: standard 7e assigns 40, 50, 50, 50, 60, 60, 70, 80 (Keeper Rulebook p. 48, Investigator Handbook
   p. 60); a Pulp hero puts 90 in the core characteristic and 80, 70, 60, 60, 50, 50, 40 in the other seven (Pulp
-  Cthulhu p. 41), so the archetype comes first. The numbers must be the array, each used once. The book's quick-fire
-  skill array (values set straight on eight occupation skills and Credit Rating, then +20 on four or five others)
-  is not offered: it sets values outside the occupation, interest and archetype point budgets the creation screens
-  are built on, so it needs its own skills step.
+  Cthulhu p. 41), so the archetype comes first. The numbers must be the array, each used once. A Pulp draft whose
+  characteristics are that array takes the book's quick-fire skills on the Skill points step (batch fifteen C;
+  docs/PULP.md item 1.18): **Quick-fire values** in place of occupation points, five +20s as interest. Standard 7e
+  drafts keep the point budgets (that skill step is the Pulp book's).
 - A campaign cannot yet limit which methods its drafts use (it would be a new campaign rule with its own checks on
   every creation screen).
