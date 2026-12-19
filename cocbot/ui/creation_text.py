@@ -118,7 +118,17 @@ def budget_explanation(b: Budget, lang: str = "en") -> str:
 
 def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
                 archetype_name: Optional[str] = None) -> str:
-    """Budgets with remaining points. pulp=True adds archetype points (docs/PULP.md 1.13)."""
+    """Budgets with remaining points. pulp=True adds archetype points (docs/PULP.md 1.13); an experience package's
+    points (lane X) follow on their own line."""
+    text = _budget_line(check, lang, pulp, archetype_name)
+    if check.package_budget is not None:
+        text += "\n**" + render("xp_budget_label", lang) + ":** " + render(
+            "budget_used", lang, spent=check.package_spent, total=check.package_budget,
+            left=check.package_budget - check.package_spent)
+    return text
+
+
+def _budget_line(check: CreationCheck, lang: str, pulp: bool, archetype_name: Optional[str]) -> str:
     def b(total, spent, code):
         label = render(code, lang)
         if total is None:

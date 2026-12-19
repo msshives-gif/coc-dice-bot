@@ -381,7 +381,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                            other_rulesets="Let investigators of another ruleset join (their sheet, this campaign's rolls)",
                            skill_cap="Highest starting skill value at creation (30-200; 0 = no cap; default 80)",
                            talent_pick="Pulp: who picks the effect of Scary, Shadow and Handy (default the Keeper)",
-                           improvement="Which skill rolls offer an improvement tick (default: successes, the book's rule)")
+                           improvement="Which skill rolls offer an improvement tick (default: successes, the book's rule)",
+                           packages="Investigators may take an experience package at creation (default yes)")
     @app_commands.choices(fumble=FUMBLE_CHOICES, ruleset=RULESET_CHOICES,
                           luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES, talent_pick=TALENT_PICK_CHOICES,
                           improvement=IMPROVEMENT_CHOICES)
@@ -399,14 +400,16 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                     other_rulesets: Optional[bool] = None,
                     skill_cap: Optional[app_commands.Range[int, 0, 200]] = None,
                     talent_pick: Optional[app_commands.Choice[str]] = None,
-                    improvement: Optional[app_commands.Choice[str]] = None) -> None:
+                    improvement: Optional[app_commands.Choice[str]] = None,
+                    packages: Optional[bool] = None) -> None:
         ctx = self.ctx(interaction)
         pulp = {"ruleset": ruleset.value if ruleset else None, "luck_cap": luck_cap.value if luck_cap else None,
                 "pulp_talents": talents, "pulp_avoid_death": certain_death, "pulp_halve_san": halve_sanity,
                 "pulp_fumble_cost": fumble_cost.value if fumble_cost else None,
                 "allow_other_ruleset": other_rulesets, "skill_cap": skill_cap,     # skill_cap: lane Ha
                 "talent_pick": talent_pick.value if talent_pick else None,         # lane Tk, K2
-                "improvement_on": improvement.value if improvement else None}      # lane B3, K2
+                "improvement_on": improvement.value if improvement else None,      # lane B3, K2
+                "experience_packages": packages}                                   # lane X
         changing = (critical_max is not None or fumble is not None
                     or luck_spending is not None or any(v is not None for v in pulp.values()))
         try:

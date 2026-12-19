@@ -231,7 +231,7 @@ class PulpService:
             self.conn.execute("UPDATE investigator_skill_points SET archetype_points=0 WHERE investigator_id=? "
                               "AND skill_key=?", (inv.id, k))
         self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
-                          "AND interest_points=0 AND archetype_points=0", (inv.id,))
+                          "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
         return dropped
 
     def set_archetype(self, actor_id: object, investigator_id: int, archetype_key: str,

@@ -67,6 +67,8 @@ class Investigator:
     rev: int = 0                                  # revision: +1 with every write (characters.service.touch)
     creation_campaign_id: Optional[int] = None    # lane Ha: the campaign it is made for (cocbot.campaigns.creation)
     own_language: Optional[str] = None            # the own language's name, shown with Language (Own) (migration 113)
+    experience_package: Optional[str] = None      # lane X: experienced-investigator package key (characters.experience)
+    experience_san: int = 0                       # lane X: starting Sanity the package takes away
 
     # --- derived ---------------------------------------------------------
     @property
@@ -119,6 +121,8 @@ class Investigator:
         """
         d = self.derived()
         value = self.san_current if self.san_current is not None else d.san_start
+        if value is not None and self.san_current is None:
+            value -= int(self.experience_san or 0)      # lane X: an experience package lowers starting Sanity
         if value is None:
             return None
         return max(0, min(int(value), d.san_max))

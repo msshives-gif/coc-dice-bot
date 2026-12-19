@@ -1065,6 +1065,12 @@ def _allocation_step(r: R, page: int = 0, mode: Optional[str] = None, picking: b
                      ) -> Tuple[discord.Embed, discord.ui.View]:
     check = r.svc.check_for(r.inv)
     mode = point_mode(r.ctx, mode)            # the player's mode, also after going to another step and back
+    if screen == "package":                   # lane X: the experience package and its points
+        from apps.discord_bot import experience_views
+        if naming:
+            return experience_views.naming_screen(r, check, naming, apage, page, mode, named, named_specs)
+        return experience_views.package_screen(r, check, apage, page, mode, named=named, focus=focus,
+                                               named_specs=named_specs)
     if screen == "archetype":                 # Pulp archetype points (docs/PULP.md 1.13)
         from apps.discord_bot.pulp_creation_views import archetype_points_screen
         if naming:
@@ -1223,7 +1229,7 @@ def points_field_label(lang: str, name: str, total: Optional[int], budget: str, 
     """A point form's field label: the skill's present value (None: unknown, shown as ?), then the points
     it has from the budget the form spends ("Archaeology = 51 · interest 0"). The name gives way when the
     label is too long."""
-    tag = render({"occupation": "tag_occ", "interest": "tag_int", "archetype": "tag_arch"}[budget],
+    tag = render({"occupation": "tag_occ", "interest": "tag_int", "archetype": "tag_arch", "package": "xp_tag"}[budget],
                  "en" if lang == "both" else lang)
     tail = f" = {'?' if total is None else total} · {tag} {current}"
     room = max(1, limit - len(tail))
@@ -1296,6 +1302,13 @@ class AllocationStepView(StepView):
                                             emoji="📋", row=1, style=discord.ButtonStyle.secondary)
         self.all_button.callback = self._toggle_all  # type: ignore[assignment]
         self.add_item(self.all_button)
+        package = discord.ui.Button(label=label("xp_btn", lang, 80), emoji="🎖️", row=1,      # lane X
+                                    style=discord.ButtonStyle.secondary)
+        package.callback = self._package  # type: ignore[assignment]
+        self.add_item(package)
+
+    async def _package(self, interaction: discord.Interaction) -> None:
+        await self.show(interaction, "allocation", page=self.page, mode=self.mode, screen="package")
 
     async def _toggle_all(self, interaction: discord.Interaction) -> None:
         set_show_all_skills(self.ctx, not self.show_all)
@@ -1777,6 +1790,9 @@ def _review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, discord.ui
                  for k, v in sorted(manual.items())]
         e.add_field(name=r.t("review_manual_title")[:256],
                     value=(r.t("review_manual_body") + "\n" + "\n".join(lines))[:1024], inline=False)
+    from apps.discord_bot import experience_views              # lane X: the package, its reminders
+    from cocbot.characters import experience
+    e.add_field(**experience_views.summary_field(r))
     # Every occupation skill and every skill with points (cocbot.ui.skills_panel), ahead of the other
     # fields; they are in the embed already, so the room left is known.
     first, more = r.t("review_skills")[:256], r.t("sp_continued")[:256]
@@ -1788,8 +1804,13 @@ def _review_step(r: R, confirm: bool = False) -> Tuple[discord.Embed, discord.ui
     unspent = check.unspent if check.ok else (0, 0)
     if pulp and check.ok:
         unspent = (*check.unspent, check.archetype_unspent)      # three budgets (docs/PULP.md 1.13)
-    return e, ReviewStepView(r.ctx, r.inv.id, check.ok, unspent, confirm,
-                             [(k, r.names.get(k, k), v) for k, v in sorted(manual.items())])
+    if check.ok and check.package_budget is not None:           # lane X: the experience package's points
+        unspent = (*unspent, check.package_unspent)
+    t = experience.taken(r.svc.conn, r.inv)
+    view = ReviewStepView(r.ctx, r.inv.id, check.ok, unspent, confirm,
+                          [(k, r.names.get(k, k), v) for k, v in sorted(manual.items())])
+    view.add_package_buttons(experience.backstory_asks(t) if t is not None else ())
+    return e, view
 
 
 def _archetype_name(inv: Investigator) -> Optional[str]:
@@ -1833,6 +1854,32 @@ class ReviewStepView(StepView):
             sel.callback = self._on_reconcile  # type: ignore[assignment]
             self.reconcile_select = sel
             self.add_item(sel)
+
+    def add_package_buttons(self, forms) -> None:
+        """lane X: the experience package screen, and the backstory forms its reminder points to (never a block)."""
+        lang = self.ctx.lang
+        b = discord.ui.Button(label=label("xp_btn", lang, 80), emoji="🎖️", row=2, style=discord.ButtonStyle.secondary)
+        b.callback = self._package  # type: ignore[assignment]
+        self.package_button = b
+        self.add_item(b)
+        self.story_buttons = []
+        for form in list(forms)[:3]:
+            s = discord.ui.Button(label=label(f"b1_btn_form_{form}", lang, 80), emoji="📖", row=2,
+                                  style=discord.ButtonStyle.secondary)
+            s.callback = self._story(form)  # type: ignore[assignment]
+            self.story_buttons.append(s)
+            self.add_item(s)
+
+    async def _package(self, interaction: discord.Interaction) -> None:
+        await self.show(interaction, "allocation", screen="package")
+
+    def _story(self, form: int):
+        async def cb(interaction: discord.Interaction) -> None:
+            from apps.discord_bot.experience_views import BackstoryReminderModal
+            with creation(self.ctx) as (inv_svc, _):
+                inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
+            await interaction.response.send_modal(BackstoryReminderModal.make(self.ctx, inv, form))
+        return cb
 
     async def _on_reconcile(self, interaction: discord.Interaction) -> None:
         await self.apply_reconcile(interaction, self.reconcile_select.values[0])

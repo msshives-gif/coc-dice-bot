@@ -19,6 +19,7 @@ _UPDATABLE = {
     "ruleset", "archetype_key", "core_characteristic", "low_pulp_hp", "creation_talents",
     "core_pending", "char_rolls", "creation_notes", "creation_campaign_id", "own_language", *CHAR_COLUMNS.values(),
     "backstory", "my_story", "gear", "portrait_url", "cash", "assets",          # migration 112 (lane B1)
+    "experience_package", "experience_json", "experience_san",                 # migration 115 (lane X)
 }
 
 
@@ -60,6 +61,8 @@ def _row_to_investigator(row: sqlite3.Row, skills: Mapping[str, int],
         rev=int(row["rev"]) if "rev" in row.keys() else 0,
         creation_campaign_id=row["creation_campaign_id"] if "creation_campaign_id" in row.keys() else None,
         own_language=row["own_language"] if "own_language" in row.keys() else None,
+        experience_package=row["experience_package"] if "experience_package" in row.keys() else None,
+        experience_san=int(row["experience_san"] or 0) if "experience_san" in row.keys() else 0,
     )
 
 

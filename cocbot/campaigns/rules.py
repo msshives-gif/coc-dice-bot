@@ -29,7 +29,8 @@ TALENT_PICK_MODES = ("keeper", "player")
 IMPROVEMENT_MODES = ("success", "failure")
 _FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending", "ruleset", "luck_cap", "pulp_talents",
            "pulp_avoid_death", "pulp_halve_san", "pulp_fumble_cost", "allow_other_ruleset", "skill_cap", "talent_pick",
-           "improvement_on")
+           "improvement_on",
+           "experience_packages")
 # The four fields upstream's profile has (28dc1fe). The fork's fields are left out of the stored JSON
 # while they hold their defaults, so a standard 7e profile stays readable by upstream code.
 _UPSTREAM_FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending")
@@ -56,6 +57,7 @@ class CampaignRules:
     skill_cap: int = 80            # lane Ha: highest starting skill value at creation (0 = no cap; docs/PULP.md)
     talent_pick: str = "keeper"    # lane Tk: "keeper" or "player" picks a two-effect part's effect (docs/PULP.md)
     improvement_on: str = "success"   # lane B3: "success" (the book) or "failure" (house rule) rolls offer a tick
+    experience_packages: bool = True   # lane X: investigators may take an experience package (docs/CAMPAIGNS.md)
 
     def to_check_rules(self) -> CheckRules:
         return CheckRules(
@@ -108,7 +110,7 @@ def validate(values: Mapping[str, Any]) -> CampaignRules:
     lo, hi = PULP_TALENTS_RANGE
     if not _is_int(rules.pulp_talents) or not lo <= rules.pulp_talents <= hi:
         raise RulesError(Msg("rules_pulp_talents", lo=lo, hi=hi))
-    for name in ("pulp_avoid_death", "pulp_halve_san", "allow_other_ruleset"):
+    for name in ("pulp_avoid_death", "pulp_halve_san", "allow_other_ruleset", "experience_packages"):
         if not isinstance(getattr(rules, name), bool):
             raise RulesError(Msg("rules_flag", name=name))
     if not _is_int(rules.pulp_fumble_cost) or rules.pulp_fumble_cost not in PULP_FUMBLE_COSTS:

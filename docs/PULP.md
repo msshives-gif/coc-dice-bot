@@ -693,6 +693,46 @@ The paper investigator sheet's other parts are on the bot's sheet too (migration
   needs no campaign channel and nothing is written to the campaign's history. A saved copy (`/character copy`, the
   copy kept at Finish) takes all of it. The creation steps do not ask for any of it yet.
 
+### Experience packages
+
+The optional experienced-investigator packages of the standard game (Investigator Handbook pp. 61-62; data in
+`data/experience_packages.json`, rules in `cocbot/characters/experience.py`, migration 115). The Pulp book does not
+mention them: offering them to Pulp heroes as well is **ours**.
+
+- **Taking one.** On the skill-point step, **Experience package** (also on Review) lists War (rank and file, or
+  officer), Police, Organized crime, Medical and Mythos; an investigator takes at most one, or none. The age is
+  checked when a package is taken (Police 25+, Organized crime 20+, Medical 30+; War names no number, so nothing is
+  checked; Mythos none) and again on Review. A finished investigator cannot take one.
+- **Sanity.** The package's roll (War 1D10+5, the others 1D10) is made the first time that package is taken on the
+  investigator and kept: it is shown, re-opening the screen does not re-roll it, and taking the same package again
+  (War's two kinds share it) reuses it. While current Sanity is still the starting value the loss is taken from it
+  as it follows POW; a current Sanity already stored is lowered, and gets back what was taken when the package is
+  dropped or changed.
+- **Points.** The package's points (War 70, the others 60) are a fourth pool beside occupation, interest and
+  archetype points, spent only on its skills and counted on Review (left unspent: a note, and Finish asks, as for the
+  other pools); a skill's total and the campaign's cap count them like any points. The book settles the points of a
+  higher EDU first; here the package's pool is simply its own, spent after the others. "One of" and "two of" choices
+  (an officer's Charm, Persuade or Intimidate; Police's Handgun or Rifle/Shotgun and two of the talking skills;
+  Organized crime's one Fighting, one Firearms and one talking skill; Medical's two Sciences) are kept by refusing
+  points on more of the group's skills than it allows. **Ours:** a skill the package also lists on its own (Police's
+  Intimidate) does not count against a group; Language (Other) and War's Survival take any specialization the
+  investigator names; "any Fighting" and "any Firearms" mean one of each.
+- **Mythos.** A form takes the Cthulhu Mythos agreed with the Keeper (1-99; blank rolls the book's suggestion,
+  1D10+5) and whether the investigator is a believer. The bot sets Cthulhu Mythos (higher than a talent's starting
+  value only when it is higher: **ours**), Maximum Sanity falls with it, and a believer loses as much current Sanity.
+  Spells are the Keeper's call; the bot only says so.
+- **Backstory and the note.** Review says what the package still asks of the backstory (an injury or scar, or a phobia
+  or mania; Medical a phobia or mania; Mythos two of those or an entity met, and how the investigator knows of the
+  Mythos), with a button to the backstory form: a reminder, never a block. The package, its Sanity roll and its note
+  (which sights cost no Sanity) are on the player's and the Keeper's sheet and go with copies. The Keeper's Sanity
+  loss tool does not apply the note: the Keeper reads it.
+- **The Keeper's permission.** A campaign's rule `/keeper rules packages:` (allowed unless the Keeper turns it off)
+  governs drafts made for it; a draft made for no campaign gets a Review line saying a package needs the Keeper's
+  agreement. Joining (or being approved into) a campaign that does not allow packages is refused with the reason; a
+  hero with one that joins is named with its package in the join notes.
+- Changing or dropping a package returns its points and undoes its Sanity change. A change of occupation or ruleset
+  keeps the package (a ruleset switch that drops the occupation takes every point, the package's too).
+
 ## 2. Game system (chapter 4)
 
 | # | Rule | Page | Status |

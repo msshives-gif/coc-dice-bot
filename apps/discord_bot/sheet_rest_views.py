@@ -52,8 +52,10 @@ def _add_fitting(embed: discord.Embed, fields, lang: str) -> None:
 def add_main_parts(conn, embed: discord.Embed, inv: Investigator, lang: str) -> discord.Embed:
     """The sheet's first page: money, the first weapons, the fellow investigators, and the portrait."""
     rest = sr.load(conn, inv.id)
-    _add_fitting(embed, txt.main_fields(inv, rest, sr.credit_rating(conn, inv), weapon_texts(conn, inv, rest, lang),
-                                        sr.fellows(conn, inv.id), lang), lang)
+    from cocbot.ui.experience_text import sheet_fields         # lane X: the experience package and its note
+    _add_fitting(embed, [*sheet_fields(conn, inv, lang),
+                         *txt.main_fields(inv, rest, sr.credit_rating(conn, inv), weapon_texts(conn, inv, rest, lang),
+                                          sr.fellows(conn, inv.id), lang)], lang)
     if rest.portrait_url:
         embed.set_thumbnail(url=rest.portrait_url)
     return embed

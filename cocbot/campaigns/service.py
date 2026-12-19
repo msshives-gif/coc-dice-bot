@@ -403,6 +403,7 @@ class CampaignService:
             raise InvalidState(Msg("already_participating"))
         self._one_campaign_gate(campaign_id, inv)
         self._ruleset_gate(campaign_id, inv)
+        self._package_gate(campaign_id, inv)          # lane X
         if m and m.status in ("invited", "active"):
             with self._tx():
                 touch(self.conn, inv.id, expect_rev)
@@ -463,6 +464,7 @@ class CampaignService:
             raise InvalidState(Msg("already_participating"))
         self._one_campaign_gate(campaign_id, inv, named=False)
         self._ruleset_gate(campaign_id, inv)    # the campaign's ruleset may have changed since the request
+        self._package_gate(campaign_id, inv)    # lane X: and its rule on experience packages
         with self._tx():
             touch(self.conn, inv.id, expect_rev)
             self._set_member(campaign_id, user_id, ROLE_PLAYER, "active", invited_by=actor_id)
@@ -475,6 +477,16 @@ class CampaignService:
         _, rules = self._rules(campaign_id)
         if inv.ruleset != rules.ruleset and not rules.allow_other_ruleset:
             raise InvalidState(Msg("join_ruleset_mismatch", name=inv.name, hero=inv.ruleset, campaign=rules.ruleset))
+
+    def _package_gate(self, campaign_id: int, inv: Investigator) -> None:
+        """lane X: a hero with an experience package joins only a campaign that allows them (rule
+        experience_packages). Checked by join and approve, like the ruleset."""
+        if not inv.experience_package:
+            return
+        _, rules = self._rules(campaign_id)
+        if not rules.experience_packages:
+            from cocbot.characters.experience import package_label
+            raise InvalidState(Msg("xp_join_refused", name=inv.name, package=package_label(self.conn, inv)))
 
     def join_warnings(self, campaign_id: int, inv: Investigator) -> Tuple[Msg, ...]:
         """Notes to show when ``inv`` joins (or a Keeper approves it); they never block. Internal read:
@@ -493,6 +505,9 @@ class CampaignService:
         note = self._cap_note(campaign_id, inv)
         if note is not None:
             out.append(note)
+        if inv.experience_package:                    # lane X: the Keeper hears which package the hero has
+            from cocbot.characters.experience import package_label
+            out.append(Msg("xp_join_note", name=inv.name, package=package_label(self.conn, inv)))
         return tuple(out)
 
     def _cap_note(self, campaign_id: int, inv: Investigator) -> Optional[Msg]:

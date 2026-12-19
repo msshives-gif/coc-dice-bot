@@ -1,0 +1,236 @@
+{
+ "schema": 1,
+ "source": {
+  "book": "Call of Cthulhu Investigator Handbook (Chaosium)",
+  "pages": "61-62",
+  "note": "Names, numbers and own-words notes only; no rulebook text. The book's optional rule for the standard game; offered to Pulp heroes too by this bot's choice (docs/PULP.md)."
+ },
+ "packages": [
+  {
+   "key": "war",
+   "name": {
+    "en": "War experience",
+    "zh": "战争经历"
+   },
+   "age_min": null,
+   "age_war": true,
+   "sanity": "1D10+5",
+   "backstory": {
+    "count": 1,
+    "of": [
+     "injuries",
+     "phobias"
+    ]
+   },
+   "points": 70,
+   "variants": [
+    {
+     "key": "rank_and_file",
+     "name": {
+      "en": "rank and file",
+      "zh": "士兵"
+     },
+     "skills": [
+      "brawl",
+      "climb",
+      "first_aid",
+      "intimidate",
+      "listen",
+      "rifle_shotgun",
+      "sleight_of_hand",
+      "spot_hidden",
+      "stealth",
+      "survival",
+      "throw"
+     ]
+    },
+    {
+     "key": "officer",
+     "name": {
+      "en": "officer",
+      "zh": "军官"
+     },
+     "skills": [
+      {
+       "pick": 1,
+       "of": [
+        "charm",
+        "intimidate",
+        "persuade"
+       ]
+      },
+      "climb",
+      "first_aid",
+      "handgun",
+      "listen",
+      "navigate",
+      "spot_hidden",
+      "stealth",
+      "throw"
+     ]
+    }
+   ],
+   "note": {
+    "en": "Seeing a corpse or a gross injury costs no Sanity.",
+    "zh": "目睹尸体或严重伤势不损失理智。"
+   }
+  },
+  {
+   "key": "police",
+   "name": {
+    "en": "Police experience",
+    "zh": "警察经历"
+   },
+   "age_min": 25,
+   "sanity": "1D10",
+   "backstory": {
+    "count": 1,
+    "of": [
+     "injuries",
+     "phobias"
+    ]
+   },
+   "points": 60,
+   "skills": [
+    "brawl",
+    {
+     "pick": 2,
+     "of": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ]
+    },
+    "climb",
+    "drive_auto",
+    "first_aid",
+    {
+     "pick": 1,
+     "of": [
+      "handgun",
+      "rifle_shotgun"
+     ]
+    },
+    "intimidate",
+    "language_foreign",
+    "law",
+    "listen",
+    "track"
+   ],
+   "note": {
+    "en": "Seeing a corpse costs no Sanity.",
+    "zh": "目睹尸体不损失理智。"
+   }
+  },
+  {
+   "key": "crime",
+   "name": {
+    "en": "Organized crime experience",
+    "zh": "有组织犯罪经历"
+   },
+   "age_min": 20,
+   "sanity": "1D10",
+   "backstory": {
+    "count": 1,
+    "of": [
+     "injuries",
+     "phobias"
+    ]
+   },
+   "points": 60,
+   "skills": [
+    {
+     "pick": 1,
+     "of": [
+      "charm",
+      "fast_talk",
+      "intimidate",
+      "persuade"
+     ]
+    },
+    "climb",
+    {
+     "pick": 1,
+     "of": [
+      "@combat"
+     ]
+    },
+    "drive_auto",
+    "law",
+    "listen",
+    "locksmith",
+    "psychology",
+    {
+     "pick": 1,
+     "of": [
+      "@shooting"
+     ]
+    },
+    "sleight_of_hand",
+    "spot_hidden",
+    "stealth"
+   ],
+   "note": {
+    "en": "Seeing a corpse, seeing or committing a murder, and seeing violence done to a person cost no Sanity.",
+    "zh": "目睹尸体、目睹或亲手实施谋杀、目睹针对他人的暴力，均不损失理智。"
+   }
+  },
+  {
+   "key": "medical",
+   "name": {
+    "en": "Medical experience",
+    "zh": "医疗经历"
+   },
+   "age_min": 30,
+   "sanity": "1D10",
+   "backstory": {
+    "count": 1,
+    "of": [
+     "phobias"
+    ]
+   },
+   "points": 60,
+   "skills": [
+    "first_aid",
+    "law",
+    "listen",
+    "medicine",
+    "psychology",
+    {
+     "pick": 2,
+     "of": [
+      "@science"
+     ]
+    },
+    "spot_hidden"
+   ],
+   "note": {
+    "en": "Seeing a corpse or a gross injury costs no Sanity.",
+    "zh": "目睹尸体或严重伤势不损失理智。"
+   }
+  },
+  {
+   "key": "mythos",
+   "name": {
+    "en": "Mythos experience",
+    "zh": "神话经历"
+   },
+   "age_min": null,
+   "sanity": null,
+   "mythos": true,
+   "backstory": {
+    "count": 2,
+    "of": [
+     "injuries",
+     "phobias",
+     "encounters"
+    ],
+    "how_known": true
+   },
+   "points": 0,
+   "skills": [],
+   "note": null
+  }
+ ]
+}

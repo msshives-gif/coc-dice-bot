@@ -31,6 +31,8 @@ def rules_summary(rules: CampaignRules, lang: str) -> str:
     text = f"{core} · {skill_cap_text(rules.skill_cap, lang)}"      # lane Ha: either ruleset
     if rules.improvement_on == "failure":                            # lane B3: the house rule, when it is on
         text += " · " + render("b3_rules_failure", lang)
+    if not rules.experience_packages:                               # lane X: said only when switched off
+        text += " · " + render("xp_rules_off", lang)
     return text
 
 

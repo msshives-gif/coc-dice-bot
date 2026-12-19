@@ -28,7 +28,7 @@ def marks(lang: str) -> Tuple[str, str, str]:
 
 
 def has_points(row: SkillRow) -> bool:
-    return bool(row.occupation_points or row.interest_points or row.archetype_points)
+    return bool(row.occupation_points or row.interest_points or row.archetype_points or row.package_points)
 
 
 def panel_rows(check_rows: Sequence[SkillRow], bases: Mapping[str, Optional[int]], offered: Iterable[str],

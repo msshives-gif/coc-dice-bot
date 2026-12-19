@@ -237,10 +237,11 @@ class SkillRow:
     interest_points: int
     is_occupation_skill: bool
     archetype_points: int = 0       # Pulp third budget (docs/PULP.md 1.13); 0 for standard 7e
+    package_points: int = 0         # lane X: experience package points (cocbot.characters.experience)
 
     @property
     def total(self) -> int:
-        return self.base + self.occupation_points + self.interest_points + self.archetype_points
+        return self.base + self.occupation_points + self.interest_points + self.archetype_points + self.package_points
 
 
 @dataclass
@@ -256,6 +257,13 @@ class CreationCheck:
     # Pulp archetype points (docs/PULP.md 1.13), shown separately; None for standard 7e.
     archetype_budget: Optional[int] = None
     archetype_spent: int = 0
+    # lane X: an experience package's points (None: no package with points)
+    package_budget: Optional[int] = None
+    package_spent: int = 0
+
+    @property
+    def package_unspent(self) -> int:
+        return 0 if self.package_budget is None else max(0, self.package_budget - self.package_spent)
 
     @property
     def archetype_remaining(self) -> Optional[int]:
@@ -299,6 +307,7 @@ def check_creation(
     skill_max: int = SKILL_CREATION_MAX,
     archetype_points: Optional[Mapping[str, int]] = None,
     cap: Optional[SkillCap] = None,
+    package_points: Optional[Mapping[str, int]] = None,
 ) -> CreationCheck:
     """Validate a whole occupation-based creation.
 
@@ -313,11 +322,12 @@ def check_creation(
     missing = len(pick_positions(occ)) - sum(1 for pos in pick_positions(occ) if picks.get(pos))
 
     arch = {k: int(v) for k, v in (archetype_points or {}).items() if v}
-    keys = list(dict.fromkeys(list(occ_skills) + [k for k in points] + list(arch)))
+    pkg = {k: int(v) for k, v in (package_points or {}).items() if v}
+    keys = list(dict.fromkeys(list(occ_skills) + [k for k in points] + list(arch) + list(pkg)))
     rows: List[SkillRow] = []
     for k in keys:
         o, i = points.get(k, (0, 0))
-        rows.append(SkillRow(k, int(bases.get(k) or 0), int(o), int(i), k in occ_skills, arch.get(k, 0)))
+        rows.append(SkillRow(k, int(bases.get(k) or 0), int(o), int(i), k in occ_skills, arch.get(k, 0), pkg.get(k, 0)))
     spent_o = sum(r.occupation_points for r in rows)
     spent_i = sum(r.interest_points for r in rows)
 
@@ -335,11 +345,12 @@ def check_creation(
     for r in rows:
         if r.occupation_points and not r.is_occupation_skill:
             c.errors.append(Msg("not_occ_skill_has_points", names, skill=r.key))
-        if r.key == CTHULHU_MYTHOS and (r.occupation_points or r.interest_points or r.archetype_points):
+        if r.key == CTHULHU_MYTHOS and (r.occupation_points or r.interest_points or r.archetype_points
+                                        or r.package_points):
             c.errors.append(Msg("mythos_no_raise"))
         if r.total > skill_max:
             c.errors.append(Msg(_over_code("over_max", skill_max), names, skill=r.key, total=r.total, max=skill_max))
-        elif over_cap(cap, r.key, r.total, r.occupation_points + r.interest_points + r.archetype_points):
+        elif over_cap(cap, r.key, r.total, r.total - r.base):
             capped.append((r.key, r.total))
     if capped:          # lane Ha2: one error for every skill over the cap, its list bounded (over_cap_list)
         c.errors.append(Msg("ha_over_cap_review", names, cap=cap.value, campaign=cap.campaign,  # type: ignore[union-attr]

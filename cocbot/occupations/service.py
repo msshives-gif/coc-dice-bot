@@ -158,6 +158,24 @@ def load_archetype_points(conn: sqlite3.Connection, investigator_id: int) -> Dic
     return {r[0]: int(r[1]) for r in rows}
 
 
+def load_package_points(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, int]:
+    """lane X: experience package points per skill (cocbot.characters.experience), kept apart like archetype points."""
+    rows = conn.execute(
+        "SELECT skill_key, package_points FROM investigator_skill_points "
+        "WHERE investigator_id=? AND package_points > 0", (investigator_id,),
+    ).fetchall()
+    return {r[0]: int(r[1]) for r in rows}
+
+
+def _extra_points(conn: sqlite3.Connection, inv: Investigator) -> Dict[str, int]:
+    """Points already on each skill besides occupation and interest: archetype (Pulp) and experience package (lane X).
+    The occupation and interest writers count them towards a skill's total."""
+    out = dict(load_archetype_points(conn, inv.id)) if inv.is_pulp else {}
+    for k, v in load_package_points(conn, inv.id).items():
+        out[k] = out.get(k, 0) + v
+    return out
+
+
 def talent_starting_values(inv: Investigator) -> Dict[str, int]:
     """Skills a Pulp hero's talents set at creation (talents.json effect starting_skill, e.g.
     Mythos Knowledge: Cthulhu Mythos 10). Empty for standard 7e."""
@@ -231,8 +249,11 @@ def sync_allocated_skills(conn: sqlite3.Connection, inv: Investigator) -> None:
         return  # finished investigators are frozen; progression is manual
     bases = skill_bases(conn, inv)
     points = load_points(conn, inv.id)
-    arch = load_archetype_points(conn, inv.id) if inv.is_pulp else {}
+    arch = _extra_points(conn, inv)          # archetype and experience package points (lane X)
     starts = talent_starting_values(inv)
+    from cocbot.characters.experience import package_starting_values
+    for k, v in package_starting_values(conn, inv).items():   # lane X: the Mythos package's Cthulhu Mythos
+        starts[k] = max(starts.get(k, 0), v)
     values: Dict[str, int] = {}
     for key in dict.fromkeys(list(points) + list(arch) + list(starts)):
         o, i = points.get(key, (0, 0))
@@ -330,7 +351,7 @@ class CreationService:
             self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 WHERE investigator_id=?",
                               (inv.id,))
             self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? "
-                              "AND occupation_points=0 AND interest_points=0 AND archetype_points=0", (inv.id,))
+                              "AND occupation_points=0 AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
             repo.update(self.conn, inv.id, {"occupation_id": occ.id, "occupation": occ.name_en[:100],
                                             "skill_point_stat": None})
             return self._commit_and_reload(actor_id, inv, "choices" if pick_positions(occ) else "allocation")
@@ -485,7 +506,7 @@ class CreationService:
         self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 "
                           "WHERE investigator_id=? AND skill_key=?", (investigator_id, skill_key))
         self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND skill_key=? "
-                          "AND interest_points=0 AND archetype_points=0", (investigator_id, skill_key))
+                          "AND interest_points=0 AND archetype_points=0 AND package_points=0", (investigator_id, skill_key))
 
     def pick_options(self, inv: Investigator, slot_index: int, pick_index: int) -> List[str]:
         """Options still available for one pick (excludes skills used elsewhere)."""
@@ -539,10 +560,11 @@ class CreationService:
         if inv.is_pulp:   # archetype points count towards totals; no 99 cap (docs/PULP.md 1.13, 1.15)
             return evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
                                   skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names,
-                                  skill_max=SKILL_MAX, archetype_points=load_archetype_points(self.conn, inv.id),
+                                  skill_max=SKILL_MAX, archetype_points=_extra_points(self.conn, inv),
                                   cap=cap)
         return evaluate_batch(occ, load_picks(self.conn, inv.id), current, proposals,
-                              skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names, cap=cap)
+                              skill_bases(self.conn, inv), budgets, mode, self.unreconciled(inv), names, cap=cap,
+                              archetype_points=_extra_points(self.conn, inv))    # lane X: package points count
 
     def allocate_batch(self, actor_id: object, investigator_id: int,
                        proposals: Dict[str, Tuple[Optional[int], Optional[int]]],
@@ -592,7 +614,7 @@ class CreationService:
                     self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0, interest_points=0 "
                                       "WHERE investigator_id=? AND skill_key=?", (inv.id, ch.key))
                     self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? "
-                                      "AND skill_key=? AND archetype_points=0", (inv.id, ch.key))
+                                      "AND skill_key=? AND archetype_points=0 AND package_points=0", (inv.id, ch.key))
                 else:
                     self.conn.execute(
                         """
@@ -623,12 +645,15 @@ class CreationService:
         occ = self._require_occupation(inv)
         manual = load_manual_values(self.conn, inv.id)
         points = load_points(self.conn, inv.id)
+        from cocbot.characters import experience       # lane X: the experience package's points and checks
+        pkg_points = load_package_points(self.conn, inv.id)
         if not inv.is_pulp:
             names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
-                                        + list(manual))
+                                        + list(manual) + list(pkg_points))
             c = check_creation(occ, inv.characteristics, load_picks(self.conn, inv.id), points,
                                skill_bases(self.conn, inv), manual, names, inv.skill_point_stat,
-                               cap=self.creation_cap(inv))
+                               cap=self.creation_cap(inv), package_points=pkg_points)
+            experience.check(self.conn, inv, c, pkg_points, names)
             # Lore is an uncommon skill in standard 7e (Keeper Rulebook p. 56): a note for the Keeper
             c.warnings += [Msg("warn_lore_uncommon", names, skill=k) for k, (o, i) in points.items()
                            if (o or i) and (k == "lore" or specs.family_of(k) == "lore")]
@@ -637,10 +662,12 @@ class CreationService:
             return c
         arch_points = load_archetype_points(self.conn, inv.id)
         names = skill_display_names(self.conn, list(points) + occupation_skills(occ, load_picks(self.conn, inv.id))
-                                    + list(manual) + list(arch_points))
+                                    + list(manual) + list(arch_points) + list(pkg_points))
         c = check_creation(occ, inv.characteristics, load_picks(self.conn, inv.id), points,
                            skill_bases(self.conn, inv), manual, names, inv.skill_point_stat,
-                           skill_max=SKILL_MAX, archetype_points=arch_points, cap=self.creation_cap(inv))
+                           skill_max=SKILL_MAX, archetype_points=arch_points, cap=self.creation_cap(inv),
+                           package_points=pkg_points)
+        experience.check(self.conn, inv, c, pkg_points, names)
         c.warnings = [w for w in c.warnings if getattr(w, "code", None) != "warn_age"]   # docs/PULP.md 1.4
         self._pulp_checks(inv, c, points, arch_points, talents_allowed, names, occ.key)
         c.warnings += self._family_warnings(inv, points, arch_points, manual, names)
@@ -730,7 +757,7 @@ class CreationService:
         if self.unreconciled(inv):
             return "review"
         c = self.check_for(inv)
-        if any(c.unspent) or c.archetype_unspent or not c.ok:
+        if any(c.unspent) or c.archetype_unspent or c.package_unspent or not c.ok:
             return "allocation"
         return "review"
 
@@ -757,9 +784,13 @@ class CreationService:
         for key in proposals:
             if key in manual:
                 raise InvalidState(Msg("reconcile_first", names, skill=key, value=manual[key]))
+        others = load_points(self.conn, inv.id)      # lane X: package points count with the other points
+        for k, v in load_package_points(self.conn, inv.id).items():
+            o, i = others.get(k, (0, 0))
+            others[k] = (o, i + v)
         return evaluate_archetype_batch(archetype_skill_keys(self.conn, inv, list(proposals)),
                                         load_archetype_points(self.conn, inv.id),
-                                        load_points(self.conn, inv.id), proposals, skill_bases(self.conn, inv),
+                                        others, proposals, skill_bases(self.conn, inv),
                                         arch.bonus_points, mode, SKILL_MAX, names, cap=self.creation_cap(inv))
 
     def allocate_archetype(self, actor_id: object, investigator_id: int, proposals: Dict[str, Optional[int]],
@@ -798,7 +829,7 @@ class CreationService:
                     (inv.id, ch.key, ch.new),
                 )
             self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
-                              "AND interest_points=0 AND archetype_points=0", (inv.id,))
+                              "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
             return self._commit_and_reload(actor_id, inv, "allocation"), result
         except Exception:
             self.conn.rollback()
@@ -864,7 +895,7 @@ class CreationService:
             if sd.key == CTHULHU_MYTHOS:
                 raise ValidationError(Msg("mythos_cannot_convert"))
             # archetype points already on the skill are part of the value (FX4)
-            arch_on = load_archetype_points(self.conn, inv.id).get(sd.key, 0) if inv.is_pulp else 0
+            arch_on = _extra_points(self.conn, inv).get(sd.key, 0)      # archetype and package points (lane X)
             needed = value - int(base) - arch_on
             if needed < 0:
                 if arch_on:
@@ -887,7 +918,7 @@ class CreationService:
                                        skill_max=SKILL_MAX, archetype_points=arch_on, cap=cap)
             else:
                 err = allocation_error(occ, picks, sd.key, use_o, use_i, int(base), (ob, ib), (spent_o, spent_i),
-                                       cap=cap)
+                                       archetype_points=arch_on, cap=cap)
             if err:
                 raise ValidationError(Msg("convert_failed", names, skill=sd.key, value=value, reason=err))
             try:
@@ -909,5 +940,5 @@ class CreationService:
 
 
 __all__ = ["ArchetypeRejected", "BatchRejected", "CharacterError", "CreationService", "MODE_ADD", "MODE_SET", "STEPS",
-           "UnspentPulpPoints", "archetype_skill_keys", "load_archetype_points", "load_picks", "load_points",
+           "UnspentPulpPoints", "archetype_skill_keys", "load_archetype_points", "load_package_points", "load_picks", "load_points",
            "skill_bases", "skill_offered", "sync_allocated_skills", "talent_starting_values"]

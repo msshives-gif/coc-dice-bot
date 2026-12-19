@@ -34,7 +34,7 @@ NAME_MAX = 64
 TEXT_MAX = 100
 NOTES_MAX = 1000
 # Review notes about points left unspent: not kept with a finished hero (U5; the finish confirmed them).
-UNSPENT_NOTE_CODES = frozenset({"warn_occ_unspent", "warn_int_unspent", "warn_arch_unspent"})
+UNSPENT_NOTE_CODES = frozenset({"warn_occ_unspent", "warn_int_unspent", "warn_arch_unspent", "xp_warn_unspent"})
 AGE_MIN, AGE_MAX = 1, 150
 PULP_AGE_MIN, PULP_AGE_MAX = 15, 90   # docs/PULP.md 1.4 (book p. 23)
 TALENTS_ALLOWED_RANGE = (0, 4)        # docs/PULP.md 1.20: 0, 1, 2 (default), 3 or 4 talents at creation
@@ -666,7 +666,7 @@ class InvestigatorService:
                 conn.execute(f"DELETE FROM {table} WHERE investigator_id=? AND skill_key IN ({_OTHER_RULESET_SKILLS})",
                              (inv.id, plan.ruleset))
             conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
-                         "AND interest_points=0 AND archetype_points=0", (inv.id,))
+                         "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
             repo.update(conn, inv.id, plan.changes)
             fresh = repo.get(conn, inv.id)
             sync_allocated_skills(conn, fresh)       # drops talent starting-skill rows; new bases
@@ -809,7 +809,8 @@ class InvestigatorService:
             "san": ("SAN", "san_current", d.san_max),
         }
         blank = {"hp_current": d.hp_max, "mp_current": d.mp_max,
-                 "san_current": None if d.san_start is None else max(0, min(d.san_start, d.san_max))}
+                 "san_current": None if d.san_start is None
+                 else max(0, min(d.san_start - inv.experience_san, d.san_max))}    # lane X: a package's Sanity
         changes: Dict[str, object] = {}
         for key, raw in values.items():
             if key == "luck":
@@ -907,13 +908,15 @@ class InvestigatorService:
                 raise InvalidState(Msg("not_finished", errors=list(check.errors)))
             occ_left, int_left = check.unspent
             now = (occ_left, int_left, check.archetype_unspent) if inv.is_pulp else (occ_left, int_left)
+            if check.package_budget is not None:          # lane X: the experience package's points too
+                now = (*now, check.package_unspent)
             if confirm_unspent and expect_unspent is not None and tuple(expect_unspent) != now:
                 from cocbot.occupations.service import ChoicesChanged
                 from cocbot.i18n import Msg
                 raise ChoicesChanged(Msg("finish_stale"))
             if inv.is_pulp and (occ_left or int_left or check.archetype_unspent) and not confirm_unspent:
                 raise UnspentPulpPoints(occ_left, int_left, check.archetype_unspent)
-            if (occ_left or int_left) and not confirm_unspent:
+            if (occ_left or int_left or check.package_unspent) and not confirm_unspent:
                 raise UnspentPoints(occ_left, int_left)
             # The Review notes travel with the finished hero, for the Keeper (unspent points are not kept:
             # finishing with them was confirmed just now).

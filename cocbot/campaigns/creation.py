@@ -29,6 +29,7 @@ class CreationCampaign:
     allow_other_ruleset: bool
     skill_cap: int              # 0 = no cap
     pulp_talents: int
+    packages: bool = True       # lane X: experience packages allowed (CampaignRules.experience_packages)
 
     def accepts(self, ruleset: str) -> bool:
         """Whether a hero of ``ruleset`` may play in it (the same rule as joining: CampaignService._ruleset_gate)."""
@@ -67,7 +68,7 @@ def campaign_for_creation(conn: sqlite3.Connection, campaign_id: Optional[int]) 
         return None
     _, rules = latest_rules(conn, int(row[0]))
     return CreationCampaign(int(row[0]), row[1], rules.ruleset, rules.allow_other_ruleset, rules.skill_cap,
-                            rules.pulp_talents)
+                            rules.pulp_talents, rules.experience_packages)
 
 
 def choosable_campaigns(conn: sqlite3.Connection, user_id: object,
