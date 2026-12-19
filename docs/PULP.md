@@ -897,6 +897,33 @@ and buttons); migration 118.
   INT** and **The Mythos caused it** refuse in words once their loss was reverted, reduced under 5, or their insanity
   withdrawn. A loss whose post went out as more than one message, reduced: the earlier messages are replaced by a line
   saying the loss was reduced (or, when one cannot be edited, a line in the channel says it still shows the old loss).
+- **Another bout while insane** (Keeper Rulebook pp. 156-158). While a participant holds an insanity the bot set
+  (*Temporarily*, *Indefinitely* or *Permanently insane*, still on the Console), any further loss of Sanity, however
+  small, brings another bout of madness: the loss's post says so in one line ("already insane: this loss brings another
+  bout of madness"), by every route that posts a loss. In a Pulp campaign the post carries the two bout buttons for the
+  Keepers (items 3.1 and 3.2), once per loss (a `sanity_bout_again` line in the history marks it): a loss read again, a
+  private post, or the INT roll's reading of the same loss offer no second set (the line then points to `/pulp table`).
+  In a standard 7e campaign the line alone, with the page. Not on a loss of 0, nor once a reduction leaves nothing of
+  it. **Ours:** a Keeper's own free-text condition ("mad", "raving") does not count: the bot cannot read it; the bot
+  does not track a temporary insanity's hours, so it counts as held until the Keeper removes it; that no Sanity is lost
+  during a bout itself is the Keeper's call, as the bot does not track how long a bout lasts.
+- **Getting used to a horror** (Keeper Rulebook p. 169). The Keeper's Sanity-loss form has an optional second box,
+  **Creature**. Left blank, nothing changes. Filled, the loss is tagged with that creature (matched without regard to
+  capitals or surrounding spaces; the box's placeholder lists the names already used in the campaign, and a new name
+  close to one of them is named on the post with a line to revert and enter again). The total lost to one creature
+  never passes the most it costs in one encounter, the maximum of the failure side of the formula entered (`1/1D8`: 8):
+  the loss is cut to what is left under it and the post says so ("Ada has lost 6 of 8 to *Deep ones*: this loss of 5
+  becomes 2"); at the cap, the investigator is used to them and no Sanity is lost. The tally is not a stored counter:
+  it is added up each time from the tagged losses on the rolls' stored Sanity-loss records, each counting what is left
+  of it (0 once reverted, what is left after **Reduce with Luck**), in order with the campaign's development phases,
+  each of which lowers the running total by 1 (never below 0). `/keeper development` counts the phase and its post
+  says which tallies fell ("Ada: Deep ones 6 → 5/8"). The Keeper's sheet and the Console's participant view list the
+  tallies above 0 ("Used to horrors: Deep ones 6/8"). **Ours:** the loss dice are still rolled and shown when the
+  investigator is already at the cap (the Sanity roll was made before the form); the cap is the failure side's
+  maximum, or the one side's when only one is typed; the cap shown is the one entered with the latest tagged loss; a
+  tally is per investigator and campaign; a development phase is counted when `/keeper development` opens it, once in
+  12 hours (running it again to revive its buttons does not count twice); a loss entered by a plain adjustment
+  (`/adjust`, `/keeper adjust`, the Console, `/pulp sanity`, a table) names no creature and counts toward none.
 - **Names.** A condition the bot set is shown by its key in the reader's language wherever conditions are listed
   (the sheets, the Console's roster and detail, the history), whatever language it was set in.
 - **Long posts.** A post that would pass Discord's 2,000 characters goes out as more than one message, split at a line
@@ -1287,3 +1314,9 @@ Other limits:
 - the Choices step's form (lane U3) cannot empty a group: nothing ticked, or a blank name, leaves the group as it is
   (a group is emptied with **Clear** on its own panel, **One group at a time**). When two groups of one form each
   have a family ticked (Science, Firearms), the naming screen opens for the first; the other stays open on the step.
+- getting used to a horror (lane IN, "Sanity over a day"): a creature's name is free text, so a typo starts a
+  new tally (the post names a close match; the Keeper reverts and enters the loss again); a `/keeper development` run
+  by mistake still lowers every tally by 1 (it cannot be reverted from the history); a loss entered as a plain
+  adjustment counts toward no creature; two tagged losses entered at the same moment for one investigator could each
+  read the tally before the other is written. Another bout while insane: a reduction that leaves nothing of a loss
+  removes its bout buttons from the post, but a bout already rolled from them stands.

@@ -39,6 +39,9 @@ MYTHOS, MYTHOS_SAN = "sanity_mythos", "sanity_mythos_san"
 # key; old_value: its label); and the Mythos gain made for it, given back (ref_id: the sanity_mythos event; old/new:
 # Cthulhu Mythos)
 WITHDRAWN, MYTHOS_BACK = "sanity_withdrawn", "sanity_mythos_back"
+# lane IN: a loss while the participant already holds an insanity the bot set brings another bout (Keeper Rulebook
+# pp. 156-158): logged once per loss (ref_id: the loss event; field: the insanity's key; new_value: its label)
+BOUT_AGAIN = "sanity_bout_again"
 INDEFINITE, TEMPORARY, PERMANENT = "indefinite", "temporary", "permanent"
 INT_LOSS = 5                    # one loss of 5 or more calls for an INT roll (Keeper Rulebook p. 155)
 MYTHOS_FIRST, MYTHOS_LATER = 5, 1     # p. 164
@@ -246,6 +249,8 @@ class News:
     state: DayState
     set_now: Tuple[Insanity, ...]
     int_rolled: bool              # its INT roll was made already
+    again: Optional[Tuple[str, str]] = None     # lane IN: (key, label) of an insanity held before this loss
+    again_first: bool = False     # lane IN: this reading logged the extra bout (offered once per loss)
 
     @property
     def int_roll(self) -> bool:
@@ -325,12 +330,35 @@ def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investi
         ruleset = svc.channel_rules(campaign_id)[1].ruleset
         found, st, left = _judge(svc, actor_id, campaign_id, investigator_id, int(event_id), old, new, lang)
         rolled = int_rolled(conn, campaign_id, investigator_id, event_id)
+        again, first = _bout_again(svc, actor_id, campaign_id, investigator_id, int(event_id), left)
     except Exception:
         conn.rollback()
         raise
     conn.commit()
     return News(int(campaign_id), int(investigator_id), inv.name, str(p.user_id), ruleset, int(event_id), left,
-                old - left, st, tuple(found), rolled)
+                old - left, st, tuple(found), rolled, again, first)
+
+
+def _bout_again(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, event_id: int,
+                left: int) -> Tuple[Optional[Tuple[str, str]], bool]:
+    """lane IN: the insanity (key, label) the participant held before this loss, a bot condition still active (a
+    Keeper's own free-text condition does not count), and whether this reading is the first (it logs the extra bout,
+    once per loss). (None, False): sane before it, or nothing is left of the loss."""
+    conn = svc.conn
+    if left <= 0:
+        return None, False
+    r = conn.execute(
+        "SELECT c.bot_key, c.label FROM campaign_conditions c JOIN campaign_events e ON e.kind=? AND "
+        "e.old_value = CAST(c.condition_id AS TEXT) WHERE c.campaign_id=? AND c.investigator_id=? AND "
+        "c.bot_key IN ('indefinite', 'temporary', 'permanent') AND c.removed_at IS NULL AND e.event_id<? AND IFNULL(e.ref_id, 0)<>? "
+        "ORDER BY CASE c.bot_key WHEN 'permanent' THEN 0 WHEN 'indefinite' THEN 1 ELSE 2 END, c.condition_id LIMIT 1",
+        (INSANITY, int(campaign_id), int(investigator_id), int(event_id), int(event_id))).fetchone()
+    if r is None:
+        return None, False
+    if conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (BOUT_AGAIN, int(event_id))).fetchone():
+        return (str(r[0]), str(r[1])), False
+    svc._log(campaign_id, actor_id, BOUT_AGAIN, investigator_id, str(r[0]), None, str(r[1]), ref_id=int(event_id))
+    return (str(r[0]), str(r[1])), True
 
 
 def _judge(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, event_id: int, old: int,
@@ -645,7 +673,7 @@ def pulp_san_event(conn: sqlite3.Connection, pulp_event_id: Optional[int]) -> Op
     return None if r is None else int(r[0])
 
 
-__all__ = ["DayRow", "DayState", "INDEFINITE", "INT_LOSS", "IntResult", "Insanity", "MythosResult", "News",
+__all__ = ["BOUT_AGAIN", "DayRow", "DayState", "INDEFINITE", "INT_LOSS", "IntResult", "Insanity", "MythosResult", "News",
            "PERMANENT", "Settled", "StillHeld", "TEMPORARY", "Withdrawal", "assess", "loss_left", "reduced_to", "rejudge",
            "settle_in_tx", "begin_day", "check_int", "current_day", "day_line", "day_state",
            "int_result", "int_rolled", "latest_san_event", "mythos", "pulp_san_event"]

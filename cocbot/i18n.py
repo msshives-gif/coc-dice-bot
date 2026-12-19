@@ -3077,6 +3077,39 @@ CATALOG: Dict[str, tuple] = {
     "lk_rules_recovery": ("Luck recovery after each session: `/keeper luck_recovery` (Keeper Rulebook p. 99)",
                           "每次游戏结束后的幸运恢复：`/keeper luck_recovery`（守秘人规则书第 99 页）"),
     # --- END lane Lk ------------------------------------------------------------------------------
+    # --- lane IN: another bout while insane, getting used to a horror (docs/PULP.md "Sanity over a day") ----------
+    "in_again": ("🌀 **{name}** is already insane (*{label}*): this loss brings another bout of madness (Keeper "
+                 "Rulebook pp. 156-158).",
+                 "🌀 **{name}** 已处于疯狂状态（*{label}*）：这次理智损失会引发又一次疯狂发作（守秘人规则书第 156-158 页）。"),
+    "in_again_buttons": ("Keeper: the bout is a button below (Pulp Cthulhu pp. 74-76).",
+                         "守秘人：这次疯狂发作可用下方按钮掷出（《Pulp 克苏鲁》第 74-76 页）。"),
+    "in_again_offered": ("Keeper: if the bout was not rolled from this loss's first post, roll it with `/pulp table`.",
+                         "守秘人：若尚未在这次损失的第一条消息中掷出疯狂发作，请用 `/pulp table` 掷出。"),
+    "ev_sanity_bout_again": ("Already insane ({new}): another bout of madness", "已处于疯狂（{new}）：又一次疯狂发作"),
+    "in_field_creature": ("Creature (optional)", "怪物（可选）"),
+    "in_field_creature_hint": ("Blank: no creature. Named: losses to it are capped (p. 169)",
+                               "留空：不指定。填写：对它的理智损失有上限（第 169 页）"),
+    "in_under": ("🧟 *{creature}*: **{name}** has now lost {now} of at most {cap} to them (Keeper Rulebook p. 169).",
+                 "🧟 *{creature}*：**{name}** 至今因其损失 {now} 点理智，上限 {cap}（守秘人规则书第 169 页）。"),
+    "in_cut": ("🧟 **{name}** has lost {had} of {cap} to *{creature}*: this loss of {uncut} becomes {loss} (Keeper "
+               "Rulebook p. 169).",
+               "🧟 **{name}** 已因 *{creature}* 损失 {had}/{cap} 点理智：这次的 {uncut} 点损失变为 {loss} 点（守秘人规则书第 169 页）。"),
+    "in_used": ("🧟 **{name}** is used to *{creature}* ({had} of {cap} lost to them already): no Sanity is lost. The "
+                "loss was still rolled, shown above (Keeper Rulebook p. 169).",
+                "🧟 **{name}** 已习惯 *{creature}*（已因其损失 {had}/{cap} 点理智）：不再损失理智。损失仍照常掷出，见上"
+                "（守秘人规则书第 169 页）。"),
+    "in_near": ("🧟 *{typed}* is a new creature in this campaign. Already used here: {known}. If one of those was meant, "
+                "revert this loss and enter it again with that name.",
+                "🧟 *{typed}* 是本战役中的新怪物。本战役已用过：{known}。若本想填写其中之一，请撤销这次损失并用该名称重新输入。"),
+    "in_tally_item": ("{name} {lost}/{cap}", "{name} {lost}/{cap}"),
+    "in_tally_line": ("🧟 Used to horrors (p. 169): {items}", "🧟 对恐怖的习惯（第 169 页）：{items}"),
+    "in_dev_fell": ("🧟 Getting used to horrors (Keeper Rulebook p. 169): each tally fell by 1. {items}",
+                    "🧟 对恐怖的习惯（守秘人规则书第 169 页）：每项累计减少 1。{items}"),
+    "in_dev_item": ("{name}: {creature} {before} → {after}/{cap}", "{name}：{creature} {before} → {after}/{cap}"),
+    "in_dev_again": ("🧟 A development phase was counted in the last 12 hours: the tallies of horrors did not fall "
+                     "again.", "🧟 过去 12 小时内已计入过一次成长阶段：对恐怖的累计没有再次减少。"),
+    "ev_development_phase": ("Development phase (tallies of horrors −1)", "成长阶段（对恐怖的累计 −1）"),
+    # --- END lane IN ------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

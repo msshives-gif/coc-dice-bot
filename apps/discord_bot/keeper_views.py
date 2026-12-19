@@ -78,6 +78,9 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int) -> Tuple[dis
         skills = localized_names(svc.conn)                  # a sheet line's skill in the Keeper's language
         from cocbot.campaigns.sanity_day import day_line   # lane S2: Sanity lost today
         day = day_line(svc.conn, campaign_id, investigator_id, ctx.lang)
+        from cocbot.campaigns.sanity_used import tally_line   # lane IN: getting used to a horror
+        used = tally_line(svc.conn, campaign_id, investigator_id, ctx.lang)
+        day = f"{day}\n{used}" if used else day
     return to_embed(detail_screen(entry, recent, ctx.lang, notes, skills, day)), DetailView(ctx, campaign_id, entry)
 
 

@@ -49,6 +49,8 @@ async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: in
     try:
         with get_conn(db_path) as conn:
             roll = SL.check_press(conn, interaction.user.id, roll_id)
+            from cocbot.campaigns.sanity_used import known_names      # lane IN: the box suggests them
+            known = known_names(conn, roll.campaign_id)
     except SL.AlreadyApplied as e:
         await _private(interaction, f"{render('rs3_already', lang)}\n{loss_text(e.loss, lang)}")
         return
@@ -56,23 +58,36 @@ async def press_loss(interaction: discord.Interaction, db_path: str, roll_id: in
         await reply_error(interaction, e, _ctx(db_path, interaction, lang))
         return
     await interaction.response.send_modal(SanityLossModal(db_path, roll_id, roll.investigator_name or "?", lang,
-                                                          getattr(interaction, "message", None), refresh))
+                                                          getattr(interaction, "message", None), refresh, known))
 
 
 class SanityLossModal(discord.ui.Modal):
-    def __init__(self, db_path: str, roll_id: int, name: str, lang: str, roll_message=None, refresh=None):
+    def __init__(self, db_path: str, roll_id: int, name: str, lang: str, roll_message=None, refresh=None,
+                 known=()):
         super().__init__(title=label("rs3_modal_title", lang, 45, name=name))
         self.db_path, self.roll_id, self.lang = db_path, int(roll_id), lang
         self.roll_message, self.refresh = roll_message, refresh
         self.loss = discord.ui.TextInput(label=label("rs3_field", lang, 45), placeholder="0/1D6",
                                          max_length=SL.MAX_LOSS_TEXT)
         self.add_item(self.loss)
+        # lane IN: optional; blank, everything as before. A modal box cannot offer a list: the names already used in
+        # the campaign are its placeholder, and the post names them on a typo-looking near match.
+        from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT
+        hint = ", ".join(known) if known else label("in_field_creature_hint", lang, 100)
+        self.creature = discord.ui.TextInput(label=label("in_field_creature", lang, 45), required=False,
+                                             max_length=MAX_CREATURE_TEXT,
+                                             placeholder=hint if len(hint) <= 100 else hint[:99] + "…")
+        self.add_item(self.creature)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         lang = self.lang
         try:
             with get_conn(self.db_path) as conn:
-                rec = SL.apply_loss(conn, interaction.user.id, self.roll_id, self.loss.value)
+                from cocbot.campaigns.sanity_used import near_names
+                typed = getattr(self.creature, "value", None) or None
+                roll = SL._roll(conn, self.roll_id)
+                near = near_names(conn, roll.campaign_id, typed) if typed and roll is not None and roll.campaign_id else []
+                rec = SL.apply_loss(conn, interaction.user.id, self.roll_id, self.loss.value, creature=typed)
                 pulp = CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset == PULP
         except SL.AlreadyApplied as e:
             await _private(interaction, f"{render('rs3_already', lang)}\n{loss_text(e.loss, lang)}")
@@ -85,6 +100,8 @@ class SanityLossModal(discord.ui.Modal):
         from apps.discord_bot.sanity_day_views import follow, send_post, with_lines
         lines, view, news = follow(self.db_path, interaction.user.id, rec.campaign_id, rec.investigator_id,
                                    rec.event_id, lang, host=view, reducible=view is not None)
+        if near:                                    # lane IN: a new creature name close to one already used
+            lines = [render("in_near", lang, typed=rec.creature, known=", ".join(near)), *lines]
         await send_post(interaction, with_lines(loss_text(rec, lang, insanity_line=news is None), lines), view)
         if self.roll_message is not None and self.refresh is not None:
             try:                                    # the roll's message loses its "Sanity loss" button
@@ -248,6 +265,9 @@ class ReduceView(discord.ui.View):
         standing = {i.event_id for i in (news.set_now if news is not None else ())}
         if sb.mythos_button is not None and sb.mythos_event not in standing:
             self.remove_item(sb.mythos_button)
+        if sb.bout_buttons and (news is None or news.loss <= 0):    # lane IN: nothing left of the loss, no extra bout
+            for b in sb.bout_buttons:
+                self.remove_item(b)
         live = [i for i in self.children if not getattr(i, "disabled", False)]
         return self if live else None
 

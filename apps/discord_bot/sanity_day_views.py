@@ -9,6 +9,8 @@ indefinite or permanent insanity when the loss brings it (set by the bot), and t
   condition set) and, in a Pulp campaign, the Keeper gets the bout-of-madness buttons.
 * "The Mythos caused it" (where the bot has just set an insanity; Keepers): Cthulhu Mythos +5 the first time, +1
   after that, once per insanity.
+* Lane IN: a loss while the participant holds an insanity the bot set says another bout follows (Keeper Rulebook
+  pp. 156-158) and, in a Pulp campaign on a public post, carries the bout buttons, once per loss.
 
 Buttons are held in memory and removed from a public message when their time is up (pulp_next.hold/drop_buttons).
 """
@@ -51,7 +53,8 @@ def _name(ins: SD.Insanity, lang: str):
     return condition_name(None, ins.key, ins.label, lang)
 
 
-def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False) -> List[str]:
+def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
+               bouts: Optional[bool] = None) -> List[str]:
     """The lines a loss's post carries. button: the post carries Roll INT (else the old reminder line); reducible: it
     carries Reduce with Luck too (the INT line says which comes first)."""
     st = news.state
@@ -78,6 +81,13 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False) 
         lines.append(render("s2_permanent", lang, name=news.name, label=_name(perm, lang)))
     if news.new_insanity:
         lines.append(render("s2_mythos_offer", lang))
+    if news.again is not None and news.loss > 0:      # lane IN: already insane, another bout (pp. 156-158)
+        from cocbot.pulp.states import condition_name
+        held = condition_name(None, news.again[0], news.again[1], lang)
+        lines.append(render("in_again", lang, name=news.name, label=held))
+        if news.ruleset == PULP:
+            here = news.again_first if bouts is None else bouts        # bouts: the post carries the buttons
+            lines.append(render("in_again_buttons" if here else "in_again_offered", lang))
     return lines
 
 
@@ -296,9 +306,11 @@ def buttons_for(db_path: str, news: Optional[SD.News], lang: str, public: bool =
         return None
     int_button = public and news.int_roll and not news.int_rolled
     key = _mythos_key(news)
-    if not int_button and key is None:
+    bouts = public and news.again_first and news.loss > 0 and news.ruleset == PULP     # lane IN: once per loss
+    if not int_button and key is None and not bouts:
         return None
-    return SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news, int_button, key)
+    return SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news, int_button, key,
+                         bouts=bouts)
 
 
 def follow(db_path: str, actor_id: object, campaign_id: Optional[int], investigator_id: Optional[int],
@@ -311,7 +323,8 @@ def follow(db_path: str, actor_id: object, campaign_id: Optional[int], investiga
     if news is None:
         return [], host, None
     buttons = buttons_for(db_path, news, lang, public)
-    lines = news_lines(news, lang, button=buttons is not None and buttons.int_button is not None, reducible=reducible)
+    lines = news_lines(news, lang, button=buttons is not None and buttons.int_button is not None, reducible=reducible,
+                       bouts=buttons is not None and bool(buttons.bout_buttons))
     if buttons is None:
         return lines, host, news
     if host is not None:
@@ -377,7 +390,7 @@ def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple
         return render("s2_int_fail", lang, name=news.name, roll=res.roll_id), None
     lines = [render("s2_int_success", lang, name=news.name, hours=res.hours, roll=res.roll_id,
                     label=_name(res.insanity, lang) if res.insanity else "")]
-    pulp = news.ruleset == PULP
+    pulp = news.ruleset == PULP and news.again is None     # lane IN: already insane, the loss's post offered the bout
     if pulp:
         lines.append(render("s2_bout_offer", lang))
     lines.append(render("s2_mythos_offer", lang))

@@ -109,6 +109,12 @@ class SanityLoss:
     at: str
     event_id: Optional[int] = None    # the campaign event that took the Sanity (None for a loss of 0)
     replayed: bool = False
+    # lane IN (cocbot.campaigns.sanity_used): the creature the loss is to (None: none named), the most it costs in one
+    # encounter, what was lost to it before this loss, and the loss rolled before it was cut to fit under that cap
+    creature: Optional[str] = None
+    cap: Optional[int] = None
+    had: Optional[int] = None
+    uncut: Optional[int] = None
 
     @property
     def lost(self) -> int:
@@ -206,8 +212,11 @@ def check_press(conn: sqlite3.Connection, keeper_id: object, roll_id: int, now: 
 
 
 def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed: object,
-               now: Optional[datetime] = None) -> SanityLoss:
-    """The form: decide the loss for the roll's result, roll its dice, write it once through /adjust's writer."""
+               now: Optional[datetime] = None, creature: object = None) -> SanityLoss:
+    """The form: decide the loss for the roll's result, roll its dice, write it once through /adjust's writer.
+    creature (lane IN, optional): the loss is to that creature and is cut to what is left under its cap (the maximum of
+    the failure side, or of the one side typed), the dice still rolled and shown."""
+    from cocbot.campaigns import sanity_used as SU
     now = now or _now()
     success, failure = parse_loss(typed)
     roll = check_press(conn, keeper_id, roll_id, now)          # refusals before any die is rolled
@@ -215,6 +224,13 @@ def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed:
     failed = not roll.met
     side = failure if failure is not None and failed else success
     rolled, loss = side.roll(fumble)
+    tag = SU.shown_as(conn, roll.campaign_id, creature) if SU.creature_key(creature) else None
+    cap = had = uncut = None
+    if tag is not None:
+        cap = (failure if failure is not None else success).maximum
+        found = SU.tally_of(conn, roll.campaign_id, roll.investigator_id, tag)
+        had = found.lost if found is not None else 0
+        uncut, loss = loss, max(0, min(loss, cap - had))
     out: List[SanityLoss] = []
 
     def resolve(svc: CampaignService):
@@ -235,9 +251,12 @@ def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed:
                                         (camp.id, inv.id)).fetchone()[0]
         rec = SanityLoss(roll.id, str(roll.user_id), int(inv.id), inv.name, camp.id, camp.name, str(keeper_id),
                          str(typed).strip()[:MAX_LOSS_TEXT], side.text, rolled, fumble, failed, loss, old, new,
-                         int(maximum), _stamp(now), event_id=event_id)
+                         int(maximum), _stamp(now), event_id=event_id, creature=tag, cap=cap, had=had, uncut=uncut)
         d = dict(rec.__dict__)
         d.pop("replayed")
+        for k in ("creature", "cap", "had", "uncut"):   # lane IN: a loss with no creature is stored as before
+            if d[k] is None:
+                d.pop(k)
         d["dice"] = list(rec.dice)
         cur = svc.conn.execute("UPDATE rolls SET sanity_loss_json=? WHERE roll_id=? AND sanity_loss_json IS NULL",
                                (json.dumps(d, ensure_ascii=False, sort_keys=True), roll.id))

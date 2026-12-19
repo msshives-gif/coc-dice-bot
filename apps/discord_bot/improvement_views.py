@@ -218,6 +218,20 @@ class DevelopmentView(discord.ui.View):
         return cb
 
 
+def _with_used(text: str, used, lang: str) -> str:
+    """lane IN: the phase's post says which tallies of a horror fell by 1 (none to say: as before)."""
+    if used is None:
+        return text
+    counted, rows = used
+    if not counted:
+        return f"{text}\n{render('in_dev_again', lang)}"
+    if not rows:
+        return text
+    items = "; ".join(render("in_dev_item", "en", name=r.name, creature=r.creature, before=r.before, after=r.after,
+                             cap=r.cap) for r in rows)
+    return f"{text}\n{render('in_dev_fell', lang, items=items)}"
+
+
 async def keeper_development(interaction, ctx, camp) -> None:
     """`/keeper development`: Keeper roles only, in a channel linked to the campaign; public messages with a button per
     active participant (25 to a message)."""
@@ -235,6 +249,10 @@ async def keeper_development(interaction, ctx, camp) -> None:
                 inv = repo.get(conn, p.investigator_id)
                 if inv is not None:
                     people.append((inv.id, inv.name))
+            used = None
+            if here is not None and here.id == camp.id and people:     # lane IN: every tally of a horror falls by 1
+                from cocbot.campaigns.sanity_used import development_phase
+                used = development_phase(conn, interaction.user.id, camp.id, [i for i, _ in people])
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
@@ -250,7 +268,8 @@ async def keeper_development(interaction, ctx, camp) -> None:
     for n in range(0, len(people), BUTTONS_PER_MESSAGE):
         view = DevelopmentView(ctx.db_path, camp.id, people[n:n + BUTTONS_PER_MESSAGE], ctx.lang)
         if n == 0:
-            sent = await interaction.response.send_message(render("b3_dev_open", ctx.lang, campaign=camp.name),
+            sent = await interaction.response.send_message(_with_used(render("b3_dev_open", ctx.lang,
+                                                                             campaign=camp.name), used, ctx.lang)[:2000],
                                                            view=view, allowed_mentions=none)
         else:
             sent = await interaction.followup.send(render("b3_dev_more", ctx.lang, campaign=camp.name), view=view,

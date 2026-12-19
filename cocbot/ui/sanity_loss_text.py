@@ -16,6 +16,9 @@ from cocbot.ui.quick_adjust_text import SANITY_REMINDER_LOSS
 
 
 def _dice_line(rec: SanityLoss, lang: str) -> str:
+    if rec.uncut is not None:                           # lane IN: the dice as rolled, before the creature's cap
+        from dataclasses import replace
+        rec = replace(rec, loss=rec.uncut)
     if rec.dice:
         shown = " + ".join(str(d) for d in rec.dice)
         mod = re.search(r"([+-])(\d+)$", rec.side)          # the side's modifier (2D6-2), shown as typed
@@ -32,6 +35,15 @@ def _lines(rec: SanityLoss, lang: str, reduced=None, insanity_line: bool = True)
     lines = [render("rs3_head", lang, name=rec.investigator_name, campaign=rec.campaign_name, roll=rec.roll_id,
                     result=render(f"rs3_result_{result}", lang)),
              _dice_line(rec, lang)]
+    if rec.creature is not None:                        # lane IN: getting used to a horror (Keeper Rulebook p. 169)
+        kept = rec.lost                                 # after a reduction with Luck, what is left of it
+        if reduced is not None and getattr(reduced, "sanity_loss_after", None) is not None:
+            kept = min(rec.lost, int(reduced.sanity_loss_after))
+        params = dict(name=rec.investigator_name, creature=rec.creature, had=rec.had, cap=rec.cap, uncut=rec.uncut,
+                      loss=rec.loss, now=(rec.had or 0) + kept)
+        code = ("in_used" if rec.loss == 0 and (rec.uncut or 0) > 0 else
+                "in_cut" if rec.uncut is not None and rec.uncut > rec.loss else "in_under")
+        lines.append(render(code, lang, **params))
     old, new, lost = rec.old, rec.new, rec.lost       # this roll's loss; after a reduction, what is left of it
     if reduced is not None:
         lines.append(render("rs3_reduced", lang, name=rec.investigator_name, cost=reduced.luck_cost,
