@@ -267,13 +267,17 @@ class News:
 
 _NOT_WITHDRAWN = (" AND NOT EXISTS (SELECT 1 FROM campaign_events w WHERE w.kind='sanity_withdrawn' "
                   "AND w.ref_id = campaign_events.event_id)")
+# fix run FX14M: an insanity that arrived with a join (campaign_conditions.carried) is not today's
+_NOT_ARRIVED = (" AND NOT EXISTS (SELECT 1 FROM campaign_conditions a WHERE a.carried IS NOT NULL "
+                "AND a.condition_id = CAST(campaign_events.old_value AS INTEGER))")
 
 
 def _insanity_event(conn, campaign_id: int, investigator_id: int, key: str, ref: Optional[int] = None,
                     after: Optional[int] = None, before: Optional[int] = None) -> Optional[Tuple[int, int, str, bool]]:
-    """(event, its loss event, label, held already) of the first insanity of this key not withdrawn."""
+    """(event, its loss event, label, held already) of the first insanity of this key not withdrawn. Fix run FX14M: one
+    that arrived with a join (carried from another campaign) is not one this campaign's losses set, so never found."""
     sql = ("SELECT event_id, ref_id, new_value, old_value FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
-           "AND kind=? AND field=?" + _NOT_WITHDRAWN)
+           "AND kind=? AND field=?" + _NOT_WITHDRAWN + _NOT_ARRIVED)
     args: list = [int(campaign_id), int(investigator_id), INSANITY, key]
     if ref is not None:
         sql += " AND ref_id=?"
@@ -515,7 +519,8 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
         rows = conn.execute(
             "SELECT e.event_id, e.field, e.new_value, e.old_value, e.ref_id FROM campaign_events e JOIN "
             "campaign_conditions c ON c.condition_id = CAST(e.old_value AS INTEGER) WHERE e.campaign_id=? AND "
-            "e.investigator_id=? AND e.kind=? AND e.old_value IS NOT NULL AND c.removed_at IS NULL AND e.event_id>?"
+            "e.investigator_id=? AND e.kind=? AND e.old_value IS NOT NULL AND c.removed_at IS NULL AND e.event_id>? "
+            "AND c.carried IS NULL"     # fix run FX14M: an insanity that arrived with the join is not today's
             + _NOT_WITHDRAWN.replace("campaign_events.event_id", "e.event_id") + " ORDER BY e.event_id",
             (int(campaign_id), int(investigator_id), INSANITY, today)).fetchall()
         for ins, key, label, cond, ref in rows:
@@ -779,12 +784,21 @@ def loss_bout_refusal(conn: sqlite3.Connection, campaign_id: int, investigator_i
     return None
 
 
-def gain_refusal(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, name: str) -> Optional[Msg]:
+def gain_refusal(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_id: int, name: str) -> Optional[Msg]:
     """Batch 14 S-1: why no Sanity gain is written for a participant: they hold the bot's Permanently insane mark (both
     rulesets: incurable, Keeper Rulebook pp. 156, 164, 167; Pulp Cthulhu p. 74 leaves a return to the Keeper). The one
     question every writer that raises current Sanity asks. A Keeper brings the hero back by removing the mark on the
     Console; gains work again then. A revert of a loss and Pulp's Reduce with Luck are corrections, not gains: they do
-    not ask. None: the gain may be written."""
+    not ask. None: the gain may be written. Fix run FX14M: campaign_id None, an investigator in no campaign: the marks it
+    carries are the ones in force (carried.in_force); a Keeper lifts the mark in a campaign."""
+    if campaign_id is None:
+        from cocbot.campaigns.carried import in_force
+        camp, marks = in_force(conn, investigator_id)
+        if camp is not None:
+            return gain_refusal(conn, camp, investigator_id, name)
+        if not any(m.bot_key == PERMANENT for m in marks):
+            return None
+        return Msg("fx14m_gain_refused_carried", name=name)
     if conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND bot_key=? AND "
                     "removed_at IS NULL", (int(campaign_id), int(investigator_id), PERMANENT)).fetchone() is None:
         return None

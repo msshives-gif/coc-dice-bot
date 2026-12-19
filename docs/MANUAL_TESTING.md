@@ -215,10 +215,12 @@ Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN a
 ### Marks that travel (batch 14, lane M; K and K2 two Keepers, P a player; Masks a standard 7e campaign at #table, Pulp a Pulp campaign at #pulp)
 
 - [ ] In Masks, K hits P's investigator for half its hit points or more (Major Wound), adds the condition "Fear of birds", and a Sanity loss makes it indefinitely insane. P runs `/campaign leave`: the reply and the post name the three marks it carries; Masks' Console shows no marks and History has one "marks taken out" line.
-- [ ] Away from any campaign channel, P's `/character view` shows **Carried marks** (read only); `/character pdf` starts the story box with the same marks.
+- [ ] Away from any campaign channel, P's `/character view` shows **Carried marks** (read only); `/character pdf` ticks the Major Wound and indefinite insanity boxes and starts the story box with "Fear of birds" (fix run FX14M).
 - [ ] P asks to join Pulp: K2's request screen says what will arrive and that Major Wound is not set there. After approval the reply, approval and post name the two marks set; Pulp's Console shows them, each a condition line in History.
 - [ ] P leaves Pulp and rejoins it: each mark is held once.
 - [ ] A Pulp hero marked Dying in Pulp leaves and joins Masks: Dying, Unconscious and a Major Wound arrive, and the post says why the Major Wound was added. K ends Masks: the end post names what the hero carries; a hero who was Dead arrives Dead in the next campaign, said plainly.
+- [ ] Fix run FX14M: in Masks, Bob at 12 takes 6 and passes **Roll CON**; Bob leaves and rejoins Masks: the Major Wound is still held, and a later 1-point hit carries no **Roll CON**. The Major Wound stays carried through Pulp (the join post says so) and is set again when Bob next joins Masks.
+- [ ] Fix run FX14M: P carries Indefinitely insane into Masks; a 1-point loss reverted from History leaves it. P carrying Permanently insane, in no campaign: the resources form refuses a higher SAN and the personal development phase's Sanity for reaching 90 is not written, both saying a Keeper lifts the mark in a campaign. P carrying Dying, in no campaign: **Heal** on their own First Aid success refuses.
 
 ## Milestone 3B1 — roll records and Luck spending
 

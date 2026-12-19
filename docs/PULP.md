@@ -994,22 +994,47 @@ campaign holds on a participant belong to the investigator, not the campaign:
 - When the investigator joins a campaign (directly, or by a request a Keeper approves), each mark is set there by that
   campaign's own writer, as if it had happened there: a wound mark as the campaign's ruleset sets it, an insanity as the
   day's rules set it (tied to the join line, so a later loss brings another bout as it would for one set there), a
-  typed condition as `/keeper condition` adds it. Each is a condition line in the new campaign's history, which the
-  Keeper can revert or remove. A mark already held there is not set twice, so leaving and rejoining one campaign gives
-  each mark back once. The join's usual check of the wound marks against the hit points now follows (a hero healed
-  above 0 while away loses Dying and the Unconscious from 0; in standard 7e a Major Wound goes at half the maximum).
+  typed condition as `/keeper condition` adds it. A wound mark or a typed condition arrives as a condition line in the
+  new campaign's history, which the Keeper can revert; an insanity arrives as an insanity line, which cannot be
+  reverted. Any of them is removed with **Remove condition** on the Console. A mark already held there is not set
+  twice, so leaving and rejoining one campaign gives each mark back once; several marks of one kind (two temporary
+  insanities with their own hours, two phobias) all leave and all arrive.
+- Fix run FX14M: a carried mark arrives as the mark it was. Nothing at or after the join works it out again from the
+  sheet's numbers or treats it as something that happened today (ours, the bot's reading of the owner's rule):
+  - The join's check of the wound marks against the hit points (lane S1) runs before the carried marks arrive, so it
+    judges only marks the campaign held already. A Major Wound at half the maximum, a Stabilised hero and their
+    Unconscious all arrive and stay (the book removes a Major Wound when hit points recover to half, Keeper Rulebook
+    p. 120, not when they stand there), and so does the stabilised hero's hourly CON roll.
+  - A Major Wound whose CON roll was made in the campaign it came from arrives with that stored, so a later small hit
+    asks for no second roll (p. 120: once made, it is made). Ours: the Major Wound set beside a Pulp Dying owes no
+    roll either (that hit already knocked the hero out).
+  - An arrived insanity is not one of the day's: reverting or reducing one of today's losses never withdraws it, and
+    its arrival does not use up the day's one indefinite insanity (once a Keeper lifts it, a loss reaching today's
+    threshold sets a new one). It still brings another bout with a later loss.
+  - A sheet whose numbers contradict an arrived mark (hit points typed above 0 over a Dying, Sanity above 0 beside
+    Permanently insane) gets the mark anyway, and the join note names it and says the Keeper corrects it.
+  - Reverting a history line from before the hero's latest join leaves the marks that arrived with it; the revert's
+    reply names them and says a Keeper removes them on the Console.
 - The join reply, the Keeper's approval and the join post name what arrived; a Keeper's request screen names what will
   arrive. A hero who was Dead is still Dead, and the post says so plainly; the Keeper removes it on the Console.
 - Translation between rulesets (ours): a Pulp campaign has no Major Wound (Pulp Cthulhu p. 66) and no Stabilised: those
-  are named on the join post and not set (as a ruleset change removes them). A standard 7e campaign has no Dying
+  are named on the join post as not set there, and they stay carried with the investigator (fix run FX14M, the owner:
+  "it should all travel"), so they are set when the hero next joins a campaign whose ruleset uses them. A standard 7e campaign has no Dying
   without a Major Wound (Keeper Rulebook p. 120); a Pulp hero's Dying came from one hit of at least half the maximum,
   which is a Major Wound in 7e, so one is set beside it and the post says why.
 - What does not travel: Sanity lost today and the day's threshold for an indefinite insanity (both read from that
   campaign's game day; the next campaign's day begins at the join), and Talents suspended by Amnesia (bound to rounds
   or a crisis in that campaign; it stays there).
-- Outside any campaign the player's own sheet (`/character view`) shows the carried marks in one read-only line, and
-  the sheet PDF writes them as the first line of its story box (in a campaign: the marks that campaign holds). The
-  blank sheet's wound and insanity tick boxes are not used: their field names are not known to the code.
+- Outside any campaign the carried marks are in force (fix run FX14M; `carried.in_force`: the campaign's marks for a
+  participant, the carried ones otherwise). No Sanity gain is written while one is Permanently insane (the personal
+  development phase's gain and the personal resources form refuse in words and say a Keeper lifts the mark in a
+  campaign), and a First Aid or Medicine **Heal** refuses the roller as their own patient while Unconscious or Dying.
+  The player's own sheet (`/character view`) shows the carried marks in one read-only line.
+- The sheet PDF shows the marks in force (the campaign's for a participant, else the carried ones; fix run FX14M): it
+  ticks the blank sheet's own boxes for Major Wound, Unconscious, Dying, temporary and indefinite insanity, adds a
+  phobia or mania held as a condition (ours: a typed condition whose name begins "Phobia" or "Mania", as a bout
+  table's **Add as condition** writes it) after what the player wrote in the Phobias and manias box, and names the rest
+  (Dead, Stabilised, Permanently insane, any other typed condition) as the first line of its story box.
 - Existing data: marks of participants who were already in a campaign when this was built stay there; marks left
   behind in a campaign before it (by a hero who left earlier) stay in that campaign and are not carried.
 
@@ -1851,8 +1876,11 @@ Other limits:
   Telekinesis check; the check's message says in one line that the armour use is not pushed (Pulp Cthulhu p. 85).
 - marks that travel (batch 14, lane M; "Marks that travel"): a player whose investigator is in no campaign cannot
   remove, change or add a carried mark: the sheet shows them read only, healing outside a campaign does not clear them,
-  and they are cleared only by play or a Keeper in the next campaign it joins (a hero who never joins one keeps them). A
-  Major Wound or Stabilised not set by a Pulp campaign is gone for good, and does not come back when the hero later
-  joins a standard 7e campaign. After a hero rejoins a campaign, the history lines from before it left no longer touch
-  the marks that came back (reverting an old hit does not remove a Dying that arrived with the join). A condition
-  that arrives is set even past the Console's limit on conditions.
+  and they are cleared only by play or a Keeper in the next campaign it joins (a hero who never joins one keeps them).
+  After a hero rejoins a campaign, the history lines from before it left no longer touch the marks that came back
+  (reverting an old hit does not remove a Dying that arrived with the join; the revert's reply names those marks). A
+  condition that arrives is set even past the Console's limit on conditions. Fix run FX14M: a Dying that arrived over
+  hit points above 0 (the join note names it for the Keeper) is still removed in words if a dying CON roll is read
+  for it before the Keeper corrects it (fix run X's rule for a mark that no longer fits); outside a campaign **Heal**
+  is still offered on the roll of a hero carrying Unconscious or Dying and refuses on the press; the PDF knows a
+  phobia or mania only by a condition name beginning "Phobia" or "Mania".

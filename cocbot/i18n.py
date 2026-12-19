@@ -4869,8 +4869,6 @@ CATALOG: Dict[str, tuple] = {
     "b14m_join_major_added": ("A standard 7e campaign has no Dying without a Major Wound (Keeper Rulebook p. 120), so "
                               "a **Major Wound** is set beside it.",
                               "标准 7 版团中没有不带重伤的濒死（守秘人规则书第 120 页），因此同时设置**重伤**。"),
-    "b14m_join_not_used": ("Not set, as this campaign's ruleset has no such mark: {marks}.",
-                           "本团规则没有以下标记，因此未设置：{marks}。"),
     "b14m_join_dead": ("**{name}** is still **Dead**. A Keeper can remove the mark on the Console if the story allows "
                        "it.",
                        "**{name}** 仍为**死亡**。如剧情允许，守秘人可在控制台移除该标记。"),
@@ -4915,6 +4913,40 @@ CATALOG: Dict[str, tuple] = {
     "b14l_luck_int_roll": ("Luck is not spent on this INT roll after a Sanity loss: a success would make the investigator insane (the bot's reading), so its post offers no Luck.",
         "这次理智损失后的智力检定不花费幸运：成功会让调查员陷入疯狂（本机器人的解读），因此其帖子不提供幸运。"),
     # --- END b14l ---------------------------------------------------------------------------------------------------
+    # --- BEGIN fx14m: fix run FX14M (marks that travel arrive as they were) ----------------------------------------
+    "fx14m_join_not_used": ("Not set, as this campaign's ruleset has no such mark: {marks}. They stay with the "
+                            "investigator and are set in the next campaign it joins whose ruleset has them.",
+                            "本团规则没有以下标记，因此未设置：{marks}。它们仍随调查员保留，将在其之后加入、规则中有这些标记的团中设置。"),
+    "fx14m_join_contradicts": ("The sheet's numbers (HP {hp}, SAN {san}) do not fit these marks, set as carried anyway: "
+                               "{marks}. A Keeper corrects the numbers with `/keeper adjust` or removes the mark on the "
+                               "Console.",
+                               "角色卡的数值（生命值 {hp}，理智 {san}）与以下标记不符，标记仍按带来的原样设置：{marks}。"
+                               "由守秘人用 `/keeper adjust` 修正数值，或在控制台移除该标记。"),
+    "fx14m_revert_arrived_kept": ("🩹 This line is from before **{name}** last joined, so it does not touch the marks "
+                                  "that arrived with that join: {marks}. A Keeper removes any of them with **Remove "
+                                  "condition** on the Console.",
+                                  "🩹 这一行早于 **{name}** 最近一次加入，因此不影响随那次加入带来的标记：{marks}。"
+                                  "如需移除，由守秘人在控制台用**移除状态**。"),
+    "fx14m_gain_refused_carried": ("🌀 **{name}** carries *Permanently insane* from a campaign: while that mark stands, "
+                                   "no Sanity gain is written (Keeper Rulebook pp. 156, 164; Pulp Cthulhu p. 74). "
+                                   "Nothing was changed. A Keeper lifts the mark in a campaign the hero joins; Sanity "
+                                   "gains work again after that.",
+                                   "🌀 **{name}** 带着之前团中的*永久疯狂*：该标记存在期间不会写入任何理智回复（守秘人规则书第 "
+                                   "156、164 页；《Pulp Cthulhu》第 74 页）。没有任何改动。由守秘人在调查员加入的团中解除该"
+                                   "标记，之后理智回复才会恢复。"),
+    "fx14m_dev_san_held_carried": ("🌀 The {rolled} Sanity for reaching 90 was not written: **{name}** carries "
+                                   "*Permanently insane* from a campaign, so Sanity stays {san} (Keeper Rulebook pp. "
+                                   "156, 164; Pulp Cthulhu p. 74). A Keeper lifts the mark in a campaign the hero joins, "
+                                   "and may then give it with `/keeper adjust`.",
+                                   "🌀 达到 90 所得的 {rolled} 点理智没有写入：**{name}** 带着之前团中的*永久疯狂*，因此理智"
+                                   "保持 {san}（守秘人规则书第 156、164 页；《Pulp Cthulhu》第 74 页）。由守秘人在调查员加入的"
+                                   "团中解除该标记，之后可用 `/keeper adjust` 补上。"),
+    "fx14m_heal_self_carried": ("**{name}** carries Unconscious or Dying from a campaign, so they cannot treat "
+                                "themselves with this roll; a Keeper lifts the mark in a campaign the hero joins, where "
+                                "another investigator can treat them. Nothing was healed.",
+                                "**{name}** 带着之前团中的昏迷或濒死，因此不能用这次检定治疗自己；由守秘人在调查员加入的团中"
+                                "解除该标记，在团中也可由其他调查员治疗。没有进行治疗。"),
+    # --- END fx14m --------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

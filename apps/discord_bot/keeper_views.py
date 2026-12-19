@@ -771,6 +771,11 @@ class HistoryView(OwnedView):
                 # fix run FX13X, X-2: the revert left Sanity at 0 and set Permanently insane
                 permanent = ("\n" + t(self.ctx, "fx13x_permanent_set", name=self.names.get(ev.investigator_id, "?"))
                              if svc.last_permanent_set else "")
+                if svc.last_arrived_kept:       # fix run FX14M: the marks that arrived with a later join stay
+                    from cocbot.campaigns.carried import names as mark_names
+                    permanent += "\n" + t(self.ctx, "fx14m_revert_arrived_kept",
+                                          name=self.names.get(ev.investigator_id, "?"),
+                                          marks=mark_names(svc.last_arrived_kept, self.ctx.lang))
             if quiet:                   # a quiet change's revert stays private: the Keeper's confirmation only
                 from apps.discord_bot.sanity_day_views import withdrawn_lines     # fix run Y, Y4: what to correct
                 lines = _state_text(states, self.ctx.lang) + "".join(

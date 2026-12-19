@@ -130,12 +130,20 @@ def heal_candidates(conn, roll):
 
 def self_heal_refusal(conn, roll, target_id: int):
     """Batch 14 S-4: why the roller's own investigator is not this roll's patient: marked Unconscious or Dying in the
-    campaign (another participant may still heal them). None: they may be. Outside a campaign there are no marks."""
-    if roll.campaign_id is None or roll.investigator_id is None or int(target_id) != int(roll.investigator_id):
+    campaign (another participant may still heal them). None: they may be. Fix run FX14M: outside a campaign the marks
+    it carries are the ones in force (carried.in_force), and a Keeper lifts them in a campaign."""
+    if roll.investigator_id is None or int(target_id) != int(roll.investigator_id):
         return None
     from cocbot.i18n import Msg
     from cocbot.pulp.states import DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held
-    if not {DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO} & set(held(conn, roll.campaign_id, int(target_id))):
+    marked = {DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO}
+    if roll.campaign_id is None:
+        from cocbot.campaigns.carried import in_force
+        camp, marks = in_force(conn, int(target_id))
+        if camp is not None or not marked & {m.state_key for m in marks}:
+            return None
+        return Msg("fx14m_heal_self_carried", name=roll.investigator_name or "?")
+    if not marked & set(held(conn, roll.campaign_id, int(target_id))):
         return None
     return Msg("b14s_heal_self_marked", name=roll.investigator_name or "?")
 
@@ -481,6 +489,12 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
                                                 view=HealPickView(parent, roll, people, lang,
                                                                   getattr(interaction, "message", None)))
         return
+    if roll.investigator_id is not None:        # fix run FX14M: outside a campaign, the carried marks hold
+        with get_conn(parent.db_path) as conn:
+            own = self_heal_refusal(conn, roll, roll.investigator_id)
+        if own is not None:
+            await _say(interaction, f"⚠️ {localize(own, lang)}")
+            return
     try:
         with get_conn(parent.db_path) as conn:
             res = PulpService(conn).heal(interaction.user.id, roll.subject_key, rng(), extreme=extreme,

@@ -214,6 +214,28 @@ def reconcile(svc, campaign_id: int, investigator_id: int, hp: Optional[int], ac
     return tuple(w.out)
 
 
+def major_con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
+    """Sweep W, W5 (Keeper Rulebook p. 120): the hit (its campaign event; 0 when unknown) whose Major Wound's CON roll is
+    still owed: the Major Wound is held and no CON roll has been judged for it since it was marked. None: none owed.
+    Fix run FX14M: a Major Wound that arrived with a join (campaign_conditions.carried) whose roll was made in the
+    campaign it came from owes none (the mark arrives as it was)."""
+    import json
+    from cocbot.pulp import judged as J
+    mw = held(conn, campaign_id, investigator_id).get(MAJOR_WOUND)
+    if mw is None:
+        return None
+    c = conn.execute("SELECT carried FROM campaign_conditions WHERE condition_id=?", (mw.condition_id,)).fetchone()
+    if c is not None and c[0] and json.loads(c[0]).get("con_made"):
+        return None
+    added = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE kind IN ('condition_add', 'revert') AND "
+                         "ref_id=? AND field='condition'", (mw.condition_id,)).fetchone()
+    since = int(added[0]) if added and added[0] is not None else 0
+    rolled = conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND field=? AND campaign_id=? AND "
+                          "investigator_id=? AND event_id > ? LIMIT 1",
+                          (J.JUDGED, J.MAJOR_CON, int(campaign_id), int(investigator_id), since)).fetchone()
+    return None if rolled is not None else (mw.source if mw.source is not None else 0)
+
+
 def con_failed(svc, campaign_id: int, investigator_id: int, actor_id: object,
                source: Optional[int]) -> Tuple[StdChange, ...]:
     """A Major Wound's CON roll failed above 0: Unconscious (the Keeper's to remove)."""

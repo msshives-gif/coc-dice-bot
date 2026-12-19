@@ -179,18 +179,9 @@ def hit_gone(db_path: str, campaign_id: int, investigator_id: int, hit: Optional
 def major_pending(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
     """Sweep W, W5 (Keeper Rulebook p. 120): the hit (its campaign event) whose Major Wound's CON roll is still owed:
     the Major Wound is held and no CON roll has been judged for it since it was marked. None: none owed (whether the
-    investigator can still make it, con_due says)."""
-    from cocbot.pulp import judged as J
-    mw = S.held(conn, campaign_id, investigator_id).get(S.MAJOR_WOUND)
-    if mw is None:
-        return None
-    added = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE kind IN ('condition_add', 'revert') AND "
-                         "ref_id=? AND field='condition'", (mw.condition_id,)).fetchone()
-    since = int(added[0]) if added and added[0] is not None else 0
-    rolled = conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND field=? AND campaign_id=? AND "
-                          "investigator_id=? AND event_id > ? LIMIT 1",
-                          (J.JUDGED, J.MAJOR_CON, int(campaign_id), int(investigator_id), since)).fetchone()
-    return None if rolled is not None else (mw.source if mw.source is not None else 0)
+    investigator can still make it, con_due says). Fix run FX14M: the one reading is states_std.major_con_owed (a
+    Major Wound that arrived with its roll made owes none)."""
+    return S7.major_con_owed(conn, campaign_id, investigator_id)
 
 
 def pending_view(db_path: str, campaign_id: int, investigator_id: int, hit: Optional[int], lang: str):

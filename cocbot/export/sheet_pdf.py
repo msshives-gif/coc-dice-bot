@@ -292,8 +292,15 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
 
         if rest.backstory.get(key):        # sweep P: the key connection starred, as the book asks it marked (K p. 45)
             t[fld] = ("* " if key == rest.key_connection else "") + rest.backstory[key]
-    from cocbot.campaigns.carried import pdf_line      # batch 14, lane M: the marks held or carried, first
-    story = "\n\n".join(s for s in (pdf_line(conn, inv.id), package_line(conn, inv), rest.my_story) if s)
+    # batch 14, lane M; fix run FX14M, FM-4: the marks in force (the campaign's, else the carried ones): the sheet's own
+    # boxes ticked, phobias and manias after what the player wrote in their box, the rest first in the story box
+    from cocbot.campaigns.carried import pdf_marks
+    boxes, phobias, marks_line = pdf_marks(conn, inv.id)
+    v.checks.update(boxes)
+    if phobias:
+        fld = BACKSTORY_FIELDS["phobias"]
+        t[fld] = "\n".join(s for s in (t.get(fld, ""), *phobias) if s)
+    story = "\n\n".join(s for s in (marks_line, package_line(conn, inv), rest.my_story) if s)
     if story:
         v.flows.append((story, STORY_FIELDS))
     if rest.gear:

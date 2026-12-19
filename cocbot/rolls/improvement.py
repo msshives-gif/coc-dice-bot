@@ -324,9 +324,10 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
         before = after = inv.san
         maximum = inv.derived().san_max
         held = False
-        if total and before is not None and svc is not None:
+        if total and before is not None:
             from cocbot.campaigns.sanity_day import gain_refusal    # batch 14 S-1: no gain while Permanently insane
-            held = gain_refusal(conn, campaign_id, inv.id, inv.name) is not None   # type: ignore[arg-type]
+            # fix run FX14M: outside a campaign (campaign_id None) the carried marks are the ones in force
+            held = gain_refusal(conn, campaign_id, inv.id, inv.name) is not None
         if total and before is not None and not held:
             after = min(maximum, before + total) if maximum is not None else before + total
             if after != before:

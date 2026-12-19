@@ -165,7 +165,8 @@ def development_text(conn, dev: imp.Development, lang: str) -> str:
     for key in dev.skipped:
         lines.append(f"• {render('b3_dev_line_skipped', lang, skill=skill_name(conn, key, lang))}")
     if dev.san_rolled and getattr(dev, "san_held", False):        # batch 14 S-1: Permanently insane holds
-        lines.append(render("b14s_dev_san_held", lang, name=inv.name, rolled=dev.san_rolled, san=dev.san_before))
+        lines.append(render("b14s_dev_san_held" if dev.campaign_id is not None else "fx14m_dev_san_held_carried", lang,
+                            name=inv.name, rolled=dev.san_rolled, san=dev.san_before))     # fix run FX14M: carried
     elif dev.san_rolled and dev.san_before is not None:
         gained = (dev.san_after or 0) - dev.san_before
         if gained == dev.san_rolled:

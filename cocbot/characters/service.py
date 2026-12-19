@@ -975,7 +975,28 @@ class InvestigatorService:
         Refused while the investigator plays in a campaign (its channel's `/adjust` changes them there)."""
         with self.writing(actor_id, investigator_id, expect_rev) as inv:
             refuse_if_playing(self.conn, inv)
+            self._carried_gain_refusal(inv, values)
             return self._set_resources(inv, values)
+
+    def _carried_gain_refusal(self, inv: Investigator, values: Mapping[str, object]) -> None:
+        """Fix run FX14M: no Sanity gain while a carried Permanently insane mark holds (sanity_day.gain_refusal, which
+        reads the carried marks for an investigator in no campaign); a blank SAN box is a gain too when it raises it."""
+        if "san" not in values or inv.status == STATUS_DRAFT:
+            return
+        raw = values["san"]
+        d = inv.derived()
+        try:
+            new = parse_int(raw, "SAN", 0, d.san_max) if d.san_max is not None else None
+        except ValidationError:
+            return                              # the writer refuses it in its own words
+        if new is None:
+            new = None if d.san_start is None else max(0, min(d.san_start - inv.experience_san, d.san_max))
+        if new is None or (inv.san is not None and int(new) <= int(inv.san)):
+            return
+        from cocbot.campaigns.sanity_day import gain_refusal
+        why = gain_refusal(self.conn, None, inv.id, inv.name)
+        if why is not None:
+            raise InvalidState(why)
 
     def _set_resources(self, inv: Investigator, values: Mapping[str, object]) -> Investigator:
         d = inv.derived()

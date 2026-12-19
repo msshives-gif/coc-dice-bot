@@ -472,14 +472,15 @@ class CampaignService:
             from cocbot.campaigns import sanity_day
             sanity_day._set(self, actor_id, campaign_id, inv.id, sanity_day.PERMANENT,
                             render("s2_cond_permanent", "en"), int(join_event), True)
-        # batch 14, lane M: the marks the investigator carries from an earlier campaign, set through this campaign's own
-        # writers (cocbot.campaigns.carried), before the reconcile below judges the wound marks against the hit points
-        from cocbot.campaigns import carried
-        self.last_arrival = carried.arrive(self, campaign_id, inv.id, actor_id, join_event)
         # lane S1: a returning hero's hit points may have changed while away (healed in another campaign or on the
-        # personal sheet): the states follow them
+        # personal sheet): the states the campaign held already follow them. Fix run FX14M: judged before the carried
+        # marks arrive, so a mark that travelled arrives as it was and is never reconciled away
         from cocbot.pulp.states import reconcile
         self.last_states = reconcile(self, campaign_id, inv.id, inv.hp, actor_id)
+        # batch 14, lane M: the marks the investigator carries from an earlier campaign, set through this campaign's own
+        # writers (cocbot.campaigns.carried); what the join note names is what the campaign then holds
+        from cocbot.campaigns import carried
+        self.last_arrival = carried.arrive(self, campaign_id, inv.id, actor_id, join_event)
 
     def pending(self, actor_id: object, campaign_id: int) -> List[Tuple[Member, Optional[Investigator]]]:
         self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
@@ -884,6 +885,8 @@ class CampaignService:
     last_arrival = None         # batch 14, lane M: what the last join set from the marks carried (carried.Arrival)
     last_withdrawn = None       # lane S2: what the last revert of a SAN change did to the insanities (sanity_day.Settled)
     last_permanent_set = False  # fix run FX13X, X-2: the last revert set Permanently insane (Sanity 0)
+    last_arrived_kept: tuple = ()   # fix run FX14M: a revert of a line from before the hero's last join: the marks that
+                                    # arrived with that join, which it leaves (carried.Mark)
 
     def revert(self, actor_id: object, campaign_id: int, event_id: int, reason: Optional[str] = None) -> Event:
         """Undo one resource/condition event by recording a new, opposite event.
@@ -897,6 +900,7 @@ class CampaignService:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
         reason = self._clean_reason(reason)
         self.last_states, self.last_withdrawn = (), None
+        self.last_arrived_kept = ()
         self.last_permanent_set = False     # fix run FX13X, X-2: this revert set Permanently insane (Sanity 0)
         ev = self._event(campaign_id, event_id)
         if ev is None:
@@ -981,7 +985,20 @@ class CampaignService:
                 from cocbot.campaigns.sanity_day import settle_in_tx
                 self.last_withdrawn = settle_in_tx(self, actor_id, campaign_id, ev.investigator_id, ev.id,
                                                    raised=san_change)
+        self.last_arrived_kept = self._arrived_kept(campaign_id, ev)
         return self._event(campaign_id, new_id)  # type: ignore[return-value]
+
+    def _arrived_kept(self, campaign_id: int, ev: Event) -> tuple:
+        """Fix run FX14M: a reverted line from before the investigator's latest join leaves the marks that arrived with
+        that join (they are not this campaign's history's to undo): those held now, for the reply to name."""
+        if ev.investigator_id is None:
+            return ()
+        r = self.conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND "
+                              "kind='join'", (int(campaign_id), int(ev.investigator_id))).fetchone()
+        if r is None or r[0] is None or int(ev.id) > int(r[0]):
+            return ()
+        from cocbot.campaigns.carried import arrived_held
+        return tuple(arrived_held(self.conn, campaign_id, ev.investigator_id))
 
     def _con_zero_revert(self, campaign_id: int, ev: Event) -> None:
         """Fix run FXCLP, P-1: while the investigator's CON is 0 (dead, Keeper Rulebook p. 37), a revert that would raise
