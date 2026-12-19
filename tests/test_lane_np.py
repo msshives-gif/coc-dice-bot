@@ -9,7 +9,7 @@ from tests import test_lane_rs as rs
 from tests import test_pulp_discord_play as play
 from tests.test_discord_layer import HAVE_DISCORD
 from tests.test_lane_nb import Message
-from tests.test_lane_rs import ALICE, TABLE
+from tests.test_lane_rs import ALICE, KEEPER, TABLE
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
@@ -52,6 +52,38 @@ class LaneNpTests(rs.RsBase):
         again = self.press(view.psychic_button).response.calls[0]    # the old button: the stored payment only
         self.assertIn("paid already", play.text_of(again))
         self.assertEqual(self.values()[1], 5)
+
+    # lane Ps (p. 83): a cost above the magic points left. By hand: Divination 1D6 rolls 6 with MP 2: nothing is
+    # taken until CON (55) is rolled; a 10 passes: MP 2 -> 0 and the other 4 off HP 24 -> 20, both in the history
+    # under the roller; a 90 fails: MP 2 -> 0, HP kept, Ada marked Unconscious.
+    def short_cost_then_con(self, con_natural):
+        from apps.discord_bot.pulp_psychic import PsychicConView
+        self.put(mp=2, hp=24)
+        view = self.check("Divination", 30)
+        play.feed(6)
+        pay = self.press(view.psychic_button)
+        con_view = pay.response.calls[0][2]["view"]
+        self.assertIsInstance(con_view, PsychicConView)
+        self.assertEqual(self.values()[:2], (24, 2))             # nothing taken yet
+        play.feed(con_natural % 10, con_natural // 10)
+        press = self.press(con_view.con_button)
+        (posted,) = press.followup.calls
+        return posted[0][0]
+
+    def test_con_success_splits_the_cost_between_mp_and_hp(self):
+        text = self.short_cost_then_con(10)
+        self.assertIn("MP 2 → 0; 4 from hit points: HP 24 → 20.", text)
+        self.assertEqual(self.values()[:2], (20, 0))
+        changes = self.q("SELECT field, old_value, new_value FROM campaign_events WHERE kind='resource' "
+                         "AND campaign_id=? ORDER BY event_id", self.cid)
+        self.assertEqual([tuple(map(str, c)) for c in changes], [("hp", "24", "20"), ("mp", "2", "0")])
+
+    def test_con_failure_marks_unconscious_and_keeps_hp(self):
+        text = self.short_cost_then_con(90)
+        self.assertIn("falls unconscious and the power does not work. MP 2 → 0; no hit points lost.", text)
+        self.assertEqual(self.values()[:2], (24, 0))
+        self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL"),
+                         [("unconscious_con",)])
 
 
 if __name__ == "__main__":

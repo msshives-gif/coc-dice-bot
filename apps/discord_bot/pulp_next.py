@@ -126,7 +126,6 @@ def dying_ids(conn, campaign_id, people) -> set:
 
 def result_lines(conn, roll, lang: str):
     """Lines the roll's message adds once a next step was taken on it."""
-    from cocbot.pulp.psychic import stored
     out = [render("nb_fumble_ignored", lang)] if _done(conn, fumble_chain_key(conn, roll.id)) else []
     from cocbot.pulp.states import dying_roll_outcome, held_keys, names_text
     keys = held_keys(conn, roll.campaign_id, roll.investigator_id)       # lane S1, H4: informs; never refuses
@@ -135,13 +134,8 @@ def result_lines(conn, roll, lang: str):
         out.append(render(f"s1_dying_roll_{dying}", lang, name=roll.investigator_name or "?"))
     elif keys:
         out.append(render("s1_roll_line", lang, name=roll.investigator_name or "?", states=names_text(keys, lang)))
-    p = stored(conn, roll.id)
-    if p is not None:           # lane Np: the cost paid on this roll (and what is still owed)
-        if p.owed:
-            out.append(render("np_line_paid_owed", lang, cost=p.cost, spent=p.spent, owed=p.owed, old=p.old,
-                              new=p.new))
-        else:
-            out.append(render("np_line_paid", lang, cost=p.cost, old=p.old, new=p.new))
+    from apps.discord_bot.pulp_psychic import roll_lines
+    out += roll_lines(conn, roll, lang)     # lane Np, Ps: the cost as it stands (or still owed after a failed roll)
     return out
 
 
@@ -152,9 +146,11 @@ def offer_psychic(conn, roll) -> Optional[str]:
 
 
 def psychic_label(charge: str, lang: str) -> str:
-    from cocbot.pulp.psychic import VARIES
+    from cocbot.pulp.psychic import CON, VARIES
     if charge == VARIES:
         return label("np_btn_pay_varies", lang, 80)
+    if charge == CON:                   # lane Ps: the cost waits for its CON roll
+        return label("ps_btn_con", lang, 80)
     return label("np_btn_pay", lang, 80, cost=charge)
 
 
@@ -167,10 +163,15 @@ def payment_text(p, lang: str) -> str:
         how = f"{p.expr}: " + " + ".join(str(d) for d in p.dice) + (f" + {p.mod}" if p.mod else "")
     else:
         how = render("np_how_push", lang)
+    if p.con:                           # lane Ps: more than the magic points left: the CON roll
+        from apps.discord_bot.pulp_psychic import con_text
+        return con_text(p, how, lang)
     lines = [render("np_paid", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, old=p.old,
                     new=p.new)]
     if p.owed:
         lines.append(render("np_owed", lang, spent=p.spent, owed=p.owed))
+    if p.power_failed:                  # lane Ps: a failed skill roll still costs (p. 83)
+        lines.append(render("ps_power_failed", lang))
     return "\n".join(lines)
 
 
@@ -385,14 +386,27 @@ async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amou
                     parent.roll_id, amount, reason=render("np_reason", lang, skill=roll.subject_label if roll else "?",
                                                           id=parent.roll_id))
     except AlreadyPaid as e:
-        await _say(interaction, f"{render('np_already', lang)}\n{payment_text(e.payment, lang)}")
+        await _already(parent, interaction, e.payment, lang)
         return
     except CharacterError as e:
         await reply_error(interaction, e, ctx_for(parent.db_path, interaction, lang))
         return
-    await interaction.response.send_message(payment_text(p, lang)[:2000], ephemeral=bool(roll.private),
-                                            allowed_mentions=discord.AllowedMentions.none())
+    if p.pending:                       # lane Ps: more than the magic points left: nothing taken, "Roll CON"
+        from apps.discord_bot.pulp_psychic import show_pending
+        await show_pending(parent, interaction, p, lang, bool(roll.private))
+    else:
+        await interaction.response.send_message(payment_text(p, lang)[:2000], ephemeral=bool(roll.private),
+                                                allowed_mentions=discord.AllowedMentions.none())
     await _redraw_roll(parent, parent_message(parent, interaction))
+
+
+async def _already(parent, interaction: discord.Interaction, p, lang: str) -> None:
+    """The cost was paid, or (lane Ps) waits for its CON roll: then its post again, with "Roll CON", to the roller."""
+    if p.pending:
+        from apps.discord_bot.pulp_psychic import show_pending
+        await show_pending(parent, interaction, p, lang, True)
+        return
+    await _say(interaction, f"{render('ps_settled' if p.con else 'np_already', lang)}\n{payment_text(p, lang)}")
 
 
 def parent_message(parent, interaction: discord.Interaction):
@@ -422,7 +436,7 @@ async def press_psychic(parent, interaction: discord.Interaction, lang: str) -> 
         with get_conn(parent.db_path) as conn:
             ask = needs_amount(conn, interaction.user.id, parent.roll_id)
     except AlreadyPaid as e:
-        await _say(interaction, f"{render('np_already', lang)}\n{payment_text(e.payment, lang)}")
+        await _already(parent, interaction, e.payment, lang)
         return
     except CharacterError as e:
         await reply_error(interaction, e, ctx_for(parent.db_path, interaction, lang))

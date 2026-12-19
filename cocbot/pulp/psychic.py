@@ -6,7 +6,10 @@ talent, success or failure, offers the button to its roller for 30 minutes (with
 that power's checks: the same decision as the roll's talent line, rules.check_parts) (the roll's other buttons' window). The
 bot rolls the cost and lowers magic points: in a campaign through /adjust's writer (cocbot.campaigns.quick_adjust,
 the player as actor, posted and logged in the history), otherwise on the sheet. A cost larger than the magic points
-left spends what there is and records the rest as still owed; what an unpaid cost does is the Keeper's.
+left takes nothing yet (lane Ps, p. 83): the hero rolls CON (cocbot.pulp.psychic.settle). On a success magic points go
+to 0 and the rest comes off hit points, through the same writer in one transaction (so it sets the wound states any hit
+sets); on a failure the hero is marked Unconscious (in a Pulp campaign), the power fails and magic points go to 0. A
+failed skill roll still costs (p. 83). Payments stored before lane Ps may record a part still owed.
 
 A pushed roll's button charges the extra cost the reference gives for pushing that power (Clairvoyance); a power with
 no such extra gets no button on its pushed roll (the use was paid from the first roll). Our reading.
@@ -35,6 +38,7 @@ from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rulesets import PULP
 
 TALENT = "psychic_power"
+PENDING, PASSED, FAILED = "pending", "passed", "failed"           # lane Ps: Payment.con
 VARIES = "varies"
 AMOUNT_MAX = 99                     # an entered amount: more than any hero's magic points
 _DICE = re.compile(r"^([1-9])D([1-9][0-9]*)(?:\+([1-9][0-9]?))?$")
@@ -82,6 +86,14 @@ class Payment:
     new: int
     at: str
     replayed: bool = False
+    # lane Ps: a cost above the magic points left goes to a CON roll ("pending" until it is rolled, then "passed" or
+    # "failed"); hp_part is the cost less the magic points left when the cost was known
+    con: str = ""
+    hp_part: int = 0
+    con_roll: Optional[int] = None
+    hp_old: Optional[int] = None
+    hp_new: Optional[int] = None
+    power_failed: bool = False      # the skill roll failed: the power did not work, the cost is still paid
 
     @property
     def spent(self) -> int:
@@ -89,7 +101,12 @@ class Payment:
 
     @property
     def owed(self) -> int:
-        return max(0, self.cost - self.spent)
+        """What a payment stored before lane Ps left unpaid (a CON-roll payment owes nothing)."""
+        return 0 if self.con else max(0, self.cost - self.spent)
+
+    @property
+    def pending(self) -> bool:
+        return self.con == PENDING
 
 
 class AlreadyPaid(Exception):
@@ -150,11 +167,17 @@ def _expired(conn: sqlite3.Connection, roll) -> bool:
     return (RollService(conn).clock() - _parse_ts(roll.created_at)).total_seconds() > LUCK_WINDOW_SECONDS
 
 
+CON = "con"                         # lane Ps: what offer() gives while the cost waits for its CON roll
+
+
 def offer(conn: sqlite3.Connection, roll) -> Optional[str]:
-    """The charge the roll's message offers to pay now, or None."""
+    """The charge the roll's message offers to pay now, or None; CON while the cost waits for its CON roll."""
     from cocbot.characters.service import playing_campaign
-    if not _eligible(conn, roll) or roll.replaced_by is not None or paid(conn, roll) is not None:
+    if not _eligible(conn, roll) or roll.replaced_by is not None:
         return None
+    done = paid(conn, roll)
+    if done is not None:
+        return CON if done.pending and not _expired(conn, roll) else None
     if roll.luck_scope == "personal" and playing_campaign(conn, roll.investigator_id):
         return None                 # a participant's MP change only in the campaign's channels
     return None if _expired(conn, roll) else charge(roll)
@@ -215,9 +238,13 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
     stamp = RollService(conn).clock().strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     out: List[Payment] = []
 
+    failed = not roll.met
+
     def record(inv, campaign_id, old: int, new: int) -> None:
+        short = cost > old                  # lane Ps: nothing taken; the CON roll decides
         p = Payment(roll.id, str(user_id), int(inv.id), inv.name, campaign_id, roll.subject_label, expr, rolled, mod,
-                    cost, old, new, stamp)
+                    cost, old, old if short else new, stamp, con=PENDING if short else "",
+                    hp_part=cost - old if short else 0, power_failed=failed)
         _store(conn, p)
         out.append(p)
 
@@ -225,11 +252,18 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
     if hero.inv.id != roll.investigator_id:
         raise InvalidState(Msg("nb_other_hero"))
     if hero.ctx is not None:
-        def resolve(svc: CampaignService):
+        def context(svc: CampaignService):
             ctx = svc.context(user_id, channel_id)
             if ctx is None or ctx.investigator.id != roll.investigator_id:
                 raise InvalidState(Msg("nb_other_hero"))
             _gate(svc.conn, user_id, _roll(svc.conn, roll_id))      # again, under the write lock
+            mp = resource_value(ctx.investigator, "mp")
+            return ctx, int(mp) if mp is not None else 0
+
+        def resolve(svc: CampaignService):
+            ctx, mp = context(svc)
+            if cost > mp:
+                raise _Short()
             return ctx.campaign, ctx.investigator
 
         def after(svc: CampaignService, camp, inv, changes) -> None:
@@ -237,8 +271,15 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
             old = int(old) if old is not None else 0
             record(inv, camp.id, old, changes[0].new if changes else old)
 
-        quick_adjust(conn, user_id, resolve, {"mp": f"-{cost}"}, reason=reason or None, after=after)
-        return out[0]
+        for _ in range(3):                  # the magic points read under the lock decide; a change between retries
+            try:
+                quick_adjust(conn, user_id, resolve, {"mp": f"-{cost}"}, reason=reason or None, after=after)
+                return out[0]
+            except _Short:
+                pass
+            if _hold_pending(conn, lambda: context(CampaignService(conn)), cost, record):
+                return out[0]
+        raise InvalidState(Msg("ps_busy"))
     if conn.in_transaction:
         conn.commit()
     conn.execute("BEGIN IMMEDIATE")
@@ -252,7 +293,7 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
         if old is None or top is None:
             raise InvalidState(Msg("resource_unknown_max", field="MP"))
         old = min(int(old), int(top))
-        new = max(0, old - cost)
+        new = old if cost > old else old - cost         # lane Ps: a cost above the points left takes nothing yet
         if new != old:
             touch(conn, inv.id)
             repo.update(conn, inv.id, {"mp_current": new})
@@ -264,5 +305,136 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
     return out[0]
 
 
-__all__ = ["AlreadyPaid", "Payment", "PowerCost", "VARIES", "charge", "costs", "needs_amount", "offer", "paid", "pay",
-           "roll_cost", "stored"]
+class _Short(Exception):
+    """The magic points read under the lock are fewer than the cost: nothing is written by /adjust's writer."""
+
+
+def _hold_pending(conn: sqlite3.Connection, context, cost: int, record) -> bool:
+    """Lane Ps: in its own transaction, store the cost as waiting for its CON roll when the magic points read under
+    the lock are fewer than it. False (nothing written): they are enough now."""
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        ctx, mp = context()
+        if cost <= mp:
+            conn.rollback()
+            return False
+        record(ctx.investigator, ctx.campaign.id, mp, mp)
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return True
+
+
+def _replace(conn: sqlite3.Connection, p: Payment) -> None:
+    """Lane Ps: the settled payment in place of the one waiting for its CON roll (only that one)."""
+    d = dict(p.__dict__)
+    d.pop("replayed")
+    d["dice"] = list(p.dice)
+    cur = conn.execute("UPDATE rolls SET psychic_cost_json=? WHERE roll_id=? AND json_extract(psychic_cost_json, "
+                       "'$.con')=?", (json.dumps(d, ensure_ascii=False, sort_keys=True), p.roll_id, PENDING))
+    if cur.rowcount != 1:
+        raise InvalidState(Msg("ps_settled"))
+
+
+@dataclass(frozen=True)
+class Settled:
+    """Lane Ps: the CON roll's outcome as written: the payment, the campaign writer's result (None on a personal
+    sheet) and the states the failure set (Unconscious)."""
+    payment: Payment
+    result: object = None
+    states: Tuple = ()
+
+
+def pending_gate(conn: sqlite3.Connection, user_id: object, roll_id: int) -> Payment:
+    """Lane Ps: the payment waiting for this player's CON roll on this roll; AlreadyPaid once it is settled."""
+    p = stored(conn, roll_id)
+    if p is None:
+        raise NotFound(Msg("roll_not_found"))
+    if str(user_id) != p.user_id:
+        raise InvalidState(Msg("nb_not_yours"))
+    if not p.pending:
+        raise AlreadyPaid(dataclasses.replace(p, replayed=True))
+    return p
+
+
+def is_con_roll(con_roll, p: Payment) -> bool:
+    return (con_roll is not None and con_roll.subject_kind == "characteristic"
+            and str(con_roll.subject_key or "").lower() == "con" and con_roll.investigator_id == p.investigator_id
+            and str(con_roll.user_id) == p.user_id)
+
+
+def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id: object, roll_id: int,
+           con_roll, reason: str = "") -> Settled:
+    """Lane Ps (p. 83): the CON roll for a cost above the magic points left, read once. A success: magic points to 0
+    and the rest of the cost off hit points (one hit), in a campaign through /adjust's writer in one transaction
+    (logged, revertible, the wound states set). A failure: magic points to 0, Unconscious (in a Pulp campaign; the
+    Keeper removes it), no hit points lost. Stored on the roll in the same transaction; a second settle refuses."""
+    from cocbot.pulp.service import PulpService
+    from cocbot.pulp.states import con_failed
+    p = pending_gate(conn, user_id, roll_id)
+    if not is_con_roll(con_roll, p):
+        raise InvalidState(Msg("ps_not_con"))
+    passed = bool(con_roll.met)
+    out: List[Settled] = []
+
+    def settled(old_mp: int, new_mp: int, hp_old, hp_new) -> Payment:
+        return dataclasses.replace(p, old=old_mp, new=new_mp, con=PASSED if passed else FAILED,
+                                   con_roll=int(con_roll.id), hp_old=hp_old, hp_new=hp_new)
+
+    if p.campaign_id is not None:
+        def resolve(svc: CampaignService):
+            pending_gate(svc.conn, user_id, roll_id)                    # again, under the write lock
+            ctx = svc.context(user_id, channel_id)
+            if ctx is None or ctx.campaign.id != p.campaign_id or ctx.investigator.id != p.investigator_id:
+                raise InvalidState(Msg("nb_other_hero"))
+            return ctx.campaign, ctx.investigator
+
+        def after(svc: CampaignService, camp, inv, changes) -> None:
+            mp = resource_value(inv, "mp")
+            mp = int(mp) if mp is not None else 0
+            hp = next((c for c in changes if c.field == "hp"), None)
+            new_mp = next((c.new for c in changes if c.field == "mp"), mp)
+            q = settled(mp, new_mp, hp.old if hp else None, hp.new if hp else None)
+            states = () if passed else con_failed(svc, camp.id, inv.id, user_id, None)
+            _replace(svc.conn, q)
+            out.append(Settled(q, None, states))
+
+        raw = {"mp": "0", "hp": f"-{p.hp_part}"} if passed else {"mp": "0"}
+        res = quick_adjust(conn, user_id, resolve, raw, reason=reason or None, after=after)
+        return dataclasses.replace(out[0], result=res)
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        pending_gate(conn, user_id, roll_id)
+        inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id).inv
+        if inv.id != p.investigator_id:
+            raise InvalidState(Msg("nb_other_hero"))
+        refuse_if_playing(conn, inv)
+        mp, top = resource_value(inv, "mp"), resource_max(inv, "mp")
+        if mp is None or top is None:
+            raise InvalidState(Msg("resource_unknown_max", field="MP"))
+        mp = min(int(mp), int(top))
+        values = {"mp_current": 0}
+        hp_old = hp_new = None
+        if passed:
+            hp_old, _top = PulpService.hit_points(inv)
+            hp_new = max(0, hp_old - p.hp_part)
+            values["hp_current"] = hp_new
+        touch(conn, inv.id)
+        repo.update(conn, inv.id, values)
+        q = settled(mp, 0, hp_old, hp_new)
+        _replace(conn, q)
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return Settled(q)
+
+
+__all__ = ["AlreadyPaid", "CON", "FAILED", "PASSED", "PENDING", "Payment", "PowerCost", "Settled", "VARIES", "charge",
+           "costs", "is_con_roll", "needs_amount", "offer", "paid", "pay", "pending_gate", "roll_cost", "settle",
+           "stored"]

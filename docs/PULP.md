@@ -603,7 +603,7 @@ roll; the bot then adds no die, and the table applies it.
 | Photographic Memory (p. 25) | Bonus die on Know rolls (the bot counts every EDU roll as a Know roll). | automatic | `/check` (EDU) | The bot applies it |
 | Lore (p. 25) | Knows one Lore specialization (for example Dream Lore); occupation or interest points go into it. | creation | - | Applied when the hero is made |
 | Psychic Power (p. 25) | Gains one psychic skill (Clairvoyance, Divination, Medium, Psychometry or Telekinesis); skill points go into it. | creation | - | Applied when the hero is made |
-| Psychic Power (p. 25) | Each use of the power costs magic points. | manual | `/check` (each psychic skill) | The check's **Pay the cost** button rolls the cost and lowers MP (item 4.4) |
+| Psychic Power (p. 25) | Each use of the power costs magic points. | manual | `/check` (each psychic skill) | The check's **Pay the cost** button rolls the cost and lowers MP, after a failed roll too; a cost above the MP left goes to **Roll CON**: a success takes the rest from HP, a failure leaves the hero unconscious and MP at 0 (p. 83; MP at 0 on a failure is ours) (item 4.4) |
 | Sharp Witted (p. 25) | Puts facts together quickly. | manual | - | Shown, not applied |
 | Sharp Witted (p. 25) | Bonus die on INT rolls, but not on Idea rolls. | automatic | `/check` (INT) | The bot applies it (not on Idea rolls) |
 | Alert (p. 25) | Cannot be caught by surprise in a fight. | manual | - | Shown, not applied |
@@ -908,7 +908,7 @@ and buttons); migration 118.
 | 4.1 | Faster reading and spell learning (1D6 hours from a book, 1D4 from a teacher) | 81-83 | ref |
 | 4.2 | Casting roll is a Hard POW roll, needed only until the spell has been cast once; failed pushed casting multiplies the cost by 1D6 | 83 | ref |
 | 4.3 | Failed casting effects: 1D20 table | 82 | assist (table roll; dice rolled, HP/POW/SAN applied, a condition) |
-| 4.4 | Psychic skill costs in magic points: Clairvoyance 1D6+1 (5 more to push), Divination 1D6, Medium 1D10, Psychometry 1D6+4, Telekinesis 1 per object or per point of armour | 84-85 | assist (the costs are data beside the talent, `data/pulp/talents.json` `psychic_costs`; a psychic-skill check by a hero with Psychic Power, success or failure, carries **Pay the cost** for its roller, 30 minutes, once: the bot rolls the cost in the open, lowers MP (in a campaign through `/adjust`'s writer, posted and in the history; otherwise on the sheet) and posts the cost and MP old → new. Telekinesis's cost depends on the task, so the button asks for the amount. A cost above the MP left spends what there is and says how much is still owed; what follows is the Keeper's. A pushed Clairvoyance roll's button charges the 5 for pushing; a pushed roll of a power with no push cost has no button, the use being paid from the first roll: ours) |
+| 4.4 | Psychic skill costs in magic points: Clairvoyance 1D6+1 (5 more to push), Divination 1D6, Medium 1D10, Psychometry 1D6+4, Telekinesis 1 per object or per point of armour | 83-85 | assist (the costs are data beside the talent, `data/pulp/talents.json` `psychic_costs`; a psychic-skill check by a hero with Psychic Power, success or failure, carries **Pay the cost** for its roller, 30 minutes, once: the bot rolls the cost in the open, lowers MP (in a campaign through `/adjust`'s writer, posted and in the history; otherwise on the sheet) and posts the cost and MP old → new. Telekinesis's cost depends on the task, so the button asks for the amount. A failed skill roll still costs (p. 83): its button stays, and the roll's message and the payment say the power did not work. A cost above the MP left (p. 83) takes nothing at first: the post gives the cost, the MP left and the part that would come from hit points, and carries **Roll CON** for the roller (an ordinary CON check, posted as `/check` posts it, its result read once). A success: MP to 0 and the rest off HP, in a campaign through the same writer in one transaction (logged, revertible, and one hit for the wound states and their buttons); the power works (after a failed skill roll the post says the HP were lost for nothing). A failure: the hero falls unconscious (in a Pulp campaign the bot marks Unconscious, as a failed wound CON roll does; on a personal sheet in words only), the power does not work, no HP are lost, and MP go to 0 (ours: the book says the points are exhausted and does not say they are kept). The roll's message, its `/rolls roll:N` detail and the history reasons say what was paid in MP and HP, or that the hero passed out. A pushed Clairvoyance roll's button charges the 5 for pushing; a pushed roll of a power with no push cost has no button, the use being paid from the first roll: ours) |
 | 4.5 | Psychic attacks (POW against POW, 1D10 magic points), possession | 85-86 | ref |
 | 4.6 | Weird science gadgets: build difficulty tiers and sample gadgets | 86-88 | none |
 
@@ -1224,8 +1224,12 @@ Other limits:
   15 minutes, they no longer answer and the player types the check (at 15 minutes the bot removes them from a posted
   message it still holds). **Ignore the fumble**, **Heal** and **Pay the cost**
   are keyed to their roll and act at most once whatever is pressed;
-- a psychic power's cost the hero cannot cover is only reported as owed: the bot takes nothing else (HP or anything
-  the Keeper rules) for it; past the button's 30 minutes the cost is taken with `/adjust` or on the sheet;
+- a psychic power's cost above the MP left (4.4): the hit-point part is the one the post gave when the cost was known;
+  MP changed before **Roll CON** is pressed go to 0 all the same and do not change that part. A cost still waiting for
+  its CON roll when the buttons are gone (the post's after 15 minutes, the roll's **Roll CON (psychic cost)** after 30)
+  stays waiting: the CON roll is typed and the Keeper applies the outcome with `/keeper adjust`. The Unconscious a
+  failure sets is not tied to the MP change: reverting that change leaves it for the Keeper to remove. Payments made
+  before this rule recorded a part still owed, and still show it;
 - table entries left to the Keeper's judgement (shown as text, nothing applied): the "0/1D3 SAN" style costs of Green
   slime, Exploding animals, Screaming and Translucent skin (whoever sees it rolls SAN; the Keeper's **Sanity
   loss** button on that roll applies it); Hallucination's cost; Sudden aging's characteristic changes (the years are rolled);

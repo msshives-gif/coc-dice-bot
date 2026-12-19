@@ -893,6 +893,10 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str) -> discord
         e.add_field(name=n, value=v or "—", inline=False)
     if talents:
         e.add_field(name=render("rt_field", lang)[:256], value=talents[:1024], inline=False)
+    from apps.discord_bot.pulp_psychic import detail_line
+    cost = detail_line(db_path, roll.id, lang)          # lane Ps: what a psychic power's cost took
+    if cost:
+        e.add_field(name=render("ps_detail_field", lang)[:256], value=cost[:1024], inline=False)
     return e
 
 
