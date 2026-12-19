@@ -339,7 +339,7 @@ PSYCHIC_ROUTE_OCCUPATIONS = ("occultist", "pulp_occultist", "pulp_yogi")   # Yog
 
 
 def psychic_route_ok(archetype_key: Optional[str], occupation_key: Optional[str]) -> bool:
-    """p. 86: psychic skills are open to the Mystic archetype and the Occultist and Yogi occupations
+    """p. 86: psychic skills are open to a Mystic (archetype), an Occultist or a Yogi (occupations)
     (at the Keeper's discretion). Anyone else gets a note, not a block."""
     return archetype_key in PSYCHIC_ROUTE_ARCHETYPES or occupation_key in PSYCHIC_ROUTE_OCCUPATIONS
 

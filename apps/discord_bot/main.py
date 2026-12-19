@@ -256,9 +256,12 @@ def register_commands(bot: CocBot) -> None:
             request.sent()                      # lane Tk3, Y3: its window counts from the posting
             return
         roll = out.roll
+
         from apps.discord_bot.wound_views import after_check, judge_check   # lane S3; sweep W: judged before drawn
+        from apps.discord_bot.roll_views import difficulty_dropped_line     # sweep S, S9
         judged_now = judge_check(bot.db_path, roll, interaction.user.id, lang)
-        embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang)
+        embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang,
+                           extra_lines=difficulty_dropped_line(args, roll, lang))
         kwargs = {"embed": embed}
         view = roll_view(bot.db_path, roll, interaction.user.display_name, lang)
         if view is not None:

@@ -38,6 +38,11 @@ class Counts(unittest.TestCase):
             "bout_summary": (10, 10),
             "insane_talents": (20, 19),
             "failed_casting": (20, 20),
+            # sweep S: the standard 7e bouts and the phobia and mania lists, Keeper Rulebook pp. 157, 159, 160, 161
+            "bout_real_time_7e": (10, 10),
+            "bout_summary_7e": (10, 10),
+            "phobias": (100, 100),
+            "manias": (100, 100),
         }
         tabs = data.tables()
         self.assertEqual(set(tabs), set(expected))
@@ -68,6 +73,8 @@ class Shape(unittest.TestCase):
             for e in tab.entries:
                 with self.subTest(table=key, roll=e.low):
                     self.assertTrue(e.name)
+                    if key in ("phobias", "manias"):        # sweep S: names only
+                        continue
                     self.assertTrue(0 < len(e.summary) <= 200)
 
     def test_talent_effect_keys(self):

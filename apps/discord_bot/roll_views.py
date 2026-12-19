@@ -590,6 +590,23 @@ class PickWithdrawn(Exception):
     "Roll with it". Nothing is rolled."""
 
 
+def regular_only(target) -> bool:
+    """Sweep S, S9: a Sanity or Luck roll is made against the current value, at Regular only (Keeper Rulebook p. 154;
+    Investigator Handbook p. 220): a difficulty asked for it is dropped and the post says so."""
+    from cocbot.rolls.rules import NO_DICE_SUBJECTS
+    return getattr(target, "kind", None) == "characteristic" and str(getattr(target, "key", "")).upper() in NO_DICE_SUBJECTS
+
+
+def difficulty_dropped_line(args, roll, lang: str) -> list:
+    """Sweep S, S9: the line a /check of SAN or Luck asked at Hard or Extreme carries (empty otherwise)."""
+    if getattr(args, "difficulty", "regular") == "regular" or roll is None or roll.subject_kind != "characteristic":
+        return []
+    from cocbot.rolls.rules import NO_DICE_SUBJECTS
+    if str(roll.subject_key).upper() not in NO_DICE_SUBJECTS:
+        return []
+    return [render("sw_s_regular_only", lang)]
+
+
 def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel_id: Optional[object],
               args: CheckArgs, lang: str, request_id: Optional[object], *, declare: Optional[str] = None,
               keeper_picked: bool = False, pin: Optional[Tuple[int, int]] = None, picker: Optional[object] = None,
@@ -619,6 +636,8 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
                     raise PickWithdrawn() from None
         plan = specialization_title(conn, plan, lang)
         bonus_penalty, difficulty = args.bonus_penalty, args.difficulty
+        if regular_only(plan.target):           # sweep S, S9: Sanity and Luck rolls take no difficulty level
+            difficulty = "regular"
         if args.range:                      # lane CB: a range band sets the difficulty or adds a bonus die
             from apps.discord_bot.combat_views import band_dice
             from cocbot import combat

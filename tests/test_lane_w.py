@@ -50,7 +50,7 @@ class LaneWTests(tr.Base):
             roll = self.rolls.roll_check(plan, ALICE, guild_id=GUILD, channel_id=LOUNGE, bonus_penalty=1)
             self.assertEqual(roll.natural, 10)
             text = "\n".join(result_lines(roll, "en") + result_lines(roll, "zh"))
-            self.assertIn("Keeper Rulebook p. 154; Investigator Handbook p. 220", text)
+            self.assertIn("Keeper Rulebook p. 154", text)       # sweep S: SAN's line also names self-help (p. 169)
             self.assertIn("第 154 页", text)
         self.assertEqual(result_lines(self.check(ALICE, "SAN", 10), "en"), [])                  # no dice asked
 

@@ -145,6 +145,19 @@ def _covers(conn: sqlite3.Connection, roll) -> bool:
     return any(h.talent == TALENT for h in (*auto, *manual))
 
 
+def other_power(conn: sqlite3.Connection, investigator_id: Optional[int], subject_key: Optional[str]) -> Optional[str]:
+    """Sweep S, S11: the power the hero's Psychic Power talent names (its skill key) when that is not this psychic skill:
+    the talent gives the one power chosen (Pulp Cthulhu p. 25), so another psychic skill is rolled as by a hero without
+    the talent. None: not a psychic skill, the talent not held, no power chosen yet, or this is the power."""
+    if investigator_id is None or subject_key not in costs():
+        return None
+    chosen = [getattr(t, "note", None) for t in repo._talent_keys(conn, int(investigator_id)) if t == TALENT]
+    chosen = [c for c in chosen if c]
+    if not chosen or subject_key in chosen:
+        return None
+    return chosen[0]
+
+
 def suspended_use(conn: sqlite3.Connection, investigator_id: Optional[int], subject_key: Optional[str],
                   ruleset: str) -> Optional[Msg]:
     """B10 fix, T6: the refusal of a psychic power's check or cost while the hero holding Psychic Power has its talents

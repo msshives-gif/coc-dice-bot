@@ -19,7 +19,8 @@ from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
 
 # /pulp table choices (3.1-3.3, 4.3, 1.8) and /pulp reference topics (items marked "ref").
-TABLES = ("bout_real_time", "bout_summary", "insane_talents", "failed_casting", "random_talents")
+TABLES = ("bout_real_time", "bout_summary", "insane_talents", "failed_casting", "random_talents",
+          "bout_real_time_7e", "bout_summary_7e", "phobias", "manias")      # sweep S: the 7e bouts and the lists
 REFERENCE_TOPICS = ("luck", "healing", "dying", "combat", "psychic", "casting", "dual_wielding", "mooks", "cash",
                     "sanity")
 TALENT_KINDS = ("pulp", "insane")
@@ -362,6 +363,10 @@ def roll_talent_lines(display, roll, lang: str, bout_done: bool = False) -> List
                 due, versus, number = consequence(part, roll)
                 if due and bout_done and part.fail_bout:
                     lines.append(render("nt_rt_bout_applied", dl, tag=tag("manual"), talent=name))
+                elif due and part.fail_bout and campaign and getattr(roll, "campaign_id", None) is not None:
+                    # sweep S, S10: Roll the bout below does all of it; the Keeper takes nothing by hand
+                    lines.append(render("sw_s_recall_button", dl, tag=tag("manual"), talent=name,
+                                        san=part.fail_san or 0))
                 elif versus:                    # W2: judged by hand against the part's own number, said so
                     lines.append(render("pp_rt_failed_versus" if due else "pp_rt_met_versus", dl, tag=tag("manual"),
                                         talent=name, versus=versus, number=f"{number:02d}",
@@ -808,6 +813,14 @@ def table_text(tr, lang: str, campaign: bool = False, rolled: Sequence = (), abo
     summary = tr.entry.summary
     if standard and tr.table_key in ("bout_real_time", "bout_summary") and str(tr.entry.name).strip().lower() == "amnesia":
         summary = render(f"fx_y_amnesia_std_{tr.table_key}", dl)
+    from cocbot.campaigns.sanity_bouts import localized      # sweep S: the 7e bout tables and the lists, in both
+    if localized(tr.table_key, tr.entry, "en") is not None:
+        head = []
+        for c in (("en", "zh") if lang == "both" else (lang,)):
+            name, entry, said = localized(tr.table_key, tr.entry, c)
+            head.append(render("pp_table_line" if said else "pp_table_head", c, table=name, die=tr.die, roll=tr.roll,
+                               entry=entry, summary=said))
+        return "\n".join(head + extra)
     text = render("pp_table_line", dl, table=table.name, die=tr.die, roll=tr.roll, entry=tr.entry.name,
                   summary=summary)
     return "\n".join([text] + extra)

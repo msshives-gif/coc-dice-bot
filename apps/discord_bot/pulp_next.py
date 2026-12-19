@@ -157,8 +157,18 @@ def result_lines(conn, roll, lang: str):
     out += fatal_lines(conn, roll, lang)    # sweep W, W3: a fumbled or failed pushed First Aid and a dying patient
     from cocbot.pulp.spend_warnings import psychic_untalented
     if psychic_untalented(conn, roll):      # lane Wn, W4: informs (the campaign history has it too); refuses nothing
-        out.append(render("wn_psychic_line_campaign" if roll.campaign_id is not None else "wn_psychic_line", lang,
-                          name=roll.investigator_name or "?"))
+        from cocbot.pulp.psychic import other_power
+        power = other_power(conn, roll.investigator_id, roll.subject_key)     # sweep S, S11
+        if power is not None:
+            from cocbot.i18n import fallback_name, skill_names_by_lang
+            by = skill_names_by_lang(conn)
+            named = {k: {c: by[c].get(k) or fallback_name(k) for c in ("en", "zh")} for k in (power, roll.subject_key)}
+            out.append(render("sw_s_psychic_other_campaign" if roll.campaign_id is not None else "sw_s_psychic_other",
+                              lang, name=roll.investigator_name or "?", power=named[power],
+                              what=named[roll.subject_key]))
+        else:
+            out.append(render("wn_psychic_line_campaign" if roll.campaign_id is not None else "wn_psychic_line", lang,
+                              name=roll.investigator_name or "?"))
     from cocbot.pulp.amnesia import held_at     # lane Am: rolled while the hero's talents were suspended
     if roll.rules.ruleset == PULP and held_at(conn, roll.investigator_id, roll.created_at) is not None:
         out.append(render("am_roll_line", lang, name=roll.investigator_name or "?"))
@@ -718,7 +728,8 @@ async def post_check(interaction: discord.Interaction, db_path: str, subject: st
 
 
 async def post_check_roll(interaction: discord.Interaction, db_path: str, subject: str, lang: str,
-                          dying_roll: bool = True, judge=None):
+
+                          dying_roll: bool = True, judge=None, bare_line: Optional[str] = None):
     """post_check, returning the roll posted (None: refused, nothing rolled). Lane S1's CON rolls and lane S2's Roll
     INT read its result. dying_roll False: the roll is never read as a dying hero's CON roll (a wound's Roll CON).
     Sweep W, W1/W9: judge, called with the roll before it is drawn, writes what the roll's result sets, so the roll's
@@ -736,6 +747,13 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
     roll = out.roll
     if judge is not None:
         judge(roll)
+    if bare_line is not None:       # sweep S, S12: a roll posted without Luck or Push, the line saying why
+        kwargs = {"embed": roll_embed(db_path, roll, interaction.user.display_name, lang, extra_lines=[bare_line],
+                                      buttons=False)}
+        if roll.private:
+            kwargs["ephemeral"] = True
+        await interaction.response.send_message(**kwargs)
+        return roll
     kwargs = {"embed": roll_embed(db_path, roll, interaction.user.display_name, lang)}
     view = roll_view(db_path, roll, interaction.user.display_name, lang)
     if view is not None:

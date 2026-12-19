@@ -336,9 +336,28 @@ def check_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int,
 
 
 def _still_lost(rec: SanityLoss, san) -> int:
-    """What of this loss is still off the Sanity: never more than was taken, nor more than SAN now stands below its
-    value before the loss (so a reduction never leaves SAN above that value)."""
-    return rec.lost if san is None else max(0, min(rec.lost, rec.old - int(san)))
+    """Sweep S, S2: the loss as it was made (what it took off the Sanity). The reduction gives back the difference
+    between that and the loss as reduced, added to SAN as it stands now, whatever changed it in between (never above
+    the maximum: PulpService). The san argument is kept for the callers."""
+    return rec.lost
+
+
+def offers_reduce(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
+    """Sweep S, S1: whether the loss's post carries "Reduce with Luck": a loss that took Sanity, after a failed Sanity
+    roll (Pulp Cthulhu p. 61), or after a success for a hero holding the Resilient talent, whose own reduction is not
+    tied to a failure (p. 25)."""
+    if rec.lost <= 0:
+        return False
+    if rec.failed:
+        return True
+    from cocbot.db import repo_investigators as repo
+    return "resilient" in repo._talent_keys(conn, int(rec.investigator_id))
+
+
+def _halving_refusal(rec: SanityLoss, halve: bool) -> None:
+    """Sweep S, S1: halving is for a failed Sanity roll only (Pulp Cthulhu p. 61)."""
+    if halve and not rec.failed:
+        raise InvalidState(Msg("sw_s_halve_success", name=rec.investigator_name))
 
 
 def reduce(conn: sqlite3.Connection, player_id: object, roll_id: int, guild_id: object, channel_id: object,
@@ -350,6 +369,7 @@ def reduce(conn: sqlite3.Connection, player_id: object, roll_id: int, guild_id: 
     if prior is not None:
         return prior
     rec = check_reduce(conn, player_id, roll_id, now)
+    _halving_refusal(rec, halve)
     svc = PulpService(conn)
     san = svc.acting_hero(player_id, guild_id, channel_id).inv.san
     return svc.halve_sanity(player_id, rec.loss, resilient, halve=bool(halve), guild_id=guild_id,
@@ -364,6 +384,7 @@ def preview_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int, gu
     rec = check_reduce(conn, player_id, roll_id, now)
     if reduction(conn, roll_id) is not None:
         raise InvalidState(Msg("rs3_reduce_done_already"))
+    _halving_refusal(rec, halve)
     svc = PulpService(conn)
     hero = svc.acting_hero(player_id, guild_id, channel_id)
     if hero.inv.id != rec.investigator_id:
@@ -374,5 +395,5 @@ def preview_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int, gu
 
 
 __all__ = ["AlreadyApplied", "SanityLoss", "Side", "WINDOW_SECONDS", "apply_loss", "can_offer", "chain_loss",
-           "check_press", "check_reduce", "is_sanity_roll", "is_standing", "standing_loss", "parse_loss", "preview_reduce", "reduce", "reduce_key",
+           "check_press", "check_reduce", "is_sanity_roll", "offers_reduce", "is_standing", "standing_loss", "parse_loss", "preview_reduce", "reduce", "reduce_key",
            "reduction", "stored"]

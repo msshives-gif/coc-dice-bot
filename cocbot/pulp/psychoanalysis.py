@@ -12,7 +12,9 @@ writer (so the day's total and the insanity rules apply), and a BARRED_EVENT lin
 new value: the healer's investigator id) records that this healer can no longer treat that patient: a later Treat by
 the pair is refused. Once per roll (a FUMBLE_EVENT line keyed to the roll).
 
-Both rulesets; nothing here applies outside a campaign.
+Both rulesets; nothing here applies outside a campaign. Sweep S, S8: in a standard 7e campaign a Treat is read as
+the month's therapy roll (Keeper Rulebook p. 72: 1D3 Sanity on a success), with no halving of a temporary insanity
+(that is Pulp's, p. 38), and a permanently insane patient is refused (p. 164).
 """
 from __future__ import annotations
 
@@ -113,6 +115,14 @@ def _halve_temporary(svc, actor_id: object, campaign_id: int, patient_id: int) -
     return Halved(old, new)
 
 
+def permanently_insane(conn, campaign_id: int, patient_id: int) -> bool:
+    """Sweep S, S8: the patient holds the bot's Permanently insane mark (standard 7e: no treatment helps, Keeper
+    Rulebook p. 164)."""
+    return conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND "
+                        "bot_key='permanent' AND removed_at IS NULL", (int(campaign_id), int(patient_id))).fetchone() \
+        is not None
+
+
 @dataclass(frozen=True)
 class Treated:
     result: object                  # cocbot.campaigns.quick_adjust.QuickResult
@@ -133,6 +143,7 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
         raise InvalidState(Msg("am_psy_not_success"))
     gain = int(rng.randint(1, GAIN_DIE))
     got: List[Optional[Halved]] = [None]
+    pulp: List[bool] = [True]
 
     def resolve(svc):
         if treat_done(svc.conn, roll.id):
@@ -148,11 +159,16 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
         view = svc._view(p)
         if barred(svc.conn, roll.campaign_id, roll.investigator_id, view.id):
             raise InvalidState(Msg("am_psy_barred", healer=roll.investigator_name or "?", name=view.name))
+        from cocbot.rulesets import PULP
+        pulp[0] = svc.channel_rules(roll.campaign_id)[1].ruleset == PULP
+        if not pulp[0] and permanently_insane(svc.conn, roll.campaign_id, view.id):
+            raise InvalidState(Msg("sw_s_psy_permanent", name=view.name))     # sweep S, S8: Keeper Rulebook p. 164
         return ctx.campaign, view
 
     def after(svc, camp, inv, changes) -> None:
         svc._log(camp.id, user_id, TREAT_EVENT, inv.id, "san", None, roll.subject_label, ref_id=roll.id)
-        got[0] = _halve_temporary(svc, user_id, camp.id, inv.id)
+        if pulp[0]:                 # sweep S, S8: halving a temporary insanity is Pulp's (p. 38), not standard 7e's
+            got[0] = _halve_temporary(svc, user_id, camp.id, inv.id)
 
     res = quick_adjust(conn, user_id, resolve, {"san": f"+{gain}"}, reason=roll.subject_label, after=after)
     return Treated(res, gain, got[0], roll.investigator_name or "?", res.ruleset)

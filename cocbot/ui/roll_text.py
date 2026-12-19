@@ -22,7 +22,8 @@ def result_lines(roll: Roll, lang: str) -> List[str]:
     """Lines added under the dice: Luck spent (if any) and whether the required difficulty was met."""
     lines: List[str] = []
     if roll.bonus_penalty and roll.subject_kind == "characteristic" and roll.subject_key in NO_DICE_SUBJECTS:
-        lines.append(render("roll_no_bp_dice", lang))
+        # sweep S, S9: one bonus die on a Sanity roll is right for self-help with the key connection (KRB p. 169)
+        lines.append(render("sw_s_no_bp_dice_san" if roll.subject_key == "SAN" else "roll_no_bp_dice", lang))
     if roll.headline != roll.effective_level:              # headed as a failure: the level rolled, underneath
         # lane Un-c: the level per language, so a bilingual line carries each once
         lines.append(render("roll_rolled_level", lang, level={c: level_name(roll.effective_level, c) for c in ("en", "zh")}))

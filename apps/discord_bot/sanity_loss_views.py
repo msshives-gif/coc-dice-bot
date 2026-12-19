@@ -133,13 +133,14 @@ class SanityLossModal(discord.ui.Modal):
                 near = near_names(conn, roll.campaign_id, typed) if typed and roll is not None and roll.campaign_id else []
                 rec = SL.apply_loss(conn, interaction.user.id, self.roll_id, self.loss.value, creature=typed)
                 pulp = CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset == PULP
+                reducible = pulp and SL.offers_reduce(conn, rec)        # sweep S, S1: not after a success
         except SL.AlreadyApplied as e:
             await _private(interaction, _already(e.loss, lang, self.db_path))
             return
         except CharacterError as e:
             await reply_error(interaction, e, _ctx(self.db_path, interaction, lang))
             return
-        view = ReduceView(self.db_path, rec, lang) if pulp and rec.lost > 0 else None
+        view = ReduceView(self.db_path, rec, lang) if reducible else None
         # lane S2: the day's total, any insanity, and Roll INT for the player (sanity_day_views)
         from apps.discord_bot.sanity_day_views import follow, send_post, with_lines
         lines, view, news = follow(self.db_path, interaction.user.id, rec.campaign_id, rec.investigator_id,
@@ -148,6 +149,7 @@ class SanityLossModal(discord.ui.Modal):
             lines = [render("in_near" if rec.event_id is not None else "in_near_zero", lang, typed=rec.creature,
                             known=", ".join(near)), *lines]     # B10 fix, T5: a loss of 0 has nothing to revert
         await send_post(interaction, with_lines(loss_text(rec, lang, insanity_line=news is None), lines), view)
+        await ask_bout(interaction, self.db_path, rec, lang)          # sweep S, S6
         if self.roll_message is not None and self.refresh is not None:
             try:                                    # the roll's message loses its "Sanity loss" button
                 view = self.refresh()
@@ -156,6 +158,113 @@ class SanityLossModal(discord.ui.Modal):
                 hold(view, self.roll_message)
             except discord.HTTPException:           # pragma: no cover - message gone
                 log.warning("Could not update the roll message after its Sanity loss")
+
+
+async def ask_bout(interaction: discord.Interaction, db_path: str, rec: SL.SanityLoss, lang: str) -> None:
+    """Sweep S, S6: a loss entered while a bout rolled for the investigator today may still be running (the bot keeps no
+    round clock): one line saying no Sanity is lost during a bout (Keeper Rulebook p. 156) and the Keeper's two
+    answers, in a message of its own."""
+    if rec.event_id is None:
+        return
+    from cocbot.campaigns.sanity_bouts import open_bout
+    try:
+        with get_conn(db_path) as conn:
+            found = open_bout(conn, rec.campaign_id, rec.investigator_id, before=rec.event_id)
+    except Exception:                           # noqa: BLE001 - the loss stands whatever happens here
+        log.warning("Could not look for a running bout", exc_info=True)
+        return
+    if found is None:
+        return
+    view = BoutQuestionView(db_path, rec, found[0], lang)
+    from apps.discord_bot.pulp_next import hold
+    try:
+        hold(view, await interaction.followup.send(render("sw_s_bout_question", lang, name=rec.investigator_name,
+                                                          bout=found[1], loss=rec.lost)[:2000], view=view))
+    except discord.HTTPException:
+        log.warning("Could not ask whether the bout is over")
+
+
+class BoutQuestionView(discord.ui.View):
+    """Sweep S, S6: "The bout is over" (the loss stands, the bout is marked over) or "Still in the bout: no loss" (the
+    loss's Sanity line reverted, as the Keeper's panel reverts it). Keepers only; one answer."""
+
+    def __init__(self, db_path: str, rec: SL.SanityLoss, bout_event: int, lang: str):
+        super().__init__(timeout=SL.WINDOW_SECONDS)
+        self.db_path, self.rec, self.bout_event, self.lang = db_path, rec, int(bout_event), lang
+        self.message = None
+        self.done = False
+        self.over_button = discord.ui.Button(label=label("sw_s_btn_bout_over", lang, 80), emoji="✅",
+                                             style=discord.ButtonStyle.secondary)
+        self.still_button = discord.ui.Button(label=label("sw_s_btn_bout_still", lang, 80), emoji="🌀",
+                                              style=discord.ButtonStyle.danger)
+        self.over_button.callback = self._over  # type: ignore[assignment]
+        self.still_button.callback = self._still  # type: ignore[assignment]
+        self.add_item(self.over_button)
+        self.add_item(self.still_button)
+
+    async def on_timeout(self) -> None:
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
+
+    def _keeper(self, interaction) -> bool:
+        from cocbot.campaigns.service import KEEPER_ROLES
+        with get_conn(self.db_path) as conn:
+            return CampaignService(conn).role_of(self.rec.campaign_id, interaction.user.id) in KEEPER_ROLES
+
+    async def _close(self, interaction) -> None:
+        self.done = True
+        self.stop()
+        for b in (self.over_button, self.still_button):
+            b.disabled = True
+        message = getattr(interaction, "message", None)
+        if message is not None:
+            try:
+                await message.edit(view=self)
+            except discord.HTTPException:
+                log.warning("Could not disable the bout question's buttons")
+
+    async def _gate(self, interaction) -> bool:
+        if self.done:
+            await _private(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            return False
+        if not self._keeper(interaction):
+            await _private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+            return False
+        return True
+
+    async def _over(self, interaction: discord.Interaction) -> None:
+        if not await self._gate(interaction):
+            return
+        from cocbot.campaigns.sanity_bouts import end_bout
+        try:
+            with get_conn(self.db_path) as conn:
+                end_bout(conn, interaction.user.id, self.rec.campaign_id, self.rec.investigator_id, self.bout_event)
+        except CharacterError as e:
+            await reply_error(interaction, e, _ctx(self.db_path, interaction, self.lang))
+            return
+        await interaction.response.send_message(render("sw_s_bout_over_said", self.lang, name=self.rec.investigator_name,
+                                                       loss=self.rec.lost))
+        await self._close(interaction)
+
+    async def _still(self, interaction: discord.Interaction) -> None:
+        if not await self._gate(interaction):
+            return
+        from apps.discord_bot.sanity_day_views import withdrawn_lines
+        try:
+            with get_conn(self.db_path) as conn:
+                svc = CampaignService(conn)
+                svc.revert(interaction.user.id, self.rec.campaign_id, int(self.rec.event_id),
+                           render("sw_s_bout_reason", "en"))
+                settled = svc.last_withdrawn
+                p = svc._participant(self.rec.campaign_id, self.rec.investigator_id)
+                san = None if p is None else p.san
+        except CharacterError as e:
+            await reply_error(interaction, e, _ctx(self.db_path, interaction, self.lang))
+            return
+        lines = [render("sw_s_bout_still_said", self.lang, name=self.rec.investigator_name, loss=self.rec.lost,
+                        san="—" if san is None else san)] + withdrawn_lines(settled, self.lang)
+        await interaction.response.send_message("\n".join(lines)[:2000])
+        await self._close(interaction)
 
 
 class ReduceView(discord.ui.View):
@@ -192,6 +301,12 @@ class ReduceView(discord.ui.View):
             return
         if done is not None:
             await _private(interaction, f"{render('rs3_reduce_done_already', lang)}\n{loss_text(rec, lang, done)}")
+            return
+        if not rec.failed:                       # sweep S, S1: after a success only Resilient reduces (p. 25)
+            if "resilient" not in hero.inv.talents:
+                await _private(interaction, f"⚠️ {render('sw_s_halve_success', lang, name=rec.investigator_name)}")
+                return
+            await interaction.response.send_modal(ResilientModal(self, rec, lang, message, False))
             return
         if "resilient" in hero.inv.talents:
             await interaction.response.send_modal(ResilientModal(self, rec, lang, message,
@@ -361,4 +476,4 @@ class ResilientModal(discord.ui.Modal):
         await self.parent.prompt(interaction, self.rec, self.lang, int(text), self.message, halve)
 
 
-__all__ = ["ReduceView", "ResilientModal", "SanityLossModal", "press_loss"]
+__all__ = ["BoutQuestionView", "ReduceView", "ResilientModal", "SanityLossModal", "ask_bout", "press_loss"]

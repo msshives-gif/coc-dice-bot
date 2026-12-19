@@ -27,7 +27,8 @@ Luck spending is an **optional rule** in the 7th-edition Keeper Rulebook (p. 99,
 | A natural success that Luck upgrades still earns its skill improvement check | Chaosium staff ruling (Nick Brooke, Community Ambassador, Chaosium Inc.) on BRP Central, "Pass skill, but use luck to improve… check box or not?": "They'd have got the check for a normal success. So yes." |
 | 100 is always a fumble; 96–99 also fumble when the number the roll had to reach (the target for Regular, half for Hard, a fifth for Extreme) is below 50. `roll_level` decides it for the result, the Luck offer, talents and `/rolls` | Keeper Rulebook pp. 90–91 (checked against the book) |
 | A success earns an improvement check only when the roll used no bonus die (the net dice as rolled, after talents); Credit Rating and Cthulhu Mythos never earn one | Keeper Rulebook p. 94; p. 61 (checked against the book) |
-| Sanity and Luck rolls take no bonus or penalty dice. The bot rolls the dice asked for and adds a line saying so (the books leave rare exceptions to the Keeper) | Keeper Rulebook p. 154; Investigator Handbook p. 220 (checked against the books) |
+| Sanity and Luck rolls take no bonus or penalty dice. The bot rolls the dice asked for and adds a line saying so (the books leave rare exceptions to the Keeper); on a Sanity roll the line names the one exception the book gives, a bonus die for self-help with the key connection | Keeper Rulebook pp. 154, 169; Investigator Handbook p. 220 (checked against the books) |
+| Sanity and Luck rolls take no difficulty level: they are made against the current value. A `/check` of SAN or Luck asked at Hard or Extreme is rolled at Regular and its post says so (sweep S; before, a Hard success short of the level was read as a failure and took the failure's loss) | Keeper Rulebook p. 154; Investigator Handbook p. 220 |
 
 ### Unresolved rulebook interpretations (check against a licensed Keeper Rulebook before release)
 

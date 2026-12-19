@@ -89,10 +89,23 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
         from cocbot.pulp.states import condition_name
         held = condition_name(None, news.again[0], news.again[1], lang)
         lines.append(render("in_again", lang, name=news.name, label=held))
+        here = news.again_first if bouts is None else bouts        # bouts: the post carries the buttons
         if news.ruleset == PULP:
-            here = news.again_first if bouts is None else bouts        # bouts: the post carries the buttons
             lines.append(render("in_again_buttons" if here else "in_again_offered", lang))
+        else:                                       # sweep S, S4: a standard 7e campaign rolls the 7e tables
+            lines.append(render("sw_s_bout_buttons_7e" if here else "sw_s_bout_offered_7e", lang))
+    elif onset_event(news) is not None:             # sweep S, S4: becoming indefinitely insane begins with a bout
+        here = True if bouts is None else bouts
+        lines.append(render("sw_s_onset_bout", lang, name=news.name))
+        lines.append(render(("s2_bout_offer" if news.ruleset == PULP else "sw_s_bout_offer_7e") if here else
+                            ("in_again_offered" if news.ruleset == PULP else "sw_s_bout_offered_7e"), lang))
     return lines
+
+
+def onset_event(news: SD.News) -> Optional[int]:
+    """Sweep S, S4: the indefinite insanity this loss set (not one held already): its event, for its bout; None."""
+    ind = news.insanity(SD.INDEFINITE)
+    return ind.event_id if ind is not None and not ind.held and news.loss > 0 else None
 
 
 def withdrawn_lines(settled: Optional[SD.Settled], lang: str) -> List[str]:
@@ -176,10 +189,10 @@ class SanityButtons:
         if mythos_event is not None:
             self.mythos_button = self._button(label("s2_btn_mythos", lang, 80), "🐙", self._mythos,
                                               discord.ButtonStyle.secondary)
-        if bouts:
-            from apps.discord_bot.pulp_table_next import BOUT_TABLES
-            for key in BOUT_TABLES:
-                self.bout_buttons.append(self._button(label(f"nt_btn_{key}", lang, 80), "🌀", self._bout(key),
+        if bouts:                       # sweep S, S4: the tables of the campaign's ruleset
+            from cocbot.campaigns.sanity_bouts import bout_tables, button_code
+            for key in bout_tables(news.ruleset if news is not None else PULP):
+                self.bout_buttons.append(self._button(label(button_code(key), lang, 80), "🌀", self._bout(key),
                                                       discord.ButtonStyle.danger))
 
     def _button(self, text: str, emoji: str, cb, style) -> discord.ui.Button:
@@ -237,7 +250,9 @@ class SanityButtons:
             await _say(interaction, f"⚠️ {render('nb_switched', self.lang, name=news.name)}")
             return
         self.used.add(id(b))                    # taken now: a second press while this one rolls is refused
-        roll = await post_check_roll(interaction, self.db_path, "INT", self.lang)
+        # sweep S, S12: no Luck or Push on this INT roll: its success would make the hero insane (our reading)
+        roll = await post_check_roll(interaction, self.db_path, "INT", self.lang,
+                                     bare_line=render("sw_s_int_bare", self.lang))
         if roll is None:
             self.used.discard(id(b))
             return
@@ -306,6 +321,12 @@ class SanityButtons:
                 view = join_views(view, am_view)
             hold(view, await interaction.response.send_message(text[:2000], **({"view": view} if view else {})))
             await self._spent(interaction, *self.bout_buttons)
+            try:                                # sweep S, S6: the bout it may still be in
+                from cocbot.campaigns.sanity_bouts import record_bout
+                with get_conn(self.db_path) as conn:
+                    record_bout(conn, interaction.user.id, self.campaign_id, self.investigator_id, key, tr.entry.name)
+            except Exception:                   # noqa: BLE001 - the bout is posted whatever happens here
+                log.warning("Could not record the bout of madness", exc_info=True)
         return cb
 
 
@@ -330,11 +351,13 @@ def buttons_for(db_path: str, news: Optional[SD.News], lang: str, public: bool =
         return None
     int_button = public and news.int_roll and not news.int_rolled
     key = _mythos_key(news)
-    bouts = public and news.again_first and news.loss > 0 and news.ruleset == PULP     # lane IN: once per loss
+    onset = onset_event(news) if news.again is None else None
+    # lane IN: once per loss; sweep S, S4: also the bout that begins an indefinite insanity, in either ruleset
+    bouts = public and news.loss > 0 and (news.again_first or onset is not None)
     if not int_button and key is None and not bouts:
         return None
     return SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news, int_button, key,
-                         bouts=bouts)
+                         bouts=bouts, insanity_event=onset)
 
 
 def follow(db_path: str, actor_id: object, campaign_id: Optional[int], investigator_id: Optional[int],
@@ -414,12 +437,16 @@ def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple
         return render("s2_int_fail", lang, name=news.name, roll=res.roll_id), None
     lines = [render("s2_int_success", lang, name=news.name, hours=res.hours, roll=res.roll_id,
                     label=_name(res.insanity, lang) if res.insanity else "")]
-    pulp = news.ruleset == PULP and news.again is None     # lane IN: already insane, the loss's post offered the bout
-    if pulp:
-        lines.append(render("s2_bout_offer", lang))
+    # lane IN: already insane, the loss's post offered the bout; sweep S, S4: so did a loss that began an indefinite
+    # insanity (one horror, one bout); a standard 7e campaign rolls the 7e tables
+    bout = news.again is None and onset_event(news) is None
+    if bout:
+        lines.append(render("s2_bout_offer" if news.ruleset == PULP else "sw_s_bout_offer_7e", lang))
+    elif news.again is None:
+        lines.append(render("sw_s_bout_on_loss", lang, name=news.name))
     lines.append(render("s2_mythos_offer", lang))
     buttons = SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news,
-                            mythos_event=res.insanity.event_id if res.insanity else None, bouts=pulp,
+                            mythos_event=res.insanity.event_id if res.insanity else None, bouts=bout,
                             insanity_event=res.insanity.event_id if res.insanity else None)
     return "\n".join(lines), (SanityView(buttons) if buttons.items else None)
 
@@ -485,5 +512,5 @@ async def day_command(db_path: str, interaction: discord.Interaction) -> None:
     hold(view, await interaction.followup.send(parts[-1], view=view, allowed_mentions=discord.AllowedMentions.none()))
 
 
-__all__ = ["SanityButtons", "SanityView", "buttons_for", "day_command", "day_text", "follow", "int_text",
+__all__ = ["SanityButtons", "SanityView", "buttons_for", "day_command", "day_text", "follow", "int_text", "onset_event",
            "mythos_text", "news_for", "news_lines", "send_parts", "send_post", "withdrawn_lines"]

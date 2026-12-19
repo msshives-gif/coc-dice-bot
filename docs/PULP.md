@@ -33,7 +33,7 @@ form); **none** = not modelled (Keeper handles it).
 | 1.14 | Personal interest points: INT x 2, any skill, not Cthulhu Mythos unless the Keeper agrees | 34 | auto (creation puts no interest points into Cthulhu Mythos; a value the Keeper agrees to is set on the finished sheet. The Occultist's elective may take Cthulhu Mythos as occupation points, up to 20 here, 10 for the standard Occultist, with a Review line that it needs the Keeper's agreement: Handbook p. 85, Pulp p. 31; docs/OCCUPATIONS.md section 8) |
 | 1.15 | No cap on points in one skill at creation; skills above 100% are allowed at the Keeper's discretion | 34, 60 | auto (pulp heroes are not held to the 99 creation cap) |
 | 1.16 | Skill list and bases as on the hero sheet. Differences from the bot's 7e list: Computer Use base 00; five psychic skills at 00 (Clairvoyance, Divination, Medium, Psychometry, Telekinesis). Lore (01, by specialization) is on the hero sheet; the Keeper Rulebook lists it too, as an uncommon skill (p. 56, pp. 68-69), so the bot offers it under both rulesets (see "Specializations") | 35-36, 84, 271 | auto |
-| 1.17 | Psychic skills need the Psychic Power talent, one psychic skill per talent; Lore needs the Lore talent; psychic powers suit the Mystic archetype and the Occultist and Yogi occupations | 25, 86 | auto (warnings, not blocks; the Lore talent covers every Lore specialization) |
+| 1.17 | Psychic skills need the Psychic Power talent, one psychic skill per talent; Lore needs the Lore talent; psychic powers suit a Mystic (archetype), an Occultist or a Yogi (occupations) | 25, 86 | auto (warnings, not blocks; the Lore talent covers every Lore specialization; sweep S: points on a psychic skill other than the power the talent names are warned on Review) |
 | 1.18 | Quick-fire creation: 90 in the core characteristic and 80, 70, 60, 60, 50, 50, 40 in the others; skill array 80, 70, 70, 60, 60, 50, 50, 50, 40 over eight occupation skills and Credit Rating; five other skills +20; then archetype points | 41 | ref (the characteristic array is shown as a hint on the entry forms; the skill array is not offered) |
 | 1.19 | Optional: hit points (CON+SIZ)/10 for low pulp | 42 | auto (per-hero switch in Pulp options, drafts only) |
 | 1.20 | Optional: number of talents 0, 1, 3 or (high pulp) 4 instead of 2 | 8, 42 | auto (per-hero setting in Pulp options, 0-4, default 2, drafts only; a draft made for a Pulp campaign follows the campaign's number at Review and Finish (see "Making a character for a campaign"); for any other hero the campaign's number is compared at join and shown as a note, not a block) |
@@ -377,7 +377,14 @@ who names no one gets a plain result. The result names that investigator. What a
 - **Roll the bout** (Insane recall, item 3.3): when a participant's roll with the declared talent fails, the roll
   carries **Roll the bout (real time)** and **Roll the bout (summary)** for the Keepers. Either rolls that bout table
   about the investigator (with its own next steps) and takes the talent's 1 SAN through the campaign's writer, with a
-  history line keyed to the roll; once per roll (a pushed or replaced roll shares it).
+  history line keyed to the roll; once per roll (a pushed or replaced roll shares it). Sweep S: the button does all of
+  the talent's failure (p. 77): it also makes a hero who held no insanity the bot set temporarily insane (1D10 hours,
+  the condition set, keyed to that loss), and the roll's line tells the Keeper to take nothing by hand.
+- **Roll a phobia** / **Roll a mania** (sweep S): a bout result that gives a new phobia or mania (Pulp's and the 7e
+  tables') carries, beside **Add as condition**, a button that rolls 1D100 on the Keeper Rulebook's list (pp. 160-161,
+  names only, English and Chinese); its post has its own **Add as condition**, which adds the bout's condition named
+  with the rolled one ("Phobia: Claustrophobia, 4 rounds"); the free-text form stays. `/pulp table` also rolls either
+  list, and the two standard 7e bout tables (item 3.8).
 
 Each button works once.
 
@@ -805,7 +812,7 @@ mention them: offering them to Pulp heroes as well is **ours**.
 | 2.2 | It's Only a Scratch: 20 Luck for an immediate 1D6 hit points, not above maximum | 61 | assist (refused at maximum hit points) |
 | 2.3 | Avoiding Certain Death: all Luck, needs at least 30; regain 1D6+1 hit points; Luck is 0 afterwards | 61, 67 | assist (the post says a Sanity roll follows and carries **Roll Sanity**, an ordinary SAN check; in a campaign the Keeper's **Sanity loss** follows as on any SAN check. Our reading: the near-death Sanity roll of 2.17 applies) |
 | 2.4 | Ignore a melee weapon fumble or firearm malfunction: 10 Luck; the roll itself is unchanged and still fails | 61 | assist (a Pulp hero's fumbled Fighting or Firearms check carries **Ignore the fumble**, once, where the campaign allows it; the roll's message then says it was ignored. Lane Wn: `/pulp shrug_fumble` typed when the hero's latest roll in the last 30 minutes is not a fumble, or there is none, or its fumble was already ignored, says so on the confirmation and is still allowed; a Firearms roll that is not a fumble says nothing, the bot not knowing the weapon's malfunction number (section 7). Sweep C: a malfunction number on the sheet is judged on the roll or at its damage button, which say the shot does not fire, that Luck cannot buy it and that this spend stops the jam (docs/ROLLS.md section 13) |
-| 2.5 | Halve a Sanity loss after a failed Sanity roll: Luck equal to twice the loss; Resilient may then reduce the remainder 1 for 1. Resilient can also be used alone on the full loss (`/pulp sanity halve:False`): the talent's own entry (p. 25) asks for no halving first | 61, 25 | assist (the bot subtracts the remaining loss from SAN, never below 0, with the reminder for a loss of 5 or more; in a campaign it is logged as a Sanity change the Keeper can revert, the Luck as before. Lane Wn: with no Sanity roll by the hero in the last 30 minutes, after a successful one (halving only), after a reduction already made since it, or (in a campaign) when the Keeper's **Sanity loss** already took it, the confirmation says so first and the spend is still allowed) |
+| 2.5 | Halve a Sanity loss after a failed Sanity roll: Luck equal to twice the loss; Resilient may then reduce the remainder 1 for 1. Resilient can also be used alone on the full loss (`/pulp sanity halve:False`): the talent's own entry (p. 25) asks for no halving first | 61, 25 | assist (the bot subtracts the remaining loss from SAN, never below 0, with the reminder for a loss of 5 or more; in a campaign it is logged as a Sanity change the Keeper can revert, the Luck as before. Lane Wn: with no Sanity roll by the hero in the last 30 minutes, after a successful one (halving only), after a reduction already made since it, or (in a campaign) when the Keeper's **Sanity loss** already took it, the confirmation says so first and the spend is still allowed). Sweep S: on a Sanity roll's loss in a campaign, **Reduce with Luck** is offered only after a failed roll, or after a success for a hero with Resilient, whose points it then takes with no halving (p. 25); the reduction gives back the difference between the loss as made and as reduced, added to SAN as it is now, whatever changed it since (never above the maximum) |
 | 2.6 | Stay conscious: 1 Luck for the current round, doubling each further round (2, 4, 8...) | 61 | assist (the spend answers a failed CON roll to stay conscious, or being knocked out: 0 hit points, dying included (ours). A failed wound **Roll CON**'s post, and a post that knocks a Pulp hero out at 0 without dying, carry **Stay conscious (Luck)** for round 1, for that player, once; `/pulp conscious` does the same. In a campaign the round paid lifts the Unconscious mark the bot holds; the public post of the round paid offers the next round at its cost (for the player) and **Falls unconscious** (for the player or a Keeper): the bot does not follow rounds, so one of them presses it when the hero stops paying, and the mark comes back where it still fits; pressed again, it says the mark is already back. Cancelling the next round's confirmation leaves that post's buttons working; a next round the hero has not the Luck for is said, and the bot puts the mark back itself. Nothing is offered before the CON roll is made. A paid round keeps the hero awake only while the wound it answers stands: once the hit that set the mark, the mark or its lifting is reverted, or the mark no longer fits the sheet, the next round's button and Confirm spend nothing and say so. The confirmation says first when the hero holds no Unconscious mark and no paid round keeps them awake, or is marked Dead, or when the round typed is not the one the bot believes (one more than the last round paid since the mark was lifted, else 1), naming that round and why; on the personal sheet the bot keeps no marks: the confirmation says so (the Luck is taken and nothing else changes) and names the round, after a round paid in the last 30 minutes. Still allowed) |
 | 2.7 | Luck cannot be spent on Luck rolls, damage rolls, pushed rolls, Sanity rolls or experience checks | 62 | auto (existing) |
 | 2.8 | A success made with any Luck spent earns no experience check | 62 | auto (pulp: differs from the 7e staff ruling the bot follows for standard rolls) |
@@ -926,12 +933,13 @@ one answer.
 
 | # | Rule | Page | Status |
 |---|---|---|---|
-| 3.1 | Bout of madness, real time: 1D10 table, 1D10 rounds | 74-75 | assist (table roll; duration rolled, a condition) |
-| 3.2 | Bout of madness, summary: 1D10 table | 75-76 | assist (table roll; hours rolled, Battered applied, a condition) |
+| 3.1 | Bout of madness, real time: 1D10 table, 1D10 rounds | 74-75 | assist (table roll; duration rolled, a condition; a new phobia or mania can be rolled on its list) |
+| 3.2 | Bout of madness, summary: 1D10 table | 75-76 | assist (table roll; hours rolled, Battered applied, a condition; a new phobia or mania can be rolled on its list) |
 | 3.3 | Insane talents: 1D20 table, gained at the Keeper's discretion when a hero goes insane, kept afterwards | 75-78 | assist (table roll; can be added to the sheet) |
 | 3.4 | Augmented skills: one roll compared with a fifth of the skill and with Cthulhu Mythos; a sane user loses 1 SAN each use | 76-80 | ref |
 | 3.5 | Permanent insanity at 0 SAN | 74 | assist (in a campaign the bot posts it and sets the condition: "Sanity over a day" below) |
-| 3.7 | Psychoanalysis: anyone may use it on a hero; a success gives 1D3 SAN and halves a temporary insanity's duration; a fumble costs 1D6 SAN and that healer may never treat that patient again; never above 99 minus Cthulhu Mythos. Standard 7e: formal therapy once a game month with the same results; in play a success can let an insane investigator ignore a phobia or mania, or see through a delusion, briefly | 38; Keeper Rulebook 72, 164-167 | assist in a campaign, both rulesets ("Psychoanalysis" below) |
+| 3.7 | Psychoanalysis: anyone may use it on a hero; a success gives 1D3 SAN and halves a temporary insanity's duration; a fumble costs 1D6 SAN and that healer may never treat that patient again; never above 99 minus Cthulhu Mythos. Standard 7e: formal therapy once a game month, a success 1D3 SAN and a fumble 1D6 lost, with no halving of a temporary insanity (that is Pulp's), and no treatment for the permanently insane (Keeper Rulebook p. 164); in play a success can let an insane investigator ignore a phobia or mania, or see through a delusion, briefly | 38; Keeper Rulebook 72, 164-167 | assist in a campaign, both rulesets ("Psychoanalysis" below) |
+| 3.8 | Standard 7e bouts of madness: real time (1D10 rounds) and summary (often 1D10 hours) tables; phobia and mania lists rolled on 1D100 | Keeper Rulebook 156-161 | assist (sweep S: a standard 7e campaign's bout buttons roll these tables; `/pulp table` rolls them and the two lists; names and our own one-line summaries, in English and Chinese) |
 | 3.6 | Temporary insanity, a rule of the *Keeper Rulebook* (chapter 8) that Pulp does not change: losing 5 or more SAN from a single source calls for an INT roll; on a success the investigator is temporarily insane, for 1D10 hours; on a failure they are not. The book's other threshold: a fifth of SAN lost in one game day makes the investigator indefinitely insane (p. 156); the first insanity the Mythos causes adds 5 to Cthulhu Mythos, each later one 1 (p. 164) | Keeper Rulebook 155-156, 164 | assist in a campaign, both rulesets: the day's total, **Roll INT** and its reading, the conditions, **The Mythos caused it** ("Sanity over a day" below); outside a campaign the reminder line only |
 
 ### Sanity over a day
@@ -953,17 +961,24 @@ and buttons); migration 118.
 - **Indefinite insanity** (p. 156): the loss that takes the day's total to a fifth or more of the Sanity at the day's
   start says so on its post (the total and the threshold) and the bot sets the condition *Indefinitely insane*.
   Once a day: later losses that day do not repeat it. The Keeper removes it when the table says the investigator has
-  recovered; a new day does not.
+  recovered; a new day does not. Sweep S: becoming insane begins with a bout of madness (Keeper Rulebook p. 156; Pulp
+  Cthulhu p. 74), so the post says so and carries the two bout buttons for the Keepers, in either ruleset: a Pulp
+  campaign rolls Pulp's tables (items 3.1, 3.2), a standard 7e campaign the Keeper Rulebook's (item 3.8).
 - **The INT roll** (pp. 155-156): a loss of 5 or more from one change carries **Roll INT: <name>** for that player, an
   ordinary INT check posted as `/check` posts it. The bot reads its result for them: a failure holds together (no
   insanity); a success is temporarily insane, for 1D10 hours that the bot rolls and posts, with the condition
-  *Temporarily insane (N hours)*; in a Pulp campaign the Keeper is offered the bout-of-madness buttons (items 3.1 and
-  3.2). Once per loss.
+  *Temporarily insane (N hours)*; the Keeper is offered the bout-of-madness buttons, Pulp's tables in a Pulp campaign
+  (items 3.1 and 3.2), the 7e tables in a standard 7e one (item 3.8; sweep S). Once per loss. When the same loss also
+  made the investigator indefinitely insane, the bout is the one on the loss's post (one horror, one bout: ours) and
+  the INT post says so. Sweep S: the INT roll is posted with no **Spend Luck** and no **Push**, and a line says why:
+  its success makes the hero insane, so the bot offers neither (ours; the book leaves it open).
 - **Zero** (p. 156): a loss that takes Sanity to 0 says the investigator is permanently insane and sets *Permanently
   insane*.
 - **The Mythos** (p. 164): where the bot has just set an insanity, the post carries **The Mythos caused it** for the
   Keepers: the first time for an investigator it adds 5 to Cthulhu Mythos, after that 1; Maximum Sanity falls with it
-  (and a current Sanity above the new maximum comes down to it); posted and in the history. Once per insanity.
+  (and a current Sanity above the new maximum comes down to it); posted and in the history. Once per insanity, and
+  once per loss (sweep S): the indefinite insanity and the INT roll's temporary one of a single loss are one horror,
+  one episode (p. 164), so the second button refuses in words once either was pressed.
 - **They inform, they never lock.** Nothing is refused because of these states: the Keeper decides what happens, and
   removes a condition from the Console as any other. The conditions the bot sets carry a key
   (`campaign_conditions.bot_key`; the wound states of "States the bot holds" have their own, `state_key`); the
@@ -1025,10 +1040,19 @@ and buttons); migration 118.
   bout of madness"), by every route that posts a loss. In a Pulp campaign the post carries the two bout buttons for the
   Keepers (items 3.1 and 3.2), once per loss (a `sanity_bout_again` line in the history marks it): a loss read again, a
   private post, or the INT roll's reading of the same loss offer no second set (the line then points to `/pulp table`).
-  In a standard 7e campaign the line alone, with the page. Not on a loss of 0, nor once a reduction leaves nothing of
-  it. **Ours:** a Keeper's own free-text condition ("mad", "raving") does not count: the bot cannot read it; the bot
-  does not track a temporary insanity's hours, so it counts as held until the Keeper removes it; that no Sanity is lost
-  during a bout itself is the Keeper's call, as the bot does not track how long a bout lasts.
+  In a standard 7e campaign the post carries the 7e bout buttons the same way (sweep S, item 3.8). Not on a loss of 0,
+  nor once a reduction leaves nothing of it. **Ours:** a Keeper's own free-text condition ("mad", "raving") does not
+  count: the bot cannot read it; the bot does not track a temporary insanity's hours, so it counts as held until the
+  Keeper removes it.
+- **No Sanity lost during a bout** (Keeper Rulebook p. 156; sweep S). Every bout rolled for a participant (the bout
+  buttons of a loss's post, Insane recall's **Roll the bout**, a Keeper's `/pulp table` bout naming them) is a line in
+  the history. The bot keeps no round clock, so (ours) a bout is taken as possibly still running for the rest of that
+  participant's game day, until the Keeper says it is over. A loss the Keeper enters with a Sanity roll's **Sanity
+  loss** button in that time is written as usual, and a second message says in one line that no Sanity is lost during
+  a bout and asks: **The bout is over** (the loss stands; the bout is marked over, so later losses ask nothing) or
+  **Still in the bout: no loss** (the loss's Sanity line is reverted, as the Console's Revert does, with what that
+  revert withdraws). Keepers only; one answer. Losses written another way (`/adjust`, `/keeper adjust`, a table's
+  **Apply**) do not ask.
 - **Getting used to a horror** (Keeper Rulebook p. 169). The Keeper's Sanity-loss form has an optional second box,
   **Creature**. Left blank, nothing changes. Filled, the loss is tagged with that creature (matched without regard to
   capitals or surrounding spaces; the box's placeholder lists the names already used in the campaign, and a new name
@@ -1067,7 +1091,10 @@ Item 3.7 (`cocbot/pulp/psychoanalysis.py`), for a participant's own roll in its 
   revertible, never above the maximum: one at the maximum is posted as already there). A temporary insanity the bot
   holds on the patient has its hours halved, rounded up (ours: 7 becomes 4, 1 stays 1), its condition's text updated
   and a history line saying so. Once per roll. In a standard 7e campaign the post adds that formal therapy is once a
-  game month (said, not counted) and what a success can do in play (words only).
+  game month (said, not counted) and what a success can do in play (words only). Sweep S: in a standard 7e campaign
+  a Treat is read as that month's therapy roll (Keeper Rulebook p. 72: 1D3 Sanity), with no halving of a temporary
+  insanity (Pulp's dime-store benefit, p. 38), and a patient the bot holds as *Permanently insane* is refused in words
+  before anything is rolled (p. 164).
 - A fumble carries **Apply the fumble** for the Keepers: the Keeper picks the patient, who loses 1D6 Sanity through
   the same writer (so the day's total, the insanity checks and **Roll INT** follow), and a history line records that
   this healer can no longer treat this patient; a later **Treat** of that patient by that healer is refused in words
@@ -1117,7 +1144,7 @@ equipment tables (pp. 254-262). Not modelled: the bot has no NPC sheets or weapo
 
 22 archetypes; 40 pulp talents (4 tables of 10); 20 insane-talent rolls (19 entries, the last
 covers 19-20); 68 pulp occupations; 10 + 10 bout-of-madness entries; 20 failed-casting entries;
-5 psychic skills.
+5 psychic skills. Sweep S, from the Keeper Rulebook: 10 + 10 standard 7e bout entries, 100 phobias, 100 manias.
 
 ## 7. Known limits
 
@@ -1489,8 +1516,8 @@ Other limits:
   (docs/ROLLS.md, "Wounds and healing in a standard 7e campaign") in a standard 7e one; an investigator of the other
   ruleset in a campaign that allows them is judged by the campaign's rules on its own hit point maximum. It uses the
   loss asked for, not the part applied;
-- Sanity over a day ("Sanity over a day", section 3): the INT roll's result is read when it is posted, so Luck spent on
-  it afterwards does not change the reading (the Keeper corrects the conditions by hand); an earlier day's insanity
+- Sanity over a day ("Sanity over a day", section 3): the INT roll's result is read when it is posted (sweep S: its post
+  offers no Luck and no push; an INT roll typed with `/check INT` is not read); an earlier day's insanity
   stays after its loss is reduced or reverted (the post says it is still marked; the Keeper removes it); a Mythos gain
   is not given back when Cthulhu Mythos was changed after it (the post says so; the Keeper adjusts it); an insanity a
   revert sets (the day's total raised again, or Sanity left at 0) is posted with the revert but carries no **The Mythos caused it** (the
@@ -1585,4 +1612,12 @@ Other limits:
   the campaign history has it (CX6 writes the line); a psychic-skill `/check` by a Pulp hero without Psychic Power is
   rolled as before, its message says the hero lacks the talent and no cost is charged, and in a campaign it writes
   one history line ("psychic skill rolled without the Psychic Power talent") at the roll, a concealed check's and each
-  side of an opposed roll's included.
+  side of an opposed roll's included. Sweep S: a hero whose Psychic Power names another power (p. 25) is treated the
+  same way for this skill (its message names the power the talent gives; the history line is the same one), and
+  Review warns when points are on a psychic skill other than the talent's power;
+- sweep S (Sanity and bouts): a bout counts as possibly still running for the rest of the participant's game day
+  until the Keeper answers **The bout is over** (the bot keeps no round clock); only a loss entered with a Sanity
+  roll's **Sanity loss** button asks; the standard 7e Battered result carries no **Apply** (its halved hit points are
+  no hit and no Major Wound, Keeper Rulebook p. 159; the Keeper sets them by hand); a rolled phobia or mania is named
+  in the condition in the Keeper's language (English in bilingual mode); Pulp's own bout entries stay English data,
+  the 7e tables and the two lists carry Chinese too.

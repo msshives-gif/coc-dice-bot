@@ -268,6 +268,10 @@ class TableNextView(discord.ui.View):
         if entry.condition is not None and target.campaign_id is not None and not amnesia:
             self.condition_button = self._button(label("nt_btn_condition", lang, 80), "📌", self._condition,
                                                  discord.ButtonStyle.secondary)
+        self.pick_button = None                 # sweep S, S5: roll the new phobia or mania on its list
+        if self.condition_button is not None and entry.condition.pick:
+            self.pick_button = self._button(label(f"sw_s_btn_roll_{entry.condition.pick}", lang, 80), "🎲",
+                                            self._roll_pick, discord.ButtonStyle.secondary)
         if target.inv.is_pulp and not elsewhere:
             for key, kind in talents:
                 if key in target.inv.talents:
@@ -370,6 +374,41 @@ class TableNextView(discord.ui.View):
             return
         await self.add_condition(interaction, b, None)
 
+    async def _roll_pick(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
+        """Sweep S, S5: 1D100 on the phobia or mania list (Keeper Rulebook pp. 160-161), posted with its own "Add as
+        condition", which adds this result's condition named with it (the free-text way stays on this post)."""
+        if not await self._keeper_only(interaction):
+            return
+        from apps.discord_bot.pulp_views import rng
+        from cocbot.campaigns.sanity_bouts import PICK_TABLES, pick_name
+        from cocbot.ui.pulp_text import table_text
+        pick = self.entry.condition.pick
+        self.used.add(id(b))
+        tr = R.roll_table(PICK_TABLES[pick], rng())
+        name = pick_name(pick, tr.entry, "en" if self.lang == "both" else self.lang)
+        text = "\n".join([table_text(tr, self.lang, about=self.target.name),
+                          render("sw_s_pick_rolled", self.lang, name=self.target.name)])
+        view = None
+        if self.condition_button is not None and id(self.condition_button) not in self.used:
+            view = discord.ui.View(timeout=PANEL_TIMEOUT)
+            add = discord.ui.Button(label=label("nt_btn_condition", self.lang, 80), emoji="📌",
+                                    style=discord.ButtonStyle.secondary)
+
+            async def press(it: discord.Interaction) -> None:
+                if not await self._keeper_only(it):
+                    return
+                await self.add_condition(it, self.condition_button, name)
+                add.disabled = True
+                try:
+                    await it.message.edit(view=view) if getattr(it, "message", None) is not None else None
+                except discord.HTTPException:
+                    log.warning("Could not disable a rolled phobia's button")
+            add.callback = press  # type: ignore[assignment]
+            view.add_item(add)
+        from apps.discord_bot.pulp_next import hold
+        hold(view, await interaction.response.send_message(text[:2000], **({"view": view} if view else {})))
+        await self._done(interaction, b)
+
     async def add_condition(self, interaction: discord.Interaction, b: discord.ui.Button, picked: Optional[str]) -> None:
         if id(b) in self.used:
             await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
@@ -471,9 +510,25 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
             raise InvalidState(Msg("nt_bout_done"))
         return svc.require_keeper(interaction.user.id, cid), svc.entry(interaction.user.id, cid, iid).investigator
 
+    temporary: list = []
+    from cocbot.mechanics import dice as _dice
+    recall_hours = _dice.roll_dice(1, 10)[0]       # sweep S, S10: rolled now, used only for a hero not insane
+
     def after(svc: CampaignService, camp, inv, changes) -> None:
-        svc._log(cid, interaction.user.id, TE.BOUT_EVENT, iid, "bout", None, f"{table_name}: {tr.entry.name}",
-                 ref_id=TE.bout_key(svc.conn, roll.id))
+        # sweep S, S10: a hero who was not insane becomes temporarily insane (Pulp Cthulhu p. 77), set here once
+        insane = svc.conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND "
+                                  "bot_key IN ('indefinite', 'temporary', 'permanent') AND removed_at IS NULL",
+                                  (cid, iid)).fetchone() is not None
+        bout_event = svc._log(cid, interaction.user.id, TE.BOUT_EVENT, iid, "bout", None, f"{table_name}: {tr.entry.name}",
+                              ref_id=TE.bout_key(svc.conn, roll.id))
+        if not insane:
+            from cocbot.campaigns import sanity_day as SD
+            loss_event = SD.latest_san_event(svc.conn, cid, iid) if changes else None
+            hours = recall_hours
+            lang_l = "zh" if lang == "zh" else "en"
+            ins = SD._set(svc, interaction.user.id, cid, iid, SD.TEMPORARY, render("s2_cond_temporary", lang_l, hours=hours),
+                          int(loss_event) if loss_event else int(bout_event), False)
+            temporary.append((hours, ins))
 
     name = R.insane_talents()[talent_key].name if talent_key in R.insane_talents() else talent_key
     raw = {"san": f"-{int(part.fail_san)}"} if part.fail_san else {}
@@ -488,6 +543,11 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     target = Target(res.investigator, cid)
     lines = [table_text(tr, lang, campaign=True, rolled=rolled, about=target.name,
                         standard=no_pulp_talents(parent.db_path, target))]
+    if temporary:                                   # sweep S, S10
+        from cocbot.pulp.states import condition_name
+        hours, ins = temporary[0]
+        lines.append(render("sw_s_recall_temporary", lang, name=target.name, hours=hours,
+                            label=condition_name(None, ins.key, ins.label, lang)))
     view = table_view(parent.db_path, lang, target, tr.entry, rolled)
     if res.changes:       # lane S2: the fixed loss's day total, insanity and Roll INT (sanity_day_views)
         from apps.discord_bot.sanity_day_views import follow, with_lines

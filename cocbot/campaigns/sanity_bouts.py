@@ -1,0 +1,136 @@
+"""Sweep S: bouts of madness for both rulesets, the phobia and mania lists, and the bout an investigator may still be
+in (docs/PULP.md "Sanity over a day", "Bouts of madness").
+
+* Tables (data/pulp/tables.json): a Pulp campaign rolls Pulp Cthulhu's bout tables (pp. 75-76); a standard 7e campaign
+  the Keeper Rulebook's (pp. 157, 159), kept as our own one-line summaries. The phobia and mania lists (Keeper Rulebook
+  pp. 160-161) are names only. Each of these entries carries its Chinese under "zh".
+* The bout record: a bout rolled for a participant (a loss post's bout buttons, Insane recall's Roll the bout, a
+  Keeper's /pulp table bout naming them) is a "sanity_bout" campaign event (Insane recall's is its own "pulp_bout").
+  The bot keeps no round clock: a bout is taken as possibly still running until the game day ends or the Keeper says
+  it is over ("sanity_bout_over", ref_id: the bout event). While one may be running, a Sanity loss the Keeper enters
+  asks whether the bout is over (no Sanity is lost during a bout, Keeper Rulebook p. 156).
+"""
+from __future__ import annotations
+
+import sqlite3
+from typing import Optional, Tuple
+
+from cocbot.pulp import data
+from cocbot.rulesets import PULP
+
+BOUT_TABLES_PULP = ("bout_real_time", "bout_summary")
+BOUT_TABLES_7E = ("bout_real_time_7e", "bout_summary_7e")
+PICK_TABLES = {"phobia": "phobias", "mania": "manias"}      # a bout's new phobia or mania, rolled on its list
+BOUT_EVENT, BOUT_OVER = "sanity_bout", "sanity_bout_over"
+_BOUT_KINDS = (BOUT_EVENT, "pulp_bout")
+
+
+def bout_tables(ruleset: Optional[str]) -> Tuple[str, str]:
+    """The bout tables a campaign of this ruleset rolls on (real time, summary)."""
+    return BOUT_TABLES_PULP if ruleset == PULP else BOUT_TABLES_7E
+
+
+def is_bout_table(key: str) -> bool:
+    return key in BOUT_TABLES_PULP or key in BOUT_TABLES_7E
+
+
+def button_code(key: str) -> str:
+    """The i18n code of a bout table's button (the 7e tables share Pulp's labels)."""
+    return "nt_btn_" + key.replace("_7e", "")
+
+
+def _raw_entry(table_key: str, entry) -> Optional[dict]:
+    t = data._raw("tables.json")["tables"].get(table_key)
+    if t is None:
+        return None
+    return next((e for e in t["entries"] if int(e["roll"][0]) == int(entry.low)), None)
+
+
+def localized(table_key: str, entry, lang: str) -> Optional[Tuple[str, str, str]]:
+    """(table name, entry name, summary) in the reader's language for a table that carries its Chinese; None for one
+    that does not (English data only)."""
+    t = data._raw("tables.json")["tables"].get(table_key)
+    raw = _raw_entry(table_key, entry)
+    if t is None or raw is None or "zh" not in raw:
+        return None
+    en = (t["name"], raw["name"], raw["summary"])
+    zh = (t.get("name_zh") or t["name"], raw["zh"].get("name") or raw["name"], raw["zh"].get("summary", ""))
+    if lang == "zh":
+        return zh
+    if lang == "both":
+        return (f"{en[0]} / {zh[0]}", f"{en[1]} / {zh[1]}", "\n".join(s for s in (en[2], zh[2]) if s))
+    return en
+
+
+def pick_name(pick: str, entry, lang: str) -> str:
+    """A rolled phobia or mania named in the reader's language (both: "English / 中文")."""
+    loc = localized(PICK_TABLES[pick], entry, lang)
+    return loc[1] if loc is not None else entry.name
+
+
+# --- the bout an investigator may still be in ------------------------------------------------------------------
+
+def log_bout(svc, actor_id: object, campaign_id: int, investigator_id: int, table_key: str, entry_name: str) -> int:
+    """Record a bout rolled for a participant (inside the caller's transaction, or committed by the caller)."""
+    return svc._log(campaign_id, actor_id, BOUT_EVENT, investigator_id, "bout", None, f"{table_key}: {entry_name}")
+
+
+def record_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: Optional[int], investigator_id: Optional[int],
+                table_key: str, entry_name: str) -> None:
+    """log_bout in a transaction of its own (a bout's post is out already: a failure here loses only the reminder)."""
+    if campaign_id is None or investigator_id is None:
+        return
+    from cocbot.campaigns.service import CampaignService
+    svc = CampaignService(conn)
+    if conn.in_transaction:
+        conn.commit()
+    log_bout(svc, actor_id, int(campaign_id), int(investigator_id), table_key, entry_name)
+    conn.commit()
+
+
+def open_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
+              before: Optional[int] = None) -> Optional[Tuple[int, str]]:
+    """(event id, what was rolled) of the latest bout rolled for the participant in their game day now (before the
+    event 'before', when given) that the Keeper has not said is over; None: none may be running."""
+    from cocbot.campaigns.sanity_day import _start_point
+    start = _start_point(conn, campaign_id, investigator_id)
+    sql = ("SELECT event_id, new_value FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND kind IN (?, ?) "
+           "AND event_id>?")
+    args: list = [int(campaign_id), int(investigator_id), *_BOUT_KINDS, start]
+    if before is not None:
+        sql += " AND event_id<?"
+        args.append(int(before))
+    r = conn.execute(sql + " ORDER BY event_id DESC LIMIT 1", args).fetchone()
+    if r is None:
+        return None
+    over = conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (BOUT_OVER, int(r[0]))).fetchone()
+    if over is not None:
+        return None
+    what = str(r[1] or "")              # "table_key: Entry", or Insane recall's "Table name: Entry"
+    return int(r[0]), what.rsplit(": ", 1)[-1]
+
+
+def end_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, bout_event: int) -> bool:
+    """The Keeper says the bout is over: recorded once (False: it was already)."""
+    from cocbot.campaigns.service import CampaignService
+    svc = CampaignService(conn)
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        svc.require_keeper(actor_id, campaign_id)
+        if conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
+                        (BOUT_OVER, int(bout_event))).fetchone() is not None:
+            conn.rollback()
+            return False
+        svc._log(campaign_id, actor_id, BOUT_OVER, investigator_id, "bout", None, None, ref_id=int(bout_event))
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return True
+
+
+__all__ = ["BOUT_EVENT", "BOUT_OVER", "BOUT_TABLES_7E", "BOUT_TABLES_PULP", "PICK_TABLES", "bout_tables",
+           "button_code", "end_bout", "is_bout_table", "localized", "log_bout", "open_bout", "pick_name",
+           "record_bout"]

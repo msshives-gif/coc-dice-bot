@@ -658,6 +658,8 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
         why = insanity_refusal(conn, int(insanity_event), inv.name)     # fix run Y, Y1: its loss and its insanity stand
         if why is not None:
             raise InvalidState(why)
+        if same_loss_gain(conn, int(insanity_event)):       # sweep S, S3: one horror, one Mythos gain
+            raise InvalidState(Msg("sw_s_mythos_same_loss", name=inv.name))
         before = conn.execute("SELECT COUNT(*) FROM campaign_events m WHERE m.kind=? AND m.investigator_id=? AND NOT "
                               "EXISTS (SELECT 1 FROM campaign_events b WHERE b.kind=? AND b.ref_id=m.event_id)",
                               (MYTHOS, iid, MYTHOS_BACK)).fetchone()[0]
@@ -684,6 +686,20 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
     conn.commit()
     return MythosResult(inv.name, gain, not before, cm_old, cm_new, int(max_old), int(max_new), san_old, fresh.san,
                         permanent)
+
+
+def same_loss_gain(conn: sqlite3.Connection, insanity_event: int) -> bool:
+    """Sweep S, S3: a Mythos gain (not given back) was made already for another insanity the same loss brought (the
+    indefinite insanity and the INT roll's temporary one of one loss): one horror is one episode (Keeper Rulebook
+    p. 164), so pressing either button settles both."""
+    r = conn.execute("SELECT ref_id FROM campaign_events WHERE event_id=? AND kind=?",
+                     (int(insanity_event), INSANITY)).fetchone()
+    if r is None or r[0] is None:
+        return False
+    return conn.execute(
+        "SELECT 1 FROM campaign_events m JOIN campaign_events i ON i.event_id = m.ref_id WHERE m.kind=? AND i.kind=? "
+        "AND i.ref_id=? AND i.event_id<>? AND NOT EXISTS (SELECT 1 FROM campaign_events b WHERE b.kind=? AND "
+        "b.ref_id=m.event_id)", (MYTHOS, INSANITY, int(r[0]), int(insanity_event), MYTHOS_BACK)).fetchone() is not None
 
 
 # --- fix run Y, Y1: a loss post's buttons die with their loss -----------------------------------------------------

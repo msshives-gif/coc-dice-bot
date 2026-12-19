@@ -292,7 +292,9 @@ def psychic_untalented(conn: sqlite3.Connection, roll) -> bool:
         return False
     if roll.subject_key not in costs():
         return False
-    return TALENT not in repo._talent_keys(conn, int(roll.investigator_id))
+    from cocbot.pulp.psychic import other_power     # sweep S, S11: the talent names another power
+    return (TALENT not in repo._talent_keys(conn, int(roll.investigator_id))
+            or other_power(conn, roll.investigator_id, roll.subject_key) is not None)
 
 
 __all__ = ["DECLARED_ON_ROLL", "MINUTES", "ON_MELEE_HIT", "PSYCHIC_EVENT", "for_preview", "halve_sanity", "heal_notes",

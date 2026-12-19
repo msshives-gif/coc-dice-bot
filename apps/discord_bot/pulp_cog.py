@@ -49,6 +49,10 @@ TABLE_CHOICES = [
     app_commands.Choice(name="Insane talent", value="insane_talents"),
     app_commands.Choice(name="Failed casting", value="failed_casting"),
     app_commands.Choice(name="Random talents", value="random_talents"),
+    app_commands.Choice(name="Bout of madness, standard 7e (real time)", value="bout_real_time_7e"),   # sweep S
+    app_commands.Choice(name="Bout of madness, standard 7e (summary)", value="bout_summary_7e"),
+    app_commands.Choice(name="Phobia (1D100)", value="phobias"),
+    app_commands.Choice(name="Mania (1D100)", value="manias"),
 ]
 HEAL_CHOICES = [
     app_commands.Choice(name="First Aid", value="first_aid"),
@@ -365,6 +369,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
+        inv = None                                  # sweep S: a Keeper's roll about nobody named had no inv here
         if table.value == "random_talents":
             # The acting Pulp hero's own number of creation talents, skipping talents it holds; 2 without one
             # (fix round FX9; lane C2 assumption A9). Fewer come back when fewer remain (CX14). Lane Nt: the named one.
@@ -402,6 +407,14 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 from apps.discord_bot.pulp_next import join_views
                 view = join_views(view, am_view)
         await self._send(interaction, text, public=True, parts=parts, view=view)
+        from cocbot.campaigns.sanity_bouts import is_bout_table, record_bout      # sweep S, S6: the bout it may be in
+        if is_bout_table(table.value) and target is not None and target.campaign_id is not None:
+            try:
+                with get_conn(self.db_path) as conn:
+                    record_bout(conn, interaction.user.id, target.campaign_id, target.inv.id, table.value, tr.entry.name)
+            except Exception:                       # noqa: BLE001 - the bout is posted whatever happens here
+                import logging
+                logging.getLogger(__name__).warning("Could not record the bout of madness", exc_info=True)
 
     @table.autocomplete("investigator")
     async def _table_investigator_choices(self, interaction: discord.Interaction, current: str):

@@ -339,6 +339,424 @@
     }
    ]
   },
+  "bout_real_time_7e": {
+   "name": "Bout of Madness (7e): Real Time",
+   "name_zh": "疯狂发作（第七版）：即时",
+   "book": "keeper_rulebook",
+   "page": 157,
+   "die": "1D10",
+   "entries": [
+    {
+     "roll": [
+      1,
+      1
+     ],
+     "name": "Amnesia",
+     "summary": "For 1D10 rounds the investigator remembers nothing since they were last somewhere safe.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Amnesia",
+      "dice": "time"
+     },
+     "zh": {
+      "name": "失忆",
+      "summary": "1D10 轮内，调查员不记得自上次身处安全之地以来发生的任何事。"
+     }
+    },
+    {
+     "roll": [
+      2,
+      2
+     ],
+     "name": "Psychosomatic disability",
+     "summary": "For 1D10 rounds the investigator is struck blind or deaf, or loses the use of a limb or limbs, with no bodily cause.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Psychosomatic disability",
+      "dice": "time"
+     },
+     "zh": {
+      "name": "心因性残疾",
+      "summary": "1D10 轮内，调查员出现心因性的失明、失聪，或一条或多条肢体无法使用。"
+     }
+    },
+    {
+     "roll": [
+      3,
+      3
+     ],
+     "name": "Violence",
+     "summary": "For 1D10 rounds the investigator lashes out at everything and everyone nearby, friend or foe.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Violence",
+      "dice": "time"
+     },
+     "zh": {
+      "name": "暴力",
+      "summary": "1D10 轮内，调查员失控地向周围的一切人和物、无论敌友施以暴力。"
+     }
+    },
+    {
+     "roll": [
+      4,
+      4
+     ],
+     "name": "Paranoia",
+     "summary": "For 1D10 rounds the investigator trusts no one and is sure everyone is against them.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Paranoia",
+      "dice": "time"
+     },
+     "zh": {
+      "name": "偏执",
+      "summary": "1D10 轮内，调查员极度偏执，不信任任何人，认定所有人都在与自己作对。"
+     }
+    },
+    {
+     "roll": [
+      5,
+      5
+     ],
+     "name": "Significant person",
+     "summary": "For 1D10 rounds the investigator takes someone present for a significant person from their backstory and acts on that bond.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Significant person",
+      "dice": "time"
+     },
+     "zh": {
+      "name": "重要之人",
+      "summary": "1D10 轮内，调查员把在场的某人错当成背景中的重要之人，并据此行事。"
+     }
+    },
+    {
+     "roll": [
+      6,
+      6
+     ],
+     "name": "Faint",
+     "summary": "The investigator faints and comes round after 1D10 rounds.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Faint",
+      "dice": "time"
+     },
+     "zh": {
+      "name": "昏厥",
+      "summary": "调查员昏厥，1D10 轮后醒来。"
+     }
+    },
+    {
+     "roll": [
+      7,
+      7
+     ],
+     "name": "Flee in panic",
+     "summary": "The investigator gets as far away as they can by any means, even leaving the others behind, for 1D10 rounds.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Flee in panic",
+      "dice": "time"
+     },
+     "zh": {
+      "name": "惊慌逃跑",
+      "summary": "调查员用一切手段尽可能远地逃离，哪怕丢下同伴，持续 1D10 轮。"
+     }
+    },
+    {
+     "roll": [
+      8,
+      8
+     ],
+     "name": "Hysterics or outburst",
+     "summary": "For 1D10 rounds the investigator can do nothing but laugh, weep, scream or the like.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Hysterics or outburst",
+      "dice": "time"
+     },
+     "zh": {
+      "name": "歇斯底里或情绪爆发",
+      "summary": "1D10 轮内，调查员只能大笑、哭泣、尖叫之类，无法做别的事。"
+     }
+    },
+    {
+     "roll": [
+      9,
+      9
+     ],
+     "name": "Phobia",
+     "summary": "A new phobia (rolled on the phobia list or picked by the Keeper); for 1D10 rounds the investigator believes its source is there.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Phobia",
+      "dice": "time",
+      "pick": "phobia"
+     },
+     "zh": {
+      "name": "恐惧症",
+      "summary": "获得一种新的恐惧症（在恐惧症列表上掷骰或由守密人选择）；1D10 轮内调查员以为其对象就在眼前。"
+     }
+    },
+    {
+     "roll": [
+      10,
+      10
+     ],
+     "name": "Mania",
+     "summary": "A new mania (rolled on the mania list or picked by the Keeper); for 1D10 rounds the investigator seeks to indulge it.",
+     "dice": [
+      {
+       "id": "time",
+       "roll": "1D10",
+       "unit": "rounds"
+      }
+     ],
+     "condition": {
+      "label": "Mania",
+      "dice": "time",
+      "pick": "mania"
+     },
+     "zh": {
+      "name": "躁狂症",
+      "summary": "获得一种新的躁狂症（在躁狂症列表上掷骰或由守密人选择）；1D10 轮内调查员一心沉溺其中。"
+     }
+    }
+   ]
+  },
+  "bout_summary_7e": {
+   "name": "Bout of Madness (7e): Summary",
+   "name_zh": "疯狂发作（第七版）：总结",
+   "book": "keeper_rulebook",
+   "page": 159,
+   "die": "1D10",
+   "entries": [
+    {
+     "roll": [
+      1,
+      1
+     ],
+     "name": "Amnesia",
+     "summary": "Comes round somewhere unfamiliar with no memory of who they are; the memories come back slowly.",
+     "condition": {
+      "label": "Amnesia"
+     },
+     "zh": {
+      "name": "失忆",
+      "summary": "在陌生之地醒来，不记得自己是谁；记忆会慢慢恢复。"
+     }
+    },
+    {
+     "roll": [
+      2,
+      2
+     ],
+     "name": "Robbed",
+     "summary": "Comes round 1D10 hours later unhurt but robbed: everything of value is gone, and a Luck roll says whether a Treasured Possession was taken.",
+     "dice": [
+      {
+       "id": "away",
+       "roll": "1D10",
+       "unit": "hours"
+      }
+     ],
+     "zh": {
+      "name": "遭抢劫",
+      "summary": "1D10 小时后醒来，未受伤但遭了抢劫：值钱之物全部丢失，以幸运检定决定珍视之物是否被拿走。"
+     }
+    },
+    {
+     "roll": [
+      3,
+      3
+     ],
+     "name": "Battered",
+     "summary": "Comes round 1D10 hours later bruised, with hit points half what they were before the insanity; this is no Major Wound, and nothing was stolen.",
+     "dice": [
+      {
+       "id": "away",
+       "roll": "1D10",
+       "unit": "hours"
+      }
+     ],
+     "zh": {
+      "name": "遍体鳞伤",
+      "summary": "1D10 小时后醒来，遍体鳞伤，生命值减为发疯前的一半；这不算重伤，也没有被抢。"
+     }
+    },
+    {
+     "roll": [
+      4,
+      4
+     ],
+     "name": "Violence",
+     "summary": "Went on a spree of violence and destruction; who or what was harmed, and how badly, is the Keeper's to say.",
+     "zh": {
+      "name": "暴力",
+      "summary": "陷入一场暴力与破坏的狂潮；伤害了谁或什么、伤得多重，由守密人决定。"
+     }
+    },
+    {
+     "roll": [
+      5,
+      5
+     ],
+     "name": "Ideology/Beliefs",
+     "summary": "Acts out one of their backstory beliefs in an extreme, crazed and public way.",
+     "zh": {
+      "name": "思想与信念",
+      "summary": "以极端、疯狂而公开的方式表现背景中的某项信念。"
+     }
+    },
+    {
+     "roll": [
+      6,
+      6
+     ],
+     "name": "Significant People",
+     "summary": "Spends 1D10 hours or more getting close to a significant person from their backstory and acting on that bond.",
+     "dice": [
+      {
+       "id": "away",
+       "roll": "1D10",
+       "unit": "hours"
+      }
+     ],
+     "zh": {
+      "name": "重要之人",
+      "summary": "花上 1D10 小时或更久去接近背景中的重要之人，并据此行事。"
+     }
+    },
+    {
+     "roll": [
+      7,
+      7
+     ],
+     "name": "Institutionalized",
+     "summary": "Comes round in a psychiatric ward or a police cell, and slowly recalls how they got there.",
+     "zh": {
+      "name": "被收容",
+      "summary": "在精神病房或警局拘留室醒来，慢慢回想起自己是怎么到那里的。"
+     }
+    },
+    {
+     "roll": [
+      8,
+      8
+     ],
+     "name": "Flee in panic",
+     "summary": "Comes round far away: lost in the wilds, or on a train or a long-distance bus.",
+     "zh": {
+      "name": "惊慌逃跑",
+      "summary": "醒来时已在远方：迷失于荒野，或身在火车、长途汽车上。"
+     }
+    },
+    {
+     "roll": [
+      9,
+      9
+     ],
+     "name": "Phobia",
+     "summary": "A new phobia (rolled on the phobia list or picked by the Keeper); comes round 1D10 hours later, having done everything to avoid it.",
+     "dice": [
+      {
+       "id": "away",
+       "roll": "1D10",
+       "unit": "hours"
+      }
+     ],
+     "condition": {
+      "label": "Phobia",
+      "dice": "away",
+      "pick": "phobia"
+     },
+     "zh": {
+      "name": "恐惧症",
+      "summary": "获得一种新的恐惧症（在恐惧症列表上掷骰或由守密人选择）；1D10 小时后醒来，其间想尽办法躲避它。"
+     }
+    },
+    {
+     "roll": [
+      10,
+      10
+     ],
+     "name": "Mania",
+     "summary": "A new mania (rolled on the mania list or picked by the Keeper); comes round 1D10 hours later, having indulged it all the while.",
+     "dice": [
+      {
+       "id": "away",
+       "roll": "1D10",
+       "unit": "hours"
+      }
+     ],
+     "condition": {
+      "label": "Mania",
+      "dice": "away",
+      "pick": "mania"
+     },
+     "zh": {
+      "name": "躁狂症",
+      "summary": "获得一种新的躁狂症（在躁狂症列表上掷骰或由守密人选择）；1D10 小时后醒来，其间一直沉溺其中。"
+     }
+    }
+   ]
+  },
   "insane_talents": {
    "name": "Insane Talents",
    "page": 77,
@@ -1052,10 +1470,2428 @@
      "summary": "A Mythos deity is called by accident."
     }
    ]
+  },
+  "phobias": {
+   "name": "Phobias",
+   "name_zh": "恐惧症",
+   "book": "keeper_rulebook",
+   "page": 160,
+   "die": "1D100",
+   "entries": [
+    {
+     "roll": [
+      1,
+      1
+     ],
+     "name": "Ablutophobia",
+     "summary": "",
+     "zh": {
+      "name": "沐浴恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      2,
+      2
+     ],
+     "name": "Acrophobia",
+     "summary": "",
+     "zh": {
+      "name": "恐高症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      3,
+      3
+     ],
+     "name": "Aerophobia",
+     "summary": "",
+     "zh": {
+      "name": "飞行恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      4,
+      4
+     ],
+     "name": "Agoraphobia",
+     "summary": "",
+     "zh": {
+      "name": "广场恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      5,
+      5
+     ],
+     "name": "Alektorophobia",
+     "summary": "",
+     "zh": {
+      "name": "恐鸡症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      6,
+      6
+     ],
+     "name": "Alliumphobia",
+     "summary": "",
+     "zh": {
+      "name": "大蒜恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      7,
+      7
+     ],
+     "name": "Amaxophobia",
+     "summary": "",
+     "zh": {
+      "name": "乘车恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      8,
+      8
+     ],
+     "name": "Ancraophobia",
+     "summary": "",
+     "zh": {
+      "name": "恐风症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      9,
+      9
+     ],
+     "name": "Androphobia",
+     "summary": "",
+     "zh": {
+      "name": "男性恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      10,
+      10
+     ],
+     "name": "Anglophobia",
+     "summary": "",
+     "zh": {
+      "name": "英格兰恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      11,
+      11
+     ],
+     "name": "Anthophobia",
+     "summary": "",
+     "zh": {
+      "name": "恐花症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      12,
+      12
+     ],
+     "name": "Apotemnophobia",
+     "summary": "",
+     "zh": {
+      "name": "截肢者恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      13,
+      13
+     ],
+     "name": "Arachnophobia",
+     "summary": "",
+     "zh": {
+      "name": "蜘蛛恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      14,
+      14
+     ],
+     "name": "Astraphobia",
+     "summary": "",
+     "zh": {
+      "name": "闪电恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      15,
+      15
+     ],
+     "name": "Atephobia",
+     "summary": "",
+     "zh": {
+      "name": "废墟恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      16,
+      16
+     ],
+     "name": "Aulophobia",
+     "summary": "",
+     "zh": {
+      "name": "长笛恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      17,
+      17
+     ],
+     "name": "Bacteriophobia",
+     "summary": "",
+     "zh": {
+      "name": "细菌恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      18,
+      18
+     ],
+     "name": "Ballistophobia",
+     "summary": "",
+     "zh": {
+      "name": "子弹恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      19,
+      19
+     ],
+     "name": "Basophobia",
+     "summary": "",
+     "zh": {
+      "name": "跌倒恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      20,
+      20
+     ],
+     "name": "Bibliophobia",
+     "summary": "",
+     "zh": {
+      "name": "书籍恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      21,
+      21
+     ],
+     "name": "Botanophobia",
+     "summary": "",
+     "zh": {
+      "name": "植物恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      22,
+      22
+     ],
+     "name": "Caligynephobia",
+     "summary": "",
+     "zh": {
+      "name": "美女恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      23,
+      23
+     ],
+     "name": "Cheimaphobia",
+     "summary": "",
+     "zh": {
+      "name": "寒冷恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      24,
+      24
+     ],
+     "name": "Chronomentrophobia",
+     "summary": "",
+     "zh": {
+      "name": "钟表恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      25,
+      25
+     ],
+     "name": "Claustrophobia",
+     "summary": "",
+     "zh": {
+      "name": "幽闭恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      26,
+      26
+     ],
+     "name": "Coulrophobia",
+     "summary": "",
+     "zh": {
+      "name": "小丑恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      27,
+      27
+     ],
+     "name": "Cynophobia",
+     "summary": "",
+     "zh": {
+      "name": "恐犬症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      28,
+      28
+     ],
+     "name": "Demonophobia",
+     "summary": "",
+     "zh": {
+      "name": "恶魔恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      29,
+      29
+     ],
+     "name": "Demophobia",
+     "summary": "",
+     "zh": {
+      "name": "人群恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      30,
+      30
+     ],
+     "name": "Dentophobia",
+     "summary": "",
+     "zh": {
+      "name": "牙医恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      31,
+      31
+     ],
+     "name": "Disposophobia",
+     "summary": "",
+     "zh": {
+      "name": "丢弃恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      32,
+      32
+     ],
+     "name": "Doraphobia",
+     "summary": "",
+     "zh": {
+      "name": "皮毛恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      33,
+      33
+     ],
+     "name": "Dromophobia",
+     "summary": "",
+     "zh": {
+      "name": "过马路恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      34,
+      34
+     ],
+     "name": "Ecclesiophobia",
+     "summary": "",
+     "zh": {
+      "name": "教堂恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      35,
+      35
+     ],
+     "name": "Eisoptrophobia",
+     "summary": "",
+     "zh": {
+      "name": "镜子恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      36,
+      36
+     ],
+     "name": "Enetophobia",
+     "summary": "",
+     "zh": {
+      "name": "针尖恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      37,
+      37
+     ],
+     "name": "Entomophobia",
+     "summary": "",
+     "zh": {
+      "name": "昆虫恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      38,
+      38
+     ],
+     "name": "Felinophobia",
+     "summary": "",
+     "zh": {
+      "name": "恐猫症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      39,
+      39
+     ],
+     "name": "Gephyrophobia",
+     "summary": "",
+     "zh": {
+      "name": "过桥恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      40,
+      40
+     ],
+     "name": "Gerontophobia",
+     "summary": "",
+     "zh": {
+      "name": "老人恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      41,
+      41
+     ],
+     "name": "Gynophobia",
+     "summary": "",
+     "zh": {
+      "name": "女性恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      42,
+      42
+     ],
+     "name": "Haemaphobia",
+     "summary": "",
+     "zh": {
+      "name": "恐血症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      43,
+      43
+     ],
+     "name": "Hamartophobia",
+     "summary": "",
+     "zh": {
+      "name": "罪恶恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      44,
+      44
+     ],
+     "name": "Haphophobia",
+     "summary": "",
+     "zh": {
+      "name": "触摸恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      45,
+      45
+     ],
+     "name": "Herpetophobia",
+     "summary": "",
+     "zh": {
+      "name": "爬行动物恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      46,
+      46
+     ],
+     "name": "Homichlophobia",
+     "summary": "",
+     "zh": {
+      "name": "迷雾恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      47,
+      47
+     ],
+     "name": "Hoplophobia",
+     "summary": "",
+     "zh": {
+      "name": "火器恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      48,
+      48
+     ],
+     "name": "Hydrophobia",
+     "summary": "",
+     "zh": {
+      "name": "恐水症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      49,
+      49
+     ],
+     "name": "Hypnophobia",
+     "summary": "",
+     "zh": {
+      "name": "睡眠恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      50,
+      50
+     ],
+     "name": "Iatrophobia",
+     "summary": "",
+     "zh": {
+      "name": "医生恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      51,
+      51
+     ],
+     "name": "Ichthyophobia",
+     "summary": "",
+     "zh": {
+      "name": "恐鱼症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      52,
+      52
+     ],
+     "name": "Katsaridaphobia",
+     "summary": "",
+     "zh": {
+      "name": "蟑螂恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      53,
+      53
+     ],
+     "name": "Keraunophobia",
+     "summary": "",
+     "zh": {
+      "name": "雷鸣恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      54,
+      54
+     ],
+     "name": "Lachanophobia",
+     "summary": "",
+     "zh": {
+      "name": "蔬菜恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      55,
+      55
+     ],
+     "name": "Ligyrophobia",
+     "summary": "",
+     "zh": {
+      "name": "噪音恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      56,
+      56
+     ],
+     "name": "Limnophobia",
+     "summary": "",
+     "zh": {
+      "name": "湖泊恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      57,
+      57
+     ],
+     "name": "Mechanophobia",
+     "summary": "",
+     "zh": {
+      "name": "机械恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      58,
+      58
+     ],
+     "name": "Megalophobia",
+     "summary": "",
+     "zh": {
+      "name": "巨物恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      59,
+      59
+     ],
+     "name": "Merinthophobia",
+     "summary": "",
+     "zh": {
+      "name": "捆绑恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      60,
+      60
+     ],
+     "name": "Meteorophobia",
+     "summary": "",
+     "zh": {
+      "name": "流星恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      61,
+      61
+     ],
+     "name": "Monophobia",
+     "summary": "",
+     "zh": {
+      "name": "孤独恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      62,
+      62
+     ],
+     "name": "Mysophobia",
+     "summary": "",
+     "zh": {
+      "name": "不洁恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      63,
+      63
+     ],
+     "name": "Myxophobia",
+     "summary": "",
+     "zh": {
+      "name": "黏液恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      64,
+      64
+     ],
+     "name": "Necrophobia",
+     "summary": "",
+     "zh": {
+      "name": "死物恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      65,
+      65
+     ],
+     "name": "Octophobia",
+     "summary": "",
+     "zh": {
+      "name": "数字 8 恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      66,
+      66
+     ],
+     "name": "Odontophobia",
+     "summary": "",
+     "zh": {
+      "name": "牙齿恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      67,
+      67
+     ],
+     "name": "Oneirophobia",
+     "summary": "",
+     "zh": {
+      "name": "梦境恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      68,
+      68
+     ],
+     "name": "Onomatophobia",
+     "summary": "",
+     "zh": {
+      "name": "特定词语恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      69,
+      69
+     ],
+     "name": "Ophidiophobia",
+     "summary": "",
+     "zh": {
+      "name": "恐蛇症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      70,
+      70
+     ],
+     "name": "Ornithophobia",
+     "summary": "",
+     "zh": {
+      "name": "恐鸟症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      71,
+      71
+     ],
+     "name": "Parasitophobia",
+     "summary": "",
+     "zh": {
+      "name": "寄生虫恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      72,
+      72
+     ],
+     "name": "Pediophobia",
+     "summary": "",
+     "zh": {
+      "name": "人偶恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      73,
+      73
+     ],
+     "name": "Phagophobia",
+     "summary": "",
+     "zh": {
+      "name": "吞咽恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      74,
+      74
+     ],
+     "name": "Pharmacophobia",
+     "summary": "",
+     "zh": {
+      "name": "药物恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      75,
+      75
+     ],
+     "name": "Phasmophobia",
+     "summary": "",
+     "zh": {
+      "name": "鬼魂恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      76,
+      76
+     ],
+     "name": "Phenogophobia",
+     "summary": "",
+     "zh": {
+      "name": "日光恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      77,
+      77
+     ],
+     "name": "Pogonophobia",
+     "summary": "",
+     "zh": {
+      "name": "胡须恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      78,
+      78
+     ],
+     "name": "Potamophobia",
+     "summary": "",
+     "zh": {
+      "name": "河流恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      79,
+      79
+     ],
+     "name": "Potophobia",
+     "summary": "",
+     "zh": {
+      "name": "酒精恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      80,
+      80
+     ],
+     "name": "Pyrophobia",
+     "summary": "",
+     "zh": {
+      "name": "恐火症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      81,
+      81
+     ],
+     "name": "Rhabdophobia",
+     "summary": "",
+     "zh": {
+      "name": "魔法恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      82,
+      82
+     ],
+     "name": "Scotophobia",
+     "summary": "",
+     "zh": {
+      "name": "黑暗恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      83,
+      83
+     ],
+     "name": "Selenophobia",
+     "summary": "",
+     "zh": {
+      "name": "月亮恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      84,
+      84
+     ],
+     "name": "Siderodromophobia",
+     "summary": "",
+     "zh": {
+      "name": "火车旅行恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      85,
+      85
+     ],
+     "name": "Siderophobia",
+     "summary": "",
+     "zh": {
+      "name": "星星恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      86,
+      86
+     ],
+     "name": "Stenophobia",
+     "summary": "",
+     "zh": {
+      "name": "狭窄恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      87,
+      87
+     ],
+     "name": "Symmetrophobia",
+     "summary": "",
+     "zh": {
+      "name": "对称恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      88,
+      88
+     ],
+     "name": "Taphephobia",
+     "summary": "",
+     "zh": {
+      "name": "活埋恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      89,
+      89
+     ],
+     "name": "Taurophobia",
+     "summary": "",
+     "zh": {
+      "name": "公牛恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      90,
+      90
+     ],
+     "name": "Telephonophobia",
+     "summary": "",
+     "zh": {
+      "name": "电话恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      91,
+      91
+     ],
+     "name": "Teratophobia",
+     "summary": "",
+     "zh": {
+      "name": "怪物恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      92,
+      92
+     ],
+     "name": "Thalassophobia",
+     "summary": "",
+     "zh": {
+      "name": "海洋恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      93,
+      93
+     ],
+     "name": "Tomophobia",
+     "summary": "",
+     "zh": {
+      "name": "手术恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      94,
+      94
+     ],
+     "name": "Triskadekaphobia",
+     "summary": "",
+     "zh": {
+      "name": "数字 13 恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      95,
+      95
+     ],
+     "name": "Vestiphobia",
+     "summary": "",
+     "zh": {
+      "name": "衣物恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      96,
+      96
+     ],
+     "name": "Wiccaphobia",
+     "summary": "",
+     "zh": {
+      "name": "女巫恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      97,
+      97
+     ],
+     "name": "Xanthophobia",
+     "summary": "",
+     "zh": {
+      "name": "黄色恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      98,
+      98
+     ],
+     "name": "Xenoglossophobia",
+     "summary": "",
+     "zh": {
+      "name": "外语恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      99,
+      99
+     ],
+     "name": "Xenophobia",
+     "summary": "",
+     "zh": {
+      "name": "陌生人恐惧症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      100,
+      100
+     ],
+     "name": "Zoophobia",
+     "summary": "",
+     "zh": {
+      "name": "动物恐惧症",
+      "summary": ""
+     }
+    }
+   ]
+  },
+  "manias": {
+   "name": "Manias",
+   "name_zh": "躁狂症",
+   "book": "keeper_rulebook",
+   "page": 161,
+   "die": "1D100",
+   "entries": [
+    {
+     "roll": [
+      1,
+      1
+     ],
+     "name": "Ablutomania",
+     "summary": "",
+     "zh": {
+      "name": "洗涤癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      2,
+      2
+     ],
+     "name": "Aboulomania",
+     "summary": "",
+     "zh": {
+      "name": "病态犹豫症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      3,
+      3
+     ],
+     "name": "Achluomania",
+     "summary": "",
+     "zh": {
+      "name": "嗜暗癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      4,
+      4
+     ],
+     "name": "Acromania",
+     "summary": "",
+     "zh": {
+      "name": "嗜高癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      5,
+      5
+     ],
+     "name": "Agathomania",
+     "summary": "",
+     "zh": {
+      "name": "病态善良症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      6,
+      6
+     ],
+     "name": "Agromania",
+     "summary": "",
+     "zh": {
+      "name": "旷野癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      7,
+      7
+     ],
+     "name": "Aichmomania",
+     "summary": "",
+     "zh": {
+      "name": "尖物癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      8,
+      8
+     ],
+     "name": "Ailuromania",
+     "summary": "",
+     "zh": {
+      "name": "嗜猫癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      9,
+      9
+     ],
+     "name": "Algomania",
+     "summary": "",
+     "zh": {
+      "name": "嗜痛癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      10,
+      10
+     ],
+     "name": "Alliomania",
+     "summary": "",
+     "zh": {
+      "name": "大蒜癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      11,
+      11
+     ],
+     "name": "Amaxomania",
+     "summary": "",
+     "zh": {
+      "name": "乘车癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      12,
+      12
+     ],
+     "name": "Amenomania",
+     "summary": "",
+     "zh": {
+      "name": "病态欢欣症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      13,
+      13
+     ],
+     "name": "Anthomania",
+     "summary": "",
+     "zh": {
+      "name": "嗜花癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      14,
+      14
+     ],
+     "name": "Arithmomania",
+     "summary": "",
+     "zh": {
+      "name": "计数癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      15,
+      15
+     ],
+     "name": "Asoticamania",
+     "summary": "",
+     "zh": {
+      "name": "挥霍癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      16,
+      16
+     ],
+     "name": "Automania",
+     "summary": "",
+     "zh": {
+      "name": "嗜独癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      17,
+      17
+     ],
+     "name": "Balletomania",
+     "summary": "",
+     "zh": {
+      "name": "芭蕾癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      18,
+      18
+     ],
+     "name": "Bibliokleptomania",
+     "summary": "",
+     "zh": {
+      "name": "窃书癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      19,
+      19
+     ],
+     "name": "Bibliomania",
+     "summary": "",
+     "zh": {
+      "name": "嗜书癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      20,
+      20
+     ],
+     "name": "Bruxomania",
+     "summary": "",
+     "zh": {
+      "name": "磨牙癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      21,
+      21
+     ],
+     "name": "Cacodemomania",
+     "summary": "",
+     "zh": {
+      "name": "恶灵附身妄想",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      22,
+      22
+     ],
+     "name": "Callomania",
+     "summary": "",
+     "zh": {
+      "name": "自恋美貌癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      23,
+      23
+     ],
+     "name": "Cartacoethes",
+     "summary": "",
+     "zh": {
+      "name": "地图幻视癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      24,
+      24
+     ],
+     "name": "Catapedamania",
+     "summary": "",
+     "zh": {
+      "name": "跳高处癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      25,
+      25
+     ],
+     "name": "Cheimatomania",
+     "summary": "",
+     "zh": {
+      "name": "嗜寒癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      26,
+      26
+     ],
+     "name": "Choreomania",
+     "summary": "",
+     "zh": {
+      "name": "舞蹈狂",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      27,
+      27
+     ],
+     "name": "Clinomania",
+     "summary": "",
+     "zh": {
+      "name": "卧床癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      28,
+      28
+     ],
+     "name": "Coimetromania",
+     "summary": "",
+     "zh": {
+      "name": "墓地癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      29,
+      29
+     ],
+     "name": "Coloromania",
+     "summary": "",
+     "zh": {
+      "name": "色彩癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      30,
+      30
+     ],
+     "name": "Coulromania",
+     "summary": "",
+     "zh": {
+      "name": "小丑癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      31,
+      31
+     ],
+     "name": "Countermania",
+     "summary": "",
+     "zh": {
+      "name": "追求恐惧癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      32,
+      32
+     ],
+     "name": "Dacnomania",
+     "summary": "",
+     "zh": {
+      "name": "杀戮癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      33,
+      33
+     ],
+     "name": "Demonomania",
+     "summary": "",
+     "zh": {
+      "name": "恶魔附身妄想",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      34,
+      34
+     ],
+     "name": "Dermatillomania",
+     "summary": "",
+     "zh": {
+      "name": "抠皮癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      35,
+      35
+     ],
+     "name": "Dikemania",
+     "summary": "",
+     "zh": {
+      "name": "正义执念",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      36,
+      36
+     ],
+     "name": "Dipsomania",
+     "summary": "",
+     "zh": {
+      "name": "嗜酒狂",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      37,
+      37
+     ],
+     "name": "Doramania",
+     "summary": "",
+     "zh": {
+      "name": "皮草癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      38,
+      38
+     ],
+     "name": "Doromania",
+     "summary": "",
+     "zh": {
+      "name": "送礼癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      39,
+      39
+     ],
+     "name": "Dromomania",
+     "summary": "",
+     "zh": {
+      "name": "漫游癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      40,
+      40
+     ],
+     "name": "Ecdemiomania",
+     "summary": "",
+     "zh": {
+      "name": "流浪癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      41,
+      41
+     ],
+     "name": "Egomania",
+     "summary": "",
+     "zh": {
+      "name": "自我崇拜狂",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      42,
+      42
+     ],
+     "name": "Empleomania",
+     "summary": "",
+     "zh": {
+      "name": "求官癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      43,
+      43
+     ],
+     "name": "Enosimania",
+     "summary": "",
+     "zh": {
+      "name": "罪孽妄想",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      44,
+      44
+     ],
+     "name": "Epistemomania",
+     "summary": "",
+     "zh": {
+      "name": "求知癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      45,
+      45
+     ],
+     "name": "Eremiomania",
+     "summary": "",
+     "zh": {
+      "name": "静止癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      46,
+      46
+     ],
+     "name": "Etheromania",
+     "summary": "",
+     "zh": {
+      "name": "乙醚癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      47,
+      47
+     ],
+     "name": "Gamomania",
+     "summary": "",
+     "zh": {
+      "name": "求婚癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      48,
+      48
+     ],
+     "name": "Geliomania",
+     "summary": "",
+     "zh": {
+      "name": "狂笑癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      49,
+      49
+     ],
+     "name": "Goetomania",
+     "summary": "",
+     "zh": {
+      "name": "巫术癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      50,
+      50
+     ],
+     "name": "Graphomania",
+     "summary": "",
+     "zh": {
+      "name": "记录癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      51,
+      51
+     ],
+     "name": "Gymnomania",
+     "summary": "",
+     "zh": {
+      "name": "裸露癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      52,
+      52
+     ],
+     "name": "Habromania",
+     "summary": "",
+     "zh": {
+      "name": "美好幻想癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      53,
+      53
+     ],
+     "name": "Helminthomania",
+     "summary": "",
+     "zh": {
+      "name": "嗜虫癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      54,
+      54
+     ],
+     "name": "Hoplomania",
+     "summary": "",
+     "zh": {
+      "name": "火器癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      55,
+      55
+     ],
+     "name": "Hydromania",
+     "summary": "",
+     "zh": {
+      "name": "嗜水癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      56,
+      56
+     ],
+     "name": "Ichthyomania",
+     "summary": "",
+     "zh": {
+      "name": "嗜鱼癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      57,
+      57
+     ],
+     "name": "Iconomania",
+     "summary": "",
+     "zh": {
+      "name": "圣像癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      58,
+      58
+     ],
+     "name": "Idolomania",
+     "summary": "",
+     "zh": {
+      "name": "偶像崇拜癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      59,
+      59
+     ],
+     "name": "Infomania",
+     "summary": "",
+     "zh": {
+      "name": "资料收集癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      60,
+      60
+     ],
+     "name": "Klazomania",
+     "summary": "",
+     "zh": {
+      "name": "喊叫癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      61,
+      61
+     ],
+     "name": "Kleptomania",
+     "summary": "",
+     "zh": {
+      "name": "偷窃癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      62,
+      62
+     ],
+     "name": "Ligyromania",
+     "summary": "",
+     "zh": {
+      "name": "噪音癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      63,
+      63
+     ],
+     "name": "Linonomania",
+     "summary": "",
+     "zh": {
+      "name": "绳线癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      64,
+      64
+     ],
+     "name": "Lotterymania",
+     "summary": "",
+     "zh": {
+      "name": "彩票癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      65,
+      65
+     ],
+     "name": "Lypemania",
+     "summary": "",
+     "zh": {
+      "name": "忧郁症",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      66,
+      66
+     ],
+     "name": "Megalithomania",
+     "summary": "",
+     "zh": {
+      "name": "巨石幻想癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      67,
+      67
+     ],
+     "name": "Melomania",
+     "summary": "",
+     "zh": {
+      "name": "音乐癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      68,
+      68
+     ],
+     "name": "Metromania",
+     "summary": "",
+     "zh": {
+      "name": "作诗癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      69,
+      69
+     ],
+     "name": "Misomania",
+     "summary": "",
+     "zh": {
+      "name": "憎恨狂",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      70,
+      70
+     ],
+     "name": "Monomania",
+     "summary": "",
+     "zh": {
+      "name": "偏执狂",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      71,
+      71
+     ],
+     "name": "Mythomania",
+     "summary": "",
+     "zh": {
+      "name": "夸谎癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      72,
+      72
+     ],
+     "name": "Nosomania",
+     "summary": "",
+     "zh": {
+      "name": "疑病妄想",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      73,
+      73
+     ],
+     "name": "Notomania",
+     "summary": "",
+     "zh": {
+      "name": "记录一切癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      74,
+      74
+     ],
+     "name": "Onomamania",
+     "summary": "",
+     "zh": {
+      "name": "名字癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      75,
+      75
+     ],
+     "name": "Onomatomania",
+     "summary": "",
+     "zh": {
+      "name": "重复词语癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      76,
+      76
+     ],
+     "name": "Onychotillomania",
+     "summary": "",
+     "zh": {
+      "name": "抠指甲癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      77,
+      77
+     ],
+     "name": "Opsomania",
+     "summary": "",
+     "zh": {
+      "name": "偏食癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      78,
+      78
+     ],
+     "name": "Paramania",
+     "summary": "",
+     "zh": {
+      "name": "抱怨癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      79,
+      79
+     ],
+     "name": "Personamania",
+     "summary": "",
+     "zh": {
+      "name": "面具癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      80,
+      80
+     ],
+     "name": "Phasmomania",
+     "summary": "",
+     "zh": {
+      "name": "鬼魂癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      81,
+      81
+     ],
+     "name": "Phonomania",
+     "summary": "",
+     "zh": {
+      "name": "杀人狂",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      82,
+      82
+     ],
+     "name": "Photomania",
+     "summary": "",
+     "zh": {
+      "name": "嗜光癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      83,
+      83
+     ],
+     "name": "Planomania",
+     "summary": "",
+     "zh": {
+      "name": "违背常规癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      84,
+      84
+     ],
+     "name": "Plutomania",
+     "summary": "",
+     "zh": {
+      "name": "敛财癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      85,
+      85
+     ],
+     "name": "Pseudomania",
+     "summary": "",
+     "zh": {
+      "name": "说谎癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      86,
+      86
+     ],
+     "name": "Pyromania",
+     "summary": "",
+     "zh": {
+      "name": "纵火癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      87,
+      87
+     ],
+     "name": "Question-Asking Mania",
+     "summary": "",
+     "zh": {
+      "name": "提问癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      88,
+      88
+     ],
+     "name": "Rhinotillexomania",
+     "summary": "",
+     "zh": {
+      "name": "挖鼻癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      89,
+      89
+     ],
+     "name": "Scribbleomania",
+     "summary": "",
+     "zh": {
+      "name": "涂鸦癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      90,
+      90
+     ],
+     "name": "Siderodromomania",
+     "summary": "",
+     "zh": {
+      "name": "火车癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      91,
+      91
+     ],
+     "name": "Sophomania",
+     "summary": "",
+     "zh": {
+      "name": "自以为聪明妄想",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      92,
+      92
+     ],
+     "name": "Technomania",
+     "summary": "",
+     "zh": {
+      "name": "新技术癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      93,
+      93
+     ],
+     "name": "Thanatomania",
+     "summary": "",
+     "zh": {
+      "name": "死亡诅咒妄想",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      94,
+      94
+     ],
+     "name": "Theomania",
+     "summary": "",
+     "zh": {
+      "name": "自视为神妄想",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      95,
+      95
+     ],
+     "name": "Titillomaniac",
+     "summary": "",
+     "zh": {
+      "name": "搔抓癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      96,
+      96
+     ],
+     "name": "Tomomania",
+     "summary": "",
+     "zh": {
+      "name": "手术癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      97,
+      97
+     ],
+     "name": "Trichotillomania",
+     "summary": "",
+     "zh": {
+      "name": "拔毛癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      98,
+      98
+     ],
+     "name": "Typhlomania",
+     "summary": "",
+     "zh": {
+      "name": "病态失明",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      99,
+      99
+     ],
+     "name": "Xenomania",
+     "summary": "",
+     "zh": {
+      "name": "异国癖",
+      "summary": ""
+     }
+    },
+    {
+     "roll": [
+      100,
+      100
+     ],
+     "name": "Zoomania",
+     "summary": "",
+     "zh": {
+      "name": "嗜动物癖",
+      "summary": ""
+     }
+    }
+   ]
   }
  },
  "source": {
   "book": "Pulp Cthulhu (Chaosium), PDF v1.7",
-  "note": "Entry names and numbers; summaries are our own words. Failed-casting entry names are ours (the book gives none)."
+  "note": "Entry names and numbers; summaries are our own words. Failed-casting entry names are ours (the book gives none). The 7e bout tables and the phobia and mania lists (book: keeper_rulebook, the Call of Cthulhu Keeper Rulebook) carry entry names, their numbers and our own summaries; the lists carry names only. Each entry's zh holds the Chinese."
  }
 }

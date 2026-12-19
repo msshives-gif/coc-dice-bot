@@ -812,6 +812,13 @@ class CreationService:
                                   allowed=held * pulp_rules.PSYCHIC_SKILLS_PER_TALENT))
         if (held or on) and not pulp_rules.psychic_route_ok(inv.archetype_key, occupation_key):
             c.warnings.append(Msg("warn_psychic_route"))
+        chosen = [getattr(t, "note", None) for t in inv.talents if t == pulp_rules.PSYCHIC_TALENT]
+        chosen = [k for k in chosen if k]
+        for k in (on if chosen else []):        # sweep S, S11: the talent names one power (p. 25)
+            if k not in chosen:
+                from cocbot.i18n import fallback_name
+                c.warnings.append(Msg("sw_s_warn_psychic_other", names, skill=k,
+                                      power=(names or {}).get(chosen[0]) or fallback_name(chosen[0])))
 
     def next_step(self, inv: Investigator) -> str:
         if inv.missing_characteristics:
