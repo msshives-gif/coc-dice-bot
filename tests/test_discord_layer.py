@@ -682,7 +682,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertEqual(self.cog.ctx(fake_interaction(BOB)).lang, "en")
         kw = self.take_by_command(inv_id, "会计师")
         self.assertIn("职业已设为 **会计师**", kw["content"])
-        self.assertIn("第 3/5 步：技能选择", kw["embed"].title)
+        self.assertIn("第 4/6 步：技能选择", kw["embed"].title)      # lane AG: the Age step is step 2
         self.assertEqual(kw["view"].picker_buttons[0].label, "选择：任意 2 项其他技能")
         # Chinese errors
         it = fake_interaction(ALICE)

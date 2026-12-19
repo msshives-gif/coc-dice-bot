@@ -1,6 +1,6 @@
 """Discord UI for occupation-based creation.
 
-Steps: Occupation → Occupation skill choices → Skill points → Review.
+Steps: Age (lane AG, apps/discord_bot/age_views.py) → Occupation → Occupation skill choices → Skill points → Review.
 Each step is one ephemeral message that edits itself in place; what is saved
 stays saved, so a player can stop and resume later from the sheet editor
 ("Occupation & skills"). The occupation card and the Skill points boxes show
@@ -53,7 +53,7 @@ STEP_NAV = {"occupation": "nav_occupation", "choices": "nav_choices", "allocatio
             "review": "nav_review"}
 # Raw English template ("{name}" placeholder), kept for callers that .format() it;
 # prefer creation_finished_text(name, lang).
-CREATION_FINISHED_MESSAGE = CATALOG["creation_finished"][0]
+CREATION_FINISHED_MESSAGE = CATALOG["ag_creation_finished"][0]     # lane AG: age is the Age step's now
 
 
 def __getattr__(name: str):
@@ -67,7 +67,7 @@ def __getattr__(name: str):
 def creation_finished_text(name: str, lang: str = "en", pulp: bool = False) -> str:
     """The message after Finish. Pulp heroes take no age adjustments (docs/PULP.md 1.4), so theirs does
     not send them to the Keeper for any."""
-    return render("pc_creation_finished" if pulp else "creation_finished", lang, name=name)
+    return render("pc_creation_finished" if pulp else "ag_creation_finished", lang, name=name)
 
 
 @contextmanager
@@ -108,6 +108,7 @@ UNSAVED = frozenset({
     "confirm",                                          # review: finishing with unspent points
     "preview", "reroll", "previous_core",               # archetype: a choice awaiting its button, a write's notes
     "cf_draft", "cf_refunds",                           # choices form (lane U3): answers sent, a return to confirm
+    "ag_split", "ag_sent", "ag_undo",                   # Age step (lane AG): a split to save, one refused, an undo
 })
 
 
@@ -145,11 +146,12 @@ def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **st
         if step == "characteristics":
             raise InvalidState(Msg("enter_chars_first"))
         occ = svc.occupation_of(inv)
-        if occ is None and step != "occupation":
+        if occ is None and step not in ("occupation", "age"):     # lane AG: the Age step comes before one
             step, state, origin = "occupation", {}, None    # another step's state means nothing here
         r = _with_pending(R(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
                           state.get("named_specs"))
-        builder = {"occupation": _occupation_step, "choices": _choices_step,
+        from apps.discord_bot.age_views import age_step      # lane AG
+        builder = {"age": age_step, "occupation": _occupation_step, "choices": _choices_step,
                    "allocation": _allocation_step, "review": _review_step}[step]
         embed, view = builder(r, **state)
         if inv.is_pulp:

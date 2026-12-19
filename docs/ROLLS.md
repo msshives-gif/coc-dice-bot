@@ -225,3 +225,56 @@ Our readings, where the book leaves room:
 - a Critical on the week's roll counts as an Extreme success;
 - a hit on an investigator already at 0 is judged as any hit (more than the maximum: Dead; a Major Wound: marked, and dying); regular damage then does nothing more;
 - a plain `/check CON` posted by a dying or stabilised investigator in its campaign counts as the roll the state calls for (the dying roll, or the hourly one); the buttons read the states again at each press and refuse a roll no longer due.
+
+## 12. Age at creation (lane AG)
+
+A standard 7e investigator's age changes its characteristics at creation (Keeper Rulebook p. 32, checked against the
+owner's copy; in our words). Only the modifiers of the investigator's own band apply, not those of the bands below
+it. Code: `cocbot/characters/age.py` (the table and the arithmetic), `InvestigatorService.apply_age`, `skip_age`,
+`undo_age` and `update_bio`'s age check, `apps/discord_bot/age_views.py` (the step); the record is
+`investigators.age_band` (migration 120). Pulp heroes do not use the table (docs/PULP.md 1.4).
+
+| Age | Taken off | EDU improvement checks | Other |
+|---|---|---|---|
+| 15-19 | 5 points split between STR and SIZ; 5 from EDU | none | Luck is rolled twice and the higher kept |
+| 20-39 | nothing | 1 | |
+| 40-49 | 5 split among STR, CON, DEX; APP 5 | 2 | MOV 1 less |
+| 50-59 | 10 split among STR, CON, DEX; APP 10 | 3 | MOV 2 less |
+| 60-69 | 20 split among STR, CON, DEX; APP 15 | 4 | MOV 3 less |
+| 70-79 | 40 split among STR, CON, DEX; APP 20 | 4 | MOV 4 less |
+| 80-89 | 80 split among STR, CON, DEX; APP 25 | 4 | MOV 5 less |
+
+An EDU improvement check is 1D100: over the present EDU adds 1D10, and EDU never passes 99. Outside 15-89 is the
+Keeper's call.
+
+What the bot does:
+
+- The **Age** step comes after the characteristics and before the occupation (`CreationService.next_step`), since the
+  occupation's points come from EDU. It says what the band does to this investigator; the points to take off are
+  split by the player in one form (a box per characteristic the band names, prefilled with an even split), checked
+  (exactly the band's number), previewed, then saved; APP and the 15-19 EDU reduction are applied as given; the bot
+  rolls the EDU checks and the 15-19 second Luck when the player saves, and shows each roll.
+- It is applied once: the record keeps the band, the points taken and every roll. A draft's age moved to another
+  band (or cleared) says what would be undone (each characteristic back to its value) and what is then done again,
+  and asks first; the undo is exact from the values the sheet has then. **Undo** on the step does the same without an
+  age change. New rolls of the characteristics, or a switch of ruleset, clear the record (the numbers are new).
+- Characteristics typed by hand (not the numbers the bot rolled) may already include age: the player can skip the
+  step; the skip is recorded and Review shows it as a note.
+- MOV is never stored: it is worked out from STR, DEX, SIZ and the age wherever it is shown (the sheet, the Keeper's
+  sheet, the PDF), so it follows the band by itself, also for a skipped step.
+- Review shows the age line ("Age 52: −10 from STR/CON/DEX, APP −10, 3 EDU checks: applied" or "not applied"); an
+  unset age is a note with a button to the step, never a stop. Finish keeps the line with the notes for the Keeper.
+- A campaign's Keeper can switch the table off for drafts made for the campaign (`/keeper rules age:False`;
+  docs/CAMPAIGNS.md).
+- Finished investigators are never asked, also those finished before the step existed.
+
+Our readings, where the book leaves room:
+
+- a split leaves every characteristic it takes from at 1 or more; when the characteristics named cannot give the
+  band's points above that, the step says so and leaves it to the Keeper (the characteristics are edited by hand);
+- APP and EDU reductions stop at 0;
+- the even split gives the odd points to the highest values;
+- an undo puts back the 15-19 Luck only while Luck is still the value kept;
+- a campaign that switches age modifiers off keeps MOV following age (MOV is worked out from age for every standard 7e
+  investigator), and a band already applied stays applied;
+- an age change within the same band changes nothing else; a skip stays recorded when the age changes.

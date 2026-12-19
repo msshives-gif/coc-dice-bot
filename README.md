@@ -52,7 +52,8 @@ Built as a personal passion project to support real tabletop play rather than a 
   occupation's formula) and personal interest points (INT×2) with both budgets tracked, each pool typed
   in one box and previewed before it is saved. The bot
   enforces occupation-only spending, the Credit Rating range and the 99 cap, and saves every step
-  so creation can be resumed later. Age adjustments are not automated yet
+  so creation can be resumed later. A standard 7e investigator's age is its own step before the occupation
+  (docs/ROLLS.md, "Age at creation").
 * **Rearrange** (rolls; this fork): after the bot rolls a draft's characteristics, the eight numbers can
   be traded between characteristics. One house rule limits it: a roll from stronger dice (2D6+6, or a
   Pulp hero's core dice) can come down to characteristics rolled on weaker dice only in exchange for

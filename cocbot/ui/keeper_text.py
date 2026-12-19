@@ -34,6 +34,8 @@ def rules_summary(rules: CampaignRules, lang: str) -> str:
         text += " · " + render("b3_rules_failure", lang)
     if not rules.experience_packages:                               # lane X: said only when switched off
         text += " · " + render("xp_rules_off", lang)
+    if not rules.age_modifiers:                                     # lane AG: said only when switched off
+        text += " · " + render("ag_rules_off", lang)
     if rules.ruleset != PULP and rules.luck_spending:                # lane Lk: standard 7e Luck recovery comes with it
         text += " · " + render("lk_rules_recovery", lang)
     return text

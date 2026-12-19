@@ -72,7 +72,7 @@ Use a fresh draft with characteristics entered (account A).
 - [ ] **Private Investigator** (EDU×2 + DEX or STR ×2): the Points step offers a characteristic choice with the higher one marked *suggested*; picking the other changes the budget, and the choice is still there after reopening.
 
 ### Review and resume
-- [ ] Review lists blocking problems (missing choices, Credit Rating out of range, overspending) and notes (unspent points, unverified data, age adjustments not automated). **Finish creation** stays disabled until there are no problems.
+- [ ] Review lists blocking problems (missing choices, Credit Rating out of range, overspending) and notes (unspent points, unverified data, the age line). **Finish creation** stays disabled until there are no problems.
 - [ ] With unspent points the button reads **Finish (N points unspent)…**; the first click asks for confirmation, the second finishes.
 - [ ] During occupation creation, `/character skill` is refused and the editor's **Skill** button is disabled; **Review & finish** opens the Review step.
 - [ ] On a draft with hand-entered skills from before choosing an occupation (e.g. Cthulhu Mythos 30, Listen 60): Review blocks finishing and lists them; **Discard** Cthulhu Mythos (convert is refused), **Convert** Listen (points are spent, value kept); then finishing works.
@@ -80,6 +80,10 @@ Use a fresh draft with characteristics entered (account A).
 - [ ] Picking a different occupation after spending points asks for confirmation; interest points survive the change.
 - [ ] After finishing: badge "Created (occupation rules checked)", creation steps disappear, `/character skill` edits work again.
 - [ ] An M1 investigator (no occupation) still finishes with **Finish unchecked** and its message says the occupation rules were not checked.
+
+### Age at creation (lane AG; A, a channel not linked to a campaign)
+- [ ] `/character create` with age 52, **Roll**, then **Occupation & skills**: the Age step opens first and says, for this investigator, 10 points off STR/CON/DEX, APP −10, 3 EDU checks and MOV 2 lower. **Split the points**: the boxes hold an even split (4/3/3); type 10/10/10: nothing is saved and the total is named; type 4/3/3: the preview shows each characteristic before and after; **Save these** shows each EDU check (roll, against what, the gain or none). Review's notes read "Age 52: −10 from STR/CON/DEX, APP −10, 3 EDU checks: applied".
+- [ ] On that draft, **Bio** with age 65: the reply says what is undone (each characteristic back) and what is done again (60-69), with **Undo and change the age** and **Keep the age**; **Keep** changes nothing; **Undo and change** puts the numbers back and opens the Age step for 65. A draft with characteristics typed by hand gets **Numbers include age: skip**, and Review then shows the skip as a note; a Pulp hero never sees the step.
 
 ## Milestone 2 UX polish — point forms, skill picker, language
 

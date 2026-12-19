@@ -151,6 +151,8 @@ def _warning_fix(r: R, m) -> Fix:
         return Fix(line, _btn(r, "u5_fix_spend_arch", n=p.get("n")), ARCH_POINTS, 6)
     if code == "xp_warn_unspent":
         return Fix(line, _btn(r, "u5_fix_spend_pkg", n=p.get("n")), PACKAGE, 7)
+    if code in ("ag_line_pending", "ag_line_unset"):      # lane AG: a note with a button to the Age step
+        return Fix(line, _btn(r, "ag_fix_age" if code == "ag_line_pending" else "ag_fix_enter_age"), _step("age"), 0)
     return Fix(line)
 
 
@@ -416,6 +418,9 @@ class ReviewBioModal(BioModal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.compare_first()
+        from apps.discord_bot.age_views import asks_first      # lane AG: an age change that undoes a band asks
+        if await asks_first(interaction, self.ctx, self.investigator_id, self.rev, self.bio_values(), self.redraw):
+            return
         try:
             with service(self.ctx) as svc:
                 await self.apply(svc)
@@ -439,7 +444,8 @@ def review_gear_modal(ctx: Ctx, inv):
 
 # --- where /character creation and the editor's creation button open --------------------------------------------
 
-STEP_WHY = {"archetype": "u5_why_archetype", "talents": "u5_why_talents", "occupation": "u5_why_occupation"}
+STEP_WHY = {"archetype": "u5_why_archetype", "talents": "u5_why_talents", "occupation": "u5_why_occupation",
+            "age": "ag_why_age"}
 
 
 def resume(ctx: Ctx, investigator_id: int) -> Tuple[Optional[str], dict, Optional[str]]:

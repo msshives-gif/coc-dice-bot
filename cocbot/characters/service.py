@@ -69,6 +69,10 @@ class InvalidState(CharacterError):
     pass
 
 
+class AgeChangeAsks(InvalidState):
+    """lane AG: a draft's age change that would undo its applied age band; the message says what, and asks."""
+
+
 class StaleScreen(Exception):
     """A screen's write was refused because the investigator changed after the screen was drawn (another
     panel or command wrote in between): the revision the screen carried (``expected``) is not the stored
@@ -404,7 +408,9 @@ class InvestigatorService:
         return out
 
     def update_bio(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None,
-                   **fields: object) -> Investigator:
+                   undo_age: bool = False, **fields: object) -> Investigator:
+        """lane AG: a draft's age moved out of the band its Age step applied is refused (AgeChangeAsks, saying
+        what would be undone and done again) unless ``undo_age``: then the band's changes are undone with it."""
         with self.writing(actor_id, investigator_id, expect_rev) as inv:
             changes: Dict[str, object] = {}
             if "name" in fields:
@@ -415,7 +421,79 @@ class InvestigatorService:
                     raise Conflict(f"You already have an investigator named {new_name!r}.")
                 changes["name"] = new_name
             changes.update(self._clean_bio(fields, inv.ruleset))
+            from cocbot.characters import age as age_rules      # lane AG
+            ask = age_rules.change_question(inv, changes["age"]) if "age" in changes else None
+            if ask is not None:
+                if not undo_age:
+                    raise AgeChangeAsks(ask)
+                undo = age_rules.undo_changes(inv, age_rules.record(inv) or {})
+                undo.update(_clamp_resources_for(inv, undo))
+                changes.update(undo)
+                return self._write(inv, changes, sync=True)
             return self._write(inv, changes)
+
+    # --- lane AG: the Age step (cocbot.characters.age) ---------------------------------------------------------
+    def apply_age(self, actor_id: object, investigator_id: int, split: Optional[Mapping[str, object]] = None,
+                  rng: Optional[random.Random] = None, expect_rev: Optional[int] = None) -> Investigator:
+        """Apply the age band of a standard 7e draft once: the split the player chose (exactly the band's points,
+        none below the floor), APP and the 15-19 EDU reduction, then the EDU checks and the 15-19 second Luck,
+        rolled here. The record says what was done (Investigator.age_band)."""
+        from cocbot.characters import age as age_rules
+        from cocbot.i18n import Msg
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+            self._age_draft(inv)
+            s = age_rules.status(self.conn, inv)
+            if s != age_rules.PENDING:
+                raise InvalidState(Msg(f"ag_err_{s}"))
+            band = age_rules.band_for(inv.age)
+            if age_rules.room(band, inv.characteristics) < band.take:
+                raise InvalidState(Msg("ag_err_cannot", keys="/".join(band.split), floor=age_rules.FLOOR,
+                                       need=band.take))
+            parsed, errors = age_rules.parse_split(band, inv.characteristics, dict(split or {}))
+            if errors:
+                raise ValidationError(Msg("ag_err_split", errors=errors))
+            changes, _ = age_rules.apply_changes(inv, parsed, rng)
+            changes.update(_clamp_resources_for(inv, changes))
+            return self._write(inv, changes, sync=True)
+
+    def skip_age(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
+        """Record that a draft's hand-typed characteristics already include age (Review shows it as a note)."""
+        import json
+        from cocbot.characters import age as age_rules
+        from cocbot.i18n import Msg
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+            self._age_draft(inv)
+            s = age_rules.status(self.conn, inv)
+            if s in (age_rules.APPLIED, age_rules.SKIPPED):
+                raise InvalidState(Msg(f"ag_err_{s}"))
+            if not age_rules.hand_typed(inv):
+                raise InvalidState(Msg("ag_err_rolled"))
+            band = age_rules.band_for(inv.age)
+            return self._write(inv, {"age_band": json.dumps({"state": age_rules.SKIPPED, "age": inv.age,
+                                                              "band": band.key if band else None})})
+
+    def undo_age(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
+        """Put back what the Age step did (an applied band's changes; a skip is only forgotten)."""
+        from cocbot.characters import age as age_rules
+        from cocbot.i18n import Msg
+        with self.writing(actor_id, investigator_id, expect_rev) as inv:
+            self._age_draft(inv)
+            rec = age_rules.record(inv)
+            if rec is None:
+                raise InvalidState(Msg("ag_err_nothing"))
+            changes = age_rules.undo_changes(inv, rec)
+            changes.update(_clamp_resources_for(inv, changes))
+            return self._write(inv, changes, sync=True)
+
+    @staticmethod
+    def _age_draft(inv: Investigator) -> None:
+        from cocbot.i18n import Msg
+        if inv.status != STATUS_DRAFT:
+            raise InvalidState(Msg("not_draft"))
+        if inv.is_pulp:
+            raise InvalidState(Msg("ag_err_pulp"))
+        if not inv.is_complete:
+            raise InvalidState(Msg("enter_chars_first"))
 
     def set_characteristics(
         self, actor_id: object, investigator_id: int, values: Mapping[str, object],
@@ -468,6 +546,7 @@ class InvestigatorService:
             changes["luck"] = rolled["LUCK"]
             changes["creation_step"] = "occupation"
             changes["core_pending"] = 0           # CX12: the core is rolled on the core dice
+            changes["age_band"] = None            # lane AG: new numbers; the Age step is done again
             from cocbot.mechanics import arrangement
             changes["char_rolls"] = arrangement.dump(inv.ruleset, core, {k: rolled[k] for k in CHARACTERISTICS})
             changes.update(_clamp_resources_for(inv, changes))
@@ -595,7 +674,8 @@ class InvestigatorService:
             return inv, None
         if new == PULP:
             _check_pulp_age(inv.age)
-        changes: Dict[str, object] = {"ruleset": new, "creation_step": "characteristics", "char_rolls": None}
+        changes: Dict[str, object] = {"ruleset": new, "creation_step": "characteristics", "char_rolls": None,
+                                      "age_band": None}       # lane AG: the characteristics go, so does the step
         cleared: List[str] = []
         if any(v is not None for v in inv.characteristics.values()):
             changes.update({column: None for column in CHAR_COLUMNS.values()})

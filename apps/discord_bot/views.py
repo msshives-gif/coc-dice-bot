@@ -299,6 +299,20 @@ class BioModal(OwnedModal):
         for item in (self.name_input, self.occupation_input, self.age_input, self.residence_input, self.birthplace_input):
             self.add_item(item)
 
+    def bio_values(self) -> dict:
+        """lane AG: what the form saves on an existing investigator (the Age step's question repeats it)."""
+        return dict(name=self.name_input.value, occupation=self.occupation_input.value, age=self.age_input.value,
+                    residence=self.residence_input.value, birthplace=self.birthplace_input.value)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        if self.investigator_id is not None:      # lane AG: an age change that undoes an applied band asks first
+            self.compare_first()
+            from apps.discord_bot.age_views import asks_first
+            if await asks_first(interaction, self.ctx, self.investigator_id, self.rev, self.bio_values(),
+                                self.redraw):
+                return
+        await super().on_submit(interaction)
+
     async def apply(self, svc: InvestigatorService) -> Investigator:
         bio = dict(occupation=self.occupation_input.value, age=self.age_input.value,
                    residence=self.residence_input.value, birthplace=self.birthplace_input.value)

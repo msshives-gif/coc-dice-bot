@@ -21,6 +21,7 @@ _UPDATABLE = {
     "backstory", "my_story", "gear", "portrait_url", "cash", "assets",          # migration 112 (lane B1)
     "experience_package", "experience_json", "experience_san",                 # migration 115 (lane X)
     "luck_starting",                                                           # migration 119 (lane P2)
+    "age_band",                                                                # migration 120 (lane AG)
 }
 
 
@@ -65,6 +66,7 @@ def _row_to_investigator(row: sqlite3.Row, skills: Mapping[str, int],
         experience_package=row["experience_package"] if "experience_package" in row.keys() else None,
         experience_san=int(row["experience_san"] or 0) if "experience_san" in row.keys() else 0,
         luck_starting=row["luck_starting"] if "luck_starting" in row.keys() else None,
+        age_band=row["age_band"] if "age_band" in row.keys() else None,
     )
 
 

@@ -19,8 +19,8 @@ from tests.test_pulp_discord_creation import CJK, check_embed_limits, check_view
 ALICE, BOB, KEEPER = 111111111111111111, 222222222222222222, 333333333333333333
 GUILD = 900000000000000001
 FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 50, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
-AGE_NOTE_EN = "Age adjustments (rulebook ch. 3) are not applied automatically; check them with your Keeper."
-AGE_NOTE_ZH = "年龄调整（规则书第 3 章）不会自动应用，请与守密人确认。"
+AGE_NOTE_EN = "No age set: age modifiers not applied"      # lane AG: the age line (no age given here)
+AGE_NOTE_ZH = "未填写年龄：未应用年龄调整"
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
@@ -262,7 +262,7 @@ class CreationFlowUITests(unittest.TestCase):
         self.assertEqual(self.notes_field(it.response.calls[0][2]["embed"]), "• " + AGE_NOTE_EN)
         # stored as message codes, not as English text
         import json
-        self.assertEqual([n["msg"] for n in json.loads(self.inv(inv_id).creation_notes)], ["warn_age"])
+        self.assertEqual([n["msg"] for n in json.loads(self.inv(inv_id).creation_notes)], ["ag_line_unset"])
 
 
     def test_u5_notes_render_in_any_language_with_their_parameters(self):

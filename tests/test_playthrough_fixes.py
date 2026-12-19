@@ -83,7 +83,7 @@ class PulpMessagesTests(unittest.TestCase):
         pulp = creation_finished_text("Ada", "en", pulp=True)
         self.assertIn("Pulp heroes take no age adjustments", pulp)
         self.assertNotIn("not automated", pulp)
-        self.assertIn("Age adjustments are not automated yet", creation_finished_text("Ada", "en"))
+        self.assertNotIn("not automated", creation_finished_text("Ada", "en"))    # lane AG: the Age step does them
         self.assertIn("**Ada**", pulp)
 
     def test_psychic_power_with_no_power_funded_gets_a_reminder(self):

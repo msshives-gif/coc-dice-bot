@@ -57,7 +57,7 @@ from cocbot.occupations.rules import (
     validate_pick,
 )
 
-STEPS = ("characteristics", "occupation", "choices", "allocation", "review")
+STEPS = ("characteristics", "age", "occupation", "choices", "allocation", "review")      # age: lane AG
 POINTS_MAX = 99
 
 
@@ -659,6 +659,10 @@ class CreationService:
                                skill_bases(self.conn, inv), manual, names, inv.skill_point_stat,
                                cap=self.creation_cap(inv), package_points=pkg_points)
             experience.check(self.conn, inv, c, pkg_points, names)
+            from cocbot.characters import age as age_rules      # lane AG: the age line in place of warn_age
+            note = age_rules.review_note(self.conn, inv)
+            c.warnings = [note if getattr(w, "code", None) == "warn_age" else w for w in c.warnings if note
+                          or getattr(w, "code", None) != "warn_age"]
             # Lore is an uncommon skill in standard 7e (Keeper Rulebook p. 56): a note for the Keeper
             c.warnings += [Msg("warn_lore_uncommon", names, skill=k) for k, (o, i) in points.items()
                            if (o or i) and (k == "lore" or specs.family_of(k) == "lore")]
@@ -754,6 +758,9 @@ class CreationService:
     def next_step(self, inv: Investigator) -> str:
         if inv.missing_characteristics:
             return "characteristics"
+        from cocbot.characters import age as age_rules      # lane AG: before anything uses the characteristics
+        if age_rules.status(self.conn, inv) == age_rules.PENDING:
+            return "age"
         occ = self.occupation_of(inv)
         if occ is None:
             return "occupation"
