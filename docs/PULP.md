@@ -301,8 +301,9 @@ Sweep P, both rulesets, a basic sheet too:
   characteristics, or the experience package that took the Sanity), and Finish refuses with the same words. In play
   (closing sweep P): a change that leaves a participant's CON at 0, the Keeper's `/keeper change` or the player's own
   sheet edit, says CON 0 is death (Keeper Rulebook p. 37) and sets the *Dead* mark the wound rules use (once, the
-  wound rules' mark in both rulesets); a mistaken change is corrected by setting CON back and removing the mark on the
-  Console (**ours**: the bot does not take the mark off when CON rises again). Fix run FXCLP: the mark is set by the
+  wound rules' mark in both rulesets); a mistaken change is corrected by setting CON back and then reverting in History the *Dead* line first, then the
+  removal of *Dying* if the change made one, then any hit points it lowered (**ours**: the bot does not take the mark
+  off when CON rises again; removing *Dead* on the Console instead leaves a replaced *Dying* gone). Fix run FXCLP: the mark is set by the
   killing hit's own writer, so it replaces what a killing hit replaces (Dying; in standard 7e Stabilised too; an
   Unconscious mark stays beside it, as after a killing hit). While CON is 0 (read from the sheet now) nothing brings
   the investigator back: a History revert that would raise hit points or take *Dead* away, a hit point gain by
@@ -1759,3 +1760,9 @@ Other limits:
   drafts may use, and the quick-fire skill array is not offered (docs/ROLLS.md "Point buy and quick fire"). A Language
   skill named in one language and the own language named in the other ("French" and "法语") are not seen as one, and
   a finished hero that already held both before sweep P keeps both until one is cleared.
+- after the closing sweep's review (accepted, not built): the Medicine count reads a hit-point line written because
+  a rule or the sheet changed (`/keeper low_hp`, a lower CON or SIZ) as a new wound, so one more full treatment is
+  allowed after it; natural healing's own Medicine option is outside that count, so the day's extra point can be taken
+  there and through **Heal** (the post says so); an investigator whose CON was set to 0 outside any campaign joins
+  without *Dead*, and a day's rest can then heal them; Tough Guy paid after the hit was applied is not repaired by the
+  bot: the confirmation says to revert the hit in History first and enter it whole.
