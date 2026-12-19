@@ -20,7 +20,7 @@ from cocbot.campaigns.quick_adjust import player_adjust
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, localized_names, render
+from cocbot.i18n import label, localize, localized_names, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import PulpService, random_talents
@@ -336,11 +336,13 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 res = PulpService(conn).heal(interaction.user.id, kind.value, rng(), extreme=extreme,
                                              medicine_success=medicine, guild_id=interaction.guild_id,
                                              channel_id=ctx.channel_id, request_id=interaction.id)
+                from cocbot.pulp.spend_warnings import heal_notes      # lane Wn: no roll behind it, a second day
+                notes = [localize(n, ctx.lang) for n in heal_notes(conn, res, interaction.user.id)]
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
         # lane Kv: a participant's healing is posted in the campaign's channel, where the Keeper sees it (lane Rs2: applied)
-        await self._send(interaction, heal_text(res, ctx.lang), public=hero.ctx is not None)
+        await self._send(interaction, "\n".join([heal_text(res, ctx.lang)] + notes), public=hero.ctx is not None)
 
     # --- roll tables (3.1-3.3, 4.3, 1.8) -------------------------------------------------------------
     @app_commands.command(name="table", description="Roll on a Pulp table and post the result")

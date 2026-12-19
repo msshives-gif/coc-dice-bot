@@ -144,6 +144,10 @@ def result_lines(conn, roll, lang: str):
         out.append(render("s1_roll_line", lang, name=roll.investigator_name or "?", states=names_text(keys, lang)))
     from apps.discord_bot.pulp_psychic import roll_lines
     out += roll_lines(conn, roll, lang)     # lane Np, Ps: the cost as it stands (or still owed after a failed roll)
+    from cocbot.pulp.spend_warnings import psychic_untalented
+    if psychic_untalented(conn, roll):      # lane Wn, W4: informs (the campaign history has it too); refuses nothing
+        out.append(render("wn_psychic_line_campaign" if roll.campaign_id is not None else "wn_psychic_line", lang,
+                          name=roll.investigator_name or "?"))
     return out
 
 

@@ -149,8 +149,10 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
             if hero.rules.ruleset != PULP:
                 await interaction.response.send_message(needs_pulp_text(hero.inv, camp, ctx.lang), ephemeral=True)
                 return False
+            # lane Wn: a prompt keyed by a button (request_key) is opened at its moment: no warning lines
             plan = svc.preview(interaction.user.id, kind, guild, channel, loss=loss, use_resilient=resilient,
-                               round_number=round_number, talent_key=talent_key, halve=halve)
+                               round_number=round_number, talent_key=talent_key, halve=halve,
+                               warn=request_key is None)
             held = tuple(hero.inv.talents)      # lane T3, V3: manual parts at the Sanity loss (Hardened)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)

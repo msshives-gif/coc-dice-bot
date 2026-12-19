@@ -1,0 +1,47 @@
+"""Lane Wn: the bot says so before Luck or a heal is spent for nothing, and refuses nothing.
+
+Ada (Pulp, in Masks at TABLE): Brawl 25 fumbles at 99 and succeeds at 10; First Aid 30 succeeds at 20.
+"""
+import unittest
+
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests.test_discord_layer import HAVE_DISCORD
+from tests.test_lane_rs import ALICE, TABLE
+
+NO_ROLL = "The bot finds no roll by **Ada**"
+NO_HEAL_ROLL = "The bot found no successful First Aid roll"
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class LaneWnTests(rs.RsBase):
+    pulp_cmd = play.PulpDiscordTests.pulp_cmd
+
+    def check(self, subject, natural):
+        play.feed(natural % 10, natural // 10)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), subject, 0, None, True, False,
+                                                              None))
+
+    def test_ignoring_a_fumble_warns_only_when_there_is_none(self):
+        """No roll: the prompt says the Luck buys nothing and still offers Confirm; after a fumble: no warning."""
+        call = self.pulp_cmd("shrug_fumble", play.it(ALICE, TABLE))
+        self.assertIn(NO_ROLL, play.text_of(call))
+        self.assertIn("view", call[2])                              # informs, never refuses
+        self.check("Brawl", 99)
+        call = self.pulp_cmd("shrug_fumble", play.it(ALICE, TABLE))
+        self.assertNotIn("⚠️", play.text_of(call))
+
+    def test_heal_typed_with_no_roll_behind_it_says_so(self):
+        """/pulp heal heals in both cases; with no First Aid success in the window its post says no roll was found."""
+        self.put(hp=10)
+        play.feed(3)
+        text = play.text_of(self.pulp_cmd("heal", play.it(ALICE, TABLE), play.choice("first_aid")))
+        self.assertIn(NO_HEAL_ROLL, text)
+        self.assertEqual(self.values()[0], 13)
+        self.check("First Aid", 20)
+        play.feed(3)
+        self.assertNotIn(NO_HEAL_ROLL, play.text_of(self.pulp_cmd("heal", play.it(ALICE, TABLE), play.choice("first_aid"))))
+
+
+if __name__ == "__main__":
+    unittest.main()

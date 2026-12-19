@@ -554,6 +554,9 @@ def confirm_text(p, lang: str, talents: Sequence[str] = ()) -> str:
         body = "\n".join(lines)
     else:  # pragma: no cover - programming error
         raise ValueError(p.kind)
+    warned = [localize(w, lang) for w in getattr(p, "warnings", ())]      # lane Wn: first, as Avoid death's (S1)
+    if warned:
+        body = "\n".join(warned + [body])
     scope = (render("pp_scope_campaign", lang, campaign=p.campaign_name) if p.campaign_name
              else render("pp_scope_personal", lang))
     # DX5, lane Kv: the result is always posted in the channel, in a campaign too
@@ -960,7 +963,7 @@ def talent_change_text(change, lang: str, names: Optional[NamesByLang] = None) -
     if not auto_add:
         for skill, before, after in change.skill_changes:
             lines.append("• " + render("pp_talent_skill_change", lang, names, skill=skill, before=before, after=after))
-        return "\n".join(lines)
+        return "\n".join(lines + _history_line(change, lang))
     t = data.talent(change.talent_key)
     start = (t.effects.get("starting_skill") if t else None) or {}
     if change.skill_changes:
@@ -977,7 +980,13 @@ def talent_change_text(change, lang: str, names: Optional[NamesByLang] = None) -
     elif change.san_after is not None and change.san_max is not None:
         lines.append(render("pp_talent_add_san_same", lang, tag=tag("auto"), talent=talent, san=change.san_after,
                             max=change.san_max))
-    return "\n".join(lines)
+    return "\n".join(lines + _history_line(change, lang))
+
+
+def _history_line(change, lang: str) -> List[str]:
+    """Lane Wn, W4: a change written to a campaign's history says so, for the Keeper (CX6 writes it)."""
+    n = len(getattr(change, "campaigns", ()) or ())
+    return [render("wn_talent_history" if n == 1 else "wn_talent_history_n", lang, n=n)] if n else []
 
 
 # --- campaign rules, Keeper detail ------------------------------------------------------------------

@@ -182,6 +182,7 @@ class PulpPreview:
     san_before: Optional[int] = None          # halve_sanity (lane Rs2): SAN now and after the remaining loss
     san_after: Optional[int] = None
     held_states: Optional[Tuple[str, ...]] = None   # avoid_death in a campaign (lane S1): the bot's states held now
+    warnings: Tuple[Msg, ...] = ()            # lane Wn: what the spend buys nothing for, as far as the bot knows
 
     def expected(self) -> PulpExpectation:
         """DX1: the expectation a confirmation of this preview carries to its action."""
@@ -795,10 +796,12 @@ class PulpService:
     def preview(self, actor_id: object, kind: str, guild_id: Optional[object] = None,
                 channel_id: Optional[object] = None, *, loss: int = 0, use_resilient: int = 0,
                 round_number: int = 0, talent_key: str = "", halve: bool = True,
-                already_lost: Optional[int] = None) -> PulpPreview:
+                already_lost: Optional[int] = None, warn: bool = True) -> PulpPreview:
         """The plan ``kind`` would execute for this actor here: the cost, what it buys and the refusal if
         any (raised as the action would raise it), from the same terms the action uses. Changes nothing
-        and rolls no dice; the action resolves the hero and decides again when it runs."""
+        and rolls no dice; the action resolves the hero and decides again when it runs. Lane Wn: ``warnings``, the
+        lines saying the spend buys nothing the bot can see (cocbot.pulp.spend_warnings); never a refusal. ``warn``
+        False, or a reduction of a loss already taken (``already_lost``): a button opened at its moment, none."""
         if kind not in self.PREVIEW_KINDS:
             raise ValueError(kind)
         if kind == "halve_sanity":
@@ -833,6 +836,9 @@ class PulpService:
             terms = self._stay_conscious_terms(hero, luck, round_number)
         else:
             terms = self._talent_spend_terms(hero, luck, key)
+        if warn and already_lost is None:
+            from cocbot.pulp.spend_warnings import for_preview
+            extra["warnings"] = tuple(for_preview(self.conn, hero, kind, terms, round_number=round_number))
         names = {f.name for f in dataclasses.fields(PulpPreview)}
         fields = {k: v for k, v in terms.items() if k in names}
         if "hp_before" in terms:

@@ -504,6 +504,11 @@ class RollTalentService:
             if declared is not None:
                 self._insert(roll.id, declared[0].talent, declared[0].part.id, "declared", declared[1] or None, luck,
                              None, user_id, request_id)
+            if roll.campaign_id is not None:
+                from cocbot.pulp.spend_warnings import PSYCHIC_EVENT, psychic_untalented
+                if psychic_untalented(self.conn, roll):     # lane Wn, W4: a line the Keeper sees; nothing refused
+                    self.rolls.campaigns._log(roll.campaign_id, user_id, PSYCHIC_EVENT, roll.investigator_id, "skill",
+                                              None, roll.subject_label, ref_id=roll.id)
         except Exception:
             self.conn.rollback()
             raise
