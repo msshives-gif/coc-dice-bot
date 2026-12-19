@@ -395,10 +395,10 @@ class LineTests(RsBase):
             lines = play.text_of(self.adjust(hp=typed)).split("\n")
             with self.subTest(hp=hp, typed=typed):
                 self.assertTrue(words.startswith(start), words)
-                self.assertEqual(lines[2], words)
-                self.assertEqual(len(lines), 3)
-        self.put(hp=10)                                              # a gain: no line
-        self.assertEqual(len(play.text_of(self.adjust(hp="+3")).split("\n")), 2)
+                self.assertEqual(lines[2], words)               # lane S1: the states' lines may follow
+        self.put(hp=10)                                              # a gain: no wound line
+        lines = play.text_of(self.adjust(hp="+3")).split("\n")
+        self.assertFalse(any(line.startswith("**") for line in lines[2:]), lines)
         # lane Un-c: a loss typed as a new total gets the line too (old minus new), for both commands
         words = self.wound_words(10, 5)
         for run in (lambda: self.adjust(hp="5"), lambda: self.kadjust(hp="5")):

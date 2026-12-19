@@ -685,6 +685,13 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Each talent carries **Add <talent> to <name>**; A's press adds it as `/pulp talent_add` would (posted in C), K's press is refused.
 5. A in C, holding Insane recall: `/check EDU declare:` Insane recall, failing.
    - [ ] The roll carries **Roll the bout (real time)** and **(summary)**; A's press is refused; K's press posts the bout about A's hero, takes 1 SAN (in the history) and removes the bout buttons from the roll.
+### States a wound leaves (A and B players, K the Keeper; Masks a Pulp campaign at #table C; A's hero at 10 of 24 HP, 30+ Luck)
+1. A in C: `/pulp wound damage:12`.
+   - [ ] The post says the bot marks A's hero **Dying, Unconscious** and carries **Roll CON (dying)** and **Avoid death (all Luck)**; B pressing either is refused. A's `/character view` and K's Console show "🩸 **Dying, Unconscious**" beside HP, and an A `/check Spot Hidden` carries a line saying the hero is marked so (the roll stands). A presses **Roll CON (dying)**: on a success a post says the hero holds on, with the button again; on a failure it says the hero dies and the Console shows **Dead** in place of Dying.
+2. Set A's hero back to dying (K reverts the Dead line, or `/keeper adjust` HP to 10 and A wounds again for 12). B in C rolls `/check First Aid` to a success and presses **Heal**.
+   - [ ] The chooser lists A's hero first as "🩸 DYING · …"; picking it posts the healing with "is stabilised: no longer dying" and that Dying and Unconscious are no longer marked; the Console and A's sheet no longer show them.
+3. K in C: `/keeper adjust investigator:<A's hero> hp:-30` from any HP, then `/adjust hp:+5` by A, then K reverts the +5 and the hit in History; finally A (not dying) runs `/pulp cheat_death`.
+   - [ ] The first post marks **Dead**; the +5 post says Dead is still marked; after the hit is reverted the post says Dead is no longer marked (the hit was reverted). The Avoiding Certain Death confirmation starts by saying the hero is not dying and not dead and that confirming spends all their Luck for no effect on their state; Confirm still works.
 ### Talents that ask for a choice (A, a channel not linked to a campaign, then a campaign channel C)
 1. `/pulp talent_add talent:Psychic Power kind:Pulp talent`.
    - [ ] A private prompt follows the receipt with a menu of the five psychic skills; picking Telekinesis answers "**<name>**: Psychic Power: Telekinesis." `/pulp talents`, `/character view` and a `/check telekinesis` all show "Psychic Power: Telekinesis"; a `/check medium` shows no Psychic Power line.

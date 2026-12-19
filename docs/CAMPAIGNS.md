@@ -21,7 +21,8 @@ campaign_members               (campaign_id, user_id) PK, role keeper|assistant|
 campaign_investigators         (campaign_id, investigator_id) PK, user_id, status active|left,
                                hp, mp, san, luck            ← no longer read or written (migration 108)
                                (one active investigator per player per campaign — partial unique index)
-campaign_conditions            id, campaign_id, investigator_id, label, added_by/at, removed_by/at
+campaign_conditions            id, campaign_id, investigator_id, label, added_by/at, removed_by/at,
+                               state_key, state_source   ← migration 117: a condition the bot set (below)
 campaign_events                append-only audit log (see §6); database triggers forbid deletes and edits
 campaign_rules                 (campaign_id, version) PK, rules_json, created_by, created_at
                                (the highest version is current; older versions are kept)
@@ -36,9 +37,10 @@ Campaigns are not bound to one server: they are linked to *channels*, which may 
 | Characteristics, skills, maximum HP/MP/SAN (derived) | player | `investigators`, `investigator_skills` | the player (as before) |
 | Current HP/MP/SAN/Luck, in no campaign | player | `investigators.*_current`, `luck` | the player (the sheet editor, play) |
 | The same values while the investigator plays in a campaign | player's investigator | `investigators.*_current`, `luck` | only through the campaign's channels: the player (`/adjust`, posted in the channel; Luck spends and Pulp actions there); Keeper / assistant Keepers (`/keeper adjust`, the panel); one other case: a participant's First Aid or Medicine roll there heals another participant through **Heal** (posted, in the history, the roller as actor) |
-| Session conditions | campaign | `campaign_conditions` | Keeper / assistant Keepers |
+| Session conditions | campaign | `campaign_conditions` | Keeper / assistant Keepers; the bot sets and removes its own (below) |
 | Campaign rules | campaign | `campaign_rules` | primary Keeper |
 
+* **Conditions the bot sets.** In a Pulp campaign a hit's outcome is kept on the participant as a condition the bot sets: Dead, Dying and Unconscious (docs/PULP.md, "States the bot holds"). They carry a `state_key` (and `state_source`, the history line of the hit), so the bot finds and clears only its own; a Keeper's free-text condition has none and is never touched by the bot. They are ordinary conditions otherwise: listed on the Console and the sheets (beside hit points), each set or removed as a condition line in the history under whoever made the change, and removable by the Keeper with Remove condition or Revert. A gain above 0 hit points removes Dying and the Unconscious from reaching 0; Dead goes only by the Keeper or by reverting the hit. They inform and never refuse: a marked participant can still roll and act.
 * **One set of values.** An investigator has one current HP, MP, SAN and Luck, its own, shown the same on its sheet, in `/check`, on the Keeper Console and in every channel. Joining copies nothing and leaving keeps everything: the numbers are the investigator's.
 * **One campaign at a time.** An investigator playing in one active campaign cannot join or be approved into another; the player leaves the first one first.
 * **While it plays, the numbers change only in the campaign.** `/adjust`, `/keeper adjust`, the panel, Luck spent on a roll and the Pulp actions in the campaign's channels change them, posted there and kept in the campaign history. Anywhere else (another channel, a direct message) its Pulp actions and Luck spends are refused, and the sheet editor's HP·MP·SAN form and the Luck field of its characteristics form are unavailable, saying to use `/adjust` in the campaign's channel. A check can still be rolled there; it just cannot take Luck. An investigator in no campaign is edited as before.

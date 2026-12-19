@@ -45,7 +45,7 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
         await interaction.response.send_message(render("qa_nothing", ctx.lang), ephemeral=True)
         return
     # lane Un-c: a change fully stopped at a bound writes nothing; the result is shown to the caller only
-    await interaction.response.send_message(result_text(res, ctx.lang), ephemeral=not res.written)
+    await _send(db_path, interaction, res, ctx.lang, public=res.written)
 
 
 async def keeper_command(db_path: str, interaction: discord.Interaction, investigator: str, hp: Optional[str],
@@ -69,7 +69,15 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
         await interaction.response.send_message(render("qa_nothing", ctx.lang), ephemeral=True)
         return
     public = here is not None and here.id == res.campaign.id and not quiet and res.written
-    await interaction.response.send_message(result_text(res, ctx.lang), ephemeral=not public)
+    await _send(db_path, interaction, res, ctx.lang, public=public)
+
+
+async def _send(db_path: str, interaction: discord.Interaction, res, lang: str, public: bool) -> None:
+    """The result; lane S1: a public post that marks a hero dying carries that player's buttons."""
+    from apps.discord_bot.pulp_next import dying_view, hold
+    view = dying_view(db_path, res.states, lang, str(interaction.id)) if public else None
+    extra = {"view": view} if view is not None else {}
+    hold(view, await interaction.response.send_message(result_text(res, lang), ephemeral=not public, **extra))
 
 
 async def investigator_choices(db_path: str, interaction: discord.Interaction,

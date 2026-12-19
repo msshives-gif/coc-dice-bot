@@ -517,6 +517,9 @@ def confirm_text(p, lang: str, talents: Sequence[str] = ()) -> str:
                       max=p.hp_max)
     elif p.kind == "avoid_death":
         body = render("pp_confirm_avoid_death", lang, name=name, luck=luck, hp=p.hp, max=p.hp_max, min=p.luck_min)
+        held = getattr(p, "held_states", None)          # lane S1, H5: Luck for nothing, said plainly
+        if held is not None and "dying" not in held and "dead" not in held:
+            body = render("s1_avoid_not_dying", lang, name=name) + "\n" + body
     elif p.kind == "ignore_fumble":
         body = render("pp_confirm_ignore_fumble", lang, name=name, cost=cost, luck=luck, after=after)
     elif p.kind == "halve_sanity":
@@ -603,9 +606,22 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: S
                                  **common)] + talent_luck_lines(key, lang, keeper_applies(context=campaign_name)))
     else:  # pragma: no cover - programming error
         raise ValueError(k)
+    text += state_lines(getattr(res, "states", ()), lang)       # lane S1: e.g. Avoiding Certain Death ends Dying
     if campaign_name:
         text += "\n" + render("pp_campaign_tag", lang, campaign=campaign_name)
     return text
+
+
+def state_lines(changes, lang: str, stabilised: bool = False) -> str:
+    """Lane S1: the lines for the states a change set or removed ("" when none), led by a newline. ``stabilised``:
+    healing that ended Dying says the hero is stabilised."""
+    if not changes:
+        return ""
+    from cocbot.pulp.states import change_lines, dying_removed
+    lines = change_lines(changes, lang)
+    if stabilised:
+        lines += [render("s1_stabilised", lang, name=c.name) for c in dying_removed(changes)]
+    return "".join("\n" + line for line in lines)
 
 
 # --- Luck recovery (2.9) -----------------------------------------------------------------------------
@@ -696,7 +712,7 @@ def heal_text(res, lang: str) -> str:
         lines.append(render("pp_heal_at_max", lang))
     else:
         lines.append(render("pp_heal_applied_campaign" if res.campaign_id is not None else "pp_heal_applied", lang))
-    return "\n".join(lines)
+    return "\n".join(lines) + state_lines(getattr(res, "states", ()), lang, stabilised=True)    # lane S1
 
 
 # --- roll tables (3.1-3.3, 4.3) and random talents (1.8) ----------------------------------------------

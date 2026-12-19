@@ -122,7 +122,8 @@ def post_channel(db_path: str, campaign_id: int, here: Optional[object]) -> Opti
     return str(here) if here is not None and str(here) in linked else linked[0]
 
 
-async def announce(interaction: discord.Interaction, db_path: str, campaign_id: int, text: str, lang: str) -> bool:
+async def announce(interaction: discord.Interaction, db_path: str, campaign_id: int, text: str, lang: str,
+                   view=None) -> bool:
     """Post one public line in the campaign's channel after the action has answered (lane Un-c, C2 and C3). The action
     stands whatever happens here: when the line cannot be posted (no channel, no permission, the channel gone), the
     person who acted is told privately that the other side was not notified. Returns whether it was posted."""
@@ -132,12 +133,16 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
     try:
         if target is None:
             raise LookupError("no linked channel")
+        extra = {"view": view} if view is not None else {}     # lane S1: a dying hero's buttons
         if here is not None and str(here) == target:
-            await interaction.followup.send(text[:2000])
+            sent = await interaction.followup.send(text[:2000], **extra)
         else:
             client = interaction.client
             channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
-            await channel.send(text[:2000])
+            sent = await channel.send(text[:2000], **extra)
+        if view is not None:
+            from apps.discord_bot.pulp_next import hold
+            hold(view, sent)
         return True
     except Exception:                                   # noqa: BLE001 - any failure: the action stands; say so
         logging.getLogger(__name__).info("campaign %s: public line not posted", campaign_id, exc_info=True)
@@ -188,7 +193,7 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
         done, post = done if isinstance(done, tuple) else (done, None)
         await show(it, ctx, back, content=done)
         if post is not None:
-            await announce(it, ctx.db_path, post[0], post[1], ctx.lang)
+            await announce(it, ctx.db_path, post[0], post[1], ctx.lang, post[2] if len(post) > 2 else None)
 
     async def cancel(it: discord.Interaction) -> None:
         await show(it, ctx, back, content=t(ctx, "kp_cancelled"))
@@ -455,7 +460,7 @@ class AdjustModal(KeeperModal):
                     return
                 if not any(c.consequential for c in changes):
                     done = svc.adjust(actor, self.campaign_id, self.investigator_id, values, reason, expected=expected)
-                    post = self._post(svc, actor, done, reason)
+                    post = self._post(svc, actor, done, reason) + _state_text(svc.last_states, self.ctx.lang)
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "kp_applied"))
                     await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang)
                     return
@@ -467,8 +472,11 @@ class AdjustModal(KeeperModal):
             with campaigns(self.ctx) as svc:
                 done = svc.adjust(self.ctx.owner_id, self.campaign_id, self.investigator_id, values, reason,
                                   confirmed=True, expected=expected)
-                post = self._post(svc, self.ctx.owner_id, done, reason)
-            return t(self.ctx, "kp_applied"), (self.campaign_id, post)
+                post = self._post(svc, self.ctx.owner_id, done, reason) + _state_text(svc.last_states, self.ctx.lang)
+                states = svc.last_states
+            from apps.discord_bot.pulp_next import dying_view          # lane S1, H2
+            view = dying_view(self.ctx.db_path, states, self.ctx.lang, f"kp:{getattr(interaction, 'id', '')}")
+            return t(self.ctx, "kp_applied"), (self.campaign_id, post, view)
         lines = [t(self.ctx, "kp_confirm_changes", name=self.name), *change_lines(changes, self.ctx.lang)]
         if reason:
             lines.append(f"_{reason}_")
@@ -542,13 +550,14 @@ class HistoryView(OwnedView):
         def action():
             with campaigns(self.ctx) as svc:
                 ev = svc.revert(interaction.user.id, self.campaign_id, event_id)
+                states = svc.last_states                                      # lane S1
                 quiet = svc._event(self.campaign_id, event_id).quiet          # lane Un fix, F1
                 camp = svc._campaign(self.campaign_id)
             if quiet:                   # a quiet change's revert stays private: the Keeper's confirmation only
                 return t(self.ctx, "kp_reverted")
             post = t(self.ctx, "un_post_revert", keeper=mention(interaction.user.id),
                      name=self.names.get(ev.investigator_id, "?"), campaign=camp.name,
-                     what={c: _revert_what(ev, c) for c in ("en", "zh")})
+                     what={c: _revert_what(ev, c) for c in ("en", "zh")}) + _state_text(states, self.ctx.lang)
             return t(self.ctx, "kp_reverted"), (self.campaign_id, post)
         await ask_confirmation(interaction, self.ctx,
                                t(self.ctx, "kp_confirm_revert", line=self.lines.get(str(event_id), f"#{event_id}")),
@@ -562,6 +571,12 @@ class HistoryView(OwnedView):
             await show(interaction, self.ctx, lambda: render_roster(self.ctx, self.campaign_id))
         else:
             await show(interaction, self.ctx, lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id))
+
+
+def _state_text(changes, lang: str) -> str:
+    """Lane S1: the states a Keeper's change set or removed, as lines after its public post ("" when none)."""
+    from cocbot.ui.pulp_text import state_lines
+    return state_lines(changes, lang)
 
 
 def _revert_what(ev, lang: str) -> str:

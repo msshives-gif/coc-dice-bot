@@ -79,9 +79,15 @@ def resource_line(inv, lang: str) -> str:
 
 def roster_line(entry: RosterEntry, lang: str) -> str:
     inv = entry.investigator
-    line = f"**{inv.name}** ({mention(entry.participant.user_id)}) — {resource_line(inv, lang)}"
-    if entry.conditions:
-        line += " · " + ", ".join(f"`{c.label}`" for c in entry.conditions)
+    from cocbot.pulp.states import hp_tag, keys_of        # lane S1, H4: the bot's states beside HP
+    hp = resource_line(inv, lang)
+    tag = hp_tag(keys_of(entry.conditions), lang)
+    if tag:
+        hp = hp.replace(" · ", tag + " · ", 1)
+    line = f"**{inv.name}** ({mention(entry.participant.user_id)}) — {hp}"
+    others = [c for c in entry.conditions if getattr(c, "state_key", None) is None]
+    if others:
+        line += " · " + ", ".join(f"`{c.label}`" for c in others)
     return line
 
 
@@ -189,6 +195,8 @@ def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str,
         value, maximum = resource_value(inv, field), resource_max(inv, field)
         v = "—" if value is None else str(value)
         resources.append(f"**{resource_name(field, lang)}** {v}" + (f" / {maximum}" if maximum is not None else ""))
+    from cocbot.pulp.states import hp_tag, keys_of        # lane S1, H4
+    resources[0] += hp_tag(keys_of(entry.conditions), lang)
     conditions = ", ".join(f"`{c.label}`" for c in entry.conditions) or render("kp_none", lang)
     title = inv.name + (f" — {inv.occupation}" if inv.occupation else "")
     pulp = keeper_pulp_field(inv, lang)          # Pulp heroes: archetype and talents, built to fit (DX6)

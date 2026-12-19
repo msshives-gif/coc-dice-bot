@@ -112,14 +112,26 @@ def heal_candidates(conn, roll):
         hp, top = resource_value(inv, "hp"), resource_max(inv, "hp")
         if hp is not None and top is not None and hp < top:
             out.append(inv)
-    out.sort(key=lambda i: i.id != roll.investigator_id)
+    from cocbot.pulp.states import DYING, held
+    dying = {i.id for i in out if DYING in held(conn, roll.campaign_id, i.id)}     # lane S1, H2: the dying first
+    out.sort(key=lambda i: (i.id not in dying, i.id != roll.investigator_id))
     return out
+
+
+def dying_ids(conn, campaign_id, people) -> set:
+    """Lane S1: which of ``people`` the bot holds as dying in the campaign."""
+    from cocbot.pulp.states import DYING, held
+    return {i.id for i in people if DYING in held(conn, campaign_id, i.id)}
 
 
 def result_lines(conn, roll, lang: str):
     """Lines the roll's message adds once a next step was taken on it."""
     from cocbot.pulp.psychic import stored
     out = [render("nb_fumble_ignored", lang)] if _done(conn, fumble_chain_key(conn, roll.id)) else []
+    from cocbot.pulp.states import held_keys, names_text
+    keys = held_keys(conn, roll.campaign_id, roll.investigator_id)       # lane S1, H4: informs; never refuses
+    if keys:
+        out.append(render("s1_roll_line", lang, name=roll.investigator_name or "?", states=names_text(keys, lang)))
     p = stored(conn, roll.id)
     if p is not None:           # lane Np: the cost paid on this roll (and what is still owed)
         if p.owed:
@@ -316,7 +328,10 @@ class HealPickView(OwnedView):
         self.parent, self.roll_id, self.lang, self.roll_message = parent, roll.id, lang, roll_message
         self.healer, self.skill = roll.investigator_name or "?", roll.subject_label
         self.used = False
-        options = [discord.SelectOption(label=render("nb_heal_option", lang, name=i.name, hp=resource_value(i, "hp"),
+        with get_conn(parent.db_path) as conn:
+            dying = dying_ids(conn, roll.campaign_id, people)
+        options = [discord.SelectOption(label=render("s1_heal_option" if i.id in dying else "nb_heal_option", lang,
+                                                     name=i.name, hp=resource_value(i, "hp"),
                                                      max=resource_max(i, "hp"))[:100], value=str(i.id))
                    for i in people[:25]]
         self.select = discord.ui.Select(placeholder=label("nb_heal_pick_short", lang, 100), options=options)
@@ -343,8 +358,11 @@ class HealPickView(OwnedView):
             return
         self.stop()
         how = " + ".join(str(d) for d in dice) if dice else ""
+        from cocbot.pulp.states import dying_removed
         text = "\n".join([render("nb_healed", self.lang, healer=self.healer, skill=self.skill,
-                                 name=res.investigator.name, how=how), result_text(res, self.lang)])
+                                 name=res.investigator.name, how=how)]
+                         + [render("s1_stabilised", self.lang, name=c.name) for c in dying_removed(res.states)]
+                         + [result_text(res, self.lang)])
         await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
         try:
             await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
@@ -416,16 +434,21 @@ async def press_psychic(parent, interaction: discord.Interaction, lang: str) -> 
 async def post_check(interaction: discord.Interaction, db_path: str, subject: str, lang: str) -> bool:
     """An ordinary /check of ``subject`` for the presser, posted as /check posts it (with its usual buttons). False:
     refused, nothing rolled."""
+    return await post_check_roll(interaction, db_path, subject, lang) is not None
+
+
+async def post_check_roll(interaction: discord.Interaction, db_path: str, subject: str, lang: str):
+    """post_check, returning the roll made (None: refused, nothing rolled). Lane S1: the CON rolls read its result."""
     from apps.discord_bot.roll_views import CheckArgs, roll_embed, roll_view, run_check
     try:
         _, out = run_check(db_path, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
                            CheckArgs(subject), lang, None)
     except CheckTargetError as e:
         await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
-        return False
+        return None
     except CharacterError as e:
         await reply_error(interaction, e, ctx_for(db_path, interaction, lang))
-        return False
+        return None
     roll = out.roll
     kwargs = {"embed": roll_embed(db_path, roll, interaction.user.display_name, lang)}
     view = roll_view(db_path, roll, interaction.user.display_name, lang)
@@ -434,7 +457,7 @@ async def post_check(interaction: discord.Interaction, db_path: str, subject: st
     if roll.private:
         kwargs["ephemeral"] = True
     hold(view, await interaction.response.send_message(**kwargs))
-    return True
+    return roll
 
 
 def hold(view, sent) -> None:
@@ -615,19 +638,116 @@ class WoundNextView(_OnceView):
     """N3: after an applied /pulp wound that calls for a CON roll: "Roll CON" and "Stay conscious (Luck)" (the
     /pulp conscious action for round 1, keyed to the wound so it is charged once)."""
 
-    def __init__(self, ctx: Ctx, key: str, about: Optional[tuple] = None):
+    def __init__(self, ctx: Ctx, key: str, about: Optional[tuple] = None, hit: Optional[tuple] = None):
         super().__init__(ctx, about)
         self.key = key
+        self.hit = hit          # lane S1: (campaign id, investigator id, the hit's campaign event) in a campaign
         self.con_button = self.button("nb_btn_con", "🎲", self._con)
         self.conscious_button = self.button("nb_btn_conscious", "💪", self._conscious)
 
     async def _con(self, interaction: discord.Interaction) -> bool:
-        return await post_check(interaction, self.ctx.db_path, "CON", self.ctx.lang)
+        roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)
+        if roll is None:
+            return False
+        if self.hit is not None and not roll.met:       # lane S1, H1: a failed CON roll sets Unconscious
+            from cocbot.pulp.states import con_failed
+            from cocbot.ui.pulp_text import state_lines
+            cid, iid, ev = self.hit
+            changes = write_states(self.ctx.db_path, lambda svc: con_failed(svc, cid, iid, interaction.user.id, ev))
+            text = state_lines(changes, self.ctx.lang).lstrip("\n")
+            if text:
+                await post_followup(interaction, text)
+        return True
 
     async def _conscious(self, interaction: discord.Interaction) -> bool:
         from apps.discord_bot.pulp_views import start_spend
         return await start_spend(interaction, self.ctx, "stay_conscious", round_number=1,
                                  request_key=f"nb_conscious:{self.key}")
+
+
+def write_states(db_path: str, fn):
+    """Lane S1: one state writer (cocbot.pulp.states) in its own transaction; returns its changes."""
+    from cocbot.campaigns.service import CampaignService
+    with get_conn(db_path) as conn:
+        if conn.in_transaction:
+            conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            out = fn(CampaignService(conn))
+        except Exception:
+            conn.rollback()
+            raise
+        conn.commit()
+    return out
+
+
+async def post_followup(interaction: discord.Interaction, text: str, view=None) -> None:
+    """Lane S1: a public line after a button's own answer (its view held, so its buttons go when it times out)."""
+    extra = {"view": view} if view is not None else {}
+    try:
+        hold(view, await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none(),
+                                                   **extra))
+    except discord.HTTPException:
+        log.warning("Could not post a state line")
+
+
+class DyingView(_OnceView):
+    """Lane S1, H2: on the post for a dying hero, for that player: "Roll CON (dying)" (an ordinary CON check: a
+    success holds on for the round and posts the button again, a failure marks Dead in place of Dying) and "Avoid
+    death (all Luck)" (the /pulp cheat_death action, offered when the hero has the Luck for it and the campaign
+    allows it)."""
+
+    def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str, key: str):
+        super().__init__(ctx, (investigator_id, name))
+        self.campaign_id, self.investigator_id, self.name, self.key = campaign_id, investigator_id, name, key
+        self.con_button = self.button("s1_btn_con_dying", "🩸", self._con)
+        if _avoid_offered(ctx.db_path, campaign_id, investigator_id):
+            self.avoid_button = self.button("s1_btn_avoid_death", "💀", self._avoid)
+
+    def _dying(self) -> bool:
+        from cocbot.pulp.states import DYING, held
+        with get_conn(self.ctx.db_path) as conn:
+            return DYING in held(conn, self.campaign_id, self.investigator_id)
+
+    async def _con(self, interaction: discord.Interaction) -> bool:
+        from cocbot.pulp.states import dying_failed
+        if not self._dying():
+            await _say(interaction, render("s1_not_dying", self.ctx.lang, name=self.name))
+            return False
+        roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)
+        if roll is None:
+            return False
+        if roll.met:
+            nxt = DyingView(self.ctx, self.campaign_id, self.investigator_id, self.name, f"{self.key}:{roll.id}")
+            await post_followup(interaction, render("s1_holds", self.ctx.lang, name=self.name), nxt)
+            return True
+        write_states(self.ctx.db_path,
+                     lambda svc: dying_failed(svc, self.campaign_id, self.investigator_id, interaction.user.id))
+        await post_followup(interaction, render("s1_dies", self.ctx.lang, name=self.name))
+        return True
+
+    async def _avoid(self, interaction: discord.Interaction) -> bool:
+        from apps.discord_bot.pulp_views import start_spend
+        return await start_spend(interaction, ctx_for(self.ctx.db_path, interaction, self.ctx.lang), "avoid_death",
+                                 request_key=f"s1_avoid:{self.key}")
+
+
+def _avoid_offered(db_path: str, campaign_id: int, investigator_id: int) -> bool:
+    from cocbot.campaigns.service import CampaignService
+    with get_conn(db_path) as conn:
+        svc = CampaignService(conn)
+        p = svc._participant(campaign_id, investigator_id)
+        return p is not None and R.avoid_death_eligible(p.luck) and svc.channel_rules(campaign_id)[1].pulp_avoid_death
+
+
+def dying_view(db_path: str, changes, lang: str, key: str) -> Optional["DyingView"]:
+    """Lane S1: the buttons for the hero a change has just marked dying (None: nobody)."""
+    from cocbot.pulp.states import dying_added
+    c = dying_added(changes or ())
+    if c is None or not c.user_id:
+        return None
+    ctx = Ctx(db_path=db_path, owner_id=int(c.user_id), guild_id=None, lang=lang)
+    return DyingView(ctx, c.campaign_id, c.investigator_id, c.name, key)
 
 
 class SanityRollView(_OnceView):
@@ -658,6 +778,6 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
         log.warning("Could not tell the player the Luck correction was not posted")
 
 
-__all__ = ["PsychicAmountModal", "SanityRollView", "WoundNextView", "fumble_cost", "offer_fumble", "offer_heal",
+__all__ = ["DyingView", "PsychicAmountModal", "SanityRollView", "WoundNextView", "dying_view", "write_states", "fumble_cost", "offer_fumble", "offer_heal",
            "offer_psychic", "payment_text", "post_check", "press_fumble", "press_heal", "press_psychic",
            "psychic_label", "result_lines", "tell_luck_unseen"]

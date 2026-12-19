@@ -94,6 +94,8 @@ def sheet_embed(svc: InvestigatorService, inv: Investigator, guild_id: Optional[
         conditions = CampaignService(svc.conn).conditions(cctx.campaign.id, inv.id)
         title, text = campaign_sheet_note(cctx.campaign.name, [c.label for c in conditions], lang)
         embed.add_field(name=title, value=text, inline=False)
+        from cocbot.pulp.states import keys_of, mark_sheet      # lane S1, H4: the states beside HP
+        mark_sheet(embed, keys_of(conditions), lang)
     from apps.discord_bot.sheet_rest_views import add_main_parts      # lane B1: money, weapons, fellows, portrait
     return add_main_parts(svc.conn, embed, shown, lang)
 

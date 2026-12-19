@@ -71,6 +71,9 @@ def _lines(res: QuickResult, lang: str) -> List[str]:
         loss = sanity_loss(c)
         if loss:
             lines.append(render("qa_san_insanity", lang, loss=loss))
+    if res.states:                          # lane S1: the states the change set or removed
+        from cocbot.pulp.states import change_lines
+        lines += change_lines(res.states, lang)
     return lines
 
 

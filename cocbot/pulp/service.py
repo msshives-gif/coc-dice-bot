@@ -117,6 +117,7 @@ class PulpActionResult:
     private: bool = False                     # stored in detail_json; True only on actions made before lane Kv (CX7)
     event_id: int = 0
     replayed: bool = False
+    states: Tuple = ()                        # lane S1: states the HP change removed (not stored; empty on a replay)
 
 
 @dataclass(frozen=True)
@@ -178,13 +179,15 @@ class PulpPreview:
     talent_key: Optional[str] = None          # talent_spend
     san_before: Optional[int] = None          # halve_sanity (lane Rs2): SAN now and after the remaining loss
     san_after: Optional[int] = None
+    held_states: Optional[Tuple[str, ...]] = None   # avoid_death in a campaign (lane S1): the bot's states held now
 
     def expected(self) -> PulpExpectation:
         """DX1: the expectation a confirmation of this preview carries to its action."""
         return PulpExpectation(self.investigator_id, self.campaign_id, self.luck, self.cost)
 
 
-_DETAIL_FIELDS = [f.name for f in dataclasses.fields(PulpActionResult) if f.name not in ("event_id", "replayed")]
+_DETAIL_FIELDS = [f.name for f in dataclasses.fields(PulpActionResult)
+                  if f.name not in ("event_id", "replayed", "states")]
 
 
 def _result_from_row(row: sqlite3.Row, replayed: bool) -> PulpActionResult:
@@ -639,11 +642,14 @@ class PulpService:
              json.dumps(detail, ensure_ascii=False, sort_keys=True),
              request_key if request_key is not None else (None if request_id is None else str(request_id))))
         event_id = int(cur.lastrowid)
+        states: tuple = ()
         if provisional.applied is False:
             pass                                  # heal in a campaign: recorded only; the Keeper applies it
         elif hero.ctx is not None:
+            self.campaigns.last_states = ()
             self.campaigns.pulp_change_in_tx(actor_id, campaign_id, inv.id, kind, luck_before, luck_after,  # type: ignore[arg-type]
                                              hp_before, hp_after, event_id)  # type: ignore[arg-type]
+            states = self.campaigns.last_states
             if san_changes:       # lane Rs2: the event /adjust writes (player as actor), so the Keeper can revert it
                 self.campaigns._set_value(campaign_id, inv.id, "san", san_after)  # type: ignore[arg-type]
                 self.campaigns._log(campaign_id, actor_id, "resource", inv.id, "san", san_before, san_after,  # type: ignore[arg-type]
@@ -662,7 +668,7 @@ class PulpService:
                 (*args, inv.id, str(actor_id), luck_before))
             if cur.rowcount != 1:
                 raise InvalidState(Msg("luck_changed"))
-        return dataclasses.replace(provisional, event_id=event_id)
+        return dataclasses.replace(provisional, event_id=event_id, states=states)
 
     @staticmethod
     def _need(luck: int, cost: int) -> None:
@@ -808,6 +814,9 @@ class PulpService:
         elif kind == "avoid_death":
             terms = self._avoid_death_terms(hero, luck)
             extra = {"luck_min": R.AVOID_DEATH_MIN, "heal_bonus": R.AVOID_DEATH_HEAL_BONUS}
+            if hero.ctx is not None:            # lane S1, H5: the states the bot holds (none tracked outside a campaign)
+                from cocbot.pulp.states import held_keys
+                extra["held_states"] = held_keys(self.conn, hero.ctx.campaign.id, hero.inv.id)
         elif kind == "ignore_fumble":
             terms = self._ignore_fumble_terms(hero, luck)
         elif kind == "halve_sanity":

@@ -1,0 +1,68 @@
+"""Lane S1: the states a wound leaves on a Pulp hero in a campaign (cocbot.pulp.states; docs/PULP.md "States the bot
+holds"). Ada (Pulp, in Masks at TABLE): HP at most 24. By hand: a hit of 12 from 10 is at least half the maximum and
+reaches 0, so Dying and Unconscious; a hit of 30 from 10 is at least the maximum, so Dead.
+"""
+import unittest
+
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests.test_lane_nb import Message
+from tests.test_lane_rs import ALICE, ERIN, KEEPER, TABLE
+
+
+class LaneS1Tests(rs.RsBase):
+    def active(self):
+        return self.q("SELECT state_key FROM campaign_conditions WHERE investigator_id=? AND removed_at IS NULL "
+                      "AND state_key IS NOT NULL ORDER BY condition_id", self.ada_id)
+
+    def test_dying_is_held_until_first_aid_stabilises(self):
+        self.put(hp=10, luck=50)
+        call = self.pulp_cmd("wound", play.it(ALICE, TABLE), 12)
+        self.assertEqual(self.active(), [("dying",), ("unconscious_zero",)])
+        self.assertIn("marks **Ada**: **Dying, Unconscious**", play.text_of(call))
+        view = call[2]["view"]
+        self.assertEqual([b.label for b in view.children], ["Roll CON (dying)", "Avoid death (all Luck)"])
+        play.feed(0, 3)                                         # CON 55: 30 holds on
+        i = play.it(ALICE, TABLE, message=Message())
+        self.arun(view.con_button.callback(i))
+        (args, kw), = i.followup.calls
+        self.assertIn("holds on this round", args[0])
+        self.assertEqual(self.active(), [("dying",), ("unconscious_zero",)])
+        # Erin's First Aid: the chooser lists the dying Ada first, marked; healing her stabilises her
+        with self.conn() as c:
+            from cocbot.characters.service import InvestigatorService
+            InvestigatorService(c).set_skill(ERIN, self.erin_id, "First Aid", 60)
+        self.put(iid=self.erin_id, hp=20)
+        play.feed(0, 3)
+        roll = play.it(ERIN, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(roll, "First Aid", 0, None, True, False, None))
+        press = play.it(ERIN, TABLE, message=Message())
+        self.arun(roll.response.calls[0][2]["view"].heal_button.callback(press))
+        chooser = press.response.calls[0][2]["view"]
+        self.assertEqual(chooser.select.options[0].label, "🩸 DYING · Ada (HP 0/24)")
+        chooser.select._values = [str(self.ada_id)]
+        play.feed(3)
+        pick = play.it(ERIN, TABLE)
+        self.arun(chooser.select.callback(pick))
+        self.assertIn("**Ada** is stabilised", pick.followup.calls[0][0][0])
+        self.assertEqual(self.active(), [])
+
+    def test_dead_stays_through_a_gain_and_goes_with_the_hit(self):
+        from cocbot.campaigns.service import CampaignService
+        self.put(hp=10)
+        self.kadjust(hp="-30")
+        self.assertEqual(self.active(), [("dead",)])
+        hit = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='hp'")[0][0]
+        self.assertIn("still marked **Dead**", play.text_of(self.adjust(hp="+5")))
+        self.assertEqual(self.active(), [("dead",)])
+        gain = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='hp'")[0][0]
+        with self.conn() as c:
+            svc = CampaignService(c)
+            svc.revert(KEEPER, self.cid, gain)                  # 5 -> 0: a revert that lowers HP sets nothing
+            self.assertEqual(self.active(), [("dead",)])
+            svc.revert(KEEPER, self.cid, hit)                   # 0 -> 10: the hit is undone, and Dead with it
+        self.assertEqual(self.active(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

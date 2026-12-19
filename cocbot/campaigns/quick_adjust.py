@@ -65,6 +65,8 @@ class QuickResult:
     # the campaign's ruleset, read under the lock from the rules every campaign reader uses (CampaignService
     # .channel_rules, as CampaignService.context does): /pulp wound answers for a participant exactly when it is Pulp
     ruleset: str = ""
+    states: Tuple = ()                  # lane S1: cocbot.pulp.states.StateChange, the states the change set or removed
+    hp_event_id: Optional[int] = None   # lane S1: the campaign event of the HP change (the hit), when one was written
 
     @property
     def written(self) -> bool:
@@ -99,6 +101,8 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         current = {f: resource_value(inv, f) for f in RESOURCES}
         targets = parse_adjust(given, current)          # the grammar, against the values read under the lock
         changes: List[QuickChange] = []
+        states: tuple = ()
+        hp_event: Optional[int] = None
         for field, target in targets.items():
             maximum = resource_max(inv, field)
             if maximum is None:
@@ -121,15 +125,19 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                 continue
             if svc._set_value(camp.id, inv.id, c.field, c.new) != 1:                         # cannot happen under the lock; never write half
                 raise InvalidState(Msg("not_in_campaign"))
-            svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean,
-                     ref_id=QUIET_REF if quiet else None)                  # lane Un fix, F1
+            ev = svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean,
+                          ref_id=QUIET_REF if quiet else None)             # lane Un fix, F1
+            if c.field == "hp":                 # lane S1: what the hit (or the gain) did to the hero's state
+                from cocbot.pulp.states import after_hp
+                hp_event = ev
+                states = after_hp(svc, camp.id, inv.id, c.old, c.new, c.maximum, actor_id, ev, c.loss or None)
         if after is not None:
             after(svc, camp, inv, tuple(changes))
     except Exception:
         conn.rollback()
         raise
     conn.commit()
-    return QuickResult(camp, inv, tuple(changes), clean, ruleset)
+    return QuickResult(camp, inv, tuple(changes), clean, ruleset, states, hp_event)
 
 
 # --- who may act --------------------------------------------------------------------------------------------------

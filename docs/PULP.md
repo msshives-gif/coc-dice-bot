@@ -752,14 +752,42 @@ mention them: offering them to Pulp heroes as well is **ours**.
 | 2.13 | Mooks are out of the fight at half hit points; average mook statistics | 63 | ref |
 | 2.14 | Combat tweaks: escaping melee (Dodge opposed by Fighting), knockout maneuver (1 damage), shooting through cover, prone modifiers, suppressing fire | 63-65 | ref |
 | 2.15 | Natural healing 2 hit points a day (3 with Quick Healer, or after a successful daily Medicine roll); First Aid and Medicine each restore 1D4 (4 on an Extreme success, optional for ordinary First Aid). Our reading, not the book's words: Quick Healer and a Medicine success together give 4 a day | 37-38, 66 | assist (applied to the sheet; in a campaign too, logged in its history. A Pulp hero's successful First Aid or Medicine check carries **Heal**, once: the healing `/pulp heal` gives for that kind, Extreme read from the roll. Outside a campaign it heals the roller's own investigator; in a campaign's channel it asks whom to heal, the roller's own investigator or another active participant, listing only those below their maximum HP (no button when nobody is), and the healing goes through `/adjust`'s writer with the roller as actor, posted and in the history; standard 7e has no healing amount in the bot, so no button there) |
-| 2.16 | No major wounds for heroes. One hit for the hero's full maximum kills; one hit for half the maximum or more that also takes the hero to 0 means dying; otherwise 0 hit points is unconscious; half or more in one hit while still above 0 needs a CON roll to stay conscious | 66 | assist (`/pulp wound` lowers HP by the damage, never below 0, and says what the hit means: in a campaign through `/adjust`'s writer, posted and revertible by the Keeper; `apply:False` only says what it would mean; the outcome is also shown when `/adjust` or `/keeper adjust` lowers HP by a relative amount in a Pulp campaign, exactly when `/pulp wound` would answer) |
-| 2.17 | Dying: CON roll at the end of each round or die; First Aid stabilizes; near-death costs 0/1 SAN | 66 | ref |
+| 2.16 | No major wounds for heroes. One hit for the hero's full maximum kills; one hit for half the maximum or more that also takes the hero to 0 means dying; otherwise 0 hit points is unconscious; half or more in one hit while still above 0 needs a CON roll to stay conscious | 66 | assist (`/pulp wound` lowers HP by the damage, never below 0, and says what the hit means: in a campaign through `/adjust`'s writer, posted and revertible by the Keeper; `apply:False` only says what it would mean; the outcome is also shown when `/adjust` or `/keeper adjust` lowers HP by a relative amount in a Pulp campaign, exactly when `/pulp wound` would answer. In a campaign the outcome is also held: dead, dying and unconscious become conditions the bot sets, see "States the bot holds" below) |
+| 2.17 | Dying: a CON roll when each round ends, or death; First Aid stabilizes; near-death costs 0/1 SAN | 66 | assist (the post for a dying hero carries **Roll CON (dying)** and **Avoid death (all Luck)** for that player; a First Aid heal, or any gain above 0, ends Dying; see "States the bot holds"; the Sanity cost is the Keeper's) |
 | 2.18 | Blaze of Glory: one final action with a bonus die, then the hero is dead | 69 | ref |
 | 2.19 | Development phase: self-help success +1D10 SAN, failure -1 SAN; key connection gives a bonus die and ends indefinite insanity; rare award of a new talent | 69 | assist (talents are added or removed later with `/pulp talent_add` and `/pulp talent_remove`, on finished heroes only: a draft's talents belong to the Talents step. Each change is written to the history of every active campaign the hero plays in, and announced at the table when made in a campaign channel) |
 | 2.20 | Optional Luck limits: cap of 10 or 25 Luck per roll; fumble/malfunction avoidance off or 25 Luck; Sanity halving off; Avoiding Certain Death off | 70 | auto (campaign rules; the per-roll cap also works as a house rule in a standard 7e campaign) |
 | 2.21 | Optional: Keeper grants a flat 10, 20 or 30 Luck instead of the recovery roll; Luck awards during play | 70 | assist (Keeper adjust, existing) |
 | 2.22 | Optional: dual wielding (penalty die on every attack; fumble on 96-100 with a target of 50+, 90-100 below 50) | 71 | ref |
 | 2.23 | Optional: dodge fumble/critical consequences, critical benefits, alcohol table, alternative NPC Luck, Mythos gain in development | 70-73 | none |
+
+### States the bot holds
+
+For a Pulp hero playing in a campaign (pp. 66-67; items 2.16, 2.17, 2.3), wherever an applied hit's outcome is
+worked out (`/pulp wound`, Tough Guy's **Enter the damage**, `/adjust`, `/keeper adjust`, the Keeper Console's
+Adjust, a table's **Apply**) the bot keeps what the hit did as conditions it sets on the participant (migration 117
+marks them as the bot's, so a Keeper's own free-text condition is never taken for one):
+
+| State | Set when | Removed when |
+|---|---|---|
+| Dead | one hit of at least the maximum; or a dying hero's **Roll CON (dying)** fails (in place of Dying) | only by the Keeper (Remove condition, or Revert of its history line), or by reverting the hit |
+| Dying, with Unconscious | one hit of at least half the maximum that takes the hero to 0 | any gain that takes hit points above 0 (a heal, Scratch, Avoiding Certain Death, an adjust, reverting the hit) |
+| Unconscious (from 0) | 0 hit points from a smaller hit | the same as Dying |
+| Unconscious (CON roll) | the wound's **Roll CON** (to stay conscious, above 0) fails; **Stay conscious (Luck)** sets nothing | by the Keeper (the post that set it says so), or by reverting the hit |
+
+- Each state set or removed is a condition line in the campaign history, under whoever made the change; the post
+  that made it says so, and the sheets (the player's and the Keeper's), the Console's roster and detail show the
+  states beside hit points.
+- A dying hero's post carries, for that player only, **Roll CON (dying)** (an ordinary CON check: a success holds on
+  for the round and posts the button again; a failure marks Dead) and **Avoid death (all Luck)**, offered when the
+  hero has 30 Luck or more and the campaign allows it. The Heal chooser of a First Aid or Medicine roll lists dying
+  participants first, marked, and a heal that ends Dying says the hero is stabilised (First Aid's 1D4, or 4 on an
+  Extreme success, as item 2.15 gives).
+- A roll by a participant marked unconscious, dying or dead carries one line saying so; nothing is refused, the
+  Keeper decides. Avoiding Certain Death for a hero not marked dying or dead says first that it spends all their
+  Luck for no effect on their state; it is still allowed.
+- Dead is not removed by a gain: the post of a gain says it is still marked. Reading ours: a dead hero's later
+  Avoiding Certain Death leaves Dead for the Keeper to remove.
 
 ## 3. Sanity (chapter 5)
 
@@ -828,6 +856,19 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   interaction once, so this needs a fault outside the bot;
 - a participant's `/pulp heal` in a campaign is logged in its history as Pulp healing, which the Keeper cannot
   revert (as Scratch); a wrong heal is corrected with `/keeper adjust`;
+- the states the bot holds (Dead, Dying, Unconscious; "States the bot holds") cover Pulp heroes playing in a
+  campaign only: a standard 7e investigator's wounds are not covered yet (no major wounds, no dying), and a personal
+  hero outside a campaign holds no states (the wound post still says what the hit means);
+- a hit on a hero already at 0 hit points writes nothing, so it sets no state (a hit for the maximum on a dying
+  hero does not mark Dead): the Keeper adds it;
+- the state of a CON roll (to stay conscious, or while dying) is read when the roll is made: Luck spent on that roll
+  afterwards does not change it, and the Keeper removes the condition; a dying hero's **Roll CON (dying)** is offered
+  on each post again, not tied to rounds, so the table says when the round ends; a CON check typed with `/check`
+  sets nothing;
+- reverting a heal that ended Dying lowers hit points back but does not mark Dying again: the Keeper reverts the
+  "removed condition" lines in the history too;
+- a table's **Apply** that leaves a hero dying says so but carries no dying buttons; the player uses
+  `/pulp cheat_death` and `/check CON`;
 - `/pulp wound` lowers HP by the damage typed: talents that reduce damage (Stout Constitution, Insane constitution)
   are taken off by the player before typing it (Tough Guy's comes from the receipt of its Luck payment);
 - when a roll was stored but its message could not be shown (the warning that points to `/rolls`), the roll's

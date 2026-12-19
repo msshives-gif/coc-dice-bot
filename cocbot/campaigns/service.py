@@ -90,6 +90,7 @@ class Condition:
     label: str
     added_by: str
     added_at: str
+    state_key: Optional[str] = None     # lane S1: set by the bot (cocbot.pulp.states); None: a Keeper's condition
 
 
 @dataclass(frozen=True)
@@ -619,10 +620,10 @@ class CampaignService:
     def conditions(self, campaign_id: int, investigator_id: int) -> Tuple[Condition, ...]:
         """Internal read: callers have already authorized (Keeper ``entry`` or the owner's own ``context``)."""
         rows = self.conn.execute(
-            "SELECT condition_id, campaign_id, investigator_id, label, added_by, added_at FROM campaign_conditions "
-            "WHERE campaign_id=? AND investigator_id=? AND removed_at IS NULL ORDER BY condition_id",
-            (int(campaign_id), int(investigator_id))).fetchall()
-        return tuple(Condition(int(r[0]), int(r[1]), int(r[2]), r[3], r[4], r[5]) for r in rows)
+            "SELECT condition_id, campaign_id, investigator_id, label, added_by, added_at, state_key "
+            "FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND removed_at IS NULL "
+            "ORDER BY condition_id", (int(campaign_id), int(investigator_id))).fetchall()
+        return tuple(Condition(int(r[0]), int(r[1]), int(r[2]), r[3], r[4], r[5], r[6]) for r in rows)
 
     def roster(self, actor_id: object, campaign_id: int) -> List[RosterEntry]:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
@@ -684,10 +685,15 @@ class CampaignService:
             raise InvalidState(Msg("confirm_needed"))
         if not changes:
             return []
+        from cocbot.pulp.states import after_hp     # lane S1
+        self.last_states = ()
         with self._tx():
             for c in changes:
                 self._set_value(campaign_id, investigator_id, c.field, c.new)
-                self._log(campaign_id, actor_id, "resource", investigator_id, c.field, c.old, c.new, reason)
+                ev = self._log(campaign_id, actor_id, "resource", investigator_id, c.field, c.old, c.new, reason)
+                if c.field == "hp":
+                    self.last_states = after_hp(self, campaign_id, investigator_id, c.old, c.new, c.maximum,
+                                                actor_id, ev)
         return changes
 
     def add_condition(self, actor_id: object, campaign_id: int, investigator_id: int, label: object,
@@ -752,6 +758,8 @@ class CampaignService:
         args = (int(campaign_id),) + ((int(investigator_id),) if investigator_id is not None else ()) + (int(limit),)
         return [self._event(campaign_id, r[0]) for r in self.conn.execute(sql, args)]  # type: ignore[misc]
 
+    last_states: tuple = ()     # lane S1: the states the last adjust, revert or Pulp HP change set or removed
+
     def revert(self, actor_id: object, campaign_id: int, event_id: int, reason: Optional[str] = None) -> Event:
         """Undo one resource/condition event by recording a new, opposite event.
 
@@ -783,6 +791,10 @@ class CampaignService:
                 self._set_value(campaign_id, ev.investigator_id, ev.field, old)
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, ev.field, current, old,
                                    reason, reverts=ev.id)
+                if ev.field == "hp":                    # lane S1: the states the reverted change set go with it
+                    from cocbot.pulp.states import after_revert
+                    self.last_states = after_revert(self, campaign_id, ev.investigator_id, ev.id, current, old,
+                                                    actor_id)
             elif ev.kind == "condition_add":
                 n = self.conn.execute("UPDATE campaign_conditions SET removed_by=?, "
                                       "removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
@@ -967,8 +979,10 @@ class CampaignService:
             self._log(campaign_id, actor_id, f"pulp_{kind}", investigator_id, "luck", luck_before, luck_after, None,
                       ref_id=pulp_event_id)
         if hp_after is not None and hp_after != hp_before:
-            self._log(campaign_id, actor_id, "pulp_hp", investigator_id, "hp", hp_before, hp_after, None,
-                      ref_id=pulp_event_id)
+            ev = self._log(campaign_id, actor_id, "pulp_hp", investigator_id, "hp", hp_before, hp_after, None,
+                           ref_id=pulp_event_id)
+            from cocbot.pulp.states import after_hp     # lane S1: a gain above 0 ends Dying
+            self.last_states = after_hp(self, campaign_id, investigator_id, hp_before, hp_after, None, actor_id, ev)
 
 
 class _Transaction:

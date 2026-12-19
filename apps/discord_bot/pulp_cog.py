@@ -97,12 +97,16 @@ async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, 
     revertible by the Keeper) and posted; a personal hero's sheet privately. ``note``: a line put first (Tough Guy).
     False: refused, nothing written."""
     camp = hero.ctx.campaign.name if hero.ctx is not None else None
+    changes, hit = (), None             # lane S1: the states the hit set, and the hit's campaign event
     try:
         with get_conn(db_path) as conn:
             if hero.ctx is not None:
                 res = player_adjust(conn, interaction.user.id, ctx.channel_id, {"hp": f"-{damage}"})
                 c = res.changes[0]
                 w, written = R.wound_outcome(c.maximum, c.old, damage), res.written
+                changes = res.states
+                if res.hp_event_id is not None:
+                    hit = (res.campaign.id, hero.inv.id, res.hp_event_id)
             else:
                 w, new = PulpService(conn).wound_personal(interaction.user.id, damage, interaction.guild_id,
                                                           ctx.channel_id)
@@ -113,8 +117,13 @@ async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, 
     nxt = None
     if written and w.outcome == "con_roll":     # lane Nb, N3: the CON roll, and staying conscious with Luck
         from apps.discord_bot.pulp_next import WoundNextView
-        nxt = WoundNextView(ctx, str(interaction.id), (hero.inv.id, hero.inv.name))
-    text = wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents, applied=written)
+        nxt = WoundNextView(ctx, str(interaction.id), (hero.inv.id, hero.inv.name), hit)
+    if nxt is None:                             # lane S1, H2: a dying hero's buttons
+        from apps.discord_bot.pulp_next import dying_view
+        nxt = dying_view(db_path, changes, ctx.lang, str(interaction.id))
+    from cocbot.ui.pulp_text import state_lines
+    text = wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents, applied=written) + state_lines(changes,
+                                                                                                         ctx.lang)
     await send_parts(interaction, f"{note}\n{text}" if note else text, public=hero.ctx is not None, view=nxt)
     return True
 
