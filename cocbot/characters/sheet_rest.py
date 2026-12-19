@@ -72,8 +72,8 @@ def _dollars(n: int) -> str:
 
 
 def money_for(credit_rating: int) -> Money:
-    """Spending level, cash and assets for a Credit Rating (Keeper Rulebook p. 47, the 1920s figures; docs/PULP.md
-    1.21: this bot uses them for standard and Pulp games alike)."""
+    """Spending level, cash and assets for a Credit Rating (Keeper Rulebook p. 47, the 1920s column; Pulp Cthulhu p. 42
+    gives the same figures for the 1930s; docs/PULP.md 1.21). The modern-day column is not here."""
     cr = int(credit_rating or 0)
     if cr <= 0:
         return Money("$0.50", "$0.50", None)

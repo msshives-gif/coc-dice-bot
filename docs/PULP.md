@@ -37,7 +37,7 @@ form); **none** = not modelled (Keeper handles it).
 | 1.18 | Quick-fire creation: 90 in the core characteristic and 80, 70, 60, 60, 50, 50, 40 in the others; skill array 80, 70, 70, 60, 60, 50, 50, 50, 40 over eight occupation skills and Credit Rating; five other skills +20; then archetype points | 41 | ref (the characteristic array is shown as a hint on the entry forms; the skill array is not offered) |
 | 1.19 | Optional: hit points (CON+SIZ)/10 for low pulp | 42 | auto (per-hero switch in Pulp options, drafts only) |
 | 1.20 | Optional: number of talents 0, 1, 3 or (high pulp) 4 instead of 2 | 8, 42 | auto (per-hero setting in Pulp options, 0-4, default 2, drafts only; a campaign's talents number is compared at join and shown as a note, not a block) |
-| 1.21 | Cash and assets by Credit Rating; living standards | 35, 42; Keeper Rulebook 47 | auto (our choice: the Keeper Rulebook's 1920s figures for standard and Pulp games alike, not the Pulp book's 1930s table; see "The rest of the sheet") |
+| 1.21 | Cash and assets by Credit Rating; living standards | 35, 42; Keeper Rulebook 47 | auto (the Pulp book's 1930s table, p. 42, and the Keeper Rulebook's 1920s column, p. 47, hold the same figures, so one set serves both rulesets; the Keeper Rulebook's modern-day column is not in the bot; see "The rest of the sheet") |
 | 1.22 | Backstory tables (description, ideology, significant people, possessions, traits) | 38-41 | none |
 
 ### Specializations
@@ -681,7 +681,7 @@ The paper investigator sheet's other parts are on the bot's sheet too (migration
   damage as text (`1D8+DB`), range, attacks, ammo and a malfunction number (1-100); the last three share one box of
   the form (`attacks / ammo / malfunction`). Each is shown with the skill's value (the investigator's own, else the
   base) and its half and fifth.
-- **Money** (Keeper Rulebook p. 47, the 1920s figures; our choice for both rulesets): spending level, cash and assets
+- **Money** (Keeper Rulebook p. 47, the 1920s column; Pulp Cthulhu p. 42 gives the same figures for the 1930s): spending level, cash and assets
   follow Credit Rating (0: $0.50 cash and spending, no assets; 1-9: cash x1, assets x10, spending $2; 10-49: x2,
   x50, $10; 50-89: x5, x500, $50; 90-98: x20, x2000, $250; 99: $50,000, $5 million or more, $5,000). The player can
   type over cash and assets (they change in play); until then each says "from Credit Rating", and a blank box goes
