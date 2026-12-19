@@ -36,10 +36,11 @@ def _luck_paid(conn, roll: Roll) -> bool:
 
 
 def _combat(conn, roll: Roll) -> bool:
-    """A Fighting or Firearms skill (any specialization: their categories) or Dodge: never pushed."""
+    """A Fighting or Firearms skill (any specialization: their categories), Dodge or Artillery (closing sweep C, C-11:
+    Keeper Rulebook p. 59): never pushed."""
     if roll.subject_kind != "skill" or not roll.subject_key:
         return False
-    if roll.subject_key == "dodge":
+    if roll.subject_key in ("dodge", "artillery"):
         return True
     r = conn.execute("SELECT category_key FROM skill_defs WHERE key=?", (roll.subject_key,)).fetchone()
     return r is not None and r[0] in ("combat", "shooting")
@@ -73,7 +74,7 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
     if no_push(svc.conn, roll):
         return Msg("fx12a_no_push_judged")
     if _combat(svc.conn, roll):
-        return Msg("push_not_combat")
+        return Msg("cs_c_push_not_combat")
     if _attack(svc.conn, roll):                 # sweep C: a Throw made as an attack (Keeper Rulebook p. 85)
         return Msg("sw_c_push_attack")
     from cocbot.pulp.psychic import suspended_use       # fix run Y, Y6: refused as the first roll would be now

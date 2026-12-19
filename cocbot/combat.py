@@ -145,6 +145,52 @@ def weapon_default(name: Optional[str]) -> Optional[dict]:
     return None
 
 
+def is_chainsaw(name: Optional[str]) -> bool:
+    """Closing sweep C, C-9: the weapon is one the weapons tables mark as a chainsaw (Keeper Rulebook p. 406, Pulp
+    Cthulhu p. 262): its name matches a data/combat_weapons.json entry with "fumble": "double", or it is the name of a
+    data/combat_weapon_list.json entry marked so."""
+    row = weapon_default(name)
+    if row is not None and row.get("fumble") == "double":
+        return True
+    from cocbot import weapon_list
+    low = (name or "").strip().casefold()
+    return bool(low) and any(w.get("fumble") == "double" and low in (str(w.get("en", "")).casefold(),
+                                                                    str(w.get("zh", "")).casefold())
+                             for w in weapon_list.weapons())
+
+
+def chainsaw_fumble_min(basis: int, rules) -> int:
+    """C-9: the lowest roll that is a fumble with a chainsaw: twice the usual fumble chance for this roll (the band of
+    cocbot.mechanics.checks.success_level doubled downward from 100: 96-100 becomes 91-100, 100 alone becomes 99-100;
+    the counting is ours)."""
+    usual = (101 - int(rules.fumble_low_skill_min)) if int(basis) < int(rules.fumble_low_skill_threshold) else 1
+    return 101 - 2 * usual
+
+
+def chainsaw_fumbled(natural: int, basis: int, rules) -> bool:
+    return int(natural) > int(rules.critical_max) and int(natural) >= chainsaw_fumble_min(basis, rules)
+
+
+def chainsaw_only(conn: sqlite3.Connection, investigator_id: Optional[int], skill_key: Optional[str]) -> bool:
+    """C-9: every weapon on the sheet for this skill is a chainsaw (judged at the roll, as malfunctions are)."""
+    if investigator_id is None or not skill_key:
+        return False
+    from cocbot.characters.sheet_rest import load_weapons
+    ws = [w for w in load_weapons(conn, int(investigator_id)) if w.skill_key == skill_key]
+    return bool(ws) and all(is_chainsaw(w.name) for w in ws)
+
+
+def chainsaw_level(conn: sqlite3.Connection, subject_kind: Optional[str], investigator_id: Optional[int],
+                   skill_key: Optional[str], natural: int, required: int, rules, level):
+    """C-9: the level of a roll of a skill whose only weapons are chainsaws: a fumble across the doubled range."""
+    from cocbot.mechanics.checks import SuccessLevel
+    if level in (SuccessLevel.FUMBLE, SuccessLevel.CRITICAL) or subject_kind != "skill":
+        return level
+    if not chainsaw_only(conn, investigator_id, skill_key):
+        return level
+    return SuccessLevel.FUMBLE if chainsaw_fumbled(natural, required, rules) else level
+
+
 def impales_why(fam: Optional[str], skill_key: Optional[str], name: str, setting: Optional[int],
                 formula: Optional[str] = None) -> Tuple[bool, str, Optional[dict]]:
     """Whether a weapon can impale, and why (the source said on the damage post): 'sheet' (the player's yes/no on the
@@ -564,17 +610,15 @@ HH_BACK_KEY = "hh_back:{}"           # fx13y: the request id of a payment's give
 def hh_paid_rolls(conn: sqlite3.Connection, investigator_id: int) -> dict:
     """fx13c: {attack roll id: pulp_events id} of the hero's Heavy Hitter payments tied to an attack; fx13y: a payment
     given back (give_back_heavy_hitter) no longer counts."""
+    rows = [(int(event_id), json.loads(detail or "{}")) for event_id, detail in conn.execute(
+            "SELECT event_id, detail_json FROM pulp_events WHERE kind='talent_spend' AND investigator_id=? "
+            "ORDER BY event_id", (int(investigator_id),))]
+    back = {int(d["hh_back_of"]) for _, d in rows if d.get("hh_back_of") is not None}
     out = {}
-    back = set()
-    for event_id, detail, request_id in conn.execute(
-            "SELECT event_id, detail_json, request_id FROM pulp_events WHERE kind='talent_spend' AND investigator_id=? "
-            "ORDER BY event_id", (int(investigator_id),)):
-        d = json.loads(detail or "{}")
-        if d.get("hh_back_of") is not None:
-            back.add(int(d["hh_back_of"]))
-        elif d.get("talent_key") == HH_KEY and d.get("talent_roll") is not None:
-            out.setdefault(int(d["talent_roll"]), int(event_id))
-    return {r: e for r, e in out.items() if e not in back}
+    for event_id, d in rows:        # closing sweep C, C-6: a payment given back does not hide a later one for the roll
+        if d.get("talent_key") == HH_KEY and d.get("talent_roll") is not None and event_id not in back:
+            out.setdefault(int(d["talent_roll"]), event_id)
+    return out
 
 
 def give_back_heavy_hitter(conn: sqlite3.Connection, roll_ids, actor: object, why: str) -> list:
@@ -710,6 +754,8 @@ def _side_kind(conn: sqlite3.Connection, roll) -> str:
     fam = family(conn, roll.subject_key)
     if fam in (FIREARM, BOW):
         return "shot"                                    # fx12b: a firearm or bow attack is not opposed (K p. 113)
+    if fam == THROWN:
+        return "throw"                                   # closing sweep C, C-7: dodged as a Fighting attack (K p. 108)
     return "fight" if fam == MELEE else "other"
 
 
@@ -724,8 +770,8 @@ def attack_case(conn: sqlite3.Connection, first, second):
     pair = {a, b}
     if "shot" in pair:              # fx12b: a firearm (or a bow, treated like one: K p. 108) is never opposed
         return "firearm", (first if a == "shot" else second)
-    if pair == {"fight", "dodge"}:
-        return "dodge", (first if a == "fight" else second)
+    if pair == {"fight", "dodge"} or pair == {"throw", "dodge"}:   # C-7: a thrown attack dodged as Fighting is
+        return "dodge", (first if a in ("fight", "throw") else second)
     if pair == {"number", "dodge"}:
         return "dodge", (first if a == "number" else second)
     if a == "fight" and b == "fight":

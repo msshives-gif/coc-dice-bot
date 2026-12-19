@@ -75,7 +75,7 @@ Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_opt
 
 ### Target values
 
-Stored targets range from 0 to 999 (migration 014; databases that applied its first 1–100 version are rebuilt by migration 015, see §4): skills and Luck can be 0, and improved skills can exceed 100. The special results are unchanged by the target: 01 is always a Critical (or 01–N under a campaign's critical range), 100 is always a Fumble, and 96–99 are Fumbles under the RAW fumble rule when the number the roll had to reach (target, half or fifth, by the required difficulty) is below 50. A target of 0 has no reachable success level, so Luck is never offered for it.
+Stored targets range from 0 to 999 (migration 014; databases that applied its first 1–100 version are rebuilt by migration 015, see §4): skills and Luck can be 0, and improved skills can exceed 100. The special results are unchanged by the target: 01 is always a Critical (or 01–N under a campaign's critical range), 100 is always a Fumble, and 96–99 are Fumbles under the RAW fumble rule when the number the roll had to reach (target, half or fifth, by the required difficulty) is below 50. A target of 0 has no reachable success level, so Luck is never offered for it. Closing sweep C (Pulp Cthulhu p. 62): under Pulp rules a roll Luck lowers to 01 is an Extreme success, so a required Hard or Extreme level whose threshold rounds down to 0 (a skill of 1 to 4, or 1 to 9 for Extreme) can still be bought, with 01; two levels bought with the same 01 are one offer.
 
 **Luck recovery** (standard 7e, Keeper Rulebook p. 99, part of the optional rule for spending Luck; lane Lk): after each session 1D100 for each investigator, as for an improvement check: above current Luck adds 1D10, equal or under adds nothing; Luck never passes 99, and starting Luck plays no part. In a campaign the Keeper rolls it for the whole table with `/keeper luck_recovery` (only while the campaign's Luck spending is on; docs/CAMPAIGNS.md section 5); outside campaigns the player rolls it with `/pulp recover`. Pulp's own recovery (2D10+10 or 1D10+5, at the start of a session) is in docs/PULP.md 2.9.
 
@@ -164,7 +164,7 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 
 A failed check can be pushed once: a second and last try at the same goal, for which the player says what extra effort or risk the investigator takes (Keeper Rulebook pp. 84-85). Our reading of the book:
 
-* Only skill and characteristic checks: not Luck or Sanity rolls (p. 85), not a fumble, which happens at once (p. 89), not a roll that is itself pushed, and not a roll that took Luck, since Luck cannot change a pushed roll (p. 99). Combat rolls are made with `/check` (section 13) and a Fighting, Firearms or Dodge roll is never pushed (p. 85); an opposed roll cannot be pushed (p. 90; section 9). Ours: a roll whose Luck went to a talent part declared with it counts as one that took Luck. Ours too (fix run FX12A, from pp. 85 and 120): a CON roll the bot judges (the dying roll, the hourly roll, a Major Wound's or a Pulp wound's CON roll; docs/PULP.md "Rolls the bot judges") is not pushed, since its failure acts at once; its post says so.
+* Only skill and characteristic checks: not Luck or Sanity rolls (p. 85), not a fumble, which happens at once (p. 89), not a roll that is itself pushed, and not a roll that took Luck, since Luck cannot change a pushed roll (p. 99). Combat rolls are made with `/check` (section 13) and a Fighting, Firearms, Artillery or Dodge roll is never pushed (pp. 59, 85); an opposed roll cannot be pushed (p. 90; section 9). Ours: a roll whose Luck went to a talent part declared with it counts as one that took Luck. Ours too (fix run FX12A, from pp. 85 and 120): a CON roll the bot judges (the dying roll, the hourly roll, a Major Wound's or a Pulp wound's CON roll; docs/PULP.md "Rolls the bot judges") is not pushed, since its failure acts at once; its post says so.
 * **The button.** A failed check of that kind carries **Push** for 30 minutes, the window of its other buttons, in a campaign's channel and outside one. Anyone may press it; only the roller gets the form, everyone else a private refusal.
 * **The form** asks for one required line: what the investigator does. Nothing waits for the Keeper; the line is posted with the roll, so the Keeper can object at the table.
 * **The pushed roll** is a new `rolls` row, `attempt='pushed'` with `parent_roll_id` the first roll, with the same subject, target, required difficulty and bonus or penalty dice as the first roll stood (after any talent). It is posted with the player's line (privately for a private roll), takes no Luck and cannot be pushed again. Talents follow it: its chain (`cocbot/pulp/roll_talents.py`) continues the first roll's, so a part used there is shown and counted as used here, and a part applied after it writes a replacement that is pushed from the same first roll. A success earns an improvement check as usual. A failure adds a line for the Keeper: the consequence is theirs to make worse (p. 84).
@@ -353,6 +353,15 @@ What decides what:
   round here (ours: the bot knows the weapon only when its damage is rolled). One attack takes one round: a roll that
   replaces another (a talent applied after the roll) takes none when the roll it replaces already took one, and its
   post says so (fixes FX12B).
+- **The chainsaw** (Keeper Rulebook p. 406, Pulp Cthulhu p. 262; closing sweep C): a weapon whose name
+  `data/combat_weapons.json` or the weapons list marks `"fumble": "double"` has twice the usual fumble chance: the
+  usual band counted downward from 100 and doubled (96-100 becomes 91-100; 100 alone becomes 99-100: the counting is
+  ours). When every weapon on the sheet for the skill is a chainsaw it is judged at the roll: the roll is a fumble
+  (no Luck to raise it, as on any fumble), and the post says what the fumble does, for the Keeper to apply (2D8 to the
+  wielder; a major wound from a chainsaw takes off a limb). With other weapons for the skill the roll's post says the
+  number is in the chainsaw's range, and the chainsaw's damage button judges it as malfunctions are: no damage, the
+  fumble said, a tick the roll had set taken back. The chainsaw's malfunction number (an engine stall) is not judged:
+  the Keeper says it.
 - **A Throw made as an attack** (p. 85): it cannot be pushed: a check asked with `range:`, or a Throw by an
   investigator with a weapon on the sheet for Throw (ours: its damage would be offered). Any other Throw can be.
 - **Armour** (p. 108): its points come off each hit, each bullet on its own, never below 0. A Keeper types armour on
@@ -364,7 +373,9 @@ What decides what:
   says the armour the sheet holds, because the bot cannot know whether the hit passes through it. The Armour form
   asks for what stands between the attack and the target (cover, a monster's hide, a vest not on the sheet); in a
   campaign the post calls what gets through "before the target's own armour", and the Apply chooser says of each
-  participant with armour on the sheet that it comes off as well.
+  participant with armour on the sheet that it comes off as well. Closing sweep C: on a post applied hit by hit, each
+  hit applied keeps the armour it was applied with, on the post and in its total; armour typed afterwards is for the
+  hits still to apply.
 - **Range** (p. 112): `/check range:` on a Firearms or Throw check (refused on any other): long range requires Hard,
   very long Extreme (never lower than the difficulty asked), point-blank adds a bonus die. The post names the range and
   the weapon's base range from the sheet (each weapon's when there are several; past six, the rest are counted). At
@@ -402,6 +413,8 @@ What decides what:
   locks neither.
 - **Opposed rolls that are attacks** (pp. 103, 106; sweep C): the bot reads the skills rolled. A Fighting skill
   against Dodge, or a typed value against Dodge: an attack against a dodge (the Fighting side, or the value, attacks).
+  Closing sweep C: Throw against Dodge too, the Throw side attacking (p. 108: a thrown weapon is dodged as a Fighting
+  attack is), so a tie goes to the dodger.
   Fighting against Fighting: an attack against fighting back, the side that started the roll attacking (ours). A
   typed value that started, answered with Fighting: the value attacks and is fought back. Fighting that started,
   answered with a typed value: the bot cannot tell, so the comparison asks with **Dodged** and **Fought back**, for a
@@ -432,7 +445,18 @@ What decides what:
   the hero's own player has entered damage since paying (the receipt's **Enter the damage**, or `/adjust`), Apply
   refuses and says why, so the hit is not counted twice; the Keeper uses `/keeper adjust` if it was another hit.
   Migration 123 holds the payment taken off (and the Keeper's Dodged / Fought back answer). Sweep D: once an Apply has
-  taken the payment off, the receipt's **Enter the damage** says so and enters nothing.
+  taken the payment off, the receipt's **Enter the damage** says so and enters nothing. Closing sweep C: Apply asks
+  the receipt's own question first: a payment of a hero whose talents are suspended (Amnesia), or in a campaign that
+  does not play Pulp Cthulhu, is left out (not taken off, not used up), and the applied post says so and why.
+- **Tough Guy paid after the hit** (closing sweep C; Pulp Cthulhu p. 24): the ordinary order at a table, the Keeper
+  applying the hit before the player says "Tough Guy". The window is the bot's own reading of "one combat round": the
+  hero's latest hit-point change in the campaign, a loss not reverted, made at or after the player's last own roll in
+  the campaign, with no Tough Guy payment of the hero's since that roll. The payment's confirmation names that hit and
+  how much of it comes back; Confirm gives it back as a logged hit-point change (`/adjust`'s writer) and marks the
+  payment used, so no Apply takes it off again, and the receipt carries no **Enter the damage**. A hit that did more
+  than take hit points (it reached 0, took half the maximum or more, or a mark was set since) is not repaired: the
+  payment is refused in words, spending nothing, and the Keeper reverts the hit in History and enters what is left
+  (`cocbot/pulp/tough_guy.py`).
 - **The weapons list** (sweep D; Keeper Rulebook pp. 401-405, Pulp Cthulhu pp. 256-261): the weapon form's page has
   **Pick from list**: browse by kind (melee and thrown, handguns, rifles, shotguns, submachine guns, machine guns,
   explosives and other) or search by name (English or Chinese, any part), see a card of what will be filled in, and
@@ -492,7 +516,10 @@ What decides what:
   dealing the damage, so the bot ties it to a hit). **Roll damage** on that hit adds one die of the sides of the
   weapon's first die (1D3 unarmed, 1D4 a knife), maxed with the rest on an Extreme hit; an impale's further roll is the
   weapon's own damage without it (ours). Every melee damage post of a hero holding Heavy Hitter says whether it was
-  used. A hero holding Insane brutality has the whole hit rolled twice and the higher kept; the post shows both. Each
+  used. Closing sweep C: the attack's own post (or the opposed comparison's damage line) says, before **Roll damage**,
+  that a hero holding Heavy Hitter pays it first with `/pulp talent_luck`, while it is unpaid and acts on the roll; a
+  payment given back (fx13y) no longer hides a later payment for the same roll, which counts once and refuses a third.
+  A hero holding Insane brutality has the whole hit rolled twice and the higher kept; the post shows both. Each
   talent acts only where the roll's rules are Pulp, and Heavy Hitter only while the hero's talents are not suspended
   (Insane brutality is an insane talent and stays: ours); a talent left out is said in a line, with why.
 - **Luck on a tied Extreme** (sweep D; Pulp Cthulhu p. 62): in an opposed attack where both sides hold an Extreme

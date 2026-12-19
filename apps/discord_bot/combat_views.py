@@ -156,11 +156,54 @@ def result_lines(conn, roll, lang: str) -> List[str]:
         if jams:
             out.append(render("sw_c_malf_maybe", lang, natural=f"{roll.natural:02d}",
                               weapons=", ".join(f"{w.name} ({w.malfunction})" for w in jams)))
+    elif chainsaw_line(conn, roll, lang) is not None:     # closing sweep C, C-9
+        out.append(chainsaw_line(conn, roll, lang))
     elif roll.met and _combat_roll(conn, roll) is not None and not choices:
         out.append(render("cb_no_weapon", lang, name=roll.investigator_name or "?", skill=roll.subject_label))
     elif choices == [(UNARMED_KEY, "")]:
         out.append(render("cb_unarmed_offered", lang, name=roll.investigator_name or "?"))
+    hh = heavy_hitter_line(conn, roll, lang) if choices else None
+    if hh:
+        out.append(hh)
     return out
+
+
+def chainsaw_line(conn, roll, lang: str) -> Optional[str]:
+    """Closing sweep C, C-9 (Keeper Rulebook p. 406, Pulp Cthulhu p. 262): a roll of a skill whose only weapons are
+    chainsaws that fumbled in the doubled range: what the fumble does, for the Keeper to apply. A roll in that range
+    with a chainsaw among other weapons for the skill: the same, if the chainsaw was the one used (judged at its damage
+    button). None otherwise."""
+    if roll is None or roll.subject_kind != "skill" or roll.investigator_id is None or roll.replaced_by is not None:
+        return None
+    from cocbot.rolls.rules import threshold
+    ws = _weapons_for(conn, roll)
+    saws = [w for w in ws if C.is_chainsaw(w.name)]
+    if not saws:
+        return None
+    rules = roll.rules.to_check_rules()
+    low = C.chainsaw_fumble_min(threshold(int(roll.target), roll.difficulty), rules)
+    if not C.chainsaw_fumbled(roll.natural, threshold(int(roll.target), roll.difficulty), rules):
+        return None
+    if len(saws) == len(ws):
+        return render("cs_c_saw_fumble", lang, name=roll.investigator_name or "?", weapon=saws[0].name, low=low)
+    return render("cs_c_saw_maybe", lang, weapon=saws[0].name, low=low, natural=f"{roll.natural:02d}")
+
+
+def heavy_hitter_line(conn, roll, lang: str) -> Optional[str]:
+    """Closing sweep C, C-5 (Pulp Cthulhu p. 25): a melee hit by a hero who holds Heavy Hitter, the talent acting on
+    the roll: the line saying it is paid before Roll damage (with its command), while it is not paid yet. None else."""
+    if roll is None or roll.investigator_id is None or C.family(conn, roll.subject_key) != C.MELEE:
+        return None
+    inv = _investigator(conn, int(roll.investigator_id))
+    if inv is None or C.HH_KEY not in tuple(inv.talents or ()):
+        return None
+    if C.talent_off(conn, inv, roll.rules.ruleset, C.HH_KEY, roll.created_at) is not None:
+        return None
+    if _heavy_hitter_paid(conn, roll) is not None:
+        return None
+    from cocbot.pulp import data
+    t = data.talent(C.HH_KEY)
+    return render("cs_c_hh_hint", lang, name=roll.investigator_name or "?", cost=getattr(t, "luck_cost", 10) or 10)
 
 
 def add_damage_buttons(view, db_path: str, roll, lang: str, choices: Sequence[Tuple[str, str]]) -> None:
@@ -270,9 +313,10 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
             detail["chosen_jam"] = True                  # fx12b: another weapon for the skill would have fired
             if roll.luck_spent:
                 detail["luck_kept"] = int(roll.luck_spent)
-        dmg, new = C.store_damage(conn, rkey, roll.id, user_id, roll.campaign_id, roll.investigator_id, name, detail,
+        from cocbot.campaigns.standing import roll_campaign  # closing sweep C, C-1: an outsider's damage is personal
+        dmg, new = C.store_damage(conn, rkey, roll.id, user_id, roll_campaign(roll), roll.investigator_id, name, detail,
                                   commit=False)
-        if new and detail.get("chosen_jam"):
+        if new and (detail.get("chosen_jam") or detail.get("saw_fumble") is not None):     # C-9: a fumble earns none
             from cocbot.rolls.improvement import withdraw_unearned
             back = withdraw_unearned(conn, roll.id)      # fx12b: the gun fired did not fire: the tick goes
             if back:
@@ -341,6 +385,12 @@ def _damage_detail(conn, roll, key: str, opposed: bool):
     if weapon is not None and fam in (C.FIREARM, C.BOW) and C.malfunctioned(roll.natural, weapon.malfunction):
         detail.update(malfunction=int(weapon.malfunction), natural=roll.natural, hits=[])     # sweep C: no shot
         return detail, name, weapon
+    if weapon is not None and C.is_chainsaw(weapon.name):        # closing sweep C, C-9: judged at its button
+        from cocbot.rolls.rules import threshold
+        basis, rules = threshold(int(roll.target), roll.difficulty), roll.rules.to_check_rules()
+        if C.chainsaw_fumbled(roll.natural, basis, rules):
+            detail.update(saw_fumble=C.chainsaw_fumble_min(basis, rules), natural=roll.natural, hits=[])
+            return detail, name, weapon
     side = _opposed_side(conn, roll) if opposed else None
     if side == "attacker":
         detail["opposed_attack"] = True                  # the attacker's own turn: the Extreme rules apply
@@ -485,6 +535,14 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
                 names = det["tick_back"]
                 lines.append(render("b3_tick_withdrawn", lang, skill=names[1] if lang == "zh" and len(names) > 1
                                     else names[0]))
+        return lines
+    if det.get("saw_fumble") is not None:               # closing sweep C, C-9: the chainsaw fumbled
+        lines.append(render("cs_c_saw_fumble", lang, name=det.get("hero") or "?", weapon=weapon,
+                            low=det["saw_fumble"]))
+        if det.get("tick_back"):
+            names = det["tick_back"]
+            lines.append(render("b3_tick_withdrawn", lang, skill=names[1] if lang == "zh" and len(names) > 1
+                                else names[0]))
         return lines
     if det.get("unreadable"):
         lines.append(render("cb_unreadable", lang, formula=det.get("formula") or "—"))
@@ -818,12 +876,16 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("sw_d_shots_by_hand", lang, n=n_hit, formula=det.get("formula") or "—"))
     else:
         lines.append(render("sw_d_shots_damage_head", lang, n=len(hits), formula=det.get("used") or ""))
-        for h in hits:
+        armours = hit_armours(d)        # closing sweep C, C-8: an applied hit keeps the armour it was applied with
+        for h, a in zip(hits, armours):
             tag = render("cb_bullet_impale", lang) if h["kind"] == C.IMPALE else ""
             lines.append(render("sw_d_shot_damage", lang, n=h.get("shot", 0), tag=tag, sum=hit_text(h, lang))
-                         + _armour_tail(h["total"], d.armour, lang))
+                         + _armour_tail(h["total"], a, lang))
         total = sum(h["total"] for h in hits)
-        if len(hits) > 1 and d.armour is None:
+        if any(a != d.armour for a in armours):
+            lines.append(render("cs_c_total_mixed", lang, total=total,
+                                left=sum(C.through(h["total"], a) for h, a in zip(hits, armours))))
+        elif len(hits) > 1 and d.armour is None:
             lines.append(render("cb_auto_total", lang, total=total))
         elif d.armour is not None:
             lines.append(render("cb_auto_total_armour_own" if d.campaign_id is not None else "cb_auto_total_armour",
@@ -849,6 +911,17 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
     if d.applied_to is not None:
         lines.append(render("cb_applied_mark", lang))
     return lines
+
+
+def hit_armours(d: C.Damage) -> list:
+    """Closing sweep C, C-8: the typed armour of each hit: the armour it was applied with (stored at its Apply), else
+    the post's armour now."""
+    applied = d.detail.get("applied_hits") or {}
+    out = []
+    for n in range(1, len(d.hits) + 1):
+        v = applied.get(str(n))
+        out.append(v[2] if isinstance(v, list) and len(v) > 2 else d.armour)
+    return out
 
 
 def _applied_hit_lines(det: dict, lang: str) -> List[str]:
@@ -1428,7 +1501,7 @@ def _paid_soak(conn, d: C.Damage, investigator_id: int) -> Optional[dict]:
         key = json.loads(detail or "{}").get("talent_key")
         if key not in keys:
             continue
-        out = {"event": int(event_id), "allowance": keys[key], "cost": int(before or 0) - int(after or 0)}
+        out = {"event": int(event_id), "allowance": keys[key], "cost": int(before or 0) - int(after or 0), "key": key}
         entered = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND "
                                "kind='resource' AND field='hp' AND actor_user_id=? AND created_at >= ? AND "
                                "CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER) LIMIT 1",
@@ -1482,8 +1555,8 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
         if d.applied_to is None and (not chosen or any(n not in remaining for n in chosen)):
             raise InvalidState(Msg("fx13c_hits_taken"))
         if chosen != remaining or applied:               # fx13c: hit by hit; the post is done with its last hit
-            for n in chosen:
-                applied[str(n)] = [int(investigator_id), entry.investigator.name]
+            for n in chosen:        # closing sweep C, C-8: with the armour typed at this Apply, kept for the hit
+                applied[str(n)] = [int(investigator_id), entry.investigator.name, d.armour]
             conn.execute("UPDATE combat_damage SET detail_json=? WHERE damage_id=?",
                          (json.dumps(dict(d.detail, applied_hits=applied), ensure_ascii=False, sort_keys=True), d.id))
         if chosen == remaining and not C.claim_apply(conn, d.id, investigator_id, actor_id):
@@ -1492,7 +1565,18 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
         if soak is not None and soak.get("receipt"):      # its receipt entered the hit: not a second time
             raise InvalidState(Msg("sw_c_soak_receipt", name=entry.investigator.name))
         left = 0
-        if soak is not None:
+        if soak is not None:                              # closing sweep C, C-4: the receipt's own question
+            from cocbot.pulp.amnesia import refusal as suspended
+            from cocbot.rulesets import PULP
+            if svc.channel_rules(d.campaign_id)[1].ruleset != PULP:
+                soak = dict(soak, left_out=Msg("cs_c_soak_no_talents", name=entry.investigator.name))
+            else:
+                why = suspended(conn, investigator_id, soak["key"])
+                if why is not None:
+                    soak = dict(soak, left_out=why)
+        if soak is not None and soak.get("left_out") is not None:
+            pass                                          # left out: not taken off, not used up
+        elif soak is not None:
             conn.execute("INSERT OR IGNORE INTO combat_soak (pulp_event_id, damage_id, amount) VALUES (?, ?, 0)",
                          (soak["event"], d.id))
             left = soak["allowance"]
@@ -1529,7 +1613,7 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
                 conn.commit()
             raise
         rows.append((n, h["total"], after, amount, res))
-    if soak is not None:
+    if soak is not None and soak.get("left_out") is None:
         conn.execute("UPDATE combat_soak SET amount=? WHERE pulp_event_id=?", (taken, soak["event"]))
         conn.commit()
         soak = dict(soak, taken=taken)
@@ -1616,7 +1700,10 @@ def _applied_lines(a: "Applied", lang: str, kept=(), tail: Optional[str] = None)
         lines.append(render("cb_applied_typed", lang, armour=d.armour))
     if a.own:
         lines.append(render("cb_applied_own", lang, name=a.name, armour=a.own))
-    if a.soak is not None:                                # sweep C: Tough Guy, paid and taken off here
+    if a.soak is not None and a.soak.get("left_out") is not None:     # closing sweep C, C-4
+        lines.append(render("cs_c_soak_left_out", lang, name=a.name, cost=a.soak["cost"],
+                            why=localize(a.soak["left_out"], lang)))
+    elif a.soak is not None:                              # sweep C: Tough Guy, paid and taken off here
         lines.append(render("sw_c_soak_taken", lang, name=a.name, cost=a.soak["cost"], taken=a.soak.get("taken", 0),
                             most=a.soak["allowance"]))
     for n, total, after, amount, res in a.rows:
@@ -1691,6 +1778,9 @@ def opposed_damage(conn, db_path: str, winner, lang: str) -> Tuple[Optional[str]
     if not choices:
         return opposed_damage_line(conn, winner, lang), None
     line = "\n".join(per_lang(lang, lambda l: [render("fx_z_opp_damage", l, name=winner.investigator_name or "?")]))
+    hh = heavy_hitter_line(conn, winner, lang)          # closing sweep C, C-5
+    if hh:
+        line += "\n" + hh
     return line, OpposedDamageView(db_path, winner, lang, choices)
 
 

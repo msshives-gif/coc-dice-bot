@@ -284,7 +284,8 @@ class LuckButtonView(discord.ui.View):
         # fix run FX13X, X-1: every button here acts only while the roll's campaign is active and its investigator
         # still plays in it (cocbot/campaigns/standing.py)
         from apps.discord_bot.post_gate import gate
-        about = (roll.campaign_id, roll.investigator_id)
+        from cocbot.campaigns.standing import roll_campaign     # closing sweep C, C-1: never a campaign roll
+        about = (roll_campaign(roll), roll.investigator_id)
         gate(self, db_path, lambda: about)
 
     async def on_timeout(self) -> None:
@@ -504,7 +505,8 @@ class LuckConfirmView(discord.ui.View):
             self.option_buttons.append(b)
             self.add_item(b)
         from apps.discord_bot.post_gate import gate     # fix run FX13X, X-1: the options, not Cancel
-        about = (status.roll.campaign_id, status.roll.investigator_id)
+        from cocbot.campaigns.standing import roll_campaign     # closing sweep C, C-1
+        about = (roll_campaign(status.roll), status.roll.investigator_id)
         gate(self, db_path, lambda: about)
         self.cancel_button = discord.ui.Button(label=label("kp_btn_cancel", lang, 80))
         self.cancel_button.callback = self._cancel  # type: ignore[assignment]

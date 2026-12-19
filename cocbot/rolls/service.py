@@ -31,6 +31,7 @@ from cocbot.characters.service import InvalidState, NotFound, ValidationError, c
 from cocbot.i18n import Msg
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.mechanics.dice import D100BPCandidates, roll_d100_bonus_penalty_candidates
+from cocbot.rulesets import PULP
 from cocbot.rolls.rules import (
     DIFFICULTIES,
     REGULAR,
@@ -128,7 +129,7 @@ class Roll:
         return RollFacts(self.subject_kind, self.subject_key, self.investigator_id is not None, self.attempt,
                          self.natural, self.natural_level, self.target, self.difficulty, self.luck_spent,
                          self.rules.to_check_rules(), self.rules.luck_spending, self.luck_scope,
-                         self.rules.luck_cap)
+                         self.rules.luck_cap, pulp=self.rules.ruleset == PULP)
 
 
 @dataclass(frozen=True)
@@ -222,6 +223,9 @@ class RollService:
         check_rules = plan.rules.to_check_rules()
         level = roll_level(dice.chosen, target.value, difficulty, check_rules)
         inv = target.investigator
+        from cocbot.combat import chainsaw_level        # closing sweep C, C-9: a chainsaw's doubled fumble range
+        level = chainsaw_level(self.conn, target.kind, inv.id if inv else None, target.key, dice.chosen,
+                               threshold(int(target.value), difficulty), check_rules, level)
         scope = luck_scope(plan)
         dice_json = json.dumps({"candidates": dice.candidates, "tens": dice.tens_candidates, "ones": dice.ones},
                                sort_keys=True)
@@ -263,6 +267,9 @@ class RollService:
         if difficulty not in DIFFICULTIES:
             raise ValidationError(Msg("difficulty_invalid", modes=", ".join(DIFFICULTIES)))
         level = roll_level(dice.chosen, old.target, difficulty, old.rules.to_check_rules())
+        from cocbot.combat import chainsaw_level        # closing sweep C, C-9
+        level = chainsaw_level(self.conn, old.subject_kind, old.investigator_id, old.subject_key, dice.chosen,
+                               threshold(int(old.target), difficulty), old.rules.to_check_rules(), level)
         parent = pushed_from if pushed_from is not None else old.parent_roll_id
         dice_json = json.dumps({"candidates": dice.candidates, "tens": dice.tens_candidates, "ones": dice.ones},
                                sort_keys=True)

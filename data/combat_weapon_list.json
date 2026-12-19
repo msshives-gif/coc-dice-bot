@@ -1,5 +1,5 @@
 {
- "_about": "Sweep D: the weapons tables of the Keeper Rulebook (pp. 401-405) and Pulp Cthulhu (pp. 256-261) as names and numbers, for the weapon form's Pick from the list (cocbot/weapon_list.py; docs/ROLLS.md section 13). Each weapon: its name in English and Chinese (ours), its kind, the bot's skill key, damage, base range, attacks per round, ammunition (a magazine with several sizes: the first), malfunction (null: none), impales yes/no and the share of the damage bonus it adds, the book(s) and pages, the era (1920s: the Keeper Rulebook only; 1930s: Pulp Cthulhu only; 1920s-1930s: both) and rare where the Keeper Rulebook says so. Where both books list a weapon the values are Pulp Cthulhu's; k holds the Keeper Rulebook's where it differs, used for a standard 7e investigator. Our readings: a bow impales (the tables leave it unmarked; an arrow is a point), a heavy sword, a hatchet and a wood axe impale (one book marks each), each ruleset gets its own book's values where the two differ (fx13c: the double-barrelled 12-gauge is 1 under Pulp, P p. 259, and 1 or 2 in k, K p. 403), a flare does not impale, burn and stun are left to the Keeper. Weapons of modern days only are left out. aliases: a few other names a search finds (ours).",
+ "_about": "Sweep D: the weapons tables of the Keeper Rulebook (pp. 401-405) and Pulp Cthulhu (pp. 256-261) as names and numbers, for the weapon form's Pick from the list (cocbot/weapon_list.py; docs/ROLLS.md section 13). Each weapon: its name in English and Chinese (ours), its kind, the bot's skill key, damage, base range, attacks per round, ammunition (a magazine with several sizes: the first), malfunction (null: none), impales yes/no and the share of the damage bonus it adds, the book(s) and pages, the era (1920s: the Keeper Rulebook only; 1930s: Pulp Cthulhu only; 1920s-1930s: both) and rare where the Keeper Rulebook says so. Where both books list a weapon the values are Pulp Cthulhu's; k holds the Keeper Rulebook's where it differs, used for a standard 7e investigator. Our readings: a bow impales (the tables leave it unmarked; an arrow is a point), a heavy sword, a hatchet and a wood axe impale (one book marks each), each ruleset gets its own book's values where the two differ (fx13c: the double-barrelled 12-gauge is 1 under Pulp, P p. 259, and 1 or 2 in k, K p. 403), a flare does not impale, burn and stun are left to the Keeper. Weapons of modern days only are left out. aliases: a few other names a search finds (ours). fumble: double marks a chainsaw, whose fumble range is twice the usual (K p. 406, P p. 262).",
  "kinds": [
   "melee",
   "handgun",
@@ -80,6 +80,7 @@
   },
   {
    "id": "chainsaw",
+   "fumble": "double",
    "kind": "melee",
    "en": "Chainsaw",
    "zh": "电锯",

@@ -1,5 +1,5 @@
 {
-  "_about": "Weapons the weapons tables (Keeper Rulebook pp. 401-406, Pulp Cthulhu pp. 256-262) treat differently from their skill family: whether they impale and how much damage bonus they add when the formula writes none. Names only, English and Chinese, matched as cocbot.combat.weapon_default reads them (an English name as a whole word or its plural, a Chinese name anywhere); the first entry that matches wins. impales: yes or no; db: full, half or none. The sheet's own impale setting and a formula that writes DB win over this file. docs/ROLLS.md section 13.",
+  "_about": "Weapons the weapons tables (Keeper Rulebook pp. 401-406, Pulp Cthulhu pp. 256-262) treat differently from their skill family: whether they impale and how much damage bonus they add when the formula writes none. Names only, English and Chinese, matched as cocbot.combat.weapon_default reads them (an English name as a whole word or its plural, a Chinese name anywhere); the first entry that matches wins. impales: yes or no; db: full, half or none. The sheet's own impale setting and a formula that writes DB win over this file. fumble: double marks a chainsaw, whose fumble range is twice the usual (Keeper Rulebook p. 406, Pulp Cthulhu p. 262; cocbot.combat.is_chainsaw). docs/ROLLS.md section 13.",
   "weapons": [
     {
       "names": [
@@ -38,7 +38,8 @@
         "鏈鋸"
       ],
       "impales": "yes",
-      "db": "none"
+      "db": "none",
+      "fumble": "double"
     },
     {
       "names": [

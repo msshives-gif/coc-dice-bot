@@ -260,6 +260,8 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
             raise InvalidState(Msg("po_own"))
         if (svc.clock() - _parse_ts(first.created_at)).total_seconds() > OPPOSED_WINDOW_SECONDS:
             raise InvalidState(Msg("po_expired"))
+        from cocbot.campaigns.standing import require_roll  # closing sweep C, C-2: opened in a campaign since ended
+        require_roll(conn, first)
         plan = plan_for(conn)
         _refuse_kind(plan)
         if plan.target.kind != "numeric" and plan.target.investigator is None:

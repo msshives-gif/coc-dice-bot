@@ -80,8 +80,15 @@ class OpposedView(discord.ui.View):
         lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
         with get_conn(self.db_path) as conn:
             done = answered(RollService(conn), self.roll_id)
+            from cocbot.campaigns.standing import refusal, roll_campaign     # closing sweep C, C-2
+            first = RollService(conn)._get(self.roll_id)
+            closed = None if done is not None or first is None else refusal(conn, roll_campaign(first),
+                                                                             first.investigator_id)
         if done is not None:
             await _reply(interaction, f"{render('po_already', lang)}\n{self.text(done, lang)}")
+            return
+        if closed is not None:
+            await _reply(interaction, f"⚠️ {localize(closed, lang)}")
             return
         if str(interaction.user.id) == self.starter:
             await _reply(interaction, f"⚠️ {render('po_own', lang)}")

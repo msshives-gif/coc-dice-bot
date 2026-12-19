@@ -83,6 +83,7 @@ class RollFacts:
     rules_allow_luck: bool
     luck_scope: str
     luck_cap: int = 0              # most Luck one roll may take (Pulp option); 0 = no limit
+    pulp: bool = False             # closing sweep C, C-10: Pulp rules (Luck may buy 01, an Extreme success: P p. 62)
 
 
 def upgrade_targets(facts: RollFacts) -> List[str]:
@@ -133,14 +134,25 @@ def _over_cap(facts: RollFacts, cost: int) -> bool:
     return bool(facts.luck_cap) and cost > facts.luck_cap
 
 
+def _luck_threshold(facts: RollFacts, difficulty: str) -> int:
+    """The number Luck buys the roll down to for this difficulty. Closing sweep C, C-10 (Pulp Cthulhu p. 62): under
+    Pulp rules a roll bought down to 01 is an Extreme success, so a level whose threshold rounds down to 0 is met by
+    01."""
+    th = threshold(facts.target, difficulty)
+    return 1 if facts.pulp and th < 1 else th
+
+
 def luck_options(facts: RollFacts, luck_available: Optional[int]) -> List[LuckOption]:
     """Every reachable upgrade (see ``upgrade_targets``) that the available Luck can pay for
-    and the profile's per-roll Luck cap allows. ``luck_available=None``: Luck not limiting."""
+    and the profile's per-roll Luck cap allows. ``luck_available=None``: Luck not limiting. Two levels bought with
+    the same number (Pulp's 01) are one option, the higher."""
     out: List[LuckOption] = []
     for diff in upgrade_targets(facts):
-        th = threshold(facts.target, diff)
+        th = _luck_threshold(facts, diff)
         if th < 1:
             continue
+        if out and out[-1].effective == th:
+            out.pop()
         cost = facts.natural - th
         if cost <= 0 or (luck_available is not None and cost > luck_available) or _over_cap(facts, cost):
             continue
@@ -184,7 +196,7 @@ def luck_eligibility(facts: RollFacts, *, current_luck: Optional[int], spending_
         return "luck_expired", []
     if current_luck is None:
         return "luck_unavailable", []
-    if all(threshold(facts.target, d) < 1 for d in targets):
+    if all(_luck_threshold(facts, d) < 1 for d in targets):
         return "luck_unreachable", []
     if facts.luck_cap and not luck_options(facts, None):
         return "luck_over_cap", []

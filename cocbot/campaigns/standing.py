@@ -3,7 +3,9 @@ made for. They act only while the campaign that roll was made in is active AND t
 participant of it (one campaign at a time: then it is the campaign the hero plays in). Read from the present state at
 the press; otherwise the press is answered in words and nothing is written (docs/CAMPAIGNS.md section 1).
 
-A roll made in no campaign (the personal sheet) is not judged here: its own rules decide (the bot's reading)."""
+A roll made in no campaign (the personal sheet) is not judged here: its own rules decide (the bot's reading). Closing
+sweep C, C-1: nor is a roll made in a campaign's channel that was never a campaign roll (a hero outside the campaign, a
+Keeper's own hero: the roll took no campaign Luck scope); its buttons act as a personal roll's do."""
 from __future__ import annotations
 
 import sqlite3
@@ -37,10 +39,18 @@ def require(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_i
         raise InvalidState(why)
 
 
+def roll_campaign(roll) -> Optional[int]:
+    """The campaign a stored roll was a campaign roll of; None for a personal roll and for one made in a campaign's
+    channel by someone who did not play in it (closing sweep C, C-1)."""
+    if roll is None or getattr(roll, "luck_scope", "campaign") != "campaign":
+        return None
+    return getattr(roll, "campaign_id", None)
+
+
 def require_roll(conn: sqlite3.Connection, roll) -> None:
     """require for a stored roll (cocbot.rolls.service.Roll)."""
     if roll is not None:
-        require(conn, getattr(roll, "campaign_id", None), getattr(roll, "investigator_id", None))
+        require(conn, roll_campaign(roll), getattr(roll, "investigator_id", None))
 
 
-__all__ = ["refusal", "require", "require_roll"]
+__all__ = ["refusal", "require", "require_roll", "roll_campaign"]
