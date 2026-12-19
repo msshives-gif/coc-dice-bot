@@ -173,13 +173,13 @@ A failed check can be pushed once: a second and last try at the same goal, for w
 
 ## 9. Opposed rolls
 
-Two sides each roll their own skill or characteristic (not necessarily the same one); the better level of success wins, from critical down to regular, with a failure and a fumble level with each other; on the same level the higher skill or characteristic value wins; with the same value too it is an impasse, or both roll again (Keeper Rulebook pp. 90-91). An opposed roll cannot be pushed (p. 90), and bonus and penalty dice are meant mostly for opposed rolls (p. 91). Combat's own opposed rolls (fighting back, dodging) have further tie rules and are not covered here.
+Two sides each roll their own skill or characteristic (not necessarily the same one); the better level of success wins, from critical down to regular, with a failure and a fumble level with each other; on the same level the higher skill or characteristic value wins; with the same value too it is an impasse, or both roll again (Keeper Rulebook pp. 90-91). An opposed roll cannot be pushed (p. 90), and bonus and penalty dice are meant mostly for opposed rolls (p. 91). Combat's own opposed rolls (fighting back, dodging) have further tie rules: section 13, "Opposed rolls that are attacks".
 
 * **Starting one.** `/check <subject> opposed:True`, with `bonus_penalty` if wanted: the check is rolled and posted with **Roll against**, which anyone but the roller can press for 30 minutes. No difficulty is set; `difficulty`, `hidden` and `declare` are refused with it, nothing rolled. Ours: an option of `/check`, not a new command, so the subject, its list and its matching are the ones `/check` has.
 * **The other side.** The form asks for a subject and bonus or penalty dice (0 by default). The subject is a skill or characteristic of the presser's own investigator, matched as `/check` matches it, or a plain number for a non-player character's value. In a campaign's channel only a Keeper or assistant may type a number; a player answers with their investigator. Outside a campaign anyone may type a number (there is no Keeper there). The bot posts one message with both sides (name, subject, value, dice, level) and the outcome; the first message loses its button and says which roll answered it.
 * **Once.** `cocbot/rolls/opposed.py` decides in the `BEGIN IMMEDIATE` transaction that writes the answer, from the stored rows: an opposed roll already answered gives the presser the stored result, and the starter cannot answer their own. A unique index refuses a second answer row as well.
 * **Storage.** Both sides are ordinary `rolls` rows. Migration 110 adds one column, `opposed_of`: the starter's own roll id on the side that started it, the starter's id on the answer. `attempt` and `parent_roll_id` stay for pushed rolls. In a campaign both rows carry the campaign, as any roll does; like any roll made since private rolls ended, they write no line of their own in the campaign history (section 6), and they change no HP, MP, Sanity or Luck. `/rolls` tags the first side "opposed, answered by #N" (or "not answered") and the answer "opposes #N".
-* **No Luck, no talents.** Version one: neither side takes Luck, the after-roll talent buttons and the automatic talent die, and the first message says so in one line (docs/PULP.md section 7).
+* **No Luck, no after-roll talents.** Version one: neither side takes Luck or the after-roll talent buttons, and the first message says so in one line (docs/PULP.md section 7). Each side gets `/check`'s automatic talent die; the starter's `talents:False` takes it off the first side (sweep C), and the side that answers has no such option (ours).
 
 ## 10. Out of scope
 
@@ -300,23 +300,52 @@ What decides what:
 - **Which kind of attack** (from the weapon's skill): a Fighting skill (skill category `combat`) is melee, a Firearms
   skill (category `shooting`) a firearm, Throw a thrown weapon. Firearms (Bow) takes half the damage bonus like a
   thrown weapon (ours, from the bow's entry in the weapons table).
-- **Damage** (Keeper Rulebook pp. 103-104): the weapon's dice; melee adds the full damage bonus, thrown weapons and
-  bows half, firearms none. Melee adds it whether or not the formula writes DB (the weapons table always writes it);
+- **Damage** (Keeper Rulebook pp. 103-104, 401-406): the weapon's dice, and the damage bonus as the weapon takes it.
+  A formula that writes its bonus is used as written: `DB` full, `½DB` (or `1/2DB`, `DB/2`, `HALFDB`) half (the
+  bullwhip's 1D3+½DB adds half). A formula that writes none takes the weapon's entry by name in
+  `data/combat_weapons.json` (a crossbow, a chainsaw, a cavalry lance, a torch, a Molotov, dynamite or a grenade, a
+  taser add none; a whip half), else the family's: melee full, thrown weapons and bows half. A firearm never adds it;
   a firearm's formula that writes DB gets none, and the post says so (ours). Half a damage bonus halves an even
   number of dice (2D6 is 1D6), else a die's sides (1D4 is 1D2, 1D6 is 1D3), and a number toward 0 (ours). A total is
   never below 0 (ours).
 - **Extreme success** (p. 103): a blunt weapon does its maximum and the maximum damage bonus; a weapon that impales
-  does that and adds another roll of its damage dice (its dice only, not its fixed numbers or the bonus: ours). A
+  does that and adds another damage roll of the weapon: its dice and its fixed numbers, not the bonus (p. 118's worked
+  example adds the Thompson's 1D10+2 again in full; before sweep C the bot left the +2 out). A
   subtracted part ("1D6-1D4", "1D6-DB") counts at its least, so the hit is at its most. The post of such a hit says
   that when fighting back an Extreme success brings neither: the Keeper's call.
-- **What impales**: the yes/no on the weapon's form when given; else firearms and bows (not a flamethrower or a heavy
-  weapon: ours), Sword, Spear and Axe, and any weapon whose name holds one of: knife, dagger, sword, sabre, saber,
+- **What impales**: the yes/no on the weapon's form when given; else the weapon's entry by name in
+  `data/combat_weapons.json` (the weapons the tables treat apart from their family, pp. 401-406 and Pulp Cthulhu pp.
+  256-262: shotgun shot, "gauge" and 霰弹 included, does not; a slug does; a crossbow, a chainsaw, a garrote, a
+  shuriken, a cavalry lance do; a whip, a torch, a boomerang, explosives and a taser do not; English names as a whole
+  word or its plural, Chinese anywhere, the first entry that matches); else a firearm whose damage goes by range
+  (`4D6/2D6/1D6`: shot, ours) does not; else firearms and bows (not a flamethrower or a heavy weapon: ours), Sword,
+  Spear and Axe, and any weapon whose name holds one of: knife, dagger, sword, sabre, saber,
   rapier, spear, axe, hatchet, arrow, bolt, bayonet, blade, machete, stiletto, pike, lance, javelin, harpoon,
-  trident, cleaver, katana, dart, razor, sickle, scythe (and 刀, 剑, 矛, 斧, 箭, 匕首, 刺刀, 戟). Ours.
+  trident, cleaver, katana, dart, razor, sickle, scythe (and 刀, 剑, 矛, 斧, 箭, 匕首, 刺刀, 戟). Ours. Where the two books' tables differ (the heavy sword or
+  cavalry sabre, the hatchet and sickle, the wood axe), these words decide and every one of them impales (ours).
 - **A formula the bot reads**: dice, numbers and `DB` (`½DB`, `DB/2` for half) joined by + or -, any case (a plain
   number, "3", is that damage; "-DB" subtracts the bonus);
   `2D6/1D6/1D3` is damage by range (the normal band takes the first, long the second, very long the third: ours).
   Anything else is shown as typed with "roll it by hand", never guessed.
+- **What the post assumed** (sweep C): every damage post says in one line whether the weapon impales and how much
+  damage bonus it adds, and why ("impales: no (shotgun, from its name) · damage bonus: none (a firearm)"), so a wrong
+  guess is seen at the table and put right on the weapon's form (its impale setting) or in its formula (DB, ½DB).
+- **One attack, one damage** (sweep C): a roll's damage is rolled once, with one weapon; on an opposed roll, once per
+  comparison (the side that hits rolls it from its own roll). Once a weapon's damage is
+  rolled for a roll, every other weapon button of that roll answers with that post ("the damage for this attack was
+  rolled with the knife"), and the post is applied once.
+- **Malfunction and ammunition on single shots** (pp. 99, 118; Pulp Cthulhu p. 61; sweep C): a firearm's or a bow's
+  malfunction number from the sheet is judged on an ordinary check. When the skill has one weapon on the sheet it is
+  judged at the roll: a roll at or above the number does not fire, whatever the level: the post says so, and it offers
+  no Luck (Luck buys no hit off a malfunction), no tick and no damage. With several weapons for the skill the post
+  names those whose number the roll reached, and the damage button of such a weapon rolls nothing ("96 is a
+  malfunction for this revolver: no damage"); Luck and the tick are then refused too. The Pulp spend of 10 Luck
+  (`/pulp shrug_fumble`) stops the jam's trouble and leaves the shot a miss. A single shot's damage roll takes one
+  round off the weapon's ammo when it is a plain number ("Ammo 6 → 5 on the sheet"); at 0 the post says the sheet
+  shows the weapon empty and takes nothing (the count may be stale: nothing is refused). A shot that misses uses no
+  round here (ours: the bot knows the weapon only when its damage is rolled).
+- **A Throw made as an attack** (p. 85): it cannot be pushed: a check asked with `range:`, or a Throw by an
+  investigator with a weapon on the sheet for Throw (ours: its damage would be offered). Any other Throw can be.
 - **Armour** (p. 108): its points come off each hit, each bullet on its own, never below 0. A Keeper types armour on
   a damage post; an investigator's own armour is a number on the sheet (Story & gear → Weapons → Armour). **Apply
   to…** takes off both the typed armour and the participant's own (ours: the typed armour stands for anything else in
@@ -339,13 +368,16 @@ What decides what:
   semi-auto or autoloading (in Chinese 连发, 点射, 全自动, or 自动 but not 半自动 or 自动装填; traditional forms too).
   The text is read with full-width forms made plain, every hyphen or dash as a hyphen and any spaces as one. Ours. Volleys of the
   skill's tens digit (at least 3; 1 to 3 bullets are one burst); the first at the dice and difficulty asked (range first), each further one a penalty die more; past two penalty dice the roll
-  keeps two and the difficulty goes up a step; past Extreme the volley cannot hit and is not rolled (its bullets are
-  still fired). A success: half the volley hits (rounded down, at least 1); an Extreme success: all, the first half
-  impaling; with the difficulty already Extreme the best is the plain hit, except a natural 01 (ours). Each volley is
-  a recorded roll (with the automatic talent die, as any check). Damage is rolled per bullet. A malfunction stops the
-  fire at that volley, which fires nothing (its bullets are counted with those not fired): a fumble as every check
-  judges it, or (ours) a roll at or above the weapon's malfunction number from the sheet; before this lane the bot judged no malfunction number at all, only the
-  fumble (the Pulp "ignore a fumble or malfunction" spend reads the fumble). The first weapon on the sheet for the
+  keeps two and the difficulty goes up a step: Hard, Extreme, then Critical (only a critical, 01, hits: rolled as
+  Extreme and judged on the critical); past Critical the volley cannot hit and is not rolled (its bullets are still
+  fired) (p. 116). A success: half the volley hits (rounded down, at least 1); an Extreme success: all, the first half
+  impaling; with the difficulty already Extreme or Critical the best is the plain hit, half the volley and no impale, a
+  natural 01 too (p. 116; the very-long-range single shot's 01 impale is a different rule). Each volley is a recorded
+  roll (with the automatic talent die, as any check). Damage is rolled per bullet. A malfunction stops the fire at
+  that volley, which fires nothing (its bullets are counted with those not fired): a roll at or above the weapon's
+  malfunction number from the sheet (p. 118), and nothing else; a weapon with no number never malfunctions. A fumble
+  that is not a malfunction misses, the post says the Keeper says what goes wrong, and the fire goes on (ours). Neither
+  a malfunctioned volley nor a Critical one that missed offers the tick. The first weapon on the sheet for the
   skill that fires bursts is used (the post names it). The ammo is taken off when it is a plain number; more bullets
   than it holds is refused. Luck: an ordinary firearm roll can take Luck and cannot be pushed; on automatic fire the
   summary offers no Luck (ours: one button per volley would flood the channel) and says so, and a volley's own roll
@@ -356,10 +388,24 @@ What decides what:
   applied after the roll that would replace it (one attack, one damage roll); the Luck prices of a roll that offers
   damage say to spend Luck first. A weapon whose formula the bot cannot read rolls nothing ("roll it by hand"), so it
   locks neither.
-- **Opposed rolls**: when the winner rolled a combat skill of their own investigator, the comparison carries the same
-  **Roll damage** buttons an ordinary success has (each weapon on the sheet for that skill, unarmed for Brawl with
-  none, a chooser past five; just below the comparison when it carries a Tick), for the winner's player only, judged
-  from the winner's result. The tie rules of fighting back and dodging are not covered: the Keeper decides whether a
-  hit lands. A winner with no weapon for the skill gets one line saying to roll the weapon's damage by hand.
+- **Opposed rolls that are attacks** (pp. 103, 106; sweep C): the bot reads the skills rolled. A Fighting skill
+  against Dodge, or a typed value against Dodge: an attack against a dodge (the Fighting side, or the value, attacks).
+  Fighting against Fighting: an attack against fighting back, the side that started the roll attacking (ours). A
+  typed value that started, answered with Fighting: the value attacks and is fought back. Fighting that started,
+  answered with a typed value: the bot cannot tell, so the comparison asks with **Dodged** and **Fought back**, for a
+  Keeper of the campaign (outside a campaign, either roller), once. Judged by the book: two failures hit no one;
+  against a dodge the attacker hits only with the better level and a tie dodges (no damage); against fighting back the
+  attacker hits with the same level or better, and the defender's better level hits the attacker. Any other opposed
+  roll is judged as before (section 9). The side that hits gets the same **Roll damage** buttons an ordinary success
+  has (each weapon on the sheet for that skill, unarmed for Brawl with none, a chooser past five; just below the
+  comparison when it carries a Tick), for its player only; a defender who hits while fighting back gets no Extreme
+  damage (p. 103), and the post says so. A side that hits with no weapon for the skill gets one line saying to roll
+  the weapon's damage by hand. A successful dodge offers nothing.
 - **The applied post**: after several hits it carries the buttons of the states held after the last hit only, said
-  once at its end; a hit's own line does not point to a button.
+  once at its end; a hit's own line does not point to a button. **Apply to…** does not list the attacker.
+- **Tough Guy and Apply** (Pulp Cthulhu p. 24; sweep C): when the target paid Tough Guy's Luck (`/pulp talent_luck`)
+  in the campaign at or after the attack roll, and no earlier Apply has used that payment, **Apply to…** takes the
+  reduction (up to 5, the talent's data) off this attack's hits after armour, once, and the applied post says so. If
+  the hero's own player has entered damage since paying (the receipt's **Enter the damage**, or `/adjust`), Apply
+  refuses and says why, so the hit is not counted twice; the Keeper uses `/keeper adjust` if it was another hit.
+  Migration 123 holds the payment taken off (and the Keeper's Dodged / Fought back answer).

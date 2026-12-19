@@ -14,6 +14,7 @@ Presentation and the Discord flow only: the rules are in cocbot.combat.
 """
 from __future__ import annotations
 
+import json
 import logging
 from typing import List, Optional, Sequence, Tuple
 
@@ -86,6 +87,8 @@ def damage_choices(conn, roll, opposed: bool = False) -> List[Tuple[str, str]]:
     the sheet's weapons for the roll's skill; unarmed for a Brawl success with none."""
     if not roll.met or _combat_roll(conn, roll, opposed) is None:
         return []
+    if C.roll_malfunction(conn, roll) is not None:     # sweep C: the gun did not fire
+        return []
     weapons = _weapons_for(conn, roll)
     if weapons:
         return [(f"w{w.id}", w.name) for w in weapons]
@@ -129,7 +132,16 @@ def result_lines(conn, roll, lang: str) -> List[str]:
     if line:
         out.append(line)
     choices = damage_choices(conn, roll)
-    if roll.met and _combat_roll(conn, roll) is not None and not choices:
+    malf = C.roll_malfunction(conn, roll) if roll.investigator_id is not None else None
+    if malf is not None:                                 # sweep C: a malfunction, said once on the roll
+        out.append(render("sw_c_malf_roll", lang, natural=f"{roll.natural:02d}", weapon=malf[0], number=malf[1]))
+    elif roll.investigator_id is not None and C.family(conn, roll.subject_key) in (C.FIREARM, C.BOW) \
+            and roll.subject_kind == "skill":            # several weapons: which one jammed is not known yet
+        jams = [w for w in _weapons_for(conn, roll) if C.malfunctioned(roll.natural, w.malfunction)]
+        if jams:
+            out.append(render("sw_c_malf_maybe", lang, natural=f"{roll.natural:02d}",
+                              weapons=", ".join(f"{w.name} ({w.malfunction})" for w in jams)))
+    elif roll.met and _combat_roll(conn, roll) is not None and not choices:
         out.append(render("cb_no_weapon", lang, name=roll.investigator_name or "?", skill=roll.subject_label))
     elif choices == [(UNARMED_KEY, "")]:
         out.append(render("cb_unarmed_offered", lang, name=roll.investigator_name or "?"))
@@ -197,52 +209,120 @@ def _investigator(conn, investigator_id: int):
 
 
 def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = False) -> Tuple[C.Damage, bool]:
-    """The damage of a successful combat check with one weapon, rolled once per roll and weapon (key
-    "dmg:<roll>:<weapon>"); (the row, whether it was rolled now). Only the roller; the weapon must still be on the
-    sheet for that skill."""
+    """The damage of a successful combat check, rolled once per roll (key "dmg:<roll>:<weapon>"); (the row, whether
+    it was rolled now). Sweep C: one attack, one damage: once a weapon's damage is rolled for the roll, every other
+    weapon's button answers with that row. Only the roller; the weapon must still be on the sheet for that skill. A
+    firearm whose malfunction number the roll reached rolls nothing (the row says so); a single shot takes one round
+    off a numeric ammo count."""
     from cocbot.rolls.service import RollService
     roll = RollService(conn)._get(int(roll_id))
     if roll is None or str(roll.user_id) != str(user_id):
         raise NotFound(Msg("cb_not_roller"))
     rkey = f"dmg:{roll.id}:{key}"
-    done = C.damage_by_key(conn, rkey)
-    if done is not None:
-        return done, False
-    choices = dict(damage_choices(conn, roll, opposed))
-    if key not in choices:
-        raise InvalidState(Msg("cb_weapon_gone"))
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        done = C.damage_by_key(conn, rkey) or _attack_damage(conn, roll.id)
+        if done is not None:
+            conn.rollback()
+            return done, False
+        choices = dict(damage_choices(conn, roll, opposed))
+        if key not in choices:
+            raise InvalidState(Msg("cb_weapon_gone"))
+        detail, name, weapon = _damage_detail(conn, roll, key, opposed)
+        dmg, new = C.store_damage(conn, rkey, roll.id, user_id, roll.campaign_id, roll.investigator_id, name, detail,
+                                  commit=False)
+        ammo = detail.get("ammo")
+        if new and weapon is not None and isinstance(ammo, list):
+            conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
+                         (str(ammo[1]), weapon.id, weapon.ammo))
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return dmg, new
+
+
+def _attack_damage(conn, roll_id: int) -> Optional[C.Damage]:
+    """Sweep C: the damage already rolled for this attack roll with any weapon (the first), else None."""
+    r = conn.execute("SELECT request_key FROM combat_damage WHERE roll_id=? AND request_key LIKE 'dmg:%' "
+                     "ORDER BY damage_id LIMIT 1", (int(roll_id),)).fetchone()
+    return C.damage_by_key(conn, r[0]) if r else None
+
+
+def _damage_detail(conn, roll, key: str, opposed: bool):
+    """(the damage row's detail, the weapon's name, the sheet weapon or None) for one weapon of the roll."""
     fam = C.family(conn, roll.subject_key)
+    weapon = None
     if key == UNARMED_KEY:
         name, formula, setting = "", C.UNARMED, 0
     else:
-        w = next(w for w in _weapons_for(conn, roll) if f"w{w.id}" == key)
-        name, formula, setting = w.name, w.damage or "", w.impales
+        weapon = next(w for w in _weapons_for(conn, roll) if f"w{w.id}" == key)
+        name, formula, setting = weapon.name, weapon.damage or "", weapon.impales
     band = C.range_of(conn, roll.id)
     extreme = roll.met and roll.effective_level in EXTREME_LEVELS
     detail = {"formula": formula, "family": fam, "band": band, "extreme": extreme, "skill": roll.subject_label,
               "hero": roll.investigator_name or "", "notes": []}
+    if weapon is not None and fam in (C.FIREARM, C.BOW) and C.malfunctioned(roll.natural, weapon.malfunction):
+        detail.update(malfunction=int(weapon.malfunction), natural=roll.natural, hits=[])     # sweep C: no shot
+        return detail, name, weapon
+    side = _opposed_side(conn, roll) if opposed else None
+    if side == "attacker":
+        detail["opposed_attack"] = True                  # the attacker's own turn: the Extreme rules apply
+    elif extreme and side == "fought_back":
+        extreme = False                                  # sweep C: fighting back brings no Extreme damage (p. 103)
+        detail["notes"].append("fought_back")
     if extreme and band == "very_long" and roll.natural != 1:
         extreme = False
         detail["notes"].append("very_long")
-    imp = C.impales(fam, roll.subject_key, name, setting)
+    imp, imp_src, imp_row = C.impales_why(fam, roll.subject_key, name, setting, formula)
+    if key == UNARMED_KEY:
+        imp_src = "unarmed"
     detail["impales"] = imp
+    detail["imp_src"] = imp_src
+    if imp_row is not None:
+        detail["imp_name"] = [imp_row["match"], imp_row["match_zh"]]
+    ammo = C.plain_ammo(weapon.ammo) if weapon is not None and fam in (C.FIREARM, C.BOW) else None
+    if ammo is not None:                                 # sweep C: a single shot uses a round (none refused)
+        detail["ammo"] = [ammo, ammo - 1] if ammo > 0 else "empty"
     alts = C.parse_formula(formula)
     if alts is None:
         detail["unreadable"] = True
         detail["hits"] = []
-    else:
-        terms, idx = C.band_formula(alts, band)
-        if len(alts) > 1:
-            detail["notes"].append(f"alt:{idx}")
-        inv = _investigator(conn, roll.investigator_id)
-        bonus, share = C.bonus_for(fam, inv.derived().damage_bonus if inv is not None else None)
-        detail["share"] = share
-        if share == "none" and any(t.kind in ("db", "hdb") for t in terms):
-            detail["notes"].append("firearm_db")
-        kind = (C.IMPALE if imp else C.MAXIMUM) if extreme else C.NORMAL
-        detail["used"] = C.formula_text(terms)
-        detail["hits"] = [C.roll_hit(terms, bonus, kind)]
-    return C.store_damage(conn, rkey, roll.id, user_id, roll.campaign_id, roll.investigator_id, name, detail)
+        return detail, name, weapon
+    terms, idx = C.band_formula(alts, band)
+    if len(alts) > 1:
+        detail["notes"].append(f"alt:{idx}")
+    inv = _investigator(conn, roll.investigator_id)
+    share, share_src = C.share_why(fam, terms, name)
+    bonus = C.db_terms(inv.derived().damage_bonus if inv is not None else None, share)
+    detail["share"] = share
+    detail["share_src"] = share_src
+    row = C.weapon_default(name) if share_src == "name" else None
+    if row is not None:
+        detail["share_name"] = [row["match"], row["match_zh"]]
+    if share == "none" and fam == C.FIREARM and any(t.kind in ("db", "hdb") for t in terms):
+        detail["notes"].append("firearm_db")
+    kind = (C.IMPALE if imp else C.MAXIMUM) if extreme else C.NORMAL
+    detail["used"] = C.formula_text(terms)
+    detail["hits"] = [C.roll_hit(terms, bonus, kind)]
+    return detail, name, weapon
+
+
+def _opposed_side(conn, roll) -> Optional[str]:
+    """Sweep C: "attacker" or "fought_back" (the defender's side judged as fighting back) for a side of an opposed
+    combat roll; None otherwise."""
+    from cocbot.rolls.opposed import answered
+    from cocbot.rolls.service import RollService
+    if roll.opposed_of is None:
+        return None
+    out = answered(RollService(conn), roll.opposed_of)
+    if out is None or out.combat not in ("dodge", "fight_back") or out.attacker_id is None:
+        return None
+    if out.attacker_id == roll.id:
+        return "attacker"
+    return "fought_back" if out.combat == "fight_back" else None
 
 
 # --- the text of a damage post ------------------------------------------------------------------------------------
@@ -288,8 +368,13 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
     weapon = _weapon_label(d.weapon_name, lang)
     lines = [render("cb_damage_head", lang, hero=det.get("hero") or "?", weapon=weapon,
                     formula=det.get("formula") or "—")]
+    if det.get("malfunction") is not None:              # sweep C: the gun did not fire
+        lines.append(render("sw_c_malf_damage", lang, natural=f"{int(det.get('natural') or 0):02d}", weapon=weapon,
+                            number=det["malfunction"]))
+        return lines
     if det.get("unreadable"):
         lines.append(render("cb_unreadable", lang, formula=det.get("formula") or "—"))
+        lines += _ammo_lines(det, d.weapon_name, lang)
         return lines
     hit = d.hits[0]
     if hit["kind"] == C.IMPALE:
@@ -298,27 +383,64 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("cb_extreme_blunt", lang))
     lines.append(hit_text(hit, lang) + _armour_tail(hit["total"], d.armour, lang, own=d.campaign_id is not None))
     lines += _notes(det, lang)
+    lines += _ammo_lines(det, d.weapon_name, lang)
     if d.applied_to is not None:
         lines.append(render("cb_applied_mark", lang))
     return lines
 
 
+def _ammo_lines(det: dict, weapon: str, lang: str) -> List[str]:
+    """Sweep C: a single shot's round taken off the sheet's count, or the count already at 0."""
+    ammo = det.get("ammo")
+    if ammo == "empty":
+        return [render("sw_c_ammo_empty", lang, weapon=weapon)]
+    if isinstance(ammo, list):
+        return [render("sw_c_ammo_shot", lang, before=ammo[0], after=ammo[1])]
+    return []
+
+
+def assumed_line(det: dict, lang: str) -> Optional[str]:
+    """Sweep C: what the damage assumed, in a few words: "impales: no (shotgun shot) · damage bonus: none (a firearm)"
+    (None for a row stored before this line existed)."""
+    src = det.get("imp_src")
+    if src is None:
+        return None
+    zh = lang == "zh"
+    imp_name = (det.get("imp_name") or ["", ""])[1 if zh else 0]
+    gap = "" if zh else " "
+    imp = render("sw_c_imp_" + ("yes" if det.get("impales") else "no"), lang) + gap + \
+        render(f"sw_c_src_imp_{src}", lang, name=imp_name)
+    parts = [imp]
+    share = det.get("share")
+    if share:
+        sname = (det.get("share_name") or ["", ""])[1 if zh else 0]
+        parts.append(render(f"sw_c_db_{share}", lang) + gap +
+                     render(f"sw_c_src_db_{det.get('share_src') or 'family'}", lang, name=sname,
+                            family=render(f"sw_c_fam_{det.get('family') or 'melee'}", lang)))
+    return render("sw_c_assumed", lang, parts=" · ".join(parts))
+
+
 def _notes(det: dict, lang: str) -> List[str]:
     out = []
     share = det.get("share")
-    if share:
+    assumed = assumed_line(det, lang)
+    if assumed is not None:
+        out.append(assumed)
+    elif share:
         out.append(render(f"cb_share_{share}", lang))
     if det.get("hits") and det["hits"][0].get("db_unknown"):
         out.append(render("cb_db_unknown", lang))
     for n in det.get("notes") or ():
         if n == "very_long":
             out.append(render("cb_note_very_long", lang))
+        elif n == "fought_back":
+            out.append(render("sw_c_note_fought_back", lang))
         elif n == "firearm_db":
             out.append(render("cb_note_firearm_db", lang))
         elif n.startswith("alt:"):
             out.append(render("cb_note_alt", lang, formula=det.get("formula") or "", used=det.get("used") or "",
                               band=render(f"cb_band_{det.get('band') or 'normal'}", lang)))
-    if det.get("hits") and det["hits"][0].get("kind") in (C.MAXIMUM, C.IMPALE):     # not on an ordinary hit
+    if det.get("hits") and det["hits"][0].get("kind") in (C.MAXIMUM, C.IMPALE) and not det.get("opposed_attack"):
         out.append(render("cb_note_fight_back", lang))
     return out
 
@@ -329,7 +451,8 @@ def _volley_line(v: dict, lang: str) -> str:
     dice_ = render("cb_volley_penalty", lang, n=-v["bp"]) if v["bp"] < 0 else \
         render("cb_volley_bonus", lang, n=v["bp"]) if v["bp"] > 0 else ""
     head = render("cb_volley_head", lang, n=v["n"], bullets=v["bullets"], dice=dice_,
-                  diff=render(f"diff_{v['difficulty']}", lang) if v.get("difficulty") else render("cb_diff_past", lang))
+                  diff=(render("sw_c_diff_critical", lang) if v.get("difficulty") == "critical" else
+                        render(f"diff_{v['difficulty']}", lang)) if v.get("difficulty") else render("cb_diff_past", lang))
     if v.get("not_rolled"):
         return head + " " + render("cb_volley_cannot", lang)
     cands = v.get("candidates") or []
@@ -339,6 +462,8 @@ def _volley_line(v: dict, lang: str) -> str:
     if v.get("malfunction"):
         return f"{head} {roll} {render('cb_volley_malf', lang)}"
     if not v["hits"]:
+        if v.get("fumble"):
+            return f"{head} {roll} {render('sw_c_volley_fumble', lang)}"
         return f"{head} {roll} {render('cb_volley_miss', lang)}"
     what = render("cb_volley_hits_imp", lang, hits=v["hits"], imp=v["impales"]) if v["impales"] else \
         render("cb_volley_hits", lang, hits=v["hits"])
@@ -378,6 +503,9 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
             lines.append(render("cb_auto_total_armour_own" if d.campaign_id is not None else "cb_auto_total_armour",
                                 lang, total=total, armour=d.armour,
                                 left=sum(C.through(h["total"], d.armour) for h in hits)))
+    imp_line = assumed_line(det, lang)
+    if imp_line is not None and n_hit:
+        lines.append(imp_line)
     ammo = det.get("ammo")
     if ammo == "hand":
         lines.append(render("cb_ammo_hand", lang, used=det.get("fired", 0)))
@@ -423,7 +551,8 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     plan_v = C.volleys(bullets, target.value, bp, difficulty)
     alts = C.parse_formula(weapon.damage) if weapon is not None else None
     terms = C.band_formula(alts, args.range or None)[0] if alts else None
-    imp = C.impales(fam, target.key, weapon.name if weapon else "", weapon.impales if weapon else None)
+    imp, imp_src, imp_row = C.impales_why(fam, target.key, weapon.name if weapon else "",
+                                          weapon.impales if weapon else None, weapon.damage if weapon else None)
     svc = RollTalentService(conn)
     if conn.in_transaction:
         conn.commit()
@@ -438,15 +567,16 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                 fired += v.bullets
                 volleys_out.append(row)
                 continue
+            # sweep C: a Critical volley is rolled as Extreme and hits only on a critical (p. 116)
             roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id,
-                                 bonus_penalty=v.bonus_penalty, difficulty=v.difficulty)
+                                 bonus_penalty=v.bonus_penalty,
+                                 difficulty="extreme" if v.difficulty == "critical" else v.difficulty)
             if args.range:
                 conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (roll.id, args.range))
             first_roll = first_roll if first_roll is not None else roll.id
             row.update(roll_id=roll.id, natural=roll.natural, level=roll.effective_level.name,
                        candidates=roll.dice.get("candidates") or [], bp=roll.bonus_penalty)
-            if C.malfunctioned(roll.natural, roll.natural_level == SuccessLevel.FUMBLE,
-                               weapon.malfunction if weapon else None):
+            if C.malfunctioned(roll.natural, weapon.malfunction if weapon else None):     # sweep C: its number only
                 row["malfunction"] = True
                 row["hits"], row["impales"] = 0, 0
                 volleys_out.append(row)
@@ -454,7 +584,10 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                 break
             fired += v.bullets
             extreme = roll.effective_level in EXTREME_LEVELS
-            n_hit, n_imp = C.volley_hits(v.bullets, roll.met, extreme, v.difficulty, roll.natural)
+            met = roll.effective_level == SuccessLevel.CRITICAL if v.difficulty == "critical" else roll.met
+            if roll.natural_level == SuccessLevel.FUMBLE:
+                row["fumble"] = True                    # sweep C: a miss; the Keeper says what goes wrong
+            n_hit, n_imp = C.volley_hits(v.bullets, met, extreme, v.difficulty, roll.natural)
             if not imp:
                 n_imp = 0
             row["hits"], row["impales"] = n_hit, n_imp
@@ -472,7 +605,8 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                   "volleys": volleys_out, "hits": hits, "hit_count": hit_count, "fired": fired,
                   "stopped": stopped, "formula": weapon.damage if weapon else "", "extreme_any": bool(extreme_any),
                   "used": C.formula_text(terms) if terms else "", "unreadable": weapon is not None and terms is None,
-                  "impales": imp, "family": fam}
+                  "impales": imp, "family": fam, "imp_src": imp_src,
+                  **({"imp_name": [imp_row["match"], imp_row["match_zh"]]} if imp_row else {})}
         if weapon is None:
             detail["ammo"] = "hand"
         elif ammo is not None:
@@ -548,6 +682,10 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, from_
         return
     text = damage_text(dmg, lang)
     if not new:
+        if dmg.key != f"dmg:{parent.roll_id}:{key}":     # sweep C: one attack, one damage
+            await _say(interaction, f"{render('sw_c_other_weapon', lang, weapon=_weapon_label(dmg.weapon_name, lang))}"
+                                    f"\n{text}")
+            return
         await _say(interaction, f"{render('cb_already', lang)}\n{text}")
         return
     view = damage_view(parent.db_path, dmg, lang, private)
@@ -580,7 +718,8 @@ def _tick_roll(db_path: str, d: C.Damage) -> Optional[int]:
     with get_conn(db_path) as conn:
         svc = RollService(conn)
         for v in d.detail.get("volleys") or ():
-            if v.get("roll_id") is None:
+            if v.get("roll_id") is None or v.get("malfunction") or (v.get("difficulty") == "critical"
+                                                                    and not v.get("hits")):
                 continue
             r = svc._get(v["roll_id"])
             if r is not None and offer(conn, r):
@@ -660,7 +799,8 @@ class DamageView(discord.ui.View):
             with get_conn(self.db_path) as conn:
                 roster = CampaignService(conn).roster(interaction.user.id, d.campaign_id)
                 from cocbot.characters.sheet_rest import load
-                people = [(e.investigator.id, e.investigator.name, load(conn, e.investigator.id).armour) for e in roster]
+                people = [(e.investigator.id, e.investigator.name, load(conn, e.investigator.id).armour) for e in roster
+                          if e.investigator.id != d.investigator_id]          # sweep C: not the attacker
         except CharacterError as e:
             await _say(interaction, _err(e, plang))
             return
@@ -825,9 +965,52 @@ class ApplyPickView(discord.ui.View):
 # --- applying the damage --------------------------------------------------------------------------------------------
 
 class Applied:
-    def __init__(self, damage: C.Damage, name: str, own: Optional[int], rows, campaign_id: int, investigator_id: int):
+    def __init__(self, damage: C.Damage, name: str, own: Optional[int], rows, campaign_id: int, investigator_id: int,
+                 soak: Optional[dict] = None):
         self.damage, self.name, self.own, self.rows = damage, name, own, rows
         self.campaign_id, self.investigator_id = campaign_id, investigator_id
+        self.soak = soak            # sweep C: {"taken": n, "cost": Luck} a paid Tough Guy took off, or {"receipt": True}
+
+
+def _reduction_keys() -> dict:
+    """The talents a Luck spend of which takes damage off (Tough Guy: its data's damage_reduction), by key."""
+    from cocbot.pulp import data
+    return {k: int(t.effects.get("damage_reduction")) for k, t in data.talents().items()
+            if t.effects.get("damage_reduction")}
+
+
+def _paid_soak(conn, d: C.Damage, investigator_id: int) -> Optional[dict]:
+    """Sweep C (Pulp Cthulhu p. 24): the target's Tough Guy spend that this hit may take off: paid in the campaign
+    at or after the attack roll, and not yet taken off by another Apply. {"event", "allowance", "cost"}; with
+    "receipt": the hero's own player has entered damage since the spend (its receipt's Enter the damage, or /adjust),
+    so the reduction is taken as used there (ours). None: no such spend."""
+    keys = _reduction_keys()
+    if not keys:
+        return None
+    since = None
+    if d.roll_id is not None:
+        r = conn.execute("SELECT created_at FROM rolls WHERE roll_id=?", (int(d.roll_id),)).fetchone()
+        since = r[0] if r else None
+    if since is None:
+        r = conn.execute("SELECT created_at FROM combat_damage WHERE damage_id=?", (d.id,)).fetchone()
+        since = r[0] if r else None
+    rows = conn.execute("SELECT event_id, detail_json, luck_before, luck_after, created_at, user_id FROM pulp_events "
+                        "WHERE kind='talent_spend' AND investigator_id=? AND campaign_id IS ? AND created_at >= ? "
+                        "AND event_id NOT IN (SELECT pulp_event_id FROM combat_soak) ORDER BY event_id DESC",
+                        (int(investigator_id), d.campaign_id, since or "")).fetchall()
+    for event_id, detail, before, after, at, user in rows:
+        key = json.loads(detail or "{}").get("talent_key")
+        if key not in keys:
+            continue
+        out = {"event": int(event_id), "allowance": keys[key], "cost": int(before or 0) - int(after or 0)}
+        entered = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND "
+                               "kind='resource' AND field='hp' AND actor_user_id=? AND created_at >= ? AND "
+                               "CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER) LIMIT 1",
+                               (d.campaign_id, int(investigator_id), str(user), at)).fetchone()
+        if entered is not None:
+            out["receipt"] = True
+        return out
+    return None
 
 
 def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int) -> Applied:
@@ -851,6 +1034,14 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int) -
     try:
         if not C.claim_apply(conn, d.id, investigator_id, actor_id):
             raise InvalidState(Msg("cb_applied_already", name=_name_of_conn(conn, d.applied_to or investigator_id)))
+        soak = _paid_soak(conn, d, investigator_id)       # sweep C: a paid Tough Guy, taken off here once
+        if soak is not None and soak.get("receipt"):      # its receipt entered the hit: not a second time
+            raise InvalidState(Msg("sw_c_soak_receipt", name=entry.investigator.name))
+        left = 0
+        if soak is not None:
+            conn.execute("INSERT OR IGNORE INTO combat_soak (pulp_event_id, damage_id, amount) VALUES (?, ?, 0)",
+                         (soak["event"], d.id))
+            left = soak["allowance"]
     except Exception:
         conn.rollback()
         raise
@@ -858,9 +1049,13 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int) -
     rows = []
     hits = d.hits
     weapon = d.weapon_name or "unarmed"
+    taken = 0
     for n, h in enumerate(hits, 1):
         after = C.through(h["total"], d.armour)
         amount = C.through(after, own)
+        if left and amount > 0:
+            off = min(left, amount)
+            amount, left, taken = amount - off, left - off, taken + off
         if amount <= 0:
             rows.append((n, h["total"], after, amount, None))
             continue
@@ -878,7 +1073,12 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int) -
                 conn.commit()
             raise
         rows.append((n, h["total"], after, amount, res))
-    return Applied(C.damage_by_id(conn, d.id), entry.investigator.name, own, rows, d.campaign_id, investigator_id)
+    if soak is not None:
+        conn.execute("UPDATE combat_soak SET amount=? WHERE pulp_event_id=?", (taken, soak["event"]))
+        conn.commit()
+        soak = dict(soak, taken=taken)
+    return Applied(C.damage_by_id(conn, d.id), entry.investigator.name, own, rows, d.campaign_id, investigator_id,
+                   soak)
 
 
 def _name_of_conn(conn, investigator_id: int) -> str:
@@ -960,6 +1160,9 @@ def _applied_lines(a: "Applied", lang: str, kept=(), tail: Optional[str] = None)
         lines.append(render("cb_applied_typed", lang, armour=d.armour))
     if a.own:
         lines.append(render("cb_applied_own", lang, name=a.name, armour=a.own))
+    if a.soak is not None:                                # sweep C: Tough Guy, paid and taken off here
+        lines.append(render("sw_c_soak_taken", lang, name=a.name, cost=a.soak["cost"], taken=a.soak.get("taken", 0),
+                            most=a.soak["allowance"]))
     for n, total, after, amount, res in a.rows:
         prefix = render("cb_applied_hit", lang, n=n, total=total, amount=amount) if many else \
             render("cb_applied_one", lang, total=total, amount=amount)

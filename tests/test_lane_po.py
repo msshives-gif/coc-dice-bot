@@ -141,6 +141,35 @@ class LanePoTests(unittest.TestCase):
         mine = it(ALICE, LOUNGE)
         self.arun(view.damage_buttons[0].callback(mine))
         self.assertIn("1D6 [3] + DB", play.text_of(mine.response.calls[0]))
+        other = it(ALICE, LOUNGE)                                     # sweep C: one damage per comparison
+        self.arun(view.damage_buttons[1].callback(other))
+        self.assertIn("rolled with the Club", play.text_of(other.response.calls[0]))
+
+    def test_an_attack_is_judged_by_the_dodge_and_fight_back_tie_rules(self):
+        """Sweep C: an attack against a Dodge went to the higher skill on a tie, and two failures named a winner, who
+        then got damage buttons (Keeper Rulebook p. 103: a dodge wins a tie, the attacker wins a tie against fighting
+        back, two failures hit no one)."""
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_rest import SheetRestService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Brawl", 60)
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Club", skill="Brawl", damage="1D6+DB")
+
+        def run(subject, first, second):
+            reply, _ = self.against(self.start(ALICE, "Brawl", first)["view"], BOB, subject, second)
+            view = reply.get("view")
+            return reply["content"].splitlines()[-1], getattr(view, "damage_buttons", None)
+        # 42 on Brawl 60 against 28 on Dodge 35: both Regular, the dodge wins; no damage
+        line, buttons = run("Dodge", 42, 28)
+        self.assertIn("**Bob · User** dodges", line)
+        self.assertIsNone(buttons)
+        # 42 on Brawl 60 against 20 on Brawl 25 (fighting back): both Regular, the attacker hits
+        line, _ = run("Brawl", 42, 20)
+        self.assertIn("**Ada · User** hits", line)
+        # 90 against 80: both fail, no one is hit and nothing to roll
+        line, buttons = run("Brawl", 90, 80)
+        self.assertIn("no one is hit", line)
+        self.assertIsNone(buttons)
 
 
 if __name__ == "__main__":

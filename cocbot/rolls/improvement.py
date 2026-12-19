@@ -106,6 +106,9 @@ def qualifies(conn: sqlite3.Connection, roll: Roll) -> bool:
         return False
     if holding_refusal(conn, inv, roll.subject_key) is not None:
         return False
+    from cocbot.combat import roll_malfunction
+    if roll_malfunction(conn, roll) is not None:      # sweep C: the gun did not fire: no tick
+        return False
     return _side_ok(conn, roll)
 
 

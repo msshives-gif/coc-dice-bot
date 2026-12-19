@@ -522,11 +522,13 @@ class RollTalentService:
         return _after_commit(roll.id, lambda: CheckOutcome(self.rolls._get(roll.id)))       # lane Kv, V8
 
     def roll_auto(self, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
-                  channel_id: Optional[object] = None, bonus_penalty: int = 0, difficulty: str = "regular"):
+                  channel_id: Optional[object] = None, bonus_penalty: int = 0, difficulty: str = "regular",
+                  talents_on: bool = True):
         """The roll /check makes with the automatic talent die and nothing else (no declared part, no Luck), inside
-        the caller's transaction: a concealed check and both sides of an opposed roll."""
+        the caller's transaction: a concealed check and both sides of an opposed roll. talents_on=False (sweep C: an
+        opposed check's talents:False): no automatic die."""
         self._refuse_suspended_power(plan)
-        net, auto, added = _auto_die(plan, int(bonus_penalty), True, self.conn)
+        net, auto, added = _auto_die(plan, int(bonus_penalty), talents_on, self.conn)
         roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=net,
                                      difficulty=difficulty, commit=False)
         for h in auto:

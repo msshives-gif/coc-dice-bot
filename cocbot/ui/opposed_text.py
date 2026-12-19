@@ -34,6 +34,9 @@ def comparison(out: Opposed, names: Dict[int, str], lang: str) -> str:
         lines.append(render("po_side", lang, who=label[r.id], value=r.target,
                             subject=render("po_value", lang) if r.subject_kind == "numeric" else r.subject_label,
                             dice=_dice(r, lang), level=level_name(r.effective_level, lang), id=r.id))
+    if out.combat is not None:                  # sweep C: an attack, judged by the book's tie rules
+        lines.append(_attack_line(out, label, lang))
+        return "\n".join(lines)
     if out.winner is None:
         a, b = out.first.effective_level, out.second.effective_level
         if a == b:
@@ -57,6 +60,31 @@ def comparison(out: Opposed, names: Dict[int, str], lang: str) -> str:
                                 level=level_name(out.winner.effective_level, lang), won=out.winner.target,
                                 lost=loser.target))
     return "\n".join(lines)
+
+
+def _attack_line(out: Opposed, label: Dict[int, str], lang: str) -> str:
+    """Sweep C: the outcome of an opposed attack (Keeper Rulebook p. 103)."""
+    attacker = out.first if out.attacker_id == out.first.id else out.second
+    defender = out.second if attacker is out.first else out.first
+    kw = dict(attacker=label[attacker.id], defender=label[defender.id],
+              alevel=level_name(attacker.effective_level, lang), dlevel=level_name(defender.effective_level, lang))
+    if out.by == "ask":
+        return render("sw_c_opp_ask", lang, **kw)
+    if out.by == "no_hit":
+        return render("sw_c_opp_no_hit", lang, **kw)
+    tie = _same_rank(attacker, defender)
+    if out.by == "hit":
+        key = "sw_c_opp_hit_dodge" if out.combat == "dodge" else (
+            "sw_c_opp_hit_fight_tie" if tie else "sw_c_opp_hit_fight")
+        return render(key, lang, **kw)
+    if out.by == "dodged":
+        return render("sw_c_opp_dodged_tie" if tie else "sw_c_opp_dodged", lang, **kw)
+    return render("sw_c_opp_fought", lang, **kw)
+
+
+def _same_rank(a: Roll, b: Roll) -> bool:
+    from cocbot.rolls.opposed import _RANK
+    return _RANK[a.effective_level] == _RANK[b.effective_level]
 
 
 __all__ = ["comparison", "who"]

@@ -7,8 +7,10 @@ No Discord here: the rules and the stored rows. apps/discord_bot/combat_views.py
   table's bow entry).
 * A damage formula as the sheet holds it (parse_formula): dice, numbers and DB (1/2DB, DB/2 or a half sign for half),
   joined by + or -; 2D6/1D6/1D3 (damage by range) is three formulas. Anything else is "roll it by hand".
-* The damage of one hit (roll_hit): normal, the maximum (an Extreme success, blunt), or the maximum plus another roll of
-  the weapon's dice (an Extreme success with a weapon that impales).
+* The damage of one hit (roll_hit): normal, the maximum (an Extreme success, blunt), or the maximum plus another damage
+  roll of the weapon (an Extreme success with a weapon that impales). Sweep C: what impales and how much damage bonus
+  a weapon adds follow its formula and its name (data/combat_weapons.json) before its family; an opposed roll that is
+  an attack (attack_case); a malfunction number judged on single shots (roll_malfunction).
 * Volleys of automatic fire (volleys): the size, the penalty dice and the difficulty step of each.
 * Stored: the range a check was asked at (combat_ranges), each damage roll (combat_damage, once per roll and weapon),
   the armour a Keeper typed on it and whom it was applied to (migration 121).
@@ -20,6 +22,7 @@ import re
 import sqlite3
 import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
 from cocbot.mechanics import dice
@@ -94,16 +97,62 @@ def name_impales(name: str) -> bool:
     return False
 
 
-def impales(fam: Optional[str], skill_key: Optional[str], name: str, setting: Optional[int]) -> bool:
-    """Whether a weapon can impale: the player's yes/no on the weapon when given; else firearms and bows do (not a
-    flamethrower or a heavy weapon), Sword, Spear and Axe do, and any other weapon whose name has one of IMPALE_WORDS."""
+def impales(fam: Optional[str], skill_key: Optional[str], name: str, setting: Optional[int],
+            formula: Optional[str] = None) -> bool:
+    return impales_why(fam, skill_key, name, setting, formula)[0]
+
+
+# --- sweep C: what the weapons tables say of a weapon by its name (data/combat_weapons.json) ---------------------
+
+_WEAPONS_FILE = Path(__file__).resolve().parents[1] / "data" / "combat_weapons.json"
+_weapon_rows: Optional[List[dict]] = None
+
+
+def _weapon_table() -> List[dict]:
+    global _weapon_rows
+    if _weapon_rows is None:
+        _weapon_rows = list(json.loads(_WEAPONS_FILE.read_text(encoding="utf-8")).get("weapons") or [])
+    return _weapon_rows
+
+
+def _name_has(name: str, word: str) -> bool:
+    """An English word as a whole word or its plural ("slug", "slugs", not "slugger"), a Chinese one anywhere."""
+    low = (name or "").casefold()
+    if word.isascii():
+        return any(x in (word, word + "s", word + "es") for x in re.split(r"[^\w]+", low) if x)
+    return word in low
+
+
+def weapon_default(name: Optional[str]) -> Optional[dict]:
+    """The first entry of data/combat_weapons.json whose names the weapon's name holds (its impales yes/no, its db
+    full/half/none, and the name matched as 'match'), else None."""
+    for row in _weapon_table():
+        for word in row.get("names") or ():
+            if _name_has(name or "", str(word).casefold()):
+                return dict(row, match=row["names"][0], match_zh=next(
+                    (w for w in row["names"] if not str(w).isascii()), row["names"][0]))
+    return None
+
+
+def impales_why(fam: Optional[str], skill_key: Optional[str], name: str, setting: Optional[int],
+                formula: Optional[str] = None) -> Tuple[bool, str, Optional[dict]]:
+    """Whether a weapon can impale, and why (the source said on the damage post): 'sheet' (the player's yes/no on the
+    weapon), 'name' (data/combat_weapons.json: shotgun shot, a crossbow, a garrote...; the entry third), 'shot' (a
+    firearm with damage by range, 2D6/1D6/1D3: a shotgun's shot, ours), else 'family' (firearms and bows impale, not a
+    flamethrower or a heavy weapon), 'skill' (Sword, Spear, Axe) or 'word' (a word of IMPALE_WORDS in the name), and
+    'none' for a weapon none of these makes impale."""
     if setting is not None:
-        return bool(setting)
+        return bool(setting), "sheet", None
+    row = weapon_default(name)
+    if row is not None and row.get("impales") in ("yes", "no"):
+        return row["impales"] == "yes", "name", row
+    if fam == FIREARM and len(parse_formula(formula) or []) > 1:
+        return False, "shot", None
     if fam in (FIREARM, BOW):
-        return skill_key not in NO_IMPALE_SKILLS
+        return skill_key not in NO_IMPALE_SKILLS, "family", None
     if skill_key in IMPALE_SKILLS:
-        return True
-    return name_impales(name)
+        return True, "skill", None
+    return (True, "word", None) if name_impales(name) else (False, "none", None)
 
 
 def automatic(skill_key: Optional[str], attacks: Optional[str]) -> bool:
@@ -231,10 +280,27 @@ def db_terms(bonus: Optional[str], share: str) -> Optional[List[Term]]:
 
 
 def bonus_for(fam: Optional[str], damage_bonus: Optional[str]) -> Tuple[Optional[List[Term]], str]:
-    """(the bonus terms, the share used). Melee always adds the full bonus, whether the formula writes DB or not;
-    thrown weapons and bows add half; firearms none, even when the formula writes DB (the post says so)."""
+    """(the bonus terms, the share used) by the family alone: melee full, thrown weapons and bows half, firearms
+    none."""
     share = db_share(fam)
     return db_terms(damage_bonus, share), share
+
+
+def share_why(fam: Optional[str], terms: Sequence[Term], name: Optional[str]) -> Tuple[str, str]:
+    """Sweep C: (the share of the damage bonus a weapon adds, why). A firearm adds none, even when its formula writes
+    DB ('family'; the post says so). Else a formula that writes its damage bonus is used as written: DB full, half DB
+    half ('formula'); a formula that writes none takes the weapon's entry in data/combat_weapons.json by name ('name':
+    a crossbow, a chainsaw, a torch add none, a whip half) and else the family's share ('family': melee full, thrown
+    weapons and bows half)."""
+    if fam == FIREARM:
+        return "none", "family"
+    written = next((t.kind for t in terms if t.kind in ("db", "hdb")), None)
+    if written is not None:
+        return ("full" if written == "db" else "half"), "formula"
+    row = weapon_default(name)
+    if row is not None and row.get("db") in ("full", "half", "none"):
+        return row["db"], "name"
+    return db_share(fam), "family"
 
 
 # --- rolling one hit ------------------------------------------------------------------------------------------
@@ -262,15 +328,16 @@ def _part(kind: str, t: Term, how: str) -> dict:
 def roll_hit(weapon: Sequence[Term], bonus: Optional[List[Term]], kind: str = NORMAL) -> dict:
     """One hit: every part shown and the total (never below 0: ours). bonus: the damage bonus at its share ([]: none;
     None: unknown, said on the post). MAXIMUM and IMPALE take the weapon and the bonus at their maximum; IMPALE adds
-    another roll of the weapon's dice (its dice added, not subtracted ones, not its numbers, not the bonus; ours). A
-    formula that subtracts DB ("1D6-DB") subtracts the bonus."""
+    another damage roll of the weapon: its dice rolled and its fixed numbers, not the bonus (sweep C: the Keeper
+    Rulebook's worked example on p. 118 adds the Thompson's +2 again). A formula that subtracts DB ("1D6-DB")
+    subtracts the bonus."""
     how = "roll" if kind == NORMAL else "max"
     own = [t for t in weapon if t.kind not in ("db", "hdb")]
     db_sign = next((t.sign for t in weapon if t.kind in ("db", "hdb")), 1)
     parts = [_part("weapon", t, how) for t in own]
     parts += [_part("db", Term(t.sign * db_sign, t.kind, t.count, t.sides, t.value), how) for t in bonus or ()]
     if kind == IMPALE:
-        parts += [_part("extra", t, "roll") for t in own if t.kind == "dice" and t.sign > 0]
+        parts += [_part("extra", t, "roll") for t in own]
     return {"kind": kind, "parts": parts, "total": max(0, sum(p["v"] for p in parts)), "db_unknown": bonus is None}
 
 
@@ -280,7 +347,7 @@ def through(total: int, armour: Optional[int]) -> int:
 
 # --- automatic fire -------------------------------------------------------------------------------------------
 
-DIFFS = ("regular", "hard", "extreme")
+DIFFS = ("regular", "hard", "extreme", "critical")     # sweep C: Critical (a natural 01) before impossible (p. 116)
 
 
 @dataclass(frozen=True)
@@ -299,7 +366,8 @@ def volley_size(skill_value: int) -> int:
 def volleys(bullets: int, skill_value: int, bonus_penalty: int = 0, difficulty: str = "regular") -> List[Volley]:
     """The volleys of the bullets: 1 to 3 is one burst; else volleys of volley_size (the last may be smaller). The
     first at the dice and difficulty asked; each further one a penalty die more; where that would pass two penalty dice
-    the roll keeps two and the difficulty goes up a step; past Extreme it cannot hit."""
+    the roll keeps two and the difficulty goes up a step: Hard, Extreme, then Critical (only a critical hits); past
+    Critical it cannot hit (Keeper Rulebook p. 116)."""
     bullets = int(bullets)
     size = bullets if bullets <= 3 else volley_size(skill_value)
     out: List[Volley] = []
@@ -320,11 +388,13 @@ def volleys(bullets: int, skill_value: int, bonus_penalty: int = 0, difficulty: 
 
 def volley_hits(bullets: int, met: bool, extreme: bool, difficulty: Optional[str], natural: int) -> Tuple[int, int]:
     """(bullets that hit, of them impaling). A success: half (rounded down, at least 1); an Extreme success: all, the
-    first half impaling; with the difficulty already Extreme the best is the plain hit, except a natural 01 (ours)."""
+    first half impaling; with the difficulty already Extreme (or Critical) the best is the plain hit, half the volley
+    and no impale, a natural 01 too (Keeper Rulebook p. 116; sweep C). met: the volley's difficulty was reached (at
+    Critical, only by a critical)."""
     if not met or difficulty is None:
         return 0, 0
     half = max(1, bullets // 2)
-    if extreme and (difficulty != "extreme" or natural == 1):
+    if extreme and difficulty not in ("extreme", "critical"):
         return bullets, half
     return half, 0
 
@@ -334,9 +404,79 @@ def plain_ammo(ammo: Optional[str]) -> Optional[int]:
     return int(s) if s.isdigit() else None
 
 
-def malfunctioned(natural: int, natural_fumble: bool, malfunction: Optional[int]) -> bool:
-    """A fumble (as every check judges it), or a roll at or above the weapon's malfunction number (ours)."""
-    return bool(natural_fumble) or (malfunction is not None and int(natural) >= int(malfunction))
+def malfunctioned(natural: int, malfunction: Optional[int]) -> bool:
+    """Sweep C: a roll at or above the weapon's malfunction number from the sheet (Keeper Rulebook p. 118); a weapon
+    with none never malfunctions (a fumble is a fumble: the Keeper says what goes wrong)."""
+    return malfunction is not None and int(natural) >= int(malfunction)
+
+
+def roll_malfunction(conn: sqlite3.Connection, roll) -> Optional[Tuple[str, int]]:
+    """Sweep C: (the weapon's name, its malfunction number) when this firearm or bow roll is a malfunction, else None:
+    the skill has exactly one weapon on the sheet and the roll is at or above that weapon's number (judged at the
+    roll), or the damage button of a weapon whose number the roll reached was pressed (judged there, stored)."""
+    if roll is None or roll.subject_kind != "skill" or roll.investigator_id is None \
+            or family(conn, roll.subject_key) not in (FIREARM, BOW):
+        return None
+    for r in conn.execute("SELECT weapon_name, detail_json FROM combat_damage WHERE roll_id=? AND request_key LIKE "
+                          "'dmg:%'", (int(roll.id),)).fetchall():
+        d = json.loads(r[1] or "{}")
+        if d.get("malfunction") is not None:
+            return r[0], int(d["malfunction"])
+    from cocbot.characters.sheet_rest import load_weapons
+    weapons = [w for w in load_weapons(conn, roll.investigator_id) if w.skill_key == roll.subject_key]
+    if len(weapons) == 1 and malfunctioned(roll.natural, weapons[0].malfunction):
+        return weapons[0].name, int(weapons[0].malfunction)
+    return None
+
+
+# --- sweep C: an opposed roll that is an attack (Keeper Rulebook pp. 103, 106) ------------------------------------
+
+def _side_kind(conn: sqlite3.Connection, roll) -> str:
+    """"fight" (a Fighting skill), "dodge", "number" (a typed value: a non-player character) or "other"."""
+    if roll.subject_kind == "numeric":
+        return "number"
+    if roll.subject_kind != "skill":
+        return "other"
+    if roll.subject_key == "dodge":
+        return "dodge"
+    return "fight" if family(conn, roll.subject_key) == MELEE else "other"
+
+
+def attack_case(conn: sqlite3.Connection, first, second):
+    """(case, the attacking side's roll) when an opposed roll is an attack, read from the skills rolled; (None, None)
+    for an ordinary opposed roll. A Fighting skill against Dodge: "dodge", the Fighting side attacks. A typed value
+    against Dodge: "dodge", the value attacks. Fighting against Fighting: "fight_back", the side that started the
+    roll attacks (ours). A typed value that started, answered with Fighting: "fight_back", the value attacks. Fighting
+    that started, answered with a typed value: the bot cannot tell whether the non-player character dodged or fought
+    back: the Keeper's stored answer (set_defence), else "ask"."""
+    a, b = _side_kind(conn, first), _side_kind(conn, second)
+    pair = {a, b}
+    if pair == {"fight", "dodge"}:
+        return "dodge", (first if a == "fight" else second)
+    if pair == {"number", "dodge"}:
+        return "dodge", (first if a == "number" else second)
+    if a == "fight" and b == "fight":
+        return "fight_back", first
+    if a == "number" and b == "fight":
+        return "fight_back", first
+    if a == "fight" and b == "number":
+        chosen = defence_of(conn, first.id)
+        return (chosen or "ask"), first
+    return None, None
+
+
+def defence_of(conn: sqlite3.Connection, first_roll_id: int) -> Optional[str]:
+    r = conn.execute("SELECT defence FROM combat_defence WHERE first_roll_id=?", (int(first_roll_id),)).fetchone()
+    return r[0] if r else None
+
+
+def set_defence(conn: sqlite3.Connection, first_roll_id: int, defence: str, actor: object) -> bool:
+    """The Keeper's answer for an attack against a typed value, once (a second answer keeps the first). Whether it was
+    stored now."""
+    cur = conn.execute("INSERT OR IGNORE INTO combat_defence (first_roll_id, defence, chosen_by) VALUES (?, ?, ?)",
+                       (int(first_roll_id), defence, str(actor)))
+    conn.commit()
+    return bool(cur.rowcount)
 
 
 # --- stored rows ----------------------------------------------------------------------------------------------
@@ -366,8 +506,12 @@ def damage_rolled(conn: sqlite3.Connection, roll_id: int) -> bool:
 
 
 def luck_refusal(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
-    """Why Luck cannot change this roll (a message code; None: nothing here stops it): its damage was already rolled
-    from this result, or it is a volley of automatic fire (no Luck there: ours)."""
+    """Why Luck cannot change this roll (a message code; None: nothing here stops it): a firearm's malfunction (sweep
+    C: Keeper Rulebook p. 99), its damage was already rolled from this result, or it is a volley of automatic fire (no
+    Luck there: ours)."""
+    from cocbot.rolls.service import RollService
+    if roll_malfunction(conn, RollService(conn)._get(int(roll_id))) is not None:
+        return "sw_c_luck_malf"
     if damage_rolled(conn, roll_id):
         return "cb_luck_after_damage"
     r = conn.execute("SELECT detail_json FROM combat_damage WHERE request_key LIKE 'auto:%' AND roll_id<=? "

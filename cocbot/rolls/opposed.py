@@ -29,8 +29,11 @@ class Opposed:
     first: Roll                 # the side that started it
     second: Roll                # the side that answered
     winner: Optional[Roll]      # None: an impasse
-    by: str                     # "level", "value" or "impasse"
+    by: str                     # "level", "value" or "impasse"; sweep C, a combat roll: "hit", "dodged", "fought",
+                                # "no_hit" (two failures) or "ask" (the Keeper says whether the defender dodged)
     already: bool = False       # the answer was stored before this press
+    combat: Optional[str] = None        # sweep C: "dodge", "fight_back" or "ask" for an attack (cocbot.combat)
+    attacker_id: Optional[int] = None   # sweep C: the attacking side's roll
 
 
 def compare(first: Roll, second: Roll) -> Tuple[Optional[Roll], str]:
@@ -43,10 +46,30 @@ def compare(first: Roll, second: Roll) -> Tuple[Optional[Roll], str]:
     return None, "impasse"
 
 
+def judge_attack(case: str, attacker: Roll, defender: Roll) -> Tuple[Optional[Roll], str]:
+    """Sweep C (Keeper Rulebook p. 103, manoeuvres p. 106): an attack against a Dodge or against fighting back. Two
+    failures: no one is hit. Against a Dodge the attacker hits only with the better level; a tie dodges. Against
+    fighting back the attacker hits with the same level or better; the defender's better level hits the attacker."""
+    a, d = _RANK[attacker.effective_level], _RANK[defender.effective_level]
+    if a == 0 and d == 0:
+        return None, "no_hit"
+    if case == "dodge":
+        return (attacker, "hit") if a > d else (defender, "dodged")
+    return (attacker, "hit") if a >= d else (defender, "fought")
+
+
 def _result(svc: RollService, first_id: int, second_id: int, already: bool = False) -> Opposed:
     first, second = svc._get(first_id), svc._get(second_id)
-    winner, by = compare(first, second)  # type: ignore[arg-type]
-    return Opposed(first, second, winner, by, already)  # type: ignore[arg-type]
+    from cocbot.combat import attack_case
+    case, attacker = attack_case(svc.conn, first, second)  # type: ignore[arg-type]
+    if case is None:
+        winner, by = compare(first, second)  # type: ignore[arg-type]
+        return Opposed(first, second, winner, by, already)  # type: ignore[arg-type]
+    if case == "ask":
+        return Opposed(first, second, None, "ask", already, "ask", attacker.id)  # type: ignore[arg-type,union-attr]
+    defender = second if attacker.id == first.id else first  # type: ignore[union-attr]
+    winner, by = judge_attack(case, attacker, defender)  # type: ignore[arg-type]
+    return Opposed(first, second, winner, by, already, case, attacker.id)  # type: ignore[arg-type,union-attr]
 
 
 def _begin(conn) -> None:
@@ -61,15 +84,18 @@ def _refuse_kind(plan: CheckPlan) -> None:
         raise InvalidState(Msg("po_not_kind"))
 
 
-def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonus_penalty: int) -> Roll:
-    """One side, rolled as /check rolls it for that investigator: the automatic talent die included."""
+def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonus_penalty: int,
+          talents: bool = True) -> Roll:
+    """One side, rolled as /check rolls it for that investigator: the automatic talent die included unless the
+    starter's /check said talents:False (sweep C)."""
     from cocbot.pulp.roll_talents import RollTalentService
     return RollTalentService(svc.conn, clock=svc.clock).roll_auto(plan, user_id, guild_id=guild_id,
-                                                                  channel_id=channel_id, bonus_penalty=bonus_penalty)
+                                                                  channel_id=channel_id, bonus_penalty=bonus_penalty,
+                                                                  talents_on=talents)
 
 
 def start(svc: RollService, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
-          channel_id: Optional[object] = None, bonus_penalty: int = 0) -> Roll:
+          channel_id: Optional[object] = None, bonus_penalty: int = 0, talents: bool = True) -> Roll:
     """Roll and store the first side (regular difficulty, never private), marked as starting an opposed roll."""
     if plan.private:
         raise InvalidState(Msg("po_options"))
@@ -77,7 +103,7 @@ def start(svc: RollService, plan: CheckPlan, user_id: object, *, guild_id: Optio
     conn = svc.conn
     _begin(conn)
     try:
-        roll = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty)
+        roll = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, talents)
         conn.execute("UPDATE rolls SET opposed_of=roll_id WHERE roll_id=?", (roll.id,))
     except Exception:
         conn.rollback()
@@ -130,4 +156,18 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
     return _result(svc, first.id, second.id)
 
 
-__all__ = ["OPPOSED_WINDOW_SECONDS", "Opposed", "answer", "answered", "compare", "start"]
+def choose_defence(svc: RollService, first_id: int, defence: str, user_id: object) -> Opposed:
+    """Sweep C: the Keeper's answer to an attack whose defender the bot cannot read (a typed value against a Fighting
+    skill): "dodge" or "fight_back", stored once (a second answer keeps the first); the judged result."""
+    from cocbot.combat import set_defence
+    if defence not in ("dodge", "fight_back"):
+        raise InvalidState(Msg("sw_c_ask_bad"))
+    out = answered(svc, first_id)
+    if out is None:
+        raise NotFound(Msg("po_not_found"))
+    set_defence(svc.conn, first_id, defence, user_id)
+    return answered(svc, first_id)  # type: ignore[return-value]
+
+
+__all__ = ["OPPOSED_WINDOW_SECONDS", "Opposed", "answer", "answered", "choose_defence", "compare", "judge_attack",
+           "start"]

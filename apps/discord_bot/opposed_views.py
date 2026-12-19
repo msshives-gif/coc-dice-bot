@@ -43,7 +43,8 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
         with get_conn(db_path) as conn:
             plan = _plan(interaction.user.id, interaction.guild_id, channel_id, args.target_or_skill, lang)(conn)
             roll = start(RollService(conn), plan, interaction.user.id, guild_id=interaction.guild_id,
-                         channel_id=channel_id, bonus_penalty=args.bonus_penalty)
+                         channel_id=channel_id, bonus_penalty=args.bonus_penalty,
+                         talents=getattr(args, "talents", True) is not False)       # sweep C: talents:False
     except CheckTargetError as e:
         await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
@@ -126,27 +127,7 @@ class OpposedModal(discord.ui.Modal):
             await _reply(interaction, f"{render('po_already', lang)}\n{p.text(out, lang)}")
             return
         p.names[out.second.id] = interaction.user.display_name
-        from apps.discord_bot.improvement_views import opposed_tick_view
-        text = p.text(out, p.lang)
-        from apps.discord_bot.combat_views import opposed_damage
-        with get_conn(p.db_path) as conn:
-            extra, damage = opposed_damage(conn, p.db_path, out.winner, p.lang)   # fix Z: the winner's damage buttons
-        tick = opposed_tick_view(p.db_path, out, text, p.lang)     # lane B3: the side that earns a tick
-        below = damage is not None and tick is not None             # one view a message: the damage goes just below
-        if extra and not below:
-            text = f"{text}\n{extra}"
-            if tick is not None:
-                tick.text = text[:2000]
-        text = text[:2000]
-        view = tick if tick is not None else damage
-        sent = await interaction.response.send_message(content=text, allowed_mentions=discord.AllowedMentions.none(),
-                                                       **({"view": view} if view is not None else {}))
-        from apps.discord_bot.pulp_next import hold
-        hold(view, sent)                            # the buttons are removed when their time is up
-        if below:
-            more = await interaction.followup.send(content=extra[:2000], view=damage, wait=True,
-                                                   allowed_mentions=discord.AllowedMentions.none())
-            hold(damage, more)
+        await post_outcome(p, interaction, out, interaction.response.send_message)
         p.stop()
         if self.roll_message is not None:
             try:                                    # the first side's message: no button; names its answer
@@ -155,4 +136,91 @@ class OpposedModal(discord.ui.Modal):
                 log.warning("Could not update opposed roll %s after it was answered", out.first.id)
 
 
-__all__ = ["OpposedModal", "OpposedView", "start_opposed"]
+async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Opposed, send) -> None:
+    """The comparison message with what follows it: the side that earns a tick (lane B3), the winner's damage buttons
+    (fix Z), or (sweep C) the Keeper's Dodged / Fought back buttons for an attack against a typed value."""
+    from apps.discord_bot.improvement_views import opposed_tick_view
+    text = p.text(out, p.lang)
+    if out.by == "ask":
+        view = DefenceView(p, out)
+        sent = await send(content=text[:2000], view=view, allowed_mentions=discord.AllowedMentions.none())
+        from apps.discord_bot.pulp_next import hold
+        hold(view, sent)
+        return
+    from apps.discord_bot.combat_views import opposed_damage
+    with get_conn(p.db_path) as conn:
+        extra, damage = opposed_damage(conn, p.db_path, out.winner, p.lang)   # fix Z: the winner's damage buttons
+    tick = opposed_tick_view(p.db_path, out, text, p.lang)     # lane B3: the side that earns a tick
+    below = damage is not None and tick is not None             # one view a message: the damage goes just below
+    if extra and not below:
+        text = f"{text}\n{extra}"
+        if tick is not None:
+            tick.text = text[:2000]
+    text = text[:2000]
+    view = tick if tick is not None else damage
+    sent = await send(content=text, allowed_mentions=discord.AllowedMentions.none(),
+                      **({"view": view} if view is not None else {}))
+    from apps.discord_bot.pulp_next import hold
+    hold(view, sent)                            # the buttons are removed when their time is up
+    if below:
+        more = await interaction.followup.send(content=extra[:2000], view=damage, wait=True,
+                                               allowed_mentions=discord.AllowedMentions.none())
+        hold(damage, more)
+
+
+class DefenceView(discord.ui.View):
+    """Sweep C: an attack with a Fighting skill answered with a typed value: the bot cannot tell whether the
+    non-player character dodged or fought back, so a Keeper of the campaign (outside a campaign, either side's
+    roller) says, once; the judged outcome is then posted below."""
+
+    def __init__(self, parent: OpposedView, out: Opposed):
+        super().__init__(timeout=OPPOSED_WINDOW_SECONDS)
+        self.parent, self.first_id, self.message = parent, out.first.id, None
+        self.campaign_id = out.first.campaign_id
+        self.users = {str(out.first.user_id), str(out.second.user_id)}
+        for key, emoji, defence in (("sw_c_btn_dodged", "🌀", "dodge"), ("sw_c_btn_fought", "⚔️", "fight_back")):
+            b = discord.ui.Button(label=label(key, parent.lang, 80), emoji=emoji, style=discord.ButtonStyle.primary)
+            b.callback = self._press(defence)  # type: ignore[assignment]
+            self.add_item(b)
+
+    def _may(self, user_id) -> bool:
+        if self.campaign_id is None:
+            return str(user_id) in self.users
+        from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+        with get_conn(self.parent.db_path) as conn:
+            return CampaignService(conn).role_of(self.campaign_id, user_id) in KEEPER_ROLES
+
+    def _press(self, defence: str):
+        async def cb(interaction: discord.Interaction) -> None:
+            lang = _lang(self.parent.db_path, interaction.user.id, getattr(interaction, "locale", None))
+            if not self._may(interaction.user.id):
+                await _reply(interaction, f"⚠️ {render('sw_c_ask_keeper', lang)}")
+                return
+            from cocbot.rolls.opposed import choose_defence
+            with get_conn(self.parent.db_path) as conn:
+                from cocbot.combat import defence_of
+                before = defence_of(conn, self.first_id)
+                try:
+                    out = choose_defence(RollService(conn), self.first_id, defence, interaction.user.id)
+                except CharacterError as e:
+                    await _reply(interaction, _err(e, lang))
+                    return
+            if before is not None:
+                await _reply(interaction, f"{render('sw_c_ask_done', lang)}\n{self.parent.text(out, lang)}")
+                return
+            self.stop()
+            message = getattr(interaction, "message", None)
+            if message is not None:
+                try:
+                    await message.edit(view=None)
+                except discord.HTTPException:       # pragma: no cover - message gone
+                    log.warning("Could not remove the defence buttons of opposed roll %s", self.first_id)
+            await post_outcome(self.parent, interaction, out, interaction.response.send_message)
+        return cb
+
+    async def on_timeout(self) -> None:
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
+
+
+__all__ = ["DefenceView", "OpposedModal", "OpposedView", "post_outcome", "start_opposed"]

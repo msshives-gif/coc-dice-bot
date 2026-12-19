@@ -15,21 +15,22 @@ from tests.test_lane_rs import ALICE, ERIN, KEEPER, TABLE
 class VolleyTests(unittest.TestCase):
     def test_volleys_penalty_dice_then_difficulty_steps(self):
         from cocbot.combat import volley_hits, volleys
-        # 47: volleys of 4; each a penalty die more, past two the difficulty steps up, past Extreme no roll
-        got = [(v.bullets, v.bonus_penalty, v.difficulty) for v in volleys(22, 47)]
+        # 47: volleys of 4; each a penalty die more, past two the difficulty steps up: Hard, Extreme, Critical (sweep C:
+        # Keeper Rulebook p. 116), then no roll
+        got = [(v.bullets, v.bonus_penalty, v.difficulty) for v in volleys(26, 47)]
         self.assertEqual(got, [(4, 0, "regular"), (4, -1, "regular"), (4, -2, "regular"), (4, -2, "hard"),
-                               (4, -2, "extreme"), (2, -2, None)])
+                               (4, -2, "extreme"), (4, -2, "critical"), (2, -2, None)])
         self.assertEqual([(v.bullets, v.difficulty) for v in volleys(3, 47)], [(3, "regular")])     # a burst
         self.assertEqual([v.bullets for v in volleys(10, 25)], [3, 3, 3, 1])                         # at least 3
         # a bonus die (point-blank) first; long range starts at Hard
         self.assertEqual([(v.bonus_penalty, v.difficulty) for v in volleys(12, 47, 1, "hard")],
                          [(1, "hard"), (0, "hard"), (-1, "hard")])
-        # hits: half (at least 1); Extreme all and half impale; at Extreme difficulty the plain hit unless 01
+        # hits: half (at least 1); Extreme all and half impale; at Extreme difficulty the plain hit, 01 too (p. 116)
         self.assertEqual(volley_hits(4, True, False, "regular", 23), (2, 0))
         self.assertEqual(volley_hits(3, True, False, "regular", 23), (1, 0))
         self.assertEqual(volley_hits(4, True, True, "hard", 4), (4, 2))
         self.assertEqual(volley_hits(4, True, True, "extreme", 4), (2, 0))
-        self.assertEqual(volley_hits(4, True, True, "extreme", 1), (4, 2))
+        self.assertEqual(volley_hits(4, True, True, "extreme", 1), (2, 0))
         self.assertEqual(volley_hits(4, False, False, "regular", 80), (0, 0))
 
 
@@ -66,14 +67,19 @@ class CombatTests(rs.RsBase):
         # 41 against Brawl 60: Regular. Knife 1D4 [3] + DB 1D4 [2] = 5
         roll = self.check("Brawl", 1, 4)
         self.assertIn("1D4 [3] + DB 1D4 [2] = **5**", play.text_of(self.damage(roll, "Kitchen", 3, 2).response.calls[0]))
-        # 05: Extreme. Knife impales: 4 + DB 4 + another 1D4 [2] = 10; the club: 6 + DB 4 = 10, no extra roll
+        # 05: Extreme. Knife impales: 4 + DB 4 + another 1D4 [2] = 10
         roll = self.check("Brawl", 5, 0)
         knife = play.text_of(self.damage(roll, "Kitchen", 2).response.calls[0])
         self.assertIn("1D4 max 4 + DB 1D4 max 4 + 1D4 [2] = **10**", knife)
         self.assertIn("fighting back", knife)
-        self.assertIn("1D6 max 6 + DB 1D4 max 4 = **10**", play.text_of(self.damage(roll, "Club").response.calls[0]))
-        again = self.damage(roll, "Club", uid=ALICE)                       # once per roll and weapon
+        # sweep C: one attack, one damage: the club's button answers with the knife's row, which is applied once
+        club = play.text_of(self.damage(roll, "Club").response.calls[0])
+        self.assertIn("rolled with the Kitchen knife", club)
+        self.assertIn("= **10**", club)
+        again = self.damage(roll, "Kitchen", uid=ALICE)                    # once per roll
         self.assertIn("already rolled", play.text_of(again.response.calls[0]))
+        roll = self.check("Brawl", 5, 0)                                   # the club: 6 + DB 4 = 10, no extra roll
+        self.assertIn("1D6 max 6 + DB 1D4 max 4 = **10**", play.text_of(self.damage(roll, "Club").response.calls[0]))
         refused = self.damage(roll, "Club", uid=ERIN)
         self.assertIn("Only the person who rolled", play.text_of(refused.response.calls[0]))
         # very long range: 05 meets Extreme but is not 01, so an ordinary 1D10 [6]
@@ -85,11 +91,12 @@ class CombatTests(rs.RsBase):
     def test_automatic_fire_armour_then_apply_hit_by_hit(self):
         from cocbot.campaigns.service import CampaignService
         # volleys of 4 at Submachine Gun 47: 23 (Hard: 2 hit, 1D10+2: 5+2, 6+2); 80 with a penalty die (miss);
-        # 04 with two (Extreme: 4 hit, 2 impale: 10+2+[3], 10+2+[4], then 2+2, 9+2)
+        # 04 with two (Extreme: 4 hit, 2 impale: 10+2+[3]+2, 10+2+[4]+2 (sweep C: the extra roll is the weapon's whole
+        # damage, its +2 too: Keeper Rulebook p. 118), then 2+2, 9+2)
         i = self.check("Submachine Gun", 3, 2, 5, 6, 0, 7, 8, 4, 0, 0, 0, 3, 4, 2, 9, bullets=12)
         text = "\n".join(a[0] for _, a, _ in i.response.calls)
-        for line in ("→ 2 hit", "→ none hit", "→ 4 hit, 2 impale", "1D10 max 10 + 2 + 1D10 [3] = **15**",
-                     "Total: **61**", "Ammo 30 → 18"):
+        for line in ("→ 2 hit", "→ none hit", "→ 4 hit, 2 impale", "1D10 max 10 + 2 + 1D10 [3] + 2 = **17**",
+                     "Total: **65**", "Ammo 30 → 18"):
             self.assertIn(line, text)
         view = i.response.calls[0][2]["view"]
         press = play.it(KEEPER, TABLE)
@@ -98,7 +105,7 @@ class CombatTests(rs.RsBase):
         set_input(modal.points, "1")
         modal.message = Message()
         self.arun(modal.on_submit(play.it(KEEPER, TABLE)))
-        self.assertIn("**55** gets through", modal.message.edits[-1]["content"])      # 61 less 1 from each of 6
+        self.assertIn("**59** gets through", modal.message.edits[-1]["content"])      # 65 less 1 from each of 6
         press = play.it(KEEPER, TABLE)
         self.arun(view.apply_button.callback(press))
         chooser = press.response.calls[0][2]["view"]
@@ -109,7 +116,7 @@ class CombatTests(rs.RsBase):
                 "SELECT old_value, new_value FROM campaign_events WHERE investigator_id=? AND kind='resource' "
                 "AND field='hp' ORDER BY event_id", (self.erin_id,))]
             states = CampaignService(c).conditions(self.cid, self.erin_id)
-        # 6, 7, 14 written one hit at a time (24 → 18 → 11 → 0); the 14 is half the maximum or more: Dying
+        # 6, 7, 16 written one hit at a time (24 → 18 → 11 → 0); the 16 is half the maximum or more: Dying
         self.assertEqual(hits, [("24", "18"), ("18", "11"), ("11", "0")])
         self.assertIn("dying", {getattr(s, "state_key", None) for s in states})
 
@@ -165,12 +172,80 @@ class CombatTests(rs.RsBase):
         self.damage(roll, "Odd")
         with self.conn() as c:
             self.assertIsNone(RollService(c).luck_status(ALICE, view.roll_id).reason)
+        roll = self.check("Handgun", 1, 4, 2, bonus_penalty=-1)        # sweep C: one weapon per attack, so a new one
+        view = roll.response.calls[0][2]["view"]
         self.damage(roll, ".38", 5)
         press = play.it(ALICE, TABLE)
         self.arun(view.apply_buttons[0].callback(press))
         self.assertIn("damage was already rolled for this attack", play.text_of(press.response.calls[0]))
         with self.conn() as c:
-            self.assertEqual(c.execute("SELECT COUNT(*) FROM rolls").fetchone()[0], 1)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM rolls").fetchone()[0], 2)
+
+    def test_a_malfunction_and_a_round_on_a_single_shot(self):
+        """Sweep C: a revolver that jams at 96 hit on 96 and Luck could buy it; a single shot used no ammunition."""
+        from cocbot.rolls.service import RollService
+        with self.conn() as c:
+            c.execute("UPDATE investigator_weapons SET malfunction=96, ammo='1' WHERE name='.38 revolver'")
+            c.commit()
+        roll = self.check("Handgun", 6, 9)                  # 96 on 60, the skill's one weapon: no Luck, tick, damage
+        self.assertIn("**96** is a malfunction for the .38 revolver", play.text_of(roll.response.calls[0]))
+        self.assertIsNone(roll.response.calls[0][2].get("view"))
+        with self.conn() as c:
+            self.assertEqual(RollService(c).luck_status(ALICE, 1).reason, "sw_c_luck_malf")
+        roll = self.check("Handgun", 1, 4)                  # 41: a hit, and the sheet's one round is used
+        self.assertIn("Ammo 1 → 0 on the sheet", play.text_of(self.damage(roll, ".38", 5).response.calls[0]))
+        roll = self.check("Handgun", 1, 4)
+        self.assertIn("shows the .38 revolver empty", play.text_of(self.damage(roll, ".38", 5).response.calls[0]))
+
+    def test_impale_and_damage_bonus_follow_the_weapon(self):
+        """Sweep C: shotgun shot impaled, a crossbow added half the damage bonus, a whip's written half DB was ignored
+        (Keeper Rulebook pp. 401-406). Ada's damage bonus is 1D4."""
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_rest import SheetRestService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Rifle/Shotgun", 60)
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Bow", 60)
+            s = SheetRestService(c)
+            s.add_weapon(ALICE, self.ada_id, name="12-gauge shotgun", skill="Rifle/Shotgun", damage="4D6/2D6/1D6")
+            s.add_weapon(ALICE, self.ada_id, name="Crossbow", skill="Bow", damage="1D8+2")
+            s.add_weapon(ALICE, self.ada_id, name="Bullwhip", skill="Brawl", damage="1D3+½DB")
+        shot = play.text_of(self.damage(self.check("Rifle/Shotgun", 3, 0), "12-gauge").response.calls[0])
+        self.assertIn("4D6 max 24 = **24**", shot)
+        self.assertIn("impales: no (shotgun, from its name)", shot)
+        bolt = play.text_of(self.damage(self.check("Bow", 5, 0), "Crossbow", 3).response.calls[0])
+        self.assertIn("1D8 max 8 + 2 + 1D8 [3] + 2 = **15**", bolt)
+        self.assertIn("damage bonus: none (crossbow, from its name)", bolt)
+        whip = play.text_of(self.damage(self.check("Brawl", 5, 0), "Bullwhip").response.calls[0])
+        self.assertIn("1D3 max 3 + DB 1D2 max 2 = **5**", whip)
+
+    def test_a_paid_tough_guy_comes_off_the_attack_once(self):
+        """Sweep C: the Keeper's Apply did not see a paid Tough Guy, so the hit went in whole (Pulp Cthulhu p. 24)."""
+        from cocbot.pulp.service import PulpService
+        from tests.test_lane_rs import GUILD
+        play.PulpDiscordTests.give(self, "tough_guy")
+
+        def erin_hits(pay=False):
+            play.feed(1, 2)                                 # 21 on Erin's Brawl (base 25): a Regular success
+            i = play.it(ERIN, TABLE)
+            self.arun(self.bot.tree.get_command("check").callback(i, "Brawl"))
+            post = self.damage(i, "Unarmed", 3, 2, uid=ERIN)            # 1D3 [3] + DB 1D4 [2] = 5
+            if pay:                                         # Ada pays once the blow is coming
+                with self.conn() as c:
+                    PulpService(c).talent_spend(ALICE, "tough_guy", guild_id=GUILD, channel_id=TABLE, request_id="tg")
+            press = play.it(KEEPER, TABLE)
+            self.arun(post.response.calls[0][2]["view"].apply_button.callback(press))
+            chooser = press.response.calls[0][2]["view"]
+            self.assertNotIn(str(self.erin_id), [o.value for o in chooser.select.options])   # not the attacker
+            chooser.select._values = [str(self.ada_id)]
+            self.arun(chooser.select.callback(play.it(KEEPER, TABLE)))
+        erin_hits()
+        erin_hits(pay=True)                                 # 5 less the paid 5: nothing written
+        erin_hits()                                         # the spend is used: the next hit goes in whole
+        with self.conn() as c:
+            hits = [tuple(r) for r in c.execute(
+                "SELECT old_value, new_value FROM campaign_events WHERE investigator_id=? AND kind='resource' "
+                "AND field='hp' ORDER BY event_id", (self.ada_id,))]
+        self.assertEqual(hits, [("24", "19"), ("19", "14")])
 
     def test_a_semi_automatic_weapon_refuses_bullets(self):
         from cocbot.characters.sheet_rest import SheetRestService, load_weapons

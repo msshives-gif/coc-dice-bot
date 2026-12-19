@@ -631,7 +631,7 @@ roll; the bot then adds no die, and the table applies it.
 | Stout Constitution (p. 24) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
 | Stout Constitution (p. 24) | The damage and other effects of one poison or disease are halved. | manual | `/pulp talent_luck`, `/pulp wound` | Shown, not applied; costs 10 Luck, paid with `/pulp talent_luck` |
 | Tough Guy (p. 24) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
-| Tough Guy (p. 24) | Up to 5 points of the damage taken in one round of a fight are ignored. | manual | `/pulp talent_luck`, `/pulp wound` | Costs 10 Luck, paid with `/pulp talent_luck`; its receipt's **Enter the damage** takes the round's damage and how much to take off (0 to 5, data: `damage_reduction`) and applies the wound as `/pulp wound` does, once |
+| Tough Guy (p. 24) | Up to 5 points of the damage taken in one round of a fight are ignored. | manual | `/pulp talent_luck`, `/pulp wound` | Costs 10 Luck, paid with `/pulp talent_luck`; its receipt's **Enter the damage** takes the round's damage and how much to take off (0 to 5, data: `damage_reduction`) and applies the wound as `/pulp wound` does, once. Sweep C: a Keeper's **Apply to…** of a damage post takes a payment made at or after the attack roll off that attack, once, and says so; it refuses when the hero's player has entered damage since paying (docs/ROLLS.md section 13) |
 | Keen Hearing (p. 24) | Bonus die on Listen rolls. | automatic | `/check` (listen) | The bot applies it |
 | Smooth Talker (p. 24) | Bonus die on Charm rolls. | automatic | `/check` (charm) | The bot applies it |
 | Hardened (p. 25) | No Sanity loss from attacking other people or from seeing horrific injuries or the dead. | manual | `/check`, `/pulp sanity` (SAN) | Shown, not applied |
@@ -784,7 +784,7 @@ mention them: offering them to Pulp heroes as well is **ours**.
 | 2.1 | Luck may adjust a skill or characteristic roll after it is made, 1 Luck per point, limited only by current Luck; a hero spends Luck only on their own rolls, not another hero's | 60 | auto (existing Luck flow, which spends only the roller's Luck; on by default in Pulp, and switching a campaign to Pulp turns it on unless the Keeper sets it in the same change) |
 | 2.2 | It's Only a Scratch: 20 Luck for an immediate 1D6 hit points, not above maximum | 61 | assist (refused at maximum hit points) |
 | 2.3 | Avoiding Certain Death: all Luck, needs at least 30; regain 1D6+1 hit points; Luck is 0 afterwards | 61, 67 | assist (the post says a Sanity roll follows and carries **Roll Sanity**, an ordinary SAN check; in a campaign the Keeper's **Sanity loss** follows as on any SAN check. Our reading: the near-death Sanity roll of 2.17 applies) |
-| 2.4 | Ignore a melee weapon fumble or firearm malfunction: 10 Luck; the roll itself is unchanged and still fails | 61 | assist (a Pulp hero's fumbled Fighting or Firearms check carries **Ignore the fumble**, once, where the campaign allows it; the roll's message then says it was ignored. Lane Wn: `/pulp shrug_fumble` typed when the hero's latest roll in the last 30 minutes is not a fumble, or there is none, or its fumble was already ignored, says so on the confirmation and is still allowed; a Firearms roll that is not a fumble says nothing, the bot not knowing the weapon's malfunction number (section 7) |
+| 2.4 | Ignore a melee weapon fumble or firearm malfunction: 10 Luck; the roll itself is unchanged and still fails | 61 | assist (a Pulp hero's fumbled Fighting or Firearms check carries **Ignore the fumble**, once, where the campaign allows it; the roll's message then says it was ignored. Lane Wn: `/pulp shrug_fumble` typed when the hero's latest roll in the last 30 minutes is not a fumble, or there is none, or its fumble was already ignored, says so on the confirmation and is still allowed; a Firearms roll that is not a fumble says nothing, the bot not knowing the weapon's malfunction number (section 7). Sweep C: a malfunction number on the sheet is judged on the roll or at its damage button, which say the shot does not fire, that Luck cannot buy it and that this spend stops the jam (docs/ROLLS.md section 13) |
 | 2.5 | Halve a Sanity loss after a failed Sanity roll: Luck equal to twice the loss; Resilient may then reduce the remainder 1 for 1. Resilient can also be used alone on the full loss (`/pulp sanity halve:False`): the talent's own entry (p. 25) asks for no halving first | 61, 25 | assist (the bot subtracts the remaining loss from SAN, never below 0, with the reminder for a loss of 5 or more; in a campaign it is logged as a Sanity change the Keeper can revert, the Luck as before. Lane Wn: with no Sanity roll by the hero in the last 30 minutes, after a successful one (halving only), after a reduction already made since it, or (in a campaign) when the Keeper's **Sanity loss** already took it, the confirmation says so first and the spend is still allowed) |
 | 2.6 | Stay conscious: 1 Luck for the current round, doubling each further round (2, 4, 8...) | 61 | assist (the spend answers a failed CON roll to stay conscious, or being knocked out: 0 hit points, dying included (ours). A failed wound **Roll CON**'s post, and a post that knocks a Pulp hero out at 0 without dying, carry **Stay conscious (Luck)** for round 1, for that player, once; `/pulp conscious` does the same. In a campaign the round paid lifts the Unconscious mark the bot holds; the receipt offers the next round at its cost and **Falls unconscious**: the bot does not follow rounds, so the player or a Keeper presses it when the hero stops paying, and the mark comes back where it still fits. Nothing is offered before the CON roll is made. The confirmation says first when the hero holds no Unconscious mark and no paid round keeps them awake, or is marked Dead, or when the round typed is not the one the bot believes (one more than the last round paid since the mark was lifted, else 1), naming that round and why; on the personal sheet the bot keeps no marks and only the round is said, after a round paid in the last 30 minutes. Still allowed) |
 | 2.7 | Luck cannot be spent on Luck rolls, damage rolls, pushed rolls, Sanity rolls or experience checks | 62 | auto (existing) |
@@ -1173,9 +1173,19 @@ Other limits:
   hand. Automatic fire uses the first weapon on the sheet for the skill that fires bursts, and reads its ammo only when
   it is a plain number. An Apply interrupted partway (a refusal on a later hit) keeps the hits already written and is
   not offered again: the Keeper finishes by hand;
-- opposed rolls (`/check opposed:True`, docs/ROLLS.md section 9) take no Luck and no talents on either side in this
-  first version: no Luck button, no after-roll talent buttons and no automatic talent die. The book does not forbid
-  Luck there; this is our limit, and the first side's message says so;
+- opposed rolls (`/check opposed:True`, docs/ROLLS.md section 9) take no Luck and no after-roll talents on either
+  side in this first version: no Luck button and no after-roll talent buttons. Each side gets the automatic talent
+  die, as `/check` gives it; the starter's `talents:False` takes it off the first side, and the side that answers
+  cannot turn it off (ours). The book does not forbid Luck there; this is our limit, and the first side's message says
+  so;
+- combat, sweep C (docs/ROLLS.md section 13): an opposed roll of Fighting against Fighting is read as an attack by the
+  side that started it (ours); Fighting answered with a typed value asks a Keeper whether the defender dodged or fought
+  back. A single shot uses a round only when its damage is rolled, so a miss leaves the ammo count as it was. A
+  Throw by an investigator with a weapon on the sheet for Throw cannot be pushed (ours: read as an attack). Tough
+  Guy: after a Keeper's Apply has taken a payment off an attack, the payment's own receipt (**Enter the damage**) is
+  still offered and could enter the same hit again; the Apply post says the receipt is not for that hit. Which
+  weapons the tables treat apart from their family is a short name list (`data/combat_weapons.json`); a weapon not
+  on it takes its family's defaults, and every damage post says what it assumed;
 - making a character for a campaign ("Making a character for a campaign"): the campaign lists (the `campaign`
   option's list and the Campaign screen) show at most 24 campaigns besides "No campaign" (the Campaign screen holds
   the draft's own campaign whenever the player may choose it there, and says how many it leaves out; the option's list narrows as a name is typed); a campaign with no channel
@@ -1478,7 +1488,8 @@ Other limits:
   conscious (Luck), the next round, Avoid death, Reduce with Luck) is at its moment and shows none. Ours: "just" is
   the 30 minutes a roll's buttons work, and only the bot's own records count, so a roll made with real dice at the
   table brings a warning the player confirms past. What the bot cannot know, it does not say: a firearm malfunction
-  (a Firearms `/check` does not name the weapon, so its malfunction number is unknown); a wound on the personal sheet
+  (a Firearms `/check` does not name the weapon, so its malfunction number is unknown; sweep C judges it on the roll
+  itself where it can, docs/ROLLS.md section 13); a wound on the personal sheet
   (`/pulp wound` there keeps no record, so staying conscious there is checked only for the round, after a round
   paid); the moments of Iron Liver, Stout Constitution, Tough Guy, Rapid Attack, Fleet Footed and Resourceful (a
   drink, a poison, a round's damage, a fight, an item found). Master of Disguise's Luck buys a die declared on the

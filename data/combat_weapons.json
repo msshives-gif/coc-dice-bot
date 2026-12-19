@@ -1,0 +1,131 @@
+{
+  "_about": "Weapons the weapons tables (Keeper Rulebook pp. 401-406, Pulp Cthulhu pp. 256-262) treat differently from their skill family: whether they impale and how much damage bonus they add when the formula writes none. Names only, English and Chinese, matched as cocbot.combat.weapon_default reads them (an English name as a whole word or its plural, a Chinese name anywhere); the first entry that matches wins. impales: yes or no; db: full, half or none. The sheet's own impale setting and a formula that writes DB win over this file. docs/ROLLS.md section 13.",
+  "weapons": [
+    {
+      "names": [
+        "slug",
+        "独头弹",
+        "獨頭彈"
+      ],
+      "impales": "yes"
+    },
+    {
+      "names": [
+        "shotgun",
+        "scattergun",
+        "gauge",
+        "霰弹",
+        "霰彈",
+        "散弹",
+        "散彈"
+      ],
+      "impales": "no"
+    },
+    {
+      "names": [
+        "crossbow",
+        "弩"
+      ],
+      "impales": "yes",
+      "db": "none"
+    },
+    {
+      "names": [
+        "chainsaw",
+        "电锯",
+        "電鋸",
+        "链锯",
+        "鏈鋸"
+      ],
+      "impales": "yes",
+      "db": "none"
+    },
+    {
+      "names": [
+        "garrote",
+        "garrotte",
+        "绞索",
+        "絞索",
+        "绞绳",
+        "絞繩",
+        "勒绳",
+        "勒繩"
+      ],
+      "impales": "yes"
+    },
+    {
+      "names": [
+        "shuriken",
+        "手里剑",
+        "手裏劍",
+        "手裡劍"
+      ],
+      "impales": "yes"
+    },
+    {
+      "names": [
+        "bullwhip",
+        "whip",
+        "鞭"
+      ],
+      "impales": "no",
+      "db": "half"
+    },
+    {
+      "names": [
+        "lance",
+        "骑枪",
+        "騎槍"
+      ],
+      "impales": "yes",
+      "db": "none"
+    },
+    {
+      "names": [
+        "torch",
+        "火把"
+      ],
+      "impales": "no",
+      "db": "none"
+    },
+    {
+      "names": [
+        "molotov",
+        "燃烧瓶",
+        "燃燒瓶"
+      ],
+      "impales": "no",
+      "db": "none"
+    },
+    {
+      "names": [
+        "dynamite",
+        "grenade",
+        "炸药",
+        "炸藥",
+        "手榴弹",
+        "手榴彈",
+        "手雷"
+      ],
+      "impales": "no",
+      "db": "none"
+    },
+    {
+      "names": [
+        "taser",
+        "电击枪",
+        "電擊槍"
+      ],
+      "impales": "no",
+      "db": "none"
+    },
+    {
+      "names": [
+        "boomerang",
+        "回旋镖",
+        "回旋鏢"
+      ],
+      "impales": "no"
+    }
+  ]
+}

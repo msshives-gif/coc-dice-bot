@@ -45,6 +45,20 @@ def _combat(conn, roll: Roll) -> bool:
     return r is not None and r[0] in ("combat", "shooting")
 
 
+def _attack(conn, roll: Roll) -> bool:
+    """Sweep C: a check made as an attack though its skill is not a combat one: asked at a range (/check range:), or
+    a Throw with a weapon on the sheet for Throw (its damage would be offered: ours)."""
+    from cocbot.combat import range_of
+    if roll.subject_kind != "skill" or roll.investigator_id is None:
+        return False
+    if range_of(conn, roll.id) is not None:
+        return True
+    if roll.subject_key == "throw":
+        from cocbot.characters.sheet_rest import load_weapons
+        return any(w.skill_key == "throw" for w in load_weapons(conn, roll.investigator_id))
+    return False
+
+
 def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
     """Why ``roll`` cannot be pushed now (None: it can). Skill and characteristic checks only, not Luck or Sanity;
     not a combat skill (Fighting, Firearms, Dodge), a success, a fumble, a pushed roll, a roll that took Luck, a roll
@@ -57,6 +71,8 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
         return Msg("po_no_push")
     if _combat(svc.conn, roll):
         return Msg("push_not_combat")
+    if _attack(svc.conn, roll):                 # sweep C: a Throw made as an attack (Keeper Rulebook p. 85)
+        return Msg("sw_c_push_attack")
     from cocbot.pulp.psychic import suspended_use       # fix run Y, Y6: refused as the first roll would be now
     why = suspended_use(svc.conn, roll.investigator_id, roll.subject_key, roll.rules.ruleset)
     if why is not None:

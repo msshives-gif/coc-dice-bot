@@ -3808,6 +3808,99 @@ CATALOG: Dict[str, tuple] = {
     "sw_w_wn_conscious_personal": ("ℹ️ Outside a campaign the bot keeps no wound marks: confirming takes the Luck and records the round, and nothing else on the sheet changes. The table keeps track of **{name}**'s rounds and of when they fall unconscious.",
                                    "ℹ️ 团外机器人不记录伤势标记：确认后只扣除幸运并记录轮次，角色卡上其他内容不变。由桌上自行记录 **{name}** 的轮次以及何时陷入昏迷。"),
     # --- END sw_w --------------------------------------------------------------------------------------------------
+    # --- BEGIN sw_c: sweep C (combat: opposed attacks, one damage per attack, weapon defaults, malfunction, ammo) ----
+    "sw_c_luck_malf": ("Luck cannot change this roll: it is a malfunction of the weapon, and Luck buys no hit off a "
+                       "malfunction (Keeper Rulebook p. 99). In Pulp, `/pulp shrug_fumble` stops the jam; the shot "
+                       "still misses.",
+                       "幸运不能改变这次检定：这是武器故障，幸运不能把故障买成命中（守秘人规则书第 99 页）。在 Pulp 中，"
+                       "`/pulp shrug_fumble` 可以避免卡壳；这一枪仍然未命中。"),
+    "sw_c_malf_roll": ("🔧 **{natural}** is a malfunction for the {weapon} (malfunction {number}): it does not fire. No "
+                       "hit, no damage, no tick, and Luck cannot buy it (Keeper Rulebook p. 118). In Pulp, "
+                       "`/pulp shrug_fumble` stops the jam; the shot still misses.",
+                       "🔧 **{natural}** 是 {weapon} 的故障（故障值 {number}）：没有击发。不命中、无伤害、无成长标记，"
+                       "也不能用幸运买回（守秘人规则书第 118 页）。在 Pulp 中，`/pulp shrug_fumble` 可以避免卡壳；"
+                       "这一枪仍然未命中。"),
+    "sw_c_malf_damage": ("🔧 **{natural}** is a malfunction for the {weapon} (malfunction {number}): it does not fire, "
+                         "so there is no damage. Luck cannot buy it; in Pulp, `/pulp shrug_fumble` stops the jam.",
+                         "🔧 **{natural}** 是 {weapon} 的故障（故障值 {number}）：没有击发，因此没有伤害。幸运不能买回；"
+                         "在 Pulp 中，`/pulp shrug_fumble` 可以避免卡壳。"),
+    "sw_c_malf_maybe": ("🔧 **{natural}** is a malfunction for {weapons}: if that is the weapon fired, it does not fire "
+                        "(no hit, no damage), and Luck cannot buy it. Its damage button says so.",
+                        "🔧 **{natural}** 是 {weapons} 的故障：如果开火的是这件武器，它没有击发（不命中、无伤害），也不能用幸运"
+                        "买回。它的伤害按钮会说明。"),
+    "sw_c_other_weapon": ("One attack deals its damage once: the damage for this attack was rolled with the {weapon}:",
+                          "一次攻击只造成一次伤害：这次攻击的伤害已经用 {weapon} 掷过："),
+    "sw_c_ammo_shot": ("Ammo {before} → {after} on the sheet.", "弹药 {before} → {after}（角色卡）。"),
+    "sw_c_ammo_empty": ("⚠️ The sheet shows the {weapon} empty (ammo 0): nothing was taken off. Reload it on the sheet "
+                        "if the count is out of date.",
+                        "⚠️ 角色卡上的 {weapon} 弹药为 0：没有扣除。若数量已过时，请在角色卡上补充弹药。"),
+    "sw_c_assumed": ("_Assumed: {parts}._", "_按此计算：{parts}。_"),
+    "sw_c_imp_yes": ("impales: yes", "贯穿：是"),
+    "sw_c_imp_no": ("impales: no", "贯穿：否"),
+    "sw_c_src_imp_sheet": ("(the weapon's setting on the sheet)", "（角色卡上该武器的设置）"),
+    "sw_c_src_imp_name": ("({name}, from its name)", "（{name}，按名称）"),
+    "sw_c_src_imp_shot": ("(damage by range: shot)", "（伤害随距离变化：霰弹）"),
+    "sw_c_src_imp_family": ("(a firearm or a bow)", "（枪械或弓）"),
+    "sw_c_src_imp_skill": ("(its skill)", "（按技能）"),
+    "sw_c_src_imp_word": ("(a blade or point in its name)", "（名称中有刃器或尖器）"),
+    "sw_c_src_imp_unarmed": ("(unarmed)", "（徒手）"),
+    "sw_c_src_imp_none": ("(not a blade or a point by its name)", "（按名称不是刃器或尖器）"),
+    "sw_c_db_full": ("damage bonus: full", "伤害加值：全额"),
+    "sw_c_db_half": ("damage bonus: half", "伤害加值：一半"),
+    "sw_c_db_none": ("damage bonus: none", "伤害加值：无"),
+    "sw_c_src_db_formula": ("(as the formula writes it)", "（按公式所写）"),
+    "sw_c_src_db_name": ("({name}, from its name)", "（{name}，按名称）"),
+    "sw_c_src_db_family": ("({family})", "（{family}）"),
+    "sw_c_fam_melee": ("a melee weapon", "近战武器"),
+    "sw_c_fam_firearm": ("a firearm", "枪械"),
+    "sw_c_fam_thrown": ("a thrown weapon", "投掷武器"),
+    "sw_c_fam_bow": ("a bow", "弓"),
+    "sw_c_note_fought_back": ("_Fighting back: an Extreme success brings no extra damage (Keeper Rulebook p. 103)._",
+                              "_反击：极难成功不带来额外伤害（守秘人规则书第 103 页）。_"),
+    "sw_c_volley_fumble": ("→ fumble: none hit, and the Keeper says what goes wrong",
+                           "→ 大失败：全部未命中，出什么差错由守秘人决定"),
+    "sw_c_diff_critical": ("Critical (01 only)", "大成功（仅 01）"),
+    "sw_c_opp_ask": ("⚔️ An attack: did **{defender}** dodge or fight back? A Keeper answers with a button below. A "
+                     "dodge wins a tie and deals no damage; fighting back loses a tie and hits back only with a better "
+                     "level (Keeper Rulebook p. 103).",
+                     "⚔️ 这是一次攻击：**{defender}** 是闪避还是反击？由守秘人用下方按钮回答。闪避在平局时获胜且不造成伤害；"
+                     "反击在平局时落败，只有成功等级更高时才能还击（守秘人规则书第 103 页）。"),
+    "sw_c_opp_no_hit": ("⚔️ Both sides failed: no one is hit.", "⚔️ 双方都失败：无人被击中。"),
+    "sw_c_opp_hit_dodge": ("🏆 **{attacker}** hits: {alevel} beats {defender}'s {dlevel} on the dodge.",
+                           "🏆 **{attacker}** 命中：{alevel} 胜过 {defender} 闪避的 {dlevel}。"),
+    "sw_c_opp_hit_fight": ("🏆 **{attacker}** hits: {alevel} beats {defender}'s {dlevel} fighting back.",
+                           "🏆 **{attacker}** 命中：{alevel} 胜过 {defender} 反击的 {dlevel}。"),
+    "sw_c_opp_hit_fight_tie": ("🏆 **{attacker}** hits: both {alevel}, and against fighting back a tie goes to the "
+                               "attacker (Keeper Rulebook p. 103).",
+                               "🏆 **{attacker}** 命中：双方都是 {alevel}，对反击时平局判攻击方胜（守秘人规则书第 103 页）。"),
+    "sw_c_opp_dodged": ("🌀 **{defender}** dodges: {dlevel} beats {attacker}'s {alevel}. No damage.",
+                        "🌀 **{defender}** 闪开了：{dlevel} 胜过 {attacker} 的 {alevel}。没有伤害。"),
+    "sw_c_opp_dodged_tie": ("🌀 **{defender}** dodges: both {dlevel}, and a tie goes to the one dodging (Keeper "
+                            "Rulebook p. 103). No damage.",
+                            "🌀 **{defender}** 闪开了：双方都是 {dlevel}，平局判闪避方胜（守秘人规则书第 103 页）。没有伤害。"),
+    "sw_c_opp_fought": ("🏆 **{defender}** fights back and hits **{attacker}**: {dlevel} beats {alevel}.",
+                        "🏆 **{defender}** 反击并击中 **{attacker}**：{dlevel} 胜过 {alevel}。"),
+    "sw_c_ask_bad": ("Answer with Dodged or Fought back.", "请选择“闪避”或“反击”。"),
+    "sw_c_btn_dodged": ("Dodged", "闪避"),
+    "sw_c_btn_fought": ("Fought back", "反击"),
+    "sw_c_ask_keeper": ("Only a Keeper of this campaign says how the attack was met (outside a campaign, either side's "
+                        "roller).",
+                        "只有本战役的守秘人可以说明如何应对这次攻击（战役之外，由双方任一掷骰者）。"),
+    "sw_c_ask_done": ("This was already answered:", "这已经回答过了："),
+    "sw_c_push_attack": ("An attack cannot be pushed (Keeper Rulebook p. 85): this roll was asked at a range, or is a "
+                         "Throw with a weapon on the sheet for it. Not an attack? Roll `/check` again without range:.",
+                         "攻击不能孤注一掷（守秘人规则书第 85 页）：这次检定指定了射程，或是角色卡上有投掷武器的投掷检定。"
+                         "不是攻击？请不带 range: 重新 `/check`。"),
+    "sw_c_soak_receipt": ("{name}'s player already entered damage with Tough Guy's receipt (or `/adjust`) after paying "
+                          "for it: applying this hit too would count it twice, so nothing was applied. If it was another "
+                          "hit, use `/keeper adjust`.",
+                          "{name} 的玩家在支付硬汉之后已经用收据（或 `/adjust`）输入了伤害：再结算这次命中会重复计算，"
+                          "因此没有结算。若那是另一次命中，请用 `/keeper adjust`。"),
+    "sw_c_soak_taken": ("🛡️ Tough Guy ({cost} Luck paid): {taken} taken off this attack (at most {most} in the round; "
+                        "Pulp Cthulhu p. 24). Its receipt's **Enter the damage** is not for this hit.",
+                        "🛡️ 硬汉（已支付 {cost} 幸运）：从这次攻击中减去 {taken}（本轮最多 {most}；Pulp 克苏鲁第 24 页）。"
+                        "它收据上的 **输入伤害** 不再用于这次命中。"),
+    # --- END sw_c ---------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),
