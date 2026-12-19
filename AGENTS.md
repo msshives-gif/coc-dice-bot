@@ -8,7 +8,9 @@ fix rounds): `docs/audit/`.
 
 - **No rulebook text.** Game data, docs, tests, strings and commit messages carry names, numbers,
   page references and summaries in our own words only. Never paste or paraphrase closely from a
-  Chaosium book, and never commit extracted book text.
+  Chaosium book, and never commit extracted book text. One narrow exception, decided by the owner: a
+  short list of single words or short phrases that the game data needs as printed (an archetype's
+  suggested traits) may be copied. Prose and rules text may not.
 - **Migrations.** Upstream owns `data/sql/` numbers below 100; this fork's start at 100.
   `100_pulp.sql` has been applied to a live database: never edit it. New schema changes go in a new
   file, 101 and up.
