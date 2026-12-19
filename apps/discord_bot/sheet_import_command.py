@@ -52,15 +52,21 @@ async def import_command(cog, interaction: discord.Interaction, sheet: discord.A
 async def finish_import(interaction: discord.Interaction, ctx, read: si.SheetRead) -> None:
     """The draft made from what was read, and the reply (after the response was deferred)."""
     lang = ctx.lang
+    result = None
     try:
         with get_conn(ctx.db_path) as conn:
             result = si.import_sheet(conn, interaction.user.id, read)
             warnings = len(si.finish_warnings(conn, result.investigator))
             names = localized_names(conn)
-    except CharacterError as e:
-        await interaction.followup.send(error_text(e, ctx), ephemeral=True)
-        return
-    except Exception:
+    except Exception as e:
+        if result is not None:          # fx15x, X-1: the draft was kept (the import committed): the reply says so
+            log.exception("reading back an imported draft failed")
+            await interaction.followup.send(render("fx15x_failed_after", lang, name=result.investigator.name),
+                                            ephemeral=True)
+            return
+        if isinstance(e, CharacterError):
+            await interaction.followup.send(error_text(e, ctx), ephemeral=True)
+            return
         log.exception("importing a sheet failed")
         await interaction.followup.send(render("fx15i_failed", lang), ephemeral=True)
         return

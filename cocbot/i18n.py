@@ -5171,10 +5171,6 @@ CATALOG: Dict[str, tuple] = {
         "当前{what}：表上为 {sheet}；草稿为 {now}（上限 {max}）。如表上正确，请在编辑器中修改。"),
     "fx15i_w_zero": ("{what} is 0 on this draft. Check it against the sheet: Finish allows it.",
         "此草稿的 {what} 为 0。请与表核对：完成时允许。"),
-    "fx15i_w_quick_over": ("Read as quick-fire (the nine values count whole, every other skill what it holds above its base), the skills hold {spent}; quick-fire gives {budget} ({parts}): {n} too many.",
-        "按快速创建读取（九个数值按整值计，其余技能按高出基础值的部分计），技能共 {spent}；快速创建给出 {budget}（{parts}）：多出 {n}。"),
-    "fx15i_w_quick_under": ("Read as quick-fire (the nine values count whole, every other skill what it holds above its base), the skills hold {spent}; quick-fire gives {budget} ({parts}): {n} not given.",
-        "按快速创建读取（九个数值按整值计，其余技能按高出基础值的部分计），技能共 {spent}；快速创建给出 {budget}（{parts}）：尚有 {n} 未分配。"),
     "fx15i_failed": ("⚠️ The import stopped on an error and nothing was kept. Try again, or tell whoever runs the bot.",
         "⚠️ 导入因错误中止，未保留任何内容。请重试，或告知机器人的管理者。"),
     "fx15i_fix_chars": ("Characteristics", "属性"),
@@ -5434,6 +5430,16 @@ CATALOG: Dict[str, tuple] = {
     "fx15y_set_now": ("🍀 This post was behind what happened to the set. As it stands now (the Keeper's **Apply** is on the post):",
         "🍀 这条帖子落后于这组射击的实际情况。当前结果如下（守秘人的**结算**按钮在帖子上）："),
     # --- END fx15y ---------------------------------------------------------------------------------------------------
+    # --- BEGIN fx15x: fix run FX15X (the PDF import and the quick-fire step) ---------------------------------------
+    "fx15x_n_skill_ticked": ("The skill \"{text}\" ({where}, {value}, ticked for improvement) matches no skill the bot knows: not imported. Add it in Skill points under exactly that name before Finish, and Finish sets its tick too.",
+        "技能“{text}”（{where}，{value}，已勾选成长）与机器人已知的技能都不匹配：未导入。如在完成前于技能点数中以完全相同的名称添加，完成时也会为它勾选成长。"),
+    "fx15x_n_new_skill_ticked": ("\"{text}\" ({where}, {value}, ticked for improvement) is a skill the bot does not hold yet: not imported, as a new skill would be offered to every player before this draft is finished. Add it in Skill points under exactly that name before Finish, and Finish sets its tick too.",
+        "“{text}”（{where}，{value}，已勾选成长）是机器人尚无的技能：未导入，因为新技能会在此草稿完成前就提供给所有玩家。如在完成前于技能点数中以完全相同的名称添加，完成时也会为它勾选成长。"),
+    "fx15x_w_quick_unchecked": ("Quick-fire hero: the skill values were taken as the sheet has them and were not checked against the quick-fire values or the five +20s (a sheet does not say which points came from where).",
+        "快速创建英雄：技能数值按角色卡上的数值导入，未对照快速创建的数值或五个 +20 进行检查（角色卡不会注明各点数的来源）。"),
+    "fx15x_failed_after": ("⚠️ **{name}** was made as a new draft, but showing it stopped on an error. It is kept: open it with `/character select` and `/character edit`. Tell whoever runs the bot if it happens again.",
+        "⚠️ 已生成新草稿 **{name}**，但显示时因错误中止。草稿已保留：请用 `/character select` 和 `/character edit` 打开。如再次发生，请告知机器人的管理者。"),
+    # --- END fx15x ---------------------------------------------------------------------------------------------------
 }
 
 # Params holding canonical skill keys, localized at render time.

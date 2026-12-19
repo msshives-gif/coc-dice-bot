@@ -1,7 +1,8 @@
 """Batch fifteen C: the quick-fire skill step of a Pulp hero (Pulp Cthulhu p. 41, docs/PULP.md 1.18).
 
 A Pulp draft whose characteristics are the quick-fire array (the core 90, the other seven the array once each:
-cocbot.mechanics.methods.quick_fire) takes its skills the book's quick way, read from the draft as it is now:
+cocbot.mechanics.methods.quick_fire) and whose step is the quick-fire one (applies) takes its skills the book's quick
+way:
 
 * VALUES (80, 70, 70, 60, 60, 50, 50, 50, 40), each used once, go to eight of the occupation's skills and Credit
   Rating, set straight to the value whatever the skill's base. They are stored as occupation points (the value less
@@ -33,9 +34,18 @@ PAGE = 41
 
 def applies(inv, conn) -> bool:
     """Whether the draft takes the quick-fire skill step: a Pulp hero whose eight characteristics are the
-    quick-fire array with its core at 90, holding no ordinary occupation or interest points (fx15c: a draft that
-    holds them keeps the point budgets, and the step's screen offers the switch). Read from the draft as it is now."""
-    return array(inv) and not ordinary_points(conn, inv)
+    quick-fire array with its core at 90, and whose step is the quick-fire one. fx15x, X-4: the step is a stored choice
+    (Investigator.quick_skills, migration 134), written by the switch and by every write of skill points (the step the
+    screen showed when it was made: CreationService._hold_skill_mode), never inferred from the points' shape. A draft
+    no point was ever written for (None) takes the step while it holds no occupation or interest points at all (the
+    bot's reading: a fresh draft on the array is a quick-fire hero; its first point write fixes the step)."""
+    if not array(inv):
+        return False
+    held = getattr(inv, "quick_skills", None)
+    if held is not None:
+        return bool(held)
+    from cocbot.occupations.service import load_points
+    return not any(o or i for o, i in load_points(conn, inv.id).values())
 
 
 def array(inv) -> bool:
@@ -151,32 +161,6 @@ def assigned_values(points: Mapping[str, Tuple[int, int]], bases: Mapping[str, O
     return out
 
 
-def ordinary_points(conn, inv) -> bool:
-    """fx15c: the draft holds occupation or interest points the quick-fire step would not have stored (it was made
-    before the step existed, or its player chose the point budgets): an occupation point total that is no free
-    array value (or sits on a skill outside the occupation), or interest other than +OTHER_BOOST, or more than its
-    budget. (+OTHER_BOOST on an occupation skill is not counted: Review refuses it in words, and a change of
-    occupation must not switch the draft's step by itself.)"""
-    from cocbot.occupations import catalogue
-    from cocbot.occupations.rules import occupation_skills
-    from cocbot.occupations.service import creation_bases, load_picks, load_points
-    points = load_points(conn, inv.id)
-    if not any(o or i for o, i in points.values()):
-        return False
-    occ = catalogue.get(conn, inv.occupation_id) if inv.occupation_id else None
-    occ_keys = set(occupation_skills(occ, load_picks(conn, inv.id))) if occ is not None else set()
-    interest = [i for _, i in points.values() if i]
-    if any(i != OTHER_BOOST for i in interest) or sum(interest) > INTEREST_BUDGET:
-        return True
-    held = {k: v for k, v in points.items() if v[0]}
-    if not held:
-        return False
-    if occ is None or any(k not in occ_keys for k in held):
-        return True
-    f = fit(assigned_values(held, creation_bases(conn, inv), occ.credit_max), occ.credit_max)
-    return bool(f.unfit) or (f.spare is not None and f.extra > f.spare)
-
-
 def values_now(conn, inv, occ) -> Dict[str, int]:
     """skill key -> the quick-fire value each occupation skill holds now (assigned_values, with the skills that
     already start at a free value)."""
@@ -187,4 +171,4 @@ def values_now(conn, inv, occ) -> Dict[str, int]:
 
 
 __all__ = ["CREDIT_RATING", "Fit", "INTEREST_BUDGET", "OTHER_BOOST", "OTHER_SKILLS", "VALUES", "applies", "array",
-           "assigned_values", "fit", "low_credit", "ordinary_points", "other_problems", "problems", "values_now"]
+           "assigned_values", "fit", "low_credit", "other_problems", "problems", "values_now"]

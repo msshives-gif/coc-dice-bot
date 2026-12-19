@@ -73,6 +73,7 @@ class Investigator:
     san_starting: Optional[int] = None            # sweep K: starting Sanity kept at Finish (migration 127); None: unknown
     age_band: Optional[str] = None                # lane AG: what the Age step did (JSON; cocbot.characters.age)
     imported_sheet: Optional[str] = None          # batch 16, lane I: made by /character import (JSON; migration 133)
+    quick_skills: Optional[bool] = None           # fx15x: the skill step chosen (True quick-fire; None: not yet; 134)
 
     # --- derived ---------------------------------------------------------
     @property

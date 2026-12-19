@@ -111,6 +111,55 @@ class ImportTests(unittest.TestCase):
             self.svc.finalize(ALICE, con_zero.id, confirm_unspent=True)
         self.assertNotIsInstance(stop.exception, si.ImportWarnings)
 
+    def test_fx15x_an_imported_occupation_and_quick_fire_hero_review_and_finish(self):
+        """Fix run FX15X: a standard sheet with a catalogue occupation and a Pulp quick-fire hero's sheet each open the
+        editor, Review and Finish (X-1); the hero is told once its values were not checked, never that it overspent or
+        lacks its +20s (X-3); a ticked skill the bot does not hold says it was ticked, and the tick is set at Finish
+        once the player has added a skill of that name (X-2)."""
+        from cocbot import specializations as specs
+        from cocbot.occupations.rules import occupation_skills, pick_positions
+        from cocbot.occupations.service import CreationService, load_picks
+        cs = CreationService(self.conn)
+        q = self.svc.create(ALICE, "Quin", ruleset="pulp", age=30)
+        PulpService(self.conn).set_archetype(ALICE, q.id, "adventurer", "DEX")
+        self.svc.set_characteristics(ALICE, q.id, {"STR": 80, "CON": 70, "SIZ": 60, "DEX": 90, "APP": 60, "INT": 50,
+                                                   "POW": 50, "EDU": 40, "LUCK": 50})
+        PulpService(self.conn).set_creation_talents(ALICE, q.id, ["keen_vision", "lucky"])
+        cs.set_occupation(ALICE, q.id, "pulp_athlete")
+        for slot, p in pick_positions(cs.occupation_of(self.svc.get(ALICE, q.id))):
+            opts = cs.pick_options(self.svc.get(ALICE, q.id), slot, p)
+            cs.set_pick(ALICE, q.id, slot, p, next(o for o in opts if not specs.is_family(o)))
+        eight = [k for k in occupation_skills(cs.occupation_of(self.svc.get(ALICE, q.id)), load_picks(self.conn, q.id))
+                 if k != "credit_rating"]
+        cs.set_quick_skills(ALICE, q.id, dict(zip(eight, (80, 70, 70, 60, 60, 50, 50, 50)), credit_rating=40))
+        cs.allocate_batch(ALICE, q.id, {k: (None, 20) for k in ("dodge", "stealth", "listen", "psychology", "law")})
+        hero = self.svc.finalize(ALICE, q.id, confirm_unspent=True)
+        s = self.svc.create(ALICE, "Sam", age=30)
+        self.svc.set_characteristics(ALICE, s.id, CHARS)
+        fields = as_fields(self.conn, self.svc.finalize(ALICE, s.id))
+        fields.update({"investigator_occupation": "Accountant", "skill_custom_1_name": "Fine Coding",
+                       "skill_custom_1": "43", "skill_custom_1_check": "/Yes"})
+        for f in (as_fields(self.conn, hero), fields):
+            new = si.import_sheet(self.conn, ALICE, si.read_fields(f)).investigator
+            self.assertIsNotNone(new.occupation_id)
+            if new.is_pulp:
+                PulpService(self.conn).set_archetype(ALICE, new.id, "adventurer", "DEX")
+            else:
+                key = specs.ensure(self.conn, specs.CUSTOM, "Fine Coding", 1)
+                cs.allocate_batch(ALICE, new.id, {key: (None, 42)})
+            new = self.svc.get(ALICE, new.id)
+            self.assertIsNotNone(si.sheet_field(self.conn, new, "en"))
+            found = [m.code for m, _ in si.finish_warnings(self.conn, new)]
+            done = self.svc.finalize(ALICE, new.id, confirm_unspent=True, expect_unspent=(len(found),))
+            self.assertEqual(done.status, "ready")
+            if new.is_pulp:
+                self.assertIn("fx15x_w_quick_unchecked", found)
+                self.assertFalse([c for c in found if "budget" in c or c.startswith("b15c")])
+                self.assertNotIn("b15c_warn_others", done.creation_notes)
+            else:
+                self.assertIn("fx15x_n_skill_ticked", found)
+                self.assertEqual(sorted(ticked(self.conn, done.id)), [key])
+
     def test_the_pdf_layer_reads_text_and_check_box_values_and_refuses_what_is_not_a_sheet(self):
         fields = {name: "" for name in si.SIGNATURE["standard"] + si.COMMON}
         fields.update({"investigator_name": "Rita", "skill_spot_hidden": "45", "skill_spot_hidden_check": "/Yes"})

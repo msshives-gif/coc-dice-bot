@@ -91,6 +91,8 @@ class QuickFireSkillsTests(unittest.TestCase):
         c = self.review(a)
         self.assertIsNone(c.quick)
         self.assertFalse([x for x in codes(c.errors) if x and x.startswith("b15c")])
+        self.svc.allocate_batch(ALICE, a, {eight[0]: (40, None)})     # fx15x, X-4: typing points never switches
+        self.assertIsNone(self.review(a).quick)
         self.svc.switch_to_quick(ALICE, a)
         self.assertEqual((load_points(self.conn, a), self.review(a).quick is not None), ({}, True))
 

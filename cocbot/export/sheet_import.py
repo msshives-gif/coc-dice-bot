@@ -36,6 +36,7 @@ MAX_FIELDS = 1500                # the two sheets have about 350 text fields and
 VALUE_MAX = 4000                 # characters read from one field
 SHOWN_MAX = 60                   # characters of a typed text quoted back in a note
 NAME_SUFFIX = " (imported)"      # a name the player already uses
+SKILL_NAME_KEPT = 100             # fx15x, X-2: a ticked unknown skill's name kept for Finish (longer: not a name)
 RECORD_MAX = 19000               # fix run FX15I, I-2: the stored record, below migration 133's 20000 with room for Finish
 MARKS_SHOWN = 180                # characters of the story box's marks line quoted back
 
@@ -75,7 +76,9 @@ REPLACED = frozenset({"manual_value", "manual_mythos", "credit_range", "over_max
                       "ha_over_cap_review", "picks_missing",
                       # FX15I, I-7: the quick-fire step's own checks read occupation points an import does not hold
                       "b15c_err_unfit", "b15c_err_extra", "b15c_err_unassigned", "b15c_err_spare",
-                      "b15c_err_other_occ", "b15c_err_other_boost", "int_overspent"})
+                      "b15c_err_other_occ", "b15c_err_other_boost", "int_overspent",
+                      # fx15x, X-3: nor are the +20s (the import holds no interest points); also kept from the notes
+                      "b15c_warn_others"})
 HARD = frozenset({"enter_characteristics", "sw_p_con_zero", "sw_p_san_zero"})     # stop Finish for every draft
 
 
@@ -465,7 +468,7 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
         _talents(conn, actor_id, iid, read.talents, note, attempt)
 
     # skills
-    ticks = _skills(conn, svc, actor_id, iid, read, note, attempt)
+    ticks, ticks_named = _skills(conn, svc, actor_id, iid, read, note, attempt)
 
     # the occupation
     if read.bio.get("occupation"):
@@ -488,6 +491,8 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
         note(GO_PACKAGE, "b16i_n_package", text=read.package)
 
     rec["ticks"] = ticks
+    if ticks_named:
+        rec["ticks_named"] = ticks_named
     rec["luck_starting"] = read.luck_starting
     rec["current"] = pending
     rec["notes"] = json.loads(encode_msgs([m for _, m in notes]) or "[]")
@@ -585,15 +590,17 @@ def _talents(conn, actor_id, iid, texts, note, attempt) -> None:
         attempt(GO_TALENTS, f"talents: {known[key].name}", pulp.set_talent_choice, actor_id, iid, key, value)
 
 
-def _skills(conn, svc, actor_id, iid, read: SheetRead, note, attempt) -> List[str]:
+def _skills(conn, svc, actor_id, iid, read: SheetRead, note, attempt) -> Tuple[List[str], List[str]]:
     """Every skill line: a value that is not the skill's base is written as a hand-entered value (``set_skill``), a
     named line through the name matching set_skill already has (either language; a name on a family's line is that
-    family's specialization). The improvement ticks are returned (kept for Finish: a draft holds none)."""
+    family's specialization). The improvement ticks are returned (kept for Finish: a draft holds none), with the names of
+    ticked skills the bot does not hold (fx15x, X-2)."""
     from cocbot import specializations as specs
     from cocbot.db.repo_skill_defs import resolve_skill
     from cocbot.occupations.service import creation_bases
     bases = creation_bases(conn, svc.get(actor_id, iid))
     ticks: List[str] = []
+    unheld: List[str] = []                  # fx15x, X-2: ticked skills the bot does not hold, by the sheet's name
     for line in read.lines:
         where = place(f"skill_{line.part}")
         if line.group is None:
@@ -616,12 +623,16 @@ def _skills(conn, svc, actor_id, iid, read: SheetRead, note, attempt) -> List[st
             candidates = [f"{specs.family_name(family)} ({line.name})"]
         text = candidates[0]
         if resolve_skill(text, conn=conn) is None and specs.parse_name(conn, text) is None:
-            note(GO_ALLOC, "b16i_n_skill", text=_short(line.name), where=where,
-                 value=line.value if line.value is not None else "—")
+            note(GO_ALLOC, "fx15x_n_skill_ticked" if line.ticked else "b16i_n_skill", text=_short(line.name),
+                 where=where, value=line.value if line.value is not None else "—")
+            if line.ticked:                 # fx15x, X-2: kept by name, set at Finish if the draft holds it by then
+                unheld.append(line.name[:SKILL_NAME_KEPT])
             continue
         if _would_define(conn, text):       # FX15I, I-1: a definition is shared; an import writes only its draft
-            note(GO_ALLOC, "fx15i_n_new_skill", text=_short(text), where=where,
-                 value=line.value if line.value is not None else "—")
+            note(GO_ALLOC, "fx15x_n_new_skill_ticked" if line.ticked else "fx15i_n_new_skill", text=_short(text),
+                 where=where, value=line.value if line.value is not None else "—")
+            if line.ticked:
+                unheld.append(text[:SKILL_NAME_KEPT])
             continue
         if line.value is not None:
             if attempt(GO_ALLOC, f"{where} ({_short(line.name)})", svc.set_skill, actor_id, iid, text,
@@ -634,7 +645,7 @@ def _skills(conn, svc, actor_id, iid, read: SheetRead, note, attempt) -> List[st
             continue
         if line.ticked:
             ticks.append(sd.key)
-    return list(dict.fromkeys(ticks))
+    return list(dict.fromkeys(ticks)), list(dict.fromkeys(unheld))
 
 
 def _would_define(conn, text: str) -> bool:
@@ -889,12 +900,12 @@ def live_warnings(conn, inv) -> List[Tuple[Msg, str]]:
     if occ is not None:
         ob = occupation_budget(occ, inv.characteristics, inv.skill_point_stat).total
         ib = interest_budget(inv.characteristics).total
-        quick = _quick_reading(occ, inv, skills, bases)
-        if quick is not None:               # FX15I, I-7: a quick-fire hero's values, not the formula's points
-            spent, budget, parts = quick
-            if spent != budget:
-                out.append((Msg("fx15i_w_quick_over" if spent > budget else "fx15i_w_quick_under", spent=spent,
-                                budget=budget, parts=parts, n=abs(spent - budget)), GO_ALLOC))
+        import dataclasses
+        from cocbot.mechanics.derived import CHARACTERISTICS
+        from cocbot.pulp import quick_skills as QS
+        cores = [inv.core_characteristic] if inv.core_characteristic else list(CHARACTERISTICS)   # not chosen yet: any
+        if any(QS.applies(dataclasses.replace(inv, core_characteristic=c), conn) for c in cores):
+            out.append((Msg("fx15x_w_quick_unchecked"), ""))    # fx15x, X-3: taken as they are, and it says so once
         elif ob is not None and ib is not None:
             budget, parts = ob + ib, [str(ob), str(ib)]
             if inv.is_pulp:
@@ -942,35 +953,6 @@ def live_warnings(conn, inv) -> List[Tuple[Msg, str]]:
     return out
 
 
-def _quick_reading(occ, inv, skills: Mapping[str, int], bases: Mapping[str, object]):
-    """FX15I, I-7 (ours): a Pulp draft on the quick-fire array (cocbot.pulp.quick_skills.applies) is read by the
-    quick-fire step's totals, from the values as they stand: the nine highest values above base among the
-    occupation's skills and Credit Rating count whole (the array sets them straight, whatever the base), every other
-    skill counts what it holds above its base; against the array's sum, the five +20s and the archetype's points.
-    (spent, budget, the parts shown); None for any other draft."""
-    from cocbot.occupations.rules import CREDIT_RATING, CTHULHU_MYTHOS, choice_count, is_choice
-    from cocbot.pulp import quick_skills as QS
-    if not QS.applies(inv):
-        return None
-    offered, any_n = {CREDIT_RATING}, 0
-    for s in occ.slots:
-        if is_choice(s) and not s.options:      # "any other skill": one held at an array value first
-            any_n += choice_count(s)
-        else:
-            offered.update(s.options if is_choice(s) else s.options[:1])
-    above = {k: v for k, v in skills.items() if k != CTHULHU_MYTHOS and v > int(bases.get(k) or 0)}
-    named = sorted((k for k in above if k in offered), key=lambda k: -above[k])
-    free = sorted((k for k in above if k not in offered), key=lambda k: (above[k] not in QS.VALUES, -above[k]))
-    nine = sorted(named + free[:any_n], key=lambda k: -above[k])[:len(QS.VALUES)]
-    spent = sum(above[k] for k in nine) + sum(v - int(bases.get(k) or 0) for k, v in above.items() if k not in nine)
-    parts = [str(sum(QS.VALUES)), str(QS.INTEREST_BUDGET)]
-    from cocbot.pulp import data as pulp_data
-    arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
-    if arch is not None:
-        parts.append(str(arch.bonus_points))
-    return spent, sum(int(p) for p in parts), " + ".join(parts)
-
-
 def finish_warnings(conn, inv) -> List[Tuple[Msg, str]]:
     """Every warning an imported draft carries now, each with where its fix is (GO_*; "" none; GO_CHECK: one of
     Review's own errors, which keeps its own button): the import's notes, what live_warnings finds, and the creation
@@ -1004,7 +986,7 @@ def finish_imported(svc, inv, talents: Mapping[str, object], confirm: bool,
     if inv.occupation_id:
         from cocbot.occupations.service import CreationService
         notes += [w for w in CreationService(conn).check_for(inv).warnings
-                  if getattr(w, "code", None) not in UNSPENT_NOTE_CODES]
+                  if getattr(w, "code", None) not in UNSPENT_NOTE_CODES | REPLACED]
     rec = record(inv)
     changes: Dict[str, object] = {**talents, "status": STATUS_READY, "creation_step": None,
                                   "creation_notes": encode_msgs(notes)}
@@ -1013,7 +995,11 @@ def finish_imported(svc, inv, talents: Mapping[str, object], confirm: bool,
     changes.update(_current_kept(inv))      # FX15I, I-3: the sheet's current values, as typed, where they fit now
     changes["imported_sheet"] = record_text({**rec, "finished_with": n})
     from cocbot.rolls.improvement import _mark, holding_refusal
-    for key in rec.get("ticks") or []:
+    from cocbot.db.repo_skill_defs import resolve_skill
+    held = {k for k, v in inv.skills.items() if v is not None}
+    named = [sd.key for sd in (resolve_skill(str(n), conn=conn) for n in rec.get("ticks_named") or [])
+             if sd is not None and sd.key in held]          # fx15x, X-2: a skill added under the sheet's name since
+    for key in [*(rec.get("ticks") or []), *named]:
         if isinstance(key, str) and holding_refusal(conn, inv, key) is None and \
                 conn.execute("SELECT 1 FROM skill_defs WHERE key=?", (key,)).fetchone():
             _mark(conn, inv, key, True)

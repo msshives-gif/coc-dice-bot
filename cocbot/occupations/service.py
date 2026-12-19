@@ -672,6 +672,7 @@ class CreationService:
             self.conn.rollback()                  # nothing to save (a specialization named for nothing is not kept)
             return inv, result
         try:
+            self._hold_skill_mode(inv)
             for ch in result.changes:
                 # a hand-entered value equal to base carries no information
                 self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
@@ -1088,6 +1089,7 @@ class CreationService:
             self.conn.rollback()
             return inv
         try:
+            self._hold_skill_mode(inv)
             for key, _, new_o in result.changes:
                 self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
                                   "AND source='manual' AND specialization=''", (inv.id, key))
@@ -1109,10 +1111,21 @@ class CreationService:
         if not QS.array(inv):
             raise InvalidState(Msg("b15c_not_quick"))
         zero = {k: (0, 0) for k, (o, i) in load_points(self.conn, inv.id).items() if o or i}
-        if not zero:
-            return inv
-        inv, _ = self.allocate_batch(actor_id, investigator_id, zero, MODE_SET, expect_rev=expect_rev)
-        return inv
+        if zero:
+            self.allocate_batch(actor_id, investigator_id, zero, MODE_SET, expect_rev=expect_rev)
+            expect_rev = None                   # the same press: its first write took the revision
+        with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:   # fx15x, X-4: the choice kept
+            repo.update(self.conn, inv.id, {"quick_skills": 1})
+            self.conn.commit()
+        return self.investigators.get(actor_id, investigator_id)
+
+    def _hold_skill_mode(self, inv: Investigator) -> None:
+        """fx15x, X-4: a write of skill points keeps the step the screen showed when it was made (quick_skills.applies
+        on the draft before the write), so typing points never changes the step; only the switch does (and leaving the
+        array: a write made off it keeps the point budgets)."""
+        mode = 1 if QS.applies(inv, self.conn) else 0
+        if inv.quick_skills is None or int(inv.quick_skills) != mode:
+            repo.update(self.conn, inv.id, {"quick_skills": mode})
 
     # --- reconciling hand-entered values ------------------------------------------------
     def unreconciled(self, inv: Investigator) -> Dict[str, int]:
@@ -1183,6 +1196,7 @@ class CreationService:
             if err:
                 raise ValidationError(Msg("convert_failed", names, skill=sd.key, value=value, reason=err))
             try:
+                self._hold_skill_mode(inv)
                 self.conn.execute("DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? "
                                   "AND source='manual' AND specialization=''", (inv.id, sd.key))
                 self.conn.execute(

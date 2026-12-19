@@ -301,7 +301,7 @@ def findings(r: R, check) -> Findings:
         errors = [e for e in errors if getattr(e, "code", None) in si.HARD]
         f.imported = len(warned)
         from cocbot.characters.service import UNSPENT_NOTE_CODES      # read from the values instead (finish_warnings)
-        check.warnings = [w for w in check.warnings if getattr(w, "code", None) not in UNSPENT_NOTE_CODES]
+        check.warnings = [w for w in check.warnings if getattr(w, "code", None) not in UNSPENT_NOTE_CODES | si.REPLACED]
     f.finish_ok = not errors
     stops = _pick_fixes(r, occ) if any(getattr(e, "code", None) == "picks_missing" for e in errors) else []
     stops += [x for x in (_error_fix(r, e) for e in errors) if x is not None]
