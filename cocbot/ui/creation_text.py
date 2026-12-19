@@ -148,6 +148,7 @@ def occupation_detail(occ: Occupation, names: Mapping[str, str], lang: str = "en
         notes.append(render("note_homebrew", lang))
     on_slots = {f"approximation: {n}" for n in (slot_note(s) for s in occ.slots) if n}    # said on its slot (P-8)
     notes += [f"⚠ {i}" for i in occ.issues[:4] if not i.startswith("homebrew") and i not in on_slots]
+    notes += [render(f"b14d_alt_{s.alt}", lang) for s in occ.slots if s.alt]     # batch 14, D-4: the Farmer's wagon
     if occ.keeper_note_zh and lang != "en":        # the note exists in Chinese only
         notes.append(render("note_keeper", lang, text=occ.keeper_note_zh))
     if notes:

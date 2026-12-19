@@ -279,6 +279,14 @@ class CombatTests(rs.RsBase):
         lv.weapon_select._values = ["auto_38"]
         press = play.it(ALICE, TABLE)
         self.arun(lv.weapon_select.callback(press))
+        # batch 14, D-1: the card gives the viewer's book's price (a .45 revolver: $35 in Pulp Cthulhu p. 258, $30 in
+        # the Keeper Rulebook p. 402; a chainsaw has no 1920s price, K p. 401)
+        from apps.discord_bot.weapon_list_views import card_text
+        self.assertIn("**$30** (1930s price, Pulp Cthulhu p. 258", press.response.calls[0][2]["embed"].description)
+        with self.conn() as c:
+            self.assertIn("**$35** (1930s price", card_text(c, WL.get("revolver_45"), "pulp", "en"))
+            self.assertIn("**$30** (1920s price, Keeper Rulebook p. 402", card_text(c, WL.get("revolver_45"), "coc7e", "en"))
+            self.assertIn("Price: — (Keeper Rulebook p. 401 gives no 1920s price", card_text(c, WL.get("chainsaw"), "coc7e", "en"))
         self.arun(press.response.calls[0][2]["view"].add_button.callback(play.it(ALICE, TABLE)))
         with self.conn() as c:
             w = load_weapons(c, self.ada_id)[-1]

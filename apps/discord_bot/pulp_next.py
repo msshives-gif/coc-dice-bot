@@ -154,6 +154,11 @@ def result_lines(conn, roll, lang: str):
         out.append(render("s1_roll_line", lang, name=roll.investigator_name or "?", states=names_text(keys, lang)))
     from apps.discord_bot.pulp_psychic import roll_lines
     out += roll_lines(conn, roll, lang)     # lane Np, Ps: the cost as it stands (or still owed after a failed roll)
+    if roll.subject_key == "telekinesis" and not roll.met:     # batch 14, D-2: armour is not pushed (P p. 85)
+        from cocbot.rolls.push import can_push
+        from cocbot.rolls.service import RollService
+        if can_push(RollService(conn), roll):
+            out.append(render("b14d_tk_no_push", lang))
     out += fatal_lines(conn, roll, lang)    # sweep W, W3: a fumbled or failed pushed First Aid and a dying patient
     from cocbot.pulp.spend_warnings import psychic_untalented
     if psychic_untalented(conn, roll):      # lane Wn, W4: informs (the campaign history has it too); refuses nothing

@@ -1,7 +1,7 @@
 """Sweep D: the weapons tables as a list to pick from (data/combat_weapon_list.json; docs/ROLLS.md section 13).
 
 The Keeper Rulebook's (pp. 401-405) and Pulp Cthulhu's (pp. 256-261) weapons, names and numbers only, each with the
-bot's skill key, whether it impales and how much of the damage bonus it adds. A weapon taken from the list is written
+bot's skill key, whether it impales and how much of the damage bonus it adds, and (batch 14, D-1) each book's price. A weapon taken from the list is written
 to the sheet with every field filled (cocbot.characters.sheet_rest), its impale yes/no and, when its formula writes no
 damage bonus, its share as the weapon's own settings; every field stays editable. No Discord here:
 apps/discord_bot/weapon_list_views.py draws it.
@@ -46,6 +46,18 @@ def values(entry: dict, ruleset: Optional[str]) -> dict:
     return out
 
 
+def price(entry: dict, ruleset: Optional[str]) -> Optional[str]:
+    """Batch 14, D-1: the weapon's price for a sheet of this ruleset, as shown ("$7", "$0.50", "$1,000", "$200+"):
+    Pulp Cthulhu's 1930s price (price_p) for a Pulp hero, the Keeper Rulebook's 1920s price (price_k) for a standard
+    7e investigator; None where that book's table gives none."""
+    pulp = ruleset == "pulp"
+    value = entry.get("price_p" if pulp else "price_k")
+    if value is None:
+        return None
+    text = f"${value:,.2f}" if value != int(value) else f"${int(value):,}"
+    return text + ("+" if not pulp and entry.get("price_k_plus") else "")
+
+
 def of_kind(kind: str) -> List[dict]:
     return [w for w in weapons() if w["kind"] == kind]
 
@@ -81,4 +93,4 @@ def sheet_fields(entry: dict, ruleset: Optional[str], lang: str) -> Dict[str, ob
             "db_share": None if writes_db else v["db"]}
 
 
-__all__ = ["RESULTS_MAX", "get", "kinds", "of_kind", "search", "sheet_fields", "values", "weapons"]
+__all__ = ["RESULTS_MAX", "get", "kinds", "of_kind", "price", "search", "sheet_fields", "values", "weapons"]

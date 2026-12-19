@@ -32,12 +32,24 @@ class LaneNpTests(rs.RsBase):
         i = play.it(ALICE, channel)
         self.arun(self.bot.tree.get_command("check").callback(i, subject, 0, None, True, False, None))
         (call,) = i.response.calls
+        self.last_call = call
         return call[2].get("view")
 
     def press(self, button, message=None, channel=TABLE):
         i = play.it(ALICE, channel, message=message or Message())
         self.arun(button.callback(i))
         return i
+
+    def test_a_failed_telekinesis_check_says_armour_is_not_pushed(self):
+        """Batch 14, D-2 (Pulp Cthulhu p. 85): Telekinesis used as armour may not be pushed; the bot cannot tell the uses
+        apart, so a failed, pushable check says so in one line and keeps Push; a success says nothing."""
+        self.skill("Telekinesis", 50)
+        line = "Telekinesis used as armour against an attack is not pushed (Pulp Cthulhu p. 85)"
+        self.assertIsNotNone(self.check("Telekinesis", 70).push_button)
+        failed = play.text_of(self.last_call)
+        self.assertIn(line, failed)
+        self.check("Telekinesis", 21)
+        self.assertNotIn(line, play.text_of(self.last_call))
 
     def test_pay_the_cost_lowers_magic_points_once(self):
         view = self.check("Divination", 30)

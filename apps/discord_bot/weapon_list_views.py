@@ -51,7 +51,8 @@ def card_text(conn, entry: dict, ruleset: Optional[str], lang: str) -> str:
              render("sw_d_card_rules", lang, imp=render("cb_yes" if v["impales"] == "yes" else "cb_no", lang),
                     db=render(f"sw_d_card_db_{v['db']}", lang)),
              render("sw_d_card_source", lang, books=_book_pages(v["pages"], lang), era=v["era"])
-             + (" · " + render("sw_d_card_rare", lang) if v.get("rare") else "")]
+             + (" · " + render("sw_d_card_rare", lang) if v.get("rare") else ""),
+             price_line(entry, ruleset, lang)]
     if entry.get("k"):                                   # fx13c: the books differ: whose values these are, and where
         pages = entry.get("pages", "").split()
         own = next((p for p in pages if p.startswith("P" if ruleset == "pulp" else "K")), None)
@@ -61,6 +62,20 @@ def card_text(conn, entry: dict, ruleset: Optional[str], lang: str) -> str:
                                 rules=render("fx13c_rules_pulp" if ruleset == "pulp" else "fx13c_rules_7e", lang)))
     lines.append(render("sw_d_card_editable", lang))
     return "\n".join(lines)
+
+
+def price_line(entry: dict, ruleset: Optional[str], lang: str) -> str:
+    """Batch 14, D-1: the price in the reader's book (Pulp Cthulhu's 1930s price for a Pulp hero, the Keeper
+    Rulebook's 1920s price for a standard 7e investigator), or that its table gives none. Not written to the sheet."""
+    pulp = ruleset == "pulp"
+    own = next((p for p in entry.get("pages", "").split() if p.startswith("P" if pulp else "K")), None)
+    book = _book_pages(own, lang) if own else render("b14d_book_p" if pulp else "b14d_book_k", lang)
+    era = "1930s" if pulp else "1920s"
+    rules = render("fx13c_rules_pulp" if pulp else "fx13c_rules_7e", lang)
+    shown = WL.price(entry, ruleset)
+    if shown is None:
+        return render("b14d_card_no_price", lang, era=era, book=book, rules=rules)
+    return render("b14d_card_price", lang, price=shown, era=era, book=book, rules=rules)
 
 
 def _option(entry: dict, lang: str, ruleset: Optional[str] = None) -> discord.SelectOption:

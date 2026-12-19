@@ -477,6 +477,12 @@ What decides what:
   flare does not impale; a grenade's or dynamite's blast radius is in its name. "+burn" and "+stun" in a formula are
   not dice: the bot rolls the rest and the post says the Keeper applies them. The weapon form's last box reads parts
   set apart by " / " as written, so a fraction ("1/2 / 1 / 96") keeps its slash.
+  Batch 14, D-1: the card shows the weapon's price in the viewer's book: the Keeper Rulebook's 1920s price (its
+  "20s/Modern" column, the first figure) for a standard 7e investigator, Pulp Cthulhu's 1930s price for a Pulp hero
+  (`price_k`, `price_p`: numbers only); where that book lists no price, or does not list the weapon, the card says
+  so. Our readings: a Keeper Rulebook cell with one figure only (Col. Moran's air rifle, the Garand) is shown as that
+  book's price; "Rare", "N/A" and a dash are no price; the Thompson's "$200+" keeps its plus. The price is not written
+  to the sheet and nothing is taken from its cash.
 - **Several shots in a round** (sweep D, fx13c; Keeper Rulebook pp. 113-114, the attacks column p. 405, Pulp Cthulhu
   p. 261): `/check shots:N` with a Firearms or Throw skill rolls N shots with the first weapon on the sheet for the
   skill whose attacks allow N. The rule, once: one shot alone takes no penalty die for the number of shots. "1 (N)":

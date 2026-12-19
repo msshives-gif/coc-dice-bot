@@ -89,6 +89,7 @@ class SlotDef:
     note: Optional[str] = None
     spec: Tuple[str, ...] = ()          # sweep O: the specialization(s) the occupation names for this slot
     mythos_max: Optional[int] = None    # sweep O: Cthulhu Mythos may be this pick, up to this (Keeper's agreement)
+    alt: Optional[str] = None           # batch 14, D-4: an alternative the books allow ("wagon"), said on the card
 
 
 @dataclass(frozen=True)
@@ -136,7 +137,7 @@ class Occupation:
 def _row_to_occupation(r: sqlite3.Row) -> Occupation:
     slots = tuple(
         SlotDef(s["kind"], int(s["count"]), tuple(s.get("options", [])), s.get("source_zh", ""), s.get("note"),
-                tuple(s.get("spec", ())), s.get("mythos_max"))
+                tuple(s.get("spec", ())), s.get("mythos_max"), s.get("alt"))
         for s in json.loads(r["slots_json"])
     )
     return Occupation(

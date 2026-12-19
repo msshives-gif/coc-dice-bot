@@ -879,3 +879,10 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Point buy prefills 460 shared out; a total of 490 or a value of 95 is refused in words with Save disabled; 455 saves and says 5 were not used; SIZ 30 is a note. Quick fire refuses a second 80; the Pulp form needs the core at 90; a Pulp draft offers no Point buy.
 12. A, a Pulp draft: on the Archetype step preview each of the 22 archetypes (also with `/language` 简体中文).
    - [ ] Every preview has a **Suggested traits** field listing that archetype's traits (Adventurer: easily bored, tenacious, glory hunter, egotistical), and nothing is cut off.
+
+### Batch 14, lane D: weapon prices, Telekinesis armour, a new key connection, the Farmer's wagon (A the player; Masks a Pulp campaign at #table C, Lamp a standard 7e one at #lamp)
+
+- [ ] A's Pulp hero, weapons page, **Pick from list**, the Thompson: the card says $225, 1930s, Pulp Cthulhu p. 260. A's standard 7e investigator, the same weapon: $200+, 1920s, Keeper Rulebook p. 404; the chainsaw: no 1920s price.
+- [ ] A's Pulp hero with Psychic Power and Telekinesis: a failed `/check Telekinesis` carries **Push** and one line that the armour use is not pushed; a success has no such line.
+- [ ] A's finished standard 7e investigator in Lamp, Backstory page, no key connection marked: marking one adds the line on how a lost one is replaced (Keeper Rulebook p. 169); a Pulp hero in Masks gets no line.
+- [ ] Creation, occupation Farmer: the card's notes have the wagon line (Drive Auto stands for it).

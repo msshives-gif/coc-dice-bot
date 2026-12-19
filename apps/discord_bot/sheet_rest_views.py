@@ -264,6 +264,9 @@ class StoryView(OwnedView):
                 sr.SheetRestService(conn).set_key_connection(self.ctx.owner_id, self.inv.id, box, expect_rev=self.rev)
                 # closing sweep P, P-7: a mark taken off a finished investigator in a campaign may be a loss in play
                 remind = box is None and had is not None and key_loss_reminded(conn, self.inv.id)
+                # batch 14, D-3: a new mark on a standard 7e investigator in play: how the book replaces a lost one
+                new_key = box is not None and had is None and self.inv.ruleset != "pulp" \
+                    and key_loss_reminded(conn, self.inv.id)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -271,6 +274,8 @@ class StoryView(OwnedView):
                    else render("sw_p_key_cleared", self.ctx.lang))
         if remind:
             content += "\n" + render("cs_p_key_lost_play", self.ctx.lang)
+        if new_key:
+            content += "\n" + render("b14d_key_new_7e", self.ctx.lang)
         embed, view = render_story(self.ctx, self.inv.id, self.page)
         await interaction.response.edit_message(content=content, embed=embed, view=view)
 

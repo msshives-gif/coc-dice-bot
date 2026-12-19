@@ -5057,7 +5057,8 @@
      "options": [
       "drive_auto"
      ],
-     "source_zh": "汽车驾驶（或运货马车）"
+     "source_zh": "汽车驾驶（或运货马车）",
+     "alt": "wagon"
     },
     {
      "kind": "choose",

@@ -4843,6 +4843,20 @@ CATALOG: Dict[str, tuple] = {
     "fxclp_table_reason": ("follows the table result's change of POW {old} → {new} ({reason})",
                            "随表格结果修改意志 {old} → {new} 而变（{reason}）"),
     # --- END fxclp --------------------------------------------------------------------------------------------------
+    # --- BEGIN b14d: batch 14, lane D (weapon prices, Telekinesis armour, a new key connection, the Farmer's wagon) --
+    "b14d_book_k": ("the Keeper Rulebook", "守秘人规则书"),
+    "b14d_book_p": ("Pulp Cthulhu", "Pulp 克苏鲁"),
+    "b14d_card_price": ("Price: **{price}** ({era} price, {book}; for {rules}). The bot does not take it from the sheet's cash.",
+                        "价格：**{price}**（{era}价格，{book}；适用于{rules}）。机器人不会从角色卡的现金中扣除。"),
+    "b14d_card_no_price": ("Price: — ({book} gives no {era} price for it; for {rules})",
+                           "价格：—（{book}没有给出其{era}价格；适用于{rules}）"),
+    "b14d_tk_no_push": ("ℹ️ Telekinesis used as armour against an attack is not pushed (Pulp Cthulhu p. 85): **Push** is for its other uses.",
+                        "ℹ️ 念动力用作抵挡攻击的护甲时不能孤注一掷（《Pulp Cthulhu》第 85 页）：**Push** 只用于它的其他用途。"),
+    "b14d_key_new_7e": ("ℹ️ If this replaces a key connection lost in play: in standard 7e a new one comes from a later development phase's successful self-help with that backstory entry, or from a Sanity roll of 01 (Keeper Rulebook p. 169). The bot does not check which.",
+                        "ℹ️ 如果这是替换在游戏中失去的关键连结：标准第七版中，新的关键连结来自之后某个成长阶段里借助该背景条目的自助成功，或来自理智检定掷出 01（守秘人规则书第 169 页）。机器人不会核对是哪一种。"),
+    "b14d_alt_wagon": ("🐴 Wagon: both standard books let a Farmer drive a wagon in place of Drive Auto (Keeper Rulebook p. 40, Investigator Handbook p. 80). In the bot, Drive Auto stands for it: put the points in Drive Auto and roll it for the wagon (a driving skill may be renamed to suit the setting, Keeper Rulebook p. 54).",
+                       "🐴 马车：两本标准规则书都允许农民以驾驶马车代替汽车驾驶（守秘人规则书第 40 页，调查员手册第 80 页）。在本机器人中由汽车驾驶代表它：把点数加在汽车驾驶上，驾驶马车时就掷汽车驾驶（驾驶类技能可按背景改名，守秘人规则书第 54 页）。"),
+    # --- END b14d ---------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),
