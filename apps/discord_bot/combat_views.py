@@ -240,6 +240,8 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
     roll = RollService(conn)._get(int(roll_id))
     if roll is None or str(roll.user_id) != str(user_id):
         raise NotFound(Msg("cb_not_roller"))
+    from cocbot.campaigns.standing import require_roll      # fix run FX13X, X-1: an ended campaign, a hero gone
+    require_roll(conn, roll)
     rkey = f"dmg:{roll.id}:{key}"
     if conn.in_transaction:
         conn.commit()
@@ -1144,6 +1146,11 @@ class DamageView(discord.ui.View):
 
     async def _keeper_only(self, interaction) -> Optional[C.Damage]:
         d = self._damage()
+        from apps.discord_bot.post_gate import refused      # fix run FX13X, X-1: an ended campaign, a hero gone
+        closed = None if d is None else refused(self.db_path, interaction, lambda: (d.campaign_id, d.investigator_id))
+        if closed is not None:
+            await _say(interaction, closed)
+            return None
         if d is None or not _is_keeper(self.db_path, d.campaign_id, interaction.user.id):
             await _say(interaction, f"⚠️ {render('cb_keeper_only', _lang(self.db_path, interaction))}")
             return None
@@ -1261,6 +1268,12 @@ class ArmourModal(discord.ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         d = self.parent._damage()
+        from apps.discord_bot.post_gate import refused      # fix run FX13X, X-1: an ended campaign, a hero gone
+        closed = None if d is None else refused(self.parent.db_path, interaction,
+                                                lambda: (d.campaign_id, d.investigator_id))
+        if closed is not None:
+            await _say(interaction, closed)
+            return
         if d is None or not _is_keeper(self.parent.db_path, d.campaign_id, interaction.user.id):
             await _say(interaction, f"⚠️ {render('cb_keeper_only', self.lang)}")
             return
@@ -1439,6 +1452,8 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     d = C.damage_by_id(conn, damage_id)
     if d is None or d.campaign_id is None:
         raise NotFound(Msg("cb_damage_gone"))
+    from cocbot.campaigns.standing import require            # fix run FX13X, X-1: an ended campaign, a hero gone
+    require(conn, d.campaign_id, d.investigator_id)
     svc = CampaignService(conn)
     svc.require_keeper(actor_id, d.campaign_id)
     entry = svc.entry(actor_id, d.campaign_id, investigator_id)      # an active participant
