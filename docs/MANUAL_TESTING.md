@@ -49,10 +49,11 @@ Use a fresh draft with characteristics entered (account A).
 
 ### Occupation
 - [ ] Editor shows **🧭 Occupation & skills**; on a draft without characteristics it explains they come first.
-- [ ] The Occupation step lists 25 occupations per page; ◀ ▶ page through all 113; each option shows Credit Rating and formula.
-- [ ] **Search** finds by English (`doctor`) and Chinese (`医生`) names.
-- [ ] Choosing **Accountant** shows Credit Rating 30–70, EDU×4, its skills, and the "not yet verified" note.
-- [ ] `/character occupation` autocompletes in English and Chinese and opens the next step.
+- [ ] The Occupation step opens on its ways in, not on a list: **Browse by letter** (ranges of at most 25), **Search**, **Custom occupation**; a Pulp hero with an archetype also sees the archetype's suggestions first. With an occupation held, it is shown at the top with the points balance and a **Keep** button.
+- [ ] **Search** finds by English (`doctor`) and Chinese (`医生`) names; a single match goes straight to its card.
+- [ ] Choosing **Accountant** shows its card and changes nothing: the occupation points this investigator would get (each option's number where the formula offers a choice), Credit Rating 30–70 with the money at each end, its skills with their values now, its choices in words, and the "not yet verified" note. **Back to the list** returns to the same list; **Take Accountant** sets it and says what comes next.
+- [ ] With occupation points spent, another occupation's card lists what would be returned and its button reads "Take … and return N points".
+- [ ] `/character occupation` autocompletes in English and Chinese and answers with the same card and buttons.
 - [ ] **Custom occupation**: name "Ghost Hunter", range `10-40`, formula `EDU*2+POW*2` → 8 free choices. A bad range (`40-10`) or formula (`EDU*3`) is rejected with a clear message. Account B cannot find A's custom occupation.
 
 ### Choices
@@ -378,9 +379,9 @@ is now, and a second press there saves.
    Lore (Dream) and leave the form open; B: set Lore (Dream) to 0. Submit A's form.
    - [ ] Out of date; nothing saved, no "Unknown skill".
 7. Homebrew: on a draft with occupation picks, **Occupation** → **Custom occupation** → fill the form.
-   - [ ] The ordinary confirmation appears, naming the custom occupation; nothing is cleared until
-     **Confirm change**. **Cancel** (and asking again and cancelling again) leaves no custom occupation in
-     the occupation list; **Confirm change** makes it once and sets it.
+   - [ ] The custom occupation's card appears, saying what would be returned; nothing is cleared until
+     **Take … and clear N choice(s)**. **Back to the list** (and asking again and going back again) leaves no
+     custom occupation in the occupation list; **Take** makes it once and sets it.
 8. Commands are not screens: with a panel open, `/character skill` and `/character select` still work;
    only the panel is out of date afterwards.
 9. Navigate, then save: an Accountant draft. A: the Choices step, tick History in the two-skill group and

@@ -173,8 +173,9 @@ class PulpDiscordTests(unittest.TestCase):
         DEX or APP, 100 points); talents.json; occupations.json (Pulp Archaeologist: EDU x 4, Credit 10-40)."""
         from apps.discord_bot import pulp_creation_views as P
         from apps.discord_bot.creation_views import (
-            AllocationStepView, ChoicesStepView, ChoiceSpecView, OccupationStepView, ReviewStepView,
+            AllocationStepView, ChoicesStepView, ChoiceSpecView, ReviewStepView,
         )
+        from apps.discord_bot.occupation_views import OccupationCardView, OccupationStepView
         from apps.discord_bot.views import EditorView, render_panel
         kw = self.create("Ada", "pulp")
         self.assertIsInstance(kw["view"], P.ArchetypeStepView)      # lane U, U1: created on the Archetype step
@@ -228,14 +229,18 @@ class PulpDiscordTests(unittest.TestCase):
         _, _, kw = self.click(kw["view"].save_table, "mental", ["resilient"])
         self.assertIn("Chosen: **2 of 2**", kw["embed"].description)
         self.assertNotIn("pulp talents chosen", kw["embed"].description)
-        # resume: the next step is the occupation; Pulp occupations come first (1.11)
+        # resume: the next step is the occupation, opening on the archetype's suggestions (lane U2)
         _, _, kw = self.click(kw["view"].next_button.callback)
         occ_view = kw["view"]
         self.assertIsInstance(occ_view, OccupationStepView)
-        self.assertIn("[Pulp]", occ_view.sel.options[0].label)
+        self.assertEqual(occ_view.way, "suggested")
+        self.assertIn("Archaeologist [Pulp]", [o.label for o in occ_view.sel.options])
         self.assertTrue(hasattr(occ_view, "pulp_nav"))
         occ_id = self._occupation_id("pulp_archaeologist")
-        _, _, kw = self.click(occ_view.choose, occ_id, False)
+        _, _, kw = self.click(occ_view.look, occ_id)              # the card first: nothing is set
+        self.assertIsInstance(kw["view"], OccupationCardView)
+        self.assertIsNone(self.inv(inv_id).occupation_id)
+        _, _, kw = self.click(kw["view"].take)
         # lane S: the occupation's Language (Other) is the first choice group, named (saved at once)
         self.assertIsInstance(kw["view"], ChoiceSpecView)
         _, _, kw = self.click(kw["view"].named, "Latin")
@@ -324,7 +329,10 @@ class PulpDiscordTests(unittest.TestCase):
         embed, view = self.step(inv_id, "occupation")
         self.assertFalse(hasattr(view, "pulp_nav"))
         self.assertEqual(len([c for c in view.children if c.row == 4]), 5)
-        self.assertFalse(any("[Pulp]" in o.label for o in view.sel.options))
+        for rng in view.browse_select.options:          # every letter range: within a menu, no Pulp entry
+            _, _, kw = self.click(lambda it, rng=rng: view.show(it, "occupation", way="browse", browse=rng.value))
+            check_view_limits(self, kw["view"])
+            self.assertFalse(any("[Pulp]" in o.label for o in kw["view"].sel.options))
         with self.svc() as conn:
             from cocbot.occupations.service import CreationService
             svc = CreationService(conn)

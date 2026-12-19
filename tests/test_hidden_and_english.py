@@ -177,7 +177,8 @@ class HiddenAndEnglishTests(unittest.TestCase):
     def test_forms_follow_the_users_language(self):
         """The three forms that ask for a skill or occupation name: label and example in the user's language."""
         from types import SimpleNamespace
-        from apps.discord_bot.creation_views import OccupationSearchModal, SkillSearchModal
+        from apps.discord_bot.creation_views import SkillSearchModal
+        from apps.discord_bot.occupation_views import OccupationSearchModal
         from apps.discord_bot.views import Ctx, SkillModal
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:

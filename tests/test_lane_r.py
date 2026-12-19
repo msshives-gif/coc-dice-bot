@@ -294,7 +294,7 @@ class ScreenTests(spec_tests.ScreenTests):
 
 
     def homebrew(self, a):
-        from apps.discord_bot.creation_views import HomebrewModal
+        from apps.discord_bot.occupation_views import HomebrewModal
         view = self.step(a, "occupation")[1]
         modal = self.build(lambda: HomebrewModal(view))
         set_input(modal.name_input, "Glassblower")
@@ -579,11 +579,11 @@ class ScreenTests(spec_tests.ScreenTests):
         for _ in range(3):
             kw = self.use(self.homebrew(a), ())[2]
             self.assertEqual(kw["view"].pending, ("homebrew", "Glassblower", "10-40", "EDU*4"))
-            self.click(kw["view"]._page(0))                                   # Cancel
+            self.click(kw["view"]._back)                                      # Back to the list
         self.assertEqual(self.homebrews("Glassblower"), 0)
         self.assertEqual(self.picks(a)[(1, 0)], "acting")
         kw = self.use(self.homebrew(a), ())[2]
-        self.click(kw["view"]._confirm)
+        self.click(kw["view"].take)
         self.assertEqual(self.homebrews("Glassblower"), 1)
         self.assertEqual(self.get(a).occupation, "Glassblower")
 
@@ -680,19 +680,20 @@ class ScreenTests(spec_tests.ScreenTests):
 
     # --- R6 -----------------------------------------------------------------------------------------
     def test_homebrew_form_asks_before_clearing_picks(self):
-        from apps.discord_bot.creation_views import OccupationStepView
+        from apps.discord_bot.occupation_views import OccupationCardView
         a = self.fixture("progress")
         before = self.get(a).occupation_id
         submit = self.homebrew(a)
         _, _, kw = self.use(submit, ())
         view = kw["view"]
-        self.assertIsInstance(view, OccupationStepView)
-        self.assertIsNotNone(view.pending)                                 # the ordinary confirmation
-        self.assertIn("Glassblower", "\n".join(f.value for f in kw["embed"].fields))
+        self.assertIsInstance(view, OccupationCardView)                    # its card, saying what goes back
+        self.assertIsNotNone(view.pending)
+        self.assertIn("Glassblower", kw["embed"].description)
+        self.assertIn("Take Glassblower and", view.take_button.label)
         self.assertEqual(self.get(a).occupation_id, before)
         self.assertEqual(self.picks(a)[(1, 0)], "acting")
         self.assertEqual(self.homebrews("Glassblower"), 0)                 # X5: nothing made before Confirm
-        self.click(view._confirm)
+        self.click(view.take)
         self.assertEqual(self.get(a).occupation, "Glassblower")
         self.assertEqual(self.homebrews("Glassblower"), 1)
         self.assertEqual(self.picks(a), {})

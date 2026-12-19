@@ -1,0 +1,547 @@
+"""The Occupation step of creation: find an occupation (suggestions for a Pulp hero's archetype, a search, letter
+ranges, a custom one), look at its card, then take it. Nothing is written before "Take". The rules and every write
+stay in ``cocbot.occupations.service``; ``creation_views.render_step`` routes the "occupation" step here.
+
+State of the step (render_step's keyword arguments): ``way`` the list shown ("suggested", "search", "browse" or
+None), ``query`` the search, ``browse`` a letter range's label, ``page`` of a long list, ``card`` the occupation
+looked at (an id or a name, as /character occupation gives it), ``pending`` a custom occupation not made yet as
+("homebrew", name, credit range, formula), what its form held (CreationService.create_homebrew).
+"""
+from __future__ import annotations
+
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import discord
+
+from apps.discord_bot.creation_views import (
+    PANEL_TIMEOUT, R, StepView, _archetype_name, _base_embed, creation,
+)
+from apps.discord_bot.views import Ctx, _text, reply_error
+from cocbot.characters.service import CharacterError, InvalidState, NotFound
+from cocbot.i18n import Msg, label, occupation_name, render
+from cocbot.occupations import catalogue
+from cocbot.occupations.catalogue import Occupation, SlotDef
+from cocbot.occupations.rules import alternative_stats, named_slot, occupation_budget
+from cocbot.occupations.service import load_picks, load_points
+from cocbot.ui.creation_text import budget_line, occupation_detail, occupation_label
+
+MENU = 25                       # Discord's limit on a select menu's options
+FIELD = 1024
+WORDS = {"en": ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"),
+         "zh": ("零", "一", "两", "三", "四", "五", "六", "七", "八", "九", "十")}
+
+
+def _clip(text: str, limit: int = FIELD) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _count(n: int) -> Dict[str, str]:
+    """A small number in words, per language (a render parameter that differs by language)."""
+    return {lang: (w[n] if 0 <= n < len(w) else str(n)) for lang, w in WORDS.items()}
+
+
+# --- the lists --------------------------------------------------------------------------------
+
+def _all(r: R) -> List[Occupation]:
+    return catalogue.search(r.svc.conn, r.ctx.owner_id, "", 1000, ruleset=r.inv.ruleset)
+
+
+def suggested(r: R) -> Tuple[Optional[str], List[Occupation], List[str]]:
+    """A Pulp hero's archetype name, the catalogue entries its suggested occupations name, and the names that match
+    no entry. A name matches the entry of that name, else the entries whose name starts with it followed by "," or
+    "/" ("Gangster" names "Gangster, Boss" and "Gangster, Underling"); where the Pulp list and the standard list
+    both have the name, the first in the catalogue's order for the hero (the Pulp one) is taken."""
+    if not (r.inv.is_pulp and r.inv.archetype_key):
+        return None, [], []
+    from cocbot.pulp import data as pulp_data
+    arch = pulp_data.archetype(r.inv.archetype_key)
+    if arch is None or not arch.suggested_occupations:
+        return (arch.name if arch else None), [], []
+    occs = _all(r)
+    out: List[Occupation] = []
+    seen_names, missing = set(), []
+    for wanted in arch.suggested_occupations:
+        w = wanted.strip().lower()
+        hits = [o for o in occs if o.name_en.lower() == w] or \
+            [o for o in occs if o.name_en.lower().startswith((w + ",", w + "/"))]
+        if not hits:
+            missing.append(wanted)
+        for o in hits:
+            if o.name_en.lower() not in seen_names:
+                seen_names.add(o.name_en.lower())
+                out.append(o)
+    return arch.name, out, missing
+
+
+def _initial(o: Occupation) -> str:
+    c = (o.name_en or "#")[:1].upper()
+    return c if "A" <= c <= "Z" else "#"
+
+
+def _prefix(o: Occupation) -> str:
+    n = o.name_en or "#"
+    return n[:1].upper() + n[1:2].lower()
+
+
+def _pack(buckets: Sequence[Tuple[str, List[Occupation]]], split) -> List[Tuple[str, List[Occupation]]]:
+    """Consecutive buckets merged while they fit one menu; a bucket too big for one is split by ``split``."""
+    out: List[Tuple[str, List[Occupation]]] = []
+    first = last = None
+    cur: List[Occupation] = []
+
+    def flush():
+        if cur:
+            out.append((first if first == last else f"{first}–{last}", list(cur)))
+    for key, items in buckets:
+        if len(items) > MENU:
+            flush()
+            cur, first = [], None
+            out.extend(split(key, items))
+            continue
+        if cur and len(cur) + len(items) > MENU:
+            flush()
+            cur, first = [], None
+        if not cur:
+            first = key
+        cur.extend(items)
+        last = key
+    flush()
+    return out
+
+
+def _buckets(items: Sequence[Occupation], key) -> List[Tuple[str, List[Occupation]]]:
+    out: Dict[str, List[Occupation]] = {}
+    for o in items:
+        out.setdefault(key(o), []).append(o)
+    return sorted(out.items(), key=lambda kv: (kv[0] == "#", kv[0]))
+
+
+def letter_ranges(occs: Sequence[Occupation]) -> List[Tuple[str, List[Occupation]]]:
+    """The catalogue cut into letter ranges ("A", "B–C", ...) of at most 25 entries each, worked out from the entries
+    themselves: whole first letters merged while they fit, a first letter with more than 25 cut by its first two
+    letters ("Pa–Pl"), and a two-letter group still too big into pages of 25."""
+    ordered = sorted(occs, key=lambda o: (o.name_en.lower(), o.era != "pulp"))
+
+    def chunks(key, items):
+        return [(f"{key} {i // MENU + 1}", items[i:i + MENU]) for i in range(0, len(items), MENU)]
+
+    def by_two(key, items):
+        return _pack(_buckets(items, _prefix), chunks)
+    return _pack(_buckets(ordered, _initial), by_two)
+
+
+# --- the card ---------------------------------------------------------------------------------
+
+def _homebrew_occupation(pending: tuple) -> Occupation:
+    """A custom occupation not made yet, as its card shows it (what create_homebrew would make)."""
+    _, name, credit, formula = pending
+    lo, hi = (int(p) for p in str(credit).split("-"))
+    return Occupation(
+        id=0, key="", source="homebrew", owner_user_id=None, name_en=name, name_zh=None, era=None,
+        rulebook_variant=False, credit_min=lo, credit_max=hi,
+        skill_points=catalogue.parse_formula_choice(formula),
+        slots=(SlotDef("any", catalogue.HOMEBREW_SKILL_COUNT, ()),), keeper_note_zh=None, verified=False,
+        issues=(), retired=False)
+
+
+def points_text(r: R, occ: Occupation) -> str:
+    chars = r.inv.characteristics
+    formula = occ.formula_text()
+    alts = alternative_stats(occ)
+    if not alts:
+        b = occupation_budget(occ, chars)
+        if b.total is None:
+            return r.t("ou_points_missing", formula=formula, stats=", ".join(b.missing))
+        return r.t("ou_points", total=b.total, formula=formula)
+    lines = [r.t("ou_points_choice", formula=formula)]
+    for stat in alts:
+        b = occupation_budget(occ, chars, stat)
+        lines.append(r.t("ou_points_missing_one", stat=stat, stats=", ".join(b.missing)) if b.total is None
+                     else r.t("ou_points_one", stat=stat, total=b.total))
+    return "\n".join(lines)
+
+
+def credit_text(r: R, occ: Occupation) -> str:
+    from cocbot.characters.sheet_rest import money_for
+    lines = []
+    for cr in dict.fromkeys((occ.credit_min, occ.credit_max)):
+        m = money_for(cr)
+        lines.append(r.t("ou_money", cr=cr, spending=m.spending, cash=m.cash,
+                         assets=m.assets if m.assets else r.t("ou_no_assets")))
+    return "\n".join(lines)
+
+
+def fixed_text(r: R, occ: Occupation) -> str:
+    from cocbot.characters.sheet_rest import skill_values
+    keys = [s.options[0] for s in occ.slots if s.kind == "fixed" and not named_slot(s)]
+    keys = list(dict.fromkeys(keys + ["credit_rating"]))
+    values = skill_values(r.svc.conn, r.inv, keys)
+    return _clip("\n".join(r.t("ou_skill_now", skill=r.names.get(k, k), value=values.get(k, 0)) for k in keys))
+
+
+def choice_line(r: R, slot: SlotDef) -> str:
+    if named_slot(slot):
+        name = r.names.get(slot.options[0], slot.options[0])
+        return r.t("ou_choice_named", skill={"en": name, "zh": name})
+    if slot.kind == "any":
+        return r.t("ou_choice_any_1") if slot.count == 1 else r.t("ou_choice_any", n=_count(slot.count))
+    sep = {"en": ", ", "zh": "、"}
+    opts = {lang: sep[lang].join(r.nbl.get(lang, {}).get(k, r.names.get(k, k)) for k in slot.options)
+            for lang in ("en", "zh")}
+    return r.t("ou_choice_of", n=_count(slot.count), options=opts)
+
+
+def choices_text(r: R, occ: Occupation) -> Optional[str]:
+    lines = ["• " + choice_line(r, s) for s in occ.slots if s.kind != "fixed" or named_slot(s)]
+    return _clip("\n".join(lines)) if lines else None
+
+
+def returned(r: R, occ: Occupation) -> Tuple[int, int, Optional[str]]:
+    """What taking ``occ`` would give back: (occupation points, choices, the card's text), (0, 0, None) when
+    nothing (the same occupation, or none held, or nothing chosen or spent yet). The same test as the service's
+    (CreationService.has_occupation_progress): its picks and its occupation points, and the formula choice."""
+    inv = r.inv
+    if not inv.occupation_id or (occ.id and occ.id == inv.occupation_id):
+        return 0, 0, None
+    picks = load_picks(r.svc.conn, inv.id)
+    spent = {k: o for k, (o, _) in load_points(r.svc.conn, inv.id).items() if o}
+    if not picks and not spent:
+        return 0, 0, None
+    lines = []
+    if picks:
+        names = ", ".join(r.names.get(k, k) for _, k in sorted(picks.items()))
+        lines.append(r.t("ou_return_picks", n=len(picks), skills=names))
+    if spent:
+        each = ", ".join(f"{r.names.get(k, k)} {v}" for k, v in sorted(spent.items(), key=lambda kv: -kv[1]))
+        lines.append(r.t("ou_return_points", n=sum(spent.values()), each=each))
+    if inv.skill_point_stat:
+        lines.append(r.t("ou_return_stat", stat=inv.skill_point_stat))
+    return sum(spent.values()), len(picks), _clip("\n".join(lines))
+
+
+def _balance(r: R) -> Optional[str]:
+    if not r.inv.occupation_id or r.svc.occupation_of(r.inv) is None:
+        return None
+    return budget_line(r.svc.check_for(r.inv), r.lang, r.inv.is_pulp, _archetype_name(r.inv))
+
+
+def occupation_card(r: R, occ: Occupation, back: dict, pending: Optional[tuple] = None
+                    ) -> Tuple[discord.Embed, discord.ui.View]:
+    e = _base_embed(r, "occupation")
+    name = occupation_label(occ, r.lang) if not pending else pending[1]
+    current = bool(occ.id) and occ.id == r.inv.occupation_id
+    held = r.svc.occupation_of(r.inv)
+    lines = [f"## {name}"[:256], r.t("ou_card_current") if current else r.t("ou_card_intro", inv=r.inv.name)]
+    if held and not current:
+        lines.append(r.t("occ_current", name=occupation_label(held, r.lang)))
+    balance = _balance(r)
+    if balance:
+        lines.append(balance)
+    e.description = _clip("\n".join(lines), 4096)
+    e.add_field(name=r.t("ou_f_points", inv=r.inv.name)[:256], value=_clip(points_text(r, occ)), inline=False)
+    e.add_field(name=r.t("ou_f_credit", min=occ.credit_min, max=occ.credit_max)[:256],
+                value=_clip(credit_text(r, occ)), inline=False)
+    e.add_field(name=r.t("ou_f_fixed")[:256], value=fixed_text(r, occ), inline=False)
+    choices = choices_text(r, occ)
+    if choices:
+        e.add_field(name=r.t("ou_f_choices")[:256], value=choices, inline=False)
+    notes = [v for n, v in occupation_detail(occ, r.names, r.lang) if n == render("f_notes", r.lang)]
+    if notes:
+        e.add_field(name=render("f_notes", r.lang)[:256], value=_clip(notes[0]), inline=False)
+    points, picks, text = returned(r, occ)
+    if text:
+        e.add_field(name=r.t("ou_f_returned")[:256], value=text, inline=False)
+    short = occupation_name(occ, r.lang) if not pending else pending[1]
+    if current:
+        take = label("ou_btn_keep_named", r.lang, 80, name=short)
+    elif points:
+        take = label("ou_btn_take_return", r.lang, 80, name=short, n=points)
+    elif picks:
+        take = label("ou_btn_take_clear", r.lang, 80, name=short, n=picks)
+    else:
+        take = label("ou_btn_take", r.lang, 80, name=short)
+    view = OccupationCardView(r.ctx, r.inv.id, occ.id or None, pending, take, force=bool(text), back=back,
+                              danger=bool(text))
+    return e, view
+
+
+# --- the step ---------------------------------------------------------------------------------
+
+def occupation_step(r: R, way: Optional[str] = None, query: str = "", browse: Optional[str] = None, page: int = 0,
+                    card: Optional[object] = None, pending: Optional[tuple] = None
+                    ) -> Tuple[discord.Embed, discord.ui.View]:
+    arch_name, sugg, _ = suggested(r)
+    if way is None and not query and sugg:
+        way = "suggested"
+    back = {"way": way, "query": query, "browse": browse, "page": page}
+    if pending:
+        return occupation_card(r, _homebrew_occupation(pending), back, pending)
+    if card is not None:
+        occ = catalogue.find(r.svc.conn, r.ctx.owner_id, str(card), ruleset=r.inv.ruleset)
+        if occ is None:
+            raise NotFound(Msg("no_occupation_match", ref=repr(str(card))))
+        return occupation_card(r, occ, back)
+
+    e = _base_embed(r, "occupation")
+    held = r.svc.occupation_of(r.inv)
+    lines = []
+    if held:
+        lines.append(r.t("occ_current", name=occupation_label(held, r.lang)))
+        lines.append(_balance(r) or "")
+        lines.append(r.t("ou_keep_hint"))
+    else:
+        lines.append(r.t("ou_intro_pulp" if sugg else "ou_intro"))
+    ranges = letter_ranges(_all(r))
+    shown: List[Occupation] = []
+    if way == "suggested" and sugg:
+        shown = sugg
+        lines.append(r.t("ou_status_suggested", n=len(sugg), arch=arch_name))
+    elif way == "search":
+        shown = catalogue.search(r.svc.conn, r.ctx.owner_id, query, 1000, ruleset=r.inv.ruleset)
+        lines.append(r.t("ou_status_search", query=query, n=len(shown)) if shown
+                     else r.t("ou_status_no_match", query=query))
+    elif way == "browse" and ranges:
+        hit = [rg for rg in ranges if rg[0] == browse] or ranges[:1]
+        browse, shown = hit[0]
+        lines.append(r.t("ou_status_browse", range=browse, n=len(shown)))
+    else:
+        way = None
+    pages = max(1, -(-len(shown) // MENU))
+    page = min(max(0, page), pages - 1)
+    e.description = _clip("\n".join(x for x in lines if x), 4096)
+    if held:
+        for name, value in occupation_detail(held, r.names, r.lang):
+            e.add_field(name=name[:256], value=value, inline=False)
+    view = OccupationStepView(r.ctx, r.inv.id, way=way, query=query, browse=browse, page=page, pages=pages,
+                              shown=shown[page * MENU:(page + 1) * MENU], ranges=[rg[0] for rg in ranges],
+                              arch_name=arch_name if sugg else None, held=held)
+    return e, view
+
+
+def _option_desc(o: Occupation, lang: str) -> str:
+    base = render("ou_option_desc", "en" if lang == "both" else lang, min=o.credit_min, max=o.credit_max,
+                  formula=o.formula_text())
+    if lang == "zh" and o.name_zh and o.name_zh != o.name_en:
+        base = f"{o.name_en} · {base}"
+    return base[:100]
+
+
+class OccupationStepView(StepView):
+    """The ways in: a list (suggested, search results, a letter range), the letter ranges, Search, Custom, Keep it."""
+
+    def __init__(self, ctx: Ctx, investigator_id: int, way: Optional[str], query: str, browse: Optional[str],
+                 page: int, pages: int, shown: Sequence[Occupation], ranges: Sequence[str],
+                 arch_name: Optional[str], held: Optional[Occupation]):
+        super().__init__(ctx, investigator_id, "occupation")
+        self.way, self.query, self.browse, self.page, self.pages = way, query, browse, page, pages
+        lang = ctx.lang
+        if shown:
+            ph = {"suggested": ("ou_ph_suggested", {"arch": arch_name}), "search": ("ou_ph_search", {"query": query}),
+                  "browse": ("ou_ph_browse", {"range": browse})}[way or "browse"]
+            more = label("ou_ph_page", lang, 40, page=page + 1, pages=pages) if pages > 1 else ""
+            sel = discord.ui.Select(placeholder=(label(ph[0], lang, 150 - len(more) - 1, **ph[1]) + " " + more).strip(),
+                                    row=0, options=[discord.SelectOption(label=occupation_label(o, lang)[:100],
+                                                                         value=str(o.id),
+                                                                         description=_option_desc(o, lang))
+                                                    for o in shown])
+            sel.callback = self._on_pick  # type: ignore[assignment]
+            self.sel = sel
+            self.add_item(sel)
+        if ranges:
+            bsel = discord.ui.Select(placeholder=label("ou_ph_letters", lang, 150), row=1,
+                                     options=[discord.SelectOption(label=label("ou_range_option", lang, 100, range=rg),
+                                                                   value=rg, default=way == "browse" and rg == browse)
+                                              for rg in ranges[:MENU]])
+            bsel.callback = self._on_range  # type: ignore[assignment]
+            self.browse_select = bsel
+            self.add_item(bsel)
+        if arch_name and way != "suggested":
+            b = discord.ui.Button(label=label("ou_btn_suggested", lang, 80, arch=arch_name), emoji="⭐", row=2,
+                                  style=discord.ButtonStyle.primary)
+            b.callback = self._suggested  # type: ignore[assignment]
+            self.suggested_button = b
+            self.add_item(b)
+        search = discord.ui.Button(label=label("btn_search", lang, 80), emoji="🔎", row=2,
+                                   style=discord.ButtonStyle.secondary)
+        search.callback = self._search  # type: ignore[assignment]
+        self.search_button = search
+        self.add_item(search)
+        custom = discord.ui.Button(label=label("btn_custom", lang, 80), emoji="✏️", row=2,
+                                   style=discord.ButtonStyle.secondary)
+        custom.callback = self._custom  # type: ignore[assignment]
+        self.custom_button = custom
+        self.add_item(custom)
+        if held:
+            keep = discord.ui.Button(label=label("ou_btn_keep", lang, 80, name=occupation_name(held, lang)), row=2,
+                                     style=discord.ButtonStyle.success)
+            keep.callback = self._keep  # type: ignore[assignment]
+            self.keep_button = keep
+            self.add_item(keep)
+        if pages > 1:
+            for text, delta in (("◀", -1), ("▶", 1)):
+                b = discord.ui.Button(label=text, row=3, style=discord.ButtonStyle.secondary,
+                                      disabled=not (0 <= page + delta < pages))
+                b.callback = self._page(delta)  # type: ignore[assignment]
+                self.add_item(b)
+
+    def _state(self, **kw) -> dict:
+        return {"way": self.way, "query": self.query, "browse": self.browse, "page": self.page, **kw}
+
+    def _page(self, delta: int):
+        async def cb(interaction: discord.Interaction) -> None:
+            await self.show(interaction, "occupation", **self._state(page=self.page + delta))
+        return cb
+
+    async def _on_pick(self, interaction: discord.Interaction) -> None:
+        await self.look(interaction, int(self.sel.values[0]))
+
+    async def look(self, interaction: discord.Interaction, occupation_id: int) -> None:
+        """An occupation's card; nothing is written."""
+        await self.show(interaction, "occupation", **self._state(card=occupation_id))
+
+    async def _on_range(self, interaction: discord.Interaction) -> None:
+        await self.show(interaction, "occupation", way="browse", browse=self.browse_select.values[0], page=0)
+
+    async def _suggested(self, interaction: discord.Interaction) -> None:
+        await self.show(interaction, "occupation", way="suggested")
+
+    async def search(self, interaction: discord.Interaction, query: str) -> None:
+        """The search form's result: a menu of the matches; one match goes straight to its card."""
+        query = (query or "").strip()
+        if not query:
+            await self.show(interaction, "occupation", way=None)
+            return
+        with creation(self.ctx) as (inv_svc, svc):
+            inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
+            found = catalogue.search(svc.conn, self.ctx.owner_id, query, 2, ruleset=inv.ruleset)
+        state = {"way": "search", "query": query, "browse": None, "page": 0}
+        if len(found) == 1:
+            state["card"] = found[0].id
+        await self.show(interaction, "occupation", **state)
+
+    async def _keep(self, interaction: discord.Interaction) -> None:
+        with creation(self.ctx) as (inv_svc, svc):
+            inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
+            step = svc.next_step(inv)
+            occ = svc.occupation_of(inv)
+        name = occupation_name(occ, self.ctx.lang) if occ else inv.occupation
+        await self.show(interaction, step, content=self.t("ou_kept", name=name) + " " + next_line(step, self.ctx.lang))
+
+    async def _search(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_modal(OccupationSearchModal(self))
+
+    async def _custom(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_modal(HomebrewModal(self))
+
+
+def next_line(step: str, lang: str) -> str:
+    return render({"choices": "ou_next_choices", "allocation": "ou_next_points"}.get(step, "ou_next_review"), lang)
+
+
+class OccupationCardView(StepView):
+    """An occupation's card: Take (returning what it says, when it says so) and Back to the list."""
+
+    def __init__(self, ctx: Ctx, investigator_id: int, occupation_id: Optional[int], pending: Optional[tuple],
+                 take_label: str, force: bool, back: dict, danger: bool):
+        super().__init__(ctx, investigator_id, "occupation")
+        self.occupation_id, self.pending, self.force, self.back = occupation_id, pending, force, back
+        self.query = back.get("query") or ""
+        take = discord.ui.Button(label=take_label, row=0,
+                                 style=discord.ButtonStyle.danger if danger else discord.ButtonStyle.success)
+        take.callback = self.take  # type: ignore[assignment]
+        self.take_button = take
+        self.add_item(take)
+        back_b = discord.ui.Button(label=label("ou_btn_back", ctx.lang, 80), row=0,
+                                   style=discord.ButtonStyle.secondary)
+        back_b.callback = self._back  # type: ignore[assignment]
+        self.back_button = back_b
+        self.add_item(back_b)
+
+    async def _back(self, interaction: discord.Interaction) -> None:
+        await self.show(interaction, "occupation", **self.back)
+
+    async def take(self, interaction: discord.Interaction) -> None:
+        if self.pending:                      # a custom occupation: made and set now, in one write (R6)
+            await make_homebrew(self, interaction, *self.pending[1:], force=True)
+            return
+        try:
+            with creation(self.ctx) as (_, svc):
+                inv = svc.set_occupation(self.ctx.owner_id, self.investigator_id, self.occupation_id,
+                                         force=self.force, expect_rev=self.rev)
+                step = svc.next_step(inv)
+                occ = svc.occupation_of(inv)
+        except InvalidState as e:
+            if getattr(e.args[0] if e.args else None, "code", None) == "confirm_occupation_change":
+                # something to return that the card did not say: the card again, saying it
+                await self.show(interaction, "occupation", **self.back, card=self.occupation_id)
+                return
+            await reply_error(interaction, e, self.ctx)
+            return
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        name = occupation_name(occ, self.ctx.lang) if occ else inv.occupation
+        await self.show(interaction, step, content=self.t("occ_set", name=name) + " " + next_line(step, self.ctx.lang))
+
+
+class OccupationSearchModal(discord.ui.Modal):
+    def __init__(self, parent):
+        lang = parent.ctx.lang
+        super().__init__(title=label("occ_search_title", lang, 45), timeout=PANEL_TIMEOUT)
+        self.parent = parent
+        self.query_input = _text(label("occ_search_label", lang, 45), parent.query, max_length=40,
+                                 placeholder=label("occ_search_example", lang, 100))
+        self.add_item(self.query_input)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await self.parent.search(interaction, self.query_input.value)
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
+        await self.parent.on_error(interaction, error, None)
+
+
+async def make_homebrew(parent: StepView, interaction: discord.Interaction, name: str, credit: str,
+                        formula: str, force: bool = False) -> None:
+    """The custom form's save, and its card's Take: nothing is written until the player takes it when picks or
+    occupation points would go (X5); the card carries what the form held and says what would be returned."""
+    try:
+        with creation(parent.ctx) as (_, svc):
+            inv = svc.create_homebrew(parent.ctx.owner_id, parent.investigator_id, name, credit, formula,
+                                      force=force, expect_rev=parent.rev)
+    except InvalidState as e:
+        held = getattr(e, "homebrew", None)
+        if getattr(e.args[0] if e.args else None, "code", None) == "confirm_occupation_change" and held:
+            back = getattr(parent, "back", None) or {"way": getattr(parent, "way", None),
+                                                    "query": getattr(parent, "query", ""),
+                                                    "browse": getattr(parent, "browse", None),
+                                                    "page": getattr(parent, "page", 0)}
+            await parent.show(interaction, "occupation", **back, pending=("homebrew", *held))
+            return
+        await reply_error(interaction, e, parent.ctx)
+        return
+    except CharacterError as e:
+        await reply_error(interaction, e, parent.ctx)
+        return
+    await parent.show(interaction, "choices", content=render("hb_created", parent.ctx.lang, name=inv.occupation))
+
+
+class HomebrewModal(discord.ui.Modal):
+    def __init__(self, parent: StepView):
+        lang = parent.ctx.lang
+        super().__init__(title=label("hb_title", lang, 45), timeout=PANEL_TIMEOUT)
+        self.parent = parent
+        self.name_input = _text(label("hb_label_name", lang, 45), required=True, max_length=64)
+        self.credit_input = _text(label("hb_label_credit", lang, 45), required=True, max_length=7,
+                                  placeholder="10-40")
+        self.formula_input = _text(label("hb_label_formula", lang, 45), "EDU*4", required=True, max_length=20,
+                                   placeholder="EDU*4 / EDU*2+DEX*2")
+        for item in (self.name_input, self.credit_input, self.formula_input):
+            self.add_item(item)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        self.parent.compare_first()                       # Z2: out of date before what was typed is judged
+        await make_homebrew(self.parent, interaction, self.name_input.value, self.credit_input.value,
+                            self.formula_input.value)
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
+        await self.parent.on_error(interaction, error, None)

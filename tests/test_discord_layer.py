@@ -270,6 +270,15 @@ class DiscordLayerTests(unittest.TestCase):
                 "STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50})
         return panel.inv.id
 
+    def take_by_command(self, inv_id, occupation):
+        """/character occupation, then its card's Take; the Take's reply."""
+        it = fake_interaction(ALICE)
+        self.arun(self.sub("occupation").callback(self.cog, it, occupation, str(inv_id)))
+        card = it.response.calls[0][2]["view"]
+        it = fake_interaction(ALICE)
+        self.arun(card.take(it))
+        return it.response.calls[0][2]
+
     def _occupation_id(self, key):
         from cocbot.db.connection import get_conn
         with get_conn(self.db) as conn:
@@ -286,8 +295,9 @@ class DiscordLayerTests(unittest.TestCase):
 
     def test_full_occupation_creation_flow(self):
         from apps.discord_bot.creation_views import (
-            AllocationStepView, ChoicesStepView, OccupationStepView, PointsModal, ReviewStepView, render_step,
+            AllocationStepView, ChoicesStepView, PointsModal, ReviewStepView, render_step,
         )
+        from apps.discord_bot.occupation_views import OccupationStepView
         from apps.discord_bot.views import Ctx, EditorView, render_panel
 
         inv_id = self._draft_with_characteristics()
@@ -301,9 +311,12 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertIn("Occupation", kw["embed"].title)
         self.assertLessEqual(len(kw["embed"]), 6000)
 
-        # occupation -> choices
+        # occupation: its card, then Take -> choices
         it = fake_interaction(ALICE)
-        self.arun(kw["view"].choose(it, self._occupation_id("accountant"), force=False))
+        self.arun(kw["view"].look(it, self._occupation_id("accountant")))
+        kw = it.response.calls[0][2]
+        it = fake_interaction(ALICE)
+        self.arun(kw["view"].take(it))
         kw = it.response.calls[0][2]
         self.assertIsInstance(kw["view"], ChoicesStepView)
         self.assertIn("Accountant", kw["content"])
@@ -378,17 +391,20 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertTrue(any("Accountant" in c.name for c in choices))
         self.assertLessEqual(len(choices), 25)
 
-        it = fake_interaction(ALICE)
-        self.arun(self.sub("occupation").callback(self.cog, it, "accountant", str(inv_id)))
-        self.assertIn("Occupation set to **Accountant**", it.response.calls[0][2]["content"])
+        self.take_by_command(inv_id, "accountant")          # lane U2: the command shows the card; Take sets it
         it = fake_interaction(ALICE)
         self.arun(self.sub("allocate").callback(self.cog, it, "law", 30, None, str(inv_id)))
-        # changing now needs confirmation and shows the pending change
+        # changing now: the card says what goes back, and its Take button says so too
         it = fake_interaction(ALICE)
         self.arun(self.sub("occupation").callback(self.cog, it, "antiquarian", str(inv_id)))
         kw = it.response.calls[0][2]
-        self.assertIn("Confirm", kw["content"])
-        self.assertTrue(any(f.name == "Confirm change" for f in kw["embed"].fields))
+        self.assertEqual(kw["view"].take_button.label, "Take Antiquarian and return 30 points")
+        returned = [f.value for f in kw["embed"].fields if f.name == "Taking it returns"]
+        self.assertIn("30 occupation points spent: Law 30", returned[0])
+        from cocbot.db.connection import get_conn
+        with get_conn(self.db) as conn:
+            self.assertEqual(conn.execute("SELECT occupation FROM investigators WHERE investigator_id=?",
+                                          (inv_id,)).fetchone()[0], "Accountant")
         # Bob cannot use Alice's investigator
         it = fake_interaction(BOB)
         self.arun(self.sub("occupation").callback(self.cog, it, "antiquarian", str(inv_id)))
@@ -457,7 +473,7 @@ class DiscordLayerTests(unittest.TestCase):
         from apps.discord_bot.views import Ctx
         inv_id = self._draft_with_characteristics()
         it = fake_interaction(ALICE)
-        self.arun(self.sub("occupation").callback(self.cog, it, "private_investigator", str(inv_id)))
+        self.take_by_command(inv_id, "private_investigator")
         ctx = Ctx(self.db, ALICE, GUILD)
         embed, view = self.build(lambda: render_step(ctx, inv_id, "allocation"))
         self.assertIsInstance(view, AllocationStepView)
@@ -533,8 +549,7 @@ class DiscordLayerTests(unittest.TestCase):
         from cocbot.occupations.service import load_picks
         inv_id = self._draft_with_characteristics()
         it = fake_interaction(ALICE)
-        self.arun(self.sub("occupation").callback(self.cog, it, "accountant", str(inv_id)))
-        view = it.response.calls[0][2]["view"]
+        view = self.take_by_command(inv_id, "accountant")["view"]
         self.assertIsInstance(view, ChoicesStepView)
         # "any 2 skills": too many for one menu -> category select first, no skill menu yet
         self.assertTrue(hasattr(view, "category_select"))
@@ -640,9 +655,7 @@ class DiscordLayerTests(unittest.TestCase):
         # the cog now builds a Chinese context for Alice, but not for Bob
         self.assertEqual(self.cog.ctx(fake_interaction(ALICE)).lang, "zh")
         self.assertEqual(self.cog.ctx(fake_interaction(BOB)).lang, "en")
-        it = fake_interaction(ALICE)
-        self.arun(self.sub("occupation").callback(self.cog, it, "会计师", str(inv_id)))
-        kw = it.response.calls[0][2]
+        kw = self.take_by_command(inv_id, "会计师")
         self.assertIn("职业已设为 **会计师**", kw["content"])
         self.assertIn("本职技能选择", kw["embed"].title)
         self.assertIn("选择类别", kw["view"].category_select.placeholder)

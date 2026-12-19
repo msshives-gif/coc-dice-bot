@@ -13,7 +13,6 @@ from discord import app_commands
 from discord.ext import commands
 
 from apps.discord_bot.views import (
-    error_text,
     BioModal,
     ConfirmDeleteView,
     Ctx,
@@ -28,7 +27,7 @@ from apps.discord_bot.views import (
 from cocbot.characters.service import CharacterError, GLOBAL_SCOPE, guild_scope
 from cocbot.db.connection import get_conn
 from cocbot.db.repo_skill_defs import resolve_skill, search_skills
-from cocbot.i18n import occupation_name, render
+from cocbot.i18n import render
 
 INVESTIGATOR_DESC = "Your investigator (name or pick from the list)"
 
@@ -382,29 +381,16 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def occupation(self, interaction: discord.Interaction, occupation: str,
                          investigator: Optional[str] = None) -> None:
-        from apps.discord_bot.creation_views import creation, render_step
-        from cocbot.characters.service import InvalidState
-        from cocbot.occupations import catalogue
+        from apps.discord_bot.creation_views import render_step
         ctx = self.ctx(interaction)
         try:
             inv = self._resolve(interaction, investigator)
-            with creation(ctx) as (_, svc):
-                try:
-                    inv = svc.set_occupation(ctx.owner_id, inv.id, occupation)
-                    occ = svc.occupation_of(inv)
-                    content = render("occ_set", ctx.lang, name=occupation_name(occ, ctx.lang))
-                    step, state = None, {}
-                except InvalidState as e:
-                    if getattr(e.args[0] if e.args else None, "code", None) != "confirm_occupation_change":
-                        raise
-                    target = catalogue.find(svc.conn, ctx.owner_id, occupation, ruleset=inv.ruleset)
-                    content = error_text(e, ctx).removeprefix("⚠️ ")
-                    step, state = "occupation", {"pending": target.id}
-            embed, view = render_step(ctx, inv.id, step, **state)
+            # lane U2: the occupation's card with Take and Back, as the Occupation step shows it; nothing is set yet
+            embed, view = render_step(ctx, inv.id, "occupation", card=occupation)
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        await interaction.response.send_message(content=content, embed=embed, view=view, ephemeral=True)
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
     @app_commands.command(name="allocate", description="Spend creation skill points on one skill")
     @app_commands.describe(skill="Skill",
