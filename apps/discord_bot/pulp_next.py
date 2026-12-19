@@ -440,13 +440,14 @@ async def post_check(interaction: discord.Interaction, db_path: str, subject: st
     return await post_check_roll(interaction, db_path, subject, lang) is not None
 
 
-async def post_check_roll(interaction: discord.Interaction, db_path: str, subject: str, lang: str):
+async def post_check_roll(interaction: discord.Interaction, db_path: str, subject: str, lang: str,
+                          dying_roll: bool = True):
     """post_check, returning the roll posted (None: refused, nothing rolled). Lane S1's CON rolls and lane S2's Roll
-    INT read its result."""
+    INT read its result. dying_roll False: the roll is never read as a dying hero's CON roll (a wound's Roll CON)."""
     from apps.discord_bot.roll_views import CheckArgs, roll_embed, roll_view, run_check
     try:
         _, out = run_check(db_path, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
-                           CheckArgs(subject), lang, None)
+                           CheckArgs(subject), lang, None, judge_dying=dying_roll)
     except CheckTargetError as e:
         await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return None
@@ -732,19 +733,30 @@ class WoundNextView(_OnceView):
         return self._gone()
 
     def _gone(self) -> Optional[str]:
-        """Lane S1: why the hit's CON roll no longer applies (None: it does)."""
+        """Lane S1: why the hit's CON roll no longer applies (None: it does): also once the hero is at 0 or marked
+        Dying or Dead (a later hit took them there)."""
         if self.hit is None:
             return None
         cid, iid, ev = self.hit
-        why = reason_gone(self.ctx.db_path, cid, iid, self.about[1] if self.about else "?", ev)
+        why = reason_gone(self.ctx.db_path, cid, iid, self._name(), ev, up=True)
         return None if why is None else localize(why, self.ctx.lang)
+
+    def _name(self) -> str:
+        return self.about[1] if self.about else "?"
+
+    def _still(self, conn):
+        """The same reason, read again at Confirm inside the Luck spend's transaction (a Msg: refused)."""
+        if self.hit is None:
+            return None
+        cid, iid, ev = self.hit
+        return reason_gone_in(conn, cid, iid, self._name(), ev, up=True)
 
     async def _con(self, interaction: discord.Interaction) -> bool:
         why = self._gone()
         if why is not None:
             await _say(interaction, f"⚠️ {why}")
             return False
-        roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)
+        roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang, dying_roll=False)
         if roll is None:
             return False
         if self.hit is not None and not roll.met:       # lane S1, H1: a failed CON roll sets Unconscious
@@ -766,34 +778,42 @@ class WoundNextView(_OnceView):
         # used up only once confirmed: Cancel leaves the buttons live
         await start_spend(interaction, ctx_for(self.ctx.db_path, interaction, self.ctx.lang), "stay_conscious",
                           round_number=1, request_key=f"nb_conscious:{self.key}",
-                          then=self.close_on(getattr(interaction, "message", None)))
+                          then=self.close_on(getattr(interaction, "message", None)), still=self._still)
         return False
 
 
 def reason_gone(db_path: str, campaign_id: int, investigator_id: int, name: str, hit: Optional[int] = None,
-                want: tuple = ()) -> Optional[str]:
+                want: tuple = (), up: bool = False) -> Optional[str]:
     """Lane S1: why a state's button no longer applies, read now (None: it still does): the hero left the campaign,
-    the campaign is no longer Pulp, the hit it belongs to was reverted, or (want: the states one of which must be
-    held) the hero no longer holds them. A Msg: the caller renders it in the reader's language."""
+    the campaign is no longer Pulp, the hit it belongs to was reverted, (want: the states one of which must be
+    held) the hero no longer holds them, or (up: a hit's CON roll above 0) the hero is at 0 or marked Dying or Dead.
+    A Msg: the caller renders it in the reader's language."""
+    with get_conn(db_path) as conn:
+        return reason_gone_in(conn, campaign_id, investigator_id, name, hit, want, up)
+
+
+def reason_gone_in(conn, campaign_id: int, investigator_id: int, name: str, hit: Optional[int] = None,
+                   want: tuple = (), up: bool = False):
+    """reason_gone on an open connection (Confirm reads it inside the Luck spend's transaction)."""
     from cocbot.campaigns.service import CampaignService
     from cocbot.pulp.states import DEAD, DYING, held
-    with get_conn(db_path) as conn:
-        svc = CampaignService(conn)
-        p = svc._participant(campaign_id, investigator_id)
-        if p is None or p.status != "active":
-            return Msg("rs3_left", name=name)
-        if svc.channel_rules(campaign_id)[1].ruleset != PULP:
-            return Msg("s1_not_pulp", name=name)
-        if hit is not None:
-            r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE event_id=?", (int(hit),)).fetchone()
-            if r is None or r[0] is not None:
-                return Msg("s1_hit_reverted", name=name)
-        if want:
-            h = held(conn, campaign_id, investigator_id)
-            if not any(k in h for k in want):
-                if DYING in want and DEAD not in want and DEAD in h:
-                    return Msg("s1_dead_now", name=name)
-                return Msg("s1_not_dying" if want == (DYING,) else "s1_avoid_gone", name=name)
+    svc = CampaignService(conn)
+    p = svc._participant(campaign_id, investigator_id)
+    if p is None or p.status != "active":
+        return Msg("rs3_left", name=name)
+    if svc.channel_rules(campaign_id)[1].ruleset != PULP:
+        return Msg("s1_not_pulp", name=name)
+    if hit is not None:
+        r = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE event_id=?", (int(hit),)).fetchone()
+        if r is None or r[0] is not None:
+            return Msg("s1_hit_reverted", name=name)
+    h = held(conn, campaign_id, investigator_id) if (want or up) else {}
+    if up and ((p.hp is not None and int(p.hp) <= 0) or DYING in h or DEAD in h):
+        return Msg("s1_wound_gone", name=name)
+    if want and not any(k in h for k in want):
+        if DYING in want and DEAD not in want and DEAD in h:
+            return Msg("s1_dead_now", name=name)
+        return Msg("s1_not_dying" if want == (DYING,) else "s1_avoid_gone", name=name)
     return None
 
 
@@ -874,9 +894,11 @@ class DyingView(_OnceView):
         if why is not None:
             await _say(interaction, f"⚠️ {why}")
             return False
-        # used up only once confirmed: Cancel leaves both buttons live
+        # used up only once confirmed: Cancel leaves both buttons live; Confirm reads the reason again (F2)
         await start_spend(interaction, ctx_for(self.ctx.db_path, interaction, self.ctx.lang), "avoid_death",
-                          request_key=f"s1_avoid:{self.key}", then=self.close_on(getattr(interaction, "message", None)))
+                          request_key=f"s1_avoid:{self.key}", then=self.close_on(getattr(interaction, "message", None)),
+                          still=lambda conn: reason_gone_in(conn, self.campaign_id, self.investigator_id, self.name,
+                                                            self.hit, (DYING, DEAD)))
         return False
 
 
@@ -963,6 +985,6 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
         log.warning("Could not tell the player the Luck correction was not posted")
 
 
-__all__ = ["DyingView", "JoinedView", "PsychicAmountModal", "SanityRollView", "WoundNextView", "con_view", "dying_view", "join_views", "reason_gone", "shown_view", "write_states", "fumble_cost", "offer_fumble", "offer_heal",
+__all__ = ["DyingView", "JoinedView", "PsychicAmountModal", "SanityRollView", "WoundNextView", "con_view", "dying_view", "join_views", "reason_gone", "reason_gone_in", "shown_view", "write_states", "fumble_cost", "offer_fumble", "offer_heal",
            "offer_psychic", "payment_text", "post_check", "press_fumble", "press_heal", "press_psychic",
            "psychic_label", "result_lines", "tell_luck_unseen"]

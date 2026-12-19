@@ -676,6 +676,14 @@ def recovery_table(recovery, campaign_name: str, lang: str) -> str:
 
 # --- wounds (2.16) and healing (2.15) ----------------------------------------------------------------
 
+def wound_line_code(w) -> str:
+    """The line naming a hit's outcome; a small hit on a hero already at 0 is not called "not dying" (the hero may be
+    Dying or Dead already)."""
+    if w.outcome == "unconscious" and getattr(w, "hp_before", None) == 0:
+        return "s1_wound_zero_small"
+    return f"pp_wound_{w.outcome}"
+
+
 def wound_text(name: str, w, campaign_name: Optional[str], lang: str, talents: Sequence[str] = (),
                applied: bool = False, judged: bool = False) -> str:
     """T2c: after the arithmetic, a manual line for every held part at the wound moment (damage the
@@ -683,7 +691,7 @@ def wound_text(name: str, w, campaign_name: Optional[str], lang: str, talents: S
     when the hit points were lowered, else the text is a lookup that changed nothing."""
     lines = [render("pp_wound_head", lang, name=name, hp=w.hp_before, max=w.max_hp, damage=w.damage,
                     after=w.hp_after),
-             render(f"pp_wound_{w.outcome}", lang, max=w.max_hp),
+             render(wound_line_code(w), lang, max=w.max_hp),
              render("pp_wound_rule", lang),
              render("pp_wound_note_applied" if applied else "s1_wound_note_zero" if judged else "pp_wound_note_lookup",
                     lang)]

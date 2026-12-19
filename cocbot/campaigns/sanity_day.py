@@ -35,9 +35,9 @@ from cocbot.mechanics import dice
 
 GAME_DAY, INSANITY, INT_ROLL = "game_day", "sanity_insanity", "sanity_int"
 MYTHOS, MYTHOS_SAN = "sanity_mythos", "sanity_mythos_san"
-# an insanity taken back (ref_id: its sanity_insanity event; field: its key; old_value: its label), when the loss that
-# alone caused it was reverted or reduced with Luck; and the Mythos gain made for it, given back (ref_id: the
-# sanity_mythos event; old/new: Cthulhu Mythos)
+# an insanity taken back after a revert or a reduction (settle_in_tx; ref_id: its sanity_insanity event; field: its
+# key; old_value: its label); and the Mythos gain made for it, given back (ref_id: the sanity_mythos event; old/new:
+# Cthulhu Mythos)
 WITHDRAWN, MYTHOS_BACK = "sanity_withdrawn", "sanity_mythos_back"
 INDEFINITE, TEMPORARY, PERMANENT = "indefinite", "temporary", "permanent"
 INT_LOSS = 5                    # one loss of 5 or more calls for an INT roll (Keeper Rulebook p. 155)
@@ -346,14 +346,16 @@ def _judge(svc: CampaignService, actor_id: object, campaign_id: int, investigato
     # indefinite: once a day
     done = _insanity_event(conn, campaign_id, investigator_id, INDEFINITE, after=st.start_event, before=end)
     if done is not None and done[1] == int(event_id):
-        found.append(Insanity(INDEFINITE, done[2], done[0], done[3]))
+        if st.threshold is not None and st.lost >= st.threshold:    # a reduction may have taken it under: not said
+            found.append(Insanity(INDEFINITE, done[2], done[0], done[3]))
     elif done is None and st.threshold is not None and st.lost >= st.threshold:
         found.append(_set(svc, actor_id, campaign_id, investigator_id, INDEFINITE,
                           render("s2_cond_indefinite", ll), event_id, True))
     # permanent: Sanity reached 0 with this loss (with what is left of it)
     done = _insanity_event(conn, campaign_id, investigator_id, PERMANENT, ref=event_id)
     if done is not None:
-        found.append(Insanity(PERMANENT, done[2], done[0], done[3]))
+        if old - left <= 0 < left:
+            found.append(Insanity(PERMANENT, done[2], done[0], done[3]))
     elif old - left <= 0 < left:
         found.append(_set(svc, actor_id, campaign_id, investigator_id, PERMANENT,
                           render("s2_cond_permanent", ll), event_id, True))
@@ -366,77 +368,146 @@ def _judge(svc: CampaignService, actor_id: object, campaign_id: int, investigato
 
 @dataclass(frozen=True)
 class Withdrawal:
-    """An insanity taken back because the loss that alone caused it was reverted or reduced; the Mythos gain made for
-    it, given back (Cthulhu Mythos and Maximum Sanity)."""
+    """An insanity taken back after a revert or a reduction (docs/PULP.md "Sanity over a day"), and the Mythos gain made
+    for it: given back (mythos: CM old, CM new, max SAN old, max SAN new) only while Cthulhu Mythos still has the value
+    that gain left it with, else left to the Keeper (mythos_by_hand: CM after the gain, CM now)."""
     key: str
     label: str
     name: str
-    mythos: Optional[Tuple[int, int, int, int]] = None      # (CM old, CM new, max SAN old, max SAN new)
+    mythos: Optional[Tuple[int, int, int, int]] = None
+    mythos_by_hand: Optional[Tuple[int, int]] = None
+
+
+@dataclass(frozen=True)
+class StillHeld:
+    """An insanity the bot set that the hero still holds after a revert or a reduction (day: the game day it was set)."""
+    key: str
+    label: str
+    day: int
+
+
+@dataclass(frozen=True)
+class Settled:
+    """What a revert or a reduction of a SAN change did to the bot's insanities, for its post."""
+    name: str
+    withdrawn: Tuple[Withdrawal, ...]
+    held: Tuple[StillHeld, ...]
+    set_now: Tuple[Insanity, ...]       # set by a revert that raised the day's total to the threshold
+    state: DayState                     # the participant's day now
 
 
 def _withdraw(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, insanity_event: int,
-              key: str, label: str, condition: Optional[int]) -> Withdrawal:
+              key: str, label: str, condition: int) -> Withdrawal:
     conn = svc.conn
-    if condition is not None:
-        conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                     "WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), int(condition)))
+    conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                 "WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), int(condition)))
     svc._log(campaign_id, actor_id, WITHDRAWN, investigator_id, key, label, None, ref_id=int(insanity_event))
     inv = repo.get(conn, int(investigator_id))
     m = conn.execute("SELECT event_id, old_value, new_value FROM campaign_events WHERE kind=? AND ref_id=? AND NOT "
                      "EXISTS (SELECT 1 FROM campaign_events b WHERE b.kind=? AND b.ref_id=campaign_events.event_id)",
                      (MYTHOS, int(insanity_event), MYTHOS_BACK)).fetchone()
-    back = None
+    back = by_hand = None
     if m is not None and inv is not None:
-        gain = max(0, (_int(m[2]) or 0) - (_int(m[1]) or 0))
+        before, after = _int(m[1]) or 0, _int(m[2]) or 0
         cm_now = int(inv.skills.get(CTHULHU_MYTHOS, 0) or 0)
-        cm_back = max(0, cm_now - gain)
-        max_old = inv.derived().san_max
-        touch(conn, int(investigator_id))
-        repo.set_skill(conn, int(investigator_id), CTHULHU_MYTHOS, cm_back)
-        svc._log(campaign_id, actor_id, MYTHOS_BACK, investigator_id, CTHULHU_MYTHOS, cm_now, cm_back,
-                 ref_id=int(m[0]))
-        max_new = repo.get(conn, int(investigator_id)).derived().san_max
-        back = (cm_now, cm_back, int(max_old or 0), int(max_new or 0))
-    return Withdrawal(key, label, inv.name if inv is not None else "?", back)
+        if cm_now == after and after > before:
+            max_old = inv.derived().san_max
+            touch(conn, int(investigator_id))
+            repo.set_skill(conn, int(investigator_id), CTHULHU_MYTHOS, before)
+            svc._log(campaign_id, actor_id, MYTHOS_BACK, investigator_id, CTHULHU_MYTHOS, cm_now, before,
+                     ref_id=int(m[0]))
+            max_new = repo.get(conn, int(investigator_id)).derived().san_max
+            back = (cm_now, before, int(max_old or 0), int(max_new or 0))
+        elif after > before:
+            by_hand = (after, cm_now)
+    return Withdrawal(key, label, inv.name if inv is not None else "?", back, by_hand)
 
 
-def rejudge_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int,
-                  event_id: int) -> Tuple[Withdrawal, ...]:
-    """After a SAN loss was reverted or reduced with Luck (inside the caller's transaction): each insanity it set that
-    what is left no longer brings is withdrawn: indefinite when the day's total is now under the fifth, permanent
-    when Sanity no longer reaches 0, temporary when the loss was reverted."""
+def _loss_of_give_back(conn: sqlite3.Connection, pulp_event_id: Optional[int]) -> Optional[int]:
+    """The loss a reduction's SAN give-back belongs to (its resource event), or None."""
+    if not _reduction_gain(conn, pulp_event_id):
+        return None
+    r = conn.execute("SELECT json_extract(r.sanity_loss_json, '$.event_id') FROM pulp_events pe JOIN rolls r "
+                     "ON pe.request_id = 'rs3-sanity-' || r.roll_id WHERE pe.event_id=?", (int(pulp_event_id),)).fetchone()
+    return None if r is None or r[0] is None else int(r[0])
+
+
+def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, event_id: int,
+                 raised: bool = False) -> Settled:
+    """After a SAN change was reverted or a loss reduced with Luck (inside the caller's transaction), one rule for the
+    whole day (docs/PULP.md "Sanity over a day"):
+
+    * a loss made today, reverted or reduced: its temporary insanity goes when it was reverted; an indefinite insanity
+      set today goes when today's total is now under today's threshold, a permanent one set today when Sanity is
+      above 0 again (whichever of today's losses was touched); a condition the Keeper already removed is left as it is;
+    * a loss of an earlier day withdraws nothing, and an earlier day's insanity is never withdrawn here;
+    * raised (a gain reverted): the crossing a loss makes is judged again, on the day the total rose.
+    Every bot insanity the hero still holds is listed (held), for the post to say so."""
     conn = svc.conn
-    r = conn.execute("SELECT old_value FROM campaign_events WHERE event_id=?", (int(event_id),)).fetchone()
-    old = _int(r[0]) if r is not None else None
-    reverted = _reverted(conn, event_id) or r is None
-    st = day_state(conn, campaign_id, investigator_id, at_event=event_id)
-    left = loss_left(conn, event_id)
-    rows = conn.execute("SELECT event_id, field, new_value, old_value FROM campaign_events WHERE campaign_id=? AND "
-                        "investigator_id=? AND kind=? AND ref_id=?" + _NOT_WITHDRAWN + " ORDER BY event_id",
-                        (int(campaign_id), int(investigator_id), INSANITY, int(event_id))).fetchall()
-    out = []
-    for ins, key, label, cond in rows:
-        if key == INDEFINITE:
-            gone = st.threshold is None or st.lost < st.threshold
-        elif key == PERMANENT:
-            gone = reverted or old is None or old - left > 0
-        else:
-            gone = reverted
-        if gone:
-            out.append(_withdraw(svc, actor_id, campaign_id, investigator_id, int(ins), key, label,
-                                 _int(cond) if cond is not None else None))
-    return tuple(out)
+    today = _start_point(conn, campaign_id, investigator_id)
+    out: List[Withdrawal] = []
+    set_now: List[Insanity] = []
+    p = svc._participant(campaign_id, investigator_id)
+    if raised:
+        r = conn.execute("SELECT ref_id FROM campaign_events WHERE event_id=?", (int(event_id),)).fetchone()
+        loss = _loss_of_give_back(conn, r[0] if r is not None else None)
+        if loss is not None:
+            lo = conn.execute("SELECT old_value, new_value FROM campaign_events WHERE event_id=?", (loss,)).fetchone()
+            o, n = (_int(lo[0]), _int(lo[1])) if lo is not None else (None, None)
+            if o is not None and n is not None and n < o and not _reverted(conn, loss):
+                found, _, _ = _judge(svc, actor_id, campaign_id, investigator_id, loss, o, n, "en")
+                set_now += [i for i in found if not i.held and i.key in (INDEFINITE, PERMANENT)]
+        elif int(event_id) > today:
+            st = day_state(conn, campaign_id, investigator_id)
+            done = _insanity_event(conn, campaign_id, investigator_id, INDEFINITE, after=st.start_event)
+            if done is None and st.threshold is not None and st.lost >= st.threshold:
+                ins = _set(svc, actor_id, campaign_id, investigator_id, INDEFINITE, render("s2_cond_indefinite", "en"),
+                           int(event_id), True)
+                if not ins.held:
+                    set_now.append(ins)
+    elif int(event_id) > today:
+        st = day_state(conn, campaign_id, investigator_id)
+        san = None if p is None or p.san is None else int(p.san)
+        reverted = _reverted(conn, event_id)
+        rows = conn.execute(
+            "SELECT e.event_id, e.field, e.new_value, e.old_value, e.ref_id FROM campaign_events e JOIN "
+            "campaign_conditions c ON c.condition_id = CAST(e.old_value AS INTEGER) WHERE e.campaign_id=? AND "
+            "e.investigator_id=? AND e.kind=? AND e.old_value IS NOT NULL AND c.removed_at IS NULL AND e.event_id>?"
+            + _NOT_WITHDRAWN.replace("campaign_events.event_id", "e.event_id") + " ORDER BY e.event_id",
+            (int(campaign_id), int(investigator_id), INSANITY, today)).fetchall()
+        for ins, key, label, cond, ref in rows:
+            if key == TEMPORARY:
+                gone = reverted and _int(ref) == int(event_id)
+            elif key == INDEFINITE:
+                gone = st.threshold is None or st.lost < st.threshold
+            else:
+                gone = san is not None and san > 0
+            if gone:
+                out.append(_withdraw(svc, actor_id, campaign_id, investigator_id, int(ins), key, label, int(cond)))
+    held = []
+    for cond, key, label in conn.execute("SELECT condition_id, bot_key, label FROM campaign_conditions WHERE "
+                                         "campaign_id=? AND investigator_id=? AND bot_key IS NOT NULL AND removed_at IS "
+                                         "NULL ORDER BY condition_id", (int(campaign_id), int(investigator_id))):
+        ev = conn.execute("SELECT MIN(event_id) FROM campaign_events WHERE kind=? AND old_value=?",
+                          (INSANITY, str(cond))).fetchone()[0]
+        if ev is not None and any(i.event_id == int(ev) for i in set_now):
+            continue                    # just set by this revert: its own line says so
+        day = _window(conn, campaign_id, investigator_id, int(ev))[2] if ev is not None else 0
+        held.append(StillHeld(key, label, day))
+    inv = repo.get(conn, int(investigator_id))
+    return Settled(inv.name if inv is not None else "?", tuple(out), tuple(held), tuple(set_now),
+                   day_state(conn, campaign_id, investigator_id))
 
 
 def rejudge(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, event_id: int,
-            lang: str) -> Tuple[Tuple[Withdrawal, ...], Optional[News]]:
-    """A loss reduced with Luck: what it no longer brings is withdrawn, then the loss is judged again (its post)."""
+            lang: str) -> Tuple[Settled, Optional[News]]:
+    """A loss reduced with Luck: the day settled (settle_in_tx), then the loss is judged again (its post)."""
     svc = CampaignService(conn)
     if conn.in_transaction:
         conn.commit()
     conn.execute("BEGIN IMMEDIATE")
     try:
-        out = rejudge_in_tx(svc, actor_id, campaign_id, investigator_id, event_id)
+        out = settle_in_tx(svc, actor_id, campaign_id, investigator_id, event_id)
     except Exception:
         conn.rollback()
         raise
@@ -575,5 +646,6 @@ def pulp_san_event(conn: sqlite3.Connection, pulp_event_id: Optional[int]) -> Op
 
 
 __all__ = ["DayRow", "DayState", "INDEFINITE", "INT_LOSS", "IntResult", "Insanity", "MythosResult", "News",
-           "PERMANENT", "TEMPORARY", "Withdrawal", "assess", "loss_left", "reduced_to", "rejudge", "rejudge_in_tx", "begin_day", "check_int", "current_day", "day_line", "day_state",
+           "PERMANENT", "Settled", "StillHeld", "TEMPORARY", "Withdrawal", "assess", "loss_left", "reduced_to", "rejudge",
+           "settle_in_tx", "begin_day", "check_int", "current_day", "day_line", "day_state",
            "int_result", "int_rolled", "latest_san_event", "mythos", "pulp_san_event"]

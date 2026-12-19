@@ -799,7 +799,7 @@ class CampaignService:
         return [self._event(campaign_id, r[0]) for r in self.conn.execute(sql, args)]  # type: ignore[misc]
 
     last_states: tuple = ()     # lane S1: the states the last adjust, revert or Pulp HP change set or removed
-    last_withdrawn: tuple = ()  # lane S2: what the last revert of a Sanity loss withdrew (sanity_day.Withdrawal)
+    last_withdrawn = None       # lane S2: what the last revert of a SAN change did to the insanities (sanity_day.Settled)
 
     def revert(self, actor_id: object, campaign_id: int, event_id: int, reason: Optional[str] = None) -> Event:
         """Undo one resource/condition event by recording a new, opposite event.
@@ -810,7 +810,7 @@ class CampaignService:
         """
         self._require(campaign_id, actor_id, KEEPER_ROLES)
         reason = self._clean_reason(reason)
-        self.last_states, self.last_withdrawn = (), ()
+        self.last_states, self.last_withdrawn = (), None
         ev = self._event(campaign_id, event_id)
         if ev is None:
             raise NotFound(Msg("event_not_found"))
@@ -819,7 +819,7 @@ class CampaignService:
         if not ev.revertible:
             raise InvalidState(Msg("not_revertible"))
         entry = self.entry(actor_id, campaign_id, ev.investigator_id)  # participant must still be active
-        san_loss = False
+        san_change = None
         with self._tx():
             if ev.kind == "resource":
                 p = self._participant(campaign_id, ev.investigator_id)
@@ -838,8 +838,9 @@ class CampaignService:
                     from cocbot.pulp.states import after_revert
                     self.last_states = after_revert(self, campaign_id, ev.investigator_id, ev.id, current, old,
                                                     actor_id)
-                elif ev.field == "san" and old is not None and current is not None and int(current) < old:
-                    san_loss = True     # lane S2: judged again once it is marked reverted (below)
+                elif ev.field == "san" and ev.old_value not in (None, "None") and current is not None \
+                        and int(current) != int(ev.old_value):     # the change as made, whatever the maximum allows now
+                    san_change = int(current) > int(ev.old_value)  # lane S2: settled once it is marked reverted (below)
             elif ev.kind == "hp_hit":                   # a hit on a hero at 0: the states it set go
                 from cocbot.pulp.states import after_revert
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "hit", ev.new_value, None,
@@ -861,15 +862,18 @@ class CampaignService:
                                       (ev.ref_id,)).fetchone()
                 if k is not None and k[0] == "dying" and any(c.state_key == "dead" for c in active):
                     raise InvalidState(Msg("s1_revert_dying_dead"))     # lane S1: Dying never comes back beside Dead
+                if k is not None and k[0] == "dead" and any(c.state_key == "dying" for c in active):
+                    raise InvalidState(Msg("s1_revert_dead_dying"))     # nor Dead beside Dying
                 self.conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL "
                                   "WHERE condition_id=?", (ev.ref_id,))
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "condition", None,
                                    ev.old_value, reason, ref_id=ev.ref_id, reverts=ev.id)
             self.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?",
                               (new_id, ev.id))
-            if san_loss:                # lane S2: what the reverted loss alone brought goes with it
-                from cocbot.campaigns.sanity_day import rejudge_in_tx
-                self.last_withdrawn = rejudge_in_tx(self, actor_id, campaign_id, ev.investigator_id, ev.id)
+            if san_change is not None:  # lane S2: the day's insanities after the revert (raised: a gain undone)
+                from cocbot.campaigns.sanity_day import settle_in_tx
+                self.last_withdrawn = settle_in_tx(self, actor_id, campaign_id, ev.investigator_id, ev.id,
+                                                   raised=san_change)
         return self._event(campaign_id, new_id)  # type: ignore[return-value]
 
     # --- rules ---------------------------------------------------------------------------------

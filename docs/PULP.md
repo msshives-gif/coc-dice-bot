@@ -782,8 +782,10 @@ condition, these and the insanities of "Sanity over a day", are described togeth
   states beside hit points.
 - A hit on a hero already at 0 hit points writes no hit points but is judged, by every route that applies a hit: at
   least the maximum marks Dead in place of Dying, at least half the maximum marks Dying, a smaller one changes nothing
-  and the public post says so. A change is logged as a history line of its own ("a hit of N at 0 HP"), which the
-  Keeper can revert to take the state away again.
+  and the public post says so (it never adds Unconscious to a dead hero, nor calls a dying one "not dying"). A change
+  is logged as a history line of its own ("a hit of N at 0 HP"), which the Keeper can revert to take the state away
+  again; reverting one that put Dead in place of Dying puts Dying back (the hero is at 0 as before), and the revert's
+  post says so.
 - A dying hero's post carries, for that player only, **Roll CON (dying)** (an ordinary CON check: a success holds on
   for the round and posts the button again; a failure marks Dead) and **Avoid death (all Luck)**, offered when the
   hero has 30 Luck or more and the campaign allows it; a dead hero's post carries **Avoid death (all Luck)** under the
@@ -793,13 +795,16 @@ condition, these and the insanities of "Sanity over a day", are described togeth
   **Stay conscious (Luck)** from every writer (`/pulp wound`, `/adjust`, `/keeper adjust`, the Console's Adjust, a
   table's **Apply**). The Console's relative input (`-3`, `+2`) stops at 0 or the maximum as `/keeper adjust`'s does.
 - Every press of these buttons reads the state as it is now and changes nothing, saying why, when its reason is gone:
-  the hero left the campaign, the campaign no longer plays Pulp, the hit it belongs to was reverted, or the hero is no
-  longer dying (or, for Avoid death, neither dying nor dead). A confirmation opened from one of them and cancelled
-  leaves the buttons live.
+  the hero left the campaign, the campaign no longer plays Pulp, the hit it belongs to was reverted, the hero is no
+  longer dying (or, for Avoid death, neither dying nor dead), or, for a hit's **Roll CON** and **Stay conscious
+  (Luck)**, the hero is at 0 hit points or marked Dying or Dead (a later hit took them there). A confirmation opened
+  from one of them and cancelled leaves the buttons live; its Confirm reads the same reason again, inside the
+  transaction that spends the Luck, and spends nothing when it is gone. A hit's **Roll CON** is never read as the
+  dying roll.
 - A hero who returns to a campaign (a join after leaving it) with hit points above 0, healed meanwhile in another
   campaign or on the personal sheet, loses Dying and the Unconscious from reaching 0 at the join: the join is the one
   place a participant's hit points arrive other than through the campaign's writers. Reverting the removal of Dying
-  while Dead is held restores nothing (it is refused). The Heal chooser of a First Aid or Medicine roll lists dying
+  while Dead is held, or of Dead while Dying is held, restores nothing (it is refused). The Heal chooser of a First Aid or Medicine roll lists dying
   participants first, marked, and a heal that ends Dying says the hero is stabilised (First Aid's 1D4, or 4 on an
   Extreme success, as item 2.15 gives).
 - A roll by a participant marked unconscious, dying or dead carries one line saying so; nothing is refused, the
@@ -866,17 +871,31 @@ and buttons); migration 118.
   record for the investigator, across campaigns, not Cthulhu Mythos gained another way; Roll INT is offered on a loss
   of 5 or more even when it also takes Sanity to 0; one loss that sets two insanities at once (indefinite and
   permanent) is one episode, so it carries one **The Mythos caused it** (one Mythos gain per loss).
-- **Reduced or reverted.** A loss reduced with Luck (**Reduce with Luck**, halving or Resilient) is judged again on
-  what is left of it: the day's total counts what is left, on the day the loss was made (yesterday's loss reduced
-  today changes yesterday's total, not today's); an indefinite or permanent insanity only the full loss brought is
-  withdrawn, with a line that says so; **Roll INT** goes when what is left is under 5, **The Mythos caused it** when
-  its insanity is withdrawn. The INT roll comes last: once it is made the loss can no longer be reduced (the INT line
-  says so while both are offered). Reverting a loss withdraws what it alone brought (its insanities and a Mythos gain
-  made for one: Cthulhu Mythos and Maximum Sanity back), said in the revert's post; after that, crossing the fifth
-  again the same day sets *Indefinitely insane* again. A condition the Keeper removed by hand is not set again the
-  same day, and a crossing while an earlier day's *Indefinitely insane* is still held says the investigator is still
-  insane and sets nothing new. **Roll INT** and **The Mythos caused it** refuse in words once their loss was reverted,
-  reduced under 5, or their insanity withdrawn.
+- **Reduced or reverted (ours).** A loss reduced with Luck (**Reduce with Luck**, halving or Resilient) counts as what
+  is left of it, on the day the loss was made (yesterday's loss reduced today changes yesterday's total, not today's).
+  After any revert or reduction of a Sanity loss one rule decides what is taken back, for the day, not per loss:
+  - *Temporarily insane* goes when the loss whose INT roll set it is reverted, whatever the numbers show (also when
+    Maximum Sanity keeps current Sanity from rising).
+  - *Indefinitely insane* or *Permanently insane* set today (the current game day) goes when today's total is now under
+    today's fifth (indefinite) or Sanity is now above 0 (permanent), whichever of today's losses was touched.
+  - An insanity from an earlier game day is never taken back automatically, and reducing or reverting an earlier day's
+    loss takes nothing back.
+  - Whenever the hero still holds an insanity the bot set, the post says so in one line with the day's total and
+    fifth now ("still marked *Indefinitely insane* (set on day N): the Keeper removes it if it no longer applies").
+    A line says "withdrawn" only when a condition was removed.
+  - The Mythos gain made for a withdrawn insanity is given back (Cthulhu Mythos and Maximum Sanity) only while Cthulhu
+    Mythos still has the value that gain left it with; otherwise nothing is changed and the post says the Keeper
+    adjusts it by hand. It never goes below what it was before the gain.
+  - The other way: a revert that raises the day's total (a Pulp gain undone, a reduction's give-back undone) is judged
+    as a loss is, so *Indefinitely insane* is set when the total is at the fifth and nothing holds it yet.
+  - A condition the Keeper removed by hand is left as it is (nothing is withdrawn), so it is not set again the same
+    day, after a revert too; a crossing while an earlier day's *Indefinitely insane* is still held says the
+    investigator is still insane and sets nothing new.
+  **Roll INT** goes when what is left is under 5, **The Mythos caused it** when its insanity is withdrawn. The INT roll
+  comes last: once it is made the loss can no longer be reduced (the INT line says so while both are offered). **Roll
+  INT** and **The Mythos caused it** refuse in words once their loss was reverted, reduced under 5, or their insanity
+  withdrawn. A loss whose post went out as more than one message, reduced: the earlier messages are replaced by a line
+  saying the loss was reduced (or, when one cannot be edited, a line in the channel says it still shows the old loss).
 - **Names.** A condition the bot set is shown by its key in the reader's language wherever conditions are listed
   (the sheets, the Console's roster and detail, the history), whatever language it was set in.
 - **Long posts.** A post that would pass Discord's 2,000 characters goes out as more than one message, split at a line
@@ -1189,9 +1208,11 @@ Other limits:
   allows other rulesets gets it (on its own 7e hit point maximum), a Pulp hero in a 7e campaign does not. The bot has
   no wound rules for standard 7e. It uses the loss asked for, not the part applied;
 - Sanity over a day ("Sanity over a day", section 3): the INT roll's result is read when it is posted, so Luck spent on
-  it afterwards does not change the reading (the Keeper corrects the conditions by hand); reverting the Sanity a
-  reduction with Luck gave back counts the loss in full again but sets nothing again (the Keeper adds the condition);
-  a `/keeper adjust quiet:` loss shows the
+  it afterwards does not change the reading (the Keeper corrects the conditions by hand); an earlier day's insanity
+  stays after its loss is reduced or reverted (the post says it is still marked; the Keeper removes it); a Mythos gain
+  is not given back when Cthulhu Mythos was changed after it (the post says so; the Keeper adjusts it); an insanity a
+  revert sets (the day's total raised again) is posted with the revert but carries no **The Mythos caused it** (the
+  Keeper adds the Mythos by hand); a `/keeper adjust quiet:` loss shows the
   old reminder line instead of **Roll INT** (only the Keeper sees it); a SAN change no campaign writer made is not in
   the day's total; **Roll INT**, **The Mythos caused it** and the bout buttons are held in memory (15 minutes, gone
   after a restart): then the player types `/check INT` and the Keeper sets the condition and Cthulhu Mythos by hand;

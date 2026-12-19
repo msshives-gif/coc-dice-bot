@@ -129,10 +129,12 @@ SPEND_KINDS = ("scratch", "avoid_death", "ignore_fumble", "halve_sanity", "stay_
 
 async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, loss: int = 0, resilient: int = 0,
                       round_number: int = 0, talent_key: str = "", request_key: Optional[str] = None,
-                      halve: bool = True, then: Optional[Callable[[object], Awaitable[None]]] = None) -> bool:
+                      halve: bool = True, then: Optional[Callable[[object], Awaitable[None]]] = None,
+                      still: Optional[Callable[[object], object]] = None) -> bool:
     """One Luck action: the private confirmation from ``PulpService.preview`` (refused there when the
     action would be refused), then Confirm runs the action with the prompt's key as request_id
-    (``request_key``, by default the id of ``interaction``; CX1). False: refused, no prompt shown."""
+    (``request_key``, by default the id of ``interaction``; CX1). False: refused, no prompt shown. ``still`` (Avoid death,
+    Stay conscious from a button): read at Confirm inside the spend's transaction; a Msg refuses, spending nothing."""
     guild, channel = interaction.guild_id, getattr(interaction, "channel_id", None)
     key = request_key if request_key is not None else str(interaction.id)
     try:
@@ -158,13 +160,13 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         if kind == "scratch":
             return svc.scratch(uid, rng(), **where)
         if kind == "avoid_death":
-            return svc.avoid_death(uid, rng(), **where)
+            return svc.avoid_death(uid, rng(), still=still, **where)
         if kind == "ignore_fumble":
             return svc.ignore_fumble(uid, **where)
         if kind == "halve_sanity":
             return svc.halve_sanity(uid, loss, resilient, halve=halve, **where)
         if kind == "stay_conscious":
-            return svc.stay_conscious(uid, round_number, **where)
+            return svc.stay_conscious(uid, round_number, still=still, **where)
         return svc.talent_spend(uid, talent_key, **where)
 
     after = (lambda res: NextRoundView(ctx, res, key)) if kind == "stay_conscious" else None

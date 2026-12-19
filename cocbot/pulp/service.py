@@ -574,7 +574,8 @@ class PulpService:
 
     def _run(self, actor_id: object, guild_id: Optional[object], channel_id: Optional[object], kind: str,
              request_id: Optional[object], plan: Callable[[_Hero, int], Dict[str, object]],
-             expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None) -> PulpActionResult:
+             expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None,
+             still: Optional[Callable[[sqlite3.Connection], object]] = None) -> PulpActionResult:
         """One action: resolve the hero, check the Pulp ruleset is in force, let ``plan`` compute
         the outcome (raising before anything is written), compare it with the confirmation's
         ``expect`` (DX1), then write and apply it atomically. A replay answers before any of this."""
@@ -587,6 +588,9 @@ class PulpService:
                 self.conn.rollback()
                 return prior
             hero = self._resolve(actor_id, guild_id, channel_id)
+            why = still(self.conn) if still is not None else None     # a button's reason, read again here
+            if why is not None:
+                raise InvalidState(why)
             if hero.ctx is None:              # the personal sheet: an out-of-date screen is told so first
                 check_current(self.conn, hero.inv.id, expect_rev)
                 refuse_if_playing(self.conn, hero.inv)    # a participant's values change in its campaign only
@@ -857,15 +861,17 @@ class PulpService:
     # --- 2.3 Avoiding Certain Death ---------------------------------------------------------------
     def avoid_death(self, actor_id: object, rng, guild_id: Optional[object] = None,
                     channel_id: Optional[object] = None, request_id: Optional[object] = None,
-                    expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None) -> PulpActionResult:
-        """All Luck (at least 30) for 1D6+1 hit points; refused when the campaign turns it off."""
+                    expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None,
+                    still: Optional[Callable[[sqlite3.Connection], object]] = None) -> PulpActionResult:
+        """All Luck (at least 30) for 1D6+1 hit points; refused when the campaign turns it off. ``still``: a button's
+        reason read again inside the transaction (a Msg refuses)."""
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             t = self._avoid_death_terms(hero, luck)
             hp, hp_max = int(t["hp_before"]), int(t["hp_max"])  # type: ignore[call-overload]
             d = int(rng.randint(1, 6))
             after = min(hp_max, hp + d + R.AVOID_DEATH_HEAL_BONUS)
             return {**self._outcome(t, "hp_before", "hp_max"), "hp_after": after, "dice": (d,), "heal": after - hp}
-        return self._run(actor_id, guild_id, channel_id, "avoid_death", request_id, plan, expect, expect_rev)
+        return self._run(actor_id, guild_id, channel_id, "avoid_death", request_id, plan, expect, expect_rev, still)
 
     # --- 2.4 ignore a fumble or malfunction -------------------------------------------------------
     def ignore_fumble(self, actor_id: object, guild_id: Optional[object] = None, channel_id: Optional[object] = None,
@@ -900,13 +906,14 @@ class PulpService:
     # --- 2.6 staying conscious --------------------------------------------------------------------
     def stay_conscious(self, actor_id: object, round_number: int, guild_id: Optional[object] = None,
                        channel_id: Optional[object] = None, request_id: Optional[object] = None,
-                       expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None) -> PulpActionResult:
+                       expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None,
+                       still: Optional[Callable[[sqlite3.Connection], object]] = None) -> PulpActionResult:
         """1 Luck for this round, doubling each further round (round 1: 1, round 2: 2, round 3: 4...)."""
         n = self._positive(round_number, "Round")
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             return self._outcome(self._stay_conscious_terms(hero, luck, n), "round_number", "next_round_cost")
-        return self._run(actor_id, guild_id, channel_id, "stay_conscious", request_id, plan, expect, expect_rev)
+        return self._run(actor_id, guild_id, channel_id, "stay_conscious", request_id, plan, expect, expect_rev, still)
 
     # --- talents with a fixed Luck cost (1.8) -----------------------------------------------------
     def talent_spend(self, actor_id: object, talent_key: str, guild_id: Optional[object] = None,

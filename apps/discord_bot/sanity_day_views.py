@@ -24,7 +24,7 @@ from cocbot.campaigns import sanity_day as SD
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
-from cocbot.i18n import label, render
+from cocbot.i18n import Msg, label, render
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import mention
 
@@ -81,16 +81,44 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False) 
     return lines
 
 
-def withdrawn_lines(withdrawn, lang: str) -> List[str]:
-    """What a revert or a reduction took back: each insanity, and a Mythos gain made for it."""
-    from cocbot.pulp.states import condition_name
+def withdrawn_lines(settled: Optional[SD.Settled], lang: str) -> List[str]:
+    """What a revert or a reduction did to the bot's insanities (sanity_day.settle_in_tx): each one withdrawn and why,
+    the Mythos gain made for it (given back, or left to the Keeper), an insanity a revert set, and one line for those
+    the hero still holds."""
+    from cocbot.pulp.states import condition_name, condition_text
+    if settled is None:
+        return []
+    st, name = settled.state, settled.name
     out: List[str] = []
-    for w in withdrawn or ():
-        out.append(render("s2_withdrawn", lang, name=w.name, label=condition_name(None, w.key, w.label, lang)))
+    for w in settled.withdrawn:
+        why = (Msg("s2_why_reverted") if w.key == SD.TEMPORARY else
+               Msg("s2_why_under", lost=st.lost, at=st.threshold) if w.key == SD.INDEFINITE and
+               st.threshold is not None else
+               Msg("s2_why_no_day") if w.key == SD.INDEFINITE else Msg("s2_why_above_zero"))
+        out.append(render("s2_withdrawn", lang, name=w.name, label=condition_name(None, w.key, w.label, lang), why=why))
         if w.mythos is not None:
             cm_old, cm_new, max_old, max_new = w.mythos
             out.append(render("s2_mythos_back", lang, name=w.name, old=cm_old, new=cm_new, max_old=max_old,
                               max_new=max_new))
+        elif w.mythos_by_hand is not None:
+            out.append(render("s2_mythos_by_hand", lang, name=w.name, then=w.mythos_by_hand[0],
+                              now=w.mythos_by_hand[1]))
+    for ins in settled.set_now:
+        if ins.key == SD.INDEFINITE:
+            out.append(render("s2_indefinite", lang, name=name, lost=st.lost, start=st.start_san, at=st.threshold,
+                              label=_name(ins, lang)))
+        elif ins.key == SD.PERMANENT:
+            out.append(render("s2_permanent", lang, name=name, label=_name(ins, lang)))
+    if settled.held:
+        def items(c: str) -> str:
+            return ", ".join(render("s2_still_item", c, label=condition_text(None, h.key, h.label, c), day=h.day)
+                             for h in settled.held)
+        labels = {c: items(c) for c in ("en", "zh")} if lang == "both" else items(lang)
+        if st.threshold is not None:
+            out.append(render("s2_still_held", lang, name=name, day=st.day, lost=st.lost, at=st.threshold,
+                              labels=labels))
+        else:
+            out.append(render("s2_still_held_none", lang, name=name, day=st.day, lost=st.lost, labels=labels))
     return out
 
 
@@ -311,6 +339,7 @@ async def send_parts(first, rest, text: str, view: Optional[discord.ui.View], **
     from cocbot.ui.pulp_text import split_message
     parts = split_message(text) or [""]
     sent = None
+    earlier: list = []
     for n, part in enumerate(parts):
         extra = dict(kw)
         if view is not None and n == len(parts) - 1:
@@ -318,7 +347,22 @@ async def send_parts(first, rest, text: str, view: Optional[discord.ui.View], **
         sent = await (first if n == 0 else rest)(part, **extra)
         if "view" in extra:
             hold(view, sent)
+        elif view is not None:
+            earlier.append(_editable(sent))
+    if view is not None:
+        view.earlier_messages = earlier     # the post's messages before the one holding the view (None: not editable)
     return sent
+
+
+def _editable(sent):
+    """A sent message that can be edited later with the bot's own token (None: it cannot, e.g. a private one)."""
+    msg = getattr(sent, "resource", sent)
+    if msg is None or not hasattr(msg, "edit") or not hasattr(msg, "id"):
+        return None
+    if getattr(getattr(msg, "flags", None), "ephemeral", False):
+        return None
+    partial = getattr(getattr(msg, "channel", None), "get_partial_message", None)
+    return partial(msg.id) if partial is not None else msg
 
 
 async def send_post(interaction: discord.Interaction, text: str, view: Optional[discord.ui.View], **kw) -> None:

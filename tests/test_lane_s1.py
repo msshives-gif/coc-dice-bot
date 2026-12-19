@@ -65,7 +65,8 @@ class LaneS1Tests(rs.RsBase):
 
 
     def test_a_killing_hit_on_a_hero_at_0_marks_dead_and_its_revert_takes_it_away(self):
-        """B8 N1: a hit on a hero already at 0 writes no hit points but is judged, publicly; its own history line."""
+        """B8 N1: a hit on a hero already at 0 writes no hit points but is judged, publicly; its own history line.
+        Reverting it puts back the Dying it replaced (the hero is at 0 as before)."""
         self.put(hp=10, luck=50)
         self.adjust(hp="-12")
         self.assertEqual(self.active(), [("dying",), ("unconscious_zero",)])
@@ -78,8 +79,21 @@ class LaneS1Tests(rs.RsBase):
         self.assertEqual(value, "30")
         from cocbot.campaigns.service import CampaignService
         CampaignService(self.reader).revert(KEEPER, self.cid, hit)
-        self.assertEqual(self.active(), [("unconscious_zero",)])
+        self.assertEqual(self.active(), [("dying",), ("unconscious_zero",)])
         self.assertEqual(self.values()[0], 0)
+
+    def test_an_old_wound_button_after_a_second_hit_is_refused_and_never_the_dying_roll(self):
+        """B8 fix 2, F1: the first hit's Roll CON, pressed once a second hit has taken the hero to 0 (Dying), rolls
+        nothing; the dying roll is still read from a plain CON check."""
+        view = self.adjust(hp="-12")[2]["view"]                                 # 24 -> 12: Roll CON
+        self.adjust(hp="-12")                                                   # 12 -> 0: Dying
+        rolls = self.q("SELECT COUNT(*) FROM rolls")
+        play.feed(9, 9)
+        i = play.it(ALICE, TABLE, message=Message())
+        self.arun(view.con_button.callback(i))
+        self.assertIn("no longer applies", play.text_of(i.response.calls[0]))
+        self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), rolls)
+        self.assertEqual(self.active(), [("dying",), ("unconscious_zero",)])
 
     def test_a_wound_button_pressed_after_its_hit_was_reverted_changes_nothing(self):
         """B8 N3: the press reads the state now; nothing is rolled and no state is set."""

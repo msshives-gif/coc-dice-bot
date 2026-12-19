@@ -185,6 +185,7 @@ class ReduceView(discord.ui.View):
                 except discord.HTTPException:       # pragma: no cover - message gone
                     log.warning("Could not edit the Sanity loss message after a reduction")
                     await it.followup.send(text[:2000])
+                await self._strike_earlier(it)
 
         async def cancel(it: discord.Interaction) -> None:
             _close(view)
@@ -194,13 +195,32 @@ class ReduceView(discord.ui.View):
         embed = discord.Embed(description=confirm_text(plan, lang, held), color=discord.Color.gold())
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
+    async def _strike_earlier(self, it: discord.Interaction) -> None:
+        """lane S2: a loss posted as more than one message: each earlier message, which still states the old loss, is
+        replaced by a line saying it was reduced; one that cannot be edited is said in the channel instead."""
+        earlier = getattr(self, "earlier_messages", None) or []
+        failed = False
+        for msg in earlier:
+            if msg is None:
+                failed = True
+                continue
+            try:
+                await msg.edit(content=render("s2_reduced_part", self.lang))
+            except discord.HTTPException:
+                failed = True
+        if failed:
+            try:
+                await it.followup.send(render("s2_reduced_part_stale", self.lang)[:2000])
+            except discord.HTTPException:       # pragma: no cover - channel gone
+                log.warning("Could not say that the first part of a reduced loss's post is out of date")
+
     def _rejudged(self, actor_id: object, rec: SL.SanityLoss, res):
         """lane S2: the loss judged again on what is left of it (sanity_day.rejudge): an insanity only the full loss
         brought is withdrawn (and a Mythos gain made for it), and the edited post shows the reduction, the day's line
         on the day the loss was made, what still stands, and what was withdrawn. (text, the fresh news or None)"""
         from apps.discord_bot.sanity_day_views import news_lines, withdrawn_lines
         from cocbot.campaigns import sanity_day as SD
-        news, withdrawn = None, ()
+        news, withdrawn = None, None
         if rec.event_id is not None:
             try:
                 with get_conn(self.db_path) as conn:

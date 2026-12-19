@@ -508,7 +508,8 @@ class PickWithdrawn(Exception):
 
 def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel_id: Optional[object],
               args: CheckArgs, lang: str, request_id: Optional[object], *, declare: Optional[str] = None,
-              keeper_picked: bool = False, pin: Optional[Tuple[int, int]] = None, picker: Optional[object] = None):
+              keeper_picked: bool = False, pin: Optional[Tuple[int, int]] = None, picker: Optional[object] = None,
+              judge_dying: bool = True):
     """The one path of a /check (the command, and the request's "Roll with it" and "Roll without the talent"): the
     plan made now (the hero and the campaign's rules as they are), then RollTalentService.check. ``declare`` replaces
     the stored option (the request's buttons). Returns (plan, CheckOutcome); refusals raise as the command's do.
@@ -537,7 +538,7 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
             plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=args.bonus_penalty,
             difficulty=args.difficulty, talents_on=args.talents, declare=declare if declare is not None else args.declare,
             request_id=request_id, keeper_picked=keeper_picked)
-        if getattr(out, "roll", None) is not None:     # lane S1: a dying hero's CON check is the dying roll
+        if judge_dying and getattr(out, "roll", None) is not None:   # lane S1: a dying hero's CON check is the dying roll
             from cocbot.pulp.states import judge_dying_roll
             judge_dying_roll(conn, out.roll)
     return plan, out

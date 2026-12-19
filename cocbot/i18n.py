@@ -2716,6 +2716,14 @@ CATALOG: Dict[str, tuple] = {
                       "**{name}** 现在既没有濒死也没有死亡：“避免死亡”不再适用。没有花费幸运。"),
     "s1_revert_dying_dead": ("The hero is marked Dead: reverting the removal of Dying restores nothing. Remove Dead first if the hero should be dying again.",
                              "该英雄已标记为死亡：撤销“移除濒死”不会恢复任何状态。如果英雄应当重新濒死，请先移除“死亡”。"),
+    "s1_revert_dead_dying": ("The hero is marked Dying: reverting the removal of Dead restores nothing. Remove Dying first if the hero should be dead again.",
+                             "该英雄已标记为濒死：撤销“移除死亡”不会恢复任何状态。如果英雄应当重新死亡，请先移除“濒死”。"),
+    "s1_restored": ("🏷️ Marked again on **{name}**: **{states}** (the hit at 0 that put Dead in its place was reverted; the hero is at 0 hit points as before).",
+                    "🏷️ 重新标记 **{name}**：**{states}**（以死亡取代它的那次 0 生命值时的伤害已被撤销；英雄仍为 0 生命值）。"),
+    "s1_wound_gone": ("**{name}** is at 0 hit points now, or marked Dying or Dead: this button from an earlier hit no longer applies. Nothing was rolled and no Luck was spent.",
+                      "**{name}** 现在生命值为 0，或已标记为濒死或死亡：这个来自先前伤害的按钮不再适用。没有进行检定，也没有花费幸运。"),
+    "s1_wound_zero_small": ("**Already at 0.** This hit is smaller than half the maximum ({max} ÷ 2): it brings no Dying of its own, and whatever the hero holds already stays.",
+        "**已为 0。** 这次伤害低于上限的一半（{max} ÷ 2）：它本身不会导致濒死，英雄已有的状态保持不变。"),
     "s1_dying_roll_held": ("🩸 The dying roll: **{name}** holds on this round. Roll CON again at the end of the next round.",
                            "🩸 濒死检定：**{name}** 撑过了这一轮。下一轮结束时再进行一次体质检定。"),
     "s1_dying_roll_died": ("💀 The dying roll failed: **{name}** dies. The bot marks **Dead** in place of **Dying** (Avoid death, where allowed: `/pulp cheat_death`).",
@@ -2795,8 +2803,32 @@ CATALOG: Dict[str, tuple] = {
                            "was set.",
                            "🌀 **{name}** 仍处于不定期疯狂（*{label}*，来自之前的某一天）：今日失去的 {lost} 点理智再次达到"
                            "当天开始时 {start} 点的五分之一（{at}）。没有设置新的状态。"),
-    "s2_withdrawn": ("↩️ Withdrawn from **{name}**: *{label}* (only the full loss brought it).",
-                     "↩️ 已为 **{name}** 撤回：*{label}*（只有完整的损失才会导致它）。"),
+    "s2_withdrawn": ("↩️ Withdrawn from **{name}**: *{label}* ({why}).",
+                     "↩️ 已为 **{name}** 撤回：*{label}*（{why}）。"),
+    "s2_reduced_part": ("🍀 ~~This part of the post showed the loss before it was reduced with Luck.~~ The post below "
+                        "shows the loss as reduced.",
+                        "🍀 ~~这部分帖子显示的是用幸运减少之前的损失。~~ 下方帖子显示减少后的损失。"),
+    "s2_reduced_part_stale": ("🍀 The loss above was reduced with Luck, but an earlier part of its post could not be "
+                              "edited: it still shows the loss and any insanity as they were before. The last part "
+                              "shows them as reduced.",
+                              "🍀 上方的损失已用幸运减少，但其帖子的前面部分无法编辑：它仍显示减少之前的损失和疯狂。"
+                              "最后一部分显示减少后的结果。"),
+    "s2_why_reverted": ("the loss that brought it was reverted", "导致它的损失已被撤销"),
+    "s2_why_under": ("Sanity lost today is now {lost}, under {at}", "今日失去的理智现为 {lost}，低于 {at}"),
+    "s2_why_no_day": ("no Sanity lost today reaches a fifth", "今日失去的理智未达到五分之一"),
+    "s2_why_above_zero": ("Sanity is above 0 again", "理智已重新高于 0"),
+    "s2_mythos_by_hand": ("🐙 {name}'s Cthulhu Mythos was changed since the Mythos gain made for it (it left {then}; it is "
+                          "{now} now): nothing was given back. The Keeper adjusts it by hand.",
+                          "🐙 {name} 的克苏鲁神话在为此计入神话提升之后已被更改（提升后为 {then}，现为 {now}）：没有退回任何数值。"
+                          "请守秘人手动调整。"),
+    "s2_still_item": ("*{label}* (set on day {day})", "*{label}*（第 {day} 天设置）"),
+    "s2_still_held": ("🧠 Day {day}: Sanity lost today {lost} · indefinite insanity at {at}. **{name}** is still marked "
+                      "{labels}: the Keeper removes it if it no longer applies.",
+                      "🧠 第 {day} 天：今日已失去理智 {lost} · 达到 {at} 即陷入不定期疯狂。**{name}** 仍标记为 {labels}："
+                      "如果不再适用，请守秘人移除。"),
+    "s2_still_held_none": ("🧠 Day {day}: Sanity lost today {lost}. **{name}** is still marked {labels}: the Keeper "
+                           "removes it if it no longer applies.",
+                           "🧠 第 {day} 天：今日已失去理智 {lost}。**{name}** 仍标记为 {labels}：如果不再适用，请守秘人移除。"),
     "s2_mythos_back": ("↩️ The Mythos gain made for it is given back: {name}'s Cthulhu Mythos {old} → {new}, Maximum "
                        "Sanity {max_old} → {max_new}.",
                        "↩️ 为此计入的神话提升已退回：{name} 的克苏鲁神话 {old} → {new}，理智上限 {max_old} → {max_new}。"),

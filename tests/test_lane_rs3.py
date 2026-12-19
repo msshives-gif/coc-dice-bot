@@ -179,6 +179,20 @@ class LaneRs3Tests(rs.RsBase):
         self.assertNotIn(view.sanity_buttons.mythos_button, view.children)
         self.assertIn(view.sanity_buttons.int_button, view.children)            # 5 left: Roll INT stays
 
+    def test_an_earlier_days_insanity_stays_when_its_loss_is_reduced_the_next_day(self):
+        """B8 fix 2, F4: day 1's loss of 10 sets Indefinitely insane; on day 2 it is halved: nothing is withdrawn and
+        the post says the insanity is still marked, from day 1, for the Keeper to remove."""
+        (_, _, kw), posted, _ = self.enter(self.check(80), "10")
+        view = kw["view"]
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        press = play.it(ALICE, TABLE, message=posted)
+        self.arun(view.reduce_button.callback(press))
+        play.PulpDiscordTests.confirm(self, press.response.calls[0], ALICE, channel=TABLE)
+        text = posted.edits[-1]["content"]
+        self.assertNotIn("Withdrawn", text)
+        self.assertIn("still marked *Indefinitely insane* (set on day 1)", text)
+        self.assertEqual(self.q("SELECT bot_key FROM campaign_conditions WHERE removed_at IS NULL"), [("indefinite",)])
+
 
 if __name__ == "__main__":
     unittest.main()

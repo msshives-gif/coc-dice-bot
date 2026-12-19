@@ -69,7 +69,8 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True) -> List[str]
     for c in res.changes:
         w = wound(c, res.ruleset)
         if w is not None:
-            lines.append(render(f"pp_wound_{w.outcome}", lang, max=w.max_hp))
+            from cocbot.ui.pulp_text import wound_line_code
+            lines.append(render(wound_line_code(w), lang, max=w.max_hp))
         loss = sanity_loss(c)
         if loss and insanity_line:          # lane S2: False when the post carries Roll INT (sanity_day_views)
             lines.append(render("qa_san_insanity", lang, loss=loss))

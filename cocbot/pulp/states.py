@@ -44,6 +44,7 @@ class StateChange:
     kept: bool = False          # Dead held through a gain (said, not changed)
     reverted: bool = False      # removed because the hit that set it was reverted
     avoided: bool = False       # removed by Avoiding Certain Death
+    restored: bool = False      # Dying put back: the hit at 0 that put Dead in its place was reverted
 
 
 @dataclass(frozen=True)
@@ -137,9 +138,12 @@ def _remove(svc, campaign_id: int, investigator_id: int, h: Held, actor_id: obje
 
 
 def _hit_plan(h: Dict[str, Held], outcome: str) -> Tuple[Tuple[str, ...], Tuple[str, ...]]:
-    """(keys to add, keys to remove) for one hit's outcome against the states held."""
+    """(keys to add, keys to remove) for one hit's outcome against the states held. A hero marked Dead gains nothing
+    from a hit short of the maximum (no Unconscious beside Dead)."""
     if outcome == "dead":
         return tuple(k for k in (DEAD,) if k not in h), tuple(k for k in (DYING,) if k in h)
+    if DEAD in h:
+        return (), ()
     if outcome in ("dying", "unconscious"):
         wanted = (DYING, UNCONSCIOUS_ZERO) if outcome == "dying" and DEAD not in h else (UNCONSCIOUS_ZERO,)
         return tuple(k for k in wanted if k not in h), ()
@@ -233,7 +237,8 @@ def after_revert(svc, campaign_id: int, investigator_id: int, reverted_event: in
                  new: Optional[int], actor_id: object) -> Tuple[StateChange, ...]:
     """Reverting an HP change: every state that change set goes (Dead included), then the gain rule applies to the
     value set back. A revert that lowers hit points sets nothing (it undoes a gain; the Keeper reverts the removed
-    conditions' own lines if they should come back)."""
+    conditions' own lines if they should come back). Reverting a hit at 0 that put Dead in place of Dying puts that
+    Dying back (the hero is at 0 as they were)."""
     if not _pulp(svc, campaign_id):
         return ()
     who = _who(svc.conn, campaign_id, investigator_id)
@@ -241,7 +246,35 @@ def after_revert(svc, campaign_id: int, investigator_id: int, reverted_event: in
            for h in held(svc.conn, campaign_id, investigator_id).values() if h.source == int(reverted_event)]
     if old is not None and new is not None and new > old:
         out += after_hp(svc, campaign_id, investigator_id, old, new, None, actor_id)
+    if any(c.key == DEAD for c in out):
+        out += _dying_back(svc, campaign_id, investigator_id, int(reverted_event), actor_id, who)
     return tuple(out)
+
+
+def _dying_back(svc, campaign_id: int, investigator_id: int, hit: int, actor_id: object,
+                who: Tuple[str, str]) -> List[StateChange]:
+    """The Dying a hit at 0 removed when it marked Dead, restored (its removal line marked reverted), while the hero is
+    at 0 hit points and holds neither Dying nor Dead now."""
+    conn = svc.conn
+    r = conn.execute("SELECT kind FROM campaign_events WHERE event_id=?", (int(hit),)).fetchone()
+    if r is None or r[0] != HIT_AT_ZERO:
+        return []
+    p = svc._participant(campaign_id, investigator_id)
+    h = held(conn, campaign_id, investigator_id)
+    if p is None or p.hp is None or int(p.hp) != 0 or DYING in h or DEAD in h:
+        return []
+    rm = conn.execute("SELECT e.event_id, e.ref_id FROM campaign_events e JOIN campaign_conditions c "
+                      "ON c.condition_id = e.ref_id WHERE e.kind='condition_remove' AND e.investigator_id=? "
+                      "AND e.campaign_id=? AND e.event_id > ? AND e.event_id <= ? AND c.state_key=? "
+                      "AND e.reverted_by_event_id IS NULL AND c.removed_at IS NOT NULL ORDER BY e.event_id LIMIT 1",
+                      (int(investigator_id), int(campaign_id), int(hit), int(hit) + 3, DYING)).fetchone()
+    if rm is None:
+        return []
+    conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?", (int(rm[1]),))
+    back = svc._log(campaign_id, actor_id, "revert", investigator_id, "condition", None, LABELS[DYING], None,
+                    ref_id=int(rm[1]), reverts=int(rm[0]))
+    conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, int(rm[0])))
+    return [StateChange(DYING, True, int(campaign_id), int(investigator_id), *who, restored=True)]
 
 
 def con_failed(svc, campaign_id: int, investigator_id: int, actor_id: object,
@@ -341,7 +374,8 @@ def change_lines(changes: Sequence[StateChange], lang: str) -> List[str]:
         by_inv.setdefault(c.investigator_id, []).append(c)
     for group in by_inv.values():
         name = group[0].name
-        added = [c.key for c in group if c.added]
+        added = [c.key for c in group if c.added and not c.restored]
+        restored = [c.key for c in group if c.restored]
         removed = [c.key for c in group if not c.added and not c.kept and not c.reverted and not c.avoided]
         undone = [c.key for c in group if c.reverted]
         avoided = [c.key for c in group if c.avoided]
@@ -359,6 +393,9 @@ def change_lines(changes: Sequence[StateChange], lang: str) -> List[str]:
             lines.append(render("s1_cleared_revert", lang, name=name, states=names_text(undone, lang)))
         if avoided:
             lines.append(render("s1_cleared_avoid", lang, name=name, states=names_text(avoided, lang)))
+        if restored:
+            lines.append(render("s1_restored", lang, name=name, states=names_text(restored, lang)))
+            lines.append(render("s1_dying_hint", lang, name=name))
         if any(c.kept for c in group):
             lines.append(render("s1_dead_stays", lang, name=name))
     return lines
