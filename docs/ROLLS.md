@@ -118,7 +118,9 @@ Triggers make `natural`, `natural_level`, `target`, `difficulty`, dice, subject,
    * appends a `roll_events` row (unique `request_id`) and, in a campaign, a `campaign_events` row of kind `luck_spend` (not Keeper-revertible, since the roll depends on it).
 
    Any mismatch rolls back everything: no Luck lost, roll unchanged.
-4. The original message is updated to show `62 → 45 (🍀 −17)` and the new level; the natural roll stays visible.
+4. The original message is updated to show `62 → 45 (🍀 −17)` and the new level; the natural roll stays visible. When that message cannot be edited (deleted, no permission), a short correction naming the roll and its new result is posted in the channel instead; if that fails too, the player is told privately that the table did not get it.
+
+Other next steps on a result (a Pulp hero's): a fumbled Fighting or Firearms check carries **Ignore the fumble**, a successful First Aid or Medicine check **Heal** (docs/PULP.md 2.4, 2.15; `apps/discord_bot/pulp_next.py`).
 
 Eligibility (`luck_eligibility`): investigator-linked skill or characteristic check; not Luck, SAN or pushed; natural result not a fumble and not already Extreme or Critical; Luck spending allowed by the rule profile; one spend per roll; enough Luck for at least the cheapest level. The offered levels are those at or above the required difficulty **and** better than the natural result, so a failure can be bought up to the requirement and an existing success can be upgraded.
 

@@ -102,6 +102,8 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         name = campaign_name(conn, roll)
         outside = outsider_line(conn, roll, display_name, lang)
         _, display = _talents(conn, roll)
+        from apps.discord_bot.pulp_next import result_lines as next_lines
+        steps = next_lines(conn, roll, lang)                  # lane Nb: a next step taken on the roll
     if not buttons:
         display = dataclasses.replace(display, buttons=(), overflow=frozenset())
     if outside is not None:              # lane Un-c: no campaign label, no Luck footer
@@ -124,7 +126,8 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
                                  luck=luck_kind_reason(roll.facts()) is None and roll.opposed_of is None)
                       if name else None),
         level_override=roll.headline,             # a missed required level is headed as a failure
-        extra_lines=([outside] if outside else []) + result_lines(roll, lang) + talent_lines + list(extra_lines),
+        extra_lines=([outside] if outside else []) + result_lines(roll, lang) + talent_lines + steps
+        + list(extra_lines),
         roll_id=roll.id,
     )
     return build_check_embed_old(inp)
@@ -133,23 +136,28 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
 def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optional["LuckButtonView"]:
     """The view for a roll message: the Luck button when Luck can be spent, and one button per talent part that
     can be applied to the roll now (lane T2, U5); None when there is neither."""
+    from apps.discord_bot.pulp_next import fumble_cost, offer_fumble, offer_heal
     from cocbot.campaigns.sanity_loss import can_offer
     from cocbot.rolls.push import can_push
     with get_conn(db_path) as conn:
         push = can_push(RollService(conn), roll)     # lane Pp: a failed skill or characteristic check
-        eligible, display = _talents(conn, roll, push)
+        # lane Nb: the next step on a Pulp hero's fumbled melee/firearms check, or a successful First Aid / Medicine
+        fumble = fumble_cost(roll) if offer_fumble(conn, roll) else 0
+        heal = offer_heal(conn, roll)
+        eligible, display = _talents(conn, roll, push or bool(fumble) or heal)
         sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
-    if not eligible and not display.buttons and not sanity and not push:
+    if not eligible and not display.buttons and not sanity and not push and not fumble and not heal:
         return None
     return LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
-                          push=push)
+                          push=push, fumble=fumble, heal=heal)
 
 
 class LuckButtonView(discord.ui.View):
     """Attached to a check result whose roll can take Luck, or have a talent applied to it (lane T2)."""
 
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
-                 luck: bool = True, applies: Sequence = (), sanity: bool = False, push: bool = False):
+                 luck: bool = True, applies: Sequence = (), sanity: bool = False, push: bool = False,
+                 fumble: int = 0, heal: bool = False):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
@@ -181,6 +189,25 @@ class LuckButtonView(discord.ui.View):
                                                    style=discord.ButtonStyle.danger)
             self.sanity_button.callback = self._sanity  # type: ignore[assignment]
             self.add_item(self.sanity_button)
+        self.fumble_button: Optional[discord.ui.Button] = None
+        self.heal_button: Optional[discord.ui.Button] = None
+        if fumble:                  # lane Nb, N1: /pulp shrug_fumble for this roll (apps/discord_bot/pulp_next.py)
+            self.fumble_button = discord.ui.Button(label=label("nb_btn_fumble", lang, 80, cost=fumble), emoji="🍀",
+                                                   style=discord.ButtonStyle.primary)
+            self.fumble_button.callback = self._next("fumble")  # type: ignore[assignment]
+            self.add_item(self.fumble_button)
+        if heal:                    # lane Nb, N2: the healing /pulp heal gives for this roll
+            self.heal_button = discord.ui.Button(label=label("nb_btn_heal", lang, 80), emoji="🩹",
+                                                 style=discord.ButtonStyle.success)
+            self.heal_button.callback = self._next("heal")  # type: ignore[assignment]
+            self.add_item(self.heal_button)
+
+    def _next(self, which: str):
+        async def cb(interaction: discord.Interaction) -> None:
+            from apps.discord_bot.pulp_next import press_fumble, press_heal
+            lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+            await (press_fumble if which == "fumble" else press_heal)(self, interaction, lang)
+        return cb
 
     async def _push(self, interaction: discord.Interaction) -> None:
         """Lane Pp: the roller's Push opens the form; anyone else, or a roll that can no longer be pushed, is told
@@ -365,8 +392,11 @@ class LuckConfirmView(discord.ui.View):
             await interaction.response.edit_message(content=done, embed=None, view=None)
             try:
                 await self.public_message.edit(content=None, embed=embed, view=None)
-            except discord.HTTPException:   # pragma: no cover - message deleted or not editable
+            except discord.HTTPException:   # message deleted or not editable: lane Nb, N6 says so in the channel
                 log.warning("Could not update public roll message for roll %s", r.id)
+                from apps.discord_bot.pulp_next import tell_luck_unseen
+                who = f"{r.investigator_name} · {self.display_name}" if r.investigator_name else self.display_name
+                await tell_luck_unseen(interaction, r, who, self.lang)
         return cb
 
     async def _cancel(self, interaction: discord.Interaction) -> None:

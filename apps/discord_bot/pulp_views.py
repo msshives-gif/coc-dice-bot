@@ -46,12 +46,17 @@ async def send_private(interaction: discord.Interaction, text: str) -> None:
         await interaction.followup.send(part, ephemeral=True)
 
 
-async def post_public(interaction: discord.Interaction, text: str) -> bool:
+async def post_public(interaction: discord.Interaction, text: str, view: Optional[discord.ui.View] = None) -> bool:
     """A table event: non-ephemeral follow-ups in the channel, every part of ``text`` (CX4). False when
-    Discord refused a part (channel gone, no permission), so the caller can say so (CX13)."""
+    Discord refused a part (channel gone, no permission), so the caller can say so (CX13). ``view``: buttons on the
+    last part (lane Nb)."""
     try:
-        for part in split_message(text):
-            await interaction.followup.send(part)
+        parts = split_message(text)
+        for n, part in enumerate(parts):
+            if view is not None and n == len(parts) - 1:
+                await interaction.followup.send(part, view=view)
+            else:
+                await interaction.followup.send(part)
     except discord.HTTPException:
         log.warning("Could not post a Pulp outcome publicly")
         return False
@@ -71,13 +76,14 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
                             outcome: Callable[[object], str],
                             after: Optional[Callable[[object], Optional[discord.ui.View]]] = None, *,
                             request_key: Optional[str] = None,
-                            poster: Optional[Callable[[discord.Interaction, str], Awaitable[bool]]] = None) -> None:
+                            poster: Optional[Callable[[discord.Interaction, str], Awaitable[bool]]] = None,
+                            then: Optional[Callable[[object], Awaitable[None]]] = None) -> None:
     """Ephemeral prompt with Confirm/Cancel. Confirm runs ``run`` with the pressing interaction and the
     prompt's key (``request_key``, by default the id of ``interaction``, the one that opens the prompt;
     CX1). Then the private prompt becomes "done" (with the view ``after`` builds from the result, if any)
     and the outcome is posted publicly (lane Kv: never only in the private reply). A replay shows
     the stored outcome privately and posts nothing new. A refused public post turns the private reply
-    into a notice with the outcome (CX13)."""
+    into a notice with the outcome (CX13). Lane Nb: ``then`` runs with a new (not replayed) result once it is posted."""
     key = request_key if request_key is not None else str(interaction.id)
     view: ConfirmView
 
@@ -103,6 +109,8 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
             await it.edit_original_response(content=parts[0], embed=None, view=nxt)
             for part in parts[1:]:
                 await it.followup.send(part, ephemeral=True)
+        if then is not None:
+            await then(result)
 
     async def cancel(it: discord.Interaction) -> None:
         _close(view)
@@ -120,7 +128,7 @@ SPEND_KINDS = ("scratch", "avoid_death", "ignore_fumble", "halve_sanity", "stay_
 
 async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, loss: int = 0, resilient: int = 0,
                       round_number: int = 0, talent_key: str = "", request_key: Optional[str] = None,
-                      halve: bool = True) -> None:
+                      halve: bool = True, then: Optional[Callable[[object], Awaitable[None]]] = None) -> None:
     """One Luck action: the private confirmation from ``PulpService.preview`` (refused there when the
     action would be refused), then Confirm runs the action with the prompt's key as request_id
     (``request_key``, by default the id of ``interaction``; CX1)."""
@@ -159,8 +167,15 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         return svc.talent_spend(uid, talent_key, **where)
 
     after = (lambda res: NextRoundView(ctx, res, key)) if kind == "stay_conscious" else None
-    await confirm_then_post(interaction, ctx, prompt, run, lambda res: outcome_text(res, ctx.lang, camp, held), after,
-                            request_key=key)
+    outcome = lambda res: outcome_text(res, ctx.lang, camp, held)  # noqa: E731
+    poster = None
+    if kind == "avoid_death":       # lane Nb, N4: a Sanity roll follows; the post carries "Roll Sanity"
+        from apps.discord_bot.pulp_next import SanityRollView
+        outcome = lambda res: f"{outcome_text(res, ctx.lang, camp, held)}\n{render('nb_cheat_death_san', ctx.lang)}"  # noqa: E731
+
+        async def poster(it: discord.Interaction, text: str) -> bool:
+            return await post_public(it, text, view=SanityRollView(ctx))
+    await confirm_then_post(interaction, ctx, prompt, run, outcome, after, request_key=key, poster=poster, then=then)
 
 
 class NextRoundView(OwnedView):

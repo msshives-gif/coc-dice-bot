@@ -535,6 +535,12 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
 - [ ] `/pulp sanity loss:8`: 16 Luck, the loss becomes 4; SAN drops by 4 (the post says old → new), and K can revert the SAN line from the Keeper Console history [2.5].
 - [ ] `/pulp conscious round:1` → **Confirm** → the private message offers **Next round (2): 2 Luck** → press it → confirm → **Next round (3): 4 Luck** [2.6].
 - [ ] `/pulp talent_luck` offers only talents with a Luck cost (e.g. Tough Guy 10).
+- [ ] `/check brawl` until it fumbles: the result carries **Ignore the fumble (10 Luck)**; press it, **Confirm**: Luck −10, the outcome is posted, the roll's message says the fumble was ignored and the button is gone [2.4].
+- [ ] `/check first aid` until it succeeds, with A's HP below the maximum: **Heal** posts the healing (4 on an Extreme success, else 1D4) and the button is gone; K's history lists it [2.15].
+- [ ] `/pulp wound` for half A's maximum HP or more, staying above 0: the post carries **Roll CON** and **Stay conscious (Luck)**; **Roll CON** posts an ordinary CON check and both buttons then stop working [2.16, 2.6].
+- [ ] After that wound, `/pulp wound` again the same way and press **Stay conscious (Luck)**: the round 1 confirmation (1 Luck) opens [2.6].
+- [ ] `/pulp cheat_death` → **Confirm**: the post says a Sanity roll follows and carries **Roll Sanity**; it posts a SAN check, which carries K's **Sanity loss** button [2.3].
+- [ ] Spend Luck on a check, delete the check's message before pressing the level: a correction naming the roll and its new result is posted in the channel.
 - [ ] Every spend changes A's values (the same on A's sheet anywhere); the Keeper Console history lists it. The same spend in a channel outside C is refused, saying to use C's channel.
 
 ### 7. Keeper Luck recovery (K)

@@ -90,13 +90,17 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                                              getattr(interaction, "channel_id", None))
 
     @staticmethod
-    async def _send(interaction: discord.Interaction, text: str, public: bool = False, parts=None) -> None:
+    async def _send(interaction: discord.Interaction, text: str, public: bool = False, parts=None, view=None) -> None:
         """The whole text, in as many messages as it needs (CX4): the first answers the command, the
-        rest follow, with the same visibility. ``parts``: the messages already split (lane T3, V9)."""
+        rest follow, with the same visibility. ``parts``: the messages already split (lane T3, V9). ``view``: buttons
+        on the last message (lane Nb)."""
         parts = parts or split_message(text)
-        await interaction.response.send_message(parts[0], ephemeral=not public)
-        for part in parts[1:]:
-            await interaction.followup.send(part, ephemeral=not public)
+        last = len(parts) - 1
+        extra = {"view": view} if view is not None and last == 0 else {}
+        await interaction.response.send_message(parts[0], ephemeral=not public, **extra)
+        for n, part in enumerate(parts[1:], start=1):
+            extra = {"view": view} if view is not None and n == last else {}
+            await interaction.followup.send(part, ephemeral=not public, **extra)
 
     def _table_scope(self, interaction: discord.Interaction):
         """The participant context for a table roll here: set when the caller plays in this channel's active
@@ -231,8 +235,12 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
+        nxt = None
+        if written and w.outcome == "con_roll":     # lane Nb, N3: the CON roll, and staying conscious with Luck
+            from apps.discord_bot.pulp_next import WoundNextView
+            nxt = WoundNextView(ctx, str(interaction.id))
         await self._send(interaction, wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents, applied=written),
-                         public=hero.ctx is not None)
+                         public=hero.ctx is not None, view=nxt)
 
     @app_commands.command(name="heal", description="Roll First Aid, Medicine or a day of natural healing")
     @app_commands.describe(kind="How the hero is healed",
