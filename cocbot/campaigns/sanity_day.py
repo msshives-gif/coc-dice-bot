@@ -708,6 +708,16 @@ def insanity_refusal(conn: sqlite3.Connection, insanity_event: int, name: str) -
     return None
 
 
+def mythos_zero(conn: sqlite3.Connection, investigator_id: int, line: int = 0) -> bool:
+    """Fix FX3: whether a Mythos gain from History line "line" on (or that line's own Permanently insane) lowered Maximum Sanity so that Sanity reached 0 and the
+    Permanently insane it set is still held (no revert undoes that gain: the way out is by hand)."""
+    return conn.execute(
+        "SELECT 1 FROM campaign_events p JOIN campaign_events s ON s.event_id = p.ref_id AND s.kind=? "
+        "JOIN campaign_conditions c ON CAST(c.condition_id AS TEXT) = p.old_value AND c.removed_at IS NULL "
+        "WHERE p.kind=? AND p.investigator_id=? AND p.field=? AND (s.event_id>=? OR p.event_id=?)",
+        (MYTHOS_SAN, INSANITY, int(investigator_id), PERMANENT, int(line), int(line))).fetchone() is not None
+
+
 def bout_refusal(conn: sqlite3.Connection, news: "News", insanity_event: Optional[int] = None) -> Optional[Msg]:
     """Why a loss post's bout buttons no longer act: the loss was reverted or nothing is left of it; for the bout after
     an INT roll's success (insanity_event), the hero no longer holds that insanity. None: they act."""
@@ -716,9 +726,12 @@ def bout_refusal(conn: sqlite3.Connection, news: "News", insanity_event: Optiona
     if insanity_event is not None and insanity_refusal(conn, insanity_event, news.name) is not None:
         return Msg("fx_y_bout_gone", name=news.name)
     if insanity_event is None and conn.execute(          # fix FX2: "already insane" must still be so at the press
-            "SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND removed_at IS NULL AND "
-            "bot_key IN ('indefinite', 'temporary', 'permanent')",
-            (int(news.campaign_id), int(news.investigator_id))).fetchone() is None:
+            "SELECT 1 FROM campaign_conditions c JOIN campaign_events e ON e.kind=? AND e.old_value = "
+            "CAST(c.condition_id AS TEXT) WHERE c.campaign_id=? AND c.investigator_id=? AND c.removed_at IS NULL AND "
+            "c.bot_key IN ('indefinite', 'temporary', 'permanent') AND e.event_id<? AND IFNULL(e.ref_id, 0)<>?",
+            (INSANITY, int(news.campaign_id), int(news.investigator_id), int(news.event_id),   # fix FX3: held at the
+             int(news.event_id))).fetchone() is None:                                         # loss, as _bout_again
+
         return Msg("fx2_bout_not_insane", name=news.name)
     return None
 

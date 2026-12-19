@@ -59,8 +59,9 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
     carries Reduce with Luck too (the INT line says which comes first). earlier (fix FX2): the loss was of an earlier
     game day, so no insanity is announced for it (withdrawn_lines says what stands)."""
     st = news.state
-    lines = [render("s2_day_line", lang, day=st.day, lost=st.lost, at=st.threshold, start=st.start_san)
-             if st.threshold is not None else render("s2_day_line_none", lang, day=st.day, lost=st.lost)]
+    pre = "fx3_" if earlier else ""             # fix FX3: an earlier day's loss is "that day", not "today"
+    lines = [render(pre + "s2_day_line", lang, day=st.day, lost=st.lost, at=st.threshold, start=st.start_san)
+             if st.threshold is not None else render(pre + "s2_day_line_none", lang, day=st.day, lost=st.lost)]
     if news.int_roll:
         if news.int_rolled:
             lines.append(render("s2_int_line_done", lang, loss=news.loss))
@@ -433,6 +434,7 @@ def mythos_text(res: SD.MythosResult, keeper_id: object, lang: str) -> str:
     if getattr(res, "permanent", False):                  # fix FX2: the lowered maximum brought Sanity to 0
         text += "\n" + render("s2_permanent", lang, name=res.name,
                               label={c: render("s2_cond_permanent", c) for c in ("en", "zh")})
+        text += "\n" + render("fx3_mythos_way", lang)      # fix FX3: the way out is by hand
     return text
 
 

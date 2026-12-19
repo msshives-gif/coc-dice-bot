@@ -32,7 +32,7 @@ from cocbot.characters.service import (
     touch,
 )
 from cocbot.db import repo_investigators as repo
-from cocbot.i18n import Msg, render
+from cocbot.i18n import Msg, localize, render
 
 ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER = "keeper", "assistant", "player"
 KEEPER_ROLES = (ROLE_KEEPER, ROLE_ASSISTANT)
@@ -828,7 +828,7 @@ class CampaignService:
         if ev.reverted_by_event_id is not None:
             raise InvalidState(Msg("already_reverted"))
         if not ev.revertible:
-            raise InvalidState(Msg("not_revertible"))
+            raise InvalidState(self._mythos_way(Msg("not_revertible"), ev))
         entry = self.entry(actor_id, campaign_id, ev.investigator_id)  # participant must still be active
         if ev.kind == "hp_hit" or (ev.kind in ("resource", RECOVERY_EVENT) and ev.field == "hp"):
             from cocbot.pulp.states import later_lines      # fix run X: hit points are reverted newest first
@@ -841,8 +841,8 @@ class CampaignService:
                 p = self._participant(campaign_id, ev.investigator_id)
                 current = getattr(p, ev.field)
                 if str(current) != ev.new_value:
-                    raise InvalidState(Msg("changed_since", field=ev.field.upper(), current=current,
-                                           expected=ev.new_value))
+                    raise InvalidState(self._mythos_way(Msg("changed_since", field=ev.field.upper(), current=current,
+                                                            expected=ev.new_value), ev))
                 old = None if ev.old_value in (None, "None") else int(ev.old_value)
                 maximum = resource_max(entry.investigator, ev.field)
                 if old is not None and maximum is not None:     # lane Un fix, F3: never above a lowered maximum
@@ -896,25 +896,27 @@ class CampaignService:
                                                    raised=san_change)
         return self._event(campaign_id, new_id)  # type: ignore[return-value]
 
+    def _mythos_way(self, refusal: Msg, ev: Event) -> Msg:
+        """Fix FX3: a refusal on a line before (or of) a Mythos gain that set Permanently insane says the way out."""
+        from cocbot.campaigns.sanity_day import mythos_zero
+        if ev.investigator_id is None or not mythos_zero(self.conn, ev.investigator_id, ev.id):
+            return refusal
+        return Msg("fx3_refused_way", refusal={c: localize(refusal, c) for c in ("en", "zh")},
+                   way={c: render("fx3_mythos_way", c) for c in ("en", "zh")})
+
     NEWEST_FIRST_SHOWN = 3      # fix run X: the later lines a refused revert names, at most (fix FX2: 3, so one
     NEWEST_LINE_MAX = 160       # message holds the refusal in every language setting); each line cut to this
 
     def _stuck_line(self, campaign_id: int, ev: Event) -> Optional[str]:
         """Fix FX2: why a later line standing in the way cannot itself be reverted through History (None: it can):
         "avoid_death" for Avoiding Certain Death's hit points, "fixed" for any other line no revert undoes (Pulp
-        healing), or a mark's removal that mark_back_refusal would refuse."""
+        healing). Fix FX3: a line refused only now (a mark's removal that does not fit yet) is not one of them."""
         if ev.kind == "pulp_hp":
             r = self.conn.execute("SELECT kind FROM pulp_events WHERE event_id=?", (ev.ref_id,)).fetchone() \
                 if ev.ref_id is not None else None
             return "avoid_death" if r is not None and r[0] == "avoid_death" else "fixed"
         if not ev.revertible:
             return "fixed"
-        if ev.kind == "condition_remove" and ev.ref_id is not None:
-            from cocbot.pulp.states import mark_back_refusal
-            k = self.conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=?",
-                                  (ev.ref_id,)).fetchone()
-            if k is not None and mark_back_refusal(self, campaign_id, ev.investigator_id, k[0]) is not None:
-                return "fixed"
         return None
 
     def _newest_first(self, campaign_id: int, name: str, later: Sequence[int]) -> Msg:
@@ -924,6 +926,8 @@ class CampaignService:
         from cocbot.ui.keeper_text import event_line
         events = [e for e in (self._event(campaign_id, i) for i in later) if e is not None]
         stuck = [(e, why) for e, why in ((e, self._stuck_line(campaign_id, e)) for e in events) if why]
+        if stuck and stuck[0][0] is not events[0]:     # fix FX3: only the newest line decides; it is reverted next
+            stuck = []
 
         def cut(text: str) -> str:
             if len(text) <= self.NEWEST_LINE_MAX:

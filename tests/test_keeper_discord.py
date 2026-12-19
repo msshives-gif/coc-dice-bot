@@ -265,6 +265,30 @@ class KeeperDiscordTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM campaign_conditions WHERE removed_at IS NULL"
                                           ).fetchone()[0], 0)
 
+    def test_history_pages_skip_no_line_with_long_reasons(self):
+        """Fix FX3: a page cut by the message's length while Older stepped by 15 skipped lines."""
+        from apps.discord_bot.keeper_views import render_history
+        from apps.discord_bot.views import Ctx
+        from cocbot.campaigns.service import CampaignService
+        cid = self.setup_campaign()
+        with self.conn() as conn:
+            for luck in range(20, 36):
+                CampaignService(conn).adjust(KEEPER, cid, self.ada_id, {"luck": luck}, reason="r" * 199, confirmed=True)
+        embed, view = self.build(lambda: render_history(Ctx(self.db, KEEPER, GUILD), cid, self.ada_id))
+        seen = []
+        while True:
+            ids = [int(line.split(" · ")[0][1:]) for line in embed.description.split("\n") if line.startswith("#")]
+            self.assertIn(f"lines {len(seen) + 1}–{len(seen) + len(ids)}", embed.description)
+            seen += ids
+            if view.older_button.disabled:
+                break
+            click = it(KEEPER)
+            self.arun(view.older_button.callback(click))
+            embed, view = click.response.calls[0][2]["embed"], click.response.calls[0][2]["view"]
+        self.assertEqual(seen, sorted(set(seen), reverse=True))
+        with self.conn() as conn:
+            self.assertEqual(seen, [e.id for e in CampaignService(conn).history(KEEPER, cid, self.ada_id, limit=99)])
+
     def test_conditions_add_and_remove(self):
         from apps.discord_bot.keeper_views import ConditionModal, render_detail
         from apps.discord_bot.views import Ctx

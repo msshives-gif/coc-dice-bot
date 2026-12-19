@@ -1177,6 +1177,8 @@ Other limits:
 - the family's own skill of Fighting and Firearms is listed at 00 (Art/Craft at 05, Science and Custom skill at 01)
   in the full skills list, as the way to name one; a Fighting or Firearms specialization named on a screen and not
   saved yet shows that 00 in a points form's label until the save, which uses the base given;
+- two **Choices** panels open at once are not checked against each other: a pick named in an older panel can
+  overwrite one saved since in a newer panel, without a warning. Close an old panel before opening another;
 - an own language's name can be changed but not cleared;
 - a specialization in use is shared with every player and is not renamed by the bot; its spelling is
   the first one saved. The naming menu shows at most 25 (the book's suggestions, then the hero's own,

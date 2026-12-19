@@ -3665,6 +3665,14 @@ CATALOG: Dict[str, tuple] = {
     "fx2_reduce_reverted": ("The Sanity the reduction with Luck gave back was reverted, so the full loss of {loss} stands: SAN is {san} now.",
                             "用幸运减少损失时退回的理智已被撤销，因此完整的 {loss} 点损失仍然有效：当前理智为 {san}。"),
     "fx2_history_page": ("Page {page}: lines {first}–{last}, newest first.", "第 {page} 页：第 {first}–{last} 条，最新的在前。"),
+    "fx3_mythos_way": ("🐙 No revert undoes the Mythos gain that brought Sanity to 0: correct Cthulhu Mythos on the sheet, set Sanity with `/keeper adjust`, and remove *Permanently insane* on the Console.",
+                       "🐙 任何撤销都不会退回使理智降到 0 的神话提升：请在角色卡上修正克苏鲁神话，用 `/keeper adjust` 设定理智，并在控制台上移除*永久疯狂*。"),
+    "fx3_marks_removed": ("🏷️ Pulp has no rules for Major Wound or Stabilised: those marks were removed from these investigators (Dead, Dying and Unconscious stay where they still fit the hit points; the lines below name any that do not):",
+                          "🏷️ Pulp 没有重伤或稳定的规则：已从以下调查员身上移除这些标记（死亡、濒死与昏迷在仍符合生命值时保留；下方各行列出不再符合的标记）："),
+    "fx3_s2_day_line": ("🧠 Day {day}: Sanity lost that day {lost} · indefinite insanity at {at} (a fifth of {start})",
+                        "🧠 第 {day} 天：当天已失去理智 {lost} · 达到 {at} 即陷入不定期疯狂（{start} 的五分之一）"),
+    "fx3_s2_day_line_none": ("🧠 Day {day}: Sanity lost that day {lost}", "🧠 第 {day} 天：当天已失去理智 {lost}"),
+    "fx3_refused_way": ("{refusal}\n{way}", "{refusal}\n{way}"),
     # --- END fx2 ----------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
