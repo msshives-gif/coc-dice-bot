@@ -813,7 +813,8 @@ The paper investigator sheet's other parts are on the bot's sheet too (migration
   hero gets no such line.
 - **Weapons.** Any number up to 20, each with a name, the skill it uses (one this investigator's ruleset offers),
   damage as text (`1D8+DB`), range, attacks, ammo and a malfunction number (1-100, and "00" is read as 100, as the
-  Pulp table writes it: p. 257); attacks, ammo, malfunction and impales share the form's last box. Sweep P: the parts
+  Pulp table writes it: p. 257); attacks, ammo, malfunction, impales and (batch 15, lane A) the magazine's size share
+  the form's last box, in that order. Sweep P: the parts
   are separated by `;` (also "；" and "|"), or by a slash with a space on at least one side (`1 / 6 / 100`, as
   before); a slash with no space beside it belongs to the value, as the weapon tables write attacks (`1/2`) and
   magazines (`20/30`), so `1/2 ; 1 ; 96` and `1/2 / 1 / 96` both give attacks 1/2, ammo 1, malfunction 96, and
@@ -1498,8 +1499,7 @@ Other limits:
   back. A Firearms or Bow skill in an opposed roll is not judged at all: the comparison says how the book resolves a
   shot (the shooter's own `/check`; diving for cover). An opposed roll using a Firearms skill is always read as a shot,
   even when the other side rolled something that is not a defence (a characteristic, say).
-  A single shot uses a round only when its damage is rolled, so a miss leaves the ammo count as it was. A
-  Throw made with a weapon picked (or unarmed) cannot be pushed (ours: read as an attack). Which
+  A Throw made with a weapon picked (or unarmed) cannot be pushed (ours: read as an attack). Which
   weapons the tables treat apart from their family is a short name list (`data/combat_weapons.json`); a weapon not
   on it takes its family's defaults, and every damage post says what it assumed;
 - combat, closing sweep C: a chainsaw's malfunction number is not judged (its doubled fumble range is); fix run FXCLC:
@@ -1511,12 +1511,18 @@ Other limits:
   is held in memory only (after a restart it no longer answers, and nothing was rolled); a weapon cannot be changed
   after the roll; a number roll takes a list weapon only (no sheet), and not on an opposed roll (refused in words);
   whether a list weapon is on the sheet is told by its name for that skill, so a renamed copy is offered again;
+- combat, batch 15 lane A (ammunition, docs/ROLLS.md section 13): a gun already on a sheet has no magazine size until
+  the player gives it (Reload asks once, or the weapon form's fifth part); a count that is not a plain number (`20/30`)
+  is not kept, nor a gun's from the weapons list that is not on the sheet; a magazine of 1 keeps no count, so the bot
+  never says such a gun is empty; a Keeper's concealed `/keeper check` takes no round (it asks no weapon); Reload
+  fills the magazine in one press and takes no time on the bot (what reloading costs in the round is the Keeper's);
+  the refusal's and the shotgun question's buttons are held in memory only (after a restart they no longer answer,
+  and nothing was rolled);
 - combat, sweep D (docs/ROLLS.md section 13): the weapons list holds the 1920s and 1930s weapons of both books'
   tables, not those of modern days, nor demolitions, mines and artillery; a magazine with several sizes is entered at
   the first; a blast's falling off with distance, burn and stun are the Keeper's. Several shots (`/check shots:`) take
-  no Luck (ours, as automatic fire); a double barrel's two barrels go at one target on one post (two targets: two
-  `/check` rolls, the second with its penalty die, as the post says); other shots can be split between targets at
-  Apply, hit by hit. Heavy Hitter is paid after its melee hit and before its Roll damage (ours: the book ties the die to
+  no Luck (ours, as automatic fire); a shotgun's two shots asked to go at one target go to one participant on one post
+  (batch 15, lane A); other shots can be split between targets at Apply, hit by hit. Heavy Hitter is paid after its melee hit and before its Roll damage (ours: the book ties the die to
   dealing the damage); a payment with no such hit is refused, nothing spent. fx13y: when a tie broken with Luck or a
   Keeper's swap of the attacker takes that hit away before its damage is rolled, the payment is given back (a Luck
   line "Heavy Hitter's Luck given back" in the campaign's history, and a pulp_events row the other way, once) and the

@@ -214,10 +214,11 @@ class RollService:
     # --- recording -------------------------------------------------------------------------
     def roll_check(self, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
                    channel_id: Optional[object] = None, bonus_penalty: int = 0,
-                   difficulty: str = REGULAR, commit: bool = True, pick=None) -> Roll:
+                   difficulty: str = REGULAR, commit: bool = True, pick=None, rounds: bool = True) -> Roll:
         """Roll the dice for ``plan`` and store the result permanently. ``commit=False``: the caller owns the
         transaction (a talent declared with the roll is paid and recorded in the same one, lane T2). Batch 15, lane W:
-        ``pick`` is the weapon picked before the roll (cocbot.combat_pick), stored with it."""
+        ``pick`` is the weapon picked before the roll (cocbot.combat_pick), stored with it. Lane A: with ``rounds`` (a
+        single attack) its round comes off a sheet gun's count here (cocbot.combat_ammo.take_round; 0 refuses)."""
         if difficulty not in DIFFICULTIES:
             raise ValidationError(Msg("difficulty_invalid", modes=", ".join(DIFFICULTIES)))
         dice = roll_d100_bonus_penalty_candidates(bp=bonus_penalty)
@@ -248,6 +249,9 @@ class RollService:
             if pick is not None:                        # batch 15, lane W: the weapon, with the roll
                 from cocbot.combat_pick import store
                 store(self.conn, roll_id, pick)
+                if rounds:                              # batch 15, lane A: the round, hit or miss, at the roll
+                    from cocbot.combat_ammo import take_round
+                    take_round(self.conn, roll_id, inv.id if inv else None, pick, target.key, dice.chosen)
             if plan.private and plan.context is not None:
                 self.campaigns.record_roll(
                     plan.context, f"#{roll_id} {target.label} {target.value} ({difficulty}): "

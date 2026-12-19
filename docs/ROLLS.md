@@ -374,13 +374,20 @@ What decides what:
   malfunction number (the weapon picked before the roll, as it was then; batch 15) is judged at the roll: a roll at or
   above the number does not fire, whatever the level: the post says so, and it offers no Luck (Luck buys no hit off a
   malfunction), no tick and no damage. A Keeper's number roll made with a list gun is judged the same way. The Pulp spend of 10 Luck
-  (`/pulp shrug_fumble`) stops the jam's trouble and leaves the shot a miss. A single shot's damage roll takes one
-  round off the weapon's ammo when it is a plain number ("Ammo 6 → 5 on the sheet"); at 0 the post says the sheet
-  shows the weapon empty and takes nothing (the count may be stale: nothing is refused). A shot that misses uses no
-  round here (ours: the round comes off with the damage roll). A sheet weapon's count is read from the sheet as it is
-  then; a list weapon not on the sheet has none. One attack takes one round: a roll that
-  replaces another (a talent applied after the roll) takes none when the roll it replaces already took one, and its
-  post says so (fixes FX12B).
+  (`/pulp shrug_fumble`) stops the jam's trouble and leaves the shot a miss.
+- **Ammunition** (batch 15, lane A; `cocbot/combat_ammo.py`): a single attack (a `/check`, either side of an opposed
+  roll) with a gun or bow picked from the sheet takes one round off the weapon's count at the roll, hit or miss, in the
+  roll's own transaction, and the roll's post says so ("Ammo 6 → 5 on the sheet"). A roll that is its weapon's
+  malfunction did not fire and takes none (ours, as a jammed shot of several). A talent's replacement roll, a Luck
+  spend and **Roll damage** take nothing more: one attack, one round. At 0 rounds the attack is refused before
+  anything is rolled, privately, with one **Reload** button: it sets the count to the magazine's size, asking the size
+  once in a small form when it is not known yet (kept with the weapon); the player then rolls again. The sheet's
+  weapons page has **Reload** for the selected weapon too. A weapon whose magazine holds 1 keeps no count and is never
+  refused; a count that is not a plain number is left alone; a gun picked from the list that is not on the sheet has no
+  count, and the roll's post says so in a line. The magazine's size is filled when a weapon is taken from the weapons
+  list (its magazine; none for a list entry with several sizes), given as the weapon form's fifth part, or asked by
+  Reload; a weapon added with a size and no count starts full (ours). A gun already on a sheet has no size until the
+  player gives it.
 - **The chainsaw** (Keeper Rulebook p. 406, Pulp Cthulhu p. 262; closing sweep C): a weapon whose whole name is one of
   the names of the `data/combat_weapons.json` or weapons-list entry marked `"fumble": "double"` (fix run FXCLC: by
   identity, so "Chainsaw Charlie's knife" is not one) has twice the usual fumble chance: the
@@ -431,7 +438,8 @@ What decides what:
   single shot that is a malfunction is headed as a failure on its own post and listed as a malfunction in `/rolls`. The weapon picked
   before the volleys is used (batch 15; the post names it): it must fire bursts, and **No weapon** is taken only with
   Submachine Gun or Machine Gun (its rounds counted by hand, no damage). The ammo is taken off when it is a plain number; more bullets
-  than it holds is refused. Luck: an ordinary firearm roll can take Luck and cannot be pushed; on automatic fire the
+  than it holds is refused in words naming what is left, and at 0 the fire is refused with **Reload**, as a single
+  shot (batch 15, lane A); a gun from the list keeps no count, and the post says so. Luck: an ordinary firearm roll can take Luck and cannot be pushed; on automatic fire the
   summary offers no Luck (ours: one button per volley would flood the channel) and says so, and a volley's own roll
   refuses it (`/rolls` says so). The post names the range and the weapon's base range as a ranged check does. The
   improvement tick is offered for the first volley that earns one. A declared talent is refused on automatic fire.
@@ -515,28 +523,36 @@ What decides what:
   up to N single shots in the round, and when more than one is fired every shot takes one penalty die (p. 113 for
   handguns; p. 114 the same for semi-automatic single shots; the tables' legend). A plain number above 1 ("2", Pulp
   Cthulhu's semi-automatic 12-gauge, where the Keeper Rulebook prints "1 (2)") is read as "1 (N)" (ours: both books'
-  rule for several single shots), so the same gun behaves the same under both rulesets. "1 or 2": a double barrel;
-  both barrels at one target take no penalty die (the legend: a shotgun firing twice at one target), and that is
-  what `shots:2` rolls; at two targets the second barrel takes one, so the player fires them as two `/check` rolls,
-  the second with `bonus_penalty:-1`, each with its own post and Apply (the post says how). fx13y: "1 or 2" is read as
+  rule for several single shots), so the same gun behaves the same under both rulesets. "1 or 2": a double barrel.
+  A shotgun's two shots (batch 15, lane A, item 25; both books' legends, Keeper Rulebook p. 405 and Pulp Cthulhu
+  p. 261: a shotgun's second shot at the same target takes no penalty die, at another target one): `shots:2` with a
+  shotgun first asks the roller, privately, one target or two (nothing is rolled before the answer). One target:
+  neither shot takes a penalty die, and Apply gives both hits to one participant. Two targets: the second shot takes
+  one penalty die, the first none, and the hits are applied one at a time. A shotgun is a Rifle/Shotgun weapon whose
+  damage changes with range (`4D6/2D6/1D6`, the sawed-off's two bands) or a double barrel (ours: the elephant gun's
+  two barrels are read the same way). So the semi-automatic 12-gauge ("1 (2)" in the Keeper Rulebook, "2" in Pulp
+  Cthulhu) no longer takes a penalty die on both shots at one target. Pulp Cthulhu's table gives its double-barrelled
+  12-gauge "1" where the Keeper Rulebook gives "1 or 2"; the list keeps each book's value. fx13y: "1 or 2" is read as
   two barrels only on a weapon of the Rifle/Shotgun skill (the books' double-barrelled guns, the shotguns and the
   elephant gun, are all of it; the bot tells by the weapon's skill); on a weapon of any other skill it is read as
   "1 (2)", each shot with its penalty die (ours). A hero holding Rapid
   Fire takes no penalty die on Handgun shots (Pulp Cthulhu p. 25) when the talent acts on the roll: a Pulp campaign,
   talents not suspended by Amnesia, and not `talents:False`; otherwise the post says in a line that Rapid Fire was
   left out and why (cocbot.combat.talent_off, the question every talent use asks). More than the weapon allows, more than a
-  numeric ammo count holds, **No weapon**, or `shots` with `bullets` or `opposed` is refused
-  in words and nothing is rolled.
+  numeric ammo count holds (the words name what is left; at 0, **Reload** is offered: batch 15, lane A), **No weapon**,
+  or `shots` with `bullets` or `opposed` is refused in words and nothing is rolled.
   Each shot is a recorded roll at the dice and difficulty asked (range first, as a single shot); a malfunction (the
   weapon's number, firearms and bows) fires nothing and stops the rest; each hit's damage is rolled at once, as a
   single shot's (its own level: Extreme impales or maxes, very long range only on 01; a thrown weapon's share of the
   damage bonus), in one post shaped as automatic fire's, with Armour and Apply, one hit at a time; fx13c: with more
   than one hit, Apply asks which hits go to the participant picked, and the hits left stay on the post for another
-  Apply (several shots can go to several targets), the post listing who took which shot. fx13y: both barrels of a
-  double barrel went at one target, so their Apply asks for one participant and gives both hits to it; and every hit
+  Apply (several shots can go to several targets), the post listing who took which shot. fx13y: both shots at one
+  target (a double barrel's before batch 15; a shotgun's answered "One target" since) go to one participant: their
+  Apply asks for one participant and gives both hits to it; and every hit
   is checked again at the press, so a chooser opened before another Keeper applied that hit is refused in words
   ("Already applied: hit 1 (to Erin)") and nothing is written for it. Every shot fired comes off a
-  numeric ammo count, hit or miss (not the jammed one). A jammed shot is a malfunction in `/rolls` too and earns no
+  numeric ammo count, hit or miss (not the jammed one), in the shots' own transaction; a gun from the list keeps no
+  count. A jammed shot is a malfunction in `/rolls` too and earns no
   improvement check. The tick: the first shot that earns one. Luck: not offered on the shots (ours, as on automatic
   fire: the damage is rolled with the post); the post's last line says how to roll a shot alone with `/check` for
   Luck, with the dice this post gave it, and a shot's own roll refuses it. A declared talent is refused.

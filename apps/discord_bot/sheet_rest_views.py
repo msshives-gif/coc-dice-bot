@@ -341,6 +341,11 @@ class WeaponsView(OwnedView):
                                    style=discord.ButtonStyle.success)
         self.list_button.callback = self._list  # type: ignore[assignment]
         self.add_item(self.list_button)
+        # batch 15, lane A: Reload the selected weapon (its count set to the magazine's size; the size asked once)
+        self.reload_button = _button(ctx, "b15a_btn_sheet_reload", 2, "🔄", disabled=self.selected is None,
+                                     style=discord.ButtonStyle.primary)
+        self.reload_button.callback = self._reload  # type: ignore[assignment]
+        self.add_item(self.reload_button)
         self.armour_button = armour
         self.add_button, self.edit_button, self.remove_button, self.back_button = add, edit, remove, back
 
@@ -386,6 +391,25 @@ class WeaponsView(OwnedView):
 
     async def _armour(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(ArmourSheetModal(self.ctx, self._fresh()))
+
+    async def _reload(self, interaction: discord.Interaction) -> None:
+        with get_conn(self.ctx.db_path) as conn:
+            weapon = {w.id: w for w in sr.load_weapons(conn, self.inv.id)}.get(self.selected)   # type: ignore[arg-type]
+        if weapon is None:
+            from cocbot.i18n import Msg
+            await reply_error(interaction, CharacterError(Msg("b1_weapon_gone")), self.ctx)
+            return
+        if weapon.ammo_capacity is None:            # batch 15, lane A: the magazine's size, asked once
+            await interaction.response.send_modal(ReloadSizeModal(self.ctx, self._fresh(), weapon))
+            return
+        try:
+            with get_conn(self.ctx.db_path) as conn:
+                sr.SheetRestService(conn).reload_weapon(self.ctx.owner_id, self.inv.id, weapon.id, expect_rev=self.rev)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.ctx)
+            return
+        embed, view = render_weapons(self.ctx, self.inv.id, weapon.id)
+        await interaction.response.edit_message(embed=embed, view=view)
 
     async def _back(self, interaction: discord.Interaction) -> None:
         embed, view = render_story(self.ctx, self.inv.id, "story")
@@ -532,8 +556,9 @@ class WeaponModal(RestModal):
                 skill_shown = _names(conn, [w.skill_key], "en").get(w.skill_key, w.skill_key)
         tail = None
         imp = None if w is None or w.impales is None else render("cb_yes" if w.impales else "cb_no", "en")
-        if w is not None and (w.attacks or w.ammo or w.malfunction is not None or imp):     # lane CB: impales last
-            tail = sr.tail_text(w.attacks, w.ammo, w.malfunction, imp)        # sweep P: read back as it was saved
+        if w is not None and (w.attacks or w.ammo or w.malfunction is not None or imp or w.ammo_capacity):
+            # lane CB: impales; batch 15, lane A: the magazine's size last
+            tail = sr.tail_text(w.attacks, w.ammo, w.malfunction, imp, w.ammo_capacity)  # sweep P: as it was saved
         self.name_input = _text(label("b1_w_name", ctx.lang, 45), w.name if w else None, required=True,
                                 max_length=sr.WEAPON_NAME_MAX)
         self.skill_input = _text(label("b1_w_skill_label", ctx.lang, 45), skill_shown, required=True, max_length=60,
@@ -542,8 +567,8 @@ class WeaponModal(RestModal):
                                   max_length=sr.WEAPON_TEXT_MAX, placeholder=label("b1_w_damage_ph", ctx.lang, 100))
         self.range_input = _text(label("b1_w_range_what", ctx.lang, 45), w.range if w else None,
                                  max_length=sr.WEAPON_TEXT_MAX)
-        self.tail_input = _text(label("cb_w_tail_label", ctx.lang, 45), tail, max_length=60,
-                                placeholder=label("sw_p_w_tail_ph", ctx.lang, 100))
+        self.tail_input = _text(label("b15a_w_tail_label", ctx.lang, 45), tail, max_length=70,
+                                placeholder=label("b15a_w_tail_ph", ctx.lang, 100))
         for item in (self.name_input, self.skill_input, self.damage_input, self.range_input, self.tail_input):
             self.add_item(item)
 
@@ -551,14 +576,32 @@ class WeaponModal(RestModal):
         return render_weapons(self.ctx, self.investigator_id)    # type: ignore[arg-type]
 
     def save(self, svc: sr.SheetRestService) -> None:
-        attacks, ammo, malf, impales = sr.split_weapon_tail4(self.tail_input.value)      # lane CB: impales last
+        attacks, ammo, malf, impales, size = sr.split_weapon_tail5(self.tail_input.value)  # lane A: the magazine last
         fields = dict(name=self.name_input.value, skill=self.skill_input.value, damage=self.damage_input.value,
                       weapon_range=self.range_input.value, attacks=attacks, ammo=ammo, malfunction=malf,
-                      impales=impales)
+                      impales=impales, ammo_capacity=size)
         if self.weapon is None:
             svc.add_weapon(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev, **fields)
         else:
             svc.update_weapon(self.ctx.owner_id, self.investigator_id, self.weapon.id, expect_rev=self.rev, **fields)
+
+
+class ReloadSizeModal(RestModal):
+    """Batch 15, lane A: the magazine's size of a weapon that has none yet, stored, then the weapon reloaded."""
+
+    def __init__(self, ctx: Ctx, inv: Investigator, weapon: sr.Weapon):
+        super().__init__(ctx, label("b15a_size_title", ctx.lang, 45, weapon=weapon.name[:30]), inv)
+        self.weapon = weapon
+        self.size_input = _text(label("b15a_size_field", ctx.lang, 45), None, required=True, max_length=3,
+                                placeholder=label("b15a_size_ph", ctx.lang, 100))
+        self.add_item(self.size_input)
+
+    def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
+        return render_weapons(self.ctx, self.investigator_id, self.weapon.id)    # type: ignore[arg-type]
+
+    def save(self, svc: sr.SheetRestService) -> None:
+        svc.reload_weapon(self.ctx.owner_id, self.investigator_id, self.weapon.id, self.size_input.value,
+                          expect_rev=self.rev)
 
 
 class ArmourSheetModal(RestModal):

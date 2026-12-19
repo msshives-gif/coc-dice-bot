@@ -155,6 +155,8 @@ def result_lines(conn, roll, lang: str) -> List[str]:
     for line in (weapon_line(conn, roll, lang), range_line(conn, roll, lang)):
         if line:
             out.append(line)
+    from cocbot.combat_ammo import lines as ammo_lines  # batch 15, lane A: the round taken at the roll
+    out += ammo_lines(conn, roll, lang)
     choices = damage_choices(conn, roll)
     malf = C.roll_malfunction(conn, roll)
     saw = chainsaw_line(conn, roll, lang)
@@ -257,7 +259,7 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
                 bonus: Optional[str] = None) -> Tuple[C.Damage, bool]:
     """The damage of a successful combat check, rolled once per roll (key "dmg:<roll>:pick"); (the row, whether it was
     rolled now). Batch 15, lane W: with the weapon picked before the roll (cocbot.combat_pick), its values as they were
-    then. Only the roller. A single shot takes one round off the sheet weapon's numeric ammo count. W-5: a Keeper's
+    then. Only the roller. Lane A: the round came off at the roll (cocbot.combat_ammo); nothing more here. W-5: a Keeper's
     number roll takes the attacker's damage bonus as typed (``bonus``; blank: none), and its damage is the campaign's
     when the roller keeps the campaign whose channel it was rolled in."""
     from cocbot.rolls.service import RollService
@@ -284,17 +286,10 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
             if opposed and not _still_winner(conn, roll):  # sweep D: the tie was broken with Luck
                 raise InvalidState(_not_winner(conn, roll))
             raise InvalidState(Msg("b15w_damage_gone"))
-        detail, name, live = _damage_detail(conn, roll, opposed, bonus)
-        if isinstance(detail.get("ammo"), list):
-            earlier = _round_taken(conn, roll.id)
-            if earlier is not None:                      # fx12b: one attack, one round, along a talent's replacement
-                detail["ammo"], detail["ammo_roll"], detail["ammo_weapon"] = "taken", earlier[0], earlier[1]
+        detail, name, _ = _damage_detail(conn, roll, opposed, bonus)
+        # batch 15, lane A: the round came off at the roll (cocbot.combat_ammo); the damage takes nothing more
         dmg, new = C.store_damage(conn, rkey, roll.id, user_id, _damage_campaign(conn, roll, user_id),
                                   roll.investigator_id, name, detail, commit=False)
-        ammo = detail.get("ammo")
-        if new and live is not None and isinstance(ammo, list):
-            conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
-                         (str(ammo[1]), live.id, live.ammo))
     except Exception:
         conn.rollback()
         raise
@@ -326,18 +321,6 @@ def _not_winner(conn, roll, now=None) -> Msg:
     if now is not None and C.attacker_swapped(conn, now.first.id):
         return Msg("fx12c_not_winner")
     return Msg("fx13c_not_winner")
-
-
-def _round_taken(conn, roll_id: int) -> Optional[Tuple[int, str]]:
-    """fx12b: (the roll, the weapon) when an earlier roll of this roll's chain (a roll a talent replaced) already took a
-    round off the sheet for this attack; else None."""
-    from cocbot.pulp.roll_talents import chain
-    for rid in chain(conn, int(roll_id))[:-1]:
-        for r in conn.execute("SELECT weapon_name, detail_json FROM combat_damage WHERE roll_id=? AND request_key LIKE "
-                              "'dmg:%'", (int(rid),)).fetchall():
-            if isinstance(json.loads(r[1] or "{}").get("ammo"), list):
-                return int(rid), r[0]
-    return None
 
 
 def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None):
@@ -375,9 +358,6 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None):
     if imp_row is not None:
         detail["imp_name"] = [imp_row["match"], imp_row["match_zh"]]
     live = live_weapon(conn, roll.investigator_id, pick)
-    ammo = C.plain_ammo(live.ammo) if live is not None and fam in (C.FIREARM, C.BOW) else None
-    if ammo is not None:                                 # sweep C: a single shot uses a round (none refused)
-        detail["ammo"] = [ammo, ammo - 1] if ammo > 0 else "empty"
     alts = C.parse_formula(formula)
     if alts is None:
         detail["unreadable"] = True
@@ -663,6 +643,8 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
     ammo = det.get("ammo")
     if ammo == "hand":
         lines.append(render("cb_ammo_hand", lang, used=det.get("fired", 0)))
+    elif ammo == "list":                                 # batch 15, lane A
+        lines.append(render("b15a_list_no_count", lang, weapon=d.weapon_name))
     elif ammo is not None:
         lines.append(render("cb_ammo_left", lang, before=ammo[0], after=ammo[1]))
     lines.append(render("cb_auto_no_luck", lang))
@@ -676,7 +658,6 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     one transaction keyed to the request (a replay returns what it stored). Returns (Damage, plan, new)."""
     from apps.discord_bot.main import specialization_title
     from cocbot.campaigns.checks import plan_check
-    from cocbot.combat_pick import live_weapon
     from cocbot.pulp.roll_talents import RollTalentService
     key = f"auto:{request_id}"
     done = C.damage_by_key(conn, key) if request_id is not None else None
@@ -700,8 +681,11 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         zh = skill_names(conn, "zh").get(target.key) if target.key else None
         raise InvalidState(Msg("cb_auto_not_auto", skill={"en": target.label, "zh": zh or target.label}))
     bullets = int(args.bullets)
-    live = live_weapon(conn, inv.id, pick)
-    ammo = C.plain_ammo(live.ammo) if live is not None else None
+    from cocbot.combat_ammo import EmptyGun, counted
+    got = counted(conn, inv.id, pick, target.key)        # batch 15, lane A: a count kept on the sheet
+    live, ammo = got if got is not None else (None, None)
+    if ammo is not None and ammo <= 0:                   # lane A: refused before anything is rolled, with Reload
+        raise EmptyGun(inv.id, live.id, live.name, live.ammo_capacity)
     if ammo is not None and bullets > ammo:
         raise InvalidState(Msg("cb_ammo_short", weapon=weapon.name, ammo=ammo, bullets=bullets))
     bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty)
@@ -727,7 +711,8 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             # sweep C: a Critical volley is rolled as Extreme and hits only on a critical (p. 116)
             roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id,
                                  bonus_penalty=v.bonus_penalty,
-                                 difficulty="extreme" if v.difficulty == "critical" else v.difficulty, pick=pick)
+                                 difficulty="extreme" if v.difficulty == "critical" else v.difficulty, pick=pick,
+                                 rounds=False)        # lane A: the volleys' rounds come off below, together
             if args.range:
                 conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (roll.id, args.range))
             first_roll = first_roll if first_roll is not None else roll.id
@@ -775,7 +760,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                 raise InvalidState(Msg("cb_ammo_changed"))
             detail["ammo"] = [ammo, ammo - fired]
         else:
-            detail["ammo"] = "hand"
+            detail["ammo"] = "list" if pick.source == "list" else "hand"    # lane A: a list gun keeps no count
         dmg, new = C.store_damage(conn, key, first_roll, user_id, _plan_campaign(plan), inv.id,
                                   weapon.name if weapon else "", detail, commit=False)
     except Exception:
@@ -817,7 +802,9 @@ def _shot_line(v: dict, lang: str) -> str:
 def _shots_lines(d: C.Damage, lang: str) -> List[str]:
     det = d.detail
     skill = (det.get("skill_names") or {}).get(lang) or det.get("skill") or ""
-    dice_ = render("sw_d_shots_rapid" if det.get("rapid_fire") else
+    dice_ = render("b15a_shots_same" if det.get("same_target") else
+                   "b15a_shots_two" if det.get("same_target") is False else
+                   "sw_d_shots_rapid" if det.get("rapid_fire") else
                    "sw_d_shots_penalty" if det.get("penalty") else
                    "fx13c_shots_barrels" if det.get("barrels") else "fx13c_shots_no_penalty", lang)
     lines = [render("sw_d_shots_head", lang, hero=det.get("hero") or "?", weapon=d.weapon_name, n=det["n"],
@@ -864,10 +851,14 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
     ammo = det.get("ammo")
     if ammo == "hand":
         lines.append(render("sw_d_shots_ammo_hand", lang, used=det.get("fired", 0)))
+    elif ammo == "list":                                 # batch 15, lane A
+        lines.append(render("b15a_list_no_count", lang, weapon=d.weapon_name))
     elif ammo is not None:
         lines.append(render("cb_ammo_left", lang, before=ammo[0], after=ammo[1]))
     # fx13c: the hint names the dice each shot rolled alone takes, as this post gave them (docs/ROLLS.md)
-    if "barrels" in det:
+    if "same_target" in det:                             # batch 15, lane A: a shotgun's two shots
+        lines.append(render("fx13c_shots_foot_clean" if det["same_target"] else "b15a_shots_foot_two", lang))
+    elif "barrels" in det:
         lines.append(render("fx13c_shots_foot_penalty" if det.get("penalty") and not det.get("rapid_fire") else
                             "fx13c_shots_foot_barrels" if det.get("barrels") else "fx13c_shots_foot_clean", lang))
     else:                                                # a post rolled before fx13c keeps its own words
@@ -932,13 +923,25 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     if C.max_shots(weapon.attacks, weapon.skill_key)[0] < n:
         raise InvalidState(Msg("sw_d_shots_too_many", weapon=weapon.name, attacks=weapon.attacks or "1",
                                most=C.max_shots(weapon.attacks, weapon.skill_key)[0], n=n))
-    live = live_weapon(conn, inv.id, pick)
-    ammo = C.plain_ammo(live.ammo) if live is not None and fam in (C.FIREARM, C.BOW) else None
+    from cocbot.combat_ammo import EmptyGun, counted
+    got = counted(conn, inv.id, pick, target.key)        # batch 15, lane A: a count kept on the sheet
+    live, ammo = got if got is not None else (None, None)
+    if ammo is not None and ammo <= 0:                   # lane A: refused before anything is rolled, with Reload
+        raise EmptyGun(inv.id, live.id, live.name, live.ammo_capacity)
     if ammo is not None and n > ammo:
         raise InvalidState(Msg("sw_d_shots_ammo", weapon=weapon.name, ammo=ammo, n=n))
     _, penalty = C.max_shots(weapon.attacks, weapon.skill_key)
     penalty = penalty and n > 1                          # fx13c: one shot alone takes none (K p. 405)
     two_barrels = C.barrels(weapon.attacks, weapon.skill_key) and n > 1
+    # batch 15, lane A (item 25; Keeper Rulebook p. 405, Pulp Cthulhu p. 261): a shotgun's two shots, asked whether at
+    # one target (no penalty die, both hits to one participant) or at two (the second shot with a penalty die)
+    same_target = getattr(args, "same_target", None)
+    two_shot = n == 2 and C.shotgun(weapon.skill_key, weapon.attacks, weapon.damage)
+    if two_shot and same_target is None:
+        raise TargetsNeeded()
+    second_penalty = False
+    if two_shot:
+        penalty, two_barrels, second_penalty = False, bool(same_target), not same_target
     rapid, rapid_off = False, None
     if penalty and target.key == "handgun" and "rapid_fire" in tuple(inv.talents or ()):
         # fx13c: the question every talent use asks (cocbot.combat.talent_off), and /check talents:False
@@ -960,8 +963,13 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     try:
         rows, hits, fired, stopped, first_roll = [], [], 0, 0, None
         for i in range(1, n + 1):
-            roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=bp,
-                                 difficulty=difficulty, talents_on=args.talents is not False, pick=pick)
+            shot_bp = bp
+            if second_penalty and i == 2:                # lane A: the second target's shot
+                from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
+                shot_bp = max(-MAX_BONUS_PENALTY_DICE, bp - 1)
+            roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=shot_bp,
+                                 difficulty=difficulty, talents_on=args.talents is not False, pick=pick,
+                                 rounds=False)        # lane A: the shots' rounds come off below, together
             if args.range:
                 conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (roll.id, args.range))
             first_roll = first_roll if first_roll is not None else roll.id
@@ -996,7 +1004,8 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                   "formula": weapon.damage or "", "used": C.formula_text(terms) if terms else "",
                   "unreadable": terms is None, "impales": imp, "family": fam, "imp_src": imp_src,
                   "share": share, "share_src": share_src,
-                  **({"imp_name": [imp_row["match"], imp_row["match_zh"]]} if imp_row else {})}
+                  **({"imp_name": [imp_row["match"], imp_row["match_zh"]]} if imp_row else {}),
+                  **({"same_target": bool(same_target)} if two_shot else {})}
         if ammo is not None:
             cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
                                (str(ammo - fired), live.id, live.ammo))
@@ -1004,7 +1013,11 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                 raise InvalidState(Msg("cb_ammo_changed"))
             detail["ammo"] = [ammo, ammo - fired]
         elif fam in (C.FIREARM, C.BOW):
-            detail["ammo"] = "hand"
+            lw = live_weapon(conn, inv.id, pick)
+            if pick.source == "list":                    # lane A: a list gun keeps no count
+                detail["ammo"] = "list"
+            elif lw is None or lw.ammo_capacity != 1:    # lane A: a magazine of 1 keeps none
+                detail["ammo"] = "hand"
         dmg, new = C.store_damage(conn, key, first_roll, user_id, _plan_campaign(plan), inv.id,
                                   weapon.name, detail, commit=False)
     except Exception:
@@ -1014,8 +1027,14 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     return dmg, plan, new
 
 
+class TargetsNeeded(Exception):
+    """Batch 15, lane A: a shotgun's two shots, not yet said to go at one target or at two: nothing is rolled; the
+    roller is asked (apps/discord_bot/ammo_views.TargetView) and the shots are made with CheckArgs.same_target set."""
+
+
 async def several_shots(db_path: str, interaction: discord.Interaction, args, lang: str) -> None:
     """Sweep D: /check shots: the shots, then one post (split when long) with Armour and Apply, as automatic fire."""
+    from apps.discord_bot.ammo_views import ask_targets, empty_reply
     from apps.discord_bot.sanity_day_views import send_post
     from cocbot.characters.check_target import CheckTargetError
     channel = getattr(interaction, "channel_id", None)
@@ -1023,11 +1042,15 @@ async def several_shots(db_path: str, interaction: discord.Interaction, args, la
         with get_conn(db_path) as conn:
             dmg, plan, new = shots_roll(conn, interaction.user.id, interaction.guild_id, channel, args, lang,
                                         getattr(interaction, "id", None))
+    except TargetsNeeded:                                # batch 15, lane A: one target or two, asked first
+        await ask_targets(db_path, interaction, args, lang)
+        return
     except CheckTargetError as e:
         await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
     except CharacterError as e:
-        await _say(interaction, _err(e, lang))
+        if not await empty_reply(db_path, interaction, e, lang):     # lane A: an empty gun offers Reload
+            await _say(interaction, _err(e, lang))
         return
     text = damage_text(dmg, lang)
     if not new:
@@ -1054,6 +1077,7 @@ def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str) -> Tuple
 
 async def auto_fire(db_path: str, interaction: discord.Interaction, args, lang: str) -> None:
     """/check bullets: the volleys, then one summary post (split when long) with Armour and Apply."""
+    from apps.discord_bot.ammo_views import empty_reply
     from apps.discord_bot.sanity_day_views import send_post
     from cocbot.characters.check_target import CheckTargetError
     channel = getattr(interaction, "channel_id", None)
@@ -1065,7 +1089,8 @@ async def auto_fire(db_path: str, interaction: discord.Interaction, args, lang: 
         await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
     except CharacterError as e:
-        await _say(interaction, _err(e, lang))
+        if not await empty_reply(db_path, interaction, e, lang):     # batch 15, lane A: an empty gun offers Reload
+            await _say(interaction, _err(e, lang))
         return
     text = damage_text(dmg, lang)
     if not new:

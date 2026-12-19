@@ -55,7 +55,9 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
         await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
     except CharacterError as e:
-        await _reply(interaction, _err(e, lang))
+        from apps.discord_bot.ammo_views import empty_reply      # batch 15, lane A: an empty gun offers Reload
+        if not await empty_reply(db_path, interaction, e, lang):
+            await _reply(interaction, _err(e, lang))
         return
     view = OpposedView(db_path, roll, interaction.user.display_name, lang)
     await interaction.response.send_message(embed=view.embed(roll, started=True), view=view)
@@ -153,7 +155,9 @@ class OpposedModal(discord.ui.Modal):
             await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return
         except CharacterError as e:
-            await _reply(interaction, _err(e, lang))
+            from apps.discord_bot.ammo_views import empty_reply  # batch 15, lane A: an empty gun offers Reload
+            if not await empty_reply(p.db_path, interaction, e, lang):
+                await _reply(interaction, _err(e, lang))
             return
         if out.already:
             await _reply(interaction, f"{render('po_already', lang)}\n{p.text(out, lang)}")

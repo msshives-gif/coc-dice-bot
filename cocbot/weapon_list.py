@@ -89,6 +89,7 @@ def sheet_fields(entry: dict, ruleset: Optional[str], lang: str) -> Dict[str, ob
     writes_db = "DB" in v["damage"].upper()
     return {"name": v["zh"] if lang == "zh" else v["en"], "skill": v["skill"], "damage": v["damage"],
             "attacks": v["attacks"], "weapon_range": v["range"], "ammo": v["ammo"] or None,
+            "ammo_capacity": int(v["ammo"]) if str(v["ammo"] or "").isdigit() else None,     # batch 15, lane A
             "malfunction": v["malfunction"], "impales": v["impales"],
             "db_share": None if writes_db else v["db"]}
 

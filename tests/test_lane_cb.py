@@ -178,7 +178,9 @@ class CombatTests(rs.RsBase):
             self.assertEqual(c.execute("SELECT COUNT(*) FROM rolls").fetchone()[0], 2)
 
     def test_a_malfunction_and_a_round_on_a_single_shot(self):
-        """Sweep C: a revolver that jams at 96 hit on 96 and Luck could buy it; a single shot used no ammunition."""
+        """Sweep C: a revolver that jams at 96 hit on 96 and Luck could buy it; a single shot used no ammunition.
+        Batch 15, lane A: a shot took its round only when its damage was rolled, and an empty gun still fired; now the
+        round comes off at the roll, hit or miss (a jam fires none), and at 0 the shot is refused with Reload."""
         from cocbot.rolls.service import RollService
         with self.conn() as c:
             c.execute("UPDATE investigator_weapons SET malfunction=96, ammo='1' WHERE name='.38 revolver'")
@@ -188,10 +190,21 @@ class CombatTests(rs.RsBase):
         self.assertIsNone(roll.response.calls[0][2].get("view"))
         with self.conn() as c:
             self.assertEqual(RollService(c).luck_status(ALICE, 1).reason, "sw_c_luck_malf")
-        roll = self.check("Handgun", 1, 4, weapon=".38 revolver")                  # 41: a hit, and the sheet's one round is used
-        self.assertIn("Ammo 1 → 0 on the sheet", play.text_of(self.damage(roll, ".38", 5).response.calls[0]))
-        roll = self.check("Handgun", 1, 4, weapon=".38 revolver")
-        self.assertIn("shows the .38 revolver empty", play.text_of(self.damage(roll, ".38", 5).response.calls[0]))
+        roll = self.check("Handgun", 1, 4, weapon=".38 revolver")      # 41: the jam fired nothing; this takes the round
+        self.assertIn("Ammo 1 → 0 on the sheet", play.text_of(roll.response.calls[0]))
+        self.assertNotIn("Ammo", play.text_of(self.damage(roll, ".38", 5).response.calls[0]))   # nothing more
+        refused = self.check("Handgun", 1, 4, weapon=".38 revolver")
+        self.assertIn("is empty (0 rounds on the sheet): nothing was rolled", play.text_of(refused.response.calls[0]))
+        self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(2,)])
+        press = play.it(ALICE, TABLE, message=Message())                # no magazine size yet: asked once
+        self.arun(refused.response.calls[0][2]["view"].reload_button.callback(press))
+        modal = press.response.calls[0][1][0]
+        set_input(modal.size, "6")
+        done = play.it(ALICE, TABLE, message=Message())
+        self.arun(modal.on_submit(done))
+        self.assertIn("6 rounds on the sheet", play.text_of(done.response.calls[0]))
+        roll = self.check("Handgun", 8, 8, weapon=".38 revolver")      # 88: a miss takes its round too
+        self.assertIn("Ammo 6 → 5 on the sheet", play.text_of(roll.response.calls[0]))
 
     def test_impale_and_damage_bonus_follow_the_weapon(self):
         """Sweep C: shotgun shot impaled, a crossbow added half the damage bonus, a whip's written half DB was ignored
@@ -311,6 +324,35 @@ class CombatTests(rs.RsBase):
             self.assertIn(line, text)
         refused = self.check("Handgun", shots=4, weapon=".38 revolver")
         self.assertIn("fires at most 3 in a round", play.text_of(refused.response.calls[0]))
+
+    def test_a_shotguns_two_shots_at_one_target_or_two(self):
+        """Batch 15, lane A (item 25; Keeper Rulebook p. 405, Pulp Cthulhu p. 261): both shots of a semi-automatic
+        shotgun took a penalty die; now the roller says one target (none) or two (the second shot only). The list
+        weapon brings its magazine's size; the rounds come off once."""
+        from cocbot import weapon_list as WL
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_rest import SheetRestService, load_weapons
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Rifle/Shotgun", 60)
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, **WL.sheet_fields(WL.get("g12_semi"), "pulp", "en"))
+            w = load_weapons(c, self.ada_id)[-1]
+        self.assertEqual((w.attacks, w.ammo, w.ammo_capacity), ("2", "5", 5))
+
+        def two_shots(button, *dice):
+            asked = self.check("Rifle/Shotgun", shots=2, weapon=w.name)
+            self.assertIn("at one target, or at two?", play.text_of(asked.response.calls[0]))
+            play.feed(*dice)
+            press = play.it(ALICE, TABLE, message=Message())
+            self.arun(getattr(asked.response.calls[0][2]["view"], button).callback(press))
+            return "\n".join(a[0] for a, _ in press.followup.calls)
+        # two targets: shot 1 23 with no penalty die, 4D6 [1,1,1,1]; shot 2 15 or 25 with one: 25, 4D6 [2,2,2,2]
+        text = two_shots("two_button", 3, 2, 1, 1, 1, 1, 5, 1, 2, 2, 2, 2, 2)
+        for line in ("the second shot with one penalty die", "• Shot 1: #1 **23**", "• Shot 2: #2 [15, 25] **25**",
+                     "Total: **12**", "Ammo 5 → 3"):
+            self.assertIn(line, text)
+        text = two_shots("same_button", 3, 2, 1, 1, 1, 1, 5, 1, 2, 2, 2, 2)      # one target: neither takes one
+        for line in ("both at one target: no penalty die", "• Shot 2: #4 **15**", "Ammo 3 → 1"):
+            self.assertIn(line, text)
 
     def test_apply_checks_each_hit_at_the_press(self):
         """Fix run FX13Y, Y-1: a Keeper and an assistant each opened Apply on one two-hit post; the Keeper gave both hits

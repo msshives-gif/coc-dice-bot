@@ -519,6 +519,17 @@ def barrels(attacks: Optional[str], skill_key: Optional[str] = None) -> bool:
     return re.search(r"(?<![\d/])(\d+)\s*or\s*(\d+)(?![\d/])", t) is not None and "(" not in t
 
 
+def shotgun(skill_key: Optional[str], attacks: Optional[str], damage: Optional[str]) -> bool:
+    """Batch 15, lane A (Keeper Rulebook p. 405, Pulp Cthulhu p. 261: a shotgun's two shots at one target take no
+    penalty die, the second at another target takes one): a Rifle/Shotgun weapon whose damage changes with range (the
+    shotguns' "4D6/2D6/1D6", the sawed-off's two bands) or that has two barrels ("1 or 2"; ours: the elephant gun's
+    two barrels are read the same way)."""
+    if skill_key != BARREL_SKILL:
+        return False
+    alts = parse_formula(damage or "")
+    return barrels(attacks, skill_key) or (alts is not None and len(alts) > 1)
+
+
 def talent_off(conn: sqlite3.Connection, inv, ruleset: Optional[str], key: str,
                when: Optional[str] = None) -> Optional[str]:
     """fx13c: why a talent the hero holds does not act on this combat roll: "rules" (the roll's rules are not Pulp),
@@ -953,7 +964,7 @@ def clean_armour(value: object) -> Optional[int]:
 
 
 __all__ = ["AUTO_SKILLS", "BANDS", "Damage", "IMPALE", "IMPALE_WORDS", "MAXIMUM", "NORMAL", "Volley", "automatic",
-           "brutal_hit", "formula_extras", "heavy_hitter_die", "max_shots", "barrels", "talent_off",
+           "brutal_hit", "formula_extras", "heavy_hitter_die", "max_shots", "barrels", "shotgun", "talent_off",
            "band_formula", "bonus_for", "claim_apply", "clean_armour", "damage_by_id", "damage_by_key", "db_share",
            "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "parse_formula", "combat_verdict",
            "assumed_attacker", "attacker_swapped", "swap_attacker",

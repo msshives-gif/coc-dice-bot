@@ -46,6 +46,7 @@ class Weapon:
     malfunction: Optional[int] = None
     impales: Optional[int] = None          # lane CB: 1 / 0 as the player set it; None: from its skill and name
     db_share: Optional[str] = None         # sweep D: full / half / none from the weapons list; None: name and family
+    ammo_capacity: Optional[int] = None    # batch 15, lane A: the magazine's size (None: not given yet)
 
 
 @dataclass(frozen=True)
@@ -129,9 +130,9 @@ def load(conn: sqlite3.Connection, investigator_id: int) -> SheetRest:
 
 def load_weapons(conn: sqlite3.Connection, investigator_id: int) -> List[Weapon]:
     rows = conn.execute("SELECT weapon_id, name, skill_key, damage, attacks, weapon_range, ammo, malfunction, impales, "
-                        "db_share FROM investigator_weapons WHERE investigator_id=? ORDER BY weapon_id",
+                        "db_share, ammo_capacity FROM investigator_weapons WHERE investigator_id=? ORDER BY weapon_id",
                         (int(investigator_id),)).fetchall()
-    return [Weapon(int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9]) for r in rows]
+    return [Weapon(int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10]) for r in rows]
 
 
 def fellows(conn: sqlite3.Connection, investigator_id: int) -> List[Tuple[str, List[str]]]:
@@ -225,6 +226,20 @@ def _malfunction(value: object) -> Optional[int]:
     return n
 
 
+CAPACITY_MAX = 999
+
+
+def clean_capacity(value: object) -> Optional[int]:
+    """Batch 15, lane A: a magazine's size, 1-999 rounds; blank is None."""
+    s = str(value if value is not None else "").strip()
+    if not s:
+        return None
+    n = int(s) if s.isdigit() else 0
+    if not 1 <= n <= CAPACITY_MAX:
+        raise ValidationError(Msg("b15a_capacity_bad", text=s[:20], max=CAPACITY_MAX))
+    return n
+
+
 _TAIL_SEP = re.compile(r"\s*[;；|]\s*")
 _TAIL_SLASH = re.compile(r"\s+/\s*|\s*/\s+")
 
@@ -272,6 +287,11 @@ def split_weapon_tail4(text: Optional[object]) -> Tuple[Optional[str], Optional[
     None."""
     a, b, c, d = _tail_parts(text, 4)
     return a, b, c, d
+
+
+def split_weapon_tail5(text: Optional[object]) -> Tuple[Optional[str], ...]:
+    """Batch 15, lane A: "attacks / ammo / malfunction / impales / magazine" (the weapon form's last box)."""
+    return tuple(_tail_parts(text, 5))
 
 
 _YES = ("y", "yes", "1", "true", "是", "会", "能", "贯穿")
@@ -391,7 +411,7 @@ class SheetRestService:
     # --- weapons ---------------------------------------------------------------------------------------------
     def _weapon_fields(self, inv: Investigator, name: object, skill: object, damage: object, attacks: object,
                        weapon_range: object, ammo: object, malfunction: object,
-                       impales: object = KEEP) -> Dict[str, object]:
+                       impales: object = KEEP, ammo_capacity: object = KEEP) -> Dict[str, object]:
         from cocbot.db.repo_skill_defs import resolve_skill
         from cocbot.occupations.service import skill_offered
         clean_name = _short(name, "b1_w_name", WEAPON_NAME_MAX)
@@ -407,15 +427,19 @@ class SheetRestService:
                 "attacks": _short(attacks, "b1_w_attacks_what", WEAPON_TEXT_MAX),
                 "weapon_range": _short(weapon_range, "b1_w_range_what", WEAPON_TEXT_MAX),
                 "ammo": _short(ammo, "b1_w_ammo_what", WEAPON_TEXT_MAX), "malfunction": malf,
-                **({} if impales is KEEP else {"impales": clean_impales(impales)})}
+                **({} if impales is KEEP else {"impales": clean_impales(impales)}),
+                **({} if ammo_capacity is KEEP else {"ammo_capacity": clean_capacity(ammo_capacity)})}
 
     def add_weapon(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None, *,
                    name: object, skill: object, damage: object = None, attacks: object = None,
                    weapon_range: object = None, ammo: object = None, malfunction: object = None,
-                   impales: object = None, db_share: Optional[str] = None) -> Weapon:
+                   impales: object = None, db_share: Optional[str] = None, ammo_capacity: object = None) -> Weapon:
         svc = self.investigators
         with svc.writing(actor_id, investigator_id, expect_rev) as inv:
-            fields = self._weapon_fields(inv, name, skill, damage, attacks, weapon_range, ammo, malfunction, impales)
+            fields = self._weapon_fields(inv, name, skill, damage, attacks, weapon_range, ammo, malfunction, impales,
+                                         ammo_capacity)
+            if fields["ammo"] is None and fields["ammo_capacity"] is not None:
+                fields["ammo"] = str(fields["ammo_capacity"])      # lane A (ours): a new gun with no count starts full
             if db_share in ("full", "half", "none"):      # sweep D: a weapon taken from the weapons list
                 fields["db_share"] = db_share
             if len(load_weapons(self.conn, inv.id)) >= WEAPONS_MAX:
@@ -431,10 +455,11 @@ class SheetRestService:
     def update_weapon(self, actor_id: object, investigator_id: int, weapon_id: int,
                       expect_rev: Optional[int] = None, *, name: object, skill: object, damage: object = None,
                       attacks: object = None, weapon_range: object = None, ammo: object = None,
-                      malfunction: object = None, impales: object = KEEP) -> Weapon:
+                      malfunction: object = None, impales: object = KEEP, ammo_capacity: object = KEEP) -> Weapon:
         svc = self.investigators
         with svc.writing(actor_id, investigator_id, expect_rev) as inv:
-            fields = self._weapon_fields(inv, name, skill, damage, attacks, weapon_range, ammo, malfunction, impales)
+            fields = self._weapon_fields(inv, name, skill, damage, attacks, weapon_range, ammo, malfunction, impales,
+                                         ammo_capacity)
             n = self.conn.execute(
                 f"UPDATE investigator_weapons SET {', '.join(f'{c}=?' for c in fields)} "
                 f"WHERE weapon_id=? AND investigator_id=?", (*fields.values(), int(weapon_id), inv.id)).rowcount
@@ -442,6 +467,24 @@ class SheetRestService:
                 raise ValidationError(Msg("b1_weapon_gone"))
             from cocbot.specializations import drop_unused
             drop_unused(self.conn)              # the specialization the weapon named before, if nothing else uses it
+            svc._write(inv, {})
+        return next(w for w in load_weapons(self.conn, investigator_id) if w.id == int(weapon_id))
+
+    def reload_weapon(self, actor_id: object, investigator_id: int, weapon_id: int, capacity: object = None,
+                      expect_rev: Optional[int] = None) -> Weapon:
+        """Batch 15, lane A: Reload: the count set to the magazine's size; ``capacity`` (the size, when it was not known
+        yet, or given again) is stored first. A weapon with no size known and none given is refused in words."""
+        svc = self.investigators
+        with svc.writing(actor_id, investigator_id, expect_rev) as inv:
+            row = self.conn.execute("SELECT ammo_capacity FROM investigator_weapons WHERE weapon_id=? AND investigator_id=?",
+                                    (int(weapon_id), inv.id)).fetchone()
+            if row is None:
+                raise ValidationError(Msg("b1_weapon_gone"))
+            size = clean_capacity(capacity) if capacity is not None and str(capacity).strip() else row[0]
+            if size is None:
+                raise ValidationError(Msg("b15a_size_needed"))
+            self.conn.execute("UPDATE investigator_weapons SET ammo_capacity=?, ammo=? WHERE weapon_id=?",
+                              (int(size), str(size), int(weapon_id)))
             svc._write(inv, {})
         return next(w for w in load_weapons(self.conn, investigator_id) if w.id == int(weapon_id))
 
@@ -459,4 +502,4 @@ class SheetRestService:
 
 
 __all__ = ["BACKSTORY_FORMS", "BACKSTORY_KEYS", "Money", "SheetRest", "SheetRestService", "Weapon", "credit_rating",
-           "fellows", "load", "load_weapons", "money_for", "skill_values", "split_weapon_tail", "split_weapon_tail4", "tail_text"]
+           "fellows", "load", "load_weapons", "money_for", "skill_values", "split_weapon_tail", "split_weapon_tail4", "split_weapon_tail5", "tail_text", "clean_capacity"]

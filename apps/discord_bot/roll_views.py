@@ -609,6 +609,7 @@ class CheckArgs:
     shots: int = 0                          # sweep D: several shots in a round (combat_views.several_shots)
     weapon: Optional[str] = None            # batch 15, lane W: /check weapon:, the weapon named up front
     pick: Optional[object] = None           # batch 15, lane W: the weapon picked (cocbot.combat_pick.Pick)
+    same_target: Optional[bool] = None      # batch 15, lane A: a shotgun's two shots at one target (True) or two
 
 
 class PickNeeded(Exception):
@@ -714,6 +715,10 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
                 raise InvalidState(Msg("cb_range_not_ranged", skill=plan.target.label))
             bonus_penalty, difficulty = band_dice(args.range, bonus_penalty, difficulty)
         pick = args_pick(conn, plan, args, lang)     # batch 15, lane W: asked before anything is rolled
+        if pick is not None:                        # batch 15, lane A: an empty gun is refused before the dice
+            from cocbot.combat_ammo import refuse_empty
+            inv = plan.target.investigator
+            refuse_empty(conn, inv.id if inv is not None else None, pick, plan.target.key)
         out = RollTalentService(conn).check(
             plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=bonus_penalty,
             difficulty=difficulty, talents_on=args.talents, declare=declare if declare is not None else args.declare,

@@ -32,6 +32,8 @@ def weapon_line(w: Weapon, skill_name: str, value: int, lang: str) -> str:
                     ("b1_w_ammo", w.ammo), ("b1_w_malf", w.malfunction)):
         if v is not None and str(v) != "":
             bits.append(render(code, one, v=v))
+    if getattr(w, "ammo_capacity", None):           # batch 15, lane A: the magazine's size
+        bits.append(render("b15a_w_capacity", one, v=w.ammo_capacity))
     if w.impales is not None:                       # lane CB: the player's own yes/no
         bits.append(render("cb_w_impales" if w.impales else "cb_w_no_impale", one))
     return " · ".join(bits)
