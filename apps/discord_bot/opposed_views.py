@@ -143,6 +143,8 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     text = p.text(out, p.lang)
     for key in out.ticks_back:                  # fx13c: the tie's Luck changed who succeeded: the old tick goes
         text += "\n" + withdrawn_line(p.db_path, key, p.lang)
+    for b in getattr(out, "hh_back", ()):       # fx13y: a Heavy Hitter payment whose hit was taken away
+        text += "\n" + render("fx13y_hh_back_failed" if b.get("failed") else "fx13y_hh_back", p.lang, **b)
     if out.by == "ask":
         view = DefenceView(p, out)
         sent = await send(content=text[:2000], view=view, allowed_mentions=discord.AllowedMentions.none())

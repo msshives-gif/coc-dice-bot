@@ -447,28 +447,37 @@ def volley_hits(bullets: int, met: bool, extreme: bool, difficulty: Optional[str
 MAX_SHOTS = 10
 
 
-def max_shots(attacks: Optional[str]) -> Tuple[int, bool]:
+BARREL_SKILL = "rifle_shotgun"
+
+
+def max_shots(attacks: Optional[str], skill_key: Optional[str] = None) -> Tuple[int, bool]:
     """Sweep D; fx13c (Keeper Rulebook pp. 113-114, 405; Pulp Cthulhu p. 261; docs/ROLLS.md "Several shots in a round"):
     (the most shots a weapon fires in a round, whether each takes a penalty die when more than one is fired) from its
     attacks text. A number in brackets is the most, each shot with a penalty die ("1 (3)"); a plain number above 1
     ("2", Pulp's semi-automatic shotgun) is read the same way (ours: the books' rule for several single shots); "1 or 2"
     is two barrels: both at one target, no penalty die (the bot's shots post; at two targets the player fires them as
-    two /check rolls, the second with a penalty die); anything else (1, 1/2, full auto alone) is one."""
+    two /check rolls, the second with a penalty die); anything else (1, 1/2, full auto alone) is one. fx13y: "1 or 2"
+    is two barrels only on a Rifle/Shotgun weapon (skill_key: the book's double-barrelled guns, its shotguns and its
+    elephant gun, are all of that skill); on any other weapon it is read as "1 (2)", each shot with a penalty die
+    (ours: Keeper Rulebook p. 113's rule for several single shots)."""
     t = _attacks_normal(attacks or "").casefold().replace("或", " or ")
     m = re.search(r"\(\s*(\d+)\s*\)", t)
     if m:
         return max(1, min(MAX_SHOTS, int(m.group(1)))), True
     m = re.search(r"(?<![\d/])(\d+)\s*or\s*(\d+)(?![\d/])", t)
     if m:
-        return max(1, min(MAX_SHOTS, max(int(m.group(1)), int(m.group(2))))), False
+        return max(1, min(MAX_SHOTS, max(int(m.group(1)), int(m.group(2))))), skill_key != BARREL_SKILL
     m = re.fullmatch(r"\s*(\d+)\s*", t)
     if m:
         return max(1, min(MAX_SHOTS, int(m.group(1)))), True       # fx13c: as "1 (N)"
     return 1, False
 
 
-def barrels(attacks: Optional[str]) -> bool:
-    """fx13c: the attacks value is "1 or 2" (two barrels: Keeper Rulebook p. 405, Pulp Cthulhu p. 261)."""
+def barrels(attacks: Optional[str], skill_key: Optional[str] = None) -> bool:
+    """fx13c: the attacks value is "1 or 2" (two barrels: Keeper Rulebook p. 405, Pulp Cthulhu p. 261); fx13y: on a
+    Rifle/Shotgun weapon only (max_shots)."""
+    if skill_key != BARREL_SKILL:
+        return False
     t = _attacks_normal(attacks or "").casefold().replace("或", " or ")
     return re.search(r"(?<![\d/])(\d+)\s*or\s*(\d+)(?![\d/])", t) is not None and "(" not in t
 
@@ -549,14 +558,86 @@ def _side_wins(conn: sqlite3.Connection, roll) -> bool:
     return out is not None and out.winner is not None and out.winner.id == roll.id
 
 
+HH_BACK_KEY = "hh_back:{}"           # fx13y: the request id of a payment's give-back (once: pulp_events.request_id)
+
+
 def hh_paid_rolls(conn: sqlite3.Connection, investigator_id: int) -> dict:
-    """fx13c: {attack roll id: pulp_events id} of the hero's Heavy Hitter payments tied to an attack."""
+    """fx13c: {attack roll id: pulp_events id} of the hero's Heavy Hitter payments tied to an attack; fx13y: a payment
+    given back (give_back_heavy_hitter) no longer counts."""
     out = {}
-    for event_id, detail in conn.execute("SELECT event_id, detail_json FROM pulp_events WHERE kind='talent_spend' AND "
-                                         "investigator_id=? ORDER BY event_id", (int(investigator_id),)):
+    back = set()
+    for event_id, detail, request_id in conn.execute(
+            "SELECT event_id, detail_json, request_id FROM pulp_events WHERE kind='talent_spend' AND investigator_id=? "
+            "ORDER BY event_id", (int(investigator_id),)):
         d = json.loads(detail or "{}")
-        if d.get("talent_key") == HH_KEY and d.get("talent_roll") is not None:
+        if d.get("hh_back_of") is not None:
+            back.add(int(d["hh_back_of"]))
+        elif d.get("talent_key") == HH_KEY and d.get("talent_roll") is not None:
             out.setdefault(int(d["talent_roll"]), int(event_id))
+    return {r: e for r, e in out.items() if e not in back}
+
+
+def give_back_heavy_hitter(conn: sqlite3.Connection, roll_ids, actor: object, why: str) -> list:
+    """fx13y (Pulp Cthulhu p. 25): after a tie broken with Luck or a Keeper's swap of the attacker (why: "tie" or
+    "swap"), a side of the opposed roll whose Heavy Hitter payment went to its hit, which no longer wins and whose
+    damage was not rolled, gets the Luck back: a pulp_events talent_spend row the other way (detail hh_back_of: the
+    payment; request id HH_BACK_KEY, so once) and, in a campaign, the Luck line "pulp_hh_back" in its history. Runs
+    inside the caller's transaction; a give-back that cannot be written (the hero no longer an active participant, its
+    Luck changed under it) leaves the rest standing and is reported. Returns [{"name", "cost", "before", "after"} or
+    {"name", "cost", "failed": True}]."""
+    from cocbot.pulp.roll_talents import chain
+    from cocbot.rolls.service import RollService
+    svc = RollService(conn)
+    out = []
+    for rid in roll_ids:
+        roll = svc._get(int(rid))
+        if roll is None or roll.investigator_id is None or roll.opposed_of is None or _side_wins(conn, roll):
+            continue
+        links = chain(conn, roll.id)
+        paid = hh_paid_rolls(conn, roll.investigator_id)
+        event = next((paid[r] for r in links if r in paid), None)
+        if event is None or any(conn.execute("SELECT 1 FROM combat_damage WHERE roll_id=? AND request_key LIKE 'dmg:%'",
+                                             (int(r),)).fetchone() for r in links):
+            continue
+        row = conn.execute("SELECT campaign_id, luck_before, luck_after FROM pulp_events WHERE event_id=?",
+                           (int(event),)).fetchone()
+        inv = conn.execute("SELECT name, luck FROM investigators WHERE investigator_id=?",
+                           (int(roll.investigator_id),)).fetchone()
+        cost = max(0, int(row[1] or 0) - int(row[2] or 0)) if row else 0
+        if not cost or inv is None or inv[1] is None:
+            continue
+        before = int(inv[1])
+        after = min(99, before + cost)
+        conn.execute("SAVEPOINT hh_back")
+        try:
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO pulp_events (user_id, investigator_id, campaign_id, kind, luck_before, luck_after, "
+                "detail_json, request_id) VALUES (?, ?, ?, 'talent_spend', ?, ?, ?, ?)",
+                (str(actor), int(roll.investigator_id), row[0], before, after,
+                 json.dumps({"talent_key": HH_KEY, "hh_back_of": int(event), "hh_back_why": why,
+                             "hh_back_roll": int(roll.id)}, sort_keys=True), HH_BACK_KEY.format(int(event))))
+            if not cur.rowcount:                         # given back already
+                conn.execute("RELEASE SAVEPOINT hh_back")
+                continue
+            back_id = int(cur.lastrowid)
+            if row[0] is not None:
+                from cocbot.campaigns.service import CampaignService
+                CampaignService(conn).pulp_change_in_tx(actor, int(row[0]), int(roll.investigator_id), "hh_back",
+                                                        before, after, pulp_event_id=back_id)
+            else:
+                from cocbot.characters.service import touch
+                touch(conn, int(roll.investigator_id), None)
+                if conn.execute("UPDATE investigators SET luck=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                                "WHERE investigator_id=? AND luck=?",
+                                (after, int(roll.investigator_id), before)).rowcount != 1:
+                    raise ValueError("luck changed")
+        except Exception:
+            conn.execute("ROLLBACK TO SAVEPOINT hh_back")
+            conn.execute("RELEASE SAVEPOINT hh_back")
+            out.append({"name": inv[0], "cost": cost, "failed": True})
+            continue
+        conn.execute("RELEASE SAVEPOINT hh_back")
+        out.append({"name": inv[0], "cost": cost, "before": before, "after": after})
     return out
 
 

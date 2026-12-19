@@ -4682,6 +4682,18 @@ CATALOG: Dict[str, tuple] = {
     "fx13x_sh_downtime_zero": ("Downtime: this point counts toward no game day's Sanity loss.",
                                "休整期：这一点不计入任何游戏日的理智损失。"),
     # --- END fx13x ---------------------------------------------------------------------------------------------------
+    # --- fix run FX13Y: Apply checks each hit, both barrels to one target, Heavy Hitter's Luck given back ------------
+    "fx13y_hits_taken": ("Already applied: hit {hits} (to {who}). Nothing was changed.",
+                         "已经结算过：第 {hits} 处命中（给了 {who}）。没有做任何更改。"),
+    "fx13y_barrels_one_target": ("Both barrels went at one target (no penalty die), so both hits go to one participant, in one Apply. At two targets, roll them as two `/check` rolls, the second with `bonus_penalty:-1`. Nothing was changed.",
+                                 "两管都射向同一目标（没有惩罚骰），所以两处命中只能在一次结算中给同一位参与者。若射向两个目标，请改为两次 `/check`，第二次加 `bonus_penalty:-1`。没有做任何更改。"),
+    "fx13y_hh_back": ("↩️ **{name}** no longer hits, so the {cost} Luck paid for Heavy Hitter on that hit is given back: Luck {before} → {after} (logged).",
+                      "↩️ **{name}** 不再命中，因此为该次命中支付的 {cost} 点“重击手”幸运已退还：幸运 {before} → {after}（已记录）。"),
+    "fx13y_hh_back_failed": ("⚠️ **{name}** no longer hits, but the {cost} Luck paid for Heavy Hitter could not be given back (the hero's Luck changed, or it no longer plays here): the Keeper puts it back with `/keeper adjust`.",
+                             "⚠️ **{name}** 不再命中，但为“重击手”支付的 {cost} 点幸运无法退还（英雄的幸运已变动，或其已不在此处游戏）：请守秘人用 `/keeper adjust` 补回。"),
+    "ev_pulp_hh_back": ("Heavy Hitter's Luck given back (its hit was taken away): Luck {old} → {new}",
+                        "退还“重击手”幸运（其命中被取消）：幸运 {old} → {new}"),
+    # --- END fx13y ---------------------------------------------------------------------------------------------------
     # --- language preference ------------------------------------------------------------
     "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
                  "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),

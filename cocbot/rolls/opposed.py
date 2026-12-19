@@ -36,6 +36,7 @@ class Opposed:
     attacker_id: Optional[int] = None   # sweep C: the attacking side's roll
     assumed: Optional[str] = None       # fx12b: "started" (the attacker taken as the side that started) or "swapped"
     ticks_back: Tuple[str, ...] = ()    # fx13c: skills whose tick the tie's Luck took back (from spend_tie_luck)
+    hh_back: Tuple[dict, ...] = ()      # fx13y: Heavy Hitter payments given back (cocbot.combat.give_back_heavy_hitter)
 
 
 def compare(first: Roll, second: Roll) -> Tuple[Optional[Roll], str]:
@@ -161,12 +162,16 @@ def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_
         withdraw_unearned(conn, roll.id)
         other = out.second if roll.id == out.first.id else out.first
         back = withdraw_unearned(conn, other.id)     # fx13c: the old winner's tick, as the attacker swap takes it
+        from cocbot.combat import give_back_heavy_hitter
+        hh = give_back_heavy_hitter(conn, [other.id], user_id, "tie")     # fx13y: its paid die has no hit left
     except Exception:
         conn.rollback()
         raise
     conn.commit()
     now = answered(svc, first_id)
-    return replace(now, ticks_back=(back,)) if back and now is not None else now  # type: ignore[return-value]
+    if now is None:
+        return now  # type: ignore[return-value]
+    return replace(now, ticks_back=(back,) if back else (), hh_back=tuple(hh))
 
 
 def _result(svc: RollService, first_id: int, second_id: int, already: bool = False) -> Opposed:
@@ -305,11 +310,13 @@ def swap_attacker(svc: RollService, first_id: int, user_id: object) -> Tuple[Opp
         new = C.swap_attacker(conn, first_id, user_id)
         for rid in (out.first.id, out.second.id):
             withdraw_unearned(conn, rid)
+        hh = C.give_back_heavy_hitter(conn, (out.first.id, out.second.id), user_id, "swap") if new else []   # fx13y
     except Exception:
         conn.rollback()
         raise
     conn.commit()
-    return answered(svc, first_id), new  # type: ignore[return-value]
+    now = answered(svc, first_id)
+    return (replace(now, hh_back=tuple(hh)) if now is not None and hh else now), new  # type: ignore[return-value]
 
 
 __all__ = ["answer", "answered", "choose_defence", "compare", "judge_attack", "Opposed", "OPPOSED_WINDOW_SECONDS",

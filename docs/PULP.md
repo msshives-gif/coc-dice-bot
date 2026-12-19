@@ -710,7 +710,7 @@ roll; the bot then adds no die, and the table applies it.
 | Sharp Witted (p. 25) | Bonus die on INT rolls, but not on Idea rolls. | automatic | `/check` (INT) | The bot applies it (not on Idea rolls) |
 | Alert (p. 25) | Cannot be caught by surprise in a fight. | manual | - | Shown, not applied |
 | Heavy Hitter (p. 25) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
-| Heavy Hitter (p. 25) | One more damage die, of the weapon's own type (1D3 unarmed, 1D6 for a sword...), on a melee hit. | manual | `/pulp talent_luck` | Costs 10 Luck, paid with `/pulp talent_luck`. Sweep D, fx13c: the payment belongs to one melee hit, named in the confirmation (the newest combat roll; refused in words before any Luck is taken when there is no melee hit to go to, it is already paid, or its damage is rolled); **Roll damage** on that hit adds one die of the weapon's first die's sides, and the post says whether Heavy Hitter was used (docs/ROLLS.md section 13) |
+| Heavy Hitter (p. 25) | One more damage die, of the weapon's own type (1D3 unarmed, 1D6 for a sword...), on a melee hit. | manual | `/pulp talent_luck` | Costs 10 Luck, paid with `/pulp talent_luck`. Sweep D, fx13c: the payment belongs to one melee hit, named in the confirmation (the newest combat roll; refused in words before any Luck is taken when there is no melee hit to go to, it is already paid, or its damage is rolled); **Roll damage** on that hit adds one die of the weapon's first die's sides, and the post says whether Heavy Hitter was used (docs/ROLLS.md section 13); fx13y: given back, logged, when a tie broken with Luck or a Keeper's swap of the attacker takes the hit away before its damage is rolled |
 | Fast Load (p. 25) | Pick one Firearms specialization for this talent. | creation | - | Applied when the hero is made |
 | Fast Load (p. 25) | With that firearm, loading and shooting in one round adds no penalty die. | manual | `/check` (every firearm) | A button applies it after the roll (or `/check declare:` before it) |
 | Nimble (p. 25) | Keeps the next action after diving for cover against firearms. | manual | `/check` (dodge) | Shown, not applied |
@@ -1363,7 +1363,10 @@ Other limits:
   no Luck (ours, as automatic fire); a double barrel's two barrels go at one target on one post (two targets: two
   `/check` rolls, the second with its penalty die, as the post says); other shots can be split between targets at
   Apply, hit by hit. Heavy Hitter is paid after its melee hit and before its Roll damage (ours: the book ties the die to
-  dealing the damage); a payment with no such hit is refused, nothing spent. Insane brutality is rolled twice even on a
+  dealing the damage); a payment with no such hit is refused, nothing spent. fx13y: when a tie broken with Luck or a
+  Keeper's swap of the attacker takes that hit away before its damage is rolled, the payment is given back (a Luck
+  line "Heavy Hitter's Luck given back" in the campaign's history, and a pulp_events row the other way, once) and the
+  new comparison says so (ours: the book ties the die to dealing the damage). Insane brutality is rolled twice even on a
   roll made with `talents:False` (ours: the talent is not optional), but not under standard 7e rules. Luck on a tied Extreme is offered only between two
   rolls the bot holds (an opposed `/check`), not between a roll and the Keeper's dice;
 - making a character for a campaign ("Making a character for a campaign"): the campaign lists (the `campaign`

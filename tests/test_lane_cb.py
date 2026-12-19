@@ -308,6 +308,33 @@ class CombatTests(rs.RsBase):
         refused = self.check("Handgun", shots=4)
         self.assertIn("fires at most 3 in a round", play.text_of(refused.response.calls[0]))
 
+    def test_apply_checks_each_hit_at_the_press(self):
+        """Fix run FX13Y, Y-1: a Keeper and an assistant each opened Apply on one two-hit post; the Keeper gave both hits
+        to Erin, then the assistant's earlier chooser dealt hit 1 again, to Ada: three hits from two shots."""
+        from tests.test_lane_rs import CAROL
+        with self.conn() as c:
+            c.execute("UPDATE investigator_weapons SET attacks='1 (3)', ammo='6' WHERE name='.38 revolver'")
+            c.commit()
+        view = self.check("Handgun", 1, 2, 0, 5, 5, 0, 3, 7, shots=2).response.calls[0][2]["view"]   # hits of 5 and 7
+
+        def hits_for(uid, iid):
+            press = play.it(uid, TABLE)
+            self.arun(view.apply_button.callback(press))
+            chooser = press.response.calls[0][2]["view"]
+            chooser.select._values = [str(iid)]
+            picked = play.it(uid, TABLE)
+            self.arun(chooser.select.callback(picked))
+            return picked.response.calls[0][2]["view"]
+        late, keeper = hits_for(CAROL, self.ada_id), hits_for(KEEPER, self.erin_id)
+        keeper.select._values = ["1", "2"]
+        self.arun(keeper.select.callback(play.it(KEEPER, TABLE)))
+        late.select._values = ["1"]
+        refused = play.it(CAROL, TABLE)
+        self.arun(late.select.callback(refused))
+        self.assertIn("Already applied: hit 1 (to Erin)", play.text_of(refused.response.calls[0]))
+        self.assertEqual(self.q("SELECT investigator_id, old_value, new_value FROM campaign_events WHERE kind='resource' "
+                                "AND field='hp' ORDER BY event_id"), [(self.erin_id, "24", "19"), (self.erin_id, "19", "12")])
+
     def test_heavy_hitter_and_insane_brutality_in_the_damage(self):
         """Sweep D (Pulp Cthulhu pp. 25, 78): both were left to /roll by hand. Ada's damage bonus is 1D4."""
         from cocbot.pulp.service import PulpService
@@ -373,9 +400,9 @@ class CombatTests(rs.RsBase):
         with self.conn() as c:
             c.execute("UPDATE investigator_weapons SET attacks='1 or 2' WHERE name='.38 revolver'")
             c.commit()
-        text = "\n".join(a[0] for _, a, _ in self.check("Handgun", *([3] * 6), shots=2).response.calls)
-        self.assertIn("two barrels at one target: no penalty die", text)
-        self.assertIn("the second with `bonus_penalty:-1`", text)
+        # fix run FX13Y, Y-2: "1 or 2" is two barrels only on a Rifle/Shotgun weapon; a handgun's reads as "1 (2)"
+        text = "\n".join(a[0] for _, a, _ in self.check("Handgun", *([3] * 8), shots=2).response.calls)
+        self.assertIn("each with one penalty die", text)
 
     def test_luck_breaks_a_tie_of_two_extreme_successes(self):
         """Sweep D (Pulp Cthulhu p. 62): fighting back, both Extreme (04 and 05 on Brawl 60): Ada attacks and wins the
@@ -401,8 +428,17 @@ class CombatTests(rs.RsBase):
         self.assertIn("Only the roller of the side", play.text_of(refused.response.calls[0]))
         tick = next(iter(answer.response.calls[0][2]["view"].buttons.values()))     # Ada ticks Brawl as the winner
         self.arun(tick.callback(play.it(ALICE, TABLE, message=Message())))
+        from cocbot.pulp.service import PulpService                 # FX13Y, Y-3: Ada pays Heavy Hitter for the hit
+        from tests.test_lane_rs import GUILD
+        play.PulpDiscordTests.give(self, "heavy_hitter")
+        luck = self.values()[3]
+        with self.conn() as c:
+            PulpService(c).talent_spend(ALICE, "heavy_hitter", guild_id=GUILD, channel_id=TABLE, request_id="hh")
         spent = play.it(ERIN, TABLE, message=Message())
         self.arun(offer["view"].luck_button.callback(spent))
+        self.assertEqual(self.values()[3], luck)                    # the hit is gone, so the 10 Luck comes back
+        self.assertIn("the 10 Luck paid for Heavy Hitter on that hit is given back: Luck 40 → 50",
+                      play.text_of(spent.response.calls[0]))
         self.assertIn("**Erin · User** fights back and hits **Ada · User**", play.text_of(spent.response.calls[0]))
         self.assertIn("The tick on **Brawl** this roll had set is taken back", play.text_of(spent.response.calls[0]))
         from cocbot.rolls.improvement import ticks                  # FX13C, C-4: the defeated attacker's tick goes

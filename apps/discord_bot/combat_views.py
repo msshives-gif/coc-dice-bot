@@ -887,17 +887,17 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     weapons = [w for w in load_weapons(conn, inv.id) if w.skill_key == target.key]
     if not weapons:
         raise InvalidState(Msg("sw_d_shots_no_weapon", skill=target.label))
-    weapon = next((w for w in weapons if C.max_shots(w.attacks)[0] >= n), None)
+    weapon = next((w for w in weapons if C.max_shots(w.attacks, w.skill_key)[0] >= n), None)
     if weapon is None:
-        best = max(weapons, key=lambda w: C.max_shots(w.attacks)[0])
+        best = max(weapons, key=lambda w: C.max_shots(w.attacks, w.skill_key)[0])
         raise InvalidState(Msg("sw_d_shots_too_many", weapon=best.name, attacks=best.attacks or "1",
-                               most=C.max_shots(best.attacks)[0], n=n))
+                               most=C.max_shots(best.attacks, best.skill_key)[0], n=n))
     ammo = C.plain_ammo(weapon.ammo) if fam in (C.FIREARM, C.BOW) else None
     if ammo is not None and n > ammo:
         raise InvalidState(Msg("sw_d_shots_ammo", weapon=weapon.name, ammo=ammo, n=n))
-    _, penalty = C.max_shots(weapon.attacks)
+    _, penalty = C.max_shots(weapon.attacks, weapon.skill_key)
     penalty = penalty and n > 1                          # fx13c: one shot alone takes none (K p. 405)
-    two_barrels = C.barrels(weapon.attacks) and n > 1
+    two_barrels = C.barrels(weapon.attacks, weapon.skill_key) and n > 1
     rapid, rapid_off = False, None
     if penalty and target.key == "handgun" and "rapid_fire" in tuple(inv.talents or ()):
         # fx13c: the question every talent use asks (cocbot.combat.talent_off), and /check talents:False
@@ -1309,8 +1309,8 @@ class ApplyPickView(discord.ui.View):
                 await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
         d = self.parent._damage()
-        left = _hits_left(d) if d is not None and d.detail.get("shots") else []
-        if len(left) > 1:                                # fx13c: several shots: which hits go to this participant
+        left = _hits_left(d) if d is not None and d.detail.get("shots") and not d.detail.get("barrels") else []
+        if len(left) > 1:                                # fx13y: both barrels went at one target: all to one                                # fx13c: several shots: which hits go to this participant
             name = next((n for i, n, _ in self.people if str(i) == str(values[0])), "?")
             await interaction.response.edit_message(content=render("fx13c_pick_hits", self.lang, name=name),
                                                     view=HitPickView(self.parent, d, left, int(values[0]), self.lang))
@@ -1452,6 +1452,18 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
         applied = dict(d.detail.get("applied_hits") or {})
         remaining = [n for n in range(1, len(d.hits) + 1) if str(n) not in applied]
         chosen = sorted({int(n) for n in hit_numbers}) if hit_numbers else remaining
+        if hit_numbers and d.applied_to is not None:     # fx13y: a chooser opened before the post was done
+            whole = [int(d.applied_to), _name_of_conn(conn, int(d.applied_to))]
+            gone = [n for n in chosen if 1 <= n <= len(d.hits)]
+            raise InvalidState(Msg("fx13y_hits_taken", hits=", ".join(str(n) for n in gone) or "?",
+                                   who=", ".join(dict.fromkeys((applied.get(str(n)) or whole)[1] for n in gone))
+                                   or whole[1]))
+        if hit_numbers and any(str(n) in applied for n in chosen):   # fx13y: each hit is checked at the press
+            gone = [n for n in chosen if str(n) in applied]
+            raise InvalidState(Msg("fx13y_hits_taken", hits=", ".join(str(n) for n in gone),
+                                   who=", ".join(dict.fromkeys(applied[str(n)][1] for n in gone))))
+        if d.detail.get("barrels") and (chosen != remaining or applied):   # fx13y: both barrels at one target
+            raise InvalidState(Msg("fx13y_barrels_one_target"))
         if d.applied_to is None and (not chosen or any(n not in remaining for n in chosen)):
             raise InvalidState(Msg("fx13c_hits_taken"))
         if chosen != remaining or applied:               # fx13c: hit by hit; the post is done with its last hit

@@ -461,18 +461,24 @@ What decides what:
   rule for several single shots), so the same gun behaves the same under both rulesets. "1 or 2": a double barrel;
   both barrels at one target take no penalty die (the legend: a shotgun firing twice at one target), and that is
   what `shots:2` rolls; at two targets the second barrel takes one, so the player fires them as two `/check` rolls,
-  the second with `bonus_penalty:-1`, each with its own post and Apply (the post says how). A hero holding Rapid
+  the second with `bonus_penalty:-1`, each with its own post and Apply (the post says how). fx13y: "1 or 2" is read as
+  two barrels only on a weapon of the Rifle/Shotgun skill (the books' double-barrelled guns, the shotguns and the
+  elephant gun, are all of it; the bot tells by the weapon's skill); on a weapon of any other skill it is read as
+  "1 (2)", each shot with its penalty die (ours). A hero holding Rapid
   Fire takes no penalty die on Handgun shots (Pulp Cthulhu p. 25) when the talent acts on the roll: a Pulp campaign,
   talents not suspended by Amnesia, and not `talents:False`; otherwise the post says in a line that Rapid Fire was
   left out and why (cocbot.combat.talent_off, the question every talent use asks). More than the weapon allows, more than a
   numeric ammo count holds, no weapon on the sheet for the skill, or `shots` with `bullets` or `opposed` is refused
-  in words and nothing is rolled. A hero holding Rapid Fire takes no penalty die on Handgun shots (Pulp Cthulhu p. 25).
+  in words and nothing is rolled.
   Each shot is a recorded roll at the dice and difficulty asked (range first, as a single shot); a malfunction (the
   weapon's number, firearms and bows) fires nothing and stops the rest; each hit's damage is rolled at once, as a
   single shot's (its own level: Extreme impales or maxes, very long range only on 01; a thrown weapon's share of the
   damage bonus), in one post shaped as automatic fire's, with Armour and Apply, one hit at a time; fx13c: with more
   than one hit, Apply asks which hits go to the participant picked, and the hits left stay on the post for another
-  Apply (several shots can go to several targets), the post listing who took which shot. Every shot fired comes off a
+  Apply (several shots can go to several targets), the post listing who took which shot. fx13y: both barrels of a
+  double barrel went at one target, so their Apply asks for one participant and gives both hits to it; and every hit
+  is checked again at the press, so a chooser opened before another Keeper applied that hit is refused in words
+  ("Already applied: hit 1 (to Erin)") and nothing is written for it. Every shot fired comes off a
   numeric ammo count, hit or miss (not the jammed one). A jammed shot is a malfunction in `/rolls` too and earns no
   improvement check. The tick: the first shot that earns one. Luck: not offered on the shots (ours, as on automatic
   fire: the damage is rolled with the post); the post's last line says how to roll a shot alone with `/check` for
