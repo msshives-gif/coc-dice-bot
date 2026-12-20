@@ -88,6 +88,7 @@ class CheckEmbedInput:
     roll_id: Optional[int] = None
     # fork, batch 16 P1-6: the words in the viewer's language (keys of _WORDS); None: English, as upstream
     words: Optional[Mapping[str, str]] = None
+    combined_lines: Sequence[str] = ()    # shared dice and both readings replace the single-target display
 
 
 _WORDS = {"target": "Target", "hard": "Hard", "extreme": "Extreme", "base": "Base", "mod": "Mod", "bonus": "Bonus",
@@ -137,6 +138,9 @@ def build_check_embed_old(inp: CheckEmbedInput) -> discord.Embed:
             desc_lines.append(f"**{mode} {w['dice']} ({inp.bp_dice}):** " + " ".join(parts))
         else:
             desc_lines.append(f"**{mode} {w['dice']}:** `{inp.bp_dice}`")
+
+    if inp.combined_lines:
+        desc_lines = list(inp.combined_lines)
 
     # Pushed / luck lines (short)
     flags = []

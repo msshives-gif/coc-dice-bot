@@ -33,6 +33,23 @@ class CombinedRollTests(rs.RsBase):
         self.arun(self.bot.tree.get_command("check").callback(i, first, 0, None, True, **kw))
         return i.response.calls[0][2]
 
+    def test_keen_vision_only_changes_spot_hidden_in_either_order(self):
+        play.PulpDiscordTests.give(self, "keen_vision")
+        for a, b in (("Psychology", "Spot Hidden"), ("Spot Hidden", "Psychology")):
+            play.feed(5, 7, 1)  # Psychology needs 45 Luck, more than Spot Hidden's entire reading.
+            i = play.it(ALICE, TABLE)
+            self.arun(self.bot.tree.get_command("check").callback(i, a, also=b))
+            post = i.response.calls[0][2]
+            self.assertIn("**15** against Spot Hidden 60: Hard success", post["embed"].description)
+            self.assertIn("**75** against Psychology 30: Failure", post["embed"].description)
+        msg = FakeMessage()
+        click = play.it(ALICE, TABLE, message=msg)
+        self.arun(post["view"].luck_button.callback(click))
+        buy = click.response.calls[0][2]["view"].option_buttons[0]
+        self.assertTrue(buy.label.endswith("45 Luck"))
+        self.arun(buy.callback(play.it(ALICE, TABLE)))
+        self.assertIn("01 / 30", msg.edits[-1]["embed"].description)
+
     def test_verdict_luck_and_push_follow_both_values(self):
         kw = self.roll(ALICE, TABLE, 45, also="Psychology")
         self.assertIn("FAILURE", kw["embed"].title)

@@ -212,7 +212,7 @@ def augmented_luck(facts: RollFacts, numbers: Tuple[int, int], *, current_luck: 
 
 
 def luck_eligibility(facts: RollFacts, *, current_luck: Optional[int], spending_allowed_now: bool,
-                     is_latest: bool, age_seconds: float) -> Tuple[Optional[str], List[LuckOption]]:
+                     is_latest: bool, age_seconds: float, combined=None) -> Tuple[Optional[str], List[LuckOption]]:
     """``(None, options)`` when Luck can be spent, else ``(reason_code, [])``.
 
     Reason codes are i18n catalogue entries.
@@ -235,6 +235,16 @@ def luck_eligibility(facts: RollFacts, *, current_luck: Optional[int], spending_
         return "luck_expired", []
     if current_luck is None:
         return "luck_unavailable", []
+    if combined is not None:
+        from cocbot.rolls.combined import prices
+        options = prices(combined, targets)
+        if not options:
+            return "luck_unreachable", []
+        capped = [o for o in options if not _over_cap(facts, o.cost)]
+        if not capped:
+            return "luck_over_cap", []
+        affordable = [o for o in capped if o.cost <= current_luck]
+        return (None, affordable) if affordable else ("luck_not_enough", [])
     if all(_luck_threshold(facts, d) < 1 for d in targets):
         return "luck_unreachable", []
     if facts.luck_cap and not luck_options(facts, None):

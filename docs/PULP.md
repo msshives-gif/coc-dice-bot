@@ -1536,7 +1536,8 @@ and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets
 - **Who.** A permanently insane investigator (the bot's mark, or Sanity 0) is refused in words, in both rulesets
   (Keeper Rulebook pp. 156, 164; for Pulp, **ours**). Nothing is written to an ended campaign.
 - **The roll.** A Sanity roll, 1D100 against current Sanity with the campaign's check rules; with the key connection
-  one bonus die (the book's one exception to no bonus dice on Sanity rolls). Success: 1D6 Sanity (standard 7e) or 1D10
+  the bot adds one bonus die automatically. Typed Sanity dice are refused (Keeper Rulebook pp. 154, 167, 169).
+  Pulp's optional second die (p. 72) remains with the Keeper. Success: 1D6 Sanity (standard 7e) or 1D10
   (Pulp), never above the maximum (99 less Cthulhu Mythos). Failure: 1 Sanity lost (halved to 0 for a Mythos Hardened
   hero, fix FX16N), and the post reminds the table to
   revise that backstory entry. With the key connection, a success also ends an indefinite insanity the bot set (the
@@ -2267,11 +2268,12 @@ Other limits:
   not rolled, ends nothing (it has no roll); a Dodge pushed after it failed does not undo the end of the
   run; the stray shot's damage is rolled at any range as an Extreme impale, with the weapon's own damage bonus share.
 - combined rolls (batch 16 R; docs/ROLLS.md section 15): the readings past "one roll, two values, both or either" are
-  the bot's own (difficulty and dice on the one roll, push allowed, Luck to the value the verdict needs, a tick per skill
-  that succeeded). A Keeper's party prompt cannot carry a second subject. Telekinesis with Throw is one roll against
+  the bot's own. Each subject reads the shared dice with its own talent dice. A declared bonus die must match one
+  subject unambiguously. Push repeats that method, Luck covers the shortfall needed for the verdict and ticks follow
+  each skill's result and dice. A Keeper's party prompt cannot carry a second subject. Telekinesis with Throw is one roll against
   both (any combined roll with a psychic power needs both: `need:either` is refused, fix FX16 B-2), not pushed, its cost asked as for any Telekinesis roll; the target's Dodge against it and the thrown object's
   damage are the Keeper's (the bot does not compare a combined roll with an opposed one). A combined roll is never an
-  opposed roll, an attack, or a declared or after-roll talent; a combined roll is never read as a roll the bot judges
+  opposed roll or an attack and takes no after-roll talent. A combined roll is never read as a roll the bot judges
   (the dying CON roll, the CON roll to stay conscious, a Sanity loss's INT roll; fix FX16C): it stays an ordinary check.
   Only two subjects: three or more are made as two rolls by the Keeper. First Aid, Medicine and Psychoanalysis are
   never part of a combined roll, in either position (fix FX16 L-1, ours): the bot turns their result into hit points,

@@ -201,6 +201,8 @@ Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN a
 - [ ] Masks: right after K rolled a bout for P's hero, P fails `/check SAN` and K enters `0/1` → no loss post: K alone sees "no Sanity is lost during a bout" with **The bout is over** / **Still in the bout: no loss**, and SAN is unchanged. K **Still in the bout** → one line in the channel, SAN unchanged, the roll's **Sanity loss** button still there. K enters it again, then **The bout is over** → the loss post as usual, with all its buttons live; the next loss asks nothing.
 - [ ] `/check SAN difficulty:Hard` and `/check Luck difficulty:Extreme` → rolled at Regular, with a line saying so; `/check SAN bonus_penalty:1` → the line names the key-connection exception.
 - [ ] Masks: P with Insane recall declared fails a Library Use roll → the roll's line says **Roll the bout** does all of it; K presses it → the bout, SAN −1 once, and "temporarily insane for N hours" with the condition set (P held no insanity before). Open a Luck menu before K rolls the bout and try to spend afterward. The bot refuses and explains why. On a fresh failure, buy success first and check that the bout buttons disappear.
+- [ ] `/check SAN difficulty:Hard` and `/check Luck difficulty:Extreme` roll at Regular. Typed dice on SAN are refused before rolling, with the key-connection exception explained. Luck still rolls with a warning.
+- [ ] Masks: P with Insane recall declared fails a Library Use roll → the roll's line says **Roll the bout** does all of it; K presses it → the bout, SAN −1 once, and "temporarily insane for N hours" with the condition set (P held no insanity before).
 - [ ] Lamp: a successful Psychoanalysis **Treat** on a temporarily insane investigator gives 1D3 SAN and does not halve the hours; on one marked *Permanently insane* it is refused in words.
 - [ ] Masks (batch 14 S-1): K `/keeper adjust san:0` on P's hero → *Permanently insane*. K `san:+5`, P `/adjust san:+5`, the Console's Adjust `+5` and a Pulp **Treat** → each refused in words naming the Console, SAN stays 0. A development phase where a skill reaches 90 → the 2D6 is shown, "not written". K removes *Permanently insane* on the Console → `san:+5` works.
 - [ ] Masks (batch 14 S-2): right after K rolled a bout for P's hero, K `/keeper adjust san:-3` → K alone sees the bout question, SAN unchanged; **The bout is over** → the loss post. Again with P `/adjust san:-3` → the question is in the channel; P pressing it is refused; K **Still in the bout** → nothing written. The Console's Adjust `-2` → the same private question.
@@ -1064,15 +1066,15 @@ Follow the steps in order: each leaves things as the next one expects.
 4. Once more in 简体中文 for step 1.
 ### Batch sixteen, lane R: combined rolls (A a player, B a player; Masks a Pulp campaign at #table with A's Ada, Spot Hidden 60, Psychology 30, Luck 50; Lamp a standard 7e campaign with B's Bob, the same skills, Luck spending on)
 1. A: `/check Spot Hidden also:Psychology` until a roll between 31 and 60.
-   - [ ] The title names both, headed Failure; one line gives the number against Spot Hidden 60 (a success, ✅) and Psychology 30 (a failure, ❌), the next says both were needed and Psychology did not succeed. Buttons: **Push**, **Spend Luck…**, **Tick Spot Hidden**.
-   - [ ] **Spend Luck…** says it is priced against 30; Regular costs the roll less 30. After it the post shows both successes, headed Success; `/rolls` shows the line with "+ Psychology 30 (both needed)".
+   - [ ] The title names both, headed Failure. The post shows one set of dice, Spot Hidden 60 succeeding and Psychology 30 failing, then explains the verdict. It offers **Push**, **Spend Luck…** and **Tick Spot Hidden**.
+   - [ ] **Spend Luck…** shows both readings. Regular costs Psychology's reading less 30. After it the post shows both successes, headed Success. `/rolls` shows both numbers and "+ Psychology 30 (both needed)".
 2. A: the same with `need:Either is enough` and a roll between 31 and 60: headed Success, saying Spot Hidden succeeded. A roll of 20 with need Both: **Tick Spot Hidden + Psychology**, pressed, ticks both.
-3. A: a failed combined roll, **Push**: the pushed post compares the new number with both again.
-4. A: `also:` with `Fighting (Brawl)`, `SAN`, the same skill, `opposed:True`, `declare:`; and `need:` alone.
+3. Give A Keen Vision. In either order Spot Hidden gets the extra tens die and Psychology uses the first. On a failure, **Push** repeats the comparison with fresh dice.
+4. A: `also:` with `Fighting (Brawl)`, `SAN`, the same skill, `opposed:True`, a declaration of Insane skill augmentation, and `need:` alone.
    - [ ] Each is refused in words; nothing in `/rolls`.
 5. A (Psychic Power, Telekinesis 50, Throw 40): `/check Throw also:Telekinesis` failing on Throw.
    - [ ] Rolled as Telekinesis + Throw, **Pay the cost** offered, no **Push**.
-6. B in Lamp: steps 1 and 2 in 简体中文; after a 20, **Tick**, then **Spend Luck…** to Hard: both ticks stay (standard 7e).
+6. B in Lamp: steps 1 and 2 in 简体中文. After a 20, **Tick**, then **Spend Luck…** to Hard. Both ticks are withdrawn.
 
 ### Batch sixteen, lane N: Sanity awards, magic points, POW and SIZ, Mythos Hardened (K the Keeper, P and Q players; Masks a Pulp campaign at #table with P's Ada (SAN 45, POW 45, Cthulhu Mythos 0) and Q's Erin; Lamp a standard 7e campaign at #lamp)
 

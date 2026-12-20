@@ -18,7 +18,7 @@ interaction id (``request_id``, unique). The message, its re-render after Luck, 
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from cocbot.campaigns.checks import CheckPlan
@@ -122,6 +122,10 @@ def consequence(part: data.Part, roll) -> Tuple[bool, Optional[int], int]:
     check follow the skill. Lane T5, Y1/Y2: the one decision for the player's message (declared or not) and the
     Keeper's record."""
     from cocbot.rolls.rules import meets, roll_level
+    if getattr(roll, "combined", None) and roll.combined.declared:
+        from cocbot.rolls.combined import levels, numbers
+        i = roll.combined.declared - 1
+        return bool(part.on_fail) and not meets(levels(roll)[i], roll.difficulty), None, numbers(roll)[i]
     number = int(roll.effective)
     if part.versus:
         met = meets(roll_level(number, int(part.versus), roll.difficulty, roll.rules.to_check_rules()), roll.difficulty)
@@ -245,6 +249,7 @@ class KeeperAsk:
     part_id: str
     effects: Tuple[str, ...]
     typed: str = ""               # an effect the player named anyway (not used)
+    subject: str = ""             # a combined roll can declare a die for the second subject
 
 
 class RollStored(Exception):
@@ -309,6 +314,17 @@ def declare_choices(talent_keys: Sequence[str], subject_kind: Optional[str] = No
     else:
         held = [h for h in R.check_parts(talent_keys, subject_kind, subject_key, alias)[1] if _declarable(h.part)]
     return _choices([h for h in held if can_pay or not h.part.luck])
+
+
+def combined_choices(talents, first, second, can_pay=True):
+    """A declaration must name one side unambiguously. Combat runs never join a combined roll."""
+    from cocbot.pulp.runs import run_key
+    choices = {}
+    for i, t in enumerate((first, second), 1):
+        for choice in declare_choices(talents, t.kind, t.key, t.alias, can_pay=can_pay):
+            if choice.effect == "bonus_die" and not run_key(choice.talent_key):
+                choices[choice] = i if choice not in choices else None
+    return {choice: side for choice, side in choices.items() if side}
 
 
 # --- what the message shows -----------------------------------------------------------------------------------
@@ -488,16 +504,36 @@ class RollTalentService:
         declared: Optional[Tuple[R.HeldPart, str]] = None
         net = int(bonus_penalty)
         asked = (net, difficulty)                  # the roll as asked: what settle reads (lane Tk, K3)
+        declare_plan = plan
+        if also is not None:
+            other_plan = replace(plan, target=replace(plan.target, kind=also.kind, key=also.key, label=also.label,
+                                                      value=also.target, alias=also.alias))
         if declare and str(declare).strip():
             prior = self._prior(request_id, user_id, "declared")
             if prior is not None:
                 return CheckOutcome(self.rolls.get(user_id, prior.roll_id), replayed=True)
+            if also is not None:
+                talents = plan.target.investigator.talents
+                key, part, effect = parse_choice(declare)
+                key = R.talent_key_for(key, talents)
+                sides = {side for choice, side in combined_choices(talents, plan.target, also).items()
+                         if choice.talent_key == key and (not part or choice.part_id == part)}
+                if len(sides) != 1 or effect not in ("", "bonus_die"):
+                    raise InvalidState(Msg("fx17d_declare"))
+                also = replace(also, declared=sides.pop())
+                if also.declared == 2:
+                    declare_plan = other_plan
             try:
-                declared = self.resolve_declare(plan, declare, net=asked[0], difficulty=asked[1],
+                declared = self.resolve_declare(declare_plan, declare, net=asked[0], difficulty=asked[1],
                                                 keeper_picked=keeper_picked)
             except KeeperPicks as k:
+                if also is not None:
+                    return CheckOutcome(None, ask=replace(k.ask, effects=("bonus_die",),
+                                                          subject=declare_plan.target.label))
                 return CheckOutcome(None, ask=k.ask)
             held, effect = declared
+            if also is not None and effect != "bonus_die":
+                raise InvalidState(Msg("fx17d_declare"))
             if effect:                  # a declare part with no effect changes nothing on the dice (V4)
                 if not R.effect_possible(effect, net, difficulty):
                     raise InvalidState(Msg("rt_impossible", talent=talent_display(held.talent),
@@ -510,7 +546,16 @@ class RollTalentService:
             plan = dataclasses.replace(plan, target=dataclasses.replace(plan.target, value=int(declared[0].part.versus)))
         inv = plan.target.investigator
         self._refuse_suspended_power(plan)
+        second_auto = ()
+        if also is not None:
+            other_net, second_auto, other_added = _auto_die(
+                other_plan, net if also.declared == 2 else asked[0], talents_on, self.conn)
+            if also.declared == 2:
+                net = asked[0]
         net, auto, added = _auto_die(plan, net, talents_on, self.conn)
+        if also is not None:
+            also = replace(also, bp=_within(other_net), auto=(added, other_added),
+                           auto_keys=(tuple(h.talent for h in auto), tuple(h.talent for h in second_auto)))
         from cocbot.pulp import runs as RUNS            # batch 16, lane T: a talent whose die lasts across rolls
         run_open = declared[0].talent if declared is not None and RUNS.run_key(declared[0].talent) else None
         self._begin()
@@ -518,7 +563,7 @@ class RollTalentService:
             if declared is not None:
                 # lane T4, W12: held and usable, decided again on the talents as they stand inside the transaction
                 try:
-                    again = self.resolve_declare(plan, declare, self._talents(inv.id if inv is not None else None),
+                    again = self.resolve_declare(declare_plan, declare, self._talents(inv.id if inv is not None else None),
                                                  net=asked[0], difficulty=asked[1], keeper_picked=keeper_picked)
                 except KeeperPicks:
                     raise InvalidState(Msg("pulp_changed")) from None
@@ -537,6 +582,10 @@ class RollTalentService:
             for h in auto:
                 self._insert(roll.id, h.talent, h.part.id, "auto", "bonus_die" if added else None, 0, None, user_id,
                              None)
+            for h in second_auto:
+                if h not in auto:
+                    self._insert(roll.id, h.talent, h.part.id, "auto", "bonus_die" if other_added else None,
+                                 0, None, user_id, None)
             if declared is not None:
                 self._insert(roll.id, declared[0].talent, declared[0].part.id, "declared", declared[1] or None, luck,
                              None, user_id, request_id)
@@ -735,5 +784,5 @@ class RollTalentService:
 __all__ = ["ApplyOutcome", "CheckOutcome", "Choice", "KeeperAsk", "KeeperPicks", "RollStored", "Settling", "settle",
            "settle_choices", "MAX_COMPONENTS", "RollTalent", "RollTalentService",
            "ECHO_MAX", "after_roll_choices", "consequence", "echo", "keeper_record",
-           "TalentDisplay", "chain", "chain_rows", "declare_choices", "parse_choice", "replaced_by", "replaces",
+           "TalentDisplay", "chain", "chain_rows", "combined_choices", "declare_choices", "parse_choice", "replaced_by", "replaces",
            "rows", "talent_facts"]

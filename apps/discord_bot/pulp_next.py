@@ -1997,9 +1997,10 @@ async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: s
 async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lang: str) -> None:
     """N6: the public roll message could not be edited after Luck changed the roll: a short correction in the channel;
     when that fails too, the player is told the table did not get it."""
-    from cocbot.rolls.combined import shown_level       # fix FX16 B-4: a combined roll's verdict, as its post says
-    text = render("nb_luck_correction", lang, who=who, id=roll.id, subject=roll.subject_label,
-                  natural=f"{roll.natural:02d}", effective=f"{roll.effective:02d}",
+    from cocbot.rolls.combined import shown_level, shown_numbers, title
+    text = render("nb_luck_correction", lang, who=who, id=roll.id,
+                  subject=title(roll) if roll.combined else roll.subject_label,
+                  natural=shown_numbers(roll, True), effective=shown_numbers(roll),
                   level=render(f"lvl_{shown_level(roll).name}", lang))
     try:
         await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())

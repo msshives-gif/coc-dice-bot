@@ -6,7 +6,8 @@ from typing import List, Optional, Sequence, Tuple
 from cocbot.i18n import render
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import luck_prompt_lines
-from cocbot.rolls.rules import NO_DICE_SUBJECTS, NO_IMPROVEMENT_SKILLS, LuckOption
+from cocbot.rolls.combined import dice_line, numbers, shown_numbers, subjects
+from cocbot.rolls.rules import NO_IMPROVEMENT_SKILLS, LuckOption
 from cocbot.rolls.service import LuckStatus, Roll, RollEvent
 
 
@@ -23,22 +24,21 @@ def level_name(level, lang: str) -> str:
 def result_lines(roll: Roll, lang: str) -> List[str]:
     """Lines added under the dice: Luck spent (if any) and whether the required difficulty was met."""
     lines: List[str] = []
-    if roll.bonus_penalty and roll.subject_kind == "characteristic" and roll.subject_key in NO_DICE_SUBJECTS:
-        # sweep S, S9: one bonus die on a Sanity roll is right for self-help with the key connection (KRB p. 169)
-        lines.append(render("sw_s_no_bp_dice_san" if roll.subject_key == "SAN" else "roll_no_bp_dice", lang))
+    if roll.bonus_penalty and roll.subject_kind == "characteristic" and roll.subject_key == "LUCK":
+        lines.append(render("roll_no_bp_dice", lang))
     if roll.headline != roll.effective_level and getattr(roll, "combined", None) is None:   # b16 R: its own lines
         # headed as a failure: the level rolled, underneath
         # lane Un-c: the level per language, so a bilingual line carries each once
         lines.append(render("roll_rolled_level", lang, level={c: level_name(roll.effective_level, c) for c in ("en", "zh")}))
     if roll.luck_spent:
         from cocbot.rolls.combined import shown_level       # batch 16 R: a combined roll's verdict
-        lines.append(render("roll_luck_line", lang, cost=roll.luck_spent, natural=f"{roll.natural:02d}",
-                            effective=f"{roll.effective:02d}", level=level_name(shown_level(roll), lang)))
+        lines.append(render("roll_luck_line", lang, cost=roll.luck_spent, natural=shown_numbers(roll, True),
+                            effective=shown_numbers(roll), level=level_name(shown_level(roll), lang)))
         natural_level = roll.natural_level
         if getattr(roll, "combined", None) is not None:
             from cocbot.rolls.combined import natural_verdict
             natural_level = natural_verdict(roll)
-        lines.append(render("roll_luck_note", lang, natural=f"{roll.natural:02d}",
+        lines.append(render("roll_luck_note", lang, natural=shown_numbers(roll, True),
                             level=level_name(natural_level, lang)))
     if roll.attempt == "pushed":                            # lane Pp
         lines.append(render("push_pushed_line", lang, id=roll.parent_roll_id))
@@ -55,9 +55,11 @@ def result_lines(roll: Roll, lang: str) -> List[str]:
     return lines
 
 
-def option_label(option: LuckOption, luck: int, lang: str) -> str:
+def option_label(option: LuckOption, luck: int, lang: str, combined=None) -> str:
+    effective = (" / ".join(f"{n:02d}" for n in numbers(combined, option.cost)) if combined
+                 else f"{option.effective:02d}")
     return render("luck_option", lang, level=level_name(option.level, lang), cost=option.cost,
-                  effective=f"{option.effective:02d}", after=luck - option.cost)
+                  effective=effective, after=luck - option.cost)
 
 
 def luck_prompt(status: LuckStatus, lang: str, campaign_name: Optional[str]) -> str:
@@ -65,17 +67,17 @@ def luck_prompt(status: LuckStatus, lang: str, campaign_name: Optional[str]) -> 
     versus = getattr(status, "versus", None)        # fix run FX14L, FL-7: Insane language prices against 75
     lines = [render("luck_prompt", lang, id=roll.id, subject=roll.subject_label, natural=f"{roll.natural:02d}",
                     target=roll.target if versus is None else versus, luck=status.current_luck)]
-    combined = getattr(status, "combined", None)        # batch 16 R: priced against the value the verdict needs
+    combined = getattr(status, "combined", None)
     if combined is not None:
-        from cocbot.rolls.combined import first_name
-        lines.append(render(f"b16r_luck_{combined.mode}", lang, versus=versus, first=first_name(roll),
-                            second=combined.label))
+        first, second = subjects(roll)
+        lines = [render("fx17d_luck", lang, id=roll.id, first=first, second=second, luck=status.current_luck),
+                 render(f"b16r_luck_{combined.mode}", lang)]
     elif versus is not None and versus != roll.target:
         lines.append(render("fx14l_luck_versus", lang, versus=versus, target=roll.target))
     augmented = getattr(status, "augmented", None)      # fix FX15C, C-5
     if augmented is not None:
         lines.append(render("fx15c_luck_aug", lang, fifth=augmented[0], mythos=augmented[1]))
-    lines += [f"• {option_label(o, status.current_luck or 0, lang)}" for o in status.options]
+    lines += [f"• {option_label(o, status.current_luck or 0, lang, roll if combined else None)}" for o in status.options]
     lines += luck_prompt_lines(roll, lang)          # Pulp: improvement rule, per-roll cap
     if roll.luck_scope == "campaign" and campaign_name:
         lines.append(render("luck_campaign_note", lang, campaign=campaign_name))
@@ -90,9 +92,9 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None, ve
     stamp = roll.created_at[5:16].replace("T", " ")
     who = f" · {roll.investigator_name}" if roll.investigator_name else ""
     diff = f" ({difficulty_name(roll.difficulty, lang)})" if roll.difficulty != "regular" else ""
-    result = f"{roll.natural:02d}"
+    result = shown_numbers(roll, True)
     if roll.luck_spent:
-        result += f" → {roll.effective:02d} 🍀{roll.luck_spent}"
+        result += f" → {shown_numbers(roll)} 🍀{roll.luck_spent}"
     verdict = "✅" if roll.met and not verdict_note else "❌"
     level = level_name(roll.headline, lang)
     from cocbot.rolls.combined import shown_level       # fix FX16 B-4: a combined roll's verdict, as its post says
@@ -112,8 +114,11 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None, ve
     if roll.pushed_by:
         tags.append(render("rolls_pushed_by_tag", lang, id=roll.pushed_by))
     from cocbot.rolls.combined import tag as combined_tag
-    if combined_tag(roll, lang):            # batch 16 R: the second subject and the mode
-        tags.insert(0, combined_tag(roll, lang))
+    subject = f"{roll.subject_label} {roll.target}"
+    tag = combined_tag(roll, lang)
+    if tag:
+        from cocbot.rolls.combined import first_name
+        subject = f"{first_name(roll)} {roll.target} {tag}"
     if roll.opposed_of is not None:         # lane Po
         tags.append(render("rolls_opposes_tag", lang, id=roll.opposed_of) if roll.opposed_of != roll.id
                     else render("rolls_opposed_by_tag", lang, id=roll.opposed_by) if roll.opposed_by
@@ -121,7 +126,7 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None, ve
     if roll.campaign_id and campaign_names and roll.campaign_id in campaign_names:
         tags.append(campaign_names[roll.campaign_id])
     tail = f" · {' · '.join(tags)}" if tags else ""
-    return (f"`#{roll.id}` {stamp}{who} · {roll.subject_label} {roll.target}{diff} · {result} · "
+    return (f"`#{roll.id}` {stamp}{who} · {subject}{diff} · {result} · "
             f"{level} {verdict}{tail}")
 
 
@@ -132,7 +137,10 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
     (cocbot.rolls.improvement.opposed_earns); None for any other roll. ``verdict_note`` (fx13c): as recent_line's;
     a malfunction earns no check (the gun did not fire), as the Tick button already refuses."""
     d = roll.dice
-    if roll.bonus_penalty:
+    c = getattr(roll, "combined", None)
+    if c is not None:
+        dice_text = dice_line(roll, lang)
+    elif roll.bonus_penalty:
         mode = render("rolls_bonus" if roll.bonus_penalty > 0 else "rolls_penalty", lang)
         dice_text = render("rolls_bp", lang, mode=mode, count=abs(roll.bonus_penalty),
                            candidates=", ".join(f"{c:02d}" for c in d.get("candidates", [])), ones=d.get("ones"))
@@ -148,15 +156,15 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
         context.append(f"rules v{roll.rules_version}")
     context.append(render("rolls_private" if roll.private else "rolls_public", lang))
     context.append(roll.created_at[:19].replace("T", " ") + " UTC")
-    changes = [render("roll_luck_line", lang, cost=e.luck_before - e.luck_after, natural=f"{e.old_effective:02d}",
-                      effective=f"{e.new_effective:02d}", level=render(f"lvl_{e.new_level}", lang))
+    changes = [render("roll_luck_line", lang, cost=e.luck_before - e.luck_after,
+                      natural=shown_numbers(roll, True) if c else f"{e.old_effective:02d}",
+                      effective=shown_numbers(roll) if c else f"{e.new_effective:02d}", level=render(f"lvl_{e.new_level}", lang))
                + f" · {e.created_at[11:19]}" for e in events] or [render("rolls_none", lang)]
     fields = [(render("rolls_dice", lang), dice_text), (render("rolls_context", lang), " · ".join(context)),
               (render("rolls_changes", lang), "\n".join(changes))]
     from cocbot.rolls.combined import lines as combined_lines
     if getattr(roll, "combined", None) is not None:      # batch 16 R: the same verdict the post shows
         fields.append(("🎯", "\n".join(combined_lines(roll, lang))))
-    c = getattr(roll, "combined", None)
     if roll.subject_kind == "skill":
         # lane T5, Y4: the reason is rendered per language inside the line, so bilingual mode says it once
         params: dict = {}
@@ -170,7 +178,7 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
             code = "rolls_improvement_yes"
         elif roll.replaced_by:                                   # lane T2: the talent rows decide these two
             code, params = "rt_improvement_replaced", {"id": roll.replaced_by}
-        elif roll.no_improvement_talent:                         # names a talent: tagged; English-only data once
+        elif roll.no_improvement_talent and (not c or c.declared != 2):
             from cocbot.ui.pulp_text import data_lang, tag, talent_display
             code = "rt_improvement_talent"
             params = {"tag": tag("auto"), "talent": talent_display(roll.no_improvement_talent)}

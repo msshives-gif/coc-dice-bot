@@ -2,20 +2,16 @@
 "Combined rolls").
 
 `/check also:` names a second skill or characteristic of the same investigator and `need:` whether both must succeed
-or either is enough. ONE roll is made, with the typed difficulty and dice; it is compared with each value, each with
-its own level of success. The verdict is the level that decides: the lower of the two when both are needed, the higher
-when either is enough (the same number against two values: a higher value never gives a lower level). Everything that
-follows the roll follows the verdict, decided here (``verdict_level``): ``Roll.met`` and ``Roll.headline``, Push
-(the pushed roll is again one roll against both), and Luck, priced against the value the verdict needs
-(``deciding_target``: the lower one when both are needed, the higher when either is enough). The books say nothing of
-difficulty, dice, pushing, fumbles or ticks on such a roll; the readings here are the bot's own (docs/ROLLS.md).
+or either is enough. Each subject reads its own prefix of the same tens dice. The lower level decides when both
+are needed, the higher when either is enough. Luck buys the larger or smaller shortfall at each difficulty.
+The readings of difficulty, dice, pushing, fumbles and ticks on such a roll are the bot's own (docs/ROLLS.md).
 A tick is earned by each skill that itself succeeded, by the same rule as any roll (``improvement_check_earned``).
 """
 from __future__ import annotations
 
 import re
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import List, Optional, Tuple
 
 from cocbot.mechanics.checks import SuccessLevel
@@ -32,6 +28,66 @@ class Combined:
     label: str
     target: int
     mode: str               # BOTH | EITHER
+    alias: str = ""         # needed only when matching talents before rolling
+    bp: Optional[int] = None
+    auto: Tuple[bool, bool] = (False, False)
+    auto_keys: Tuple[Tuple[str, ...], Tuple[str, ...]] = ((), ())
+    declared: int = 0       # 1 or 2 for a die declared on that subject
+
+
+def draw(bp, also):
+    """One units die. Each side uses only the first 1 + abs(net) tens, even when it goes first."""
+    from cocbot.mechanics.dice import bp_candidates_from, roll_d100_bonus_penalty_candidates
+    other = bp if also.bp is None else also.bp
+    dice = roll_d100_bonus_penalty_candidates(max(abs(bp), abs(other)))
+
+    def read_side(net):
+        return bp_candidates_from(dice.ones, dice.tens_candidates[:1 + abs(net)], net).chosen
+
+    first, second = read_side(bp), read_side(other)
+    return replace(dice, chosen=first), dict(first=first, second=second, bp=other, auto=also.auto,
+                                             auto_keys=also.auto_keys, declared=also.declared)
+
+
+def on_read(roll):
+    """Restore the first reading and the second side's modifiers for this attempt, including a push.
+    Legacy rolls used the first reading and modifiers for both. Migration 014 requires effective = natural
+    minus all Luck spent, so the scalar pair in storage counts down from the larger of the two numbers."""
+    data = roll.dice.get("combined")
+    if not data:
+        return replace(roll, combined=replace(roll.combined, bp=roll.bonus_penalty))
+    c = replace(roll.combined, bp=data["bp"], auto=tuple(data["auto"]),
+                auto_keys=tuple(map(tuple, data["auto_keys"])), declared=data["declared"])
+    first = data["first"]
+    return replace(roll, combined=c, natural=first,
+                   effective=_adjust(first, roll.natural_level, roll.luck_spent))
+
+
+def _adjust(number, level, cost):
+    if level in (SuccessLevel.CRITICAL, SuccessLevel.FUMBLE):
+        return number
+    return max(1, number - cost)
+
+
+def natural_numbers(roll) -> Tuple[int, int]:
+    return roll.natural, roll.dice.get("combined", {}).get("second", roll.natural)
+
+
+def numbers(roll, cost: Optional[int] = None) -> Tuple[int, int]:
+    """Each subject after the same spend. A zero cost reads the original dice."""
+    if cost is None:
+        cost = roll.luck_spent
+    first, second = natural_numbers(roll)
+    if not cost:
+        return first, second
+    a, b = natural_levels(roll)
+    return _adjust(first, a, cost), _adjust(second, b, cost)
+
+
+def shown_numbers(roll, original: bool = False) -> str:
+    if getattr(roll, "combined", None) is None:
+        return f"{roll.natural if original else roll.effective:02d}"
+    return " / ".join(f"{n:02d}" for n in numbers(roll, 0 if original else None))
 
 
 def _first_id(roll_id: int, attempt: Optional[str], parent: Optional[int]) -> int:
@@ -66,16 +122,22 @@ def _level(number: int, target: int, roll, adjusted: bool) -> SuccessLevel:
     return roll_level(int(number), int(target), roll.difficulty, rules)
 
 
-def levels(roll) -> Tuple[SuccessLevel, SuccessLevel]:
+def levels(roll, cost=None) -> Tuple[SuccessLevel, SuccessLevel]:
     """(the first subject's level, the second's) of the roll as it stands (Luck included)."""
-    c = roll.combined
-    return roll.effective_level, _level(roll.effective, c.target, roll, bool(roll.luck_spent))
+    if cost is None:
+        cost = roll.luck_spent
+    if not cost:
+        return natural_levels(roll)
+    a, b = numbers(roll, cost)
+    first, second = natural_levels(roll)
+    return (first if a == roll.natural else _level(a, roll.target, roll, True),
+            second if b == natural_numbers(roll)[1] else _level(b, roll.combined.target, roll, True))
 
 
 def natural_levels(roll) -> Tuple[SuccessLevel, SuccessLevel]:
     """(first, second) of the dice as rolled, before any Luck."""
     c = roll.combined
-    return roll.natural_level, _level(roll.natural, c.target, roll, False)
+    return roll.natural_level, _level(natural_numbers(roll)[1], c.target, roll, False)
 
 
 def _pick(pair: Tuple[SuccessLevel, SuccessLevel], mode: str) -> SuccessLevel:
@@ -123,7 +185,7 @@ def as_skill(roll, keys, fumble: bool = False):
     (first, second), (n_first, n_second) = levels(roll), natural_levels(roll)
     subjects = [(roll.subject_kind, roll.subject_key, roll.subject_label, roll.target, first, n_first),
                 (c.kind, c.key, c.label, c.target, second, n_second)]
-    for kind, key, label, target, own, natural in subjects:
+    for i, (kind, key, label, target, own, natural) in enumerate(subjects):
         if kind != "skill" or not key or not has(key):
             continue
         if fumble:
@@ -135,6 +197,8 @@ def as_skill(roll, keys, fumble: bool = False):
         else:
             level = (own if _rank(own) <= _rank(verdict) else verdict) if ok else own
         return dataclasses.replace(roll, subject_kind="skill", subject_key=key, subject_label=label, target=int(target),
+                                   natural=numbers(roll, 0)[i], effective=numbers(roll)[i],
+                                   bonus_penalty=c.bp if i else roll.bonus_penalty,
                                    natural_level=natural, effective_level=level, combined=None)
     return None
 
@@ -146,11 +210,27 @@ def psychic_either(first, second, mode: str) -> bool:
     return mode == EITHER and any(t.kind == "skill" and t.key in costs() for t in (first, second))
 
 
-def deciding_target(roll) -> int:
-    """The value the verdict needs, so the one Luck is priced against: the lower when both are needed, the higher
-    when either is enough."""
-    a, b = int(roll.target), int(roll.combined.target)
-    return min(a, b) if roll.combined.mode == BOTH else max(a, b)
+def prices(roll, targets):
+    """The deciding side can change between Regular, Hard and Extreme. An unreachable side blocks only Both."""
+    from cocbot.rolls.rules import LuckOption, _luck_threshold, meets
+    facts = roll.facts()
+    sides = list(zip(natural_numbers(roll), natural_levels(roll), (roll.target, roll.combined.target)))
+    choices = {}
+    for diff in targets:
+        costs = []
+        for number, level, target in sides:
+            threshold = _luck_threshold(replace(facts, target=target), diff)
+            if meets(level, diff):
+                costs.append(0)
+            elif level != SuccessLevel.FUMBLE and threshold >= 1:
+                costs.append(number - threshold)
+        if not costs or (roll.combined.mode == BOTH and len(costs) != 2):
+            continue
+        cost = (max if roll.combined.mode == BOTH else min)(costs)
+        if cost > 0:
+            verdict = _pick(levels(roll, cost), roll.combined.mode)
+            choices[cost] = LuckOption(diff, cost, numbers(roll, cost)[0], verdict)
+    return list(choices.values())
 
 
 def second_earns(roll) -> bool:
@@ -160,18 +240,17 @@ def second_earns(roll) -> bool:
         return False
     from cocbot.rolls.rules import improvement_check_earned
     return improvement_check_earned(c.kind, roll.attempt, natural_levels(roll)[1], roll.difficulty, roll.luck_spent,
-                                    roll.rules.ruleset, talent_withholds=roll.no_improvement_talent is not None,
+                                    roll.rules.ruleset, talent_withholds=bool(roll.no_improvement_talent and c.declared == 2),
                                     replaced=roll.replaced_by is not None, subject_key=c.key,
-                                    bonus_penalty=roll.bonus_penalty, on=roll.rules.improvement_on)
+                                    bonus_penalty=c.bp, on=roll.rules.improvement_on)
 
 
 # --- before the roll -----------------------------------------------------------------------------------------------
-NOT_WITH = ("opposed", "bullets", "shots", "range", "weapon", "declare")
+NOT_WITH = ("opposed", "bullets", "shots", "range", "weapon")
 
 
 def not_with(**given) -> Optional[str]:
-    """The first /check option a combined roll is refused with (an attack, an opposed roll, a declared talent), or
-    None."""
+    """The first /check option a combined roll is refused with (an attack or an opposed roll), or None."""
     for name in NOT_WITH:
         if given.get(name):
             return name
@@ -249,6 +328,28 @@ def title(roll) -> str:
     return f"{first_name(roll)} + {roll.combined.label}"
 
 
+def subjects(roll) -> Tuple[str, str]:
+    """Keep both readings and the verdict within the campaign's 200-character summary."""
+    a, b = numbers(roll)
+    return (f"{first_name(roll)[:55]} {roll.target} → {a:02d}",
+            f"{roll.combined.label[:55]} {roll.combined.target} → {b:02d}")
+
+
+def summary(roll) -> str:
+    return " + ".join(subjects(roll))
+
+
+def history(roll) -> str:
+    from cocbot.i18n import render
+    return render("fx17d_history", "en", id=roll.id, subjects=summary(roll), difficulty=roll.difficulty,
+                  mode=roll.combined.mode, level=render(f"lvl_{verdict_level(roll).name}", "en"))
+
+
+def dice_line(roll, lang: str) -> str:
+    from cocbot.i18n import render
+    return render("fx17d_dice", lang, ones=roll.dice["ones"], tens=" ".join(map(str, roll.dice["tens"])))
+
+
 def lines(roll, lang: str) -> List[str]:
     """What a combined roll's post says: the roll against each value with its own level, then the verdict."""
     c = getattr(roll, "combined", None)
@@ -258,13 +359,21 @@ def lines(roll, lang: str) -> List[str]:
     from cocbot.rolls.rules import meets
     first, second = levels(roll)
 
-    def part(name, target, level):
+    def used(bp, language):
+        if not bp:
+            return render("fx17d_plain", language)
+        mode = "b15r_bonus" if bp > 0 else "b15r_penalty"
+        mode = render(mode + ("1" if abs(bp) == 1 else ""), language, n=abs(bp))
+        return render("fx17d_prefix", language, count=1 + abs(bp), mode=mode)
+
+    def part(name, target, level, bp, number):
         mark = "✅" if meets(level, roll.difficulty) else "❌"
-        return render("b16r_against", lang, subject=name, target=target, level=render(f"lvl_{level.name}", lang),
-                      mark=mark)
+        return render("fx17d_side", lang, subject=name, target=target, number=f"{number:02d}", mark=mark,
+                      dice={code: used(bp, code) for code in ("en", "zh")},
+                      level={code: render(f"lvl_{level.name}", code) for code in ("en", "zh")})
     name = first_name(roll)
-    out = [render("b16r_line", lang, number=f"{roll.effective:02d}",
-                  first=part(name, roll.target, first), second=part(c.label, c.target, second))]
+    a, b = numbers(roll)
+    out = [part(name, roll.target, first, roll.bonus_penalty, a), part(c.label, c.target, second, c.bp, b)]
     met_first, met_second = meets(first, roll.difficulty), meets(second, roll.difficulty)
     if c.mode == BOTH:
         if met_first and met_second:
@@ -288,6 +397,8 @@ def tag(roll, lang: str) -> Optional[str]:
     return render(f"b16r_tag_{c.mode}", lang, subject=c.label, target=c.target)
 
 
-__all__ = ["BOTH", "Combined", "EITHER", "MODES", "as_skill", "deciding_target", "levels", "lines", "natural_levels",
+__all__ = ["BOTH", "Combined", "EITHER", "MODES", "as_skill", "levels", "lines", "natural_levels",
+           "dice_line", "draw", "history", "natural_numbers", "numbers", "on_read", "prices",
+           "shown_numbers", "subjects", "summary",
            "natural_verdict", "not_with", "plan_refusal", "psychic_either", "psychic_first", "push_refusal", "read", "second_earns",
            "shown_level", "store", "tag", "verdict_level"]

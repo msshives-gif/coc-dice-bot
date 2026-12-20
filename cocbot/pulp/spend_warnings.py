@@ -91,22 +91,36 @@ def _level(roll) -> Msg:
 
 # --- 2.4 ignoring a fumble ----------------------------------------------------------------------------------------
 
+def _fumbled_subject(roll):
+    """A non-weapon fumble stands even when the other side of an Either roll succeeded."""
+    if roll.combined:
+        from cocbot.rolls.combined import first_name, natural_levels, natural_numbers
+        for name, number, level in zip((first_name(roll), roll.combined.label), natural_numbers(roll), natural_levels(roll)):
+            if level == SuccessLevel.FUMBLE:
+                return name, number
+    elif roll.natural_level == SuccessLevel.FUMBLE:
+        return roll.subject_label, roll.natural
+    return None
+
+
 def ignore_fumble(conn: sqlite3.Connection, hero, cost: int) -> List[Msg]:
     inv, cid = hero.inv, hero.ctx.campaign.id if hero.ctx is not None else None
     roll = latest_roll(conn, inv.id, cid)
     if roll is None:
         return [Msg("wn_fumble_no_roll", name=inv.name, minutes=MINUTES, cost=cost)]
-    if roll.natural_level == SuccessLevel.FUMBLE:
+    fumble = _fumbled_subject(roll)
+    if fumble:
         key = f"nb_fumble:{_first_of_chain(conn, roll.id)}"          # the roll's own button (pulp_next.fumble_key)
         typed = conn.execute("SELECT 1 FROM pulp_events WHERE kind='ignore_fumble' AND investigator_id=? AND "
                              "campaign_id IS ? AND created_at >= ? LIMIT 1", (inv.id, cid, roll.created_at)).fetchone()
         if typed is not None or conn.execute("SELECT 1 FROM pulp_events WHERE request_id=?", (key,)).fetchone():
-            return [Msg("wn_fumble_done", name=inv.name, id=roll.id, subject=roll.subject_label, cost=cost)]
+            return [Msg("wn_fumble_done", name=inv.name, id=roll.id, subject=fumble[0], cost=cost)]
         return []
     if _category(conn, roll) == FIREARMS:            # a malfunction the bot cannot see: say nothing
         return []
-    return [Msg("wn_fumble_not", name=inv.name, id=roll.id, subject=roll.subject_label,
-                natural=f"{roll.natural:02d}", level=_level(roll), cost=cost)]
+    from cocbot.rolls.combined import shown_numbers, title
+    return [Msg("wn_fumble_not", name=inv.name, id=roll.id, subject=title(roll) if roll.combined else roll.subject_label,
+                natural=shown_numbers(roll, True), level=_level(roll), cost=cost)]
 
 
 def fumble_refusal(conn: sqlite3.Connection, hero) -> Optional[Msg]:
@@ -116,10 +130,10 @@ def fumble_refusal(conn: sqlite3.Connection, hero) -> Optional[Msg]:
     (the warnings above say the rest)."""
     inv, cid = hero.inv, hero.ctx.campaign.id if hero.ctx is not None else None
     roll = latest_roll(conn, inv.id, cid)
-    if roll is None or roll.natural_level != SuccessLevel.FUMBLE or _category(conn, roll) in (MELEE, FIREARMS):
+    fumble = _fumbled_subject(roll) if roll else None
+    if not fumble or _category(conn, roll) in (MELEE, FIREARMS):
         return None
-    return Msg("b14l_fumble_not_weapon", name=inv.name, id=roll.id, subject=roll.subject_label,
-               natural=f"{roll.natural:02d}")
+    return Msg("b14l_fumble_not_weapon", name=inv.name, id=roll.id, subject=fumble[0], natural=f"{fumble[1]:02d}")
 
 
 def halving_refusal(conn: sqlite3.Connection, hero) -> Optional[Msg]:

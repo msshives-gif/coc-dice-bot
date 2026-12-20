@@ -17,7 +17,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import resolve_check_target
 from cocbot.characters.service import InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg, encode_msgs
-from cocbot.rolls.service import Roll, RollService
+from cocbot.rolls.service import Roll, RollService, check_sanity_dice
 
 CONCEALED = "concealed_roll"
 POSTED = "concealed_post"
@@ -25,7 +25,7 @@ POSTED = "concealed_post"
 
 def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, raw: str, *,
                     bonus_penalty: int = 0, difficulty: str = "regular", guild_id: Optional[object] = None,
-                    channel_id: Optional[object] = None,
+                    channel_id: Optional[object] = None, dice_requested: bool = False,
                     title: Optional[Callable[[CheckPlan], CheckPlan]] = None) -> Roll:
     """Roll ``raw`` (a skill, a characteristic or a number) for an active participant of a campaign ``actor_id``
     keeps, with that investigator's values in the campaign and the campaign's rules. Stored and logged in one
@@ -41,6 +41,7 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
         version, rules = svc.channel_rules(camp.id)
         inv = entry.investigator
         target = resolve_check_target(conn, actor_id, guild_id, raw, investigator=inv, ruleset=rules.ruleset)
+        check_sanity_dice(target, dice_requested or bonus_penalty)  # the two options may cancel
         if target.investigator is None:                                 # a plain number is not their value
             raise ValidationError(Msg("ks_subject_needed", name=inv.name))
         plan = CheckPlan(target, rules, camp, version, None, hidden=True)

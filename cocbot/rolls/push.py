@@ -7,7 +7,7 @@ talent). Whether a roll can be pushed is decided by ``refusal``, the one decisio
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 from cocbot.characters.service import InvalidState
@@ -162,9 +162,20 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
         why = refusal(svc, first)
         if why is not None:
             raise InvalidState(why)
-        bp = first.bonus_penalty - _suspended_die(conn, first)
-        dice = roll_d100_bonus_penalty_candidates(bp=bp)
-        new_id = svc.insert_replacement(first, dice, bp, first.difficulty, pushed_from=first.id)
+        suspended = _suspended_die(conn, first)
+        bp = first.bonus_penalty
+        also = first.combined
+        if also is not None:
+            from cocbot.rolls.combined import draw
+            if suspended:
+                a, b = also.auto if "combined" in first.dice else (True, True)
+                bp -= a
+                also = replace(also, bp=also.bp - b, auto=(False, False))
+            dice, readings = draw(bp, also)
+        else:
+            bp -= suspended
+            dice, readings = roll_d100_bonus_penalty_candidates(bp=bp), None
+        new_id = svc.insert_replacement(first, dice, bp, first.difficulty, pushed_from=first.id, readings=readings)
         _psychic_line(svc, user_id, new_id)
     except Exception:
         conn.rollback()

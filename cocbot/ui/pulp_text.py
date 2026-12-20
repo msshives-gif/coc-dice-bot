@@ -343,14 +343,29 @@ def roll_talent_lines(display, roll, lang: str, bout_done: bool = False) -> List
     can_pay = getattr(roll, "luck_scope", "personal") != "none"   # W5: the hero has Luck here
     rows = list(display.rows)
     auto = [t for t in rows if t.how == "auto"]
-    not_added = [t for t in auto if not t.effect]
-    capped = (R.MAX_DICE if not_added and display.roll_dice.get(not_added[0].roll_id, 0) >= R.MAX_DICE else None)
-    lines = _auto_die_lines(dl, [t.talent_key for t in auto if t.effect], [(t.talent_key, t.part) for t in not_added],
-                            capped)
+    combined = getattr(roll, "combined", None)
+    if combined and any(combined.auto_keys):
+        from cocbot.rolls.combined import first_name
+        lines = []
+        for i, (name, bp) in enumerate(((first_name(roll), roll.bonus_penalty), (combined.label, combined.bp))):
+            keys = combined.auto_keys[i]
+            added = combined.auto[i]
+            skipped = [(t.talent_key, t.part) for t in auto if t.talent_key in keys and not t.effect]
+            for line in _auto_die_lines(dl, keys if added else (), skipped, R.MAX_DICE if bp >= R.MAX_DICE else None):
+                lines.append(f"{name} · {line}")
+    else:
+        not_added = [t for t in auto if not t.effect]
+        capped = (R.MAX_DICE if not_added and display.roll_dice.get(not_added[0].roll_id, 0) >= R.MAX_DICE else None)
+        lines = _auto_die_lines(dl, [t.talent_key for t in auto if t.effect],
+                                [(t.talent_key, t.part) for t in not_added], capped)
     for t in rows:
         name = part_name(t.talent_key, t.part)              # lane T5, Y3: a labelled part is named with its label
         effect = render(f"pp_apply_{t.effect}", dl) if t.effect else ""
         if t.how == "declared":
+            if combined and combined.declared:
+                from cocbot.rolls.combined import first_name
+                subject = first_name(roll) if combined.declared == 1 else combined.label
+                name = f"{name} · {subject}"
             part = t.part
             if not t.effect:      # lane T3, V4: a declared part that changes nothing on the dice (recorded only)
                 lines.append(render("pp_rt_declared_none", dl, tag=tag("manual"), talent=name))
@@ -496,7 +511,7 @@ def luck_prompt_lines(roll, lang: str) -> List[str]:
     """Extra lines for the Spend Luck prompt: the improvement rule (fix FX16C, FC-7: both rulesets, Keeper Rulebook
     p. 99 and Pulp Cthulhu p. 62) and the per-roll cap."""
     lines: List[str] = []
-    if roll.subject_kind == "skill":
+    if roll.subject_kind == "skill" or getattr(getattr(roll, "combined", None), "kind", None) == "skill":
         lines.append(render("pp_luck_no_check", lang))
     if roll.rules.luck_cap:
         lines.append(render("pp_luck_cap", lang, cap=roll.rules.luck_cap))

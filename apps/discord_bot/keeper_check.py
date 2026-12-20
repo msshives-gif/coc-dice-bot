@@ -123,6 +123,7 @@ async def check_command(db_path: str, interaction: discord.Interaction, investig
         with get_conn(db_path) as conn:
             camp, iid = _resolve(conn, interaction, investigator, campaign)
             roll = concealed_check(conn, interaction.user.id, camp.id, iid, subject,
+                                   dice_requested=bool(bonus or penalty),
                                    bonus_penalty=int(bonus or 0) - int(penalty or 0), difficulty=difficulty,
                                    guild_id=interaction.guild_id, channel_id=getattr(interaction, "channel_id", None),
                                    title=lambda plan: specialization_title(conn, plan, ctx.lang))

@@ -26,7 +26,7 @@ Luck spending is an **optional rule** in the 7th-edition Keeper Rulebook (p. 99,
 | Luck can upgrade an existing success: Regular → Hard, Hard → Extreme | Chaosium, *The Lightless Beacon*, p. 7 (identified by the project owner; I could not open the scenario from this environment) |
 | 100 is always a fumble; 96–99 also fumble when the number the roll had to reach (the target for Regular, half for Hard, a fifth for Extreme) is below 50. `roll_level` decides it for the result, the Luck offer, talents and `/rolls` | Keeper Rulebook pp. 90–91 (checked against the book) |
 | A success earns an improvement check only when the roll used no bonus die (the net dice as rolled, after talents); Credit Rating and Cthulhu Mythos never earn one | Keeper Rulebook p. 94; p. 61 (checked against the book) |
-| Sanity and Luck rolls take no bonus or penalty dice. The bot rolls the dice asked for and adds a line saying so (the books leave rare exceptions to the Keeper); on a Sanity roll the line names the one exception the book gives, a bonus die for self-help with the key connection | Keeper Rulebook pp. 154, 169; Investigator Handbook p. 220 (checked against the books) |
+| Sanity rolls refuse typed bonus and penalty dice before rolling. Self-help with the key connection adds its own bonus die. Luck rolls still take the dice requested and show a warning. | Keeper Rulebook pp. 154, 167, 169, Investigator Handbook p. 220, Pulp Cthulhu p. 72 (optional second die handled at the table) |
 | Sanity and Luck rolls take no difficulty level: they are made against the current value. A `/check` (or the Keeper's concealed `/keeper check`: fix FX13S) of SAN or Luck asked at Hard or Extreme is rolled at Regular and its post says so (sweep S; before, a Hard success short of the level was read as a failure and took the failure's loss) | Keeper Rulebook p. 154; Investigator Handbook p. 220 |
 
 ### Unresolved rulebook interpretations (check against a licensed Keeper Rulebook before release)
@@ -818,27 +818,28 @@ say nothing more of such a roll; everything below past that is the bot's reading
   second subject is a skill or characteristic of the same investigator, matched as `/check` matches the first (its
   own list in the box). Refused in words, nothing rolled: a plain number, Sanity or Luck on either side, the same
   subject twice, a weapon skill but Throw (Fighting, Firearms and the like are attacks; Throw without a weapon is not,
-  and asks no weapon), and `also:` with `opposed:`, `bullets:`, `shots:` above 1, `range:`, `weapon:` or `declare:`
-  (an attack, an opposed roll, a declared talent, Insane skill augmentation among them). First Aid, Medicine and
-  Psychoanalysis, in either position, are refused too (fix FX16 L-1, ours): the bot turns their result into hit points,
+  and asks no weapon), and `also:` with `opposed:`, `bullets:`, `shots:` above 1, `range:`, `dual:` or `weapon:`.
+  First Aid, Medicine and Psychoanalysis, in either position, are refused too (fix FX16 L-1, ours). The bot turns their result into hit points,
   Sanity or a death, so each is rolled on its own and the Keeper asks for the second skill as a separate roll.
   `need:` without `also:` is refused too. `hidden:` passes through as for any check.
-* **The roll.** One roll with the typed difficulty and bonus or penalty dice (and the automatic talent die the first
-  subject would get), stored as an ordinary `rolls` row for the first subject; migration 137 adds `roll_combined`,
-  one row per first roll: the second subject, its value at the roll and the mode. A pushed roll reads its first roll's
-  row, so `/rolls`, the detail and every later press read the same verdict. A psychic power named second is rolled as
-  the first subject, so its cost is asked as for any roll of it.
-* **Judging.** Each value gets its own level of success from the same number at the asked difficulty (a fumble by
-  each value's own range). The verdict is the lower level of the two when both are needed and the higher when either is
+* **The roll.** Both subjects use the requested difficulty and any dice that apply to the whole roll, including
+  `bonus_penalty:`. Count a talent die only for the subject it helps, cancelling penalties separately. Roll one
+  units die and enough tens dice for the larger pool. Each side uses the first tens die and one more per net
+  bonus or penalty die, taking the lowest result for a bonus or the highest for a penalty. With Keen Vision,
+  units 5 and tens 8 and 2 give Spot Hidden 25 and Listen 85 in either order. With one typed penalty, Spot Hidden
+  uses just the first tens die and Listen uses both. A psychic power goes first so its cost is asked as usual.
+* **Judging.** Each subject gets its own level, including criticals and fumbles, at the requested difficulty.
+  The verdict is the lower level of the two when both are needed and the higher when either is
   enough: the one decision (`verdict_level`) behind `Roll.met` and the heading, so Push, the next-step buttons and
-  the Keeper's private record follow the verdict. The post shows the roll against each value with its level and then
-  the verdict in words; `/rolls` tags the line with the second subject and the mode.
+  the Keeper's private record follow the verdict. The post shows the dice once, each subject's dice, number and
+  level, then the verdict.
 * **Push.** Allowed as for any failed check (the book does not forbid it; the owner's rule for judged rolls): the
   pushed roll is again one roll against both. A fumble of the verdict is not pushed. Refused also where the second
   subject is never pushed on its own (Dodge, a combat skill) and for Telekinesis with Throw (Pulp Cthulhu p. 85).
-* **Luck.** Priced against the value the verdict needs: the lower when both are needed, the nearer (the higher) when
-  either is enough; the prompt says which. Every other Luck rule and limit is unchanged; the roll row keeps the first
-  subject's own level at the bought number.
+* **Luck.** For each level, compare each subject's number with its own threshold. Both costs the larger shortfall
+  and Either costs the smaller one. The deciding subject can change between levels. Pay once and subtract that
+  amount from both readings, stopping at 01. A natural critical or fumble stands. A bought 01 is at most Extreme.
+  A fumbled verdict still rules out Luck.
 * **Ticks.** Each skill that itself succeeded on the roll earns its check by `improvement_check_earned` (so no tick
   once Luck was spent, in either ruleset: Keeper Rulebook p. 99, Pulp Cthulhu p. 62; the bonus-die rule, the campaign's
   tick rule); one **Tick** button ticks every skill the roll earned, and Luck or a replacement takes back each one it no
@@ -852,6 +853,13 @@ say nothing more of such a roll; everything below past that is the bot's reading
 * **Psychic powers.** A combined roll that includes a psychic power succeeds only when both do (Pulp Cthulhu p. 85, for
   Telekinesis with Throw; the bot's reading extends it to every power): `need:either` with one is refused in words,
   in either order.
-* **Records.** `/rolls`, its detail and the Luck change in it name the verdict, as the post does; the campaign History's
-  Luck line on a combined roll says the verdict after it.
-* **Talents.** No talent part is applied to a combined roll after it (no buttons; the command refuses in words).
+* **Records.** `/rolls` and the campaign History's Luck line give both readings and the verdict. Migration 137's
+  `roll_combined` holds the second subject, value and mode for the original and its push. Each attempt's
+  `rolls.dice_json` holds the shared dice, both natural readings, the second net count and the talent assignments.
+  Older attempts without those fields keep their original shared reading. Migration 014 requires the stored
+  effective number to equal the natural number less all Luck spent. These two columns therefore count down from
+  the higher reading. The level columns follow the first subject, whose own numbers are restored when read.
+* **Talents.** `talents:false` turns off automatic dice for both. A `declare:` bonus die that identifies one subject,
+  including an insane talent's die, applies to that subject alone. Its failure consequence follows that subject.
+  Declarations that could apply to both, other effects such as Insane skill augmentation, combat runs and talent
+  changes after the roll are refused.

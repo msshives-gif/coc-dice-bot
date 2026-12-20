@@ -296,10 +296,10 @@ def register_commands(bot: CocBot) -> None:
                 return
             import dataclasses
             args = dataclasses.replace(args, dual=True, bonus_penalty=args.bonus_penalty - 1)
-        if args.also:                           # batch 16 R: a combined roll is no attack, no opposed roll, no talent
+        if args.also:                           # batch 16 R: a combined roll is no attack or opposed roll
             from cocbot.rolls.combined import not_with
             with_ = not_with(opposed=opposed, bullets=bullets, shots=bool(shots and shots > 1), range=range,
-                             weapon=args.weapon, declare=(declare or "").strip())
+                             weapon=args.weapon)
             if with_ is not None:
                 await interaction.response.send_message(f"❌ {render('b16r_not_with', lang, option=with_)}",
                                                         ephemeral=True)
@@ -544,7 +544,17 @@ def register_commands(bot: CocBot) -> None:
                 found = (declare_choices(inv.talents, plan.target.kind, plan.target.key, plan.target.alias,
                                          can_pay=can_pay) if plan.target.investigator is not None
                          else declare_choices(inv.talents, can_pay=can_pay))
+                also = str(getattr(ns, "also", None) or "").strip()
+                if also and plan.target.investigator is not None:
+                    from cocbot.pulp.roll_talents import combined_choices
+                    try:
+                        second = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, also)
+                    except (CheckTargetError, CharacterError):
+                        return []
+                    found = list(combined_choices(inv.talents, plan.target, second.target, can_pay))
                 found = settle_choices(found, plan, net, asked_difficulty)
+                if also:
+                    found = [c for c in found if c.keeper or c.effect == "bonus_die"]
         cur = (current or "").strip().lower()
         out: List[app_commands.Choice[str]] = []
         for c in found:
