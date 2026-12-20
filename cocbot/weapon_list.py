@@ -37,6 +37,39 @@ def get(weapon_id: str) -> Optional[dict]:
     return next((w for w in weapons() if w["id"] == weapon_id), None)
 
 
+# Three modern K rows have separate period versions in Pulp (pp. 256, 259).
+_PERIOD = {"chainsaw", "g12_pump", "g12_semi"}
+
+
+def offered(entry: dict, modern: bool, ruleset: Optional[str]) -> bool:
+    if entry["id"] in _PERIOD:
+        return ruleset == "pulp" and not modern
+    return modern or entry["era"] != "modern"
+
+
+def available(entries, modern: bool, ruleset: Optional[str]) -> List[dict]:
+    return [w for w in entries if offered(w, modern, ruleset)]
+
+
+def named(entry: dict, text: str) -> bool:
+    return _fold(text) in {_fold(n) for n in (entry["en"], entry["zh"], *entry.get("aliases", ()))}
+
+
+def hidden_name(text: str, modern: bool, ruleset: Optional[str]) -> bool:
+    """Recognise a catalogued weapon already on a sheet, including its aliases."""
+    if modern:
+        return False
+    matches = [w for w in weapons() if named(w, text)]
+    return bool(matches) and not available(matches, modern, ruleset)
+
+
+def require(entry, modern: bool, ruleset: Optional[str]) -> None:
+    from cocbot.characters.service import InvalidState
+    from cocbot.i18n import Msg
+    if not entry or not offered(entry, modern, ruleset):
+        raise InvalidState(Msg("fx17b2_modern" if entry and not modern else "sw_d_list_gone"))
+
+
 def values(entry: dict, ruleset: Optional[str]) -> dict:
     """The entry as written to a sheet of this ruleset: Pulp Cthulhu's values, the Keeper Rulebook's (its "k") for a
     standard 7e investigator."""
@@ -50,7 +83,7 @@ def price(entry: dict, ruleset: Optional[str]) -> Optional[str]:
     """Batch 14, D-1: the weapon's price for a sheet of this ruleset, as shown ("$7", "$0.50", "$1,000", "$200+"):
     Pulp Cthulhu's 1930s price (price_p) for a Pulp hero, the Keeper Rulebook's 1920s price (price_k) for a standard
     7e investigator; None where that book's table gives none."""
-    pulp = ruleset == "pulp"
+    pulp = ruleset == "pulp" and entry["era"] != "modern"
     value = entry.get("price_p" if pulp else "price_k")
     if value is None:
         return None
@@ -86,10 +119,12 @@ def sheet_fields(entry: dict, ruleset: Optional[str], lang: str) -> Dict[str, ob
     for zh, else English), the skill key, every field, the impale setting, and the damage-bonus share when the formula
     writes none (a formula that writes DB or half DB decides by itself)."""
     v = values(entry, ruleset)
+    from cocbot.characters.sheet_rest import CAPACITY_MAX
+    capacity = int(v["ammo"]) if str(v["ammo"] or "").isdigit() else None
     writes_db = "DB" in v["damage"].upper()
     return {"name": v["zh"] if lang == "zh" else v["en"], "skill": v["skill"], "damage": v["damage"],
             "attacks": v["attacks"], "weapon_range": v["range"], "ammo": v["ammo"] or None,
-            "ammo_capacity": int(v["ammo"]) if str(v["ammo"] or "").isdigit() else None,     # batch 15, lane A
+            "ammo_capacity": capacity if capacity and capacity <= CAPACITY_MAX else None,
             "malfunction": v["malfunction"], "impales": v["impales"],
             "db_share": None if writes_db else v["db"]}
 

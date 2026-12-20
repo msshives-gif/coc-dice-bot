@@ -1100,8 +1100,17 @@ async def drop_buttons(view) -> None:
     message = getattr(view, "message", None)
     if message is None:
         return
+    # The fight can outlast Luck, Apply and the other actions on the same post.
+    keep = None
+    if getattr(view, "run_buttons", None):
+        from cocbot.pulp.runs import QUIET_SECONDS
+        if view.timeout and view.timeout < QUIET_SECONDS:
+            keep = discord.ui.View(timeout=QUIET_SECONDS - view.timeout)
+            for button in view.run_buttons:
+                view.remove_item(button)
+                keep.add_item(button)
     try:
-        await message.edit(view=None)
+        await message.edit(view=keep)
     except discord.HTTPException:
         log.warning("Could not remove expired next-step buttons")
 

@@ -32,6 +32,39 @@ class LaneB16TTests(rs.RsBase):
     def dice(self):
         return [r[0] for r in self.reader.execute("SELECT bonus_penalty FROM rolls ORDER BY roll_id")]
 
+    def test_partial_augmented_shot_needs_one_keeper_ruling_before_damage(self):
+        play.PulpDiscordTests.give(self, "insane_skill_augmentation", "insane", "insanity")
+        self.keeper_cmd("change", play.it(rs.KEEPER, TABLE), "Ada", "Cthulhu Mythos", "40")
+        self.keeper_cmd("change", play.it(rs.KEEPER, TABLE), "Ada", "Handgun", "15")
+        self.check("Handgun", 1, 1, 1, weapon=".38 revolver", declare="insane_accuracy")
+        shot = self.check("Handgun", 3, 3, 3, weapon=".38 revolver", declare="insane_skill_augmentation:roll:")
+        view = shot.response.calls[0][2]["view"]
+        self.assertFalse(view.damage_buttons)
+        buttons = {b.label: b for b in view.children}
+        self.arun(buttons["Miss"].callback(play.it(ALICE, TABLE)))
+        judge = play.it(rs.KEEPER, TABLE)
+        self.arun(buttons["Hit"].callback(judge))
+        damage = judge.response.calls[0][2]["view"].damage_buttons[0]
+        self.assertIn("Roll damage", damage.label)
+        self.arun(buttons["Miss"].callback(play.it(rs.KEEPER, TABLE)))
+        self.check("Handgun", 1, 1, 1, weapon=".38 revolver")
+        self.assertEqual(self.dice(), [1, 1, 1])
+
+    def test_dodge_run_stays_in_its_campaign_and_fight(self):
+        old = self.check("Dodge", 1, 1, 1, declare="insanely_hard_to_hit")
+        play.feed(8, 8, 8)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, rs.LOUNGE), "Dodge"))
+        self.check("Dodge", 1, 1, 1)
+        end = next(b for b in old.response.calls[0][2]["view"].children if b.label == "End of fight")
+        self.arun(end.callback(play.it(ALICE, TABLE)))
+        self.check("Dodge", 1, 1)
+        self.check("Dodge", 1, 1, 1, declare="insanely_hard_to_hit")
+        self.arun(end.callback(play.it(rs.KEEPER, TABLE)))  # cannot end the new fight
+        self.check("Dodge", 1, 1, 1)
+        self.keeper_cmd("day", play.it(rs.KEEPER, TABLE))
+        self.check("Dodge", 1, 1)
+        self.assertEqual(self.dice(), [1, 0, 1, 0, 1, 1, 0])
+
     def test_dodge_first_keeps_the_escape_warning_on_the_damage_post(self):
         from tests.test_lane_po import LanePoTests
         start = self.check("Dodge", 1, 9, opposed=True)
@@ -48,7 +81,7 @@ class LaneB16TTests(rs.RsBase):
         last = self.check("Handgun", *([2] * 12), weapon="list:revolver_45", shots=3)
         for post in (first, last):
             self.arun(post.followup.calls[-1][1]["view"].yes_button.callback(play.it(ALICE, TABLE)))
-        run = runs.current(self.reader, self.ada_id, "insane_accuracy")
+        run = runs.current(self.reader, self.ada_id, "insane_accuracy", campaign_id=self.cid)
         self.assertEqual((run.end, run.end_roll), ("empty", 6))
         SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name="Single", skill="Handgun", ammo_capacity=1)
         self.check("Handgun", 1, 4, 2, weapon="Single", declare="insane_accuracy")
@@ -83,7 +116,7 @@ class LaneB16TTests(rs.RsBase):
         play.feed(5)
         self.arun(confirm.response.calls[0][2]["view"].children[0].callback(play.it(ALICE, TABLE, message=Message())))
         from cocbot.pulp import runs
-        self.assertEqual((runs.current(self.reader, self.ada_id, "insane_accuracy").end_roll), 3)
+        self.assertEqual((runs.current(self.reader, self.ada_id, "insane_accuracy", campaign_id=self.cid).end_roll), 3)
         self.check("Handgun", 1, 4, weapon="Gun")
         self.assertEqual(self.dice(), [1, 0, -1, 0])
 

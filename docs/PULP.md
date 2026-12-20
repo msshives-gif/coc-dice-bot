@@ -800,18 +800,16 @@ roll; the bot then adds no die, and the table applies it.
 | Insane brutality (insane, p. 78) | Once striking, the hero cannot stop until a killing blow, unless knocked out or talked down by someone who succeeds at a Hard roll of Charm, Fast Talk or Intimidate; only one person may try that each round. | manual | `/check` (every melee skill) | Shown, not applied |
 | Insane skill augmentation (insane, p. 78) | One skill (the player picks, the Keeper agrees) is widened by the Cthulhu Mythos, so its goals can be supernatural. | manual | - | Shown; the skill and the goal are agreed at the table (batch 15 J-3: the bot does not keep which skill is augmented, section 7) |
 | Insane skill augmentation (insane, p. 78) | One roll is compared with a fifth of the skill and with Cthulhu Mythos: meeting one gives a partial or flawed result, meeting both the full goal. | manual | `/check` (any skill) | Batch 15 J-3 (pp. 78-79): declared before the roll with `/check declare:` (nothing changes on the dice); the roll's post compares its number as it stands (after any bonus or penalty die and any Luck) with a fifth of the skill (rounded down) and with the hero's Cthulhu Mythos (the sheet now: ours) and says which it met and what that means (neither; one: a partial or flawed result; both: the goal); the Keeper rules what the goal becomes |
-| Insane skill augmentation (insane, p. 79) | A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN. | manual | `/check` (any skill) | Batch 15 J-3: in a campaign the declared use takes 1 SAN off a hero who holds no insanity mark (temporary, indefinite or permanent) through `/adjust`'s writer, once per roll, logged and revertible, with the day's Sanity lines as for any loss; a hero holding one loses none, and the post says which. A push of the roll is the same use (no second point: ours); a failed pushed augmented roll's post reminds the Keeper of the further loss of at least 1D6, which the Keeper enters. Fix FX15C: the point and what it sets (the day's indefinite insanity, permanent insanity at 0) are written before any Discord call (in `run_check`, the path every check rolls through), so a failed send loses only the message. On a declared use "failed" means neither number met, whatever the skill's own result: Push is offered then and a failed push carries the reminder (37 on Medicine 60 with Mythos 10 is a failure of the use); batch 16 S-1: the same one reading (`cocbot.pulp.augment.succeeded`) governs every offer that follows the roll: **Heal** (offered, and read again at the press), the fatal choice on failed pushed First Aid or Medicine for a dying patient (p. 66, Keeper Rulebook p. 69), **Treat** and **Roll damage**; Luck is priced against the two numbers, the roll less a fifth of the skill or less Cthulhu Mythos (the lower meets both), not against the skill's levels (ours); the improvement tick follows the skill's own result, the book being silent on it (ours). Outside a campaign the bot holds no insanity marks, so the post says what a sane hero loses and the player takes it off (section 7) |
+| Insane skill augmentation (insane, p. 79) | A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN. | manual | `/check` (any skill) | Batch 15 J-3: in a campaign the declared use takes 1 SAN off a hero who holds no insanity mark (temporary, indefinite or permanent) through `/adjust`'s writer, once per roll, logged and revertible, with the day's Sanity lines as for any loss; a hero holding one loses none, and the post says which. A push of the roll is the same use (no second point: ours); a failed pushed augmented roll's post reminds the Keeper of the further loss of at least 1D6, which the Keeper enters. Fix FX15C: the point and what it sets (the day's indefinite insanity, permanent insanity at 0) are written before any Discord call (in `run_check` or the transaction for the run), so a failed send loses only the message. On a declared use "failed" means neither number met, whatever the skill's own result: Push is offered then and a failed push carries the reminder (37 on Medicine 60 with Mythos 10 is a failure of the use); batch 16 S-1: the same one reading (`cocbot.pulp.augment.succeeded`) governs every offer that follows the roll: **Heal** (offered, and read again at the press), the fatal choice on failed pushed First Aid or Medicine for a dying patient (p. 66, Keeper Rulebook p. 69), **Treat** and **Roll damage** (for an augmented shot in a run, see below). Luck is priced against the two numbers, the roll less a fifth of the skill or less Cthulhu Mythos (the lower meets both), not against the skill's levels (ours); the improvement tick follows the skill's own result, the book being silent on it (ours). Outside a campaign the bot holds no insanity marks, so the post says what a sane hero loses and the player takes it off (section 7) |
 
 #### Insane talents in a fight
 
 Batch 16, lane T (Pulp Cthulhu pp. 77-78; `cocbot/pulp/runs.py`, migration 139). Insane accuracy and Insanely hard to
 hit give their bonus die not on one roll but on a run of them, so a declaration starts a **run**, kept with the rolls it
-was used on; whether and where it ended is read from those rolls as they stand now (after Luck), never stored.
+was used on; roll outcomes follow Luck. Migration 143 records Keeper rulings and explicit ends of fights and days.
 
-- **Starting.** Insane accuracy is declared on a Firearms roll: one `/check`, `shots:` or `bullets:` (on a set only
-  this run talent may be declared). Insanely hard to hit is declared on a Dodge: a lone `/check`, `/check Dodge
-  opposed:True`, or the **Roll against** form's third field (the talent's name or key; on an opposed roll only this
-  talent may be declared). The roll's post says the run starts there. Declaring it while a run stands joins that run.
+- **Starting.** Insane accuracy is declared on a Firearms roll: one `/check`, `shots:` or `bullets:`. Insanely hard to hit is declared on a Dodge: a lone `/check`, `/check Dodge
+  opposed:True`, or the **Roll against** form's third field (the talent's name or key). The roll's post says the run starts there. Declaring it while a run stands joins that run.
 - **Carrying on.** Every following roll of the hero that the part names (any Firearms skill; Dodge), made through
   `/check`, a set of shots or volleys, a side of an opposed roll, a Keeper's request or a concealed check, gets the
   talent's bonus die from the bot, within the bot's limit of five dice, recorded as an automatic talent die; its post
@@ -836,10 +834,20 @@ was used on; whether and where it ended is read from those rolls as they stand n
   Insanely hard to hit ends at the first Dodge that fails. When that Dodge answered an
   attack that hit, the comparison says so and the attacker's **Roll damage** is rolled as for an Extreme success,
   with a line saying why; against a typed value the line tells the Keeper to roll it so.
-- **Ours.** A jammed shot is not a miss (the gun did not fire) and ends nothing. A run also lapses 30 minutes after
-  its last roll, the bot not knowing when a fight or a scene ends; declare again to start another. Luck that turns the
-  miss into a hit lets the run go on (the stray damage is then refused in words). A run belongs to the hero, not to a
-  campaign or a gun.
+- **Augmentation during a run** (pp. 77–79, our ruling). Declare Insane skill augmentation on a shot or Dodge,
+  including either side of an opposed Dodge. On `shots:` or `bullets:` the declaration applies to the first shot or
+  volley. Meeting both numbers counts as a hit or successful Dodge. Meeting neither means a miss with stray damage
+  or a failed Dodge. For one number the campaign Keeper chooses **Hit** or **Miss** (Dodge succeeds or fails) once
+  on the post. Until then the result and its damage wait. Subsequent checks get no run die and leave the run alone.
+  Later shots in the same set also get no die while waiting. Their results still count if the Keeper gives a hit.
+  On an opposed Dodge compare the successful Dodge against the attack as usual, with at least a Regular success.
+  This combination requires a campaign so a Keeper can decide. Combat rolls cannot be pushed (Keeper Rulebook p. 85).
+  Luck can reach both numbers before or after the decision, subject to the usual damage and timing limits.
+- **Fight boundaries** (ours). The hero's player or a Keeper can press **End of fight** on an active run's post.
+  This ends both runs for that hero in that campaign and announces it publicly. An old button cannot end a new
+  fight. `/keeper day` ends every run in its campaign. A run applies across that campaign's channels only. Personal
+  runs are separate and the player can end them. Three hours without a roll in the run ends it as a fallback.
+  Luck can undo a miss until damage is rolled, but cannot reopen a fight or day. A jam ends nothing.
 - **Standard 7e.** Talents are not in force: declaring either is refused as any talent is, and no run carries on.
 - **The other insane talents in a fight** (checked by running): Insane brutality's two damage rolls follow any melee
   hit, an opposed one too (sweep D). Insane constitution (halve a hit with a CON roll) needs its own mechanism on the
@@ -1778,9 +1786,9 @@ Other limits:
   FX15T: the receipt's **Enter the damage** uses only what the hit really lost (a hit of 2 uses 2; the rest stays
   open); after a Keeper's History revert gives a hit's points back, that hit's own post is not drawn again by the
   revert (its next press, or any later hit's post, offers them);
-- combat, sweep D (docs/ROLLS.md section 13): the weapons list holds the 1920s and 1930s weapons of both books'
-  tables, not those of modern days, nor demolitions, mines and artillery; a magazine with several sizes is entered at
-  the first; a blast's falling off with distance, burn and stun are the Keeper's. A shotgun's two shots asked to go at one target go to one participant on one post
+- combat, sweep D (docs/ROLLS.md section 13). The modern switch adds the Keeper Rulebook's modern weapons.
+  The period pipe bomb and blasting cap remain off the list. A choice of magazine sizes defaults to the first.
+  Refill the Minigun by editing ammo (Reload accepts up to 999). As before, a blast's falling off with distance, burn and stun are the Keeper's. A shotgun's two shots asked to go at one target go to one participant on one post
   (batch 15, lane A); other shots can be split between targets at Apply, hit by hit. Heavy Hitter is paid after its melee hit and before its Roll damage (ours: the book ties the die to
   dealing the damage); a payment with no such hit is refused, nothing spent. fx13y: when a tie broken with Luck or a
   Keeper's swap of the attacker takes that hit away before its damage is rolled, the payment is given back (a Luck
@@ -2265,11 +2273,9 @@ Other limits:
   receipt; the roll's heading names the subject as stored (`INT (characteristic)`), in English, in either language.
 - insane talents in a fight (batch 16, lane T; "Insane talents in a fight"): a gun whose rounds the bot does not count
   (no numeric count, or borrowed from the list and never added) can run empty without the bot knowing. The Keeper
-  says when to stop. A run lapses after 30 minutes without a roll it applies to (ours), and a lapsed run is not announced
-  on the next roll; Luck that turns a shot of a set from a miss into a hit does not roll the set's later shots
-  again with the die they would then have had (the first of them that misses ends the run); a volley past Critical,
-  not rolled, ends nothing (it has no roll); a Dodge pushed after it failed does not undo the end of the
-  run; the stray shot's damage is rolled at any range as an Extreme impale, with the weapon's own damage bonus share.
+  or player uses **End of fight**. A forgotten run expires silently after three hours of inactivity or at
+  `/keeper day`. A Keeper ruling or Luck that turns a miss into a hit leaves later dice as rolled. The first
+  remaining miss in the set ends the run. A volley past Critical has no roll and ends nothing. As before, the stray shot's damage is rolled at any range as an Extreme impale, with the weapon's own damage bonus share.
 - combined rolls (batch 16 R; docs/ROLLS.md section 15): the readings past "one roll, two values, both or either" are
   the bot's own. Each subject reads the shared dice with its own talent dice. A declared bonus die must match one
   subject unambiguously. Push repeats that method, Luck covers the shortfall needed for the verdict and ticks follow

@@ -13,6 +13,8 @@ import discord
 from apps.discord_bot.views import Ctx, OwnedView, reply_error, service
 from cocbot import weapon_list as WL
 from cocbot.characters import sheet_rest as sr
+from cocbot.campaigns.modern import modern_on
+from cocbot.pulp.one_tx import one_tx
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -43,6 +45,7 @@ def card_text(conn, entry: dict, ruleset: Optional[str], lang: str) -> str:
         return _each(lang, lambda l: card_text(conn, entry, ruleset, l))
     from cocbot.i18n import skill_names
     v = WL.values(entry, ruleset)
+    era = render("fx17b2_modern_era", lang) if v["era"] == "modern" else v["era"]
     other = v["en"] if lang == "zh" else v["zh"]
     lines = [render("sw_d_card_head", lang, name=_name(v, lang), other=other, kind=render(f"sw_d_kind_{v['kind']}", lang),
                     skill=skill_names(conn, lang).get(v["skill"], v["skill"])),
@@ -51,9 +54,15 @@ def card_text(conn, entry: dict, ruleset: Optional[str], lang: str) -> str:
              render("sw_d_card_rules", lang, imp=render("cb_yes" if v["impales"] == "yes" else "cb_no", lang),
                     db=render(f"sw_d_card_db_{v['db']}", lang)),
              *([render("b16c2_card_single_use", lang)] if v.get("single_use") else []),     # batch 16, C2-7
-             render("sw_d_card_source", lang, books=_book_pages(v["pages"], lang), era=v["era"])
+             render("sw_d_card_source", lang, books=_book_pages(v["pages"], lang), era=era)
              + (" · " + render("sw_d_card_rare", lang) if v.get("rare") else ""),
              price_line(entry, ruleset, lang)]
+    if v.get("blast_yards"):
+        lines.append(render("fx17b2_blast", lang, n=v["blast_yards"]))
+    if v.get("magazines"):
+        lines.append(render("fx17b2_mags", lang, sizes="/".join(map(str, v["magazines"]))))
+    if v["ammo"].isdigit() and int(v["ammo"]) > sr.CAPACITY_MAX:
+        lines.append(render("fx17b2_hand_count", lang, max=sr.CAPACITY_MAX))
     if entry.get("k"):                                   # fx13c: the books differ: whose values these are, and where
         pages = entry.get("pages", "").split()
         own = next((p for p in pages if p.startswith("P" if ruleset == "pulp" else "K")), None)
@@ -68,13 +77,15 @@ def card_text(conn, entry: dict, ruleset: Optional[str], lang: str) -> str:
 def price_line(entry: dict, ruleset: Optional[str], lang: str) -> str:
     """Batch 14, D-1: the price in the reader's book (Pulp Cthulhu's 1930s price for a Pulp hero, the Keeper
     Rulebook's 1920s price for a standard 7e investigator), or that its table gives none. Not written to the sheet."""
-    pulp = ruleset == "pulp"
+    pulp = ruleset == "pulp" and entry["era"] != "modern"
     own = next((p for p in entry.get("pages", "").split() if p.startswith("P" if pulp else "K")), None)
     book = _book_pages(own, lang) if own else render("b14d_book_p" if pulp else "b14d_book_k", lang)
     era = "1930s" if pulp else "1920s"
     if not pulp and entry.get("price_k_era"):       # fix run FX14L, FL-8: a one-figure price of a later era (K p. 403)
         era = render(f"fx14l_era_{entry['price_k_era']}", lang)
-    rules = render("fx13c_rules_pulp" if pulp else "fx13c_rules_7e", lang)
+    if entry["era"] == "modern":
+        era = render("fx17b2_modern_era", lang)
+    rules = render("fx13c_rules_pulp" if ruleset == "pulp" else "fx13c_rules_7e", lang)
     shown = WL.price(entry, ruleset)
     if shown is None:
         return render("b14d_card_no_price", lang, era=era, book=book, rules=rules)
@@ -94,9 +105,16 @@ def render_list(ctx: Ctx, investigator_id: int, kind: Optional[str] = None, quer
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id)
         found: List[dict] = WL.search(query) if query else (WL.of_kind(kind) if kind else [])
+        modern = modern_on(svc.conn, inv)
+        raw = found
+        found = WL.available(raw, modern, inv.ruleset)
         entry = WL.get(picked) if picked else None
+        if entry:
+            WL.require(entry, modern, inv.ruleset)
         if entry is not None:
             desc = card_text(svc.conn, entry, inv.ruleset, ctx.lang)
+        elif query and raw and not found:
+            desc = render("fx17b2_modern", ctx.lang)
         elif query and not found:
             desc = render("sw_d_list_none", ctx.lang, query=query[:60])
         elif query:
@@ -106,7 +124,7 @@ def render_list(ctx: Ctx, investigator_id: int, kind: Optional[str] = None, quer
             desc = _each(ctx.lang, lambda l: render("sw_d_list_kind", l, n=len(found),
                                                     kind=render(f"sw_d_kind_{kind}", l)))
         else:
-            desc = render("sw_d_list_start", ctx.lang, n=len(WL.weapons()))
+            desc = render("sw_d_list_start", ctx.lang, n=len(WL.available(WL.weapons(), modern, inv.ruleset)))
     e = discord.Embed(title=label("sw_d_list_title", ctx.lang, 256, name=inv.name), description=desc[:4096],
                       color=discord.Color.dark_teal())
     e.set_footer(text=render("sw_d_list_footer", ctx.lang))
@@ -175,9 +193,10 @@ class WeaponListView(OwnedView):
             await interaction.response.send_message(render("sw_d_list_gone", self.ctx.lang), ephemeral=True)
             return
         try:
-            with get_conn(self.ctx.db_path) as conn:
+            with get_conn(self.ctx.db_path) as db, one_tx(db) as conn:
                 from cocbot.db import repo_investigators
                 inv = repo_investigators.get(conn, self.inv.id)
+                WL.require(entry, modern_on(conn, inv), getattr(inv, "ruleset", None))
                 weapon = sr.SheetRestService(conn).add_weapon(
                     self.ctx.owner_id, self.inv.id, expect_rev=self.rev,
                     **WL.sheet_fields(entry, inv.ruleset if inv is not None else None, self.ctx.lang))

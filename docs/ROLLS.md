@@ -199,7 +199,7 @@ A failed check can be pushed once: a second and last try at the same goal, for w
 
 Two sides each roll their own skill or characteristic (not necessarily the same one); the better level of success wins, from critical down to regular, with a failure and a fumble level with each other; on the same level the higher skill or characteristic value wins; with the same value too it is an impasse, or both roll again (Keeper Rulebook pp. 90-91). An opposed roll cannot be pushed (p. 90), and bonus and penalty dice are meant mostly for opposed rolls (p. 91). Combat's own opposed rolls (fighting back, dodging) have further tie rules: section 13, "Opposed rolls that are attacks".
 
-* **Starting one.** `/check <subject> opposed:True`, with `bonus_penalty` if wanted: the check is rolled and posted with **Roll against**, which anyone but the roller can press for 30 minutes. No difficulty is set; `difficulty` and `hidden` are refused with it, nothing rolled, and so is `declare` for any talent but Insanely hard to hit on a Dodge (batch 16, lane T; the answering side declares it in the form's third field; docs/PULP.md "Insane talents in a fight"). Ours: an option of `/check`, not a new command, so the subject, its list and its matching are the ones `/check` has.
+* **Starting one.** `/check <subject> opposed:True`, with `bonus_penalty` if wanted: the check is rolled and posted with **Roll against**, which anyone but the roller can press for 30 minutes. No difficulty is set; `difficulty` and `hidden` are refused with it, nothing rolled, and so is `declare` for any talent except Insanely hard to hit on a Dodge or augmentation of a Dodge during that run (batch 16, lane T; the answering side declares it in the form's third field; docs/PULP.md "Insane talents in a fight"). Ours: an option of `/check`, not a new command, so the subject, its list and its matching are the ones `/check` has.
 * **The other side.** The form asks for a subject and bonus or penalty dice (0 by default). The subject is a skill or characteristic of the presser's own investigator, matched as `/check` matches it, or a plain number for a non-player character's value. In a campaign's channel only a Keeper or assistant may type a number; a player answers with their investigator. Outside a campaign anyone may type a number (there is no Keeper there). The bot posts one message with both sides (name, subject, value, dice, level) and the outcome; the first message loses its button and says which roll answered it.
 * **Once.** `cocbot/rolls/opposed.py` decides in the `BEGIN IMMEDIATE` transaction that writes the answer, from the stored rows: an opposed roll already answered gives the presser the stored result, and the starter cannot answer their own. A unique index refuses a second answer row as well.
 * **Storage.** Both sides are ordinary `rolls` rows. Migration 110 adds one column, `opposed_of`: the starter's own roll id on the side that started it, the starter's id on the answer. `attempt` and `parent_roll_id` stay for pushed rolls. In a campaign both rows carry the campaign, as any roll does; like any roll made since private rolls ended, they write no line of their own in the campaign history (section 6), and they change no HP, MP, Sanity or Luck. `/rolls` tags the first side "opposed, answered by #N" (or "not answered") and the answer "opposes #N".
@@ -400,9 +400,8 @@ What decides what:
   rapier, spear, axe, hatchet, arrow, bolt, bayonet, blade, machete, stiletto, pike, lance, javelin, harpoon,
   trident, cleaver, katana, dart, razor, sickle, scythe (and 刀, 剑, 矛, 斧, 箭, 匕首, 刺刀, 戟), or a plain plural
   of one ("Throwing knives", "Swords"). Ours. On a hand-typed weapon these words decide even where the two books'
-  tables differ (the heavy sword or cavalry sabre, the hatchet and sickle, the wood axe: ours); the weapons list
-  follows the Keeper Rulebook's marks there (batch 16, C2-7: the heavy sword does not impale, the hatchet and the wood
-  axe do).
+  tables differ (the heavy sword or cavalry sabre, the hatchet and sickle, the wood axe). Picking from the list
+  sets the mark printed in the investigator's own weapon table.
 - **A formula the bot reads**: dice, numbers and `DB` (`½DB`, `DB/2` for half) joined by + or -, any case (a plain
   number, "3", is that damage; "-DB" subtracts the bonus);
   `2D6/1D6/1D3` is damage by range (the normal band takes the first, long the second, very long the third: ours).
@@ -529,8 +528,9 @@ What decides what:
   is settled again by p. 116 (how many of its bullets hit, how many impale, their damage rolled again); the other
   volleys, the bullets fired, a jam and the ammunition stay as rolled, and the post is redrawn with the volley's roll
   shown as natural → bought (🍀 cost). The post names the range and the weapon's base range as a ranged check does. The
-  improvement tick is offered for the first volley that earns one. A declared talent is refused on automatic fire,
-  except Insane accuracy (batch 16, lane T): its die goes on each volley until one misses, and a miss carries **Stray
+  improvement tick is offered for the first volley that earns one. During an Insane accuracy run a declaration of
+  Insane skill augmentation applies to the first volley. The only other declaration allowed is Insane accuracy itself.
+  With Insane accuracy its die goes on each volley until one misses, and a miss carries **Stray
   shot damage** on the post when a weapon was picked. With **No weapon**, roll the stray hit's damage by hand
   (docs/PULP.md "Insane talents in a fight").
 - **Luck and damage** (ours): damage is worked out from the roll that stands when it is rolled (its level after Luck,
@@ -610,10 +610,13 @@ What decides what:
 - **The weapons list** (sweep D; Keeper Rulebook pp. 401-405, Pulp Cthulhu pp. 256-261): the weapon form's page has
   **Pick from list**: browse by kind (melee and thrown, handguns, rifles, shotguns, submachine guns, machine guns,
   explosives and other) or search by name (English or Chinese, any part), see a card of what will be filled in, and
-  **Add to sheet**. `data/combat_weapon_list.json` holds the 71 weapons of the 1920s and 1930s from both books' tables
-  (names and numbers; the Chinese names are ours), and beside each shotgun its slug load (batch 16, lane D, below); weapons of modern days only are left out, and so are the rows used
-  with Demolitions or Electrical Repair (the pipe bomb, the blasting cap), skills the weapon question does not ask
-  about. Mace spray (Keeper Rulebook pp. 401, 406, Fighting (Brawl)) starts with 25 uses. Each attack spends one,
+  **Add to sheet**. `data/combat_weapon_list.json` holds period weapons from both tables and slug loads for the
+  period shotguns. The pipe bomb and blasting cap are omitted. The Chinese names are ours.
+  In a modern campaign the list, search, `/check weapon:`, Add and `/pulp reference` (Firearms) include the
+  modern-only rows (Keeper Rulebook pp. 401–405, Investigator Handbook pp. 250–255). Both rulesets use the
+  modern prices for those rows. The 1930s Pulp chainsaw and pump and semi-auto 12-gauge shotguns have separate
+  period entries. Artillery and Demolitions also get a weapon question in modern games. Blast radii are on the
+  cards. The sheet counts down the Minigun's 4,000 rounds. Refill it by editing ammo because Reload accepts up to 999. Mace spray (Keeper Rulebook pp. 401, 406, Fighting (Brawl)) starts with 25 uses. Each attack spends one,
   and at zero the bot offers **Reload**. The table handles stun and eye protection. The list also counts the
   single use of a Molotov cocktail, dynamite or a grenade. A weapon its table gives as one use (the shuriken)
   says so on its card. Where both books list a
@@ -625,9 +628,10 @@ What decides what:
   its formula writes no damage bonus (a crossbow, a chainsaw, a cavalry lance, a torch, a thrown explosive), its share
   as the weapon's own setting too (migration 128: `investigator_weapons.db_share`), which comes after a formula that
   writes DB and before the name list and the family. Every field stays editable (Edit); the hand-typed form stays. A
-  magazine with several sizes is entered at the first (ours). Impale marks (batch 16, C2-7): where the two tables
-  differ the list follows the Keeper Rulebook's (the heavy sword does not impale; the hatchet and the wood axe do);
-  the bow, which neither table marks, does not. Our readings where the tables leave it open: a
+  magazine with several sizes is entered at the first (ours). For Pulp the heavy sword impales and the hatchet/sickle and wood axe
+  do not (pp. 256–257). Standard 7e reverses those marks (Keeper Rulebook pp. 401–402). Both tables give the bow
+  Firearms with no impale, the lance Fighting (Spear), and a thrown spear Throw. The weapon tables take precedence
+  over the skill headings on Pulp p. 36 here. Our readings where the tables leave it open: a
   flare does not impale; a grenade's or dynamite's blast radius is in its name. "+burn" and "+stun" in a formula are
   not dice: the bot rolls the rest and the post says the Keeper applies them. The weapon form's last box reads parts
   set apart by " / " as written, so a fraction ("1/2 / 1 / 96") keeps its slash.
@@ -684,8 +688,8 @@ What decides what:
   counts as the latest roll; refused once any hit of the post was applied). A shot Luck turns into a hit, or raises to
   an Extreme success (an impale, or maximum damage; at very long range the plain hit, as at the roll), has its damage
   rolled then, for that shot only; the other shots' damage stays as rolled, and the post is redrawn. A malfunction
-  still ends the set where it did and the rounds taken stay taken. A declared talent is refused, except Insane accuracy
-  (batch 16, lane T: its die on each shot until one misses; a run standing carries it on undeclared; docs/PULP.md
+  still ends the set where it did and the rounds taken stay taken. The first shot of a running Insane accuracy set can use Insane skill augmentation.
+  Otherwise only Insane accuracy may be declared (batch 16, lane T: its die on each shot until one misses; a run standing carries it on undeclared; docs/PULP.md
   "Insane talents in a fight"). A shot has no
   **Roll damage** of its own anywhere (fix run FX15L). A Keeper's hit menu opened before the Luck names each hit by
   its shot and damage: at the press it refuses in words, applies nothing and is drawn again from the post as it now
@@ -753,7 +757,7 @@ What decides what:
   and Handgun for a machine pistol.
   The mirror case: a weapon of the Machine Gun skill fired as a single shot or `shots:` is rolled with Rifle/Shotgun;
   its bursts stay Machine Gun. The weapon question is answered with the weapon's own skill; the roll, its Luck, its
-  tick and the volley size follow the skill used, and the post says which and why. It needs no campaign switch.
+  tick and the volley size follow the skill used, and the post says which and why. The skill change applies in every era. The modern switch adds the modern rifles to the list.
 - **Dual wielding** (batch 16, lane D; Pulp Cthulhu p. 71, an optional rule; `cocbot/combat_dual.py`): `/check
   dual:True` is one hand's attack of a pair: both hands hold guns, or both hold melee weapons (fists count: Unarmed). Each hand is
   its own `/check`, with its own skill and weapon, so the roll, its ammunition and its damage follow their usual rules

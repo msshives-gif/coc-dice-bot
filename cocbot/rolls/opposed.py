@@ -218,6 +218,19 @@ def _result(svc: RollService, first_id: int, second_id: int, already: bool = Fal
     from cocbot.combat import attack_case, misses
     jammed = tuple(r.id for r in (first, second) if misses(svc.conn, r))     # fix run FX16 A, FA-1
     case, attacker = attack_case(svc.conn, first, second)  # type: ignore[arg-type]
+    from cocbot.pulp import runs
+    for side in (first, second):
+        if side.subject_key != "dodge":
+            continue
+        verdict = runs.augmented(svc.conn, side)
+        if verdict == runs.WAIT:
+            return Opposed(first, second, None, "waiting", already, case, getattr(attacker, "id", None), jammed=jammed)
+        if verdict:
+            judged = replace(side, effective_level=runs.combat_level(side, verdict))
+            if side.id == first.id:
+                first = judged
+            else:
+                second = judged
     if case is None:
         winner, by = compare(first, second, jammed)  # type: ignore[arg-type]
         return Opposed(first, second, winner, by, already, jammed=jammed)  # type: ignore[arg-type]
@@ -272,14 +285,13 @@ def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonu
 
 
 def declared_run(conn, plan: CheckPlan, declare: Optional[str]) -> Optional[str]:
-    """Batch 16, lane T: the talent declared on a side of an opposed roll, which only a run talent may be (Insanely hard
-    to hit on a Dodge, cocbot.pulp.runs); None when nothing was declared. Refused in words, before anything is rolled."""
+    """An opposed Dodge can open a run or augment a roll in a standing run."""
     if not (declare and str(declare).strip()):
         return None
     from cocbot.pulp.roll_talents import RollTalentService
     from cocbot.pulp.runs import run_key
     held, _ = RollTalentService(conn).resolve_declare(plan, declare)
-    if not run_key(held.talent):
+    if not run_key(held.talent) and held.talent != "insane_skill_augmentation":
         raise InvalidState(Msg("b16t_po_declare"))
     return held.talent
 

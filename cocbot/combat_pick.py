@@ -59,11 +59,24 @@ class Pick:
                       self.ammo, self.malfunction, self.impales, self.db_share)
 
 
+def modern_game(plan) -> bool:
+    return bool(plan.campaign and plan.rules.modern_game and (plan.context or plan.target.kind == "numeric"))
+
+
+def check_era(plan, pick) -> None:
+    from cocbot import weapon_list as WL
+    if pick.list_id:
+        WL.require(WL.get(pick.list_id), modern_game(plan), _ruleset(plan))
+    elif pick.name and WL.hidden_name(pick.name, modern_game(plan), _ruleset(plan)):
+        raise InvalidState(Msg("fx17b2_modern"))
+
+
 def needs(conn: sqlite3.Connection, plan) -> bool:
     """W-1: the plan is a weapon-skill roll by an investigator, so the weapon is asked before the dice."""
     from cocbot import combat as C
     t = plan.target
-    return t.kind == "skill" and t.investigator is not None and C.family(conn, t.key) is not None
+    return t.kind == "skill" and t.investigator is not None and (
+        C.family(conn, t.key) is not None or (modern_game(plan) and t.key in ("artillery", "demolitions")))
 
 
 def _ruleset(plan) -> Optional[str]:
@@ -113,24 +126,30 @@ def resolve(conn: sqlite3.Connection, plan, value: str, lang: str = "en") -> Pic
     from cocbot import weapon_list as WL
     t = plan.target
     text = str(value or "").strip()
-    if t.kind == "skill" and not needs(conn, plan):
-        raise InvalidState(Msg("b15w_not_weapon_skill", skill=t.label))
-    if t.kind not in ("skill", "numeric"):
-        raise InvalidState(Msg("b15w_not_weapon_skill", skill=t.label))
+    modern = modern_game(plan)
     ruleset = _ruleset(plan)
-    if t.kind == "skill":
+    if t.kind == "skill" and needs(conn, plan):
         ws = sheet_weapons(conn, t.investigator.id, t.key)
+        low = text.casefold()
         if text.startswith(SHEET_PREFIX) and text[1:].isdigit():
             hit = next((w for w in ws if w.id == int(text[1:])), None)
-            if hit is not None:
-                return from_sheet(hit)
-        low = text.casefold()
-        hit = next((w for w in ws if w.name.strip().casefold() == low), None)
+        else:
+            hit = next((w for w in ws if w.name.strip().casefold() == low), None)
         if hit is not None:
-            return from_sheet(hit)
+            pick = from_sheet(hit)
+            check_era(plan, pick)
+            return pick
         if low in (UNARMED, "unarmed", "徒手") and t.key == UNARMED_SKILL:
             return Pick(UNARMED, "", skill=UNARMED_SKILL, damage="1D3+DB")
-    entry = list_entry(text)
+    entry = list_entry(text, modern, ruleset)
+    if entry is not None:
+        WL.require(entry, modern, ruleset)
+    elif not modern:
+        matches = WL.search(text)
+        if matches and not WL.available(matches, modern, ruleset):
+            raise InvalidState(Msg("fx17b2_modern"))
+    if t.kind != "numeric" and not needs(conn, plan):
+        raise InvalidState(Msg("b15w_not_weapon_skill", skill=t.label))
     if entry is None:
         raise InvalidState(Msg("b15w_unknown_weapon", text=text[:60]))
     if t.kind == "skill":
@@ -159,7 +178,7 @@ def from_list_or_sheet(conn: sqlite3.Connection, investigator_id: Optional[int],
     return replace(from_sheet(hit), listed=True)
 
 
-def list_entry(text: str) -> Optional[dict]:
+def list_entry(text: str, modern: bool = False, ruleset: Optional[str] = None) -> Optional[dict]:
     """The weapons-list entry a value names: "list:<id>", an id, a whole English or Chinese name, else the one entry a
     search finds (None: none, or several)."""
     from cocbot import weapon_list as WL
@@ -167,14 +186,14 @@ def list_entry(text: str) -> Optional[dict]:
     if t.startswith(LIST_PREFIX):
         return WL.get(t[len(LIST_PREFIX):])
     e = WL.get(t)
-    if e is not None:
+    if e is not None and WL.offered(e, modern, ruleset):
         return e
-    low = t.casefold()
-    e = next((w for w in WL.weapons() if low in (w["en"].casefold(), w["zh"].casefold())), None)
-    if e is not None:
-        return e
-    found = WL.search(t)
-    return found[0] if len(found) == 1 else None
+    matches = WL.search(t)
+    found = WL.available(matches, modern, ruleset) or matches
+    exact = [w for w in matches if WL.named(w, t)]
+    if exact:
+        found = WL.available(exact, modern, ruleset) or exact
+    return found[0] if len(found) == 1 else e
 
 
 def unarmed_allowed(skill_key: Optional[str]) -> bool:

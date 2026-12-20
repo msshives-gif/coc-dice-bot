@@ -80,6 +80,8 @@ def _combat_roll(conn, roll, opposed: bool = False) -> Optional[str]:
     if roll.subject_kind != "skill" or roll.investigator_id is None or roll.replaced_by is not None \
             or (roll.opposed_of is not None) != opposed:
         return None
+    if roll.subject_key in ("artillery", "demolitions") and _pick(conn, roll):
+        return roll.subject_key
     return C.family(conn, roll.subject_key)
 
 
@@ -99,7 +101,8 @@ def damage_choices(conn, roll, opposed: bool = False) -> List[Tuple[str, str]]:
         if stray_roll(conn, roll.id):
             pick = _pick(conn, roll)
             return [(STRAY_KEY, pick.name)] if pick is not None and pick.armed and pick.source != "unarmed" else []
-    if roll is None or not succeeded(conn, roll):
+    from cocbot.pulp import runs
+    if roll is None or not succeeded(conn, roll) or runs.augmented(conn, roll) in (runs.WAIT, runs.MISS):
         return []
     if not opposed:                                     # fix run FX15L, L-1: a shot or volley of a set: its post's
         from cocbot.combat_luck import set_of           # damage only, never a Roll damage of its own
@@ -334,16 +337,16 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
     number roll takes the attacker's damage bonus as typed (``bonus``; blank: none), and its damage is the campaign's
     when the roller keeps the campaign whose channel it was rolled in."""
     from cocbot.rolls.service import RollService
-    roll = RollService(conn)._get(int(roll_id))
-    if roll is None or not may_roll_damage(conn, roll, user_id):
-        raise NotFound(Msg("cb_not_roller"))
-    owner = roll.user_id                    # batch 16 C2-1: the damage stays the player's (Luck on it is theirs)
-    damage_gate(conn, roll)                 # fix run FX13X, X-1; fix run FX16 A, FA-6: an ended campaign, a hero gone
-    rkey = f"dmg:{roll.id}:{key}"
     if conn.in_transaction:
         conn.commit()
     conn.execute("BEGIN IMMEDIATE")
     try:
+        roll = RollService(conn)._get(int(roll_id))
+        if roll is None or not may_roll_damage(conn, roll, user_id):
+            raise NotFound(Msg("cb_not_roller"))
+        owner = roll.user_id                    # batch 16 C2-1: the damage stays the player's (Luck on it is theirs)
+        damage_gate(conn, roll)                 # fix run FX13X, X-1; fix run FX16 A, FA-6: an ended campaign, a hero gone
+        rkey = f"dmg:{roll.id}:{key}"
         done = C.damage_by_key(conn, rkey)
         if done is not None:
             conn.rollback()
@@ -750,9 +753,11 @@ def _volley_line(v: dict, lang: str) -> str:
     cands = v.get("candidates") or []
     shown = f"[{', '.join(f'{c:02d}' for c in cands)}] " if len(cands) > 1 else ""
     roll = render("cb_volley_roll", lang, id=v["roll_id"], shown=shown, natural=f"{v['natural']:02d}{_luck_tail(v, lang)}",
-                  level=render(f"lvl_{v['level']}", lang))
+                  level=render(f"lvl_{v.get('combat_level', v['level'])}", lang) if not v.get("waiting") else "")
     if v.get("malfunction"):
         return f"{head} {roll} {render('cb_volley_malf', lang)}"
+    if v.get("waiting"):
+        return f"{head} {roll} {render('fx17b2_pending', lang)}"
     if not v["hits"]:
         if v.get("fumble"):
             return f"{head} {roll} {render('sw_c_volley_fumble', lang)}"
@@ -786,7 +791,8 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
     hits = d.hits
     n_hit = det.get("hit_count", len(hits))
     if not n_hit:
-        lines.append(render("cb_auto_no_hits", lang))
+        if not any(v.get("waiting") for v in det["volleys"]):
+            lines.append(render("cb_auto_no_hits", lang))
     elif det.get("unreadable") or not hits:
         lines.append(render("cb_auto_by_hand", lang, n=n_hit, formula=det.get("formula") or "—"))
     else:
@@ -913,6 +919,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             met = roll.effective_level == SuccessLevel.CRITICAL if v.difficulty == "critical" else roll.met
             if roll.natural_level == SuccessLevel.FUMBLE:
                 row["fumble"] = True                    # sweep C: a miss; the Keeper says what goes wrong
+            met = RUNS.set_met(conn, roll, row, met)
             n_hit, n_imp = C.volley_hits(v.bullets, met, extreme, v.difficulty, roll.natural)
             if not imp:
                 n_imp = 0
@@ -957,14 +964,13 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
 
 
 def _run_declared(conn, plan, args, refusal: str) -> Optional[str]:
-    """Batch 16, lane T: the talent declared on a set of shots or volleys, which only a run talent may be (Insane
-    accuracy, cocbot.pulp.runs): its key, None when nothing was declared; refused in words before anything is rolled."""
+    """Declare Accuracy or augment the first shot or volley in a run."""
     if not (args.declare and str(args.declare).strip()):
         return None
     from cocbot.pulp import runs as RUNS
     from cocbot.pulp.roll_talents import RollTalentService
     held, _ = RollTalentService(conn).resolve_declare(plan, args.declare)
-    if not RUNS.run_key(held.talent):
+    if not RUNS.run_key(held.talent) and held.talent != "insane_skill_augmentation":
         raise InvalidState(Msg(refusal))
     return held.talent
 
@@ -984,6 +990,8 @@ def _with_run(conn, detail: dict) -> None:
     if got:
         detail["run"] = {"talent": got[0][0].talent_key, "first": got[0][0].first, "left": True,
                          "hero": detail.get("hero") or "?", "dice": [], "end": None}
+        if got[0][1] == "waiting":
+            detail["run"]["waiting"] = got[0][0].end_roll
 
 
 def _jam_lines(d: C.Damage, lang: str) -> List[str]:
@@ -1032,9 +1040,11 @@ def _shot_line(v: dict, lang: str) -> str:
     cands = v.get("candidates") or []
     shown = f"[{', '.join(f'{c:02d}' for c in cands)}] " if len(cands) > 1 else ""
     roll = render("cb_volley_roll", lang, id=v["roll_id"], shown=shown, natural=f"{v['natural']:02d}{_luck_tail(v, lang)}",
-                  level=render(f"lvl_{v['level']}", lang))
+                  level=render(f"lvl_{v.get('combat_level', v['level'])}", lang) if not v.get("waiting") else "")
     if v.get("malfunction"):
         what = render("sw_d_shot_malf", lang)
+    elif v.get("waiting"):
+        what = render("fx17b2_pending", lang)
     elif not v.get("hits"):
         what = render("sw_d_shot_fumble" if v.get("fumble") else "sw_d_shot_miss", lang)
     elif v.get("kind") == C.IMPALE:
@@ -1086,7 +1096,8 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
     hits = d.hits
     n_hit = det.get("hit_count", len(hits))
     if not n_hit:
-        lines.append(render("sw_d_shots_no_hits", lang))
+        if not any(v.get("waiting") for v in det["volleys"]):
+            lines.append(render("sw_d_shots_no_hits", lang))
     elif det.get("unreadable") or not hits:
         lines.append(render("sw_d_shots_by_hand", lang, n=n_hit, formula=det.get("formula") or "—"))
     else:
@@ -1267,7 +1278,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
             fired += 1
             if roll.natural_level == SuccessLevel.FUMBLE:
                 row["fumble"] = True
-            if roll.met:
+            if RUNS.set_met(conn, roll, row, roll.met):
                 extreme = roll.effective_level in EXTREME_LEVELS
                 if extreme and args.range == "very_long" and roll.natural != 1 and not spread:   # batch 16, C2-5
                     extreme, row["vl"] = False, True
@@ -1326,10 +1337,25 @@ class TargetsNeeded(Exception):
     roller is asked (apps/discord_bot/ammo_views.TargetView) and the shots are made with CheckArgs.same_target set."""
 
 
+async def _post_set(db_path, interaction, dmg, plan, new, lang):
+    from apps.discord_bot.sanity_day_views import send_post
+    if not new:
+        await _say(interaction, f"{render('cb_replayed', lang)}\n{damage_text(dmg, lang, luck=False)}")
+        return
+    view = damage_view(db_path, dmg, lang, plan.private)
+    text = damage_text(dmg, lang, luck=luck_on(view))      # batch 16 P1-6
+    await send_post(interaction, text, view, ephemeral=plan.private, allowed_mentions=discord.AllowedMentions.none())
+    if any(v.get("aug") for v in dmg.detail["volleys"]):
+        from apps.discord_bot.pulp_next import after_augment
+        from cocbot.rolls.service import RollService
+        with get_conn(db_path) as conn:
+            first = RollService(conn)._get(dmg.roll_id)
+        await after_augment(db_path, interaction, first, lang)
+
+
 async def several_shots(db_path: str, interaction: discord.Interaction, args, lang: str) -> None:
     """Sweep D: /check shots: the shots, then one post (split when long) with Armour and Apply, as automatic fire."""
     from apps.discord_bot.ammo_views import ask_targets, empty_reply
-    from apps.discord_bot.sanity_day_views import send_post
     from cocbot.characters.check_target import CheckTargetError
     channel = getattr(interaction, "channel_id", None)
     try:
@@ -1346,12 +1372,7 @@ async def several_shots(db_path: str, interaction: discord.Interaction, args, la
         if not await empty_reply(db_path, interaction, e, lang):     # lane A: an empty gun offers Reload
             await _say(interaction, _err(e, lang))
         return
-    if not new:
-        await _say(interaction, f"{render('cb_replayed', lang)}\n{damage_text(dmg, lang, luck=False)}")
-        return
-    view = damage_view(db_path, dmg, lang, plan.private)
-    text = damage_text(dmg, lang, luck=luck_on(view))      # batch 16 P1-6
-    await send_post(interaction, text, view, ephemeral=plan.private, allowed_mentions=discord.AllowedMentions.none())
+    await _post_set(db_path, interaction, dmg, plan, new, lang)
 
 
 def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str, shot: bool = False,
@@ -1379,7 +1400,6 @@ def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str, shot: bo
 async def auto_fire(db_path: str, interaction: discord.Interaction, args, lang: str) -> None:
     """/check bullets: the volleys, then one summary post (split when long) with Armour and Apply."""
     from apps.discord_bot.ammo_views import empty_reply
-    from apps.discord_bot.sanity_day_views import send_post
     from cocbot.characters.check_target import CheckTargetError
     channel = getattr(interaction, "channel_id", None)
     try:
@@ -1393,12 +1413,7 @@ async def auto_fire(db_path: str, interaction: discord.Interaction, args, lang: 
         if not await empty_reply(db_path, interaction, e, lang):     # batch 15, lane A: an empty gun offers Reload
             await _say(interaction, _err(e, lang))
         return
-    if not new:
-        await _say(interaction, f"{render('cb_replayed', lang)}\n{damage_text(dmg, lang, luck=False)}")
-        return
-    view = damage_view(db_path, dmg, lang, plan.private)
-    text = damage_text(dmg, lang, luck=luck_on(view))      # batch 16 P1-6
-    await send_post(interaction, text, view, ephemeral=plan.private, allowed_mentions=discord.AllowedMentions.none())
+    await _post_set(db_path, interaction, dmg, plan, new, lang)
 
 
 # --- pressing Roll damage -----------------------------------------------------------------------------------------
@@ -1438,17 +1453,24 @@ def damage_view(db_path: str, d: C.Damage, lang: str, private: bool = False) -> 
     tick = None
     if d.detail.get("auto") or d.detail.get("shots"):     # sweep D: several shots, as a volley
         tick = _tick_roll(db_path, d)
-    keeper = d.campaign_id is not None and bool(d.hits) and not private
+    pending = any(v.get("waiting") for v in d.detail.get("volleys", ()))
+    keeper = d.campaign_id is not None and bool(d.hits) and not private and not pending
     more = None                 # batch 15, lane L: Luck on a shot or a volley, the Pulp jam offer (public posts)
     if (d.detail.get("auto") or d.detail.get("shots")) and not private:
         from apps.discord_bot.combat_luck_views import set_buttons
         more = set_buttons(db_path, d, lang)
     stray = None                # batch 16, lane T: Insane accuracy's missed shot in the set
+    run_buttons = None
+    if d.detail.get("run") and not d.detail["run"].get("left"):
+        from apps.discord_bot.pulp_run_views import controls
+        from cocbot.rolls.service import RollService
+        with get_conn(db_path) as conn:
+            run_buttons = controls(conn, RollService(conn)._get(d.roll_id), db_path, lang)
     if d.detail.get("run") and d.weapon_name:
         from cocbot.pulp.runs import set_stray
         with get_conn(db_path) as conn:
             stray = set_stray(conn, d)
-    if not keeper and tick is None and more is None and stray is None:
+    if not keeper and tick is None and more is None and stray is None and not run_buttons:
         return None
     view = DamageView(db_path, d.id, lang, keeper=keeper, tick_roll=tick)
     view.drawn_version = int(d.detail.get("luck_version") or 0)     # fix run FX15L, L-3: the set as drawn here
@@ -1456,6 +1478,8 @@ def damage_view(db_path: str, d: C.Damage, lang: str, private: bool = False) -> 
         more(view)
     if stray is not None:
         add_stray_button(view, db_path, stray, d.weapon_name, lang)
+    if run_buttons:
+        run_buttons(view)
     return view
 
 

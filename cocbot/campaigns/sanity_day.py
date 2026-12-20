@@ -218,6 +218,8 @@ def begin_day(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> T
         svc.require_keeper(actor_id, campaign_id)
         _, number = current_day(conn, campaign_id)
         svc._log(campaign_id, actor_id, GAME_DAY, new=number + 1)
+        from cocbot.pulp.runs import new_day
+        new_day(conn, campaign_id, actor_id)
         out = []
         for p in svc.active_participants(campaign_id):
             inv = repo.get(conn, p.investigator_id)

@@ -282,6 +282,27 @@ class CombatTests(rs.RsBase):
 
     # --- sweep D ---------------------------------------------------------------------------------------------------
 
+    def test_modern_assault_rifle_uses_the_switch_at_roll_and_add(self):
+        from cocbot.characters.sheet_rest import load_weapons
+        self.keeper_cmd("rules", play.it(KEEPER, TABLE), modern=True)
+        attack = self.check("Rifle/Shotgun", *([1] * 12), weapon="AK-47", bullets=3)
+        self.assertEqual(self.q("SELECT subject_key FROM rolls"), [("submachine_gun",)])
+        add = attack.followup.calls[-1][1]["view"].yes_button
+        self.keeper_cmd("rules", play.it(KEEPER, TABLE), modern=False)
+        self.arun(add.callback(play.it(ALICE, TABLE)))
+        self.assertFalse(any("AK-47" in w.name for w in load_weapons(self.reader, self.ada_id)))
+        refused = self.check("Rifle/Shotgun", 1, 1, weapon="M16")
+        self.assertIn("not a modern game", play.text_of(refused.response.calls[0]))
+
+    def test_heavy_sword_impales_only_for_a_pulp_hero(self):
+        from cocbot import weapon_list as WL
+        from cocbot.characters.sheet_rest import SheetRestService
+        add = SheetRestService(self.reader).add_weapon
+        sword = WL.get("sword_heavy")
+        hero = add(ALICE, self.ada_id, **WL.sheet_fields(sword, "pulp", "en"))
+        standard = add(rs.BOB, self.bob_id, **WL.sheet_fields(sword, "coc7e", "en"))
+        self.assertEqual((hero.impales, standard.impales), (1, 0))
+
     def test_a_weapon_from_the_list_fills_every_field(self):
         """Sweep D: weapons were typed by hand; the list writes the book's values (Pulp Cthulhu p. 258: .38 automatic
         1D10, 15 yards, 1 (3), 6, 99, impales; p. 256: a crossbow adds no damage bonus, kept when renamed)."""

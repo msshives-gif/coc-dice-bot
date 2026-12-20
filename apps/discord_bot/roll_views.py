@@ -121,6 +121,8 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         from cocbot.rolls.combined import dice_line, lines as combined_lines, title as combined_title
         from cocbot.combat import combat_verdict
         verdict_note = combat_verdict(conn, roll)             # fx12b: a malfunction is never headed as a success
+        from cocbot.pulp import runs
+        ruling = runs.augmented(conn, roll) if not verdict_note else None
     if not buttons:
         display = dataclasses.replace(display, buttons=(), overflow=frozenset())
     if outside is not None:              # lane Un-c: no campaign label, no Luck footer
@@ -128,6 +130,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
     talent_lines = roll_talent_lines(display, roll, lang, bout_done=bout)
     actor = f"{roll.investigator_name} · {display_name}" if roll.investigator_name else display_name
     candidates = roll.dice.get("candidates") if roll.bonus_penalty else None
+    level = _FAIL if verdict_note and roll.headline != _Level.FUMBLE else runs.combat_level(roll, ruling)
     inp = CheckEmbedInput(
         actor_name=actor,
         skill_name_display=roll.subject_label if roll.combined is None else combined_title(roll),
@@ -144,13 +147,17 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
                                  luck=luck_kind_reason(roll.facts()) is None and roll.opposed_of is None, lang=lang)
                       if name else None),
         # a missed required level: a failure (fx12c, R5: a fumble keeps its heading)
-        level_override=_FAIL if verdict_note and roll.headline != _Level.FUMBLE else roll.headline,
+        level_override=level,
         extra_lines=([outside] if outside else []) + result_lines(roll, lang) + talent_lines + steps
         + natural_one_lines(roll, lang) + list(extra_lines),
         roll_id=roll.id,
         words=check_words(lang),
     )
-    return build_check_embed_old(inp)
+    embed = build_check_embed_old(inp)
+    if ruling == runs.WAIT:
+        embed.title = f"{roll.subject_label} — {render('fx17b2_pending', lang)}"
+        embed.color = discord.Color.gold()
+    return embed
 
 
 def check_words(lang: str):
@@ -184,7 +191,9 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         treat, psyf = offer_treat(conn, roll), offer_psy_fumble(conn, roll)     # lane Am: Psychoanalysis
         from apps.discord_bot.combat_views import damage_choices
         damage = damage_choices(conn, roll)           # lane CB: Roll damage, for the roller (batch 15: one weapon)
-        n_damage = len(damage)
+        from apps.discord_bot.pulp_run_views import controls
+        run_buttons = controls(conn, roll, db_path, lang)
+        n_damage = len(damage) + (3 if run_buttons else 0)
         eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(fatal)
                                      + int(bool(psychic)) + int(tick) + int(treat) + int(psyf) + n_damage)
         from cocbot.combat_luck import on_a_post
@@ -194,11 +203,14 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         from apps.discord_bot.pulp_table_next import offer_bout
         bout = offer_bout(conn, roll)           # lane Nt, T6: a declared insane talent failed, a bout due
     if (not eligible and not display.buttons and not sanity and not push and not fumble and not heal and not bout
-            and not psychic and not tick and not treat and not psyf and not damage and not fatal):
+            and not psychic and not tick and not treat and not psyf and not damage and not fatal and not run_buttons):
         return None
-    return LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
+    view = LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
                           push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick, treat=treat,
                           psy_fumble=psyf, damage=damage, fatal=fatal)
+    if run_buttons:
+        run_buttons(view)
+    return view
 
 
 class LuckButtonView(discord.ui.View):
@@ -720,6 +732,7 @@ def args_pick(conn, plan, args: CheckArgs, lang: str):
 def _args_pick(conn, plan, args: CheckArgs, lang: str):
     from cocbot import combat_pick as P
     if args.pick is not None:
+        P.check_era(plan, args.pick)
         return args.pick
     if args.weapon and str(args.weapon).strip():
         return P.resolve(conn, plan, str(args.weapon), lang)

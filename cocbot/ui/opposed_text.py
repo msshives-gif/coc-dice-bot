@@ -46,6 +46,9 @@ def _comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence
     if answer:
         lines.append(render("fx15w_answer_weapon", lang, who=label[out.second.id]))
         lines.extend(answer)
+    if out.by == "waiting":
+        lines.append(render("fx17b2_dodge_wait", lang))
+        return "\n".join(lines)
     if out.combat is not None:                  # sweep C: an attack, judged by the book's tie rules
         lines.append(_attack_line(out, label, lang))
         if out.possible_escape:

@@ -63,7 +63,10 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
             await _reply(interaction, _err(e, lang))
         return
     view = OpposedView(db_path, roll, interaction.user.display_name, lang)
-    await interaction.response.send_message(embed=view.embed(roll, started=True), view=view)
+    from apps.discord_bot.pulp_next import after_augment, hold
+    hold(view, await interaction.response.send_message(embed=view.embed(roll, started=True), view=view))
+    if args.declare:
+        await after_augment(db_path, interaction, roll, lang)
 
 
 class OpposedView(discord.ui.View):
@@ -80,6 +83,10 @@ class OpposedView(discord.ui.View):
         self.luck_button = None
         with get_conn(db_path) as conn:             # batch 15, lane L: the starter's Luck, before the answer too
             luck = roll.investigator_id is not None and RollService(conn)._status(roll).eligible
+            from apps.discord_bot.pulp_run_views import controls
+            draw = controls(conn, roll, db_path, lang, self)
+            if draw:
+                draw(self)
         if luck:
             self.luck_button = discord.ui.Button(label=label("luck_button", lang, 80), emoji="🍀",
                                                  style=discord.ButtonStyle.secondary)
@@ -201,6 +208,9 @@ class OpposedModal(discord.ui.Modal):
             return
         p.names[out.second.id] = interaction.user.display_name
         await post_outcome(p, interaction, out, interaction.response.send_message)
+        if args.declare:
+            from apps.discord_bot.pulp_next import after_augment
+            await after_augment(p.db_path, interaction, out.second, lang)
         p.stop()
         if self.roll_message is not None:
             try:                                    # the first side's message: no button; names its answer
@@ -247,6 +257,13 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
             tick.text = text[:2000]
     text = text[:2000]
     view = side_buttons(tick if tick is not None else damage, p, out)
+    from apps.discord_bot.pulp_run_views import controls
+    with get_conn(p.db_path) as conn:
+        for side in (out.first, out.second):
+            draw = controls(conn, side, p.db_path, p.lang, p)
+            if draw:
+                view = view or _Holder()
+                draw(view)
     if out.assumed == "started":                # fx12b: a Keeper can say the other side attacked, once
         view = view if view is not None else _Holder()
         add_swap_button(view, p, out)

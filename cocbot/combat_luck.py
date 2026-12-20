@@ -74,10 +74,10 @@ def _bonus(conn: sqlite3.Connection, d, det: dict):
     return C.db_terms(inv.derived().damage_bonus if inv is not None else None, det.get("share") or "")
 
 
-def _shot(conn, d, v: dict, roll) -> bool:
+def _shot(conn, d, v: dict, roll, met: bool) -> bool:
     """A shot's row and its hit settled again from the roll's new result; whether its damage was rolled now."""
     det = d.detail
-    if not roll.met:
+    if not met:
         return False
     extreme = roll.effective_level in EXTREME
     if extreme and det.get("band") == "very_long" and roll.natural != 1 \
@@ -97,10 +97,10 @@ def _shot(conn, d, v: dict, roll) -> bool:
     return True
 
 
-def _volley(conn, d, v: dict, roll) -> bool:
+def _volley(conn, d, v: dict, roll, met: bool) -> bool:
     """A volley's hits and impales settled again (Keeper Rulebook p. 116) and its own bullets' damage rolled again."""
     det = d.detail
-    n_hit, n_imp = C.volley_hits(int(v["bullets"]), roll.met, roll.effective_level in EXTREME, v.get("difficulty"),
+    n_hit, n_imp = C.volley_hits(int(v["bullets"]), met, roll.effective_level in EXTREME, v.get("difficulty"),
                                  roll.natural)
     if not det.get("impales"):
         n_imp = 0
@@ -121,7 +121,7 @@ def _volley(conn, d, v: dict, roll) -> bool:
     return True
 
 
-def rejudge(conn: sqlite3.Connection, roll) -> Optional[dict]:
+def rejudge(conn: sqlite3.Connection, roll, *, ruling=False) -> Optional[dict]:
     """After Luck on a roll of a set, inside the spend's transaction: its row and its damage settled again and the post
     stored. None for a roll of no set. Returns {"damage_id", "n" (shot or volley), "rolled": damage rolled now}."""
     got = set_of(conn, roll.id)
@@ -130,11 +130,14 @@ def rejudge(conn: sqlite3.Connection, roll) -> Optional[dict]:
     d, v = got
     if refusal(conn, roll.id) is not None:           # checked again here: the spend's own refusal read it first
         raise InvalidState(Msg("b15l_luck_applied"))
-    rolled = (_shot if d.detail.get("shots") else _volley)(conn, d, v, roll)
+    from cocbot.pulp.runs import set_met
+    met = set_met(conn, roll, v, roll.met)
+    rolled = (_shot if d.detail.get("shots") else _volley)(conn, d, v, roll, met)
     # fix run FX15L, L-2: an Apply menu opened before this names hits that may have moved; it checks this at its press
     d.detail["luck_version"] = int(d.detail.get("luck_version") or 0) + 1
     v["level"] = roll.effective_level.name
-    v["luck"] = {"cost": int(roll.luck_spent), "effective": int(roll.effective)}
+    if not ruling:
+        v["luck"] = {"cost": int(roll.luck_spent), "effective": int(roll.effective)}
     d.detail["hit_count"] = sum(int(x.get("hits") or 0) for x in d.detail.get("volleys") or ())
     if d.detail.get("run") and not d.detail["run"].get("left"):     # batch 16, lane T: the set's run judged again
         from cocbot.pulp.runs import set_summary

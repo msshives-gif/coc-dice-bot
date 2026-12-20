@@ -48,6 +48,19 @@ def modern_on(conn: sqlite3.Connection, inv) -> bool:
     return any(latest_rules(conn, c)[1].modern_game for c in campaign_ids(conn, inv))
 
 
+def weapons_on(conn: sqlite3.Connection, campaign_id: Optional[int], iid: Optional[int] = None) -> bool:
+    """Rolls and reference follow this campaign. Never borrow a different game's switch."""
+    if campaign_id is None:
+        return False
+    from cocbot.campaigns.creation import latest_rules
+    active = conn.execute("SELECT 1 FROM campaigns WHERE campaign_id=? AND status='active'", (campaign_id,)).fetchone()
+    if not active or not latest_rules(conn, campaign_id)[1].modern_game:
+        return False
+    return iid is None or conn.execute(
+        "SELECT 1 FROM campaign_investigators WHERE campaign_id=? AND investigator_id=? AND status='active'",
+        (campaign_id, iid)).fetchone() is not None
+
+
 def hidden(conn: sqlite3.Connection, inv, ruleset: Optional[str] = None) -> FrozenSet[str]:
     """The modern-only skills not offered to ``inv`` (None: no character, ``ruleset``'s list, switch off): all of them
     while the switch is off, less those the character holds above their base; none with the switch on."""

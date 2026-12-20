@@ -55,7 +55,7 @@ def _attack(conn, roll: Roll) -> bool:
         return False
     if range_of(conn, roll.id) is not None:
         return True
-    if roll.subject_key == "throw":
+    if roll.subject_key in ("throw", "demolitions"):
         from cocbot.combat_pick import of_roll
         pick = of_roll(conn, roll.id)
         return pick is not None and pick.armed

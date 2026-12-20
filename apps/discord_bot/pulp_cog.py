@@ -522,7 +522,20 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     @app_commands.choices(topic=TOPIC_CHOICES)
     async def reference(self, interaction: discord.Interaction, topic: app_commands.Choice[str]) -> None:
         ctx = self.ctx(interaction)
-        await self._send(interaction, reference_text(topic.value, ctx.lang))
+        text = reference_text(topic.value, ctx.lang)
+        if topic.value == "firearms":
+            from cocbot import weapon_list as WL
+            from cocbot.campaigns.modern import weapons_on
+            from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+            with get_conn(self.db_path) as conn:
+                svc = CampaignService(conn)
+                camp = svc.campaign_for_channel(ctx.channel_id)
+                if camp and weapons_on(conn, camp.id) and (svc.context(ctx.owner_id, ctx.channel_id)
+                        or svc.role_of(camp.id, ctx.owner_id) in KEEPER_ROLES):
+                    text += "\n" + render("fx17b2_modern_ref", ctx.lang)
+                    for lang in (("en", "zh") if ctx.lang == "both" else (ctx.lang,)):
+                        text += "\n" + " · ".join(w[lang] for w in WL.weapons() if w["era"] == "modern")
+        await self._send(interaction, text)
 
 
 __all__: List[str] = ["PulpCog", "TABLE_CHOICES", "TOPIC_CHOICES"]

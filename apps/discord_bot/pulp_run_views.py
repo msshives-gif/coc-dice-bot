@@ -1,0 +1,82 @@
+"""Fight and Keeper buttons shared by checks, sets and opposed rolls."""
+from __future__ import annotations
+
+import discord
+
+from cocbot.characters.service import CharacterError
+from cocbot.db.connection import get_conn
+from cocbot.i18n import label, render
+from cocbot.pulp import runs
+from cocbot.pulp.one_tx import one_tx
+from cocbot.rolls.service import RollService
+
+
+def controls(conn, roll, db_path, lang, opposed=None):
+    """Return a drawer so existing posts with no other buttons can supply a view."""
+    if roll is None or roll.investigator_id is None or roll.subject_kind != "skill":
+        return None
+    run = runs.of_roll(conn, roll.id)
+    if run is None:
+        return None
+    waiting = runs.augmented(conn, roll) == runs.WAIT
+    can_end = run.active or run.end == runs.WAIT
+    if not waiting and not can_end:
+        return None
+
+    def add(view):
+        if not view.children:
+            view.timeout = runs.QUIET_SECONDS
+
+        def button(key, style, hit=None):
+            b = discord.ui.Button(label=label(key, lang, 80), style=style)
+
+            async def callback(interaction):
+                from apps.discord_bot.roll_views import _err, _lang, roll_embed, roll_view
+                actor = interaction.user.id
+                caller = _lang(db_path, actor, getattr(interaction, "locale", None))
+                try:
+                    with get_conn(db_path) as c, one_tx(c) as tx:
+                        if hit is None:
+                            hero = runs.end_fight(tx, actor, run.run_id)
+                        else:
+                            now = runs.choose(tx, actor, roll.id, hit)
+                            comparison = None
+                            if now.opposed_of is not None:
+                                from cocbot.rolls.opposed import answered
+                                comparison = answered(RollService(tx), now.opposed_of)
+                except CharacterError as e:
+                    await interaction.response.send_message(_err(e, caller), ephemeral=True)
+                    return
+                if hit is None:
+                    await interaction.response.send_message(render("fx17b2_over", lang, hero=hero),
+                                                            allowed_mentions=discord.AllowedMentions.none())
+                    return
+                line = render("fx17b2_ruled", lang, id=now.id, choice=label(key, lang, 80))
+                if comparison is not None:
+                    from apps.discord_bot.opposed_views import post_outcome
+                    await post_outcome(opposed, interaction, comparison, interaction.response.send_message, line)
+                elif opposed is not None:
+                    await interaction.response.edit_message(content=line, embed=opposed.embed(now, started=True),
+                                                            view=type(opposed)(db_path, now, opposed.names[now.id], lang))
+                elif hasattr(view, "damage_id"):
+                    from apps.discord_bot.combat_luck_views import redraw_fresh
+                    await interaction.response.send_message(line)
+                    await redraw_fresh(view, interaction.message, interaction.followup.send)
+                else:
+                    name = view.display_name
+                    from apps.discord_bot.pulp_next import hold
+                    fresh = roll_view(db_path, now, name, lang)
+                    hold(fresh, getattr(interaction, "message", None))
+                    await interaction.response.edit_message(content=line, embed=roll_embed(db_path, now, name, lang),
+                                                            view=fresh)
+            b.callback = callback
+            view.add_item(b)
+            view.__dict__.setdefault("run_buttons", []).append(b)
+
+        if waiting:
+            dodge = run.talent_key == runs.HARD_TO_HIT
+            button("fx17b2_dodged" if dodge else "fx17b2_hit", discord.ButtonStyle.success, True)
+            button("fx17b2_failed" if dodge else "fx17b2_miss", discord.ButtonStyle.danger, False)
+        if can_end:
+            button("fx17b2_end", discord.ButtonStyle.secondary)
+    return add

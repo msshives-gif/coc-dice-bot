@@ -451,10 +451,12 @@ def register_commands(bot: CocBot) -> None:
         with get_conn(bot.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
             skill, inv, ruleset = None, None, None
+            modern = False
             raw = str(getattr(getattr(interaction, "namespace", None), "target_or_skill", "") or "")
             try:
                 plan = plan_check(conn, interaction.user.id, interaction.guild_id,
                                   getattr(interaction, "channel_id", None), raw)
+                modern = P.modern_game(plan)
                 skill = plan.target.key if plan.target.kind == "skill" else None
                 inv = plan.target.investigator
                 ruleset = getattr(inv, "ruleset", None) if inv is not None else plan.rules.ruleset
@@ -462,15 +464,19 @@ def register_commands(bot: CocBot) -> None:
                 ctx = CampaignService(conn).context(interaction.user.id, getattr(interaction, "channel_id", None))
                 inv = ctx.investigator if ctx is not None else \
                     InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
+                modern = bool(ctx and ctx.rules.modern_game)
+                ruleset = getattr(inv, "ruleset", None)
             low = cur.casefold()
             if inv is not None:
                 for w in load_weapons(conn, inv.id):
+                    if WL.hidden_name(w.name, modern, ruleset):
+                        continue
                     if (skill is None or w.skill_key == skill) and (not low or low in w.name.casefold()):
                         out.append(app_commands.Choice(name=f"🎒 {w.name}"[:100], value=f"{P.SHEET_PREFIX}{w.id}"))
                 if skill == P.UNARMED_SKILL and (not low or low in render("b15w_opt_unarmed", lang).casefold()):
                     out.append(app_commands.Choice(name=render("b15w_opt_unarmed", lang)[:100], value=P.UNARMED))
             found = WL.search(cur) if cur else (P.list_for_skill(skill, ruleset) if skill else WL.weapons())
-            for e in found:
+            for e in WL.available(found, modern, ruleset):
                 if len(out) >= 25:
                     break
                 name = e["zh"] if lang == "zh" else e["en"]

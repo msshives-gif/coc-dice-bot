@@ -575,6 +575,8 @@ class RollTalentService:
                 luck = self._pay(user_id, guild_id, channel_id, inv, declared[0].talent, request_id, expect_rev)
             net, carried = RUNS.carry(self.conn, plan, net, talents_on, user_id, opening=run_open,
                                       die=run_open is None, combined=also is not None)     # fix FX16T, ZT-4
+            if carried and declared and declared[0].talent == "insane_skill_augmentation" and not plan.context:
+                raise InvalidState(Msg("fx17b2_needs_keeper"))
             net = _within(net)                          # fix FX16T, ZT-2: dice cancelled first, then the limit
             roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=net,
                                          difficulty=difficulty, commit=False, pick=pick, also=also)
@@ -589,6 +591,8 @@ class RollTalentService:
             if declared is not None:
                 self._insert(roll.id, declared[0].talent, declared[0].part.id, "declared", declared[1] or None, luck,
                              None, user_id, request_id)
+                if carried and declared[0].talent == "insane_skill_augmentation":
+                    self._settle_run(roll, user_id)
             self._psychic_line(roll, user_id)
         except Exception:
             self.conn.rollback()
@@ -609,14 +613,34 @@ class RollTalentService:
         self._refuse_suspended_power(plan)
         net, auto, added = _auto_die(plan, int(bonus_penalty), talents_on, self.conn)
         from cocbot.pulp import runs as RUNS
-        net, carried = RUNS.carry(self.conn, plan, net, talents_on, user_id, opening=open_run, set_run=set_run)
+        from cocbot.pulp import augment
+        aug = open_run == augment.TALENT
+        net, carried = RUNS.carry(self.conn, plan, net, talents_on, user_id,
+                                  opening=None if aug else open_run, set_run=set_run)
+        if aug and (not carried or not plan.context):
+            raise InvalidState(Msg("fx17b2_needs_keeper"))
         roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=_within(net),
                                      difficulty=difficulty, commit=False, pick=pick, rounds=rounds)
         RUNS.record(self.conn, carried, roll.id, user_id)
+        if aug:
+            self._insert(roll.id, augment.TALENT, augment.PART, "declared", None, 0, None, user_id, None)
+            self._settle_run(roll, user_id)
         for h in auto:
             self._insert(roll.id, h.talent, h.part.id, "auto", "bonus_die" if added else None, 0, None, user_id, None)
         self._psychic_line(roll, user_id)           # B10 fix, T8: concealed and opposed checks too
         return roll
+
+    def _settle_run(self, roll, user_id):
+        """Settle augmentation inside the caller's roll, set or contest transaction."""
+        from cocbot.pulp import augment
+        from cocbot.pulp.one_tx import Shared
+        from cocbot.campaigns import sanity_day
+        from cocbot.preferences import get_language
+        tx = Shared(self.conn)
+        augment.settle(tx, roll, user_id)
+        event = augment.san_line(tx, roll)
+        if event is not None:
+            sanity_day.assess(tx, user_id, roll.campaign_id, roll.investigator_id, event, get_language(tx, user_id))
 
     def extra_dice(self, plan: CheckPlan, talents_on: bool = True, open_run: Optional[str] = None,
                    set_run: Optional[int] = None) -> int:
@@ -624,7 +648,8 @@ class RollTalentService:
         a run's die), nothing written: automatic fire counts them before a volley's penalty dice raise the difficulty."""
         from cocbot.pulp import runs as RUNS
         auto = 1 if _auto_die(plan, 0, talents_on, self.conn)[2] else 0
-        return auto + (1 if RUNS.ahead(self.conn, plan, talents_on, opening=open_run, set_run=set_run) else 0)
+        return auto + int(RUNS.ahead(self.conn, plan, talents_on,
+                                     opening=open_run if RUNS.run_key(open_run) else None, set_run=set_run))
 
     def _refuse_suspended_power(self, plan: CheckPlan) -> None:
         """B10 fix, T6: a psychic power's check by a hero holding Psychic Power whose talents Amnesia suspended is

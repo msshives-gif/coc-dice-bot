@@ -166,9 +166,11 @@ def side_after(p, first_id: int, message) -> After:
             out = answered(RollService(conn), first_id)
         if out is None:                     # the starter, before anyone answered
             p.drop_luck()
+            from apps.discord_bot.opposed_views import OpposedView
+            p_new = OpposedView(p.db_path, roll, p.names[roll.id], p.lang)
             if message is not None:
                 try:
-                    await message.edit(embed=p.embed(roll, started=True), view=p)
+                    await message.edit(embed=p_new.embed(roll, started=True), view=p_new)
                 except discord.HTTPException:       # pragma: no cover - message gone
                     log.warning("Could not redraw opposed roll %s after its Luck", first_id)
             return

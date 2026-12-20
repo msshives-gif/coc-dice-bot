@@ -150,6 +150,12 @@ class PostConcealedView(discord.ui.View):
                                              emoji="📢")
         self.post_button.callback = self._post  # type: ignore[assignment]
         self.add_item(self.post_button)
+        from apps.discord_bot.pulp_run_views import controls
+        from cocbot.rolls.service import RollService
+        with get_conn(db_path) as conn:
+            draw = controls(conn, RollService(conn)._get(roll_id), db_path, lang)
+            if draw:
+                draw(self)
 
     async def _post(self, interaction: discord.Interaction) -> None:
         """Send first; the reveal is recorded and the button removed only once the post went out. A post that
@@ -166,15 +172,22 @@ class PostConcealedView(discord.ui.View):
         embed = _embed(self.db_path, roll, self.keeper_name, self.lang, "ks_posted_line", interaction.user.id)
         here = getattr(interaction, "channel_id", None)
         target = post_channel(self.db_path, self.campaign_id, here)
+        from apps.discord_bot.pulp_run_views import controls
+        with get_conn(self.db_path) as conn:
+            draw = controls(conn, roll, self.db_path, ctx.lang)
+        buttons = {}
+        if draw:
+            buttons["view"] = discord.ui.View()
+            draw(buttons["view"])
         try:
             if target is None:
                 raise LookupError("no linked channel")
             if here is not None and str(here) == target:
-                await interaction.followup.send(embed=embed)
+                await interaction.followup.send(embed=embed, **buttons)
             else:
                 client = interaction.client
                 channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
-                await channel.send(embed=embed)
+                await channel.send(embed=embed, **buttons)
         except Exception:                               # noqa: BLE001 - logged; the Keeper is told, and can retry
             log.info("campaign %s: concealed check not posted", self.campaign_id, exc_info=True)
             try:

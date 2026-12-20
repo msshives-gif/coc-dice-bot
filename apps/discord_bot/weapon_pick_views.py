@@ -17,6 +17,7 @@ import discord
 
 from cocbot import combat_pick as P
 from cocbot import weapon_list as WL
+from cocbot.campaigns.modern import weapons_on
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
@@ -136,9 +137,9 @@ class PickView(discord.ui.View):
         self.roller = inv.owner_user_id
         self.pin = _pin_of(plan)
         self.used = False
-        self.mode, self.query = "main", None
+        self.mode, self.query, self.offset = "main", None, 0
         with get_conn(db_path) as conn:
-            self.sheet = P.sheet_weapons(conn, inv.id, self.skill)
+            self.sheet = self._sheet(conn)
         self.select = self.list_select = self.search_button = self.back_button = self.none_button = None
         self._draw()
 
@@ -149,12 +150,26 @@ class PickView(discord.ui.View):
         if self.mode == "list":
             found = self._found()
             if self.query:
+                if not found and WL.search(self.query):
+                    return render("fx17b2_modern", self.lang)
                 return render("b15w_list_search", self.lang, query=self.query[:60], n=len(found))
             return render("b15w_list_head", self.lang, skill=self.skill_label, n=len(found))
         return render("b15w_ask", self.lang, hero=self.hero, skill=self.skill_label)
 
+    def _sheet(self, conn):
+        modern = weapons_on(conn, self.pin[0], self.investigator_id)
+        return [w for w in P.sheet_weapons(conn, self.investigator_id, self.skill)
+                if not WL.hidden_name(w.name, modern, self.ruleset)]
+
     def _found(self) -> List[dict]:
-        return WL.search(self.query) if self.query else P.list_for_skill(self.skill, self.ruleset)
+        entries = WL.search(self.query) if self.query else P.list_for_skill(self.skill, self.ruleset)
+        with get_conn(self.db_path) as conn:
+            return WL.available(entries, weapons_on(conn, self.pin[0], self.investigator_id), self.ruleset)
+
+    async def _more(self, interaction):
+        self.offset += LIST_SHOWN
+        self._draw()
+        await interaction.response.edit_message(content=self.text(), view=self)
 
     def _draw(self) -> None:
         self.clear_items()
@@ -172,7 +187,14 @@ class PickView(discord.ui.View):
             self.add_item(self.select)
             return
         if self.mode == "list":
-            found = self._found()[:LIST_SHOWN]
+            all_found = self._found()
+            if self.offset >= len(all_found):
+                self.offset = 0
+            found = all_found[self.offset:self.offset + LIST_SHOWN]
+            if len(all_found) > LIST_SHOWN:
+                more = discord.ui.Button(label=label("fx17b2_more", lang, 80), row=1)
+                more.callback = self._more
+                self.add_item(more)
             if found:
                 from apps.discord_bot.weapon_list_views import _option
                 self.list_select = discord.ui.Select(placeholder=label("b15w_list_ph", lang, 150), row=0,
@@ -194,7 +216,7 @@ class PickView(discord.ui.View):
         self.add_item(self.back_button)
 
     async def _show(self, interaction, mode: str, query: Optional[str] = None) -> None:
-        self.mode, self.query = mode, query
+        self.mode, self.query, self.offset = mode, query, 0
         self._draw()
         await interaction.response.edit_message(content=self.text(), view=self)
 
@@ -227,6 +249,8 @@ class PickView(discord.ui.View):
         if entry is None:
             return
         try:
+            with get_conn(self.db_path) as conn:
+                WL.require(entry, weapons_on(conn, self.pin[0], self.investigator_id), self.ruleset)
             P.check_list_skill(entry, self.ruleset, self.skill)
         except CharacterError as e:                     # W-1: refused in words naming the skill to roll
             await interaction.response.send_message(f"⚠️ {localize(e.args[0], self.lang)}", ephemeral=True)
@@ -257,7 +281,7 @@ class PickView(discord.ui.View):
             return
         if pick.source == P.SHEET:                      # fix run FX15W, W-2: the row as it is now, before anything
             with get_conn(self.db_path) as conn:
-                self.sheet = P.sheet_weapons(conn, self.investigator_id, self.skill)
+                self.sheet = self._sheet(conn)
             live = next((w for w in self.sheet if w.id == pick.weapon_id), None)
             if not P.same_weapon(pick, live):           # edited or gone since the question was drawn: asked again
                 self.mode, self.query = "main", None
@@ -400,8 +424,13 @@ class AddView(discord.ui.View):
             with get_conn(self.db_path) as conn, one_tx(conn) as tx:     # batch 16, lane C1: read and write as one
                 actor = acting_for(tx, interaction.user.id, self.investigator_id)   # who may act, read at the press
                 inv = repo_investigators.get(tx, self.investigator_id)
+                from cocbot.rolls.service import RollService
+                roll = RollService(tx)._get(self.roll_id) if self.roll_id is not None else None
+                cid = roll.campaign_id if roll and roll.investigator_id == self.investigator_id else None
+                WL.require(entry, weapons_on(tx, cid, self.investigator_id), getattr(inv, "ruleset", None))
                 fields = WL.sheet_fields(entry, getattr(inv, "ruleset", None), self.lang)
-                size = fields.get("ammo_capacity")
+                # Numeric ammo counts down even above the Reload column's limit (Minigun).
+                size = fields.get("ammo_capacity") or C.plain_ammo(fields.get("ammo"))
                 family = C.family(tx, self.pick.skill)
                 counts = A.keeps_count(family, size)
                 left = None
