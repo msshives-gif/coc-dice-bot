@@ -83,6 +83,11 @@ HARD = frozenset({"enter_characteristics", "sw_p_con_zero", "sw_p_san_zero",    
                   "b16h_psy_stop_talent", "b16h_psy_stop_power"})     # batch 16, lane H: psychic points (zero_stops)
 
 
+def hard_stops(inv):
+    """The Mystic requirement also applies to imports. Other archetypes keep their import warnings."""
+    return HARD | {"talent_required_missing"} if inv.archetype_key == "mystic" else HARD
+
+
 class ImportRefused(Exception):
     """The attachment is not a sheet the bot can read; ``msg`` says what is accepted."""
 
@@ -1052,8 +1057,8 @@ def finish_warnings(conn, inv) -> List[Tuple[Msg, str]]:
     if getattr(inv, "occupation_id", None):
         from cocbot.occupations.service import CreationService
         check = CreationService(conn).check_for(inv)
-        out += [(e, GO_CHECK) for e in check.errors
-                if getattr(e, "code", None) not in REPLACED | HARD]
+        excluded = REPLACED | hard_stops(inv)
+        out += [(e, GO_CHECK) for e in check.errors if getattr(e, "code", None) not in excluded]
     return out
 
 

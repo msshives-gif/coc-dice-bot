@@ -173,17 +173,18 @@ def roll_terms(db_path: str, interaction, expr: str) -> str:
 
 
 def subject_choices(conn, lang: str, current: str, inv, ruleset: str,
-                    stat_names: bool = False) -> List[app_commands.Choice[str]]:
+                    stat_names: bool = False, *, modern_game: Optional[bool] = None) -> List[app_commands.Choice[str]]:
     """/check's target_or_skill choices: ``inv``'s skills by value and its characteristics, then the other skills of
     ``ruleset`` that match. Batch 15 R: `/keeper party` offers the same list with no investigator (``inv`` None) and
-    ``stat_names``: the characteristics, Luck and Sanity by name, without values."""
+    ``stat_names``: the characteristics, Luck and Sanity by name, without values. For party suggestions
+    ``modern_game`` comes from the channel. For an investigator, their campaigns decide instead."""
     from cocbot.i18n import skill_names_by_lang
     from cocbot.occupations.service import all_skill_keys
     choices: List[app_commands.Choice[str]] = []
     offered = set(all_skill_keys(conn, ruleset))
-    if inv is not None:                  # batch 16, lane H: not the modern-only skills while the switch is off
+    if inv is not None or modern_game is False:   # /keeper party uses the channel's switch without an investigator
         from cocbot.campaigns import modern
-        offered -= modern.hidden(conn, inv)
+        offered -= modern.hidden(conn, inv, ruleset)
     cur = current.strip().lower()
     if inv is not None:
         by = skill_names_by_lang(conn)

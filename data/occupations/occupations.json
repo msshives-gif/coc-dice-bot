@@ -5798,7 +5798,7 @@
   },
   {
    "key": "gentlemen_ladies",
-   "name_en": "Gentlemen/Ladies",
+   "name_en": "Gentleman/Lady",
    "name_zh": "绅士、淑女",
    "era": null,
    "rulebook_variant": false,
@@ -5893,7 +5893,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Gentleman/Lady",
+    "Gentlemen/Ladies",
     "Gentleman",
     "Lady"
    ]
@@ -6472,7 +6472,7 @@
   },
   {
    "key": "worker_unskilled_laborer",
-   "name_en": "Unskilled Laborer",
+   "name_en": "Laborer, Unskilled",
    "name_zh": "工人-非熟练工",
    "era": null,
    "rulebook_variant": false,
@@ -6572,8 +6572,7 @@
    "issues": [],
    "aliases": [
     "Laborer",
-    "Unskilled Laborer",
-    "Laborer, Unskilled"
+    "Unskilled Laborer"
    ]
   },
   {
@@ -7003,7 +7002,7 @@
   },
   {
    "key": "officer_military",
-   "name_en": "Officer(military)",
+   "name_en": "Military Officer",
    "name_zh": "军官",
    "era": null,
    "rulebook_variant": false,
@@ -7096,7 +7095,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
-    "Military Officer"
+    "Officer(military)"
    ]
   },
   {
@@ -9727,7 +9726,7 @@
   },
   {
    "key": "soldiers_marines",
-   "name_en": "Soldiers/Marines",
+   "name_en": "Soldier/Marine",
    "name_zh": "士兵、海军陆战队士兵",
    "era": null,
    "rulebook_variant": false,
@@ -9829,6 +9828,7 @@
    "verified": false,
    "issues": [],
    "aliases": [
+    "Soldiers/Marines",
     "Soldier",
     "Marine"
    ]
@@ -9941,7 +9941,7 @@
   },
   {
    "key": "students_interns",
-   "name_en": "Students/Interns",
+   "name_en": "Student/Intern",
    "name_zh": "学生、实习生",
    "era": null,
    "rulebook_variant": false,
@@ -10004,6 +10004,7 @@
     "approximation: restriction to academic/study skills is not enforced; agree with your Keeper"
    ],
    "aliases": [
+    "Students/Interns",
     "Student",
     "Intern"
    ]

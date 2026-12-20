@@ -273,11 +273,21 @@ def talents_in_force(archetype: Optional["data.Archetype"], allowed: Optional[in
 
 
 def required_talents(archetype: Optional["data.Archetype"], allowed: Optional[int] = None) -> Tuple[str, ...]:
-    """The talents a hero must take at creation (1.9: Cold Blooded, Hardened), only when at least one
+    """The talents a hero must take at creation (1.9: Cold Blooded and Mystic), only when at least one
     talent is allowed (FX9). The one rule for the creation check and the Talents screen (CX15)."""
     if archetype is None or talents_in_force(archetype, allowed) < 1:
         return ()
     return tuple(archetype.required_talents)
+
+
+def missing_required_talents(held: Sequence[str], archetype: Optional["data.Archetype"], allowed: int) -> List[Msg]:
+    """Shared by the creation check and the Mystic check on sheets that skip it."""
+    errors = []
+    for req in required_talents(archetype, allowed):
+        if req not in held:
+            t = data.talent(req)
+            errors.append(Msg("talent_required_missing", key=t.name if t else req))
+    return errors
 
 
 def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.Archetype"],
@@ -288,8 +298,8 @@ def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.A
     to drop; fewer is an error too (batch fifteen C: the campaign's number is exact at every N, 0 meaning none).
 
     Errors block finishing: fewer than ``allowed`` talents (None: the archetype's number, else 2),
-    or an archetype's required talent missing (Cold Blooded: Hardened) when at least one talent is
-    allowed (with 0 allowed nothing can be required). More than the number in
+    or an archetype's required talent missing (Cold Blooded: Hardened, Mystic: Psychic Power) when at
+    least one talent is allowed (with 0 allowed nothing can be required). More than the number in
     force is a warning only, since outside campaigns the default is not binding (1.20).
     """
     n = talents_in_force(archetype, allowed)
@@ -303,10 +313,7 @@ def talent_problems(creation_talents: Sequence[str], archetype: Optional["data.A
         errors.append(Msg("u1_talents_too_few_1" if n == 1 else "talents_too_few", have=have, n=n))   # lane U1
     elif have > n:
         warnings.append(Msg("ha_warn_talents_over_1" if have == 1 else "warn_talents_over", have=have, n=n))   # Ha3
-    for req in required_talents(archetype, n):
-        if req not in creation_talents:
-            t = data.talent(req)
-            errors.append(Msg("talent_required_missing", key=t.name if t else req))
+    errors.extend(missing_required_talents(creation_talents, archetype, n))
     return errors, warnings
 
 

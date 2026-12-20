@@ -830,8 +830,12 @@ class EditorView(OwnedView):
 
 def render_collection(ctx: Ctx, show_archived: bool = False, page: int = 0) -> Tuple[discord.Embed, "CollectionView"]:
     """`/character list` page: who is active here and why, plus a bounded page of investigators."""
+    from dataclasses import replace
+    from cocbot.ui.creation_text import occupation_title
     with service(ctx) as svc:
         all_invs = svc.list(ctx.owner_id, include_archived=True)
+        all_invs = [replace(i, occupation=occupation_title(svc.conn, i, ctx.lang))
+                    if i.occupation_id and (show_archived or not i.is_archived) else i for i in all_invs]
         active = svc.active(ctx.owner_id, ctx.guild_id)
         sel = svc.selections(ctx.owner_id, ctx.guild_id)
     shown = all_invs if show_archived else [i for i in all_invs if not i.is_archived]

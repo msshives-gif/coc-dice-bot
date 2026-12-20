@@ -304,9 +304,10 @@ def findings(r: R, check) -> Findings:
     warned = []
     if r.inv.imported_sheet:          # batch 16, lane I: only what stops every draft stops it; the rest are warnings
         from cocbot.export import sheet_import as si
-        warned = [w for w in si.finish_warnings(r.svc.conn, r.inv)     # batch 16, lane H: a stop is listed once,
-                  if getattr(w[0], "code", None) not in si.HARD]       # with the stops
-        errors = [e for e in errors if getattr(e, "code", None) in si.HARD]
+        hard = si.hard_stops(r.inv)
+        warned = [w for w in si.finish_warnings(r.svc.conn, r.inv)     # a stop is listed once, with the stops
+                  if getattr(w[0], "code", None) not in hard]
+        errors = [e for e in errors if getattr(e, "code", None) in hard]
         f.imported = len(warned)
         from cocbot.characters.service import UNSPENT_NOTE_CODES      # read from the values instead (finish_warnings)
         check.warnings = [w for w in check.warnings if getattr(w, "code", None) not in UNSPENT_NOTE_CODES | si.REPLACED]

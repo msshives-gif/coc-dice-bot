@@ -47,20 +47,22 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     # --- autocomplete --------------------------------------------------------
     async def _choices(self, interaction: discord.Interaction, current: str, archived: Optional[bool]):
-        with service(self.ctx(interaction)) as svc:
-            invs = svc.list(interaction.user.id, include_archived=archived is not False)
-        if archived is True:
-            invs = [i for i in invs if i.is_archived]
-        elif archived is False:
-            invs = [i for i in invs if not i.is_archived]
+        from cocbot.ui.creation_text import occupation_title
+        ctx = self.ctx(interaction)
         cur = current.lower().strip()
         out: List[app_commands.Choice[str]] = []
-        for inv in invs:
-            if cur and cur not in inv.name.lower():
-                continue
-            label = f"{inv.name}" + (f" — {inv.occupation}" if inv.occupation else "") + f" (#{inv.id})"
-            out.append(app_commands.Choice(name=label[:100], value=str(inv.id)))
-        return out[:25]
+        with service(ctx) as svc:
+            for inv in svc.list(interaction.user.id, include_archived=archived is not False):
+                if archived is not None and inv.is_archived != archived:
+                    continue
+                if cur and cur not in inv.name.lower():
+                    continue
+                title = occupation_title(svc.conn, inv, ctx.lang)
+                label = inv.name + (f" — {title}" if title else "") + f" (#{inv.id})"
+                out.append(app_commands.Choice(name=label[:100], value=str(inv.id)))
+                if len(out) == 25:
+                    break
+        return out
 
     async def live_autocomplete(self, interaction: discord.Interaction, current: str):
         return await self._choices(interaction, current, archived=False)

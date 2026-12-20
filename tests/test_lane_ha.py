@@ -437,6 +437,19 @@ class DiscordTests(unittest.TestCase):
         self.assertIn("Max 99 per skill", how)
 
 
+    def test_party_suggestions_follow_the_channel_rules(self):
+        self.campaign("Night", 7001)
+        self.campaign("Masks", 7002, ruleset="pulp")
+
+        def offered(channel, skill):
+            return [c.value for c in self.arun(self.keeper._party_what(interaction(D_KEEPER, channel=channel), skill))]
+
+        self.assertNotIn("computer_use", offered(7001, "Computer Use"))
+        self.assertIn("computer_use", offered(7002, "Computer Use"))
+        self.assertNotIn("electronics", offered(7002, "Electronics"))
+        self.arun(self.keeper.rules.callback(self.keeper, interaction(D_KEEPER, channel=7002), modern=True))
+        self.assertIn("electronics", offered(7002, "Electronics"))
+
     def test_keeper_rules_info_and_roster_show_the_cap(self):
         from apps.discord_bot.keeper_views import render_roster
         cid = self.campaign("Night", 7001)

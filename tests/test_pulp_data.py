@@ -119,9 +119,8 @@ class BookValues(unittest.TestCase):
     def test_archetype_talent_rules(self):
         a = data.archetypes()
         self.assertEqual(a["cold_blooded"].required_talents, ("hardened",))   # p. 17
-        self.assertEqual(a["mystic"].required_talents, ())                     # bullet says recommended
-        self.assertEqual(a["mystic"].recommended_talents, ("psychic_power",))
-        self.assertIsNotNone(a["mystic"].special)
+        self.assertEqual(a["mystic"].required_talents, ("psychic_power",))     # p. 20, description
+        self.assertEqual(a["mystic"].recommended_talents, ())
         self.assertEqual(a["dreamer"].recommended_talents, ("strong_willed",))
         self.assertEqual(a["grease_monkey"].recommended_talents, ("weird_science",))
         self.assertIsNotNone(a["scholar"].special)                            # non-believer, p. 21

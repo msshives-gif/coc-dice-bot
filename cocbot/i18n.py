@@ -1063,8 +1063,8 @@ CATALOG: Dict[str, tuple] = {
         "• 可选规则：双手各持一把武器时，每次攻击都有一个惩罚骰。\n• 大失败范围也会扩大，按检定需要达到的数值（计入难度后的技能）判断：该数值 50 及以上为 96-100，低于 50 为 90-100（低俗克苏鲁第 71 页）。"),
     "pp_ref_mooks": ("• Mooks are the nameless henchmen of a pulp story. They are out of the fight once they reach half their hit points.\n• The Keeper uses average statistics for them; they are not run like heroes.",
         "• 杂兵是低俗故事中无名的爪牙。生命值降到一半时即退出战斗。\n• 守秘人使用平均数值，不像英雄那样详细处理。"),
-    "pp_ref_cash": ("• Starting cash, spending money and assets come from Credit Rating. The figures are the Pulp book's 1930s table (p. 42), which matches the Keeper Rulebook's 1920s column (p. 47); a modern-day game would need the Keeper Rulebook's modern column, which the bot does not have.\n• Credit Rating also sets the hero's living standard. The sheet shows the amounts; cash and assets can be typed over as they change.",
-        "• 初始现金、可支配金钱和资产取决于信用评级。数额取自 Pulp 规则书的 1930 年代表格（第 42 页），与守秘人规则书的 1920 年代一栏（第 47 页）相同；现代背景的游戏需要守秘人规则书的现代一栏，机器人尚未提供。\n• 信用评级也决定英雄的生活水平。角色卡会显示这些数额；现金和资产可随游戏变化手动改写。"),
+    "pp_ref_cash": ("• The sheet uses Credit Rating to calculate spending level, starting cash and assets. The Pulp 1930s table (p. 42) matches the Keeper Rulebook's 1920s column (p. 47). The bot omits the modern-day column.\n• You can edit cash and assets as they change. The sheet shows amounts only. The Keeper interprets the hero's living standard from Credit Rating (Pulp p. 35).",
+        "• 角色卡根据信用评级计算消费水平、初始现金和资产。Pulp 规则书的 1930 年代表格（第 42 页）与守秘人规则书的 1920 年代一栏（第 47 页）相同。机器人未提供现代一栏。\n• 现金和资产可以随游戏进展手动修改。角色卡只显示金额。守秘人根据信用评级判断英雄的生活水平（Pulp 第 35 页）。"),
     "pp_ref_sanity": ("• A bout of madness can be played in real time or summarised: roll it with `/pulp table`.\n• A hero who goes insane may gain an insane talent (1D20 table) at the Keeper's discretion and keeps it afterwards; add it with `/pulp talent_add kind:insane`.\n• Augmented skills: one roll is compared with a fifth of the skill and with Cthulhu Mythos; a sane user loses 1 SAN each use.\n• At 0 SAN the hero is permanently insane.",
         "• 疯狂发作可以即时进行或以总结方式处理：用 `/pulp table` 掷骰。\n• 陷入疯狂的英雄可能由守秘人决定获得一项疯狂天赋（1D20 表），之后一直保留；用 `/pulp talent_add kind:insane` 添加。\n• 增强技能：一次掷骰同时对比技能的五分之一和克苏鲁神话；神智清醒的使用者每次使用损失 1 点理智。\n• 理智降到 0 时，英雄永久疯狂。"),
     # --- END lane C2 ------------------------------------------------------------------------
@@ -1369,9 +1369,10 @@ CATALOG: Dict[str, tuple] = {
     "pc_btn_finish_basic_confirm": ("Confirm unchecked", "确认：不检查完成"),
     "pc_basic_finish_warning": ("Finishing as a basic sheet skips the Pulp creation checks: the **archetype**, the "
                                 "**talents** and the **skill points** (occupation, personal interest and archetype "
-                                "points) are not checked. To have them checked, use **Occupation & skills** and follow "
+                                "points) are not checked in full. A Mystic still needs Psychic Power if talents are allowed. "
+                                "For a full check, use **Occupation & skills** and follow "
                                 "the steps to Review. Click again to finish as a basic sheet anyway.",
-                                "以基础角色卡完成会跳过低俗创建检查：不会检查**原型**、**天赋**和**技能点**（职业、个人兴趣和原型点数）。"
+                                "以基础角色卡完成时，不会全面检查**原型**、**天赋**和**技能点**（职业、个人兴趣和原型点数）。如果允许选择天赋，Mystic 仍须选择 Psychic Power。"
                                 "如需检查，请使用“职业与技能”并按步骤进行到“检查”。再次点击仍以基础角色卡完成。"),
     "pc_basic_finished_unchecked": ("Pulp checks not made on this basic sheet: archetype, talents, skill points.",
                                     "该基础角色卡未进行低俗检查：原型、天赋、技能点。"),

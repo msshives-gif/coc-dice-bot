@@ -60,10 +60,14 @@ class CatalogueTests(Base):
         """sweep O (Handbook pp. 70-93): the books' names reach the entries; Private Investigator is its own entry,
         not the Agency Detective (whose key is private_investigator)."""
         for name, key in (("Dilettante", "amateur_art_craft_enthusiast"), ("Author", "writer"),
-                          ("Big Game Hunter", "hunter"), ("Unskilled Laborer", "worker_unskilled_laborer")):
+                          ("Big Game Hunter", "hunter"), ("Laborer, Unskilled", "worker_unskilled_laborer"),
+                          ("Gentleman/Lady", "gentlemen_ladies"), ("Military Officer", "officer_military"),
+                          ("Soldier/Marine", "soldiers_marines"), ("Student/Intern", "students_interns")):
             with self.subTest(name):
                 self.assertEqual(catalogue.search(self.conn, ALICE, name)[0].key, key)
-                self.assertEqual(catalogue.find(self.conn, ALICE, name).key, key)
+                entry = catalogue.find(self.conn, ALICE, name)
+                self.assertEqual((entry.key, entry.name_en), (key, name))
+        self.assertEqual(catalogue.find(self.conn, ALICE, "Soldiers/Marines").name_en, "Soldier/Marine")
         self.assertIn("Private Investigator", [o.name_en for o in catalogue.search(self.conn, ALICE, "investigator private")])
         pi = catalogue.search(self.conn, ALICE, "Private Investigator")[0]
         self.assertEqual((pi.key, pi.credit_min, pi.credit_max), ("private_detective", 9, 30))

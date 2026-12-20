@@ -713,10 +713,10 @@
    ],
    "talents": {
     "count": 2,
-    "required": [],
-    "recommended": [
+    "required": [
      "psychic_power"
-    ]
+    ],
+    "recommended": []
    },
    "suggested_occupations": [
     "Artist",
@@ -739,9 +739,9 @@
     "risk taker",
     "wise"
    ],
-   "special": "The prose says the Psychic talent must be taken, the talent bullet says it is recommended; recorded as recommended. The book calls it 'Psychic'; the talent table names it Psychic Power. Bonus points may go to psychic skills only if that talent is taken.",
+   "special": null,
    "issues": [
-    "talent rule conflict between prose (must take Psychic) and bullet (recommended); recorded as recommended per the brief"
+    "The description and talent list disagree. We follow the description on p. 20."
    ]
   },
   {

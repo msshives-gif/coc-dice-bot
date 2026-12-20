@@ -438,7 +438,7 @@ What decides what:
   weapons page has **Reload** for the selected weapon too. A weapon whose magazine holds 1 keeps no count and is never
   refused; a count that is not a plain number is left alone; a gun picked from the list that is not on the sheet has no
   count, and the roll's post says so in a line. The magazine's size is filled when a weapon is taken from the weapons
-  list (its magazine; none for a list entry with several sizes), given as the weapon form's fifth part, or asked by
+  list (the first capacity shown if several are listed), given as the weapon form's fifth part, or asked by
   Reload; a weapon added with a size and no count starts full (ours). A gun already on a sheet has no size until the
   player gives it.
 - **The chainsaw** (Keeper Rulebook p. 406, Pulp Cthulhu p. 262; closing sweep C): a weapon whose whole name is one of

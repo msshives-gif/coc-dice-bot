@@ -853,8 +853,9 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
             svc = CampaignService(conn)
             here = svc.campaign_for_channel(getattr(interaction, "channel_id", None))
-            ruleset = svc.channel_rules(here.id)[1].ruleset if here is not None else default_ruleset()
-            return subject_choices(conn, lang, current or "", None, ruleset, stat_names=True)
+            rules = svc.channel_rules(here.id)[1] if here is not None else None
+            return subject_choices(conn, lang, current or "", None, rules.ruleset if rules else default_ruleset(),
+                                   stat_names=True, modern_game=rules.modern_game if rules else False)
 
     @app_commands.command(name="pdf", description="Get a participant's sheet as a filled PDF (only you see it)")
     @app_commands.describe(investigator="Investigator in the campaign", campaign=CAMPAIGN_DESC)

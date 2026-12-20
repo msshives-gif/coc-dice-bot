@@ -111,6 +111,17 @@ class ImportTests(unittest.TestCase):
             self.svc.finalize(ALICE, con_zero.id, confirm_unspent=True)
         self.assertNotIsInstance(stop.exception, si.ImportWarnings)
 
+    def test_confirming_import_warnings_cannot_bypass_a_mystics_required_talent(self):
+        from cocbot.characters.service import InvalidState
+        fields = as_fields(self.conn, self.pulp_hero())
+        fields.update(investigator_archetype="Mystic", investigator_occupation="Author",
+                      investigator_talents="Keen Vision\nEndurance")
+        draft = si.import_sheet(self.conn, ALICE, si.read_fields(fields)).investigator
+        with self.assertRaisesRegex(InvalidState, "Psychic Power"):
+            self.svc.finalize(ALICE, draft.id, confirm_unspent=True)
+        PulpService(self.conn).set_creation_talents(ALICE, draft.id, ["keen_vision", "psychic_power"])
+        self.assertEqual(self.svc.finalize(ALICE, draft.id, confirm_unspent=True).status, "ready")
+
     def test_fx15x_an_imported_occupation_and_quick_fire_hero_review_and_finish(self):
         """Fix run FX15X: a standard sheet with a catalogue occupation and a Pulp quick-fire hero's sheet each open the
         editor, Review and Finish (X-1); the hero is told once its values were not checked, never that it overspent or
