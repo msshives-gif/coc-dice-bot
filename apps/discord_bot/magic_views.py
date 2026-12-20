@@ -96,6 +96,10 @@ class MagicChoice(OwnedView):
                 raw["hp"] = f"-{cost}"
         result = quick_adjust(conn, actor, self._resolve, raw, self.reason, self.quiet,
                               mp_over=self.keeper, magic_hit=pay and cost > 0, prior_hp=before)
+        if pay and result.zero_hit and conn.execute(
+                "SELECT 1 FROM campaign_events WHERE event_id=? AND kind='hp_hit' AND old_value='ignore'",
+                (result.hp_event_id,)).fetchone():
+            cost = None  # The ruling already describes the ignored shortfall.
         news = assess(conn, actor, self.cid, self.iid, result.san_event, self.ctx.lang)
         here = CampaignService(conn).campaign_for_channel(self.ctx.channel_id)
         public = self.console or (not self.quiet and here is not None and here.id == self.cid
@@ -113,7 +117,10 @@ class MagicChoice(OwnedView):
 
         async def post(it, out, said):
             result, news, public, cost = out
-            note = render("fx17c3_paid" if pay else "fx17c3_stopped", ctx.lang, short=cost)
+            if cost is None:
+                note = None if said else render("fx18w_ignore", ctx.lang, n=result.zero_hit)
+            else:
+                note = render("fx17c3_paid" if pay else "fx17c3_stopped", ctx.lang, short=cost)
             await _post(ctx.db_path, it, result, ctx.lang, public, actor=ctx.owner_id, assessed=news,
                         said="\n".join(filter(None, (said, note))), console=self.console, tough=not pay or bool(result.prior_hp))
 

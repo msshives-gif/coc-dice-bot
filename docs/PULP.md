@@ -1209,7 +1209,8 @@ condition, these and the insanities of "Sanity over a day", are described togeth
   same conditions. The dying roll does not depend on the button: an ordinary CON check (`/check CON`) made by a hero
   marked Dying in that campaign is the dying roll, and its result says so (a failure marks Dead in place of Dying).
   The Keeper's concealed `/keeper check` CON is not read as it (ours: the dying roll is made in the open), and its
-  result says so and how the dying roll is made; a concealed success says no improvement tick was offered.
+  result says so and how the dying roll is made. A concealed skill success explains why the bot offers no
+  tick. If a bonus die or spent Luck rules out a tick, that reason takes priority (Keeper Rulebook pp. 94, 99).
 - Batch 16 S-2 (p. 66): the CON roll to stay conscious does not depend on its button either. An ordinary CON check
   (`/check CON`, or a party prompt's CON roll, the player's press or a Keeper's) made by a hero whose roll is due is
   that roll, read once as the button reads it: a failure marks Unconscious and its follow-up carries **Stay conscious
@@ -1737,7 +1738,8 @@ and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets
 | 4.5 | Psychic attacks (POW against POW, 1D10 magic points), possession | 85-86 | ref |
 | 4.6 | Weird science gadgets: build difficulty tiers and sample gadgets | 86-88 | none |
 
-Reopening a pending payment shows the current MP balance. **Roll CON** keeps the rolled cost
+Reopening a pending payment shows the current MP balance. After the hero is deleted, `/rolls` shows
+only the unpaid cost. **Roll CON** keeps the rolled cost
 and checks that balance again (p. 83).
 If MP now cover the cost, the button spends just that amount and skips CON. Otherwise the current
 shortfall determines the HP cost on success. A later Luck spend or push of CON uses that same shortfall.
@@ -1865,7 +1867,8 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   For late Medicine use **Heal** on the qualifying roll or declare an Extreme success with `extreme` if
   rolled at the table. Emergency stabilisation and Pulp's daily follow-up point keep their own rules.
   The table judges unknown dates and hours. We use the last hit still standing in History, with its
-  original date if Tough Guy reduced it. Losing a temporary hit point, paying a cost, Battered and a changed
+  original date if Tough Guy reduced it. HP lost in place of MP for an adjustment or a psychic power counts
+  as an injury on the day of payment (Keeper Rulebook p. 176, Pulp p. 83). Losing a temporary hit point, Battered and a changed
   HP maximum do not start a new treatment period. Older History entries without a recorded cause can look
   like damage. The Keeper judges those at the table.
 - **A day's rest** in a Pulp campaign gives the Pulp day's natural healing (2, or 3 with Quick Healer), without a

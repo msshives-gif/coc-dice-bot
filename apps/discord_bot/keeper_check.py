@@ -101,7 +101,11 @@ def concealed_notes(db_path: str, roll, lang: str) -> list:
         elif STABILISED in h:
             out.append(render("sw_w_concealed_not_hourly", lang, name=name))
     if roll.subject_kind == "skill" and roll.met:
-        out.append(render("sw_w_concealed_no_tick", lang, name=name, what=roll.subject_label))
+        from cocbot.ui.roll_text import improvement_line
+        if roll.bonus_penalty > 0 or roll.luck_spent:
+            out.append(improvement_line(roll, lang))
+        else:
+            out.append(render("sw_w_concealed_no_tick", lang, name=name, what=roll.subject_label))
     return out
 
 

@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 from cocbot.campaigns.quick_adjust import quick_adjust
-from cocbot.campaigns.service import NON_INJURY_REF, CampaignService, resource_max, resource_value
+from cocbot.campaigns.service import CampaignService, resource_max, resource_value
 from cocbot.characters.service import InvalidState, NotFound, ValidationError, refuse_if_playing, touch
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
@@ -73,7 +73,7 @@ class Payment:
     """A cost paid for one roll, as stored on it."""
     roll_id: int
     user_id: str
-    investigator_id: int
+    investigator_id: Optional[int]
     investigator_name: str
     campaign_id: Optional[int]
     skill: str                      # the roll's subject label
@@ -127,7 +127,7 @@ def stored(conn: sqlite3.Connection, roll_id: int) -> Optional[Payment]:
     # CON and settlement all need the balance and skill result at that read.
     inv = repo.get(conn, p.investigator_id)
     if inv is None:
-        raise InvalidState(Msg("nb_other_hero"))
+        return dataclasses.replace(p, investigator_id=None)  # History still has the rolled cost.
     mp = resource_value(inv, "mp")
     if mp is None:
         raise InvalidState(Msg("resource_unknown_max", field="MP"))
@@ -403,6 +403,8 @@ def pending_gate(conn: sqlite3.Connection, user_id: object, roll_id: int) -> Pay
         raise InvalidState(Msg("nb_not_yours"))
     if not p.pending:
         raise AlreadyPaid(dataclasses.replace(p, replayed=True))
+    if p.investigator_id is None:
+        raise InvalidState(Msg("nb_other_hero"))
     skill = _roll(conn, roll_id)        # fix run Y, Y6: a power used while suspended pays nothing, as its use is refused;
     from cocbot.campaigns.standing import require_pulp
     require_pulp(conn, p.campaign_id)
@@ -473,7 +475,7 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
         raw = {"mp": f"-{p.cost}" if not p.hp_part else "0"}
         if passed:
             raw["hp"] = f"-{p.hp_part}"
-        res = quick_adjust(conn, user_id, resolve, raw, reason=reason or None, after=after, hp_ref=NON_INJURY_REF)
+        res = quick_adjust(conn, user_id, resolve, raw, reason=reason or None, after=after)
         return dataclasses.replace(out[0], result=res)
     if conn.in_transaction:
         conn.commit()
@@ -573,8 +575,7 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
             _replace(svc.conn, q, FAILED)
             out.append(Settled(q, None, ()))
 
-        res = quick_adjust(conn, user_id, resolve, {"hp": f"-{p.hp_part}"}, reason=reason or None, after=after,
-                           hp_ref=NON_INJURY_REF)
+        res = quick_adjust(conn, user_id, resolve, {"hp": f"-{p.hp_part}"}, reason=reason or None, after=after)
         return dataclasses.replace(out[0], result=res)
     if conn.in_transaction:
         conn.commit()

@@ -156,6 +156,42 @@ class LaneNpTests(rs.RsBase):
         self.press(con)
         self.assertEqual(self.values()[:2], (18, 0))
 
+    def test_hp_paid_for_mp_starts_treatment_until_reverted(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.campaigns.wounds import treatment_day
+        from cocbot.characters.service import InvalidState
+        self.kadjust(hp="-4")
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+
+        def check_payment():
+            treatment_day(self.reader, self.cid, self.ada_id, "first_aid")
+            injury = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='hp'")[0][0]
+            CampaignService(self.reader).revert(KEEPER, self.cid, injury)
+            with self.assertRaises(InvalidState):
+                treatment_day(self.reader, self.cid, self.ada_id, "first_aid")
+
+        self.short_cost_then_con(10)
+        check_payment()
+        self.press(self.adjust(mp="-3")[2]["view"].pay)
+        check_payment()
+
+    def test_deleted_hero_keeps_the_unpaid_cost_in_roll_detail(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        self.put(mp=2)
+        view = self.check("Divination", 30)
+        play.feed(6)
+        self.press(view.psychic_button)
+        with self.conn() as c:
+            CampaignService(c).leave(ALICE, self.cid)
+            svc = InvestigatorService(c)
+            svc.archive(ALICE, self.ada_id)
+            svc.delete(ALICE, self.ada_id)
+        i = play.it(ALICE)
+        self.arun(self.bot.tree.get_command("rolls").callback(i, view.roll_id))
+        fields = i.response.calls[0][2]["embed"].fields
+        self.assertIn("🔮 Cost 6 magic points. Unpaid.", [f.value for f in fields])
+
     def test_con_success_splits_the_cost_between_mp_and_hp(self):
         (text,), _ = self.short_cost_then_con(10)
         self.assertIn("MP 2 → 0; 4 from hit points: HP 24 → 20.", text)

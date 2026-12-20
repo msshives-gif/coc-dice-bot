@@ -170,15 +170,47 @@ class LaneS3Tests(rs.RsBase):
         self.assertIn("dead", self.states())
         self.assertIn("already Dead", play.text_of(self.hit("-2")))
 
-    def test_killing_shortfall_replaces_the_first_hits_dying_instructions(self):
+    def test_blast_post_names_the_killing_blow(self):
+        self.hit("-12")
+        play.feed(1, 1, 5, 6, 6, 6)
+        shot = play.it(BOB, LAMP_CH)
+        self.arun(self.bot.tree.get_command("check").callback(shot, "Throw", weapon="list:grenade"))
+
+        def press(button, uid=KEEPER):
+            i = play.it(uid, LAMP_CH, message=Message())
+            self.arun(button.callback(i))
+            return i
+
+        post = press(shot.response.calls[0][2]["view"].damage_buttons[0], BOB)
+        damage = post.response.calls[0][2]["view"]
+        damage.message = Message()
+        menu = press(damage.apply_button).response.calls[0][2]["view"].select
+        menu._values = [str(self.bob_id)]
+        half = press(menu).response.calls[0][2]["view"].children[1]
+        question = press(half).followup.calls[-1][1]["view"]
+        press(question.kill)
+        self.assertIn("Half (11) → Killing blow", damage.message.edits[-1]["content"])
+
+    def shortfall_at_zero(self):
         self.fresh(3)
         pay = self.adjust(BOB, LAMP_CH, hp="-6", mp="-12")[2]["view"].pay
-        ask, answer = play.it(BOB, LAMP_CH), play.it(KEEPER, LAMP_CH)
+        ask = play.it(BOB, LAMP_CH)
         self.arun(pay.callback(ask))
-        self.arun(ask.response.calls[0][2]["view"].kill.callback(answer))
+        return ask.response.calls[0][2]["view"]
+
+    def test_killing_shortfall_replaces_the_first_hits_dying_instructions(self):
+        answer = play.it(KEEPER, LAMP_CH)
+        self.arun(self.shortfall_at_zero().kill.callback(answer))
         post = play.text_of(answer.response.calls[0])
         self.assertIn("Dead", post)
         self.assertNotIn("dying", post.lower())
+
+    def test_ignored_shortfall_is_not_reported_as_damage(self):
+        answer = play.it(KEEPER, LAMP_CH)
+        self.arun(self.shortfall_at_zero().ignore.callback(answer))
+        post = play.text_of(answer.response.calls[0])
+        self.assertIn("Ignored 3 damage", post)
+        self.assertNotIn("shortfall deals", post)
 
     def test_a_hit_at_zero_waits_for_the_keeper(self):
         self.fresh(12)

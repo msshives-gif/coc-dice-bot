@@ -66,6 +66,8 @@ def cost_line(p, lang: str) -> str:
     """One line for the roll's message and its /rolls detail: what the cost took (or that it waits for CON)."""
     from cocbot.pulp.psychic import PASSED, PENDING
     if p.con == PENDING:
+        if p.investigator_id is None:
+            return render("fx18g_unpaid", lang, cost=p.cost)
         if not p.hp_part:
             return render("fx18f4_covered", lang, cost=p.cost, mp=p.old, name=p.investigator_name)
         return render("ps_line_pending", lang, cost=p.cost, mp=p.cost - p.hp_part, name=p.investigator_name)

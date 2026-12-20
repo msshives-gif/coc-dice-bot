@@ -755,8 +755,8 @@ def _blast_lines(d, lang):
     for key, (_, name, _, divisor) in d.detail.get("applied_hits", {}).items():
         # Tough Guy may have replaced this hero's hit since Apply. No receipt means nothing got through.
         hit = receipts.get(key)
-        lines.append(render("fx18f1_ignored" if key in d.ignored_shares else "fx18x_taken",
-                            lang, name=name, share=render(BLAST_RINGS[divisor], lang),
+        code = {"ignore": "fx18f1_ignored", "kill": "fx18g_killed"}.get(d.zero_shares.get(key), "fx18x_taken")
+        lines.append(render(code, lang, name=name, share=render(BLAST_RINGS[divisor], lang),
                             raw=total // divisor, amount=hit[1] - hit[2] if hit else 0))
     return lines
 

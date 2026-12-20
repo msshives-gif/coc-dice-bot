@@ -123,6 +123,12 @@ class LaneKsTests(unittest.TestCase):
         self.assertIn("HARD SUCCESS", kw["embed"].title)
         self.assertIn("Keen Vision", kw["embed"].description)
 
+    def test_concealed_bonus_success_rules_out_a_manual_tick(self):
+        d100(15, 22)
+        text = self.keeper("check", KEEPER, "Ada", "Psychology", bonus=1)[2]["embed"].description
+        self.assertIn("not earned — the roll used a bonus die", text)
+        self.assertNotIn("ticks it by hand", text)
+
     def test_post_it_that_cannot_post_keeps_the_button_and_a_retry_posts(self):
         view = self.concealed()[2]["view"]
         failed = self.press(view, LOUNGE)                  # sent from elsewhere: the channel cannot be reached here

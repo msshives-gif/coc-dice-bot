@@ -83,11 +83,11 @@ def long_weapon(skill: str, name: str, entry: Optional[dict] = None) -> bool:
     # "Short" also occurs in cartridge and rifle names. An explicit rifle stays long.
     if re.search(r"\b(?:rifle|carbine)\b|步[枪槍]|卡宾|卡賓", name, re.I):
         return True
-    if re.search(r"\b(?:saw(?:n|ed)[\s‐‑–—-]*off|cut[\s‐‑–—-]*down|shortened)\b|"
-                 r"[锯鋸截](?:短|[枪槍]?管)|短[枪槍]?管", name, re.I):
+    if re.search(r"\b(?:saw(?:n|ed)[\s‐‑–—-]*off|cut[\s‐‑–—-]*down)\b|"
+                 r"[锯鋸截](?:短|[枪槍]?管)", name, re.I):
         return False
-    short = re.search(r"\bshort\b|短", name, re.I)
-    shotgun = re.search(r"\b(?:shot[\s-]*gun|coach gun|gauge|barrel(?:led|ed)?|bore)\b|"
+    short = re.search(r"\bshort(?:ened)?\b|短", name, re.I)
+    shotgun = re.search(r"\b(?:shot[\s-]*gun|coach gun|gauge|bore)\b|"
                         r"\b\d+\s*-?\s*(?:ga|gauge|bore)\b|[霰散][弹彈]|[猎獵][枪槍]|\d+\s*[号號]", name, re.I)
     return not (short and shotgun)
 

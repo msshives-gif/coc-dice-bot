@@ -384,13 +384,13 @@ def luck_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str = 
 
 def last_injury(conn, campaign_id, target_id):
     """Latest standing hit, or zero. A positive HP ref is the hit before Tough Guy recalculated it.
-    Costs, changes of maximum and lost temporary HP do not reopen treatment. Older hourly failures
+    HP paid in place of MP counts, unlike changes of maximum and lost temporary HP. Older hourly failures
     identify their HP line in the judgement. Read that list once for the patient."""
     from cocbot.campaigns.service import NON_INJURY_REF
     return conn.execute(
         "SELECT COALESCE(MAX(CASE WHEN e.ref_id>0 THEN e.ref_id ELSE e.event_id END),0) "
         "FROM campaign_events e WHERE e.campaign_id=? AND e.investigator_id=? "
-        "AND e.field='hp' AND e.reverted_by_event_id IS NULL AND e.ref_id IS NOT ? AND e.magic_damage IS NULL "
+        "AND e.field='hp' AND e.reverted_by_event_id IS NULL AND e.ref_id IS NOT ? "
         "AND ((e.kind='hp_hit' AND e.old_value!='ignore') OR "
         "(e.kind='resource' AND CAST(e.new_value AS INTEGER)<CAST(e.old_value AS INTEGER))) "
         "AND NOT EXISTS (SELECT 1 FROM battered_applications WHERE hp_event_id=e.event_id) "

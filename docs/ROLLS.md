@@ -248,7 +248,8 @@ before (`hidden:True` is refused for a campaign participant in the campaign's ch
 
 ## 10. Wounds and healing in a standard 7e campaign (lane S3)
 
-**Treatment dates in both rulesets.** The last injury still standing in History sets the day. After that
+**Treatment dates in both rulesets.** The last injury still standing in History sets the day. This includes
+HP lost to an MP shortfall on an adjustment or a psychic power (Keeper Rulebook p. 176). After that
 day, **Heal** and `/pulp heal` require Hard or better for the initial Medicine treatment and refuse ordinary
 First Aid. A failed hourly CON roll costs the temporary HP without changing the injury date. First Aid can
 still stabilise a dying patient. In Pulp, use **Heal** on a qualifying Medicine roll or declare an Extreme
@@ -452,7 +453,7 @@ What decides what:
   Our reading uses one roll for everyone, including any extra Extreme damage in that total, then divides and
   rounds down before armour. For example, 23 at three yards gives 11 in the next three yards and 5 in the last three.
   Use **Apply to…** once per hero, including the attacker if caught. Pick the hero and then the ring.
-  The post lists the shares and damage after reductions, marking ignored hits at zero. After a restart or
+  The post lists the shares and damage after reductions, marking ignored hits and killing blows at zero. After a restart or
   timeout the Keeper can use `/rolls roll:N` in the original channel or press the expired Apply button to
   choose from the remaining heroes. Reverting a hero's HP entry in History frees only
   that share. The Keeper handles NPCs using the displayed amounts. The bot tracks no positions.
@@ -545,7 +546,8 @@ What decides what:
   a shotgun full-length. The weapon picked decides this even if automatic fire changes the skill rolled.
   The same rule applies to multiple shots and dual wielding. For unlisted sheet weapons we use the weapon's
   skill. Bows and rifles are always long. A Rifle/Shotgun name must indicate a sawn-off, cut-down or
-  short-barrelled shotgun to get the die. “Short” alone needs a shotgun, gauge or barrel clue. With **No weapon**
+  short-barrelled shotgun to get the die. “Short” or “shortened” needs a shotgun name (including coach gun),
+  gauge or bore. A barrel alone tells us nothing about the weapon type. With **No weapon**
   the bot adds the die and reminds the player of the restriction. Batch 16, C2-5 (Keeper
   Rulebook pp. 65, 406; Investigator Handbook p. 107): a shotgun firing shot (a Rifle/Shotgun weapon whose damage goes
   by range, `4D6/2D6/1D6`) keeps the difficulty asked at long and very long range; only its damage band falls, and
@@ -568,7 +570,7 @@ What decides what:
   English and Chinese, half or full width, including "burst (3)", "3-round burst", "3 burst", "点射3" and "3发点射").
   A weapon listing just burst fire or full auto requires `bullets:` even for the first attack (Keeper Rulebook
   pp. 64–65, 114–115, 404, 410). Both `burst only (3)` and `burst (3) only` require exactly three rounds,
-  as do `仅限三发点射` and `點射限定（３發）`. Full auto includes `fully automatic fire` and `全自动射击`.
+  as do `仅限三发点射`, `點射限定（３發）` and `点射(3)仅限`. Full auto includes `fully automatic fire` and `全自动射击`.
   An entry such as `1 (2) or burst 3` still permits up to two separate shots. The burst size never grants extra shots.
   For several targets (Keeper Rulebook pp. 114–117, 410), use e.g. `/check Submachine Gun bullets:12 targets:3 yards:6`.
   At skill 60 that fires four rounds at each target and spends six more crossing the gaps. Enter the total distance
@@ -677,7 +679,8 @@ What decides what:
   written).
   When a typed HP loss shares an adjustment with an MP shortfall, resolve the typed hit first and the
   shortfall as a separate hit (Keeper Rulebook p. 176, Pulp Cthulhu p. 66). Either can cause a wound or
-  require CON. Insane constitution offers one choice and a roll per hit (Pulp p. 77, our reading).
+  require CON. If the Keeper ignores the shortfall at zero HP, the post reports it only as ignored.
+  Insane constitution offers one choice and a roll per hit (Pulp p. 77, our reading).
   Tough Guy reduces only the typed hit and keeps the shortfall damage as resolved.
   If armour or Tough Guy changes the damage while an Insane Constitution question is open, answering it
   uses the current amount for those hits and reports the change.

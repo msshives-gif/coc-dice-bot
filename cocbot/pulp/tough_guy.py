@@ -339,7 +339,8 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
     svc = _owner_service(tx, actor_id if player else None)
     magic = None
     if hit_of is not None and hits[0].event:
-        magic = tx.execute("SELECT mp_before, magic_damage, reason FROM campaign_events "
+        magic = tx.execute("SELECT mp_before, magic_damage, reason, CASE WHEN ref_id>0 THEN ref_id ELSE event_id END "
+                           "FROM campaign_events "
                            "WHERE magic_after=? AND reverted_by_event_id IS NULL", (hits[0].event,)).fetchone()
     for event in sorted((e for e in own if _standing(tx, e)), reverse=True):
         svc.revert(actor_id, campaign_id, int(event), reason="Tough Guy")
@@ -366,9 +367,9 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
         h = replace(h, event=res.hp_event_id if res is not None else None)
         if magic:
             # Tough Guy reduces the typed hit only. Replay the full shortfall from the restored MP.
-            mp, damage, reason = magic
+            mp, damage, reason, original_cost = magic
             res = quick_adjust(tx, actor_id, resolve, {"hp": f"-{damage}", "mp": f"-{mp + damage}"},
-                               reason=reason, mp_over=True, magic_hit=True, prior_hp=res)
+                               reason=reason, mp_over=True, magic_hit=True, prior_hp=res, hp_ref=original_cost)
         out.append((h, res))
     written = [h for h, _ in out]
     record(tx, USE, p, investigator_id, actor_id, taken, damage_id=damage_id, hit_of=hit_of, hp_event_id=last,

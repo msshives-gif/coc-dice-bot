@@ -40,7 +40,7 @@ class LaneDTests(rs.RsBase):
 
     def test_point_blank_depends_on_the_weapon(self):
         from cocbot.weapon_list import long_weapon, weapons
-        for name in ("Short Magazine Lee-Enfield", ".22 Short rifle"):
+        for name in ("Short Magazine Lee-Enfield", ".22 Short rifle", ".30-06 Springfield short barrel"):
             self.assertTrue(long_weapon("rifle_shotgun", name), name)
         self.assertTrue(long_weapon("bow", "Short bow"))
         for name in ("截短霰弹枪", "锯管霰弹枪", "Coach gun (shortened)", "Sawed off", "Short 12-gauge"):
@@ -108,7 +108,8 @@ class LaneDTests(rs.RsBase):
 
     def test_a_burst_size_does_not_allow_separate_shots(self):
         from cocbot.characters.sheet_rest import SheetRestService
-        for attacks in ("burst (3) only", "burst only (3)", "3-round burst only", "仅限点射（３发）", "點射限定（３發）"):
+        for attacks in ("burst (3) only", "burst only (3)", "3-round burst only", "仅限点射（３发）", "點射限定（３發）",
+                        "点射(3)仅限"):
             SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name=attacks, skill="Handgun", attacks=attacks)
             self.assertIn("bullets:", self.check(ALICE, TABLE, "Handgun", weapon=attacks))
             self.assertIn("Nothing was rolled", self.check(ALICE, TABLE, "Handgun", shots=3, weapon=attacks))

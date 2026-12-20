@@ -21,7 +21,7 @@ import json
 import re
 import sqlite3
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
@@ -697,7 +697,7 @@ def _automatic_only(text: str) -> bool:
     en = re.sub(r"[ -]+(?:fire|firing|mode)$", "", en)
     zh = re.sub(r"[\s-]+", "", text)
     zh = re.sub(r"^(?:[仅僅只](?:限|能|可|有|支持)?|限)(?:使用|用|支持)?", "", zh)
-    zh = re.sub(r"(?:射[击擊]|[扫掃]射|(?<=[动動])[连連][发發])?(?:模式)?(?:限定)?$", "", zh)
+    zh = re.sub(r"(?:射[击擊]|[扫掃]射|(?<=[动動])[连連][发發])?(?:模式)?(?:限定|[仅僅]限)?$", "", zh)
     return (all(_FULL_EN.fullmatch(m) or _BURST_EN.fullmatch(m) for m in re.split(r"\s*(?:/|\bor\b)\s*", en))
             or all(_FULL_ZH.fullmatch(m) or _BURST_ZH.fullmatch(m) for m in re.split(r"/|or", zh)))
 
@@ -1158,7 +1158,7 @@ class Damage:
     applied_by: Optional[str] = None
     ignored: Tuple[int, ...] = ()      # batch 15, lane L: rolls of a set whose jam or fumble was ignored with Luck (read)
     triggers: Tuple[str, ...] = ()
-    ignored_shares: Tuple[str, ...] = ()
+    zero_shares: dict = field(default_factory=dict)
 
     @property
     def hits(self) -> List[dict]:
@@ -1179,9 +1179,10 @@ def _ignored(conn: sqlite3.Connection, d: Optional[Damage]) -> Optional[Damage]:
     if d and d.detail.get("blast_yards"):
         receipts = {v[0]: k for k, v in d.detail.get("tough", {}).items() if v[0] is not None}
         if receipts:
-            rows = conn.execute("SELECT event_id FROM campaign_events WHERE kind='hp_hit' AND old_value='ignore' "
+            rows = conn.execute("SELECT event_id, old_value FROM campaign_events WHERE kind='hp_hit' "
+                                "AND old_value IN ('ignore','kill') "
                                 f"AND event_id IN ({','.join('?' for _ in receipts)})", tuple(receipts))
-            d.ignored_shares = tuple(receipts[r[0]] for r in rows)
+            d.zero_shares = {receipts[event]: answer for event, answer in rows}
     if d is None or not (d.detail.get("shots") or d.detail.get("auto")):
         return d
     from cocbot.campaigns.sanity_bouts import triggers

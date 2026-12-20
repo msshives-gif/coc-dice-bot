@@ -113,8 +113,8 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
     Rulebook p. 176); otherwise a gain stops at the maximum, or at the points held when they are above it already.
     ``rolled`` (fix FX16N, N-2): the Sanity loss in raw is one the bot rolled (a table result, a Psychoanalysis
     fumble), so Mythos Hardened halves it here, under the lock (cocbot.campaigns.hardened.halved_loss); a typed loss
-    is written as typed. For HP, hp_ref can identify the original hit on recalculation or mark a
-    cost with NON_INJURY_REF. Neither starts a new treatment period."""
+    is written as typed. For HP, hp_ref identifies the original hit on recalculation so the
+    treatment period still starts on that day."""
     svc = CampaignService(conn)
     if conn.in_transaction:
         conn.commit()
