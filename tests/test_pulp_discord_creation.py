@@ -334,7 +334,14 @@ class PulpDiscordTests(unittest.TestCase):
         for rng in view.browse_select.options:          # every letter range: within a menu, no Pulp entry
             _, _, kw = self.click(lambda it, rng=rng: view.show(it, "occupation", way="browse", browse=rng.value))
             check_view_limits(self, kw["view"])
+            check_embed_limits(self, kw["embed"])
             self.assertFalse(any("[Pulp]" in o.label for o in kw["view"].sel.options))
+            # seen in a real client: a closed menu alone read as "nothing happened", so the message lists them too
+            self.assertTrue(kw["embed"].description.startswith("🔤"))
+            for o in kw["view"].sel.options:
+                self.assertIn(o.label, kw["embed"].description)
+        _, _, kw = self.click(lambda it: view.search(it, "builder"))       # no match: said first, not under the intro
+        self.assertTrue(kw["embed"].description.startswith("🔎 **No occupation matches `builder`"))
         with self.svc() as conn:
             from cocbot.occupations.service import CreationService
             svc = CreationService(conn)

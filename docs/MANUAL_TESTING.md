@@ -49,7 +49,7 @@ Use a fresh draft with characteristics entered (account A).
 
 ### Occupation
 - [ ] Editor shows **🧭 Occupation & skills**; on a draft without characteristics it explains they come first.
-- [ ] The Occupation step opens on its ways in, not on a list: **Browse by letter** (ranges of at most 25), **Search**, **Custom occupation**; a Pulp hero with an archetype also sees the archetype's suggestions first. With an occupation held, it is shown at the top with the points balance and a **Keep** button.
+- [ ] The Occupation step opens on its ways in, not on a list: **Browse by letter** (ranges of at most 25), **Search**, **Custom occupation**; a Pulp hero with an archetype also sees the archetype's suggestions first. After a letter or a search the message itself leads with what was found (the count and the names, or a bold "No occupation matches") and says to pick from the first menu. With an occupation held, it is shown at the top with the points balance and a **Keep** button.
 - [ ] **Search** finds by English (`doctor`) and Chinese (`医生`) names; a single match goes straight to its card.
 - [ ] Choosing **Accountant** shows its card and changes nothing: the occupation points this investigator would get (each option's number where the formula offers a choice), Credit Rating 30–70 with the money at each end, its skills with their values now, its choices in words, and the "not yet verified" note. **Back to the list** returns to the same list; **Take Accountant** sets it and says what comes next.
 - [ ] With occupation points spent, another occupation's card lists what would be returned and its button reads "Take … and return N points".

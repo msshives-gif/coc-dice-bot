@@ -274,6 +274,23 @@ def _alias_like(q: str) -> str:
     return json.dumps(q, ensure_ascii=False)[1:-1]
 
 
+_ONE = ("(lower(name_en) LIKE '%' || ? || '%' OR name_zh LIKE '%' || ? || '%' OR key LIKE '%' || ? || '%' "
+        "OR lower(aliases_json) LIKE '%' || ? || '%')")
+
+
+def _match(query: str) -> Tuple[str, tuple]:
+    """The WHERE clause for a search text and its parameters: the text as typed, or (two words or more) every word
+    somewhere in the names, in any order ("investigator private", "police detective")."""
+    q = (query or "").strip().lower()
+    sql, params = f"(? = '' OR {_ONE})", [q, q, (query or "").strip(), q.replace(" ", "_"), _alias_like(q)]
+    words = [w for w in re.findall(r"[^\W_]+", q) if len(w) > 1]
+    if len(words) > 1:
+        sql = f"({sql} OR ({' AND '.join(_ONE for _ in words)}))"
+        for w in words:
+            params += [w, w, w, _alias_like(w)]
+    return sql, tuple(params)
+
+
 def search(conn: sqlite3.Connection, user_id: object, query: str = "", limit: int = 25,
            offset: int = 0, ruleset: Optional[str] = None) -> List[Occupation]:
     """Built-in + the user's own homebrew, matching English/Chinese name or key.
@@ -287,33 +304,32 @@ def search(conn: sqlite3.Connection, user_id: object, query: str = "", limit: in
     # whose key is private_investigator)
     order = ("era IS ? DESC, lower(name_en) = ? DESC, source = 'builtin', lower(name_en)" if pulp
              else "lower(name_en) = ? DESC, source = 'builtin', lower(name_en)")
+    match_sql, match_params = _match(query)
     rows = conn.execute(
         f"""
         SELECT * FROM occupations
         WHERE retired = 0 AND (source = 'builtin' OR owner_user_id = ?) {era_filter}
-          AND (? = '' OR lower(name_en) LIKE '%' || ? || '%' OR name_zh LIKE '%' || ? || '%'
-               OR key LIKE '%' || ? || '%' OR lower(aliases_json) LIKE '%' || ? || '%')
+          AND {match_sql}
         ORDER BY {order}
         LIMIT ? OFFSET ?
         """,
-        (str(user_id), *(() if pulp else (PULP_ERA,)), q, q, query.strip(), q.replace(" ", "_"), _alias_like(q),
+        (str(user_id), *(() if pulp else (PULP_ERA,)), *match_params,
          *((PULP_ERA,) if pulp else ()), q, int(limit), int(offset)),
     ).fetchall()
     return [_row_to_occupation(r) for r in rows]
 
 
 def count_visible(conn: sqlite3.Connection, user_id: object, query: str = "", ruleset: Optional[str] = None) -> int:
-    q = (query or "").strip().lower()
     pulp = _is_pulp_ruleset(ruleset)
     era_filter = "" if pulp else "AND era IS NOT ?"
+    match_sql, match_params = _match(query)
     return int(conn.execute(
         f"""
         SELECT COUNT(*) FROM occupations
         WHERE retired = 0 AND (source = 'builtin' OR owner_user_id = ?) {era_filter}
-          AND (? = '' OR lower(name_en) LIKE '%' || ? || '%' OR name_zh LIKE '%' || ? || '%'
-               OR key LIKE '%' || ? || '%' OR lower(aliases_json) LIKE '%' || ? || '%')
+          AND {match_sql}
         """,
-        (str(user_id), *(() if pulp else (PULP_ERA,)), q, q, query.strip(), q.replace(" ", "_"), _alias_like(q)),
+        (str(user_id), *(() if pulp else (PULP_ERA,)), *match_params),
     ).fetchone()[0])
 
 

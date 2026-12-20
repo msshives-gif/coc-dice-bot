@@ -354,33 +354,40 @@ def occupation_step(r: R, way: Optional[str] = None, query: str = "", browse: Op
         lines.append(r.t("occ_current", name=occupation_label(held, r.lang)))
         lines.append(_balance(r) or "")
         lines.append(r.t("ou_keep_hint"))
-    else:
-        lines.append(r.t("ou_intro_pulp" if sugg else "ou_intro"))
+    intro = "" if held else r.t("ou_intro_pulp" if sugg else "ou_intro")
+    status: List[str] = []              # what the last press found: said first, above everything else
     ranges = letter_ranges(_all(r))
     shown: List[Occupation] = []
     if way == "suggested" and sugg:
         shown = sugg
-        lines.append(r.t("ou_status_suggested", n=len(sugg), arch=arch_name))
+        status.append(r.t("ou_status_suggested", n=len(sugg), arch=arch_name))
         if unmatched:                   # P-11: a suggestion no entry matches is said, not dropped
-            lines.append(once("cs_p_sugg_unmatched", r.lang, which=", ".join(unmatched)))
+            status.append(once("cs_p_sugg_unmatched", r.lang, which=", ".join(unmatched)))
     elif way == "search":
         shown = catalogue.search(r.svc.conn, r.ctx.owner_id, query, 1000, ruleset=r.inv.ruleset)
-        lines.append(r.t("ou_status_search", query=query, n=len(shown)) if shown
-                     else r.t("ou_status_no_match", query=query))
+        status.append(r.t("ou_status_search", query=query, n=len(shown)) if shown
+                      else r.t("ou_status_no_match", query=query))
     elif way == "browse" and ranges:
         hit = [rg for rg in ranges if rg[0] == browse] or ranges[:1]
         browse, shown = hit[0]
-        lines.append(r.t("ou_status_browse", range=browse, n=len(shown)))
+        status.append(r.t("ou_status_browse", range=browse, n=len(shown)))
     else:
         way = None
     pages = max(1, -(-len(shown) // MENU))
     page = min(max(0, page), pages - 1)
-    e.description = _clip("\n".join(x for x in lines if x), 4096)
+    on_page = shown[page * MENU:(page + 1) * MENU]
+    # the result is said in the message itself: a closed menu alone read as "nothing happened" in a real client
+    listed = [r.t("ou_list_pick")] + [r.t("ou_list_line", name=occupation_label(o, r.lang), min=o.credit_min,
+                                          max=o.credit_max) for o in on_page] if on_page else []
+    top = ([intro] if way in (None, "suggested") else []) + status
+    e.description = _clip("\n".join(x for x in top + listed + lines if x), 4096)
     if held:
         for name, value in occupation_detail(held, r.names, r.lang):
             e.add_field(name=name[:256], value=value, inline=False)
+    if listed and len(e) > 5900:            # Discord's 6000 for a whole embed: the menu still holds the list
+        e.description = _clip("\n".join(x for x in top + listed[:1] + lines if x), 4096)
     view = OccupationStepView(r.ctx, r.inv.id, way=way, query=query, browse=browse, page=page, pages=pages,
-                              shown=shown[page * MENU:(page + 1) * MENU], ranges=[rg[0] for rg in ranges],
+                              shown=on_page, ranges=[rg[0] for rg in ranges],
                               arch_name=arch_name if sugg else None, held=held)
     return e, view
 

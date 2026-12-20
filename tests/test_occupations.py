@@ -64,6 +64,7 @@ class CatalogueTests(Base):
             with self.subTest(name):
                 self.assertEqual(catalogue.search(self.conn, ALICE, name)[0].key, key)
                 self.assertEqual(catalogue.find(self.conn, ALICE, name).key, key)
+        self.assertIn("Private Investigator", [o.name_en for o in catalogue.search(self.conn, ALICE, "investigator private")])
         pi = catalogue.search(self.conn, ALICE, "Private Investigator")[0]
         self.assertEqual((pi.key, pi.credit_min, pi.credit_max), ("private_detective", 9, 30))
         self.assertEqual(catalogue.find(self.conn, ALICE, "Agency Detective").credit_max, 45)
