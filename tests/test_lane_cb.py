@@ -68,6 +68,17 @@ class CombatTests(rs.RsBase):
         self.arun(button.callback(p))
         return p
 
+    def test_campaign_conditions_named_once_on_a_set_without_changing_the_dice(self):
+        from cocbot.campaigns.service import CampaignService
+        svc = CampaignService(self.reader)
+        for condition in ("Phobia: heights", "Mania: cards"):
+            svc.add_condition(KEEPER, self.cid, self.ada_id, condition)
+        i = self.check("Submachine Gun", 9, 8, 9, 8, 8, bullets=8, weapon="Tommy gun")
+        text = play.text_of(i.response.calls[0])
+        self.assertEqual(text.count("heights"), 1)
+        self.assertIn("cards", text)
+        self.assertNotIn("heights", play.text_of(self.check("Luck", 9, 8).response.calls[0]))
+
     def test_damage_and_its_extreme_rules(self):
         # 41 against Brawl 60: Regular. Knife 1D4 [3] + DB 1D4 [2] = 5
         roll = self.check("Brawl", 1, 4, weapon="Kitchen knife")

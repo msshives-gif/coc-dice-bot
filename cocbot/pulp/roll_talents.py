@@ -593,6 +593,8 @@ class RollTalentService:
                              None, user_id, request_id)
                 if carried and declared[0].talent == "insane_skill_augmentation":
                     self._settle_run(roll, user_id)
+                from cocbot.pulp.insane_failures import record
+                record(self.conn, roll, declared[0].talent, declared[0].part)
             self._psychic_line(roll, user_id)
         except Exception:
             self.conn.rollback()
@@ -719,6 +721,9 @@ class RollTalentService:
             return Msg("rt_apply_expired")
         if roll.luck_spent:
             return Msg("rt_apply_luck_spent")
+        from cocbot.pulp.insane_failures import applied
+        if applied(self.conn, roll):
+            return Msg("fx17d2_gone")
         from cocbot.pulp.judged import later_change     # fix run FX12A, A-1: a judged roll, something later stands
         later = later_change(self.conn, roll)
         if later is not None:

@@ -112,7 +112,8 @@ def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: o
     line = render(code, lang, name=roll.investigator_name or "?", keeper=mention(keeper))
     dropped = difficulty_dropped_line(SimpleNamespace(difficulty=asked or "regular"), roll, lang)   # fix FX13S
     return roll_embed(db_path, roll, keeper_name, lang,
-                      extra_lines=[line] + dropped + concealed_notes(db_path, roll, lang), buttons=False)
+                      extra_lines=[line] + dropped + concealed_notes(db_path, roll, lang), buttons=False,
+                      show_conditions=code == "ks_concealed_line")
 
 
 async def check_command(db_path: str, interaction: discord.Interaction, investigator: str, subject: str,

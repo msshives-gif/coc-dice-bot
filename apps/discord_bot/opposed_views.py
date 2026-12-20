@@ -117,7 +117,10 @@ class OpposedView(discord.ui.View):
             extra = result_lines(conn, out.second, lang, runs=False)
             from cocbot.pulp.runs import opposed_lines          # batch 16, lane T: Insanely hard to hit's failed Dodge
             after = opposed_lines(conn, out, lang)
-        return comparison(out, names, lang, extra, after)
+            from cocbot.campaigns.sanity_bouts import trigger_line
+            text = comparison(out, names, lang, extra, after)
+            reminder = trigger_line(conn, lang, out.first, out.second, room=1999 - len(text))
+        return text + "\n" + reminder if reminder else text
 
     async def _press(self, interaction: discord.Interaction) -> None:
         lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))

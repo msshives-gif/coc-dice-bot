@@ -456,6 +456,11 @@ who names no one gets a plain result. The result names that investigator. What a
   phobia or mania added as a condition this way (rolled or typed) is posted with one line of what it does while the
   investigator is insane (Keeper Rulebook pp. 159, 162); the Keeper applies it. `/pulp table` also rolls either
   list, and the two standard 7e bout tables (item 3.8).
+- In either ruleset a campaign skill, characteristic or attack post names active conditions beginning with
+  “Phobia” or “Mania”. A single reminder covers a combined check or a whole set of shots. The Keeper decides
+  whether the trigger and the insanity rules call for one penalty die (Keeper Rulebook pp. 159–162). Fighting
+  and fleeing are exceptions for phobias. A mania depends on the Keeper's prompt and whether the hero has
+  indulged it or moved away. The bot adds no die. SAN, Luck and public reveals of concealed rolls omit the line.
 
 Each button works once.
 
@@ -512,8 +517,8 @@ for one message repeats its heading); the sheet marks each talent with the tags 
   have no moment (the bot does not know when a reading, an ambush or a combat order happens). Batch 15 J-3: Insane
   skill augmentation's roll is declared on any skill roll (`/check declare:`); which skill the Keeper agreed is not
   kept (section 7).
-- An insane talent's risky benefit that the bot cannot apply (Insane constitution's CON roll, Insane
-  language's roll at 75, Insane sense of direction's Luck roll) can still be declared with `/check declare:`.
+- Declare Insane constitution on CON, Insane language on the language skill, or Insane sense of direction on Luck
+  with `/check declare:`.
   The bot adds nothing to the dice and records the declaration; the declared roll still shows the part's own
   line (its text and what the player does), and when the roll does not meet its required difficulty the
   consequence is shown for the Keeper. A part may carry its own effective skill (`versus` in the data; Insane
@@ -608,7 +613,7 @@ bot on a `/check`, in one of two ways (the owner's decision; the book gives no t
   Shadow and Handy, whose entries follow the dice and the difficulty already filled in, below). Whether the
   talent is held and the part usable is decided again inside the step that writes the roll. A roll made with Master of Disguise's die earns no improvement
   check. When a roll made with a declared insane talent does not meet its required difficulty, its consequence
-  is shown under the manual tag for the Keeper to apply; a success shows none.
+  appears on the post with any rolled cost. A success shows none.
 - **Applied after the roll**, with a button under the result, for the free parts with one effect (no cost, no
   risk; Scary, Shadow and Handy, whose parts have two, get no button: below). The
   roll is never changed: the bot writes a new roll, copied from the old one, with the change (a bonus die: one
@@ -779,28 +784,45 @@ roll; the bot then adds no die, and the table applies it.
 | Master of Disguise (p. 26) | Anyone trying to see through the disguise makes a Hard Spot Hidden or Psychology roll. | manual | - | Shown, not applied |
 | Resourceful (p. 26) | The bot takes the 10 Luck and records the spend. | automatic | `/pulp talent_luck` | The bot applies it |
 | Resourceful (p. 26) | Finds a useful piece of kit (a flashlight, rope, a weapon...) where the hero is, with no Luck roll. | manual | `/pulp talent_luck`, `/check` (LUCK) | Shown, not applied; costs 10 Luck, paid with `/pulp talent_luck` |
-| Insane strength (insane, p. 77) | Bonus die on one STR roll. | manual | `/check` (STR) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
-| Insane dexterity (insane, p. 77) | Bonus die on one DEX roll. | manual | `/check` (DEX) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
-| Insane power (insane, p. 77) | Bonus die on one POW roll. | manual | `/check` (POW) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
-| Insane constitution (insane, p. 77) | When damage is taken, may roll CON to bear it: a success halves the damage. | manual | `/pulp wound`, `/check` (CON) | Shown, not applied; declared with `/check declare:` it is recorded (no change to the dice), and when the declared roll fails the consequence is shown for the Keeper |
-| Insane appearance (insane, p. 77) | For one scene or meeting, bonus die on APP rolls and on rolls looks can sway (Charm, Fast Talk...). | manual | `/check` (APP, charm, fast talk) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
-| Insane recall (insane, p. 77) | Bonus die on an EDU, Know or skill roll to remember something the hero could once have heard or seen. | manual | `/check` (EDU, any skill) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
-| Insane speed (insane, p. 77) | Bonus die on the CON roll that sets speed at the start of a chase: a success adds 1 to speed, an Extreme success 2. | manual | `/check` (CON) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
-| Insane driver (insane, p. 77) | Bonus die on every Drive roll for one chase. | manual | `/check` (drive auto) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
-| Insane language (insane, p. 77) | For a short while, every modern language, or one archaic or Mythos language, at 75%: long enough for one conversation, one speech, or an initial reading of a tome. | manual | `/check` (language foreign) | Shown, not applied; declared with `/check declare:` it is recorded (no change to the dice), and when the declared roll fails the consequence is shown for the Keeper |
+| Insane strength (insane, p. 77) | Bonus die on one STR roll. | manual | `/check` (STR) | Declare for the die. On failure the Keeper chooses a broken object or the injury rolled here (1D3 plus the hero's damage bonus). **Apply** takes the HP. |
+| Insane dexterity (insane, p. 77) | Bonus die on one DEX roll. | manual | `/check` (DEX) | Declare for the die. On failure the Keeper chooses a broken object or the 1D4 injury rolled here. **Apply** takes the HP. |
+| Insane power (insane, p. 77) | Bonus die on one POW roll. | manual | `/check` (POW) | Declare for the die. On failure the Keeper chooses fainting or a dangerously amplified effect. |
+| Insane constitution (insane, p. 77) | When damage is taken, may roll CON to bear it: a success halves the damage. | manual | `/pulp wound`, `/check` (CON) | Declare on CON or press **Roll CON** on a wound preview. Failure leaves the full hit and rolls 1D3 rounds of incapacity. The preview supplies the amount for **Apply**. |
+| Insane appearance (insane, p. 77) | For one scene or meeting, bonus die on APP rolls and on rolls looks can sway (Charm, Fast Talk...). | manual | `/check` (APP, charm, fast talk) | Declare for the die. Failure brings a social setback chosen by the Keeper. |
+| Insane recall (insane, p. 77) | Bonus die on an EDU, Know or skill roll to remember something the hero could once have heard or seen. | manual | `/check` (EDU, any skill) | Declare for the die. On failure the Keeper's **Roll the bout** takes 1 SAN and resolves the bout, including temporary insanity if needed. |
+| Insane speed (insane, p. 77) | Bonus die on the CON roll that sets speed at the start of a chase: a success adds 1 to speed, an Extreme success 2. | manual | `/check` (CON) | Declare for the die. Failure rolls 1D3 as the minimum number of rounds without movement. |
+| Insane driver (insane, p. 77) | Bonus die on every Drive roll for one chase. | manual | `/check` (drive auto) | Declare for the die. On failure the Keeper describes how the driver loses control. |
+| Insane language (insane, p. 77) | For a short while, every modern language, or one archaic or Mythos language, at 75%: long enough for one conversation, one speech, or an initial reading of a tome. | manual | `/check` (language foreign) | Declare to check against 75. Failure rolls 1D6 days during which the new language displaces the hero's own. |
 | Insane accuracy (insane, p. 77) | Bonus die on every Firearms roll until a shot misses or the gun is empty. | manual | `/check` (every firearm; one shot, `shots:`, `bullets:`) | Batch 16, lane T: declared before the roll with `/check declare:` on one shot, several shots or automatic fire, its die then carried by the bot onto each following Firearms roll of the hero until a shot misses or the counted gun is empty; the missed shot's **Stray shot damage** is rolled as an Extreme success ("Insane talents in a fight") |
-| Insanely intimidating (insane, p. 78) | Bonus die on Intimidate rolls. | manual | `/check` (intimidate) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
+| Insanely intimidating (insane, p. 78) | Bonus die on Intimidate rolls. | manual | `/check` (intimidate) | Declare for the die. On failure the Keeper chooses a violent outburst or humiliation. |
 | Insanely hard to hit (insane, p. 78) | Bonus die on every Dodge roll this fight until one fails. | manual | `/check` (dodge; either side of an opposed roll) | Batch 16, lane T: declared before the roll (`/check declare:`, or the **Roll against** form's talent field), its die then carried by the bot onto each following Dodge of the hero until one fails; an attack that hit that failed Dodge has its damage rolled as an Extreme success ("Insane talents in a fight") |
-| Insane sense of direction (insane, p. 78) | The Keeper tells the hero which way leads to a place or thing the player names. | manual | `/check` (LUCK) | Shown, not applied; declared with `/check declare:` it is recorded (no change to the dice), and when the declared roll fails the consequence is shown for the Keeper |
-| Insane understanding (insane, p. 78) | Once only: one specific question about the plot, answered honestly by the Keeper. | manual | - | Shown, not applied |
-| Insane vision (insane, p. 78) | Bonus die on one Spot Hidden roll; for it, even total darkness counts as twilight. | manual | `/check` (spot hidden) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
-| Insane hearing (insane, p. 78) | Bonus die on one Listen roll; the faintest sound can be picked out through any noise. | manual | `/check` (listen) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
-| Insane stealth (insane, p. 78) | Bonus die on one Stealth roll; the hero may even try to hide in plain sight. | manual | `/check` (stealth) | Declared before the roll with `/check declare:`, then applied by the bot; when the declared roll fails, the consequence is shown for the Keeper |
+| Insane sense of direction (insane, p. 78) | The Keeper tells the hero which way leads to a place or thing the player names. | manual | `/check` (LUCK) | Declare on Luck. On failure the Keeper puts danger along the route. |
+| Insane understanding (insane, p. 78) | Once only: one specific question about the plot, answered honestly by the Keeper. | manual | - | No check or failure. Remove the talent after use with `/pulp talent_remove`. |
+| Insane vision (insane, p. 78) | Bonus die on one Spot Hidden roll; for it, even total darkness counts as twilight. | manual | `/check` (spot hidden) | Declare for the die. On failure the Keeper chooses the rolled 1D10 rounds of blindness or an hour of delusions. |
+| Insane hearing (insane, p. 78) | Bonus die on one Listen roll; the faintest sound can be picked out through any noise. | manual | `/check` (listen) | Declare for the die. On failure the Keeper chooses the rolled 1D10 minutes of deafness or an hour of auditory delusions. |
+| Insane stealth (insane, p. 78) | Bonus die on one Stealth roll; the hero may even try to hide in plain sight. | manual | `/check` (stealth) | Declare for the die. On failure something breaks or the hero makes a racket. |
 | Insane brutality (insane, p. 78) | Melee damage is rolled twice and the higher result kept. | manual | `/check` (every melee skill) | Sweep D: **Roll damage** on a melee hit rolls it twice and keeps the higher, showing both (docs/ROLLS.md section 13); fx13c: not on a roll made under standard 7e rules, said in a line |
-| Insane brutality (insane, p. 78) | Once striking, the hero cannot stop until a killing blow, unless knocked out or talked down by someone who succeeds at a Hard roll of Charm, Fast Talk or Intimidate; only one person may try that each round. | manual | `/check` (every melee skill) | Shown, not applied |
+| Insane brutality (insane, p. 78) | Once striking, the hero cannot stop until a killing blow, unless knocked out or talked down by someone who succeeds at a Hard roll of Charm, Fast Talk or Intimidate; only one person may try that each round. | manual | `/check` (every melee skill) | The Keeper runs the frenzy and any Hard social check after a hit. A miss has no separate cost. |
 | Insane skill augmentation (insane, p. 78) | One skill (the player picks, the Keeper agrees) is widened by the Cthulhu Mythos, so its goals can be supernatural. | manual | - | Shown; the skill and the goal are agreed at the table (batch 15 J-3: the bot does not keep which skill is augmented, section 7) |
 | Insane skill augmentation (insane, p. 78) | One roll is compared with a fifth of the skill and with Cthulhu Mythos: meeting one gives a partial or flawed result, meeting both the full goal. | manual | `/check` (any skill) | Batch 15 J-3 (pp. 78-79): declared before the roll with `/check declare:` (nothing changes on the dice); the roll's post compares its number as it stands (after any bonus or penalty die and any Luck) with a fifth of the skill (rounded down) and with the hero's Cthulhu Mythos (the sheet now: ours) and says which it met and what that means (neither; one: a partial or flawed result; both: the goal); the Keeper rules what the goal becomes |
-| Insane skill augmentation (insane, p. 79) | A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN. | manual | `/check` (any skill) | Batch 15 J-3: in a campaign the declared use takes 1 SAN off a hero who holds no insanity mark (temporary, indefinite or permanent) through `/adjust`'s writer, once per roll, logged and revertible, with the day's Sanity lines as for any loss; a hero holding one loses none, and the post says which. A push of the roll is the same use (no second point: ours); a failed pushed augmented roll's post reminds the Keeper of the further loss of at least 1D6, which the Keeper enters. Fix FX15C: the point and what it sets (the day's indefinite insanity, permanent insanity at 0) are written before any Discord call (in `run_check` or the transaction for the run), so a failed send loses only the message. On a declared use "failed" means neither number met, whatever the skill's own result: Push is offered then and a failed push carries the reminder (37 on Medicine 60 with Mythos 10 is a failure of the use); batch 16 S-1: the same one reading (`cocbot.pulp.augment.succeeded`) governs every offer that follows the roll: **Heal** (offered, and read again at the press), the fatal choice on failed pushed First Aid or Medicine for a dying patient (p. 66, Keeper Rulebook p. 69), **Treat** and **Roll damage** (for an augmented shot in a run, see below). Luck is priced against the two numbers, the roll less a fifth of the skill or less Cthulhu Mythos (the lower meets both), not against the skill's levels (ours); the improvement tick follows the skill's own result, the book being silent on it (ours). Outside a campaign the bot holds no insanity marks, so the post says what a sane hero loses and the player takes it off (section 7) |
+| Insane skill augmentation (insane, p. 79) | A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN. | manual | `/check` (any skill) | Batch 15 J-3: in a campaign the declared use takes 1 SAN off a hero who holds no insanity mark (temporary, indefinite or permanent) through `/adjust`'s writer, once per roll, logged and revertible, with the day's Sanity lines as for any loss; a hero holding one loses none, and the post says which. A push of the roll is the same use (no second point: ours); a failed push rolls 1D6 for the minimum additional SAN loss, which the Keeper enters. Fix FX15C: the point and what it sets (the day's indefinite insanity, permanent insanity at 0) are written before any Discord call (in `run_check` or the transaction for the run), so a failed send loses only the message. On a declared use "failed" means neither number met, whatever the skill's own result: Push is offered then and a failed push shows the loss (37 on Medicine 60 with Mythos 10 is a failure of the use); batch 16 S-1: the same one reading (`cocbot.pulp.augment.succeeded`) governs every offer that follows the roll: **Heal** (offered, and read again at the press), the fatal choice on failed pushed First Aid or Medicine for a dying patient (p. 66, Keeper Rulebook p. 69), **Treat** and **Roll damage** (for an augmented shot in a run, see below). Luck is priced against the two numbers, the roll less a fifth of the skill or less Cthulhu Mythos (the lower meets both), not against the skill's levels (ours); the improvement tick follows the skill's own result, the book being silent on it (ours). Outside a campaign the bot holds no insanity marks, so the post says what a sane hero loses and the player takes it off (section 7) |
+
+#### Resolving a failed declaration
+
+The Keeper chooses between alternatives in the table above. The post rolls the possible cost even when the
+Keeper can choose another outcome. On a combined check only the declared subject counts. Our reading is one
+cost per declaration. A Push or after-roll talent keeps the same dice if the failure stands. A first failure on
+the Push rolls the cost then. Luck that clears the failure removes the line and the damage button.
+
+On a public campaign check **Apply** lets a Keeper charge the named hero once, using the normal HP change,
+wound rules and history. Strength and Dexterity injuries bypass armour. If the damage bonus is unknown, the
+Keeper finishes the sum by hand. Outside a campaign the player enters any injury. The table tracks durations.
+
+For Insane constitution, preview a hit with `/pulp wound damage:8 apply:False` and press **Roll CON** before
+entering damage. This is the talent's check, separate from any later roll to stay conscious. A success shows
+half the amount (rounded down, our reading) to enter. On failure **Apply** takes the full amount in a campaign.
+Use the damage after armour. A direct `/check CON declare:insane_constitution` knows no amount, so the table
+enters the hit. Neither route changes HP just for rolling.
 
 #### Insane talents in a fight
 
@@ -850,8 +872,7 @@ was used on; roll outcomes follow Luck. Migration 143 records Keeper rulings and
   Luck can undo a miss until damage is rolled, but cannot reopen a fight or day. A jam ends nothing.
 - **Standard 7e.** Talents are not in force: declaring either is refused as any talent is, and no run carries on.
 - **The other insane talents in a fight** (checked by running): Insane brutality's two damage rolls follow any melee
-  hit, an opposed one too (sweep D). Insane constitution (halve a hit with a CON roll) needs its own mechanism on the
-  damage post and stays shown, not applied. No other insane talent's part acts on a shot, a blow or a Dodge.
+  hit, an opposed one too (sweep D). For Insane constitution use the preview above before applying the hit.
 
 ### The rest of the sheet
 
@@ -1702,8 +1723,8 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   on each post again, not tied to rounds, so the table says when the round ends (any CON check the dying hero makes in
   the campaign is read as the dying roll, except the wound's own **Roll CON** and **Roll CON (psychic cost)**, which are
   never read as it, and a Keeper's concealed `/keeper check` CON, which is not read as it either); a CON check to stay conscious typed with `/check` is read as that roll only while the hit that asked for it has no answer (batch 16 S-2);
-- `/pulp wound` lowers HP by the damage typed: talents that reduce damage (Stout Constitution, Insane constitution)
-  are taken off by the player before typing it (Tough Guy's comes from the receipt of its Luck payment);
+- `/pulp wound` with Apply on takes the amount entered. Resolve reductions first, including Insane constitution
+  through the preview above and Tough Guy through its Luck receipt.
 - when a roll was stored but its message could not be shown (the warning that points to `/rolls`), the roll's
   detail in `/rolls` can still say Luck may be spent through the roll's button, though no message carries one;
 - the `declare` list still offers the Keeper's choice for Scary, Shadow and Handy while `hidden:True` is typed
@@ -2078,8 +2099,8 @@ Other limits:
 - table entries left to the Keeper's judgement (shown as text, nothing applied): the "0/1D3 SAN" style costs of Green
   slime, Exploding animals, Screaming and Translucent skin (whoever sees it rolls SAN; the Keeper's **Sanity
   loss** button on that roll applies it); Hallucination's cost; Sudden aging's characteristic changes (the years are rolled);
-  Withered hand's penalty die or -20; the insane talents' failure dice (1D3
-  plus damage bonus, 1D3 rounds, 1D6 days, 1D10 rounds or minutes): they are rolled when the talent fails, by hand;
+  Withered hand's penalty die or -20. For insane talents the Keeper tracks durations and narrative outcomes.
+  A wound preview is independent of a weapon damage post. Apply a given hit on only one of them.
 - the table next-step buttons are held in memory (15 minutes at most, gone after a restart); **Apply** in a campaign
   writes current values and POW in two steps (a refusal of the second leaves the first); **Roll the bout** is offered
   only on a participant's roll in a campaign, and a failed first roll that was then pushed still offers it once for

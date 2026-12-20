@@ -69,6 +69,53 @@ def pick_name(pick: str, entry, lang: str) -> str:
     return loc[1] if loc is not None else entry.name
 
 
+def triggers(conn, campaign_id, investigator_id) -> Tuple[str, ...]:
+    """Only live conditions on this campaign sheet. Use the same prefixes as PDF export."""
+    from cocbot.campaigns.carried import PHOBIA_HEADS
+    from cocbot.campaigns.service import CampaignService
+    if campaign_id is None or investigator_id is None:
+        return ()
+    return tuple(" ".join(c.label.split()) for c in CampaignService(conn).conditions(campaign_id, investigator_id)
+                 if c.state_key is None and c.bot_key is None and c.label.strip().lower().startswith(PHOBIA_HEADS))
+
+
+def trigger_names(labels, lang: str, room: int = 400) -> str:
+    from cocbot.i18n import render
+    if not labels:
+        return ""
+    counts, names = [], []
+    for kind in PICK_TABLES:
+        group = [s[len(kind):].lstrip(" :：-") for s in labels if s.lower().startswith(kind)]
+        if group:
+            code = kind if len(group) == 1 else PICK_TABLES[kind]
+            counts.append(render("fx17d2_" + code, lang, n=len(group)))
+            names.extend(s for s in group if s)
+    text = ", ".join(counts) + (" · " + ", ".join(names) if names else "")
+    return text if len(text) <= room else text[:room - 1] + "…"
+
+
+def trigger_line(conn, lang: str, *rolls, room: int = 1024) -> str:
+    """One Keeper ruling per post, even on a combined check or a two-sided comparison."""
+    from cocbot.i18n import render
+    from cocbot.rolls.rules import NO_DICE_SUBJECTS
+    lang = "en" if lang == "both" else lang
+    groups = []
+    for roll in rolls:
+        if roll.subject_kind not in ("skill", "characteristic") or str(roll.subject_key).upper() in NO_DICE_SUBJECTS:
+            continue
+        held = triggers(conn, roll.campaign_id, roll.investigator_id)
+        if held:
+            who = f"{roll.investigator_name} · " if len(rolls) > 1 else ""
+            groups.append((who, held))
+    if not groups:
+        return ""
+    space = room - len(render("fx17d2_trigger", lang, held="")) - len(" / ".join(who for who, _ in groups))
+    if space < 24 * len(groups):
+        return ""
+    names = [who + trigger_names(held, lang, space // len(groups)) for who, held in groups]
+    return render("fx17d2_trigger", lang, held=" / ".join(names))
+
+
 # --- the bout an investigator may still be in ------------------------------------------------------------------
 
 def log_bout(svc, actor_id: object, campaign_id: int, investigator_id: int, table_key: str, entry_name: str,
@@ -195,4 +242,4 @@ def end_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inves
 
 __all__ = ["BOUT_EVENT", "BOUT_OVER", "BOUT_TABLES_7E", "BOUT_TABLES_PULP", "PICK_TABLES", "bout_rolled", "bout_tables",
            "button_code", "claim_bout", "end_bout", "is_bout_table", "localized", "log_bout", "open_bout", "pick_name",
-           "record_bout", "typed_loss_bout"]
+           "record_bout", "trigger_line", "trigger_names", "triggers", "typed_loss_bout"]

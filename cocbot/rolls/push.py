@@ -90,6 +90,9 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
         return Msg("push_already", id=roll.pushed_by)
     if roll.replaced_by is not None:
         return Msg("push_replaced", id=roll.replaced_by)
+    from cocbot.pulp.insane_failures import applied
+    if applied(svc.conn, roll):
+        return Msg("fx17d2_gone")
     if not svc._is_latest(roll):                # the rule Luck and the after-roll talents follow
         return Msg("push_not_latest")
     from cocbot.pulp.augment import succeeded     # fix FX15C, C-5 (batch 16 S-1: one place): an augmented use's own goal
@@ -177,6 +180,8 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
             dice, readings = roll_d100_bonus_penalty_candidates(bp=bp), None
         new_id = svc.insert_replacement(first, dice, bp, first.difficulty, pushed_from=first.id, readings=readings)
         _psychic_line(svc, user_id, new_id)
+        from cocbot.pulp.insane_failures import record_push
+        record_push(conn, svc._get(new_id))
     except Exception:
         conn.rollback()
         raise

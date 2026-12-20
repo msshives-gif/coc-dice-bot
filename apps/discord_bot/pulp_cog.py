@@ -324,7 +324,9 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             return
         if not apply or damage == 0:                    # the lookup: nothing written
             w = R.wound_outcome(hp_max, hp, damage)
-            await self._send(interaction, wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents))
+            from apps.discord_bot.pulp_failures import con_view
+            await self._send(interaction, wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents),
+                             view=con_view(self.db_path, hero, damage, ctx.lang, interaction.id))
             return
         await apply_wound(self.db_path, interaction, ctx, hero, damage)
 

@@ -197,7 +197,7 @@ Start with P's investigator at full HP in Masks (#table). Note P's HP, MP, SAN a
 - [ ] Masks: P `/check SAN` succeeds; K **Sanity loss** `1/1D6` → the post has no **Reduce with Luck**. With Resilient on P's hero, the same post carries it and its form asks only for the points (no halving).
 - [ ] Masks: P fails `/check SAN`, K enters `0/1D10` (say 8: 45 → 37); K `/keeper adjust san:+3` (40); P **Reduce with Luck** → **Confirm** → SAN 44, Luck 34. A second failed roll's loss halved gives back half of it, not 0.
 - [ ] Masks: P `/adjust san:-9` → indefinitely insane, the post says a bout begins and carries **Roll the bout (real time)** / **(summary)** beside **The Mythos caused it** and **Roll INT**. P **Roll INT** succeeds → the INT post has no **Spend Luck** or **Push** and a line saying why, says the bout is the one on the loss's post, and has its own **The Mythos caused it**. K presses one Mythos button (+5), then the other → refused in words, Cthulhu Mythos unchanged.
-- [ ] Lamp: P `/adjust san:-5`, **Roll INT** succeeds → K's bout buttons roll "Bout of Madness (7e)" tables. On a Phobia or Mania result: **Roll a phobia** / **Roll a mania** posts the rolled name with **Add as condition**, which adds "Phobia: <name>, N rounds/hours". `/pulp table` lists the two 7e tables, Phobia and Mania; in Chinese the 7e entries and the names are Chinese.
+- [ ] In Lamp, P uses `/adjust san:-5` and succeeds on **Roll INT**. K rolls a 7e bout. On a Phobia or Mania result use **Roll a phobia** or **Roll a mania**, then **Add as condition**. The name stays without a duration. A campaign skill or attack shows one penalty reminder with the name. SAN and Luck omit it. Check the lists and names in Chinese too.
 - [ ] Masks: right after K rolled a bout for P's hero, P fails `/check SAN` and K enters `0/1` → no loss post: K alone sees "no Sanity is lost during a bout" with **The bout is over** / **Still in the bout: no loss**, and SAN is unchanged. K **Still in the bout** → one line in the channel, SAN unchanged, the roll's **Sanity loss** button still there. K enters it again, then **The bout is over** → the loss post as usual, with all its buttons live; the next loss asks nothing.
 - [ ] `/check SAN difficulty:Hard` and `/check Luck difficulty:Extreme` → rolled at Regular, with a line saying so; `/check SAN bonus_penalty:1` → the line names the key-connection exception.
 - [ ] Masks: P with Insane recall declared fails a Library Use roll → the roll's line says **Roll the bout** does all of it; K presses it → the bout, SAN −1 once, and "temporarily insane for N hours" with the condition set (P held no insanity before). Open a Luck menu before K rolls the bout and try to spend afterward. The bot refuses and explains why. On a fresh failure, buy success first and check that the bout buttons disappear.
@@ -645,6 +645,7 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
    - [ ] `/pulp talent_luck talent:resilient` is refused and names `/pulp sanity`.
 7. `/pulp wound damage:8`.
    - [ ] A ✋ Manual line for Tough Guy (and for Insane constitution, if held); HP drops by 8 (`apply:False` changes nothing).
+   - [ ] With Insane constitution, preview a fresh 8 damage with `apply:False`. **Roll CON** leaves HP alone. Success shows 4 to enter. Failure shows 8 and rolls 1D3 rounds. Only a campaign Keeper can apply the 8, once.
 8. `/pulp talents` and `/character view`.
    - [ ] Each talent listed part by part, each part with its tag (or "Creation") and its command; on the sheet each talent shows 🤖 and/or ✋.
 9. Repeat 2 and 6 with `/language` set to 简体中文 and to bilingual.
@@ -658,7 +659,7 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
    - [ ] `/rolls`: the first roll is marked "replaced by #…"; `/rolls roll:<new>` has a Talents field naming the roll it replaces.
    - [ ] B presses a talent button on A's roll: "Only the player who rolled…", nothing changes.
 3. `/check STR declare:` and pick **Insane strength: a bonus die (before the roll)**.
-   - [ ] The roll has a bonus die and a 🤖 Auto "declared before the roll" line; if it fails, a ✋ Manual ⚠️ line for the Keeper; if it succeeds, no consequence line.
+   - [ ] The roll has a bonus die. Failure shows rolled 1D3 plus damage bonus and the breakage option. In a campaign only K can apply the injury. Rescuing the failure with Luck clears the line and button.
 4. `/check disguise declare:` and pick **Master of Disguise: a bonus die (10 Luck, before the roll)**.
    - [ ] A's Luck is 10 lower; the line says "10 Luck paid"; `/rolls roll:<id>` says no improvement check, naming Master of Disguise.
    - [ ] With less than 10 Luck: refused, nothing rolled, Luck unchanged.
@@ -689,12 +690,12 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
 ### Talents: one button per part, the consequences, names (A and K; a campaign channel C, and a channel not linked to one)
 1. Away from C: add **Beady Eye**, **Night Vision**, **Master of Disguise**, **Power Lifter** and the insane talents **Insane language**, **Insane strength** and **Insane vision**; set Spot Hidden 60.
 2. `/check handgun bonus_penalty:-2`: three buttons, **Beady Eye (small target): one penalty die fewer**, **Beady Eye (into a melee): …** and **Night Vision (shooting in the dark): …**; `/check handgun declare:` lists the three by the same names; after pressing a Beady Eye one, `/rolls roll:<new>` names the part, each row starting with 🤖 / ✋.
-3. `/check language_foreign declare:` and pick **Insane language**: the roll keeps the skill's result; the Insane language text and what to do stay on the message, and a ✋ line says "judged against 75, not the skill" with the number; a number above 75 gets the ⚠️ consequence for the Keeper, one at or below 75 none.
+3. Use `/check language_foreign declare:` and pick **Insane language**. The target is 75. A Regular failure rolls 1D6 days. Spend Luck to reach 75 and check that the duration disappears.
 4. `/pulp talent_luck talent:Insane strength` and `/pulp talent_luck talent:insane_strength` both say it has no fixed Luck cost; `/pulp talent_remove talent:Power Lifter` (by its name) removes it.
 5. `/language` 简体中文, then `/check disguise declare:power_lifter` (removed in step 4, so not held): the refusal says, in Chinese, that the talent is not held. A 200-character made-up `declare:` value is repeated cut short. `/language` English again.
 6. Private `/check spot_hidden difficulty:Hard hidden:true`, then Spend Luck → Cancel, then press **Night Vision (spotting in the dark)**: the message shows the new roll with no "Cancelled" text left above it.
 7. In C (A joined, Pulp rules): `/check STR declare:` Insane strength until one fails and leave it; then again until one fails that Luck can turn, and spend the Luck; then `/check spot_hidden difficulty:Hard declare:insane_vision` until one fails at Hard but would meet Regular, and press **Night Vision (spotting in the dark)**. Every message is posted in C, where K sees it:
-   - [ ] the STR roll left as it failed names Insane strength (🤖 declared) and ✋ the consequence for the Keeper;
+   - [ ] the STR failure shows the rolled injury, the alternative and the Keeper's Apply button.
    - [ ] the STR roll turned by Luck names Insane strength and gives no consequence;
    - [ ] the Spot Hidden roll's message becomes the new roll, naming Night Vision after 🤖, with no consequence.
    (The Keeper's history line for a private roll is now made only from rolls stored private before, so it is checked by the automated tests, not here.)
@@ -728,7 +729,7 @@ Follow the steps in order: each leaves things as the next one expects.
 1. K in C: `/pulp table table:Failed casting investigator:` (the list shows C's participants) until Power surge comes up.
    - [ ] The post names A's hero, shows both 1D10 and "Changes: POW +n, SAN -m". A pressing **Apply to <name>** is refused; K's press posts SAN old → new and POW old → new, and C's history lists both. A second press says it was used.
 2. K in C: `/pulp table table:Bout of madness (real time) investigator:<A's hero>`.
-   - [ ] The rolled 1D10 rounds are shown; **Add as condition** adds "<entry>, n rounds" to A's hero on the Keeper Console. For Phobia or Mania a one-line form asks which, and the condition reads "Phobia: <typed>, n rounds".
+   - [ ] The rolled 1D10 rounds appear on the bout. **Add as condition** includes the duration except for Phobia or Mania, where the form asks for a name and the condition keeps that name alone.
 3. A in the channel not linked to a campaign (a hero in no campaign): `/pulp table table:Bout of madness (summary)` until Battered.
    - [ ] The post names A's hero without the option; **Apply** (A only) halves the HP held at the bout roll and explains the fallback, shown privately; there is no condition button outside a campaign.
 4. A: `/pulp table table:Insane talent`, then `table:Random talents`.

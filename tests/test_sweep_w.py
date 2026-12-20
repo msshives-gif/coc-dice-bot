@@ -334,10 +334,10 @@ class SweepWTests(rs.RsBase):
                          ["to a fifth of the skill: −25 Luck", "to both numbers: −27 Luck"])
         modal = self.press(view.push_button).response.calls[0][1][0]
         set_input(modal.line, "He tries again")
-        play.feed(8, 3)
+        play.feed(8, 3, 5)
         pushed = play.it(ALICE, TABLE)
         self.arun(modal.on_submit(pushed))
-        self.assertIn("at least 1D6", pushed.response.calls[0][2]["embed"].description)
+        self.assertIn("at least 1D6 = **5**", pushed.response.calls[0][2]["embed"].description)
         self.put(san=1)
         augmented(9, 0, fail=True)
         self.assertEqual(self.values()[2], 0)

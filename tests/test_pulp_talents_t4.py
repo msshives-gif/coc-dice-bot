@@ -214,13 +214,12 @@ class CommandTests(_Helpers):
                 ("language_foreign", (1, 0), "regular", 1, False), ("Language (French)", (8, 7), "regular", 78, True),
                 ("Language (French)", (0, 4), "hard", 40, True), ("Language (French)", (7, 3), "hard", 37, False)]
         for subject, dice, difficulty, number, due in rows:
-            d = self.desc(self.roll(subject, dice, difficulty=difficulty, declare="insane_language:speak:"))
+            d = self.desc(self.roll(subject, dice + (4,), difficulty=difficulty, declare="insane_language:speak:"))
             with self.subTest(subject=subject, number=number, difficulty=difficulty):
                 self.assertIn(part.text, d)
                 self.assertIn(part.how, d)
                 self.assertIn("declared before the roll and recorded", d)
-                self.assertIn(f"judged against 75, not the skill: {number:02d}", d.replace("Judged", "judged"))
-                (self.assertIn if due else self.assertNotIn)(f"For the Keeper to apply: {part.on_fail}", d)
+                (self.assertIn if due else self.assertNotIn)("1D6 = **4** days", d)
                 self.assertEqual(self.q("SELECT how, effect FROM roll_talents ORDER BY row_id DESC")[0],
                                  ("declared", None))
         # batch 16 S-6 (p. 77): the roll itself is made against 75, not the skill (row 4: 78 against 75 fails)
@@ -232,12 +231,13 @@ class CommandTests(_Helpers):
         for key, pid, subject in (("insane_constitution", "halve", "CON"), ("insane_sense_of_direction", "way", "Luck")):
             part = next(p for p in R.talent_parts(key) if p.id == pid)
             for dice, met in (((9, 9), False), ((1, 0), True)):
-                d = self.desc(self.roll(subject, dice, declare=f"{key}:{pid}:"))
+                d = self.desc(self.roll(subject, dice + (3,), declare=f"{key}:{pid}:"))
                 with self.subTest(talent=key, met=met):
                     line = next(l for l in d.split("\n") if part.text in l)
                     self.assertTrue(line.startswith("✋ Manual"), line)
                     self.assertIn(part.how, line)
-                    (self.assertNotIn if met else self.assertIn)(f"For the Keeper to apply: {part.on_fail}", d)
+                    effect = "1D3 = **3** rounds" if subject == "CON" else part.on_fail
+                    (self.assertNotIn if met else self.assertIn)(effect, d)
                     self.assertNotIn("judged against", d)           # the roll as it stands, no other number
 
     # --- W3 -------------------------------------------------------------------------------------------------
@@ -312,7 +312,7 @@ class CommandTests(_Helpers):
         text = play.text_of(self.pulp_cmd("talent_luck", play.it(ALICE), "Hardened"))      # control: not held
         self.assertIn("The hero does not have Hardened", text)
         # /check declare: by name; /pulp talent_remove and talent_add by name
-        self.roll("STR", (9, 9, 8), declare="Insane strength:die:bonus_die")
+        self.roll("STR", (9, 9, 8, 2, 3), declare="Insane strength:die:bonus_die")
         self.assertEqual(self.q("SELECT talent_key, how FROM roll_talents ORDER BY row_id DESC")[0],
                          ("insane_strength", "declared"))
         self.pulp_cmd("talent_remove", play.it(ALICE), "Tough Guy")
@@ -357,7 +357,7 @@ class CommandTests(_Helpers):
         self.give("night_vision")          # lane Tk: a one-effect part (Shadow's button is gone, K1)
         self.skill("Spot Hidden", 60)
         on_fail = next(p for p in R.talent_parts("insane_strength")).on_fail
-        self.roll("STR", (9, 9, 8), old_private=True, channel=TABLE, declare="insane_strength:die:bonus_die")   # 89 fails
+        self.roll("STR", (9, 9, 8, 2, 3), old_private=True, channel=TABLE, declare="insane_strength:die:bonus_die")
         self.roll("STR", (3, 9, 2), old_private=True, channel=TABLE, declare="insane_strength:die:bonus_die")   # 23
         i = self.roll("spot_hidden", (5, 7), difficulty="hard", old_private=True, channel=TABLE)                  # 75
         old = self.last()[0]

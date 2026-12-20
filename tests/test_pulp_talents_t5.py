@@ -130,15 +130,15 @@ class KeeperAgreementTests(_Helpers):
         self.skill("Language (French)", 70)
         for lang in LANGS:
             self.lang(ALICE, lang)
-            i = self.roll("Language (French)", (8, 7), old_private=True, channel=TABLE, declare="insane_language:speak:")
+            i = self.roll("Language (French)", (8, 7, 5), old_private=True, channel=TABLE, declare="insane_language:speak:")
             self.view = i.response.calls[0][2]["view"]
-            self.assertIn(on_fail, i.response.calls[0][2]["embed"].description)          # control: 78 is due
+            self.assertIn("1D6 = **5**", i.response.calls[0][2]["embed"].description)
             self.set_luck(50)
             final = self.spend(0, lang)
             lines, _ = self.keeper_lines(lang)
             with self.subTest(lang=lang):
                 self.assertIn(":** `75`", final)      # the target line, whatever language its label is in
-                self.assertNotIn(on_fail, final)
+                self.assertNotIn("1D6 = **5**", final)
                 self.assertNotIn(on_fail, lines[self.last()[0]])
 
 

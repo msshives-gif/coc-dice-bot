@@ -610,7 +610,12 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True) -> str:
             foot = (render("b15l_auto_foot", l), render("b15l_shots_foot", l))
             out = [x for x in out if x not in foot]
         return out + _tough_lines(d.detail, l)
-    return "\n".join(per_lang(lang, lines))
+    out = per_lang(lang, lines)
+    if d.triggers:
+        from cocbot.campaigns.sanity_bouts import trigger_names
+        dl = "en" if lang == "both" else lang
+        out.append(render("fx17d2_trigger", dl, held=trigger_names(d.triggers, dl)))
+    return "\n".join(out)
 
 
 def luck_on(view) -> bool:

@@ -41,7 +41,7 @@ class AugmentAndConTests(rs.RsBase):
         view = self.augmented("first_aid", 70)
         modal = self.press(view.push_button).response.calls[0][1][0]
         set_input(modal.line, "reach inside the wound")
-        play.feed(7, 3)
+        play.feed(7, 3, 4)  # 37, then the minimum further SAN loss
         u = play.it(ALICE, TABLE)
         self.arun(modal.on_submit(u))
         labels = _labels(u.response.calls[0][2]["view"])

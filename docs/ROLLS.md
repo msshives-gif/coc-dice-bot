@@ -135,6 +135,8 @@ Triggers make `natural`, `natural_level`, `target`, `difficulty`, dice, subject,
 
 `roll_talents` (migration 105, the fork's; `rolls` and `roll_events` are not altered) — append-only, one row per Pulp talent part that acted on a roll: `auto` (the automatic talent die, or one the bot could not add), `declared` (asked for with `/check declare:`, with the Luck paid) or `applied` (a button after the roll). A roll row still never changes apart from Luck, so applying a talent after a roll writes a **new** roll row, copied from the old one with the changed dice or required difficulty, and the `applied` row on the new roll names the roll it replaces (each roll can be replaced once). `request_id` is unique here too. The improvement check above reads these rows (`Roll.no_improvement_talent`, `Roll.replaced_by`). Details: docs/PULP.md "Talents in play".
 
+`insane_failures` (migration 146) saves the failure dice against the first roll of the chain. The current result decides whether the line and **Apply** still belong on the post. The Keeper's damage press records its request and roll IDs with the HP change. See docs/PULP.md under “Resolving a failed declaration”.
+
 ## 5. Luck spending flow
 
 1. After `/check`, if the roll is eligible (a failure that Luck can raise, or a Regular/Hard success that Luck can upgrade), the result carries a **🍀 Spend Luck…** button.

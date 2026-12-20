@@ -97,7 +97,7 @@ _FAIL = _Level.FAIL
 
 
 def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
-               extra_lines: Sequence[str] = (), buttons: bool = True) -> discord.Embed:
+               extra_lines: Sequence[str] = (), buttons: bool = True, show_conditions: bool = True) -> discord.Embed:
     """The check result, built only from the stored roll and its talent rows (so it looks the same before and
     after Luck). ``extra_lines`` are shown after the talent lines. ``buttons=False``: a message with no talent
     buttons (the Keeper's concealed check), so no line says to press one."""
@@ -123,11 +123,15 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         verdict_note = combat_verdict(conn, roll)             # fx12b: a malfunction is never headed as a success
         from cocbot.pulp import runs
         ruling = runs.augmented(conn, roll) if not verdict_note else None
+        from cocbot.campaigns.sanity_bouts import trigger_line
+        reminder = trigger_line(conn, lang, roll) if show_conditions else ""
+        from apps.discord_bot.pulp_failures import result_line
+        failure = result_line(conn, roll, lang) if display.rows else None
     if not buttons:
         display = dataclasses.replace(display, buttons=(), overflow=frozenset())
     if outside is not None:              # lane Un-c: no campaign label, no Luck footer
         name = None
-    talent_lines = roll_talent_lines(display, roll, lang, bout_done=bout)
+    talent_lines = roll_talent_lines(display, roll, lang, bout_done=bout, consequence_line=failure)
     actor = f"{roll.investigator_name} · {display_name}" if roll.investigator_name else display_name
     candidates = roll.dice.get("candidates") if roll.bonus_penalty else None
     level = _FAIL if verdict_note and roll.headline != _Level.FUMBLE else runs.combat_level(roll, ruling)
@@ -157,6 +161,11 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
     if ruling == runs.WAIT:
         embed.title = f"{roll.subject_label} — {render('fx17b2_pending', lang)}"
         embed.color = discord.Color.gold()
+    if reminder:
+        if len(embed.description) + len(reminder) < 4096:
+            embed.description += "\n" + reminder
+        else:
+            embed.add_field(name="\u200b", value=reminder, inline=False)
     return embed
 
 
@@ -194,8 +203,11 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         from apps.discord_bot.pulp_run_views import controls
         run_buttons = controls(conn, roll, db_path, lang)
         n_damage = len(damage) + (3 if run_buttons else 0)
+        from cocbot.pulp.insane_failures import current
+        failure = current(conn, roll)
+        injury = failure.damage if failure else None
         eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(fatal)
-                                     + int(bool(psychic)) + int(tick) + int(treat) + int(psyf) + n_damage)
+                                     + int(bool(psychic)) + int(tick) + int(treat) + int(psyf) + n_damage + bool(injury))
         from cocbot.combat_luck import on_a_post
         if eligible and on_a_post(conn, roll):      # fix run FX15L, L-1: its Luck is spent from the post it is in
             eligible = False
@@ -203,11 +215,11 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         from apps.discord_bot.pulp_table_next import offer_bout
         bout = offer_bout(conn, roll)           # lane Nt, T6: a declared insane talent failed, a bout due
     if (not eligible and not display.buttons and not sanity and not push and not fumble and not heal and not bout
-            and not psychic and not tick and not treat and not psyf and not damage and not fatal and not run_buttons):
+            and not psychic and not tick and not treat and not psyf and not damage and not fatal and not run_buttons and not injury):
         return None
     view = LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
                           push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick, treat=treat,
-                          psy_fumble=psyf, damage=damage, fatal=fatal)
+                          psy_fumble=psyf, damage=damage, fatal=fatal, injury=injury)
     if run_buttons:
         run_buttons(view)
     return view
@@ -219,7 +231,7 @@ class LuckButtonView(discord.ui.View):
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
                  luck: bool = True, applies: Sequence = (), sanity: bool = False, push: bool = False,
                  fumble: int = 0, heal: bool = False, bout: bool = False, psychic: str = "", tick: bool = False,
-                 treat: bool = False, psy_fumble: bool = False, damage: Sequence = (), fatal: bool = False):
+                 treat: bool = False, psy_fumble: bool = False, damage: Sequence = (), fatal: bool = False, injury=None):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
@@ -308,6 +320,9 @@ class LuckButtonView(discord.ui.View):
                 self.bout_buttons.append(b)
                 self.add_item(b)
         self.damage_buttons = []
+        if injury:
+            from apps.discord_bot.pulp_failures import injury_button
+            self.add_item(injury_button(self, roll, injury))
         if damage:                  # lane CB: Roll damage, the weapon picked (apps/discord_bot/combat_views.py)
             from apps.discord_bot.combat_views import add_damage_buttons
             add_damage_buttons(self, db_path, roll, lang, damage)

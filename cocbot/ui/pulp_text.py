@@ -329,7 +329,7 @@ def talent_check_lines(talent_keys: Sequence[str], subject_kind: str, subject_ke
     return lines
 
 
-def roll_talent_lines(display, roll, lang: str, bout_done: bool = False) -> List[str]:
+def roll_talent_lines(display, roll, lang: str, bout_done: bool = False, consequence_line=None) -> List[str]:
     """The talent lines of a roll message, from the recorded rows (lane T2, U2): the automatic die, each declared
     part (applied by the bot; its failure consequence, for the Keeper, when the roll did not meet its required
     difficulty), each part applied after the roll (who applied it, the roll it replaces), then the held manual
@@ -376,6 +376,11 @@ def roll_talent_lines(display, roll, lang: str, bout_done: bool = False) -> List
                 lines.append(render("pp_rt_declared_luck" if t.luck_cost else "pp_rt_declared", dl, tag=tag("auto"),
                                     talent=name, effect=effect, luck=t.luck_cost))
             from cocbot.pulp.runs import run_key      # batch 16, lane T: a run's end says it (cocbot.pulp.runs.lines)
+            if consequence_line:
+                lines.append(consequence_line)
+                continue
+            if getattr(roll, "pushed_by", None) or getattr(roll, "replaced_by", None):
+                continue
             if part is not None and part.on_fail and not run_key(t.talent_key):
                 due, versus, number = consequence(part, roll)
                 if due and bout_done and part.fail_bout:

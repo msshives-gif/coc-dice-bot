@@ -276,18 +276,44 @@ class TalentRollTests(_Helpers):
 
     def test_u3_insane_declared_failure_line_for_the_keeper_and_none_on_success(self):
         self.give("insane_strength", "insane", "insanity")
-        i = self.roll("STR", (9, 9, 8), declare="insane_strength:die:bonus_die")      # 99, 89: 89 against 60 fails
+        i = self.roll("STR", (9, 9, 8, 2, 4), declare="insane_strength:die:bonus_die")
         rid = self.last_roll()[0]
         self.assertEqual(self.last_roll()[1], 1)
         self.assertEqual(self.rows(rid), [(rid, "insane_strength", "die", "declared", "bonus_die", 0, None)])
         desc = self.kw(i)["embed"].description
-        self.assertIn("✋ Manual · **Insane strength**: ⚠️ **This roll did not meet its required difficulty. "
-                      "For the Keeper to apply: The Keeper chooses what goes wrong", desc)
+        self.assertIn("1D3 [2] + DB 1D4 [4] = **6**", desc)
+        self.assertIn("broken object", desc)
         self.assertNotIn("If you invoked", desc)
         i = self.roll("STR", (3, 9, 2), declare="insane_strength:die:bonus_die")      # 93, 23: 23 succeeds
         desc = self.kw(i)["embed"].description
         self.assertIn("declared before the roll: a bonus die", desc)
-        self.assertNotIn("The Keeper chooses what goes wrong", desc)
+        self.assertNotIn("broken object", desc)
+
+    def test_insane_injury_apply_reads_the_roll_again_and_only_writes_once(self):
+        self.give("insane_dexterity", "insane", "insanity")
+        self.campaign()
+
+        def fail():
+            i = self.roll("DEX", (1, 7, 8, 4), declare="insane_dexterity", channel=play.TABLE)
+            return self.kw(i)["view"]
+
+        def press(button, who=KEEPER):
+            i = play.it(who, play.TABLE)
+            self.arun(button.callback(i))
+            return self.kw(i).get("view")
+
+        def apply(view):
+            return next(b for b in view.children if b.label.startswith("Apply 4"))
+
+        old = fail()  # 71 against 70
+        press(press(old.luck_button, ALICE).option_buttons[0], ALICE)
+        press(apply(old))
+        current = apply(fail())
+        press(current, ALICE)
+        self.assertEqual(self.inv().hp_current, 24)
+        press(current)
+        press(current)
+        self.assertEqual(self.inv().hp_current, 20)
 
     def test_u3_declared_die_adds_to_the_automatic_one_within_the_limit(self):
         self.skill("Spot Hidden", 60)
@@ -298,7 +324,7 @@ class TalentRollTests(_Helpers):
         self.assertEqual(bp, 2)                                                # one automatic, one declared
         self.assertEqual(sorted(r[3] for r in self.rows(rid)), ["auto", "declared"])
         # typed 4 + declared: 5, the automatic die no longer fits and says so
-        i = self.roll("spot_hidden", (3,) + (7,) * 6, bp=4, declare="insane_vision:die:bonus_die")
+        i = self.roll("spot_hidden", (3,) + (7,) * 6 + (5,), bp=4, declare="insane_vision:die:bonus_die")
         rid, bp = self.last_roll()[:2]
         self.assertEqual(bp, 5)
         self.assertIn(("keen_vision", "die", "auto", None), [r[1:5] for r in self.rows(rid)])

@@ -193,8 +193,14 @@ def lines(conn, roll, lang: str) -> List[str]:
         out.append(render("b15j_aug_san_outside", lang, name=name))
     if roll.attempt == "pushed":
         out.append(render("b15j_aug_pushed", lang))
-        if r.outcome == "none":         # fix FX15C, C-5: neither number met, whatever the skill's own result
-            out.append(render("b15j_aug_pushed_failed", lang, name=name))
+        if r.outcome == "none" and not roll.replaced_by:
+            from cocbot.pulp.insane_failures import current
+            from cocbot.ui.pulp_text import data_lang
+            failure = current(conn, roll)
+            if failure:
+                out.append(render("fx17d2_aug", data_lang(lang), name=name, n=failure.result["total"]))
+            else:  # pre-146 roll without stored dice
+                out.append(render("b15j_aug_pushed_failed", lang, name=name))
     return out
 
 

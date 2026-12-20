@@ -1104,6 +1104,7 @@ class Damage:
     applied_to: Optional[int] = None
     applied_by: Optional[str] = None
     ignored: Tuple[int, ...] = ()      # batch 15, lane L: rolls of a set whose jam or fumble was ignored with Luck (read)
+    triggers: Tuple[str, ...] = ()
 
     @property
     def hits(self) -> List[dict]:
@@ -1123,6 +1124,8 @@ def _ignored(conn: sqlite3.Connection, d: Optional[Damage]) -> Optional[Damage]:
     with Luck (the spend's request id, apps/discord_bot/pulp_next.fumble_key), read as they stand."""
     if d is None or not (d.detail.get("shots") or d.detail.get("auto")):
         return d
+    from cocbot.campaigns.sanity_bouts import triggers
+    d.triggers = triggers(conn, d.campaign_id, d.investigator_id)
     keys = [f"nb_fumble:{int(v['roll_id'])}" for v in d.detail.get("volleys") or () if v.get("roll_id") is not None]
     if keys:
         rows = conn.execute(f"SELECT request_id FROM pulp_events WHERE request_id IN ({','.join('?' * len(keys))})",
