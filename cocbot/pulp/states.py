@@ -544,6 +544,25 @@ def con_failed(svc, campaign_id: int, investigator_id: int, actor_id: object,
                  _who(svc.conn, campaign_id, investigator_id)),)
 
 
+def fatal_ruling(svc, cid, iid, actor, ruling, mark):
+    """A Keeper's decision is a separate cause from the wound that left the patient dying."""
+    from cocbot.pulp import states_std
+    if mark.key == STABILISED:
+        changes = states_std.fatal_stabilised(svc, cid, iid, actor)
+    elif _pulp(svc, cid):
+        who = _who(svc.conn, cid, iid)
+        changes = (_add(svc, cid, iid, DEAD, actor, ruling, who),
+                   _remove(svc, cid, iid, mark, actor, who, by=ruling))
+    else:
+        changes = states_std._Writer(svc, cid, iid, actor, ruling).die()
+    events = {kind: ev for ev, kind in svc.conn.execute(
+        "SELECT event_id, kind FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id>?",
+        (cid, iid, ruling))}
+    svc.conn.execute("INSERT INTO fatal_rulings(ruling, death, removal, temporary_hp) VALUES (?,?,?,?)",
+                     (ruling, events["condition_add"], events["condition_remove"], events.get("resource")))
+    return changes
+
+
 def dying_failed(svc, campaign_id: int, investigator_id: int, actor_id: object) -> Tuple[StateChange, ...]:
     """A dying hero's CON roll failed: Dead in place of Dying (keyed to the hit that caused Dying)."""
     if not _pulp(svc, campaign_id):                     # lane S3
@@ -613,7 +632,7 @@ def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
     """Batch 16 S-2 (Pulp Cthulhu p. 66): the hit (its campaign event) whose CON roll to stay conscious is still owed:
     a hit point loss in the campaign, not reverted, of at least half the maximum that left the hero above 0, with no
     such CON roll judged for the hero since. Fix FX16C, FC-2 (ours: the book says nothing of later checks): that hit is
-    the hero's newest hit point line of any kind (a heal, a revert or any later change ends it), it is a hit (not a
+    in the hero's newest adjustment (a linked MP shortfall is part of it), it is a hit (not a
     table result's line, TABLE_REF: the Battered halving among them), and it was written on the campaign's current game
     day. None: none owed (whether the hero can make it now, the caller reads: above 0, and not marked Unconscious,
     Dying or Dead)."""
@@ -631,21 +650,21 @@ def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
                         "campaign_id=? AND investigator_id=?",
                         (J.JUDGED, J.CON, int(campaign_id), int(investigator_id))).fetchone()[0]
     from cocbot.campaigns.sanity_day import current_day
-    r = conn.execute("SELECT event_id, kind, old_value, new_value, reverted_by_event_id, ref_id FROM campaign_events "
-                     "WHERE field='hp' AND campaign_id=? AND investigator_id=? ORDER BY event_id DESC LIMIT 1",
-                     (int(campaign_id), int(investigator_id))).fetchone()
-    if r is None:
-        return None
-    ev, kind, old, new, reverted, ref = r
-    if (kind != "resource" or reverted is not None or ref == TABLE_REF or int(ev) <= int(last)
-            or int(ev) <= current_day(conn, campaign_id)[0]):
-        return None
-    try:
-        old, new = int(old), int(new)
-    except (TypeError, ValueError):
-        return None
-    if 1 <= new < old and R.wound_outcome(int(top), old, old - new).outcome == "con_roll":
-        return int(ev)
+    rows = conn.execute("SELECT event_id, kind, old_value, new_value, reverted_by_event_id, ref_id, magic_after "
+                        "FROM campaign_events WHERE field='hp' AND campaign_id=? AND investigator_id=? "
+                        "ORDER BY event_id DESC LIMIT 2", (campaign_id, investigator_id)).fetchall()
+    for ev, kind, old, new, reverted, ref, prior in rows:
+        if (kind != "resource" or reverted is not None or ref == TABLE_REF or ev <= last
+                or ev <= current_day(conn, campaign_id)[0]):
+            return None
+        try:
+            old, new = int(old), int(new)
+        except (TypeError, ValueError):
+            return None
+        if 1 <= new < old and R.wound_outcome(int(top), old, old - new).outcome == "con_roll":
+            return int(ev)
+        if not prior or new <= 0 or prior != rows[-1][0]:
+            break
     return None
 
 

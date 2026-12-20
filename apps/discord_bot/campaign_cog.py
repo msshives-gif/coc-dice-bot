@@ -415,6 +415,8 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
                                                        value=en))
                 if not cur or cur in "believer" or cur in "信徒":
                     out.append(app_commands.Choice(name=render("fx17c3_change", lang), value="Believer"))
+                if "psychic_power" in inv.talents and (not cur or cur in "psychic power" or cur in "超能力"):
+                    out.append(app_commands.Choice(name=render("fx17w_psychic", lang), value="Psychic Power"))
                 by = skill_names_by_lang(conn)
                 values = dict(inv.skills)
                 spec_only = [k for k in held(conn, inv.id) if k not in values]

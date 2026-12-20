@@ -458,6 +458,11 @@ class PulpService:
         before = dict(inv.skills)
         try:
             touch(self.conn, inv.id, expect_rev)
+            if key == R.PSYCHIC_TALENT:
+                from cocbot.pulp.psychic_points import leaving_power
+                why = leaving_power(self.investigators.get(actor_id, inv.id), None)
+                if why:
+                    raise InvalidState(why)
             repo.remove_talent(self.conn, inv.id, key)
             name = (data.talent(key).name if data.talent(key) else
                     R.insane_talents()[key].name if key in R.insane_talents() else key)
@@ -514,6 +519,11 @@ class PulpService:
         before = getattr(held[key], "shown", None)
         try:
             touch(self.conn, inv.id, expect_rev)
+            if key == R.PSYCHIC_TALENT:
+                from cocbot.pulp.psychic_points import leaving_power
+                why = leaving_power(self.investigators.get(actor_id, inv.id), text)
+                if why:
+                    raise InvalidState(why)
             repo.set_talent_note(self.conn, inv.id, key, text)
             fresh = self.investigators.get(actor_id, inv.id)
             now = next(k for k in fresh.talents if k == key)

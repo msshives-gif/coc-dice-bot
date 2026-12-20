@@ -611,6 +611,8 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
         due = TE.bout_due(conn, roll) if roll is not None else None
+        from cocbot.campaigns.standing import pulp_changed
+        changed = roll and pulp_changed(conn, roll.campaign_id)
         keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, interaction.user.id) in KEEPER_ROLES
         done = roll is not None and TE.bout_done(conn, roll.id)
     if not keeper:
@@ -618,6 +620,9 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         return
     if not _linked(parent.db_path, roll.campaign_id, roll.channel_id):
         await _say(interaction, f"⚠️ {render('rs3_unlinked', lang)}")
+        return
+    if changed:
+        await _say(interaction, render("fx17c_bout_rules", lang))
         return
     if due is None or done:
         await _say(interaction, f"⚠️ {render('nb_used', lang)}")
@@ -629,8 +634,10 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     table_name = data.tables()[table_key].name
 
     def resolve(svc: CampaignService):
-        # Luck or a replacement may have withdrawn the failure since the post was drawn.
+        from cocbot.campaigns.standing import require_pulp, require_roll
+        require_pulp(svc.conn, cid, "fx17c_bout_rules")
         current = RollService(svc.conn)._get(roll.id)
+        require_roll(svc.conn, current)
         if current is None or not offer_bout(svc.conn, current):
             raise InvalidState(Msg("nt_bout_done"))
         return svc.require_keeper(interaction.user.id, cid), svc.entry(interaction.user.id, cid, iid).investigator

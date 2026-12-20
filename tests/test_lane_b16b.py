@@ -98,6 +98,8 @@ class DeadButtonTests(unittest.TestCase):
         self.assertIn("Never repeat a roll", calls[1][1])
         self.assertIn("Tough Guy", calls[1][1])
         self.assertIn("Wakes up", calls[1][1])
+        self.assertIn("Stabilised and Unconscious", calls[1][1])
+        self.assertIn("CON hourly", calls[1][1])
         self.assertEqual(2, len(calls))
 
     def test_rolls_gives_a_stored_attack_its_damage_again(self):

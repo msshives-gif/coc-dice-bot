@@ -308,7 +308,8 @@ def fatal_kind(conn, roll) -> Optional[str]:
 
 
 def _fatal_result(conn, roll):
-    return conn.execute("SELECT kind, new_value FROM campaign_events WHERE kind IN (?, ?, ?) AND ref_id=?",
+    return conn.execute("SELECT kind, new_value FROM campaign_events WHERE kind IN (?, ?, ?) AND ref_id=? "
+                        "AND reverted_by_event_id IS NULL",
                         (FATAL_EVENT, "fx17c2_died", "fx17c2_spared", roll.id)).fetchone()
 
 
@@ -368,11 +369,16 @@ async def press_fatal(parent, interaction: discord.Interaction, lang: str) -> No
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
         kind = fatal_kind(conn, roll)
+        from cocbot.campaigns.standing import pulp_changed
+        changed = kind and roll.rules.ruleset == PULP and pulp_changed(conn, roll.campaign_id)
         keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, user) in KEEPER_ROLES
         healer = roll is not None and roll.attempt == "pushed" and str(user) == str(roll.user_id)
         people = _fatal_patients(conn, roll) if kind and not _fatal_result(conn, roll) else {}
     if not keeper and not healer:
         await _say(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
+        return
+    if changed:
+        await _say(interaction, render("fx17c_talent_rules", lang))
         return
     if not people:
         await _say(interaction, f"⚠️ {render('sw_w_fa_fatal_none', lang)}")
@@ -384,12 +390,13 @@ async def press_fatal(parent, interaction: discord.Interaction, lang: str) -> No
 
 
 class FatalPickView(OwnedView):
-    def __init__(self, parent, roll, people, lang, user, roll_message, kind, direct):
+    def __init__(self, parent, roll, people, lang, user, roll_message, kind, direct, reopened=False):
         super().__init__(Ctx(db_path=parent.db_path, owner_id=int(user), guild_id=roll.guild_id, lang=lang,
                              channel_id=roll.channel_id))
         self.parent, self.roll_id, self.campaign_id, self.lang = parent, roll.id, roll.campaign_id, lang
         self.roll_message, self.used = roll_message, False
         self.kind, self.direct, self.people = kind, direct, people
+        self.reopened = reopened
         options = [discord.SelectOption(label=name[:100], value=str(iid))
                    for iid, (name, _) in list(people.items())[:25]]
         self.select = discord.ui.Select(placeholder=label("sw_w_fa_fatal_pick_short", lang, 100), options=options)
@@ -403,6 +410,9 @@ class FatalPickView(OwnedView):
         if (fatal_kind(conn, roll) != self.kind or roll.campaign_id != self.campaign_id
                 or _fatal_result(conn, roll)):
             raise InvalidState(Msg("sw_w_fa_fatal_none"))
+        if roll.rules.ruleset == PULP:
+            from cocbot.campaigns.standing import require_pulp
+            require_pulp(conn, roll.campaign_id)
         patient = _fatal_patients(conn, roll).get(iid)
         if not patient or iid not in self.people or patient[1] != self.people[iid][1]:
             raise InvalidState(Msg("fx17c2_patient_changed"))
@@ -434,8 +444,7 @@ class FatalPickView(OwnedView):
     async def settle(self, interaction, iid, dies):
         from cocbot.campaigns.service import CampaignService
         from cocbot.pulp.one_tx import one_tx
-        from cocbot.pulp.states import STABILISED, dying_failed
-        from cocbot.pulp.states_std import fatal_stabilised
+        from cocbot.pulp.states import fatal_ruling
         from cocbot.ui.pulp_text import state_lines
         actor, cid = interaction.user.id, self.campaign_id
         try:
@@ -447,24 +456,37 @@ class FatalPickView(OwnedView):
                 event = "fx17c2_spared"
                 if dies:
                     event = FATAL_EVENT if self.kind in ("push", "fumble") else "fx17c2_died"
-                    if mark.key == STABILISED:
-                        changes = fatal_stabilised(svc, cid, iid, actor)
-                    else:
-                        changes = dying_failed(svc, cid, iid, actor)
-                svc._log(cid, actor, event, iid, roll.subject_key, None, name, ref_id=self.roll_id)
+                ruling = svc._log(cid, actor, event, iid, roll.subject_key, None, name, ref_id=self.roll_id)
+                if dies:
+                    changes = fatal_ruling(svc, cid, iid, actor, ruling, mark)
         except CharacterError as e:
             await reply_error(interaction, e, ctx_for(self.parent.db_path, interaction, self.lang))
             return False
         code = f"sw_w_fa_fatal_applied_{self.kind}" if event == FATAL_EVENT else event
         text = render(code, self.lang, name=name) + state_lines(changes, self.lang)
         view = dying_view(self.parent.db_path, changes, self.lang, f"fatal:{self.roll_id}")
-        if self.direct:
+        if self.reopened:
+            await interaction.response.send_message(text, view=view, allowed_mentions=discord.AllowedMentions.none())
+        elif self.direct:
             await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
             await post_followup(interaction, text, view)
         else:
             await interaction.response.edit_message(content=text, view=view, allowed_mentions=discord.AllowedMentions.none())
         await _redraw_roll(self.parent, self.roll_message)
         return True
+
+
+def reopened_choice(ctx, roll_id, iid):
+    """The original post may be gone. Give the restored patient's Keeper a fresh decision."""
+    from cocbot.rolls.service import RollService
+    with get_conn(ctx.db_path) as conn:
+        roll = RollService(conn)._get(roll_id)
+        kind = fatal_kind(conn, roll)
+        people = _fatal_patients(conn, roll) if kind and not _fatal_result(conn, roll) else {}
+    if iid not in people:
+        return None
+    pick = FatalPickView(ctx, roll, {iid: people[iid]}, ctx.lang, ctx.owner_id, None, kind, False, reopened=True)
+    return FatalChoiceView(pick, iid)
 
 
 class FatalChoiceView(discord.ui.View):
@@ -578,6 +600,11 @@ async def press_fumble(parent, interaction: discord.Interaction, lang: str) -> N
     from cocbot.rolls.service import RollService
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
+        from cocbot.campaigns.standing import pulp_changed
+        changed = roll and pulp_changed(conn, roll.campaign_id)
+    if changed:
+        await _say(interaction, render("fx17c_talent_rules", lang))
+        return
     why = _same_hero(parent.db_path, interaction, roll)
     if why is not None:
         await _say(interaction, f"⚠️ {render(why, lang)}")
@@ -2072,26 +2099,28 @@ async def press_treat(parent, interaction: discord.Interaction, lang: str) -> No
                                                                  getattr(interaction, "message", None)))
 
 
-async def press_psy_fumble(parent, interaction: discord.Interaction, lang: str) -> None:
-    """A Keeper of the roll's campaign picks the patient the fumbled Psychoanalysis harmed (privately)."""
+async def press_psy_fumble(parent, interaction: discord.Interaction, lang: str, *, failed=False) -> None:
+    """A Keeper names the patient of a failed or fumbled course of therapy."""
     from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
-    from cocbot.pulp.psychoanalysis import fumble_done, patients
+    from cocbot.pulp.psychoanalysis import fumble_done, offer_failure, patients
     from cocbot.rolls.service import RollService
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
         keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, interaction.user.id) in KEEPER_ROLES
-        done = roll is not None and fumble_done(conn, roll.id)
+        done = not offer_failure(conn, roll) if failed else roll is not None and fumble_done(conn, roll.id)
         people = patients(conn, roll) if keeper and not done else []
         options = _patient_options(conn, roll, people, lang) if people else []
     if not keeper:
         await _say(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
         return
     if done or not people:
-        await _say(interaction, f"⚠️ {render('am_psy_done' if done else 'am_psy_nobody', lang)}")
+        code = "fx17w_therapy_changed" if failed else "am_psy_done" if done else "am_psy_nobody"
+        await _say(interaction, f"⚠️ {render(code, lang)}")
         return
-    await interaction.response.send_message(render("am_psy_fumble_pick", lang, healer=roll.investigator_name or "?"),
+    code = "fx17w_patient" if failed else "am_psy_fumble_pick"
+    await interaction.response.send_message(render(code, lang, healer=roll.investigator_name or "?"),
                                             ephemeral=True,
-                                            view=PatientPickView(parent, roll, options, lang, "fumble",
+                                            view=PatientPickView(parent, roll, options, lang, "failure" if failed else "fumble",
                                                                  getattr(interaction, "message", None),
                                                                  owner=interaction.user.id))
 
@@ -2141,7 +2170,7 @@ class PatientPickView(OwnedView):
         self.used = True
         await self._do(interaction, int(values[0]))
 
-    async def _do(self, interaction: discord.Interaction, patient_id: int, anyway: bool = False,
+    async def _do(self, interaction: discord.Interaction, patient_id: int, anyway: Optional[int] = None,
                   question=None, over=False) -> None:
         from apps.discord_bot.pulp_views import rng
         from cocbot.pulp import psychoanalysis as PA
@@ -2149,19 +2178,22 @@ class PatientPickView(OwnedView):
         from cocbot.campaigns.sanity_day import assess
         try:
             with get_conn(self.parent.db_path) as raw, one_tx(raw) as conn:
-                if self.what == "treat":
+                if self.what == "failure":
+                    done = PA.record_failure(conn, interaction.user.id, self.roll_id, patient_id, anyway)
+                elif self.what == "treat":
                     done = PA.treat(conn, interaction.user.id, getattr(interaction, "channel_id", None),
                                     self.roll_id, patient_id, rng(), anyway=anyway)
                 else:
                     answer = (question.bout_event, over) if question else None
-                    done = PA.apply_fumble(conn, interaction.user.id, self.roll_id, patient_id, rng(), answer=answer)
+                    done = PA.apply_fumble(conn, interaction.user.id, self.roll_id, patient_id, rng(), answer=answer,
+                                           anyway=anyway)
                     assessed = assess(conn, interaction.user.id, self.campaign_id, patient_id,
                                       done.result.san_event if done.result else None, self.lang)
         except PA.BoutPending as e:
             from apps.discord_bot.sanity_loss_views import BoutQuestionView
 
             async def settle(press, prompt, ended):
-                await self._do(press, patient_id, question=prompt, over=ended)
+                await self._do(press, patient_id, anyway=anyway, question=prompt, over=ended)
 
             prompt = BoutQuestionView(self, self.campaign_id, e.event, e.name, answer=settle)
             await interaction.response.edit_message(content=localize(e.args[0], self.lang), view=prompt)
@@ -2169,7 +2201,7 @@ class PatientPickView(OwnedView):
             return
         except PA.TreatAgain as e:          # batch 16 S-9: treated less than a game month ago: asked first
             await interaction.response.edit_message(content=localize(e.args[0], self.lang),
-                                                    view=_TreatAgainView(self, patient_id))
+                                                    view=_TreatAgainView(self, patient_id, e.event))
             return
         except CharacterError as e:
             self.used = False
@@ -2177,7 +2209,9 @@ class PatientPickView(OwnedView):
             return
         self.stop()
         view = None
-        if self.what == "treat":
+        if self.what == "failure":
+            text = render("fx17w_recorded", self.lang, name=done, id=self.roll_id)
+        elif self.what == "treat":
             text = treat_text(done, self.lang, self.parent.db_path)
         elif done.result is None:
             text = render("fx17c2_therapy_still", self.lang, healer=done.healer, name=question.name)
@@ -2209,8 +2243,9 @@ class PatientPickView(OwnedView):
 class _TreatAgainView(OwnedView):
     """Batch 16 S-9: "Treat anyway" or Cancel, for the roller, after a patient treated less than a game month ago."""
 
-    def __init__(self, pick: "PatientPickView", patient_id: int):
+    def __init__(self, pick: "PatientPickView", patient_id: int, event: int):
         super().__init__(pick.ctx)
+        self.event = event
         self.pick, self.patient_id = pick, int(patient_id)
         self.go = discord.ui.Button(label=label("b16s_btn_treat_anyway", pick.lang, 80), emoji="🛋️",
                                     style=discord.ButtonStyle.primary)
@@ -2221,8 +2256,11 @@ class _TreatAgainView(OwnedView):
         self.add_item(self.cancel)
 
     async def _go(self, interaction: discord.Interaction) -> None:
+        if self.is_finished():
+            await _say(interaction, render("nb_used", self.pick.lang))
+            return
         self.stop()
-        await self.pick._do(interaction, self.patient_id, anyway=True)
+        await self.pick._do(interaction, self.patient_id, anyway=self.event)
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
         self.stop()

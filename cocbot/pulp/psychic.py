@@ -214,6 +214,8 @@ def _gate(conn: sqlite3.Connection, user_id: object, roll) -> str:
     """Every refusal of a press, in order; AlreadyPaid when the cost is stored. The charge otherwise."""
     if not _eligible(conn, roll):
         raise NotFound(Msg("roll_not_found"))
+    from cocbot.campaigns.standing import require_pulp
+    require_pulp(conn, roll.campaign_id)
     if str(user_id) != str(roll.user_id):
         raise InvalidState(Msg("nb_not_yours"))
     done = paid(conn, roll)
@@ -389,6 +391,8 @@ def pending_gate(conn: sqlite3.Connection, user_id: object, roll_id: int) -> Pay
     if not p.pending:
         raise AlreadyPaid(dataclasses.replace(p, replayed=True))
     skill = _roll(conn, roll_id)        # fix run Y, Y6: a power used while suspended pays nothing, as its use is refused;
+    from cocbot.campaigns.standing import require_pulp
+    require_pulp(conn, p.campaign_id)
     from cocbot.pulp.amnesia import held_at     # one used before the Amnesia still pays its cost
     if skill is not None and held_at(conn, p.investigator_id, skill.created_at) is not None:
         why = suspended_use(conn, p.investigator_id, skill.subject_key, skill.rules.ruleset)

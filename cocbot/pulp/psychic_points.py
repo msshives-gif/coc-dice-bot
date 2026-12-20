@@ -28,6 +28,14 @@ def chosen(talents) -> Optional[str]:
     return next((getattr(t, "note", None) for t in talents if t == TALENT), None)
 
 
+def leaving_power(inv, new: Optional[str]) -> Optional[Msg]:
+    """Removing the talent and adding it again must not bypass a change of power."""
+    old = chosen(inv.talents)
+    if inv.status == STATUS_READY and old and old != new and inv.skills.get(old, 0) > 0:
+        return Msg("fx17w_power", skill=old)
+    return None
+
+
 def problem(inv, key: str) -> Optional[str]:
     """Missing talent, unnamed power or different power. None when allowed or not a psychic skill."""
     if not getattr(inv, "is_pulp", False):

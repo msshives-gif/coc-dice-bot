@@ -31,6 +31,29 @@ class LaneNTests(rs.RsBase):
         self.assertEqual(self.q("SELECT actor_user_id, new_value FROM campaign_events WHERE field='luck' "
                                 "ORDER BY event_id"), [(str(ALICE), "99"), (str(KEEPER), "53")])
 
+    def test_confirming_a_luck_check_cannot_post_a_new_award(self):
+        self.put(hp=10)
+        self.adjust(hp="-12")
+        panel = self.keeper_cmd("party", play.it(KEEPER, TABLE), "Luck")[2]["view"]
+        panel.picked = [self.ada_id]
+        ask = play.it(KEEPER, TABLE)
+        self.arun(panel.picked_button.callback(ask))
+        panel.award = "4"
+        confirm = play.it(KEEPER, TABLE)
+        self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(confirm))
+        self.assertIn("changed", play.text_of(confirm.response.calls[0]))
+        self.assertFalse(confirm.followup.calls)
+
+    def test_small_magic_shortfall_keeps_the_first_hits_con_roll(self):
+        question = self.adjust(hp="-12", mp="-10")[2]["view"]
+        paid = play.it(ALICE, TABLE)
+        self.arun(question.pay.callback(paid))
+        self.assertIn("Roll CON", [b.label for b in paid.response.calls[0][2]["view"].children])
+        play.feed(0, 8)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), "CON"))
+        self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL"),
+                         [("unconscious_con",)])
+
     def test_mp_shortfall_is_one_revertible_wound(self):
         from cocbot.campaigns.service import CampaignService
         self.put(iid=self.bob_id, mp=2)

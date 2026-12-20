@@ -72,13 +72,36 @@ class Fx13sTests(rs.RsBase):
         self.press(fresh.option_buttons[0], ALICE)
         self.assertEqual((self.values()[0], self.values()[3]), (24, 15))
 
-    def test_recall_bout_closes_even_an_open_luck_offer(self):
+    def failed_recall(self):
         from cocbot.pulp.service import PulpService
         PulpService(self.reader).add_talent(ALICE, self.ada_id, "insane_recall", "insane", "insanity")
         play.feed(0, 9, 8)
         i = play.it(ALICE, TABLE)
         self.arun(self.bot.tree.get_command("check").callback(i, "EDU", 0, None, True, False, "insane_recall"))
         view = i.response.calls[0][2]["view"]
+        return view
+
+    def test_recall_success_on_push_withdraws_the_original_bout(self):
+        view = self.failed_recall()
+        ask = self.press(view.push_button, ALICE)
+        modal = ask.response.calls[0][1][0]
+        set_input(modal.line, "Try again")
+        play.feed(1, 1, 2)
+        self.arun(modal.on_submit(play.it(ALICE, TABLE)))
+        self.assertFalse(getattr(ask.message.edits[-1]["view"], "bout_buttons", None))
+        self.press(view.bout_buttons[0], KEEPER, 3, 5, 4)
+        self.assertEqual(self.values()[2], 45)
+
+    def test_recall_cannot_spend_sanity_after_leaving_pulp(self):
+        from cocbot.campaigns.service import CampaignService
+        view = self.failed_recall()
+        CampaignService(self.reader).set_rules(KEEPER, self.cid, ruleset="coc7e", allow_other_ruleset=True)
+        reply = self.press(view.bout_buttons[1], KEEPER, 3, 5, 4)
+        self.assertIn("rules have changed", play.text_of(reply.response.calls[0]))
+        self.assertEqual(self.values()[2], 45)
+
+    def test_recall_bout_closes_even_an_open_luck_offer(self):
+        view = self.failed_recall()
         luck = self.press(view.luck_button, ALICE).response.calls[0][2]["view"]
         self.press(view.bout_buttons[0], KEEPER, 3, 5, 4)
         refused = self.press(luck.option_buttons[0], ALICE)

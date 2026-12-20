@@ -603,6 +603,9 @@ What decides what:
   talents are suspended (Amnesia), or in a campaign that does not play Pulp Cthulhu (not taken off, not used up), and
   the applied post says so and why. Migration 132 records every use of a payment (migration 123's table is no longer
   written).
+  When a typed HP loss shares an adjustment with an MP shortfall, resolve the typed hit first and the
+  shortfall as a separate hit (Keeper Rulebook p. 176, Pulp Cthulhu p. 66). Either can cause a wound or
+  require CON. Tough Guy reduces the typed hit and leaves the full magic cost in place.
 - **Tough Guy on the hit's own post** (Pulp Cthulhu p. 24; batch 15, lane T, `apps/discord_bot/pulp_tough_guy.py`): a
   damage post in a campaign, and the public post of a hit typed with `/keeper adjust hp:-N` or `/adjust hp:-N` (a
   quiet one carries none), carry Tough Guy's buttons for a hero holding it with talents in force: **Tough Guy (10

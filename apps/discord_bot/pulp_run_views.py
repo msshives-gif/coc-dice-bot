@@ -36,6 +36,8 @@ def controls(conn, roll, db_path, lang, opposed=None):
                 caller = _lang(db_path, actor, getattr(interaction, "locale", None))
                 try:
                     with get_conn(db_path) as c, one_tx(c) as tx:
+                        from cocbot.campaigns.standing import require_pulp
+                        require_pulp(tx, roll.campaign_id)
                         if hit is None:
                             hero = runs.end_fight(tx, actor, run.run_id)
                         else:

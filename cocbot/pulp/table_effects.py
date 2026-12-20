@@ -135,7 +135,7 @@ def bout_due(conn, roll) -> Optional[Tuple[str, "data.Part"]]:
     it stands (the consequence the roll's message shows), for a participant's roll in a campaign; else None."""
     from cocbot.pulp import roll_talents as RT
     if (roll is None or roll.campaign_id is None or roll.investigator_id is None
-            or getattr(roll, "luck_scope", None) != "campaign" or roll.replaced_by is not None):
+            or getattr(roll, "luck_scope", None) != "campaign" or roll.replaced_by or roll.pushed_by):
         return None
     if RT.replaced_by(conn, roll.id) is not None:
         return None

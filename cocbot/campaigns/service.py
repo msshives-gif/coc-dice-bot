@@ -926,6 +926,43 @@ class CampaignService:
                                  "AND reverted_by_event_id IS NULL AND (kind='belief' OR belief_source IS NOT NULL)",
                                  (investigator_id, event_id)).fetchone() is not None
 
+    last_fatal_roll: Optional[int] = None
+
+    def _undo_fatal(self, actor, cid, entry, group, reason):
+        from cocbot.pulp.states import after_revert, later_lines, held, DEAD, STABILISED, DYING
+        from cocbot.pulp.one_tx import one_tx
+        ruling, death, removal, hp = group
+        iid = entry.investigator.id
+        with one_tx(self.conn) as tx:
+            svc = CampaignService(tx)
+            svc.require_keeper(actor, cid)
+            receipt = svc._event(cid, ruling)
+            if receipt.reverted_by_event_id is not None:
+                raise InvalidState(Msg("already_reverted"))
+            later = [e for e in later_lines(tx, cid, iid, ruling) if e not in group]
+            if later:
+                raise InvalidState(self._newest_first(cid, entry.investigator.name, later))
+            current = held(tx, cid, iid).get(DEAD)
+            if (not current or current.source != (hp or ruling) or svc._participant(cid, iid).hp != 0
+                    or current.condition_id != svc._event(cid, death).ref_id):
+                raise InvalidState(Msg("fx17c2_patient_changed"))
+            # Undo Dead explicitly. A fresh condition_remove would block a later undo of the original hit.
+            tx.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                       "WHERE condition_id=?", (str(actor), current.condition_id))
+            back = svc._log(cid, actor, "revert", iid, "condition", svc._event(cid, death).new_value, None,
+                            reason, ref_id=current.condition_id, reverts=death)
+            tx.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id IN (?,?)",
+                       (back, ruling, death))
+            if hp:
+                svc._set_value(cid, iid, "hp", 1, actor)
+                back = svc._log(cid, actor, "revert", iid, "hp", 0, 1, reason, reverts=hp)
+                tx.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, hp))
+            self.last_states = after_revert(svc, cid, iid, hp or ruling, 0, int(bool(hp)), actor)
+            if (STABILISED if hp else DYING) not in held(tx, cid, iid):
+                raise InvalidState(Msg("fx17c2_patient_changed"))
+            self.last_fatal_roll = receipt.ref_id
+            return svc._event(cid, back)
+
     def revert(self, actor_id: object, campaign_id: int, event_id: int, reason: Optional[str] = None) -> Event:
         """Undo a resource change, condition change or conversion by recording a new, opposite event.
 
@@ -938,6 +975,7 @@ class CampaignService:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
         reason = self._clean_reason(reason)
         self.last_states, self.last_withdrawn = (), None
+        self.last_fatal_roll = None
         self.last_hardened_withdrawn = False
         self.last_belief_restored = False
         self.last_arrived_kept = ()
@@ -950,6 +988,10 @@ class CampaignService:
         if not ev.revertible:
             raise InvalidState(self._mythos_way(Msg("not_revertible"), ev))
         entry = self.entry(actor_id, campaign_id, ev.investigator_id)  # participant must still be active
+        group = self.conn.execute("SELECT ruling, death, removal, temporary_hp FROM fatal_rulings "
+                                  "WHERE death=? OR removal=? OR temporary_hp=?", (ev.id, ev.id, ev.id)).fetchone()
+        if group:
+            return self._undo_fatal(actor_id, campaign_id, entry, group, reason)
         if ev.kind == "hp_hit" or (ev.kind in ("resource", RECOVERY_EVENT) and ev.field == "hp"):
             from cocbot.pulp.states import later_lines      # fix run X: hit points are reverted newest first
             later = later_lines(self.conn, campaign_id, ev.investigator_id, ev.id)

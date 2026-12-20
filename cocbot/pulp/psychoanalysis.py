@@ -89,6 +89,16 @@ def offer_fumble(conn, roll) -> bool:
     return _scope(roll) and is_fumble(roll) and not fumble_done(conn, roll.id) and bool(patients(conn, roll))
 
 
+def offer_failure(conn, roll) -> bool:
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.rulesets import PULP
+    roll = as_psy(roll)
+    return (_scope(roll) and not roll.pushed_by and not roll.met and not is_fumble(roll)
+            and roll.rules.ruleset != PULP and not treat_done(conn, roll.id)
+            and CampaignService(conn).channel_rules(roll.campaign_id)[1].ruleset != PULP
+            and bool(patients(conn, roll)))
+
+
 def barred(conn, campaign_id: int, healer_id: int, patient_id: int) -> bool:
     """The healer fumbled a treatment of this patient in this campaign (not reverted)."""
     return conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND kind=? AND investigator_id=? AND "
@@ -103,14 +113,20 @@ class TreatAgain(InvalidState):
     """Batch 16 S-9: the patient was treated less than a game month ago (standard 7e, Keeper Rulebook p. 72): the
     press asks "Treat anyway?" first. ``day``: the game day of that treatment."""
 
-    def __init__(self, msg, day: int):
+    def __init__(self, msg, day: int, event: int):
         super().__init__(msg)
         self.day = int(day)
+        self.event = event
 
 
 def last_treated_day(conn, campaign_id: int, patient_id: int) -> Optional[int]:
-    """Batch 16 S-9 (Keeper Rulebook p. 72: therapy of a patient once a game month, whoever the analyst): the game day
-    of the patient's latest treatment or applied fumble whose Sanity line was not reverted, when less than a game
+    last = _recent(conn, campaign_id, patient_id)
+    return last[0] if last else None
+
+
+def _recent(conn, campaign_id, patient_id):
+    """Batch 16 S-9 (Keeper Rulebook p. 72: therapy of a patient once a game month, whoever the analyst): day and id
+    of the patient's latest course whose Sanity line was not reverted, when less than a game
     month before today; None otherwise, or when the campaign keeps no game days."""
     from cocbot.campaigns.sanity_day import GAME_DAY, current_day
     if not days_kept(conn, campaign_id):
@@ -128,8 +144,41 @@ def last_treated_day(conn, campaign_id: int, patient_id: int) -> Optional[int]:
         d = conn.execute("SELECT new_value FROM campaign_events WHERE campaign_id=? AND kind=? AND event_id<? "
                          "ORDER BY event_id DESC LIMIT 1", (int(campaign_id), GAME_DAY, int(ev))).fetchone()
         day = int(d[0]) if d is not None and str(d[0]).isdigit() else 0
-        return day if today - day < MONTH_DAYS else None
+        return (day, ev) if today - day < MONTH_DAYS else None
     return None
+
+
+def _monthly(svc, cid, patient, confirmed):
+    from cocbot.rulesets import PULP
+    if svc.channel_rules(cid)[1].ruleset == PULP:
+        return
+    last = _recent(svc.conn, cid, patient.id)
+    if last and confirmed != last[1]:
+        day, event = last
+        raise TreatAgain(Msg("b16s_psy_again", name=patient.name, day=day), day, event)
+
+
+def record_failure(conn, actor, roll_id, patient_id, confirmed):
+    """Inside the picker's transaction. A failed monthly attempt changes no score."""
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.campaigns.standing import require_roll
+    from cocbot.rolls.service import RollService
+    roll = RollService(conn)._get(roll_id)
+    if not offer_failure(conn, roll):
+        raise InvalidState(Msg("fx17w_therapy_changed"))
+    svc = CampaignService(conn)
+    cid = roll.campaign_id
+    svc.require_keeper(actor, cid)
+    require_roll(conn, roll)
+    if patient_id == roll.investigator_id:
+        raise InvalidState(Msg("am_psy_self"))
+    patient = svc.entry(actor, cid, patient_id).investigator
+    _check_bar(conn, roll, patient)
+    if permanently_insane(conn, cid, patient.id):
+        raise InvalidState(Msg("sw_s_psy_permanent", name=patient.name))
+    _monthly(svc, cid, patient, confirmed)
+    svc._log(cid, actor, TREAT_EVENT, patient.id, "san", "unchanged", roll.subject_label, ref_id=roll_id)
+    return patient.name
 
 
 def _check_bar(conn, roll, patient) -> None:
@@ -186,10 +235,10 @@ class Treated:
 
 
 def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: int, rng,
-          anyway: bool = False) -> Treated:
+          anyway: Optional[int] = None) -> Treated:
     """Treat: the roll's success given to one other active participant, the roller as actor. Batch 16 S-9: in a
     standard 7e campaign that keeps game days, a patient treated less than a game month ago raises TreatAgain unless
-    ``anyway`` (the second press)."""
+    ``anyway`` names that treatment's event (the second press)."""
     from cocbot.campaigns.quick_adjust import quick_adjust
     from cocbot.rolls.service import RollService
     raw = RollService(conn)._get(int(roll_id))
@@ -222,10 +271,7 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
         pulp[0] = svc.channel_rules(roll.campaign_id)[1].ruleset == PULP
         if not pulp[0] and permanently_insane(svc.conn, roll.campaign_id, view.id):
             raise InvalidState(Msg("sw_s_psy_permanent", name=view.name))     # sweep S, S8: Keeper Rulebook p. 164
-        if not pulp[0] and not anyway:      # batch 16 S-9 (K p. 72): once a game month per patient, counted
-            last = last_treated_day(svc.conn, roll.campaign_id, view.id)
-            if last is not None:
-                raise TreatAgain(Msg("b16s_psy_again", name=view.name, day=last), last)
+        _monthly(svc, roll.campaign_id, view, anyway)
         return ctx.campaign, view
 
     def after(svc, camp, inv, changes) -> None:
@@ -253,14 +299,14 @@ class BoutPending(InvalidState):
         self.name, self.event = name, bout[0]
 
 
-def apply_fumble(conn, keeper_id: object, roll_id: int, patient_id: int, rng, *, answer=None) -> Fumbled:
+def apply_fumble(conn, keeper_id: object, roll_id: int, patient_id: int, rng, *, answer=None, anyway=None) -> Fumbled:
     """A Keeper settles the fumble, including any answer (bout event id, over) for this patient."""
     from cocbot.pulp.one_tx import one_tx
     with one_tx(conn) as tx:
-        return _fumble(tx, keeper_id, roll_id, patient_id, rng, answer)
+        return _fumble(tx, keeper_id, roll_id, patient_id, rng, answer, anyway)
 
 
-def _fumble(conn, keeper_id, roll_id, patient_id, rng, answer):
+def _fumble(conn, keeper_id, roll_id, patient_id, rng, answer, anyway):
     from cocbot.campaigns.sanity_bouts import open_bout, end_bout
     from cocbot.campaigns.service import CampaignService
     from cocbot.campaigns.standing import require_roll
@@ -278,6 +324,7 @@ def _fumble(conn, keeper_id, roll_id, patient_id, rng, answer):
         raise InvalidState(Msg("am_psy_self"))
     view = svc.entry(keeper_id, roll.campaign_id, int(patient_id)).investigator
     _check_bar(conn, roll, view)
+    _monthly(svc, camp.id, view, anyway)
     bout = open_bout(conn, camp.id, view.id)
     if answer is not None and (not bout or bout[0] != answer[0]):
         raise InvalidState(Msg("fx17c2_therapy_stale"))

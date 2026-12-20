@@ -5510,13 +5510,13 @@ CATALOG: Dict[str, tuple] = {
     "b16b_dead_by_hand": ("Nothing changed. Never repeat a roll because a button expired. Use the original result.\n"
                           "• **Belief** — use `/keeper change` for Believer and `/keeper adjust` for any Sanity still owed.\n"
                           "• For unrolled attack damage, open `/rolls roll:<number>` in the attack’s channel for **Roll damage**.\n"
-                          "• **Heal**, **Treat** or **Treat anyway** — the Keeper applies the HP or Sanity change with `/keeper adjust`. Use `/roll` only for dice still due.\n"
+                          "• **Heal**, **Treat** or **Treat anyway** — use `/keeper adjust` for HP or Sanity and `/roll` for dice still due. In standard 7e, adjusting HP alone is not First Aid for a dying patient. Give 1 temporary HP and mark Stabilised and Unconscious in `/keeper panel`. Track these manually. Roll CON hourly until Medicine succeeds. On failure take back that HP, replace Stabilised with Dying and roll CON each round.\n"
                           "• **Tough Guy** — the Keeper checks History in `/keeper panel`, then uses `/keeper adjust` for any outstanding Luck cost and HP correction. Count each payment and reduction once.\n"
                           "• **Wakes up** — the Keeper removes Unconscious in `/keeper panel`. Use that panel for other conditions too.",
         "没有发生变动。按钮失效时切勿重掷，请沿用原结果。\n"
         "• **信仰**用 `/keeper change` 修改信徒状态，用 `/keeper adjust` 补扣应失的理智。\n"
         "• 攻击尚未掷伤害时，在原频道用 `/rolls roll:<编号>` 找回**掷伤害**按钮。\n"
-        "• **治疗**、**心理分析**或**仍要治疗**时，守秘人用 `/keeper adjust` 调整生命值或理智值。只有尚未掷的骰子才用 `/roll`。\n"
+        "• **治疗**、**心理分析**或**仍要治疗**时，用 `/keeper adjust` 调整生命值或理智值，用 `/roll` 补掷。标准七版中，仅加生命值不能代替对濒死者的急救。给予1点临时生命值，在 `/keeper panel` 手动标记并追踪已稳定及昏迷。医学成功前每小时检定体质，失败则扣除该点，将已稳定改为濒死，改为每轮检定体质。\n"
         "• **硬汉（Tough Guy）**由守秘人先在 `/keeper panel` 核对历史，再用 `/keeper adjust` 补扣未付的幸运或修正生命值。费用和减伤各计一次。\n"
         "• **醒来**时，守秘人在 `/keeper panel` 移除昏迷状态。其他状态也可在这里处理。"),
     "fx17c_emergency": ("If the patient starts dying again and survives to the next round, First Aid can be tried again without pushing. A Medicine success is still needed (Keeper Rulebook pp. 65, 120–121).",
@@ -5987,6 +5987,23 @@ CATALOG: Dict[str, tuple] = {
     "fx17a2_refused": ("{why} Ask the Keeper to set this skill with `/keeper change`.",
         "{why}请让守秘人用 `/keeper change` 设置这项技能。"),
     "fx17a2_warning": ("⚠️ Keeper override. {why}", "⚠️ 守秘人已破例修改。{why}"),
+    "fx17w_month": ("Record this month’s treatment…", "登记本月治疗…"),
+    "fx17w_reopened": ("Keeper, reconsider treatment #{id} for **{name}**. Does the patient die?",
+                       "守秘人，请重新裁定 **{name}** 的治疗（#{id}）。患者是否死亡？"),
+    "fx17w_patient": ("Who received this month’s unsuccessful treatment from {healer}?",
+                      "本月由 {healer} 进行的这次失败治疗，患者是谁？"),
+    "fx17w_recorded": ("Recorded Psychoanalysis #{id} as **{name}**’s treatment this month. Sanity is unchanged.",
+                       "已将心理分析 #{id} 登记为 **{name}** 本月的治疗。理智值不变。"),
+    "fx17w_therapy_changed": ("This roll can no longer be recorded as a failed treatment.",
+                              "此检定已无法登记为失败的治疗。"),
+    "fx17w_prompt_changed": ("The party prompt changed. Check the panel and prompt again.",
+                             "团队提示已更改。请核对面板后重新发出提示。"),
+    "fx17w_psychic": ("Psychic Power", "超能力"),
+    "fx17w_override": ("{keeper} set **{name}**’s Psychic Power to {skill}.",
+                       "{keeper} 将 **{name}** 的超能力改为 {skill}。"),
+    "fx17w_funded": ("The previous power, {skill}, keeps its points.", "原超能力 {skill} 仍保留点数。"),
+    "fx17w_power": ("{skill} still has points. Clear that skill first or ask the Keeper.",
+                    "{skill} 仍有点数。请先清空该技能或请守秘人处理。"),
     "fx17a2_skipped": ("{skill} was skipped and its tick cleared. {why}",
         "已跳过{skill}并清除其成长标记。{why}"),
     # --- b16d: dual wielding, throws, assault rifles, slugs, firearms reference (batch 16, lane D) ------------------

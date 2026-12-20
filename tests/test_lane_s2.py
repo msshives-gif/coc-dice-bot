@@ -89,6 +89,21 @@ class LaneS2Tests(rs.RsBase):
         self.press(buttons.belief_button, KEEPER)
         self.assertEqual((self.inv().skills["cthulhu_mythos"], self.values()[2], self.lost_today()), (9, 50, (10, 12)))
 
+    def test_reverting_only_belief_leaves_five_points_and_one_int_decision(self):
+        from cocbot.campaigns.service import CampaignService
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Believer", "no")
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "3")
+        first = self.adjust(san="-5")[2]["view"].buttons
+        combined = self.press(first.belief_button, KEEPER).response.calls[0][2]["view"].buttons
+        deduction = self.last_event()
+        play.feed(5, 2, 3)
+        self.press(combined.int_button, ALICE)
+        CampaignService(self.reader).revert(KEEPER, self.cid, deduction)
+        self.assertEqual(self.conditions(), [("Temporarily insane (3 hours)", "temporary")])
+        play.feed(5, 9)
+        self.press(first.int_button, ALICE)
+        self.assertEqual(self.q("SELECT natural FROM rolls"), [(25,)])
+
     def test_voluntary_belief_waits_for_the_keeper_during_a_bout(self):
         from apps.discord_bot.belief_views import choose
         from apps.discord_bot.views import Ctx

@@ -74,6 +74,8 @@ def con_view(db_path, hero, damage, lang, preview_id):
         user, guild, channel = interaction.user.id, interaction.guild_id, interaction.channel_id
         try:
             with get_conn(db_path) as conn, one_tx(conn) as tx:
+                from cocbot.campaigns.standing import require_pulp
+                require_pulp(tx, cid)
                 plan = plan_check(tx, user, guild, channel, "CON")
                 inv = plan.target.investigator
                 if (not inv or inv.id != iid or (plan.campaign.id if plan.campaign else None) != cid

@@ -34,6 +34,18 @@ class TalentChoiceTests(_Base):
         self.pulp_cmd("talents", listing)
         self.assertIn("**Psychic Power: Telekinesis**", listing.response.calls[0][1][0])
 
+    def test_funded_power_cannot_be_renamed(self):
+        from cocbot.pulp.service import PulpService
+        from cocbot.characters.service import InvalidState
+        self.give("psychic_power")
+        with self.conn() as conn:
+            pulp = PulpService(conn)
+            pulp.set_talent_choice(ALICE, self.inv().id, "psychic_power", "telekinesis")
+            self.skill("Telekinesis", 61)
+            with self.assertRaises(InvalidState):
+                pulp.set_talent_choice(ALICE, self.inv().id, "psychic_power", "divination")
+        self.assertEqual(self.inv().talents[0].note, "telekinesis")
+
     def test_fast_load_line_only_on_the_chosen_firearm(self):
         self.give("fast_load")
         from cocbot.pulp.service import PulpService

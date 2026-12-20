@@ -1,7 +1,6 @@
 """Confirm an MP shortfall once, before any part of a typed adjustment is written."""
 from __future__ import annotations
 
-from dataclasses import replace
 
 import discord
 
@@ -89,9 +88,7 @@ class MagicChoice(OwnedView):
                 before = quick_adjust(conn, actor, self._resolve, {"hp": raw["hp"]}, self.reason, self.quiet)
             raw["hp"] = f"-{self.short}"
         result = quick_adjust(conn, actor, self._resolve, raw, self.reason, self.quiet,
-                              mp_over=self.keeper, magic_hit=pay)
-        if before:
-            result = replace(result, changes=before.changes + result.changes, states=before.states + result.states)
+                              mp_over=self.keeper, magic_hit=pay, prior_hp=before)
         news = assess(conn, actor, self.cid, self.iid, result.san_event, self.ctx.lang)
         here = CampaignService(conn).campaign_for_channel(self.ctx.channel_id)
         public = self.console or (not self.quiet and here is not None and here.id == self.cid and result.posted)
@@ -110,7 +107,7 @@ class MagicChoice(OwnedView):
             result, news, public = out
             note = render("fx17c3_paid" if pay else "fx17c3_stopped", ctx.lang, short=self.short)
             await _post(ctx.db_path, it, result, ctx.lang, public, actor=ctx.owner_id, assessed=news,
-                        said="\n".join(filter(None, (said, note))), console=self.console, tough=not pay)
+                        said="\n".join(filter(None, (said, note))), console=self.console, tough=not pay or bool(result.prior_hp))
 
         try:
             with get_conn(ctx.db_path) as db, one_tx(db) as conn:

@@ -198,6 +198,8 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         from cocbot.rolls.improvement import offer as offer_tick
         tick = offer_tick(conn, roll)                 # lane B3: the improvement tick, for the roller
         treat, psyf = offer_treat(conn, roll), offer_psy_fumble(conn, roll)     # lane Am: Psychoanalysis
+        from cocbot.pulp.psychoanalysis import offer_failure
+        failed_therapy = offer_failure(conn, roll)
         from apps.discord_bot.combat_views import damage_choices
         damage = damage_choices(conn, roll)           # lane CB: Roll damage, for the roller (batch 15: one weapon)
         from apps.discord_bot.pulp_run_views import controls
@@ -207,7 +209,8 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         failure = current(conn, roll)
         injury = failure.damage if failure else None
         eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(fatal)
-                                     + int(bool(psychic)) + int(tick) + int(treat) + int(psyf) + n_damage + bool(injury))
+                                     + int(bool(psychic)) + int(tick) + int(treat) + int(psyf or failed_therapy)
+                                     + n_damage + bool(injury))
         from cocbot.combat_luck import on_a_post
         if eligible and on_a_post(conn, roll):      # fix run FX15L, L-1: its Luck is spent from the post it is in
             eligible = False
@@ -215,11 +218,21 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         from apps.discord_bot.pulp_table_next import offer_bout
         bout = offer_bout(conn, roll)           # lane Nt, T6: a declared insane talent failed, a bout due
     if (not eligible and not display.buttons and not sanity and not push and not fumble and not heal and not bout
-            and not psychic and not tick and not treat and not psyf and not damage and not fatal and not run_buttons and not injury):
+            and not psychic and not tick and not treat and not psyf and not failed_therapy
+            and not damage and not fatal and not run_buttons and not injury):
         return None
     view = LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
                           push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick, treat=treat,
                           psy_fumble=psyf, damage=damage, fatal=fatal, injury=injury)
+    if failed_therapy:
+        from apps.discord_bot.pulp_next import press_psy_fumble
+        view.therapy_button = discord.ui.Button(label=label("fx17w_month", lang, 80))
+
+        async def record(interaction):
+            caller = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
+            await press_psy_fumble(view, interaction, caller, failed=True)
+        view.therapy_button.callback = record
+        view.add_item(view.therapy_button)
     if run_buttons:
         run_buttons(view)
     return view

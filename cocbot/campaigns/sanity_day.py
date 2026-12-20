@@ -493,7 +493,7 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
     """After a SAN change was reverted or a loss reduced with Luck (inside the caller's transaction), one rule for the
     whole day (docs/PULP.md "Sanity over a day"):
 
-    * a loss made today, reverted or reduced: its temporary insanity goes when it was reverted; an indefinite insanity
+    * a loss made today, reverted or reduced: an INT onset needs five points left across the encounter. An indefinite insanity
       set today goes when today's total is now under today's threshold, a permanent one set today when Sanity is
       above 0 again (whichever of today's losses was touched); a condition the Keeper already removed is left as it is;
     * a change of an earlier day (fix run Y, Y3: for a reduction's give-back, the day of its loss) changes no insanity
@@ -544,6 +544,9 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
         for ins, key, label, cond, ref in rows:
             if key == TEMPORARY:
                 gone = reverted and _int(ref) == int(event_id)
+                if ref and _source(conn, int(ref)) == _source(conn, event_id) and int_rolled(
+                        conn, campaign_id, investigator_id, event_id):
+                    gone = shock_loss(conn, event_id) < INT_LOSS
             elif key == INDEFINITE:
                 gone = st.threshold is None or st.lost < st.threshold
             else:
@@ -595,24 +598,33 @@ def _encounter(conn, event_id: int) -> int:
     return int(row[0] or 0) if row else 0
 
 
+def _source(conn, event_id: int) -> int:
+    return _encounter(conn, event_id) or int(event_id)
+
+
+# A decision belongs to its encounter even after a deduction is undone and charged again.
+# Only the standing deduction counts toward the amount or owns a pending INT button.
+SHOCK_IDS = "SELECT :first UNION ALL SELECT event_id FROM campaign_events WHERE belief_source=:first"
+
+
 def shock_loss(conn, event_id: int) -> int:
     """Two lines for first-hand belief count separately for the day, together for one INT roll."""
-    source = _encounter(conn, event_id)
-    return loss_left(conn, event_id) + (loss_left(conn, source) if source else 0)
+    return sum(loss_left(conn, ev) for ev in set(shock_events(conn, event_id)))
 
 
 def shock_events(conn, event_id: int) -> Tuple[int, int]:
     """The encounter and belief lines, or the same event twice. One horror has one set of buttons."""
-    first = _encounter(conn, event_id) or int(event_id)
+    first = _source(conn, event_id)
     row = conn.execute("SELECT event_id FROM campaign_events WHERE belief_source=? AND kind='resource' "
                        "AND reverted_by_event_id IS NULL", (first,)).fetchone()
     return first, int(row[0]) if row else first
 
 
 def int_rolled(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, event_id: int) -> bool:
-    return conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND kind=? "
-                        "AND ref_id IN (?,?)", (int(campaign_id), int(investigator_id), INT_ROLL,
-                                                *shock_events(conn, event_id))).fetchone() is not None
+    return conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=:cid AND investigator_id=:iid "
+                        f"AND kind=:kind AND ref_id IN ({SHOCK_IDS})",
+                        dict(cid=campaign_id, iid=investigator_id, kind=INT_ROLL,
+                             first=_source(conn, event_id))).fetchone() is not None
 
 
 def check_int(conn: sqlite3.Connection, user_id: object, news: News, keeper: bool = False) -> None:
@@ -912,10 +924,11 @@ def same_loss_gain(conn: sqlite3.Connection, insanity_event: int) -> bool:
     if r is None or r[0] is None:
         return False
     return conn.execute(
-        "SELECT 1 FROM campaign_events m JOIN campaign_events i ON i.event_id = m.ref_id WHERE m.kind=? AND i.kind=? "
-        "AND i.ref_id IN (?,?) AND i.event_id<>? AND NOT EXISTS (SELECT 1 FROM campaign_events b WHERE b.kind=? AND "
-        "b.ref_id=m.event_id)", (MYTHOS, INSANITY, *shock_events(conn, r[0]), int(insanity_event),
-                                 MYTHOS_BACK)).fetchone() is not None
+        "SELECT 1 FROM campaign_events m JOIN campaign_events i ON i.event_id=m.ref_id "
+        f"WHERE m.kind=:gain AND i.kind=:ins AND i.ref_id IN ({SHOCK_IDS}) AND i.event_id<>:event "
+        "AND NOT EXISTS (SELECT 1 FROM campaign_events b WHERE b.kind=:back AND b.ref_id=m.event_id)",
+        dict(gain=MYTHOS, ins=INSANITY, first=_source(conn, r[0]), event=insanity_event,
+             back=MYTHOS_BACK)).fetchone() is not None
 
 
 # --- fix run Y, Y1: a loss post's buttons die with their loss -----------------------------------------------------
@@ -928,7 +941,7 @@ def insanity_refusal(conn: sqlite3.Connection, insanity_event: int, name: str) -
                      (int(insanity_event), INSANITY)).fetchone()
     if r is None:
         return Msg("event_not_found")
-    if r[0] is not None and _reverted(conn, int(r[0])):
+    if r[0] is not None and _reverted(conn, int(r[0])) and shock_loss(conn, int(r[0])) == 0:
         return Msg("fx_y_mythos_reverted", name=name)
     gone = conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (WITHDRAWN, int(insanity_event)))
     if gone.fetchone() is not None:
@@ -968,7 +981,7 @@ def loss_bout_refusal(conn: sqlite3.Connection, campaign_id: int, investigator_i
         return closed
     r = conn.execute("SELECT old_value, new_value FROM campaign_events WHERE event_id=?", (int(loss_event),)).fetchone()
     is_loss = r is not None and r[0] is not None and r[1] is not None and (_int(r[1]) or 0) < (_int(r[0]) or 0)
-    if is_loss and loss_left(conn, loss_event) <= 0:
+    if is_loss and shock_loss(conn, loss_event) <= 0:
         return Msg("fx_y_bout_reverted", name=name)
     if bout_rolled(conn, loss_event):
         return Msg("fx13s_bout_rolled", name=name)

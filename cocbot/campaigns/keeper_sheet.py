@@ -52,10 +52,10 @@ class KeeperChange:
     campaign_name: str
     investigator_id: int
     name: str
-    kind: str                       # "char" | "skill"
+    kind: str                       # "char" | "skill" | "belief" | "power"
     key: str                        # STR..EDU, or a skill key
-    old: int
-    new: int
+    old: Optional[int | str]
+    new: int | str
     asked: Optional[int]            # the signed change typed (+5), None for a value set
     reason: Optional[str]
     follows: Tuple[Tuple[str, object, object], ...] = field(default_factory=tuple)   # (what, before, after)
@@ -159,6 +159,28 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
         from cocbot.campaigns.belief import correct
         return correct(conn, actor_id, campaign_id, investigator_id, value, clean)
     inv = entry.investigator
+    if str(what).strip().casefold() in ("psychic power", "psychic_power", "灵能", "超能力"):
+        from cocbot.characters.service import touch
+        from cocbot.pulp.psychic_points import TALENT, chosen, leaving_power
+        from cocbot.pulp.service import PulpService
+        from cocbot.ui.pulp_text import talent_display
+        _, power = _target(conn, value)
+        if TALENT not in inv.talents:
+            raise InvalidState(Msg("talent_not_held", key=Msg("fx17w_psychic")))
+        if power not in PulpService(conn).choice_options(TALENT, inv.id):
+            raise ValidationError(Msg("hc_choice_not_offered", talent=Msg("fx17w_psychic")))
+        old = chosen(inv.talents)
+        touch(conn, inv.id)
+        repo.set_talent_note(conn, inv.id, TALENT, power)
+
+        def shown(hero):
+            return talent_display(next(t for t in hero.talents if t == TALENT))
+
+        svc._log(campaign_id, actor_id, "pulp_talent_choice", inv.id, "talent",
+                 shown(inv), shown(repo.get(conn, inv.id)), clean)
+        warning = Msg("fx17w_funded", skill=old) if leaving_power(inv, power) else None
+        return KeeperChange(campaign_id, camp.name, inv.id, inv.name, "power", TALENT, old, power, None,
+                            clean, skill_warning=warning)
     kind, key = _target(conn, what)
     relative, n = parse_value(value)
     if kind == "char":

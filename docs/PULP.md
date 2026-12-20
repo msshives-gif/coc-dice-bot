@@ -446,9 +446,11 @@ who names no one gets a plain result. The result names that investigator. What a
   the condition set, keyed to that loss), and the roll's line tells the Keeper to take nothing by hand. Fix FX13S: that
   point is part of the bout just rolled (p. 77): its post offers no other bout, also when it is the loss that takes the
   day's total to a fifth (the indefinite insanity is set and said, its bout is this one), and no "another bout" line is
-  logged for it. Luck can turn failure into success before the Keeper rolls the bout, which withdraws the offer.
-  Once the bout is recorded, even an open Luck menu refuses the spend across the roll, its replacements and its push
-  (our order of play, Pulp Cthulhu pp. 60, 77).
+  logged for it. Only the latest result after a push, replacement or Luck can offer a bout. Success withdraws
+  the offer. Once the Keeper rolls the bout or applies an insane talent’s injury, the whole chain is closed
+  to pushes, replacements and Luck, including open menus (our order of play, Pulp Cthulhu pp. 60, 77).
+  Old Pulp offers, including the bout, injury, Insane Constitution and fight controls, check the campaign’s
+  current rules at the press. A change to standard 7e cancels those offers.
 - **Roll a phobia** / **Roll a mania** (sweep S): a bout result that gives a new phobia or mania (Pulp's and the 7e
   tables') carries, beside **Add as condition**, a button that rolls 1D100 on the Keeper Rulebook's list (pp. 160-161,
   names only, English and Chinese); its post has its own **Add as condition**, which adds the bout's condition named
@@ -479,6 +481,10 @@ only; until a choice is made it shows on every skill it names. `/pulp talents` a
 to make or change a choice; a finished hero's change is written to the history of each active campaign it plays in
 ("talent choice") and posted when made there. A creation talent kept while the others change keeps its choice. The
 lines a roll message builds from its recorded talent rows (the automatic die) name the talent without its choice.
+
+On a finished hero, clear the old power’s skill points before changing the named power or removing Psychic
+Power. A Keeper can use `/keeper change` with **Psychic Power** and the new power’s name. The post warns
+when the previous skill keeps points. Existing sheets keep their scores (our reading of pp. 20, 25, 83–86).
 
 ### Talents in play
 
@@ -1122,7 +1128,8 @@ On a failed pushed First Aid or Medicine check, a healer or Keeper can name a dy
 Only a Keeper can settle the roll. The original Pulp First Aid picker still lets a Keeper apply death directly
 (Pulp Cthulhu p. 66). In standard 7e the temporary hit point from First Aid still counts as dying for this purpose
 and is lost on death (Keeper Rulebook pp. 69, 120–121). Extending the Medicine ruling to standard First Aid and
-Pulp Medicine is our reading.
+Pulp Medicine is our reading. Reverting **Dead** in History undoes the whole ruling, restores Dying or
+Stabilised with its temporary HP, leaves Unconscious in place and offers the Keeper the decision again.
 
 For a Pulp hero playing in a Pulp campaign (pp. 66-67; items 2.16, 2.17, 2.3; a standard 7e campaign holds the 7e
 states instead, docs/CAMPAIGNS.md section 3), wherever an applied hit's outcome is
@@ -1161,7 +1168,7 @@ condition, these and the insanities of "Sanity over a day", are described togeth
   (`/check CON`, or a party prompt's CON roll, the player's press or a Keeper's) made by a hero whose roll is due is
   that roll, read once as the button reads it: a failure marks Unconscious and its follow-up carries **Stay conscious
   (Luck)**, on every one of those paths. Due means (fix FX16C, ours: the book says nothing of a later check): the hit is
-  the hero's newest hit point line of any kind (a heal, a revert or any later change ends it), not reverted, of at least
+  in the hero's newest HP adjustment (a later adjustment or revert ends it), still standing, of at least
   half the maximum, leaving the hero above 0, written by a hit (`/adjust`, `/keeper adjust`, the Console, `/pulp
   wound`, a damage **Apply**; never a Pulp table result's **Apply**, the Battered halving among them) on the campaign's
   current game day, with no such CON roll judged since, and the hero above 0 and not marked Unconscious, Dying or Dead
@@ -1370,7 +1377,9 @@ The Keeper can correct the flag without changing Sanity with `/keeper change`, *
   line linked to the encounter when there was one. Each point counts once toward the day’s fifth. Combine
   the two losses for a single INT roll at 5 or more, unless Sanity has reached 0. Use the belief post for
   that roll. At 0 the bot marks permanent insanity. Revert the belief loss first to undo the deduction and
-  restore non-belief, unless the Keeper has since corrected the flag. Even a free conversion has its own
+  restore non-belief, unless the Keeper has since corrected the flag. If the encounter alone still costs
+  at least 5, its INT result and any temporary insanity stand. A second INT roll is never offered for the
+  same encounter. Even a free conversion has its own
   reversible line. A standing encounter can trigger belief again after a revert while its button is live
   that day. For expired posts or earlier days use `/keeper change` for belief and `/keeper adjust` for
   any Sanity still owed. Outside a campaign the sheet changes privately and the player handles the
@@ -1471,8 +1480,8 @@ and buttons); migration 118.
   afterwards carries its own); a revert that puts an insanity back (the reduction's give-back reverted from History, or
   a gain reverted) carries its bout buttons on the revert's post, unless that horror's bout was rolled already.
   After any revert or reduction of a Sanity loss one rule decides what is taken back, for the day, not per loss:
-  - *Temporarily insane* goes when the loss whose INT roll set it is reverted, whatever the numbers show (also when
-    Maximum Sanity keeps current Sanity from rising).
+  - *Temporarily insane* from an INT roll goes when the encounter’s remaining loss falls below 5.
+    Count the encounter and its belief deduction together, even when Maximum Sanity caps the refund.
   - *Indefinitely insane* or *Permanently insane* set today (the current game day) goes when today's total is now under
     today's fifth (indefinite) or Sanity is now above 0 (permanent), whichever of today's losses was touched.
   - An insanity from an earlier game day is never taken back automatically. A change of an earlier game day (for a
@@ -1586,8 +1595,9 @@ Item 3.7 (`cocbot/pulp/psychoanalysis.py`), for a participant's own roll in its 
   and a history line saying so. Once per roll. In a standard 7e campaign the post adds that formal therapy is once a
   game month and what a success can do in play (words only). Batch 16 S-9 (Keeper Rulebook p. 72: the patient's
   therapy, whoever the analyst): it is counted by the campaign's game days (`/keeper day`; ours: a month is 30 game
-  days). A successful treatment or an applied fumble counts for that patient, even at a Sanity limit. Reverting
-  its Sanity line cancels that treatment for the count. A **Treat** within 30 game days of the last treatment asks
+  days). Success and fumbles count even at a Sanity limit. Reverting the Sanity change cancels that
+  treatment for the count. For an ordinary failure the Keeper can **Record this month’s treatment** and
+  name the patient without changing Sanity (Keeper Rulebook pp. 72, 167). Any of these within 30 game days asks
   "Treat anyway?" with the game day of that treatment, and treats only on that second press. A campaign that keeps no
   game days says the rule in words only. Counting begins with the first `/keeper day` and includes treatments on day 1. Pulp's dime-store use (p. 38) names no such limit, so a Pulp campaign does not
   ask. Sweep S: in a standard 7e campaign
@@ -1595,7 +1605,8 @@ Item 3.7 (`cocbot/pulp/psychoanalysis.py`), for a participant's own roll in its 
   insanity (Pulp's dime-store benefit, p. 38), and a patient the bot holds as *Permanently insane* is refused in words
   before anything is rolled (p. 164). Batch 14 S-1: in a Pulp campaign too, a **Treat** of a patient holding
   *Permanently insane* is refused in words and nothing is written ("No Sanity gain while permanently insane", below).
-- A fumble carries **Apply the fumble** for the Keepers. If the patient may still be in a bout, the Keeper answers
+- A fumble carries **Apply the fumble** for the Keepers. Cancel the monthly question to leave this patient
+  untouched and the fumble unassigned. After any monthly confirmation, if a bout may still be running, answer
   the same question before anything is written (Keeper Rulebook p. 156). Either answer counts the treatment and
   bars the analyst. During the bout the patient loses no Sanity. Otherwise they lose 1D6 Sanity through
   the same writer (so the day's total, the insanity checks and **Roll INT** follow), and a history line records that
@@ -2329,7 +2340,9 @@ Other limits:
   **Roll damage** again, in the roll's own channel only (elsewhere it says where), so the round already spent is not
   spent twice. Keep the original roll. For a lost **Apply**, healing, treatment or Tough Guy choice, the Keeper
   checks History, uses `/roll` for any dice still due and enters outstanding changes with `/keeper adjust`. For
-  **Wakes up**, the Keeper removes Unconscious in `/keeper panel`. Fix run
+  emergency First Aid on a dying standard 7e patient, give 1 temporary HP and mark Stabilised and Unconscious
+  in `/keeper panel`. Those labels are manual. Roll CON hourly until Medicine succeeds. A failure removes that HP and restores Dying
+  (Keeper Rulebook pp. 120–121). For **Wakes up**, the Keeper removes Unconscious in `/keeper panel`. Fix run
   FX16 A: **Roll damage** is given to whoever may press it on the roll's own post (a Keeper of the campaign for a participant's
   roll, such as one rolled for an absent player: that Keeper gets the damage press and a line pointing to the player's
   own `/rolls` for the details, not the roll's details) and to the winning side of an opposed roll; a roll whose

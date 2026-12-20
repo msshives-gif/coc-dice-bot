@@ -154,7 +154,7 @@ def keeper_record(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     for t in earlier + own:
         part = t.part
         due, versus = False, (part.versus if part is not None else None)
-        if later is None and part is not None and roll is not None:
+        if later is None and part is not None and roll is not None and not roll.pushed_by:
             due, versus, _ = consequence(part, roll)
         out.append({"talent": t.talent_key, "part": t.part_id, "how": t.how, "effect": t.effect, "roll": t.roll_id,
                     "replaces": t.replaces_roll_id, "due": due, "versus": versus})
@@ -710,6 +710,11 @@ class RollTalentService:
                 Msg("rt_part_not_here", talent=name, subject=roll.subject_label)
         if getattr(roll, "combined", None) is not None:      # batch 16 R: no talent changes a combined roll after it
             return Msg("b16r_no_talent_after")
+        from cocbot.campaigns.standing import pulp_changed
+        if pulp_changed(self.conn, roll.campaign_id):
+            return Msg("fx17c_talent_rules")
+        if roll.pushed_by:
+            return Msg("push_already", id=roll.pushed_by)
         if roll.replaced_by is not None:
             return Msg("rt_apply_replaced", id=roll.replaced_by)
         from cocbot.rolls.improvement import developed

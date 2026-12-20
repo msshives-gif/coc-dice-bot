@@ -133,9 +133,9 @@ def bout_rolled(conn: sqlite3.Connection, loss_event: Optional[int]) -> bool:
     """Fix FX13S: a bout was rolled already for this loss (log_bout's ref_id)."""
     if loss_event is None:
         return False
-    from cocbot.campaigns.sanity_day import shock_events
-    return conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id IN (?,?)",
-                        (BOUT_EVENT, *shock_events(conn, loss_event))).fetchone() is not None
+    from cocbot.campaigns.sanity_day import SHOCK_IDS, _source
+    return conn.execute(f"SELECT 1 FROM campaign_events WHERE kind=:kind AND ref_id IN ({SHOCK_IDS})",
+                        dict(kind=BOUT_EVENT, first=_source(conn, loss_event))).fetchone() is not None
 
 
 def claim_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, table_key: str,

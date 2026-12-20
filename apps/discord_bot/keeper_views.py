@@ -673,6 +673,13 @@ def keeper_change_text(conn, res, keeper: object, lang: str) -> str:
     from cocbot.ui.quick_adjust_text import escape_markdown
 
     def one(code: str) -> str:
+        if res.kind == "power":
+            from cocbot.i18n import localized_names
+            names = localized_names(conn)
+            text = render("fx17w_override", code, names, keeper=mention(keeper), name=res.name, skill=res.new)
+            if res.skill_warning:
+                text += "\n" + render("fx17a2_warning", code, names, why=res.skill_warning)
+            return text + (f" — _{escape_markdown(res.reason)}_" if res.reason else "")
         if res.kind == "belief":
             from cocbot.campaigns.belief import status
             return render("fx17c3_correct", code, keeper=mention(keeper), name=res.name,
@@ -857,6 +864,13 @@ class HistoryView(OwnedView):
                 post += "\n" + t(self.ctx, "fx17x_reopened", id=reopened.id)
                 from apps.discord_bot.pulp_next import join_views
                 view = join_views(view, roll_view(self.ctx.db_path, reopened, reopened.investigator_name, self.ctx.lang))
+            if svc.last_fatal_roll:
+                from apps.discord_bot.pulp_next import reopened_choice, join_views
+                choice = reopened_choice(self.ctx, svc.last_fatal_roll, ev.investigator_id)
+                if choice:
+                    post += "\n" + t(self.ctx, "fx17w_reopened", name=self.names[ev.investigator_id],
+                                       id=svc.last_fatal_roll)
+                    view = join_views(view, choice)
             from apps.discord_bot.sanity_day_views import revert_bouts     # fix FX13S: an insanity back, its bout
             bout_lines, bout_view = revert_bouts(self.ctx.db_path, withdrawn, self.ctx.lang)
             post += "".join("\n" + line for line in bout_lines)

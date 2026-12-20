@@ -94,7 +94,11 @@ def current(conn, roll) -> Optional[Failure]:
 
 
 def applied(conn, roll) -> bool:
-    """History marks the exact HP event reverted in its transaction. Keep the receipt against replay."""
+    """A Keeper applied an injury that still stands (History marks the exact HP event when it is reverted; the receipt
+    stays against replay) or rolled Recall's bout anywhere on this chain."""
+    from cocbot.pulp.table_effects import bout_done
+    if roll.campaign_id is not None and bout_done(conn, roll.id):
+        return True
     return conn.execute("SELECT 1 FROM insane_failures f LEFT JOIN insane_injuries i "
                         "ON i.request_id=f.applied_request_id LEFT JOIN campaign_events e ON e.event_id=i.hp_event_id "
                         "WHERE f.roll_id=? AND f.applied_request_id IS NOT NULL AND e.reverted_by_event_id IS NULL",
@@ -134,12 +138,13 @@ def resisted_hit(conn, roll):
 def apply(conn, roll_id, actor, request_id):
     """Under one_tx. As for /keeper adjust, a direct injury bypasses equipment and uses the wound rules."""
     from cocbot.campaigns.quick_adjust import keeper_adjust
-    from cocbot.campaigns.standing import require_roll
+    from cocbot.campaigns.standing import require_roll, require_pulp
     roll = RollService(conn)._get(roll_id)
     failure = current(conn, roll)
     if not failure or not failure.damage:
         raise InvalidState(Msg("fx17d2_gone"))
     require_roll(conn, roll)
+    require_pulp(conn, roll.campaign_id)
     if conn.execute("SELECT 1 FROM insane_injuries WHERE request_id=?", (str(request_id),)).fetchone():
         raise InvalidState(Msg("pulp_request_reused"))
     res = keeper_adjust(conn, actor, roll.campaign_id, roll.investigator_id, {"hp": f"-{failure.damage}"},

@@ -91,6 +91,25 @@ class LaneAmTests(rs.RsBase):
         self.assertIn("can no longer treat", play.text_of(fumble().response.calls[0]))
         self.assertEqual(self.values(self.erin_id)[2], 43)
 
+    def test_failed_monthly_treatment_prompts_before_a_fumble(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.pulp.psychoanalysis import barred
+        CampaignService(self.reader).set_rules(KEEPER, self.cid, ruleset="coc7e", allow_other_ruleset=True)
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+
+        def name_patient(button):
+            pick = self.press(button, KEEPER).response.calls[0][2]["view"]
+            pick.select._values = [str(self.erin_id)]
+            return self.press(pick.select, KEEPER)
+
+        name_patient(self.check("Psychoanalysis", 80)[2]["view"].therapy_button)
+        question = name_patient(self.check("Psychoanalysis", 0)[2]["view"].psy_fumble_button)
+        self.assertFalse(barred(self.reader, self.cid, self.ada_id, self.erin_id))
+        play.feed(3)
+        self.press(question.response.calls[0][2]["view"].go, KEEPER)
+        self.assertEqual(self.values(self.erin_id)[2], 42)
+        self.assertTrue(barred(self.reader, self.cid, self.ada_id, self.erin_id))
+
     def test_fumbled_therapy_during_a_bout_counts_without_sanity_loss(self):
         from cocbot.campaigns.sanity_bouts import record_bout
         from cocbot.campaigns.service import CampaignService

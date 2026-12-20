@@ -251,8 +251,26 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
     actor = interaction.user.id if actor is None else actor
     lines, view, news = followed if followed is not None else follow(
         db_path, actor, res.campaign.id, res.investigator.id, res.san_event, lang, public=public, assessed=assessed)
-    dying = dying_view(db_path, res.states, lang, str(interaction.id)) if public else None
-    con = con_view(db_path, res.campaign.id, res.investigator.id, res.hp_event_id, lang, str(interaction.id)) \
+    states = res.states
+    if res.prior_hp:
+        # The second hit may have killed a patient the first left dying.
+        from cocbot.pulp.states import DEAD, held
+        with get_conn(db_path) as conn:
+            marks = held(conn, res.campaign.id, res.investigator.id)
+        states = tuple(s for s in states if s.added and s.key in marks and (DEAD not in marks or s.key == DEAD))
+    dying = dying_view(db_path, states, lang, str(interaction.id)) if public else None
+    hit = res.hp_event_id
+    if public and res.prior_hp:
+        # At most one of the two hits can take half the maximum and leave the hero above zero.
+        from cocbot.pulp.states import con_roll_due
+        from cocbot.rulesets import PULP
+        if res.ruleset == PULP:
+            with get_conn(db_path) as conn:
+                due = con_roll_due(conn, res.campaign.id, res.investigator.id)
+            hit = due if due in (hit, res.prior_hp.hp_event_id) else None
+        elif dying:
+            hit = None  # the standard Major Wound or Dying view already owns this check
+    con = con_view(db_path, res.campaign.id, res.investigator.id, hit, lang, str(interaction.id)) \
         if public else None                 # a big hit above 0: the player's Roll CON (as /pulp wound's)
     text = with_lines(result_text(res, lang, insanity_line=news is None), lines, res.reason)
     if any(c.field == "hp" and c.loss for c in res.changes):     # lane CB: armour on the sheet, said (not taken off)
@@ -264,7 +282,7 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
     tg = None
     if public and tough:
         from apps.discord_bot.pulp_tough_guy import typed_view
-        tg = typed_view(db_path, res, lang)
+        tg = typed_view(db_path, res.prior_hp or res, lang)
     try:
         joined = join_views(dying, con, view, tg)
     except ValueError:                      # no room left: the post keeps its other buttons

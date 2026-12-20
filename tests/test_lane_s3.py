@@ -192,6 +192,13 @@ class LaneS3Tests(rs.RsBase):
         self.assertIn("dead", self.states())
         self.assertNotIn("stabilised", self.states())
         self.assertEqual(self.values(self.bob_id)[0], 0)
+        from cocbot.campaigns.service import CampaignService
+        death = self.q("SELECT event_id FROM campaign_events WHERE kind='condition_add' AND new_value='Dead'")[0][0]
+        CampaignService(self.reader).revert(KEEPER, self.lamp, death)
+        self.assertEqual(self.values(self.bob_id)[0], 1)
+        self.assertEqual(set(self.states()), {"major_wound", "unconscious_zero", "stabilised"})
+        press(choice.other, KEEPER)
+        self.assertTrue(self.q("SELECT 1 FROM campaign_events WHERE kind='fx17c2_spared'"))
 
     def test_dying_stabilised_treated(self):
         self.dying_patient_and_healer()

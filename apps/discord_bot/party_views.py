@@ -381,14 +381,22 @@ class ReadoutView(OwnedView):
             return
         from apps.discord_bot.keeper_views import ConfirmView
 
+        def terms():
+            return (tuple(self.picked), self.award, self.loss, self.creature, self.difficulty, self.bp)
+
+        asked = terms()
+
         async def confirm(it: discord.Interaction) -> None:
             again = await self._fresh(it)
             if again is None:
                 return
+            if terms() != asked:
+                await it.response.edit_message(content=render("fx17w_prompt_changed", lang), view=None)
+                return
             chosen = [r for r in self._chosen(again) if r.investigator_id in {x.investigator_id for x in rows}
                       and r.value is not None]
-            if not chosen:
-                await _private(it, f"⚠️ {render('b15r_none_able', lang, people='—')}")
+            if {(r.investigator_id, r.user_id) for r in chosen} != {(r.investigator_id, r.user_id) for r in rows}:
+                await it.response.edit_message(content=render("fx17w_prompt_changed", lang), view=None)
                 return
             await self._post(it, again, chosen, [], cannot, confirmed=True)
 

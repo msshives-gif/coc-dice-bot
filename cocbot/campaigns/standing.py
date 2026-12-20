@@ -63,4 +63,15 @@ def require_roll(conn: sqlite3.Connection, roll) -> None:
         require(conn, roll_campaign(roll), getattr(roll, "investigator_id", None))
 
 
-__all__ = ["refusal", "require", "require_active", "require_roll", "roll_campaign"]
+def pulp_changed(conn, campaign_id) -> bool:
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.rulesets import PULP
+    return campaign_id is not None and CampaignService(conn).channel_rules(campaign_id)[1].ruleset != PULP
+
+
+def require_pulp(conn, campaign_id, code="fx17c_talent_rules") -> None:
+    if pulp_changed(conn, campaign_id):
+        raise InvalidState(Msg(code))
+
+
+__all__ = ["refusal", "require", "require_active", "require_roll", "roll_campaign", "pulp_changed", "require_pulp"]

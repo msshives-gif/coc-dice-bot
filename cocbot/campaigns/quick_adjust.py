@@ -78,6 +78,7 @@ class QuickResult:
     # fix FX16N, N-2: a loss the bot rolled (rolled=True) that Mythos Hardened halved: (as rolled, as written)
     halved: Optional[Tuple[int, int]] = None
     luck_event: Optional[int] = None
+    prior_hp: Optional["QuickResult"] = None
 
     @property
     def written(self) -> bool:
@@ -104,7 +105,7 @@ def _relative(text: Optional[str]) -> bool:
 def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                  raw: Mapping[str, Optional[str]], reason: Optional[str] = None, quiet: bool = False,
                  after: Optional[After] = None, mp_over: bool = False, rolled: bool = False,
-                 magic_hit: bool = False) -> QuickResult:
+                 magic_hit: bool = False, prior_hp: Optional[QuickResult] = None) -> QuickResult:
     """The writer. ``raw`` maps hp/mp/san/luck to the text typed (None or blank: the field is left alone).
     ``after`` (lane Rs3) runs last inside the same transaction, with what was read and the changes written.
     ``mp_over`` (batch 16 N-2, a Keeper's change): magic points may go above the maximum, up to MP_CEILING (Keeper
@@ -175,7 +176,9 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                 if hp_event is None:
                     hp_event = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND "
                                             "investigator_id=? AND kind='hp_hit'", (camp.id, inv.id)).fetchone()[0]
-                conn.execute("UPDATE campaign_events SET mp_before=? WHERE event_id=?", (c.old, hp_event))
+                damage = next(x.loss for x in changes if x.field == "hp")
+                conn.execute("UPDATE campaign_events SET mp_before=?, magic_after=?, magic_damage=? WHERE event_id=?",
+                             (c.old, prior_hp.hp_event_id if prior_hp else None, damage, hp_event))
                 if c.applied:
                     svc._set_value(camp.id, inv.id, "mp", c.new, actor_id, source=hp_event)
                 continue
@@ -214,8 +217,11 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         conn.rollback()
         raise
     conn.commit()
+    if prior_hp:
+        changes = [*prior_hp.changes, *changes]
+        states = prior_hp.states + states
     return QuickResult(camp, inv, tuple(changes), clean, ruleset, states, hp_event, san_event, zero_hit,
-                       was_hardened, hardened_set, halved, luck_event)
+                       was_hardened, hardened_set, halved, luck_event, prior_hp)
 
 
 # --- who may act --------------------------------------------------------------------------------------------------

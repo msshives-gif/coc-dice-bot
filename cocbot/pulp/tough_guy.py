@@ -202,6 +202,10 @@ def own_lines(conn, damage_id: Optional[int], investigator_id: int, hits: Sequen
     """FX15T: the hit-point lines the post's Apply or redo wrote for the hero (a hit at 0's line too), with the lines
     its hits stand as."""
     out = {int(h.event) for h in hits if h.event is not None}
+    if damage_id is None:
+        for event in tuple(out):
+            out.update(row[0] for row in conn.execute(
+                "SELECT event_id FROM campaign_events WHERE magic_after=? AND reverted_by_event_id IS NULL", (event,)))
     if damage_id is not None:
         r = conn.execute("SELECT detail_json FROM combat_damage WHERE damage_id=?", (int(damage_id),)).fetchone()
         detail = json.loads(r[0] or "{}") if r else {}
@@ -333,6 +337,10 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
     if taken <= 0:
         raise InvalidState(Msg("b15t_nothing", name=name))
     svc = _owner_service(tx, actor_id if player else None)
+    magic = None
+    if hit_of is not None and hits[0].event:
+        magic = tx.execute("SELECT mp_before, magic_damage, reason FROM campaign_events "
+                           "WHERE magic_after=? AND reverted_by_event_id IS NULL", (hits[0].event,)).fetchone()
     for event in sorted((e for e in own if _standing(tx, e)), reverse=True):
         svc.revert(actor_id, campaign_id, int(event), reason="Tough Guy")
     since = mark(tx)
@@ -353,6 +361,11 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
             res = quick_adjust(tx, actor_id, resolve, {"hp": f"-{amount}"}, reason=reason)
             last = res.hp_event_id
         h = replace(h, event=res.hp_event_id if res is not None else None)
+        if magic:
+            # Tough Guy reduces the typed hit only. Replay the full shortfall from the restored MP.
+            mp, damage, reason = magic
+            res = quick_adjust(tx, actor_id, resolve, {"hp": f"-{damage}", "mp": f"-{mp + damage}"},
+                               reason=reason, mp_over=True, magic_hit=True, prior_hp=res)
         out.append((h, res))
     written = [h for h, _ in out]
     record(tx, USE, p, investigator_id, actor_id, taken, damage_id=damage_id, hit_of=hit_of, hp_event_id=last,
