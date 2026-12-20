@@ -834,7 +834,10 @@ class HistoryView(OwnedView):
                              if svc.last_permanent_set else "")
                 if svc.last_hardened_withdrawn:
                     permanent += "\n" + t(self.ctx, "fx17c_hardened_back", name=self.names.get(ev.investigator_id, "?"))
-                if svc.last_belief_restored and ev.field == "san":
+                if svc.last_linked_belief:
+                    code = "fx18q_linked" if svc.last_belief_restored else "fx18q_corrected"
+                    permanent += "\n" + t(self.ctx, code, id=svc.last_linked_belief)
+                elif svc.last_belief_restored and ev.field == "san":
                     permanent += "\n" + t(self.ctx, "fx17y_restored")
                 if svc.last_arrived_kept:       # fix run FX14M: the marks that arrived with a later join stay
                     from cocbot.campaigns.carried import names as mark_names

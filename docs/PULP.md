@@ -458,10 +458,13 @@ who names no one gets a plain result. The result names that investigator. What a
   phobia or mania added as a condition this way (rolled or typed) is posted with one line of what it does while the
   investigator is insane (Keeper Rulebook pp. 159, 162); the Keeper applies it. `/pulp table` also rolls either
   list, and the two standard 7e bout tables (item 3.8).
-- In either ruleset a campaign skill, characteristic or attack post names active conditions beginning with
+- In either ruleset, only while the participant holds a temporary, indefinite or permanent insanity mark,
+  a campaign skill, characteristic or attack post names applicable conditions beginning with
   “Phobia”, “Mania”, “恐惧症”, “恐懼症”, “躁狂症” or “狂躁症”. A single reminder covers a combined check or a whole set of shots. The Keeper decides
   whether the trigger and the insanity rules call for one penalty die (Keeper Rulebook pp. 159–162). Fighting
-  and fleeing are exceptions for phobias. A mania depends on the Keeper's prompt and whether the hero has
+  and fleeing are exceptions for phobias. We treat combat skills, weapon attacks, combat comparisons
+  and Dodge as fighting or evasion. An ordinary opposed check can concern anything, so the reminder
+  stays and the Keeper judges flight from context. A mania depends on the Keeper's prompt and whether the hero has
   indulged it or moved away. The bot adds no die. SAN, Luck and public reveals of concealed rolls omit the line.
 
 Each button works once.
@@ -1366,7 +1369,8 @@ The Keeper can correct the flag without changing Sanity with `/keeper change`, *
   Mythos compels belief, even on a success. Only the Keeper knows the source. On the loss post press
   **First-hand Mythos: now a believer** only for direct Mythos encounters. Leave it alone for mundane horrors.
   A roll with zero loss offers no button. Enter the loss from the roll, a party prompt or a typed adjustment.
-  Settle any Luck reduction first. The button checks the remaining loss, current game day, participant and
+  The loss warns that conversion closes **Reduce with Luck**. If the player can still use it, the Keeper
+  must confirm **Convert now**. The button checks the remaining loss, current game day, participant and
   Keeper again. A reverted loss cannot trigger belief. The conversion is public in a linked campaign
   channel even when the Keeper entered the loss privately.
 - **Player choice.** On a finished sheet use `/character edit` → **Become a believer** and confirm the
@@ -1378,16 +1382,19 @@ The Keeper can correct the flag without changing Sanity with `/keeper change`, *
   rule (Keeper Rulebook p. 169) includes this deduction because it covers all subsequent losses.
   With the option on and the mark already held, halve the deduction
   once, rounding down. The encounter’s creature cap applies only to the encounter loss.
-- **Running bout** (Keeper Rulebook p. 156). If either conversion would cost Sanity during a possible
-  bout, the Keeper gets the usual question. Both answers confirm belief. **Still in the bout** prevents
-  the deduction and **The bout is over** ends that bout and applies the cost.
+- **Running bout** (Keeper Rulebook pp. 156, 179). We charge forced belief as part of the original
+  encounter, even if its bout was rolled first. Only a bout already running before that loss prompts
+  the Keeper. Voluntary belief asks about any running bout. **Still in the bout** leaves belief and
+  Sanity unchanged. Press again when it ends. **The bout is over** ends that bout and applies the cost.
 - **Consequences** (Keeper Rulebook pp. 155–156). In a campaign, belief and its Sanity change share a History
   line linked to the encounter when there was one. Each point counts once toward the day’s fifth. Combine
   the two losses for a single INT roll at 5 or more, unless Sanity has reached 0. Use the belief post for
-  that roll. At 0 the bot marks permanent insanity. Revert the belief loss first to undo the deduction and
-  restore non-belief, unless the Keeper has since corrected the flag. If the encounter alone still costs
+  that roll. At 0 the bot marks permanent insanity. Reverting the encounter undoes its conversion too,
+  even at zero cost. A later Keeper correction or explicit **Believer** confirmation stands. Reverting
+  just the conversion leaves the encounter. If the encounter alone still costs
   at least 5, its INT result and any temporary insanity stand. A second INT roll is never offered for the
-  same encounter. Even a free conversion has its own
+  same encounter. When conversion brings the total back to 5 or more, a temporary insanity withdrawn
+  by the revert returns with the original duration. Even a free conversion has its own
   reversible line. A standing encounter can trigger belief again after a revert while its button is live
   that day. For expired posts or earlier days use `/keeper change` for belief and `/keeper adjust` for
   any Sanity still owed. Outside a campaign the sheet changes privately and the player handles the
@@ -1419,8 +1426,8 @@ and buttons); migration 118.
   ordinary INT check posted as `/check` posts it. Batch 14 S-3: a Keeper or assistant of the campaign may press it for
   an absent player, as the CON buttons; the roll is an open check with the investigator's INT in the campaign, read
   for the investigator as the player's would be, and its post names the Keeper who pressed it. Closing sweep S: a loss that leaves Sanity at 0 (permanently insane)
-  carries no **Roll INT**, and its post says why; a **Roll INT** pressed once Sanity is 0 is refused in words. When the
-  same post announces an indefinite or permanent insanity, the INT line says a failure avoids only the temporary
+  carries no **Roll INT**, and its post says why; a **Roll INT** pressed once Sanity is 0 is refused in words. The
+  INT line says a failure avoids only the temporary
   insanity of this shock. The bot reads its result for them: a failure holds together (no
   temporary insanity; fix FX13S: when the investigator already holds an insanity the bot set, the result says that one
   stands); a success is temporarily insane, for 1D10 hours that the bot rolls and posts, with the condition
@@ -1607,7 +1614,9 @@ Item 3.7 (`cocbot/pulp/psychoanalysis.py`), for a participant's own roll in its 
   therapy, whoever the analyst): it is counted by the campaign's game days (`/keeper day`; ours: a month is 30 game
   days). Success and fumbles count even at a Sanity limit. Reverting the Sanity change cancels that
   treatment for the count. For an ordinary failure the Keeper can **Record this month’s treatment** and
-  name the patient without changing Sanity (Keeper Rulebook pp. 72, 167). Any of these within 30 game days asks
+  name the patient without changing Sanity (Keeper Rulebook pp. 72, 167). If Luck makes that roll a success,
+  **Treat** gives the recorded patient the benefit once, with no further choice or month check.
+  The original course still counts even if its later gain is reverted. A separate course within 30 game days asks
   "Treat anyway?" with the game day of that treatment, and treats only on that second press. A campaign that keeps no
   game days says the rule in words only. Counting begins with the first `/keeper day` and includes treatments on day 1. Pulp's dime-store use (p. 38) names no such limit, so a Pulp campaign does not
   ask. Sweep S: in a standard 7e campaign
@@ -2320,7 +2329,8 @@ Other limits:
 - batch 15, lane J: a push of a roll the bot judges is offered under the conditions Luck is, so once anything later
   stands on that hero's hit points or wound marks the failure stands for push and Luck alike; the worse consequence of
   a failed push is the Keeper's. Battered uses HP at the onset of insanity (Pulp p. 76, Keeper Rulebook
-  p. 159). Ignore reverted changes and their reversals. With a known onset and no standing HP change,
+  p. 159). Read History in order up to that moment. A reversal or Tough Guy reduction before onset
+  counts, and one made afterwards does not change the starting HP. With a known onset and no HP change,
   HP has held steady. Only a missing onset or unreadable HP history, including play outside a campaign,
   calls for the stated fallback to HP at the bout roll. Its **Apply** button is held in memory (once, gone after
   a restart). Insane skill augmentation: the bot does not keep which skill the
@@ -2416,13 +2426,7 @@ Other limits:
 - found by the light review of batch seventeen and not fixed (accepted): a Shuriken on the sheet holds one use, so
   `shots:2` from the sheet is refused although the weapon's rate is two a round (throw one at a time, or type a higher
   count and capacity on the sheet); a line typed as several of a one-use weapon ("Molotov x3") and marked "One use"
-  became 1 of 1 when migration 152 was applied and is corrected by its player; when the bout of the same shock was rolled
-  before the Keeper presses the belief button and the answer is "still in the bout", the conversion takes no Sanity;
-  reverting only the Sanity loss of an encounter that converted a hero with Cthulhu Mythos 0 leaves them a believer
-  until the belief's own History line is reverted too; a conversion that is reverted and then pressed again does not
-  set the temporary insanity a second time (the Keeper sets the condition); Luck that turns a failed Psychoanalysis roll
-  already recorded as the patient's treatment of the month into a success offers no **Treat** (the Keeper enters the
-  gain); Battered, after Tough Guy reduced a hit taken before the insanity, starts from the hit points before that hit.
+  became 1 of 1 when migration 152 was applied and is corrected by its player.
   Readings of ours in the same batch: a non-believer's deduction is halved for a hero who is already Mythos Hardened
   (Keeper Rulebook p. 169 covers later losses in general); an augmented shot inside an insane-talent run needs a campaign
   (a personal roll has no Keeper to rule on "one of the two").

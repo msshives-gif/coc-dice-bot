@@ -916,6 +916,7 @@ class CampaignService:
     last_withdrawn = None       # lane S2: what the last revert of a SAN change did to the insanities (sanity_day.Settled)
     last_hardened_withdrawn = False
     last_belief_restored = False
+    last_linked_belief = None
     last_permanent_set = False  # fix run FX13X, X-2: the last revert set Permanently insane (Sanity 0)
     last_arrived_kept: tuple = ()   # fix run FX14M: a revert of a line from before the hero's last join: the marks that
                                     # arrived with that join, which it leaves (carried.Mark)
@@ -978,6 +979,7 @@ class CampaignService:
         self.last_fatal_roll = None
         self.last_hardened_withdrawn = False
         self.last_belief_restored = False
+        self.last_linked_belief = None
         self.last_arrived_kept = ()
         self.last_permanent_set = False     # fix run FX13X, X-2: this revert set Permanently insane (Sanity 0)
         ev = self._event(campaign_id, event_id)
@@ -1003,18 +1005,25 @@ class CampaignService:
             return self.revert(actor_id, campaign_id, cause, reason)
         san_change = None
         with self._tx():
+            expected = ev.new_value
+            linked = refund = None
+            if (ev.field == "san" and ev.kind == "resource") or ev.belief_source is not None:
+                if not self.conn.in_transaction:
+                    self.conn.execute("BEGIN IMMEDIATE")
+                if self._event(campaign_id, ev.id).reverted_by_event_id is not None:
+                    raise InvalidState(Msg("already_reverted"))
+                if ev.belief_source is None:
+                    from cocbot.campaigns.belief import linked_changes
+                    linked, refund, expected = linked_changes(self, campaign_id, ev)
+                    self.last_linked_belief = linked
             if ev.mp_before:
                 current_mp = self._participant(campaign_id, ev.investigator_id).mp
                 if current_mp != 0:
                     raise InvalidState(Msg("changed_since", field="MP", current=current_mp, expected=0))
                 self._set_value(campaign_id, ev.investigator_id, "mp", ev.mp_before, actor_id)
-            if ev.belief_source is not None:
+            if ev.belief_source is not None or linked:
                 # Do not undo a subsequent correction of belief.
-                if not self.conn.in_transaction:
-                    self.conn.execute("BEGIN IMMEDIATE")
-                if self._event(campaign_id, ev.id).reverted_by_event_id is not None:
-                    raise InvalidState(Msg("already_reverted"))
-                if not self.later_belief(ev.investigator_id, ev.id):
+                if not self.later_belief(ev.investigator_id, linked or ev.id):
                     from cocbot.characters.service import touch
                     touch(self.conn, ev.investigator_id)
                     self.conn.execute("UPDATE investigators SET believer=0 WHERE investigator_id=?", (ev.investigator_id,))
@@ -1027,9 +1036,9 @@ class CampaignService:
             elif ev.kind in ("resource", RECOVERY_EVENT, SAN_OUTSIDE_DAY):      # lane Lk: a Luck recovery's gain too
                 p = self._participant(campaign_id, ev.investigator_id)
                 current = getattr(p, ev.field)
-                if str(current) != ev.new_value:
+                if str(current) != expected:
                     raise InvalidState(self._mythos_way(Msg("changed_since", field=ev.field.upper(), current=current,
-                                                            expected=ev.new_value), ev))
+                                                            expected=expected), ev))
                 old = None if ev.old_value in (None, "None") else int(ev.old_value)
                 maximum = resource_max(entry.investigator, ev.field)
                 if old is not None and maximum is not None and ev.field != "mp":     # lane Un fix, F3: never above a
@@ -1082,8 +1091,8 @@ class CampaignService:
                                   "WHERE condition_id=?", (ev.ref_id,))
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, "condition", None,
                                    ev.old_value, reason, ref_id=ev.ref_id, reverts=ev.id)
-            self.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?",
-                              (new_id, ev.id))
+            self.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id IN (?,?,?)",
+                              (new_id, ev.id, linked, refund))
             if ev.mp_before is not None:
                 self.conn.execute("UPDATE campaign_events SET mp_before=? WHERE event_id=?", (ev.mp_before, new_id))
             if san_change is not None:  # lane S2: the day's insanities after the revert (raised: a gain undone)
@@ -1093,6 +1102,8 @@ class CampaignService:
             if ev.field == "san":
                 from cocbot.campaigns.hardened import undo_source
                 self.last_hardened_withdrawn = undo_source(self, campaign_id, ev.investigator_id, actor_id, ev.id)
+                if linked and undo_source(self, campaign_id, ev.investigator_id, actor_id, linked):
+                    self.last_hardened_withdrawn = True
         self.last_arrived_kept = self._arrived_kept(campaign_id, ev)
         return self._event(campaign_id, new_id)  # type: ignore[return-value]
 

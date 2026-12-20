@@ -198,7 +198,10 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         from cocbot.rolls.improvement import offer as offer_tick
         tick = offer_tick(conn, roll)                 # lane B3: the improvement tick, for the roller
         treat, psyf = offer_treat(conn, roll), offer_psy_fumble(conn, roll)     # lane Am: Psychoanalysis
-        from cocbot.pulp.psychoanalysis import offer_failure
+        from cocbot.pulp.psychoanalysis import offer_failure, recorded_patient
+        patient = recorded_patient(conn, roll) if treat else None
+        if patient is not None:
+            patient_name = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (patient,)).fetchone()[0]
         failed_therapy = offer_failure(conn, roll)
         from apps.discord_bot.combat_views import damage_choices
         damage = damage_choices(conn, roll)           # lane CB: Roll damage, for the roller (batch 15: one weapon)
@@ -224,6 +227,14 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
     view = LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
                           push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick, treat=treat,
                           psy_fumble=psyf, damage=damage, fatal=fatal, injury=injury)
+    if patient is not None:
+        from apps.discord_bot.pulp_next import treat_recorded
+
+        async def apply_recorded(interaction):
+            caller = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
+            await treat_recorded(view, interaction, caller, patient)
+        view.treat_button.label = label("fx18q_treat", lang, 80, name=patient_name)
+        view.treat_button.callback = apply_recorded
     if failed_therapy:
         from apps.discord_bot.pulp_next import press_psy_fumble
         view.therapy_button = discord.ui.Button(label=label("fx17w_month", lang, 80))

@@ -259,6 +259,8 @@ class News:
     again: Optional[Tuple[str, str]] = None     # lane IN: (key, label) of an insanity held before this loss
     again_first: bool = False     # lane IN: this reading logged the extra bout (offered once per loss)
     int_typed: bool = True        # fix FX16 L-2: a typed /check INT would be read as its INT roll now (int_due)
+    restored: Optional[Insanity] = None
+    bout_rolled: bool = False
 
     @property
     def int_roll(self) -> bool:
@@ -628,6 +630,19 @@ def int_rolled(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
                         f"AND kind=:kind AND ref_id IN ({SHOCK_IDS})",
                         dict(cid=campaign_id, iid=investigator_id, kind=INT_ROLL,
                              first=_source(conn, event_id))).fetchone() is not None
+
+
+def restore_temporary(svc, actor, news: News) -> Optional[Insanity]:
+    """Replay only an onset withdrawn by History. A Keeper's manual removal still stands.
+    The onset itself records the duration, including when Luck or a push made INT succeed."""
+    row = svc.conn.execute(
+        "SELECT e.new_value, w.event_id FROM campaign_events e LEFT JOIN campaign_events w "
+        "ON w.kind=:withdrawn AND w.ref_id=e.event_id WHERE e.kind=:kind AND e.field=:key "
+        f"AND e.ref_id IN ({SHOCK_IDS}) ORDER BY e.event_id DESC LIMIT 1",
+        dict(withdrawn=WITHDRAWN, kind=INSANITY, key=TEMPORARY, first=_source(svc.conn, news.event_id))).fetchone()
+    if row and row[1]:
+        return _set(svc, actor, news.campaign_id, news.investigator_id, TEMPORARY, row[0], news.event_id, False)
+    return None
 
 
 def check_int(conn: sqlite3.Connection, user_id: object, news: News, keeper: bool = False) -> None:

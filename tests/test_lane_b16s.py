@@ -112,15 +112,18 @@ class BatteredTests(rs.RsBase):
         view = self.table("bout_summary", 3, 6, inv="Ada")
         self.assertIn("HP 12 → 8", self.press(view.apply_button))
 
-    def test_battered_ignores_a_hit_reverted_after_onset(self):
-        from cocbot.campaigns.service import CampaignService
-        self.put(hp=20, san=60)
-        self.kadjust(hp="-8")
-        hit = self.last_event()
+    def test_battered_uses_the_hit_as_it_stood_before_late_tough_guy(self):
+        from tests.test_lane_nb import Message
+        play.PulpDiscordTests.give(self, "tough_guy")
+        self.put(hp=24, san=60)
+        hit = self.kadjust(hp="-7")[2]["view"]
         self.kadjust(san="-12")
+        i = play.it(ALICE, TABLE, message=Message())
+        self.arun(next(b for b in hit.children if "Tough Guy" in b.label).callback(i))
+        self.arun(i.response.calls[0][2]["view"].confirm_button.callback(play.it(ALICE, TABLE)))
+        self.assertEqual(self.values()[0], 22)
         view = self.table("bout_summary", 3, 6, inv="Ada")
-        CampaignService(self.reader).revert(KEEPER, self.cid, hit)
-        self.assertIn("HP 20 → 10", self.press(view.apply_button))
+        self.assertIn("HP 22 → 8", self.press(view.apply_button))
 
     def test_battered_halves_the_hit_points_at_the_roll_and_never_takes_the_last(self):
         """S-3: rolled at 15, 6 lost before Apply: 9 -> 7 (half of 15). Rolled at 1: nothing taken."""

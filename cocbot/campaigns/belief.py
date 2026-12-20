@@ -6,10 +6,10 @@ from typing import Optional
 
 from cocbot.campaigns import hardened, sanity_day as SD
 from cocbot.campaigns.service import CampaignService
-from cocbot.campaigns.sanity_bouts import end_bout, open_bout
+from cocbot.campaigns.sanity_bouts import bout_rolled, end_bout, open_bout
 from cocbot.campaigns.sheet_log import KEEPER_KINDS, SHEET_SKILL, playing_campaign_id
 from cocbot.characters.models import STATUS_READY
-from cocbot.characters.service import InvalidState, InvestigatorService, ValidationError, touch
+from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, ValidationError, touch
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, render
 from cocbot.pulp.one_tx import one_tx
@@ -30,12 +30,44 @@ def correct(db, actor, cid, iid, value, reason):
         svc = CampaignService(conn)
         inv = svc.entry(actor, cid, iid).investigator
         camp = svc.require_keeper(actor, cid)
-        if inv.believer == bool(new):
+        # An explicit yes after forced belief confirms it independently of the loss.
+        last = conn.execute("SELECT belief_source FROM campaign_events WHERE investigator_id=? "
+                            "AND (kind='belief' OR belief_source IS NOT NULL) AND reverted_by_event_id IS NULL "
+                            "ORDER BY event_id DESC LIMIT 1", (iid,)).fetchone()
+        if inv.believer == bool(new) and not (new and last and last[0]):
             raise InvalidState(Msg("fx17c3_unchanged"))
         touch(conn, iid)
         repo.update(conn, iid, {"believer": new})
         svc._log(cid, actor, "belief", iid, "believer", int(inv.believer), new, reason)
         return KeeperChange(cid, camp.name, iid, inv.name, "belief", "believer", int(inv.believer), new, None, reason)
+
+
+def linked_changes(svc, cid, ev):
+    """One History reversal covers the encounter, its Sanity refund (Luck stays spent)
+    and the compulsory deduction. Never overwrite an intervening unrelated change."""
+    row = svc.conn.execute("SELECT event_id, kind, old_value, new_value FROM campaign_events "
+                           "WHERE campaign_id=? AND investigator_id=? AND belief_source=? "
+                           "AND reverted_by_event_id IS NULL", (cid, ev.investigator_id, ev.id)).fetchone()
+    expected = ev.new_value
+    if not row:
+        return None, None, expected
+    linked, kind, old, new = row
+    refund = None
+    reduction = SD._reduction_of(svc.conn, ev.id)
+    if reduction:
+        gain = svc.conn.execute("SELECT event_id, old_value, new_value FROM campaign_events WHERE campaign_id=? "
+                                "AND investigator_id=? AND kind='resource' AND field='san' AND ref_id=? "
+                                "AND reverted_by_event_id IS NULL", (cid, ev.investigator_id, reduction[0])).fetchone()
+        if gain:
+            refund, before, after = gain
+            if before != expected:
+                raise InvalidState(Msg("fx18q_intervening"))
+            expected = after
+    if kind == "resource":
+        if old != expected:
+            raise InvalidState(Msg("fx18q_intervening"))
+        expected = new
+    return linked, refund, expected
 
 
 @dataclass(frozen=True)
@@ -55,6 +87,34 @@ class PendingBout:
     price: Price
     event: int
     what: str
+
+
+@dataclass(frozen=True)
+class PendingLuck:
+    price: Price
+    source: int
+
+
+def _can_reduce(conn, source, iid):
+    """Check the player's actual reduction options, including cost, expiry and Resilient."""
+    from cocbot.campaigns import sanity_loss as SL
+    row = conn.execute("SELECT roll_id, guild_id, channel_id FROM rolls WHERE investigator_id=? "
+                       "AND json_extract(sanity_loss_json, '$.event_id')=?", (iid, source)).fetchone()
+    if not row:
+        return False
+    rid, guild, channel = row
+    rec = SL.stored(conn, rid)
+    if not rec or not SL.offers_reduce(conn, rec):
+        return False
+    halve = rec.failed and SL._halving_on(conn, rec)
+    options = ((True, 0), (False, 1)) if halve else ((False, 1),)
+    for use_half, points in options:
+        try:
+            SL.preview_reduce(conn, rec.player_id, rid, guild, channel, points, halve=use_half)
+            return True
+        except CharacterError:
+            continue
+    return False
 
 
 def price(conn, actor, iid, channel, *, encounter: Optional[SD.News] = None) -> Price:
@@ -88,7 +148,7 @@ def price(conn, actor, iid, channel, *, encounter: Optional[SD.News] = None) -> 
 
 
 def convert(db, actor, iid, channel, lang, *, encounter: Optional[SD.News] = None, confirmed: Optional[Price] = None,
-            pending: Optional[PendingBout] = None, keeper=None, over=None):
+            pending: Optional[PendingBout] = None, keeper=None, over=None, luck: Optional[PendingLuck] = None):
     """One press, including the day's consequences. Never use a roll's original loss after a reduction."""
     with one_tx(db) as conn:
         now = price(conn, actor, iid, channel, encounter=encounter)
@@ -108,15 +168,23 @@ def convert(db, actor, iid, channel, lang, *, encounter: Optional[SD.News] = Non
                 raise InvalidState(Msg("fx17y_late"))
             if svc.later_belief(iid, source):
                 raise InvalidState(Msg("fx17c3_stale"))
-        bout = open_bout(conn, cid, iid) if cid is not None and now.new < now.old else None
+            if luck is not None:
+                if luck != PendingLuck(now, source):
+                    raise InvalidState(Msg("fx17c3_stale"))
+            elif _can_reduce(conn, source, iid):
+                return PendingLuck(now, source)
+        # The deduction belongs at the encounter, before a bout rolled from either
+        # of its lines. A later bout cannot protect against an earlier shock.
+        bout = open_bout(conn, cid, iid) if cid is not None else None
+        if source and bout and bout[0] >= source:
+            bout = None
         if pending is not None:
             if not bout or pending.event != bout[0] or pending.price != now:
                 raise InvalidState(Msg("fx17c3_stale"))
             svc.require_keeper(keeper, cid)
-            if over:
-                end_bout(conn, keeper, cid, iid, pending.event)
-            else:
-                now = replace(now, new=now.old, halved=False)
+            if not over:
+                return None
+            end_bout(conn, keeper, cid, iid, pending.event)
         elif bout:
             return PendingBout(now, *bout)
         touch(conn, iid)
@@ -133,4 +201,10 @@ def convert(db, actor, iid, channel, lang, *, encounter: Optional[SD.News] = Non
                 svc._set_value(cid, iid, "san", now.new, actor, source=event)
                 marked = hardened.check(svc, cid, iid, actor)
                 news = SD.assess(conn, actor, cid, iid, event, lang)
+                if source and bout_rolled(conn, source):
+                    news = replace(news, bout_rolled=True)
+                if source and news.int_rolled and news.int_roll and news.san > 0:
+                    restored = SD.restore_temporary(svc, actor, news)
+                    if restored:
+                        news = replace(news, set_now=(*news.set_now, restored), restored=restored)
         return now, news, marked

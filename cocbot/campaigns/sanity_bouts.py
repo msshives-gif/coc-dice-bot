@@ -69,14 +69,18 @@ def pick_name(pick: str, entry, lang: str) -> str:
     return loc[1] if loc is not None else entry.name
 
 
-def triggers(conn, campaign_id, investigator_id) -> Tuple[str, ...]:
-    """Only live conditions on this campaign sheet. Use the same prefixes as PDF export."""
-    from cocbot.campaigns.carried import PHOBIA_HEADS
+def triggers(conn, campaign_id, investigator_id, *, fighting=False) -> Tuple[str, ...]:
+    """While insane only. Fighting or fleeing exempts phobias, not manias (K pp. 159, 162)."""
+    from cocbot.campaigns.carried import CONDITION_HEADS, PHOBIA_HEADS
     from cocbot.campaigns.service import CampaignService
     if campaign_id is None or investigator_id is None:
         return ()
-    return tuple(" ".join(c.label.split()) for c in CampaignService(conn).conditions(campaign_id, investigator_id)
-                 if c.state_key is None and c.bot_key is None and c.label.strip().lower().startswith(PHOBIA_HEADS))
+    conditions = CampaignService(conn).conditions(campaign_id, investigator_id)
+    if not any(c.bot_key in ("temporary", "indefinite", "permanent") for c in conditions):
+        return ()
+    heads = CONDITION_HEADS["mania"] if fighting else PHOBIA_HEADS
+    return tuple(" ".join(c.label.split()) for c in conditions
+                 if c.state_key is None and c.bot_key is None and c.label.strip().lower().startswith(heads))
 
 
 def trigger_names(labels, lang: str, room: int = 400) -> str:
@@ -100,12 +104,24 @@ def trigger_line(conn, lang: str, *rolls, room: int = 1024) -> str:
     """One Keeper ruling per post, even on a combined check or a two-sided comparison."""
     from cocbot.i18n import render
     from cocbot.rolls.rules import NO_DICE_SUBJECTS
+    from cocbot.combat import attack_case
+    from cocbot.rolls.push import _attack, _combat
+    from dataclasses import replace
     lang = "en" if lang == "both" else lang
     groups = []
+    combat_pair = len(rolls) == 2 and attack_case(conn, *rolls)[0] is not None
     for roll in rolls:
+        if roll.campaign_id is None or roll.investigator_id is None:
+            continue
         if roll.subject_kind not in ("skill", "characteristic") or str(roll.subject_key).upper() in NO_DICE_SUBJECTS:
             continue
-        held = triggers(conn, roll.campaign_id, roll.investigator_id)
+        second = roll.combined
+        if second and second.key.upper() in NO_DICE_SUBJECTS:
+            continue
+        fighting = combat_pair or _combat(conn, roll) or _attack(conn, roll)
+        if second and not fighting:
+            fighting = _combat(conn, replace(roll, subject_kind=second.kind, subject_key=second.key))
+        held = triggers(conn, roll.campaign_id, roll.investigator_id, fighting=fighting)
         if held:
             who = f"{roll.investigator_name} · " if len(rolls) > 1 else ""
             groups.append((who, held))

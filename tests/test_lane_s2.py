@@ -86,6 +86,8 @@ class LaneS2Tests(rs.RsBase):
         play.feed(3, 2, 7)
         onset = self.press(buttons.int_button, ALICE).followup.calls[-1][1]["view"].buttons
         self.press(onset.mythos_button, KEEPER)
+        play.feed(6, 5)
+        self.press(onset.bout_buttons[0], KEEPER)
         self.press(buttons.belief_button, KEEPER)
         self.assertEqual((self.inv().skills["cthulhu_mythos"], self.values()[2], self.lost_today()), (9, 50, (10, 12)))
 
@@ -117,17 +119,43 @@ class LaneS2Tests(rs.RsBase):
         asked = self.press(i.response.calls[0][2]["view"].confirm_button, ALICE)
         self.assertFalse(self.inv().believer)
         self.press(asked.response.calls[0][2]["view"].still_button, KEEPER)
-        self.assertEqual((self.inv().believer, self.values()[2]), (True, 45))
+        self.assertEqual((self.inv().believer, self.values()[2]), (False, 45))
+
+    def test_belief_restores_the_int_duration_and_source_revert_removes_both(self):
+        from cocbot.campaigns.service import CampaignService
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Believer", "no")
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "4")
+        button = self.adjust(san="-2")[2]["view"].buttons.belief_button
+        source = self.last_event()
+        combined = self.press(button, KEEPER).response.calls[0][2]["view"].buttons
+        cost = self.last_event()
+        play.feed(3, 2, 7)
+        self.press(combined.int_button, ALICE)
+        svc = CampaignService(self.reader)
+        svc.revert(KEEPER, self.cid, cost)
+        self.assertEqual(self.conditions(), [])
+        self.assertIn("7 hours", play.text_of(self.press(button, KEEPER).response.calls[0]))
+        self.assertEqual(self.conditions(), [("Temporarily insane (7 hours)", "temporary")])
+        svc.revert(KEEPER, self.cid, source)
+        self.assertEqual((self.inv().believer, self.values()[2], self.conditions()), (False, 45, []))
+
+    def test_int_prompt_with_an_earlier_insanity(self):
+        self.kadjust(san="-9")
+        self.keeper_cmd("day", self.it(KEEPER, TABLE))
+        self.assertIn("temporary insanity from this loss", play.text_of(self.kadjust(san="-5")))
 
     def test_reverting_zero_cost_belief_reopens_the_loss_button(self):
         from cocbot.campaigns.service import CampaignService
         self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Believer", "no")
         button = self.adjust(san="-1")[2]["view"].buttons.belief_button
-        self.press(button, KEEPER)
+        source = self.last_event()
+        self.assertIn("costs no Sanity", play.text_of(self.press(button, KEEPER).response.calls[0]))
         CampaignService(self.reader).revert(KEEPER, self.cid, self.last_event())
         self.assertFalse(self.inv().believer)
         self.press(button, KEEPER)
         self.assertEqual((self.inv().believer, self.values()[2]), (True, 44))
+        CampaignService(self.reader).revert(KEEPER, self.cid, source)
+        self.assertFalse(self.inv().believer)
 
     def test_one_change_carries_the_dying_buttons_and_roll_int(self):
         """Lane MS: one /adjust that leaves Ada dying (a hit of 12 from 10, half of 24 or more, to 0) and loses 6 Sanity

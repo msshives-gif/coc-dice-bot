@@ -66,7 +66,10 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
     if news.int_roll:
         insane = news.insanity(SD.INDEFINITE) is not None or news.insanity(SD.PERMANENT) is not None
         if news.int_rolled:
-            lines.append(render("s2_int_line_done", lang, loss=news.loss))
+            if news.restored:
+                lines.append(render("fx18q_restored", lang, loss=news.loss, label=_name(news.restored, lang)))
+            else:
+                lines.append(render("s2_int_line_done", lang, loss=news.loss))
         elif news.san <= 0:                     # closing sweep S, S-3: at Sanity 0 no INT roll is offered
             lines.append(render("cs_s_int_at_zero", lang, loss=news.loss, name=news.name))
         elif button:                            # closing sweep S, S-4: beside an insanity, a failure avoids only this
@@ -90,7 +93,7 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
     perm = news.insanity(SD.PERMANENT)
     if perm is not None:
         lines.append(render("s2_permanent", lang, name=news.name, label=_name(perm, lang)))
-    if news.new_insanity:
+    if news.new_insanity or news.restored:
         lines.append(render("s2_mythos_offer", lang))
     if part_of_bout:
         if news.loss > 0 and (news.again is not None or onset_event(news) is not None):
@@ -104,6 +107,10 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
             lines.append(render("in_again_buttons" if here else "in_again_offered", lang))
         else:                                       # sweep S, S4: a standard 7e campaign rolls the 7e tables
             lines.append(render("sw_s_bout_buttons_7e" if here else "sw_s_bout_offered_7e", lang))
+    elif news.bout_rolled:
+        lines.append(render("fx13s_bout_rolled_line", lang, name=news.name))
+    elif news.restored:
+        lines.append(render("s2_bout_offer" if news.ruleset == PULP else "sw_s_bout_offer_7e", lang))
     elif onset_event(news) is not None:             # sweep S, S4: becoming indefinitely insane begins with a bout
         here = True if bouts is None else bouts
         lines.append(render("sw_s_onset_bout" if news.ruleset == PULP else "fx13s_onset_bout_7e", lang,
@@ -471,8 +478,12 @@ def buttons_for(db_path: str, news: Optional[SD.News], lang: str, public: bool =
     int_button = public and news.int_roll and not news.int_rolled and news.san > 0     # closing sweep S, S-3
     key = _mythos_key(news)
     onset = onset_event(news) if news.again is None else None
+    if news.restored:
+        key = key or news.restored.event_id
+        onset = onset or news.restored.event_id
     # lane IN: once per loss; sweep S, S4: also the bout that begins an indefinite insanity, in either ruleset
-    bouts = public and not part_of_bout and news.loss > 0 and (news.again_first or onset is not None)
+    bouts = (public and not part_of_bout and not news.bout_rolled and news.loss > 0
+             and (news.again_first or onset is not None))
     talent = onset if public and onset is not None and talent_due(db_path, news) else None    # batch 16 S-7
     belief = False
     if news.loss > 0 and not part_of_bout:
@@ -513,6 +524,8 @@ def follow(db_path: str, actor_id: object, campaign_id: Optional[int], investiga
         lines.append(render("b16s_talent_offer", lang, name=news.name))
     if buttons is None:
         return lines, host, news
+    if reducible and buttons.belief_button is not None:
+        lines.append(render("fx18q_reduce", lang))
     if host is not None:
         host.sanity_buttons = buttons           # the host may change them later (sanity_loss_views.ReduceView)
         return lines, buttons.attach(host), news

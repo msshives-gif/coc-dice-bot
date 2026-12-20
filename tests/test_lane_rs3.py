@@ -99,6 +99,17 @@ class LaneRs3Tests(rs.RsBase):
         self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), "INT", 0, None, True))
         self.assertEqual(self.q("SELECT field FROM campaign_events WHERE kind='sanity_int'"), [("int",)])
 
+    def test_belief_waits_for_confirmation_while_luck_is_open(self):
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Believer", "no")
+        call, _, _ = self.enter(self.check(90), "1/1D6", 4)
+        self.assertIn("before confirming belief", play.text_of(call))
+        prompt = play.it(KEEPER, TABLE)
+        self.arun(call[2]["view"].sanity_buttons.belief_button.callback(prompt))
+        self.assertFalse(self.inv().believer)
+        confirm = prompt.response.calls[0][2]["view"].children[0]
+        self.arun(confirm.callback(play.it(KEEPER, TABLE)))
+        self.assertTrue(self.inv().believer)
+
     def test_success_takes_the_left_side_and_a_fumble_the_maximum(self):
         (_, args, _), _, _ = self.enter(self.check(20), "1/1D6")
         self.assertIn("Loss: **1**", args[0])

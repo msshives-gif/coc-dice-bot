@@ -448,6 +448,9 @@ class RollService:
         if reason is None:                                   # lane CB: damage rolled from it, or a volley
             from cocbot.combat import luck_refusal
             why = luck_refusal(self.conn, roll.id)
+            if why is None and roll.subject_key == "psychoanalysis":
+                from cocbot.pulp.psychoanalysis import luck_refusal as therapy_refusal
+                why = therapy_refusal(self.conn, roll)
             if why is None:                                  # sweep W, W7: its Heal was given from this result
                 from cocbot.pulp.judged import heal_refusal
                 why = heal_refusal(self.conn, roll)

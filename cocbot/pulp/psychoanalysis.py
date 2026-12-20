@@ -31,6 +31,7 @@ SKILL = "psychoanalysis"
 TREAT_EVENT, FUMBLE_EVENT = "psy_treat", "psy_fumble"     # ref_id: the roll
 BARRED_EVENT = "psy_barred"         # investigator: the patient; field "healer"; new value: the healer's investigator id
 HALVED_EVENT = "psy_halved"         # ref_id: the temporary insanity's condition; old / new: its hours
+LUCK_TREAT = "fx18q_treated"       # the benefit of an already recorded course, never another month
 GAIN_DIE, LOSS_DIE = 3, 6
 _CJK = re.compile("[一-鿿]")
 
@@ -50,6 +51,32 @@ def _done(conn, kind: str, roll_id: int) -> bool:
 
 def treat_done(conn, roll_id: int) -> bool:
     return _done(conn, TREAT_EVENT, roll_id)
+
+
+def recorded_patient(conn, roll):
+    """A failed course recorded before this roll's Luck spend. A normal Treat
+    after spending Luck (even at maximum Sanity) must never reopen."""
+    if not _scope(roll) or roll.natural_met or not roll.luck_spent:
+        return None
+    row = conn.execute(
+        "SELECT t.investigator_id FROM campaign_events t JOIN campaign_events l ON l.ref_id=t.ref_id "
+        "AND l.kind='luck_spend' AND l.event_id>t.event_id WHERE t.kind=? AND t.ref_id=? "
+        "AND t.campaign_id=? AND t.old_value='unchanged'", (TREAT_EVENT, roll.id, roll.campaign_id)).fetchone()
+    return row[0] if row and not _done(conn, LUCK_TREAT, roll.id) else None
+
+
+def luck_refusal(conn, roll):
+    """At both quote and spend, don't sell a treatment the recorded patient can't receive."""
+    if not _scope(roll) or roll.met:
+        return None
+    row = conn.execute("SELECT investigator_id FROM campaign_events WHERE kind=? AND ref_id=?",
+                       (TREAT_EVENT, roll.id)).fetchone()
+    if row:
+        iid = row[0]
+        if (not any(p.id == iid for p in patients(conn, roll)) or permanently_insane(conn, roll.campaign_id, iid)
+                or barred(conn, roll.campaign_id, roll.investigator_id, iid)):
+            return "fx18q_patient_unavailable"
+    return None
 
 
 def fumble_done(conn, roll_id: int) -> bool:
@@ -80,7 +107,8 @@ def as_psy(roll, fumble: bool = False):
 def offer_treat(conn, roll) -> bool:
     from cocbot.pulp.augment import succeeded     # batch 16 S-1: an augmented use's own result governs
     roll = as_psy(roll)
-    return (_scope(roll) and succeeded(conn, roll) and not is_fumble(roll) and not treat_done(conn, roll.id)
+    return (_scope(roll) and succeeded(conn, roll) and not is_fumble(roll)
+            and (not treat_done(conn, roll.id) or recorded_patient(conn, roll) is not None)
             and bool(patients(conn, roll)))
 
 
@@ -250,14 +278,19 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
     from cocbot.pulp.augment import succeeded     # batch 16 S-1: an augmented use's own result governs
     if not succeeded(conn, roll) or is_fumble(roll):
         raise InvalidState(Msg("am_psy_not_success"))
+    recorded = recorded_patient(conn, roll)
+    if treat_done(conn, roll.id) and recorded != int(patient_id):
+        raise InvalidState(Msg("am_psy_done"))
     gain = 0
     change = {}
+
     got: List[Optional[Halved]] = [None]
     pulp: List[bool] = [True]
 
     def resolve(svc):
         nonlocal gain
-        if treat_done(svc.conn, roll.id):
+        if treat_done(svc.conn, roll.id) and recorded_patient(svc.conn, roll) != int(patient_id):
+
             raise InvalidState(Msg("am_psy_done"))
         ctx = svc.context(user_id, channel_id)
         if ctx is None or ctx.campaign.id != roll.campaign_id or ctx.investigator.id != roll.investigator_id:
@@ -270,15 +303,21 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
         view = svc._view(p)
         _check_bar(svc.conn, roll, view)
         from cocbot.rulesets import PULP
-        pulp[0] = svc.channel_rules(roll.campaign_id)[1].ruleset == PULP
+        is_pulp = svc.channel_rules(roll.campaign_id)[1].ruleset == PULP
+        pulp[0] = recorded is None and is_pulp
         if permanently_insane(svc.conn, roll.campaign_id, view.id):
-            raise InvalidState(Msg("b14s_gain_refused" if pulp[0] else "sw_s_psy_permanent", name=view.name))
-        _monthly(svc, roll.campaign_id, view, anyway)
+            raise InvalidState(Msg("b14s_gain_refused" if is_pulp else "sw_s_psy_permanent", name=view.name))
+        if recorded is None:
+            _monthly(svc, roll.campaign_id, view, anyway)
         gain = int(rng.randint(1, GAIN_DIE))
         change["san"] = f"+{gain}"
+
         return ctx.campaign, view
 
     def after(svc, camp, inv, changes) -> None:
+        if recorded is not None:
+            svc._log(camp.id, user_id, LUCK_TREAT, inv.id, ref_id=roll.id, new=roll.id)
+            return
         # A capped or fully halved result has no resource line to revert.
         svc._log(camp.id, user_id, TREAT_EVENT, inv.id, "san", None if changes and changes[0].applied else "unchanged",
                  roll.subject_label, ref_id=roll.id)

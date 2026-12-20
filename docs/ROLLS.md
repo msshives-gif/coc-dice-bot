@@ -57,6 +57,9 @@ For a failed insane talent, applying its injury or rolling the Recall bout close
 Reverting that injury in History restores the usual choices. The bot checks the stored outcome at the press
 alongside the eligibility rules in `cocbot/rolls/rules.py`.
 
+If Luck turns a recorded monthly Psychoanalysis failure into a success, **Treat** applies to that patient
+once without a new month check. Luck is refused if the recorded patient can no longer receive treatment.
+
 ### Improvement checks
 
 `Roll.improvement_eligible` is decided by the **natural** result: a skill roll earns a check when the dice alone met the required difficulty and no Luck was spent on it. Batch 16 (the owner chose the books, Keeper Rulebook p. 99 and Pulp Cthulhu p. 62, over a Chaosium staff ruling on BRP Central that let a raised success keep its check): any Luck spent withholds the check in both rulesets, and the roll's **Tick** press says so, as does the **Spend Luck** prompt on a skill roll in both rulesets (fix FX16C). So:

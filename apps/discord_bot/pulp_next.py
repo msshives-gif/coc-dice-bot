@@ -2077,6 +2077,22 @@ def _patient_options(conn, roll, people, lang: str):
     return out
 
 
+async def treat_recorded(parent, interaction, lang, patient_id):
+    """Luck made the recorded course a success. Its patient is already fixed."""
+    from apps.discord_bot.pulp_views import rng
+    from cocbot.pulp import psychoanalysis as PA
+    from cocbot.pulp.one_tx import one_tx
+    try:
+        with get_conn(parent.db_path) as raw, one_tx(raw) as conn:
+            done = PA.treat(conn, interaction.user.id, interaction.channel_id, parent.roll_id, patient_id, rng())
+    except CharacterError as exc:
+        await reply_error(interaction, exc, ctx_for(parent.db_path, interaction, lang))
+        return
+    await interaction.response.send_message(treat_text(done, lang, parent.db_path),
+                                            allowed_mentions=discord.AllowedMentions.none())
+    await _redraw_roll(parent, interaction.message)
+
+
 async def press_treat(parent, interaction: discord.Interaction, lang: str) -> None:
     """The roller picks whom the Psychoanalysis success treats (privately); the treatment is posted in the channel."""
     from cocbot.pulp.psychoanalysis import patients, treat_done
@@ -2180,6 +2196,7 @@ class PatientPickView(OwnedView):
             with get_conn(self.parent.db_path) as raw, one_tx(raw) as conn:
                 if self.what == "failure":
                     done = PA.record_failure(conn, interaction.user.id, self.roll_id, patient_id, anyway)
+                    counted = PA.days_kept(conn, self.campaign_id)
                 elif self.what == "treat":
                     done = PA.treat(conn, interaction.user.id, getattr(interaction, "channel_id", None),
                                     self.roll_id, patient_id, rng(), anyway=anyway)
@@ -2211,6 +2228,8 @@ class PatientPickView(OwnedView):
         view = None
         if self.what == "failure":
             text = render("fx17w_recorded", self.lang, name=done, id=self.roll_id)
+            if not counted:
+                text += "\n" + render("am_psy_std_month", self.lang)
         elif self.what == "treat":
             text = treat_text(done, self.lang, self.parent.db_path)
         elif done.result is None:

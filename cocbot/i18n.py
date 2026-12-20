@@ -1976,9 +1976,9 @@ CATALOG: Dict[str, tuple] = {
     "qa_line": ("{field} {old} → {new} of {max} ({diff})", "{field} {old} → {new}，上限 {max}（{diff}）"),
     "qa_stopped": (" · {asked} asked, stopped at {limit}", " · 要求 {asked}，止于 {limit}"),
     "qa_san_insanity": ("🧠 {loss} Sanity lost at once (5 or more): the investigator makes an INT roll. On a success they "
-                        "are temporarily insane, for 1D10 hours; on a failure they are not. Keeper Rulebook p. 155.",
+                        "are temporarily insane for 1D10 hours. Failure avoids temporary insanity from this loss. Keeper Rulebook p. 155.",
                         "🧠 一次失去 {loss} 点理智（5 点或以上）：调查员进行一次智力（INT）检定。成功则陷入临时性疯狂，"
-                        "持续 1D10 小时；失败则不会。守秘人规则书第 155 页。"),
+                        "持续 1D10 小时。失败则避免此次损失引发的临时性疯狂。守秘人规则书第 155 页。"),
     "qa_nothing": ("Nothing was changed: give hp, mp, san or luck as `7`, `+2` or `-3`, with a value that differs "
                    "from the current one.",
                    "未作任何更改：请为 hp、mp、san 或 luck 填写 `7`、`+2` 或 `-3` 这样的值，且须与当前数值不同。"),
@@ -2897,14 +2897,14 @@ CATALOG: Dict[str, tuple] = {
     "s2_cond_permanent": ("Permanently insane", "永久疯狂"),
     "s2_cond_temporary": ("Temporarily insane ({hours} hours)", "临时性疯狂（{hours} 小时）"),
     "s2_int_line": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. "
-                    "A failure: they do not take in what they saw and stay sane; a success: temporarily insane, for "
+                    "Failure avoids temporary insanity from this loss. Success causes temporary insanity for "
                     "1D10 hours. Keeper Rulebook pp. 155-156. If **Roll INT** no longer works (its time is up or the bot restarted: a press then says so and takes it off), the player types the ordinary INT check "
                     "(`/check INT` themselves: not an Idea roll, a combined roll or a party prompt's roll) on the same game day, before any other change to their Sanity: the bot reads it as this roll. Otherwise the Keeper sets the condition from its result.",
                     "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）"
-                    "检定。失败：未能理解所见之物，保持清醒；成功：陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。"
+                    "检定。失败则避免此次损失引发的临时性疯狂，成功则陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。"
                     "若 **进行智力检定** 按钮已失效（时限已过或机器人已重启：此时按下会提示并将其移除），请玩家在同一游戏日、理智发生其他变化之前亲自进行普通的智力检定（`/check INT`：不是灵感检定、组合检定或团队提示的检定）：机器人会将其读作这次检定。否则由守秘人根据结果设置状态。"),
-    "fx16l_int_line": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. A failure: they do not take in what they saw and stay sane; a success: temporarily insane, for 1D10 hours. Keeper Rulebook pp. 155-156. If **Roll INT** no longer works, the Keeper sets the condition from an INT roll's result (Sanity or insanity has changed since this loss, so a typed `/check INT` is not read as it).",
-        "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）检定。失败：未能理解所见之物，保持清醒；成功：陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。若 **进行智力检定** 按钮已失效，由守秘人根据一次智力检定的结果设置状态（此次损失后理智或疯狂已有变化，所以手动输入的 `/check INT` 不会被读作这次检定）。"),
+    "fx16l_int_line": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. Failure avoids temporary insanity from this loss. Success causes temporary insanity for 1D10 hours. Keeper Rulebook pp. 155-156. If **Roll INT** no longer works, the Keeper sets the condition from an INT roll's result (Sanity or insanity has changed since this loss, so a typed `/check INT` is not read as it).",
+        "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）检定。失败则避免此次损失引发的临时性疯狂，成功则陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。若 **进行智力检定** 按钮已失效，由守秘人根据一次智力检定的结果设置状态（此次损失后理智或疯狂已有变化，所以手动输入的 `/check INT` 不会被读作这次检定）。"),
     "fx16l_int_line_insane": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. A failure: they do not take in what they saw and avoid only the temporary insanity of this shock (the insanity said below stands); a success: temporarily insane as well, for 1D10 hours. Keeper Rulebook pp. 155-156. If **Roll INT** no longer works, the Keeper sets the condition from an INT roll's result (Sanity or insanity has changed since this loss, so a typed `/check INT` is not read as it).",
         "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）检定。失败：未能理解所见之物，只避免这次冲击带来的临时性疯狂（下面所说的疯狂仍然有效）；成功：同时陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。若 **进行智力检定** 按钮已失效，由守秘人根据一次智力检定的结果设置状态（此次损失后理智或疯狂已有变化，所以手动输入的 `/check INT` 不会被读作这次检定）。"),
     "s2_int_line_done": ("🧠 {loss} Sanity lost at once (5 or more): the INT roll for this loss has been made.",
@@ -2923,8 +2923,8 @@ CATALOG: Dict[str, tuple] = {
     "s2_int_done": ("The INT roll for this loss of {name}'s has been made already.",
                     "{name} 此次损失的智力检定已经进行过了。"),
     "s2_int_fail": ("🧠 **{name} holds together**: the INT roll (#{roll}) failed, so they do not take in what they "
-                    "saw. No insanity.",
-                    "🧠 **{name} 撑住了**：智力检定（#{roll}）失败，未能理解所见之物。没有陷入疯狂。"),
+                    "saw. This loss causes no temporary insanity.",
+                    "🧠 **{name} 撑住了**：智力检定（#{roll}）失败，未能理解所见之物。此次损失未引发临时性疯狂。"),
     "s2_int_success": ("🌀 **{name} is temporarily insane** for {hours} hours (1D10: {hours}): the INT roll (#{roll}) "
                        "succeeded, so they take in what they saw. The bot set the condition *{label}*. Keeper "
                        "Rulebook pp. 155-156.",
@@ -3394,9 +3394,12 @@ CATALOG: Dict[str, tuple] = {
                        "🛋️ **{healer}** 用精神分析治疗 **{name}**：1D3 = **{roll}** 点理智。"),
     "am_psy_halved": ("🛋️ **{name}**'s temporary insanity is halved: {old} → {new} hours (rounded up).",
                       "🛋️ **{name}** 的临时性疯狂时长减半：{old} → {new} 小时（向上取整）。"),
-    "am_psy_std_month": ("Standard 7e: formal therapy is rolled once a game month (Keeper Rulebook pp. 164-167); the "
-                         "bot does not count the months.",
-                         "标准第七版：正式治疗每游戏月掷一次（《守秘人规则书》第 164-167 页）；机器人不计月份。"),
+    "am_psy_std_month": ("Standard 7e allows one treatment per game month (Keeper Rulebook p. 72). The bot starts counting months after the first `/keeper day`, including day 1.",
+                         "标准第七版每游戏月治疗一次（《守秘人规则书》第 72 页）。首次使用 `/keeper day` 后机器人才开始计算月份，第 1 天的治疗也计入。"),
+    "fx18q_treated": ("Applied the benefit of Psychoanalysis #{id} after Luck.", "已结算花费幸运后精神分析 #{id} 的疗效。"),
+    "fx18q_treat": ("Treat {name}", "治疗{name}"),
+    "fx18q_patient_unavailable": ("The recorded patient can no longer receive this treatment. No Luck spent.",
+        "登记的患者已无法接受本次治疗。未花费幸运。"),
     "am_psy_std_play": ("In play, a success can also let an insane investigator ignore a phobia or mania, or see "
                         "through a delusion, for a short while: the Keeper's call (Keeper Rulebook p. 72).",
                         "游戏中，成功还可让疯狂的调查员短时间无视恐惧症或躁狂症，或看穿幻觉：由守密人裁定（《守秘人规则书》第 72 页）。"),
@@ -5659,8 +5662,8 @@ CATALOG: Dict[str, tuple] = {
     "fx17d2_phobias": ("{n} phobias", "{n} 项恐惧症"),
     "fx17d2_mania": ("{n} mania", "{n} 项躁狂症"),
     "fx17d2_manias": ("{n} manias", "{n} 项躁狂症"),
-    "fx17d2_trigger": ("{held} · Trigger present? Keeper decides whether one penalty die applies (Keeper pp. 159–162).",
-        "{held} · 诱因在场？由守秘人裁定是否加一枚惩罚骰（守秘人手册第159–162页）。"),
+    "fx17d2_trigger": ("{held} · Keeper, check exposure or a prompted obsession for one penalty die while insane (Keeper pp. 159, 162).",
+        "{held} · 疯狂期间，若接近恐惧对象或受提示而产生执念，由守秘人裁定一枚惩罚骰（守秘人规则书第 159、162 页）。"),
     "fx17d2_result": ("⚠️ **{talent}** · {effect}", "⚠️ **{talent}** · {effect}"),
     "fx17d2_injury": ("Keeper chooses damage to the hero ({hit}) or a broken object (Pulp p. 77).",
         "守秘人选择英雄受伤（{hit}）或物品损坏（《Pulp 克苏鲁》第77页）。"),
@@ -5861,10 +5864,25 @@ CATALOG: Dict[str, tuple] = {
     "fx17c3_nonbeliever": ("Mythos non-believer", "不相信神话"),
     "fx17y_at_loss": ("The encounter cost uses Cthulhu Mythos {used}, the score at the original loss. The sheet now shows {sheet}.",
                       "遭遇代价按最初损失理智时的克苏鲁神话 {used} 计算。角色卡现值为 {sheet}。"),
-    "fx17y_bout": ("Either answer confirms belief. Only an ended bout allows the Sanity loss.",
-                   "两种回答都会确认信仰。只有发作已结束才扣除理智。"),
-    "fx17y_protected": ("**{name}** is still in the bout and loses no Sanity (Keeper Rulebook p. 156).",
-                        "**{name}** 仍在疯狂发作，不损失理智（守秘人规则书第156页）。"),
+    "fx18q_bout": ("Keeper, is **{name}**’s earlier bout ({bout}) over? If so, belief costs {cost} Sanity. Otherwise belief waits until the bout ends (Keeper pp. 156, 179).",
+        "守秘人，**{name}** 先前的疯狂发作（{bout}）结束了吗？若已结束，成为信徒需扣除 {cost} 点理智。否则等发作结束后再转换（守秘人规则书第 156、179 页）。"),
+    "fx18q_wait": ("**{name}** remains a non-believer. Sanity is unchanged. Press the belief button again when the bout ends.",
+        "**{name}** 仍不相信神话，理智未变。请等疯狂发作结束后再按成为信徒的按钮。"),
+    "fx18q_free": ("📖 **{name}** now believes in the Mythos. Cthulhu Mythos {mythos}. This costs no Sanity (Keeper p. 179).",
+        "📖 **{name}** 已成为神话信徒。克苏鲁神话 {mythos}。此次无需扣除理智（守秘人规则书第 179 页）。"),
+    "fx18q_free_confirm": ("**{name}** has Cthulhu Mythos {mythos}. Become a believer at no Sanity cost (Keeper p. 179)?",
+        "**{name}** 的克苏鲁神话为 {mythos}。成为信徒吗？无需扣除理智（守秘人规则书第 179 页）。"),
+    "fx18q_reduce": ("🍀 Use **Reduce with Luck** before confirming belief. Conversion closes that option.",
+        "🍀 请在确认成为信徒前用幸运减少损失。转换后无法再使用此选项。"),
+    "fx18q_ask": ("**{name}**’s player can still reduce this loss with Luck. Convert now and close that option?",
+        "**{name}** 的玩家仍可用幸运减少此次损失。现在就转换并关闭此选项吗？"),
+    "fx18q_convert": ("Convert now", "立即转换"),
+    "fx18q_restored": ("🧠 {loss} Sanity lost in all. The original INT success stands. Restored *{label}*.",
+        "🧠 合计失去 {loss} 点理智。原智力检定成功仍有效，已恢复 *{label}*。"),
+    "fx18q_linked": ("Also reverted conversion #{id}. Non-belief restored.", "同时撤销了转换 #{id}，已恢复不相信神话的状态。"),
+    "fx18q_corrected": ("Also reverted conversion #{id}. The later belief setting stands.", "同时撤销了转换 #{id}，保留之后设置的信念。"),
+    "fx18q_intervening": ("Sanity changed between the loss and conversion. Revert the later Sanity changes first.",
+        "损失与转换之间理智有变动。请先撤销后续的理智变动。"),
     "fx17y_restored": ("Non-belief restored.", "已恢复不相信神话的状态。"),
     "fx17y_assumed": ("The PDF did not record belief. Assumed {state}. After Finish the Keeper can set Believer with `/keeper change`.",
                       "PDF 未记录信仰，默认状态为「{state}」。完成后守秘人可用 `/keeper change` 修改信徒状态。"),

@@ -106,6 +106,26 @@ class LaneAmTests(rs.RsBase):
         self.assertIn("can no longer treat", play.text_of(fumble().response.calls[0]))
         self.assertEqual(self.values(self.erin_id)[2], 43)
 
+    def test_luck_treats_the_recorded_patient_once(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        InvestigatorService(self.reader).set_skill(ALICE, self.ada_id, "Psychoanalysis", 50)
+        CampaignService(self.reader).set_rules(KEEPER, self.cid, ruleset="coc7e", allow_other_ruleset=True,
+                                               luck_spending=True)
+        roll = self.check("Psychoanalysis", 60)[2]["view"]
+        pick = self.press(roll.therapy_button, KEEPER).response.calls[0][2]["view"]
+        pick.select._values = [str(self.erin_id)]
+        self.assertIn("/keeper day", self.press(pick.select, KEEPER).followup.calls[0][0][0])
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        ask = self.press(roll.luck_button)
+        self.press(ask.response.calls[0][2]["view"].option_buttons[0])
+        treat = ask.message.edits[-1]["view"].treat_button
+        self.assertIn("Erin", treat.label)
+        play.feed(2)
+        self.press(treat)
+        self.press(treat)
+        self.assertEqual((self.values()[3], self.values(self.erin_id)[2]), (40, 47))
+
     def test_failed_monthly_treatment_prompts_before_a_fumble(self):
         from cocbot.campaigns.service import CampaignService
         from cocbot.pulp.psychoanalysis import barred

@@ -1136,7 +1136,7 @@ def _ignored(conn: sqlite3.Connection, d: Optional[Damage]) -> Optional[Damage]:
     if d is None or not (d.detail.get("shots") or d.detail.get("auto")):
         return d
     from cocbot.campaigns.sanity_bouts import triggers
-    d.triggers = triggers(conn, d.campaign_id, d.investigator_id)
+    d.triggers = triggers(conn, d.campaign_id, d.investigator_id, fighting=True)
     keys = [f"nb_fumble:{int(v['roll_id'])}" for v in d.detail.get("volleys") or () if v.get("roll_id") is not None]
     if keys:
         rows = conn.execute(f"SELECT request_id FROM pulp_events WHERE request_id IN ({','.join('?' * len(keys))})",
