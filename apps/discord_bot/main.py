@@ -76,14 +76,16 @@ class CocBot(commands.Bot):
         # Commands are registered globally, so they show in every server the bot is invited to. A server named in
         # DISCORD_GUILD_ID used to hold its own copies (the only ones there were): they are cleared, or that server
         # would list every command twice. A failure to clear is logged and does not stop the start.
+        uploaded = False
         try:
             await self.tree.sync()
+            uploaded = True
             log.info("Synced commands globally")
         except discord.HTTPException as e:
             # Discord refused the upload (2026-12-19: a description one character too long kept the bot down). It keeps
             # the last set it accepted, so the bot starts and answers the commands Discord still lists; fix and restart.
             log.error("Discord REFUSED the command upload; the bot runs on with the commands of the last upload: %s", e)
-        if settings.DISCORD_GUILD_ID:
+        if uploaded and settings.DISCORD_GUILD_ID:     # never clear a server's own copies when the global set is not up
             guild = discord.Object(id=int(settings.DISCORD_GUILD_ID))
             try:
                 self.tree.clear_commands(guild=guild)
