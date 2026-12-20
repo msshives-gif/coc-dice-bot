@@ -57,8 +57,14 @@ Database triggers refuse an active selection whose investigator is not owned by 
 
 Open a repair connection with `cocbot.db.connection.connect`. Migration 185's triggers call
 `sheet_write` and `sheet_event`, which the factory registers on each connection. A plain SQLite
-connection lacks these functions and can fail on a sheet or History write. For example, on a
-backup with the intended database path and investigator ID substituted, run
+connection lacks these functions and can fail on a sheet or History write.
+
+The quick way is `python scripts/db_shell.py` from the project folder (with the project's virtual
+environment): a prompt on that connection where any SQL works, nothing is saved until `.commit`, and
+a change is recorded as made outside Discord, so it is never posted to a channel. Statements given
+on the command line are run and saved only if all of them succeed. Take a backup first.
+
+The same from code, on a backup with the intended database path and investigator ID substituted:
 
 ```python
 from contextlib import closing
