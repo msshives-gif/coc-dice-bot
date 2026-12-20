@@ -232,7 +232,8 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
     view = LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
                           push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick, treat=treat,
                           psy_fumble=psyf, damage=damage, fatal=fatal, injury=injury)
-    view.recovery = recovery    if patient is not None:
+    view.recovery = recovery
+    if patient is not None:
         from apps.discord_bot.pulp_next import treat_recorded
 
         async def apply_recorded(interaction):

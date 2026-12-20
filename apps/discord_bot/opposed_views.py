@@ -124,7 +124,8 @@ class OpposedView(discord.ui.View):
             from cocbot.pulp.runs import opposed_lines          # batch 16, lane T: Insanely hard to hit's failed Dodge
             after = opposed_lines(conn, out, lang)
             from apps.discord_bot.pulp_next import psychic_warnings
-            after += psychic_warnings(conn, out.second, lang)            from apps.discord_bot.pulp_failures import opposed_cost
+            after += psychic_warnings(conn, out.second, lang)
+            from apps.discord_bot.pulp_failures import opposed_cost
             for side in (out.first, out.second):
                 after.extend(opposed_cost(conn, side, lang))
             from cocbot.campaigns.sanity_bouts import trigger_line

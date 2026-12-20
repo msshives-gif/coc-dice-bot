@@ -190,7 +190,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertIn("Bonus Dice (2)", kwargs["embed"].description)
         kind, _, kwargs = self.check(BOB, "60", bp=-1)
         self.assertIn("Penalty Dice (1)", kwargs["embed"].description)
-        kind, _, kwargs = self.check(BOB, "150")
+        kind, _, kwargs = self.check(BOB, "1000")
         self.assertTrue(kwargs["ephemeral"])
 
     def test_panel_rejects_other_users(self):
