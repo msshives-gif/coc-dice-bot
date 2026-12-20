@@ -66,6 +66,23 @@ class AugmentAndConTests(rs.RsBase):
         self.assertEqual(len(self.press(con).response.calls), 1)        # refused in words, nothing rolled
         self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(2,)])
 
+    def test_a_typed_check_outside_the_bounds_is_an_ordinary_check(self):
+        """Fix FX16C, FC-1 and FC-2 (the faults found): an Idea roll of 30 against INT 80 after a loss of 6 is not the
+        loss's INT roll (no insanity); a CON check of 80 against 55 after the hit of 12 was healed is not the roll to
+        stay conscious (no mark)."""
+        self.put(san=45, hp=24)
+        self.kadjust("Ada", san="-6")
+        play.feed(0, 3, 7)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), "Idea", 0, None, True, False,
+                                                             None))
+        self.kadjust("Ada", hp="-12")
+        self.kadjust("Ada", hp="+12")
+        play.feed(0, 8)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), "CON", 0, None, True, False, None))
+        self.assertEqual(self.q("SELECT label FROM campaign_conditions WHERE removed_at IS NULL"), [])
+        self.assertEqual(self.q("SELECT COUNT(*) FROM campaign_events WHERE kind IN ('sanity_int', 'judged_roll')"),
+                         [(0,)])
+
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class BatteredTests(rs.RsBase):

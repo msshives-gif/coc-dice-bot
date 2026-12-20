@@ -1069,7 +1069,7 @@ condition, these and the insanities of "Sanity over a day", are described togeth
 | Dead | one hit of at least the maximum (on a hero at 0 too); a dying hero's CON roll fails (in place of Dying); or a Keeper applies a fumbled or failed pushed First Aid to a dying hero (2.17) | by the Keeper (Remove condition, or Revert of its history line), by reverting the hit, by Avoiding Certain Death, or by the dying roll turned into a success ("Rolls the bot judges") |
 | Dying, with Unconscious | one hit of at least half the maximum that takes the hero to 0, or that lands on a hero already at 0 | any gain that takes hit points above 0 (a First Aid heal, Scratch, Avoiding Certain Death, an adjust, reverting the hit); Medicine and natural healing are refused while it is held (2.15) |
 | Unconscious (from 0) | 0 hit points from a smaller hit | the same as Dying; lifted while Luck keeps the hero awake (2.6) |
-| Unconscious (CON roll) | the wound's **Roll CON** (to stay conscious, above 0) fails, or a typed CON check read as that roll fails (batch 16 S-2) | by the Keeper (the post that set it says so; batch 16 S-8: a heal's post that leaves it names it and carries **Wakes up (Keeper)**, which removes it: ours, Keeper Rulebook pp. 65, 69 say a success can rouse, so a heal alone removes nothing), by reverting the hit, or by the roll turned into a success; lifted while Luck keeps the hero awake (2.6) |
+| Unconscious (CON roll) | the wound's **Roll CON** (to stay conscious, above 0) fails, or a typed CON check read as that roll fails (batch 16 S-2) | by the Keeper (the post that set it says so; batch 16 S-8: a heal's post that leaves it names it and carries **Wakes up (Keeper)**, which removes it: ours, Keeper Rulebook pp. 65, 69 say a success can rouse, so a heal alone removes nothing; fix FX16C: the press reads the patient again and refuses in words at 0 hit points, Dying or Dead, or after a hit since that heal), by reverting the hit, or by the roll turned into a success; lifted while Luck keeps the hero awake (2.6) |
 
 - Each state set or removed is a condition line in the campaign history, under whoever made the change; the post
   that made it says so, and the sheets (the player's and the Keeper's), the Console's roster and detail show the
@@ -1090,12 +1090,15 @@ condition, these and the insanities of "Sanity over a day", are described togeth
   The Keeper's concealed `/keeper check` CON is not read as it (ours: the dying roll is made in the open), and its
   result says so and how the dying roll is made; a concealed success says no improvement tick was offered.
 - Batch 16 S-2 (p. 66): the CON roll to stay conscious does not depend on its button either. An ordinary CON check
-  (`/check CON`, or a Keeper's press on a party prompt) made by a hero whose roll is due is that roll, read once as
-  the button reads it: a failure marks Unconscious and its follow-up carries **Stay conscious (Luck)**. Due means: the
-  newest hit point loss in the campaign, not reverted, of at least half the maximum that left the hero above 0, with no
-  such CON roll judged since, and the hero above 0 and not marked Unconscious, Dying or Dead now (ours: the hit is the
-  stored fact; a CON check typed for another reason while one is due is read as it). Once it is read, the hit's own
-  **Roll CON** refuses in words.
+  (`/check CON`, or a party prompt's CON roll, the player's press or a Keeper's) made by a hero whose roll is due is
+  that roll, read once as the button reads it: a failure marks Unconscious and its follow-up carries **Stay conscious
+  (Luck)**, on every one of those paths. Due means (fix FX16C, ours: the book says nothing of a later check): the hit is
+  the hero's newest hit point line of any kind (a heal, a revert or any later change ends it), not reverted, of at least
+  half the maximum, leaving the hero above 0, written by a hit (`/adjust`, `/keeper adjust`, the Console, `/pulp
+  wound`, a damage **Apply**; never a Pulp table result's **Apply**, the Battered halving among them) on the campaign's
+  current game day, with no such CON roll judged since, and the hero above 0 and not marked Unconscious, Dying or Dead
+  now; a combined roll is never read as it. A CON check typed for another reason inside those bounds is still read as
+  it (ours). Once it is read, the hit's own **Roll CON** refuses in words.
 - A written hit of at least half the maximum that leaves the hero above 0 carries that player's **Roll CON** from
   every writer (`/pulp wound`, `/adjust`, `/keeper adjust`, the Console's Adjust, a table's **Apply**); its failure's
   post carries **Stay conscious (Luck)** (2.6). The Battered bout's halving (p. 76; batch 15 J-2: the standard 7e
@@ -1311,8 +1314,15 @@ and buttons); migration 118.
   failure into a success makes the investigator temporarily insane then (1D10 hours, with the Keeper's buttons, in the
   spend's or the push's own transaction); both are refused in words once the loss was reverted or reduced below 5, or
   a later Sanity line or insanity of that investigator stands. A Keeper's press rolls the player's own INT check for
-  them (the player's Luck and push, as on the CON buttons), and a typed `/check INT` while the loss's roll is due (the
-  investigator's newest Sanity line, a loss of 5 or more, its INT roll not made) is that roll and is posted the same way.
+  them (the player's Luck and push, as on the CON buttons; the lines on its post name only the Luck and Push buttons it
+  carries), and a typed `/check INT` while the loss's roll is due is that roll and is posted the same way. Due means
+  (fix FX16C, ours): the check is typed as INT itself (never an Idea roll, pp. 90, 199-200), is not a combined roll and
+  not a party prompt's roll (a prompt cannot say the Keeper asked for this one: a prompted INT or Idea roll is never
+  read, and its post says so while one is due); the loss is the investigator's newest Sanity line, not reverted, 5 or
+  more, its INT roll not made, written on the campaign's current game day, with no later change to that investigator's
+  Sanity or insanity (a Sanity line of any kind, an insanity set for another loss or taken back, a Mythos gain, a
+  Keeper adding or removing an insanity). Outside that the check is an ordinary one and its post says nothing of the
+  loss. Luck and Push on the INT roll close on the same later changes whatever its result (fix FX16C: a success too).
 - **Zero** (p. 156): a loss that takes Sanity to 0 says the investigator is permanently insane and sets *Permanently
   insane*.
 - **The Mythos** (p. 164): where the bot has just set an insanity, the post carries **The Mythos caused it** for the
@@ -1984,14 +1994,16 @@ Other limits:
   loss asked for, not the part applied;
 - Sanity over a day ("Sanity over a day", section 3): the INT roll's result is read when it is posted, and Luck or a
   push changes it only while nothing later stands (batch 16 S-10); a typed `/check INT` is read as the loss's roll only
-  while that loss is the investigator's newest Sanity line (ours); an earlier day's insanity
+  on the loss's game day while nothing later has changed that investigator's Sanity or insanity (fix FX16C, ours;
+  "Sanity over a day"), so a roll made later is the Keeper's to read; an earlier day's insanity
   stays after its loss is reduced or reverted (the post says it is still marked; the Keeper removes it); a Mythos gain
   is not given back when Cthulhu Mythos was changed after it (the post says so; the Keeper adjusts it); an insanity a
   revert sets (the day's total raised again, or Sanity left at 0) is posted with the revert but carries no **The Mythos caused it** (the
   Keeper adds the Mythos by hand); a `/keeper adjust quiet:` loss shows the
   old reminder line instead of **Roll INT** (only the Keeper sees it); a SAN change no campaign writer made is not in
   the day's total; **Roll INT**, **The Mythos caused it** and the bout buttons are held in memory (15 minutes, gone
-  after a restart): then the player types `/check INT` and the Keeper sets the condition and Cthulhu Mythos by hand;
+  after a restart): then the player types `/check INT` on the loss's game day (read as the roll, its post carrying
+  those buttons again), and past that the Keeper sets the condition and Cthulhu Mythos by hand;
 - migration 108 keeps a stored Sanity above the cap when a participant has Cthulhu Mythos; every screen caps it;
 - a Luck confirmation left open while its channel is moved to another campaign still applies to the first campaign;
 - lowering a characteristic on the sheet outside the campaign lowers a current value above the new maximum with no
@@ -2218,8 +2230,9 @@ Other limits:
   that succeeded). A Keeper's party prompt cannot carry a second subject. Telekinesis with Throw is one roll against
   both (any combined roll with a psychic power needs both: `need:either` is refused, fix FX16 B-2), not pushed, its cost asked as for any Telekinesis roll; the target's Dodge against it and the thrown object's
   damage are the Keeper's (the bot does not compare a combined roll with an opposed one). A combined roll is never an
-  opposed roll, an attack, or a declared or after-roll talent; a CON roll the bot judges (docs "Rolls the bot judges")
-  made as a combined roll follows the verdict. Only two subjects: three or more are made as two rolls by the Keeper.
+  opposed roll, an attack, or a declared or after-roll talent; a combined roll is never read as a roll the bot judges
+  (the dying CON roll, the CON roll to stay conscious, a Sanity loss's INT roll; fix FX16C): it stays an ordinary check.
+  Only two subjects: three or more are made as two rolls by the Keeper.
 - batch 16, lane N (Sanity awards, magic points, POW and SIZ, Mythos Hardened; accepted): a Luck roll of 01 still says to
   roll the POW improvement by hand (Keeper Rulebook p. 179; not built: the press belongs on the roll's own post, whose
   view another lane was changing); a Pulp table result that raises POW still stops at 99; a player's `/adjust` gain on

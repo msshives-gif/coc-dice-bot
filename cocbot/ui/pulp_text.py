@@ -493,9 +493,10 @@ def check_talent_lines(rules: CampaignRules, target, lang: str, *, dice_on: bool
 # --- Luck on a roll (2.8, 2.20) --------------------------------------------------------------------
 
 def luck_prompt_lines(roll, lang: str) -> List[str]:
-    """Extra lines for the Spend Luck prompt: the Pulp improvement rule and the per-roll cap."""
+    """Extra lines for the Spend Luck prompt: the improvement rule (fix FX16C, FC-7: both rulesets, Keeper Rulebook
+    p. 99 and Pulp Cthulhu p. 62) and the per-roll cap."""
     lines: List[str] = []
-    if roll.rules.ruleset == PULP and roll.subject_kind == "skill":
+    if roll.subject_kind == "skill":
         lines.append(render("pp_luck_no_check", lang))
     if roll.rules.luck_cap:
         lines.append(render("pp_luck_cap", lang, cap=roll.rules.luck_cap))

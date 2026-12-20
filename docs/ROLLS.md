@@ -57,12 +57,12 @@ Every restriction lives in `cocbot/rolls/rules.py` (`upgrade_targets`, `luck_opt
 
 ### Improvement checks
 
-`Roll.improvement_eligible` is decided by the **natural** result: a skill roll earns a check when the dice alone met the required difficulty and no Luck was spent on it. Batch 16 (the owner chose the books, Keeper Rulebook p. 99 and Pulp Cthulhu p. 61, over a Chaosium staff ruling on BRP Central that let a raised success keep its check): any Luck spent withholds the check in both rulesets, and the roll's **Tick** press says so. So:
+`Roll.improvement_eligible` is decided by the **natural** result: a skill roll earns a check when the dice alone met the required difficulty and no Luck was spent on it. Batch 16 (the owner chose the books, Keeper Rulebook p. 99 and Pulp Cthulhu p. 62, over a Chaosium staff ruling on BRP Central that let a raised success keep its check): any Luck spent withholds the check in both rulesets, and the roll's **Tick** press says so, as does the **Spend Luck** prompt on a skill roll in both rulesets (fix FX16C). So:
 
 | Roll | Improvement check |
 |---|---|
 | Skill, natural success at the required level | ✔ |
-| Same, then upgraded with Luck (Regular → Hard) | ✘ (KRB p. 99; Pulp p. 61) |
+| Same, then upgraded with Luck (Regular → Hard) | ✘ (KRB p. 99; Pulp p. 62) |
 | Skill, natural failure turned into a success with Luck | ✘ (KRB p. 99) |
 | Skill, natural Regular success when Hard was required, raised to Hard with Luck | ✘ (the required level was bought) |
 | Skill, a pushed roll that succeeds | ✔ (judged like any roll) |

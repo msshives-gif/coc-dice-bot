@@ -259,7 +259,7 @@ class PulpDiscordTests(unittest.TestCase):
             click = it(uid)
             self.arun(kw["view"].luck_button.callback(click))
             pkw = click.response.calls[0][2]
-            self.assertEqual("forfeits" in pkw["embed"].description, uid == ALICE)
+            self.assertIn("forfeits", pkw["embed"].description)     # fix FX16C, FC-7: the prompt warns in both
             self.arun(pkw["view"].option_buttons[0].callback(it(uid)))   # Hard: 10 Luck
         self.assertIn("Luck was spent on this roll (Pulp rule)", self.rolls_detail(ALICE, 1))
         self.assertNotIn("reached with Luck", self.rolls_detail(ALICE, 1))

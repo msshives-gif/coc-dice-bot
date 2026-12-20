@@ -653,20 +653,35 @@ def int_record(conn: sqlite3.Connection, roll) -> Optional[Tuple[int, int, int, 
     return int(r[0]), int(r[1]), int(r[2]), int(r[3]), str(r[4]).endswith("success") or after is not None
 
 
+def sanity_moved(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, after_event: int,
+                 loss_event: int) -> bool:
+    """Fix FX16C (FC-1, FC-5): whether the investigator's Sanity or insanity changed after after_event otherwise than by
+    the loss loss_event itself: any later line on Sanity (a change, a revert, a Mythos gain's), an insanity set for
+    another loss or taken back, a Mythos gain, or a Keeper adding or removing an insanity the bot names. The insanity
+    this loss set (its day's, its INT roll's) does not count."""
+    keys = (INDEFINITE, TEMPORARY, PERMANENT)
+    r = conn.execute(
+        "SELECT 1 FROM campaign_events e WHERE e.campaign_id=? AND e.investigator_id=? AND e.event_id>? AND ("
+        "e.field='san' OR (e.kind=? AND COALESCE(e.ref_id, -1)<>?) OR e.kind IN (?, ?) OR "
+        "(e.kind IN ('condition_add', 'condition_remove') AND e.ref_id IN (SELECT condition_id FROM "
+        "campaign_conditions WHERE bot_key IN (?, ?, ?)))) LIMIT 1",
+        (int(campaign_id), int(investigator_id), int(after_event), INSANITY, int(loss_event), WITHDRAWN, MYTHOS,
+         *keys)).fetchone()
+    return r is not None
+
+
 def int_later(conn: sqlite3.Connection, roll) -> Optional[str]:
-    """Batch 16 S-10: why Luck or a push can no longer change a failed INT roll of a loss (a message code; None: nothing
+    """Batch 16 S-10: why Luck or a push can no longer change an INT roll of a loss (a message code; None: nothing
     here stops it), as for the other rolls the bot judges: once its loss was reverted or reduced below 5, or a later
-    Sanity line or insanity of that investigator stands, the failure stands."""
+    change to that investigator's Sanity or insanity stands (sanity_moved), its result stands. Fix FX16C, FC-5: a
+    success too (its temporary insanity may have been taken back with the loss)."""
     rec = int_record(conn, roll)
-    if rec is None or rec[4]:
+    if rec is None:
         return None
     ev, cid, iid, loss, _ = rec
     if _reverted(conn, loss) or loss_left(conn, loss) < INT_LOSS:
         return "b16s_int_later"
-    later = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id>? AND "
-                         "reverted_by_event_id IS NULL AND ((kind='resource' AND field='san') OR kind=?) LIMIT 1",
-                         (cid, iid, ev, INSANITY)).fetchone()
-    return "b16s_int_later" if later is not None else None
+    return "b16s_int_later" if sanity_moved(conn, cid, iid, ev, loss) else None
 
 
 def int_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str) -> Optional[Tuple[int, IntResult]]:
@@ -710,24 +725,40 @@ def int_reading(conn: sqlite3.Connection, roll) -> Optional[Tuple[int, IntResult
 def int_due(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) -> Optional[int]:
     """Batch 16 S-10: the loss whose INT roll is due now, for a typed INT check: the investigator's newest Sanity line
     in the campaign, not reverted, a loss of 5 or more (what is left of it) whose INT roll was not made, with Sanity
-    above 0. None: none."""
+    above 0. Fix FX16C, FC-1: only on the game day of the loss (no /keeper day since), and with no later change to
+    that investigator's Sanity or insanity (sanity_moved). None: none."""
     r = conn.execute("SELECT event_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND kind='resource' "
                      "AND field='san' AND reverted_by_event_id IS NULL ORDER BY event_id DESC LIMIT 1",
                      (int(campaign_id), int(investigator_id))).fetchone()
     if r is None:
         return None
     ev = int(r[0])
+    if ev <= current_day(conn, campaign_id)[0]:         # fix FX16C, FC-1: a game day began since the loss
+        return None
     if loss_left(conn, ev) < INT_LOSS or int_rolled(conn, campaign_id, investigator_id, ev):
+        return None
+    if sanity_moved(conn, campaign_id, investigator_id, ev, ev):
         return None
     return ev
 
 
-def judge_typed_int(conn: sqlite3.Connection, roll, lang: str) -> Optional["News"]:
-    """Batch 16 S-10: an ordinary INT check (`/check INT`, a prompt's roll) by a participant whose loss's INT roll is
-    due is that roll, read once as Roll INT reads it (int_result). Returns the loss's News when it was read."""
+def typed_as_int(typed: Optional[str]) -> bool:
+    """Fix FX16C, FC-1: the check was typed as INT itself (`INT`, `intelligence`, `智力`), not as a named roll on it
+    (Idea, Keeper Rulebook pp. 90, 199-200) or anything else."""
+    from cocbot.characters.check_target import named_roll_for
+    text = str(typed or "").strip()
+    return bool(text) and named_roll_for(text) == "" and text.lower() in ("int", "intelligence", "智力")
+
+
+def judge_typed_int(conn: sqlite3.Connection, roll, lang: str, typed: Optional[str] = None) -> Optional["News"]:
+    """Batch 16 S-10: an ordinary INT check (`/check INT`) by a participant whose loss's INT roll is due (int_due) is
+    that roll, read once as Roll INT reads it (int_result). Returns the loss's News when it was read. Fix FX16C, FC-1:
+    only a check typed as INT itself (typed_as_int: never Idea), never a combined roll; the caller leaves out a party
+    prompt's roll (never read: its post says so)."""
     if (getattr(roll, "subject_kind", None) != "characteristic" or (getattr(roll, "subject_key", None) or "").upper()
             != "INT" or getattr(roll, "luck_scope", None) != "campaign" or roll.campaign_id is None
-            or roll.investigator_id is None or int_record(conn, roll) is not None):
+            or roll.investigator_id is None or not typed_as_int(typed)
+            or getattr(roll, "combined", None) is not None or int_record(conn, roll) is not None):
         return None
     loss = int_due(conn, roll.campaign_id, roll.investigator_id)
     if loss is None:

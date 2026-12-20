@@ -223,6 +223,26 @@ def is_not_a_hit() -> bool:
     return _NOT_A_HIT.get()
 
 
+# fix FX16C, FC-2: ref_id of a hit point line a Pulp table result wrote (its Apply; the Battered bout's halving among
+# them): not a hit a typed CON check is read for (con_owed). No real event id is negative.
+TABLE_REF = -1
+_TABLE = ContextVar("fx16c_table_result", default=False)
+
+
+@contextmanager
+def table_result():
+    """Fix FX16C, FC-2: hit point lines written inside this block are a table result's (TABLE_REF)."""
+    token = _TABLE.set(True)
+    try:
+        yield
+    finally:
+        _TABLE.reset(token)
+
+
+def is_table_result() -> bool:
+    return _TABLE.get() or _NOT_A_HIT.get()
+
+
 def hit_at_zero(svc, campaign_id: int, investigator_id: int, maximum: Optional[int], loss: int, actor_id: object,
                 reason: Optional[str] = None, ref_id: Optional[int] = None
                 ) -> Tuple[Tuple[StateChange, ...], Optional[int]]:
@@ -557,7 +577,7 @@ def judge_dying_roll(conn, roll, force: bool = False) -> Optional[str]:
     from cocbot.campaigns.service import CampaignService
     if (getattr(roll, "subject_kind", None) != "characteristic" or getattr(roll, "subject_key", None) != "CON"
             or (getattr(roll, "luck_scope", None) != "campaign" and not force) or roll.campaign_id is None
-            or roll.investigator_id is None):
+            or roll.investigator_id is None or getattr(roll, "combined", None) is not None):   # fix FX16C, FC-1
         return None
     if conn.in_transaction:
         conn.commit()
@@ -591,9 +611,12 @@ def judge_dying_roll(conn, roll, force: bool = False) -> Optional[str]:
 
 def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
     """Batch 16 S-2 (Pulp Cthulhu p. 66): the hit (its campaign event) whose CON roll to stay conscious is still owed:
-    the newest hit point loss in the campaign, not reverted, of at least half the maximum that left the hero above 0,
-    with no such CON roll judged for the hero since. None: none owed (whether the hero can make it now, the caller
-    reads: above 0, and not marked Unconscious, Dying or Dead)."""
+    a hit point loss in the campaign, not reverted, of at least half the maximum that left the hero above 0, with no
+    such CON roll judged for the hero since. Fix FX16C, FC-2 (ours: the book says nothing of later checks): that hit is
+    the hero's newest hit point line of any kind (a heal, a revert or any later change ends it), it is a hit (not a
+    table result's line, TABLE_REF: the Battered halving among them), and it was written on the campaign's current game
+    day. None: none owed (whether the hero can make it now, the caller reads: above 0, and not marked Unconscious,
+    Dying or Dead)."""
     from cocbot.campaigns.service import CampaignService, resource_max
     from cocbot.pulp import judged as J
     from cocbot.pulp import rules as R
@@ -607,17 +630,22 @@ def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
     last = conn.execute("SELECT COALESCE(MAX(event_id), 0) FROM campaign_events WHERE kind=? AND field=? AND "
                         "campaign_id=? AND investigator_id=?",
                         (J.JUDGED, J.CON, int(campaign_id), int(investigator_id))).fetchone()[0]
-    rows = conn.execute("SELECT event_id, old_value, new_value FROM campaign_events WHERE kind='resource' AND "
-                        "field='hp' AND campaign_id=? AND investigator_id=? AND event_id > ? AND "
-                        "reverted_by_event_id IS NULL ORDER BY event_id DESC",
-                        (int(campaign_id), int(investigator_id), int(last))).fetchall()
-    for ev, old, new in rows:
-        try:
-            old, new = int(old), int(new)
-        except (TypeError, ValueError):
-            continue
-        if 1 <= new < old and R.wound_outcome(int(top), old, old - new).outcome == "con_roll":
-            return int(ev)
+    from cocbot.campaigns.sanity_day import current_day
+    r = conn.execute("SELECT event_id, kind, old_value, new_value, reverted_by_event_id, ref_id FROM campaign_events "
+                     "WHERE field='hp' AND campaign_id=? AND investigator_id=? ORDER BY event_id DESC LIMIT 1",
+                     (int(campaign_id), int(investigator_id))).fetchone()
+    if r is None:
+        return None
+    ev, kind, old, new, reverted, ref = r
+    if (kind != "resource" or reverted is not None or ref == TABLE_REF or int(ev) <= int(last)
+            or int(ev) <= current_day(conn, campaign_id)[0]):
+        return None
+    try:
+        old, new = int(old), int(new)
+    except (TypeError, ValueError):
+        return None
+    if 1 <= new < old and R.wound_outcome(int(top), old, old - new).outcome == "con_roll":
+        return int(ev)
     return None
 
 
@@ -642,7 +670,8 @@ def judge_con_roll(conn, roll) -> Optional[str]:
     from cocbot.pulp import judged as J
     if (getattr(roll, "subject_kind", None) != "characteristic" or getattr(roll, "subject_key", None) != "CON"
             or getattr(roll, "luck_scope", None) != "campaign" or roll.campaign_id is None
-            or roll.investigator_id is None or roll.replaced_by is not None):
+            or roll.investigator_id is None or roll.replaced_by is not None
+            or getattr(roll, "combined", None) is not None):     # fix FX16C, FC-1: never a combined roll
         return None
     if conn.in_transaction:
         conn.commit()

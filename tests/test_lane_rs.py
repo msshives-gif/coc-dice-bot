@@ -40,8 +40,9 @@ HURT = "**Just hurt.** Below half the maximum (24 ÷ 2) and still above 0: no ot
 INT_LINE = ("🧠 {n} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. A failure: "
             "they do not take in what they saw and stay sane; a success: temporarily insane, for 1D10 hours. Keeper "
             "Rulebook pp. 155-156. If **Roll INT** no longer works (its time is up or the bot restarted: a press then "
-            "says so and takes it off), make the ordinary INT check (`/check INT`): the Keeper "
-            "then sets the condition from its result (the bot does not read it).")
+            "says so and takes it off), the player types the ordinary INT check (`/check INT` themselves: not an "
+            "Idea roll, a combined roll or a party prompt's roll) on the same game day, before any other change to "
+            "their Sanity: the bot reads it as this roll. Otherwise the Keeper sets the condition from its result.")
 # closing sweep S, S-4: beside an insanity the same post announces, a failure avoids only this shock's temporary insanity
 INT_LINE_INSANE = INT_LINE.replace("and stay sane; a success: temporarily insane,", "and avoid only the temporary "
                                    "insanity of this shock (the insanity said below stands); a success: temporarily "

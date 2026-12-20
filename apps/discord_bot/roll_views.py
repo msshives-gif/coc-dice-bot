@@ -690,6 +690,7 @@ class CheckArgs:
     also: Optional[str] = None              # batch 16 R: a combined roll's second subject (cocbot.rolls.combined)
     need: str = "both"                      # batch 16 R: both must succeed, or either is enough
     dual: bool = False                      # batch 16, lane D: one hand's attack under dual wielding (cocbot.combat_dual)
+    prompted: bool = False                  # fix FX16C, FC-1: a party prompt's roll (never read as a loss's INT roll)
 
 
 class PickNeeded(Exception):
@@ -862,8 +863,9 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
             if judge_dying_roll(conn, out.roll) is None:    # batch 16 S-2: or the CON roll to stay conscious
                 judge_con_roll(conn, out.roll)
             from cocbot.campaigns.sanity_day import judge_typed_int     # batch 16 S-10: or the loss's INT roll
-            try:
-                judge_typed_int(conn, out.roll, lang)
+            try:                                # fix FX16C, FC-1: typed as INT itself, and not a party prompt's roll
+                if not getattr(args, "prompted", False):
+                    judge_typed_int(conn, out.roll, lang, typed=args.target_or_skill)
             except Exception:                               # noqa: BLE001 - the roll stands; logged
                 log.warning("Could not read an INT check as the loss's roll (roll %s)", out.roll.id, exc_info=True)
         if getattr(out, "roll", None) is not None:      # batch 15 J-3: an augmented use's Sanity, once
@@ -1156,6 +1158,8 @@ class KeeperPickView(discord.ui.View):
             # participant's roll is never private, so the result is always this public message)
             from apps.discord_bot.pulp_next import hold
             hold(view, await interaction.edit_original_response(content=None, embed=embed, view=view))
+            from apps.discord_bot.pulp_next import after_read          # fix FX16C, FC-3: a roll the bot read
+            await after_read(self.db_path, interaction, roll, self.lang)
             try:                                                        # batch 15, lane W, W-4: a list weapon
                 from apps.discord_bot.weapon_pick_views import offer_add
                 await offer_add(self.db_path, interaction, roll.id - 1, lang)

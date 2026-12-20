@@ -174,6 +174,21 @@ def dying_ids(conn, campaign_id, people) -> set:
     return {i.id for i in people if DYING in held(conn, campaign_id, i.id)}
 
 
+def _int_note(conn, roll) -> str:
+    """Fix FX16C, FC-4: the INT roll's line on a failure, by the buttons roll_view gives its post (Luck, Push)."""
+    from cocbot.combat_luck import on_a_post
+    from cocbot.rolls.push import can_push
+    from cocbot.rolls.service import RollService
+    svc = RollService(conn)
+    try:
+        luck = svc.luck_status(roll.user_id, roll.id).eligible and not on_a_post(conn, roll)
+    except CharacterError:
+        luck = False
+    push = can_push(svc, roll)
+    return {(True, True): "b16s_int_note", (True, False): "fx16c_int_note_luck", (False, True): "fx16c_int_note_push",
+            (False, False): "fx16c_int_note_none"}[(bool(luck), bool(push))]
+
+
 def result_lines(conn, roll, lang: str):
     """Lines the roll's message adds once a next step was taken on it."""
     out = [render("nb_fumble_ignored", lang)] if _done(conn, fumble_chain_key(conn, roll.id)) else []
@@ -196,9 +211,9 @@ def result_lines(conn, roll, lang: str):
     out += roll_lines(conn, roll, lang)     # lane Np, Ps: the cost as it stands (or still owed after a failed roll)
     from cocbot.campaigns.sanity_day import int_record      # batch 16 S-10: the loss's INT roll, said before any Luck
     rec = int_record(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
-    if rec is not None:
-        out.append(render("b16s_int_note" if not rec[4] else "b16s_int_note_insane", lang,
-                          name=roll.investigator_name or "?"))
+    if rec is not None:             # fix FX16C, FC-4: a failure's line names only the Luck and Push its post carries
+        code = "b16s_int_note_insane" if rec[4] else _int_note(conn, roll)
+        out.append(render(code, lang, name=roll.investigator_name or "?"))
     if roll.subject_key == "telekinesis" and not roll.met:     # batch 14, D-2: armour is not pushed (P p. 85)
         from cocbot.rolls.push import can_push
         from cocbot.rolls.service import RollService
@@ -757,18 +772,44 @@ def wake_view(db_path: str, campaign_id: Optional[int], investigator_id: int, na
     from cocbot.pulp.states import UNCONSCIOUS_CON, held
     with get_conn(db_path) as conn:
         h = held(conn, campaign_id, investigator_id).get(UNCONSCIOUS_CON)
-    return None if h is None else WakeView(db_path, lang, campaign_id, investigator_id, name, h.condition_id)
+        since = _hp_line(conn, campaign_id, investigator_id)      # fix FX16C, FC-6: the heal that draws the press
+    return None if h is None else WakeView(db_path, lang, campaign_id, investigator_id, name, h.condition_id, since)
+
+
+def _hp_line(conn, campaign_id: int, investigator_id: int) -> int:
+    """The newest hit point line of the participant (0: none)."""
+    r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND "
+                     "field='hp'", (int(campaign_id), int(investigator_id))).fetchone()
+    return int(r[0] or 0)
+
+
+def wake_refusal(conn, campaign_id: int, investigator_id: int, since: int, name: str) -> Optional[Msg]:
+    """Fix FX16C, FC-6: why an old Wakes up no longer applies, read at the press: the patient at 0 hit points, Dying,
+    Dead or Unconscious from 0 now, or hit since the heal its post was for (a later loss of hit points that stands)."""
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_ZERO, held
+    p = CampaignService(conn)._participant(campaign_id, investigator_id)
+    if (p is None or p.hp is None or int(p.hp) <= 0
+            or {DEAD, DYING, UNCONSCIOUS_ZERO} & set(held(conn, campaign_id, investigator_id))):
+        return Msg("fx16c_wake_down", name=name)
+    hit = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id>? AND "
+                       "field='hp' AND reverted_by_event_id IS NULL AND (kind='hp_hit' OR (kind='resource' AND "
+                       "CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER))) LIMIT 1",
+                       (int(campaign_id), int(investigator_id), int(since))).fetchone()
+    return None if hit is None else Msg("fx16c_wake_hurt", name=name)
 
 
 class WakeView(discord.ui.View):
     """Batch 16 S-8: on a heal's post, "Wakes up" for the campaign's Keepers: removes the Unconscious mark the post
     named (by its id, through the Keeper panel's own writer), once; refused in words when it is no longer held."""
 
-    def __init__(self, db_path: str, lang: str, campaign_id: int, investigator_id: int, name: str, condition_id: int):
+    def __init__(self, db_path: str, lang: str, campaign_id: int, investigator_id: int, name: str, condition_id: int,
+                 since: int = 0):
         from apps.discord_bot.views import PANEL_TIMEOUT
         super().__init__(timeout=PANEL_TIMEOUT)
         self.db_path, self.lang, self.campaign_id, self.investigator_id = db_path, lang, campaign_id, investigator_id
         self.name, self.condition_id, self.message = name, int(condition_id), None
+        self.since = int(since)         # fix FX16C, FC-6: the heal's hit point line; a hit after it ends the press
         self.wake_button = discord.ui.Button(label=label("b16s_btn_wake", lang, 80), emoji="☀️",
                                              style=discord.ButtonStyle.primary)
         self.wake_button.callback = self._wake  # type: ignore[assignment]
@@ -784,11 +825,15 @@ class WakeView(discord.ui.View):
             keeper = CampaignService(conn).role_of(self.campaign_id, interaction.user.id) in KEEPER_ROLES
             here = conn.execute("SELECT 1 FROM campaign_conditions WHERE condition_id=? AND investigator_id=? AND "
                                 "removed_at IS NULL", (self.condition_id, int(self.investigator_id))).fetchone()
+            why = wake_refusal(conn, self.campaign_id, self.investigator_id, self.since, self.name)    # fix FX16C, FC-6
         if not keeper:
             await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
             return
         if here is None:
             await _say(interaction, f"⚠️ {render('b16s_wake_gone', self.lang, name=self.name)}")
+            return
+        if why is not None:
+            await _say(interaction, f"⚠️ {localize(why, self.lang)}")
             return
         try:
             with get_conn(self.db_path) as conn:
@@ -1165,6 +1210,17 @@ class _OnceView(OwnedView):
         return b
 
 
+# fix FX16C, FC-4: the Keeper-rolled line by the buttons its post carries: (Luck, Push) -> its code
+_KEEPER_LINES = {
+    "party": {(True, True): "b15j_keeper_rolled", (True, False): "b16p1_keeper_rolled_luck",
+              (False, True): "b16p1_keeper_rolled_push", (False, False): "b16p1_keeper_rolled_none"},
+    "con": {(True, True): "fx16c_keeper_con_both", (True, False): "b14l_keeper_rolled",
+            (False, True): "fx16c_keeper_con_push", (False, False): "fx16c_keeper_con_none"},
+    "b16s_keeper_rolled_int": {(True, True): "b16s_keeper_rolled_int", (True, False): "fx16c_keeper_int_luck",
+                               (False, True): "fx16c_keeper_int_push", (False, False): "fx16c_keeper_int_none"},
+}
+
+
 async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campaign_id: int, investigator_id: int,
                           lang: str, judge=None, dying_roll: bool = False, args=None, line_code: Optional[str] = None):
     """Sweep W, W4: a Keeper or assistant presses a participant's CON button for them. B14 L-4: it is the investigator's
@@ -1201,13 +1257,13 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
     if judge is not None:
         judge(roll)
     view = roll_view(db_path, roll, interaction.user.display_name, lang)
-    code = line_code or "b14l_keeper_rolled"     # batch 16 S-10: a line of the caller's own (the INT roll)
-    if args is not None and line_code is None:      # batch 16 P1-6: the line names only the Luck and Push buttons this post carries
-        kids = list(getattr(view, "children", None) or [])
-        luck = getattr(view, "luck_button", None) in kids if kids else False
-        push = getattr(view, "push_button", None) in kids if kids else False
-        code = {(True, True): "b15j_keeper_rolled", (True, False): "b16p1_keeper_rolled_luck",
-                (False, True): "b16p1_keeper_rolled_push", (False, False): "b16p1_keeper_rolled_none"}[(luck, push)]
+    # batch 16 P1-6; fix FX16C, FC-4: every line names only the Luck and Push buttons this post carries (the party
+    # prompt's, the CON buttons', and batch 16 S-10's line of the caller's own for the INT roll)
+    kids = list(getattr(view, "children", None) or [])
+    luck = getattr(view, "luck_button", None) in kids if kids else False
+    push = getattr(view, "push_button", None) in kids if kids else False
+    family = _KEEPER_LINES.get(line_code or ("party" if args is not None else "con"))
+    code = family[(luck, push)] if family is not None else line_code
     line = render(code, lang, name=roll.investigator_name or "?", keeper=mention(interaction.user.id),
                   player=mention(r[0]))
     embed = roll_embed(db_path, roll, interaction.user.display_name, lang, extra_lines=[line])
@@ -1254,6 +1310,16 @@ async def after_con(db_path: str, interaction: discord.Interaction, roll, lang: 
     except Exception:                                   # noqa: BLE001 - the roll and the mark stand
         log.warning("Could not post Stay conscious for a typed CON roll (roll %s)", getattr(roll, "id", None),
                     exc_info=True)
+
+
+async def after_read(db_path: str, interaction: discord.Interaction, roll, lang: str) -> None:
+    """Fix FX16C, FC-3: the one follow-up of an ordinary check the bot read as a roll it judges (run_check, judge_dying):
+    the CON roll to stay conscious (after_con) and the Sanity loss's INT roll (sanity_day_views.after_int). Called by
+    every path that posts such a check: a typed /check (also a party prompt's player press), a Keeper's press on a party
+    prompt, a Keeper's talent pick request. Nothing when the roll was not read."""
+    await after_con(db_path, interaction, roll, lang)
+    from apps.discord_bot.sanity_day_views import after_int
+    await after_int(db_path, interaction, roll, lang)
 
 
 async def after_augment(db_path: str, interaction: discord.Interaction, roll, lang: str) -> None:

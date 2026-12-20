@@ -855,8 +855,8 @@ CATALOG: Dict[str, tuple] = {
     "pc_tag_pulp": ("Pulp", "低俗"),
     # --- end of lane C1 block ----------------------------------------------------------------
     # --- BEGIN lane C2: Pulp at the table (pp_ keys; docs/PULP.md) ---------------------------
-    "pp_luck_no_check": ("Pulp rule: spending any Luck on this roll forfeits its improvement (experience) check, even if the dice alone succeeded.",
-        "低俗规则：在本次检定上花费任何幸运，都会失去本次的成长（经验）检定，即使骰子本身已成功。"),
+    "pp_luck_no_check": ("Spending any Luck on this roll forfeits its improvement (experience) check, even if the dice alone succeeded (Keeper Rulebook p. 99; Pulp Cthulhu p. 62).",
+        "在本次检定上花费任何幸运，都会失去本次的成长（经验）检定，即使骰子本身已成功（守秘人规则书第 99 页；低俗克苏鲁第 62 页）。"),
     "pp_luck_cap": ("Luck limit per roll here: at most {cap} Luck on one roll.",
         "此处每次检定的幸运上限：单次最多 {cap} 点。"),
     "pp_improvement_no_luck": ("not earned — Luck was spent on this roll (Pulp rule)",
@@ -2888,11 +2888,11 @@ CATALOG: Dict[str, tuple] = {
     "s2_cond_temporary": ("Temporarily insane ({hours} hours)", "临时性疯狂（{hours} 小时）"),
     "s2_int_line": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. "
                     "A failure: they do not take in what they saw and stay sane; a success: temporarily insane, for "
-                    "1D10 hours. Keeper Rulebook pp. 155-156. If **Roll INT** no longer works (its time is up or the bot restarted: a press then says so and takes it off), make the ordinary INT check "
-                    "(`/check INT`): the Keeper then sets the condition from its result (the bot does not read it).",
+                    "1D10 hours. Keeper Rulebook pp. 155-156. If **Roll INT** no longer works (its time is up or the bot restarted: a press then says so and takes it off), the player types the ordinary INT check "
+                    "(`/check INT` themselves: not an Idea roll, a combined roll or a party prompt's roll) on the same game day, before any other change to their Sanity: the bot reads it as this roll. Otherwise the Keeper sets the condition from its result.",
                     "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）"
                     "检定。失败：未能理解所见之物，保持清醒；成功：陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。"
-                    "若 **进行智力检定** 按钮已失效（时限已过或机器人已重启：此时按下会提示并将其移除），请进行普通的智力检定（`/check INT`）：由守秘人根据结果设置状态（机器人不会读取该结果）。"),
+                    "若 **进行智力检定** 按钮已失效（时限已过或机器人已重启：此时按下会提示并将其移除），请玩家在同一游戏日、理智发生其他变化之前亲自进行普通的智力检定（`/check INT`：不是灵感检定、组合检定或团队提示的检定）：机器人会将其读作这次检定。否则由守秘人根据结果设置状态。"),
     "s2_int_line_done": ("🧠 {loss} Sanity lost at once (5 or more): the INT roll for this loss has been made.",
                          "🧠 一次失去 {loss} 点理智（5 点或以上）：此次损失的智力检定已经进行过了。"),
     "s2_indefinite": ("🌀 **{name} is indefinitely insane**: {lost} Sanity lost today, and a fifth of the {start} they "
@@ -4735,8 +4735,8 @@ CATALOG: Dict[str, tuple] = {
                          "🧠 一次失去 {loss} 点理智，但理智已降至 0：**{name}** 已永久疯狂，因此不再为临时性疯狂进行智力检定（守秘人规则书第 155-156 页）。"),
     "cs_s_int_at_zero_now": ("**{name}**'s Sanity is 0 now: permanently insane, so this INT roll for a temporary insanity is no longer made (Keeper Rulebook pp. 155-156). Nothing was rolled.",
                              "**{name}** 的理智现在为 0：已永久疯狂，因此不再进行这次针对临时性疯狂的智力检定（守秘人规则书第 155-156 页）。没有进行任何检定。"),
-    "cs_s_int_line_insane": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. A failure: they do not take in what they saw and avoid only the temporary insanity of this shock (the insanity said below stands); a success: temporarily insane as well, for 1D10 hours. Keeper Rulebook pp. 155-156. If **Roll INT** no longer works (its time is up or the bot restarted: a press then says so and takes it off), make the ordinary INT check (`/check INT`): the Keeper then sets the condition from its result (the bot does not read it).",
-                             "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）检定。失败：未能理解所见之物，只避免这次冲击带来的临时性疯狂（下面所说的疯狂仍然有效）；成功：同时陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。若 **进行智力检定** 按钮已失效（时限已过或机器人已重启：此时按下会提示并将其移除），请进行普通的智力检定（`/check INT`）：由守秘人根据结果设置状态（机器人不会读取该结果）。"),
+    "cs_s_int_line_insane": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. A failure: they do not take in what they saw and avoid only the temporary insanity of this shock (the insanity said below stands); a success: temporarily insane as well, for 1D10 hours. Keeper Rulebook pp. 155-156. If **Roll INT** no longer works (its time is up or the bot restarted: a press then says so and takes it off), the player types the ordinary INT check (`/check INT` themselves: not an Idea roll, a combined roll or a party prompt's roll) on the same game day, before any other change to their Sanity: the bot reads it as this roll. Otherwise the Keeper sets the condition from its result.",
+                             "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）检定。失败：未能理解所见之物，只避免这次冲击带来的临时性疯狂（下面所说的疯狂仍然有效）；成功：同时陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。若 **进行智力检定** 按钮已失效（时限已过或机器人已重启：此时按下会提示并将其移除），请玩家在同一游戏日、理智发生其他变化之前亲自进行普通的智力检定（`/check INT`：不是灵感检定、组合检定或团队提示的检定）：机器人会将其读作这次检定。否则由守秘人根据结果设置状态。"),
     "cs_s_recover_capped": (" (stopped at {max}: +{real})", "（止于 {max}：+{real}）"),
     "cs_s_luck_01": ("✨ A Luck roll of 01 exercises POW: roll 1D100, and above POW (or 96 or more) POW rises by 1D10 for good (Keeper Rulebook pp. 179, 419). The bot neither rolls it nor changes POW: roll it with `/roll 1d100`.",
                      "✨ 幸运检定掷出 01 可锻炼意志：掷 1D100，若高于意志（或为 96 及以上），意志永久提升 1D10（守秘人规则书第 179、419 页）。机器人不会代掷也不会修改意志：请用 `/roll 1d100` 掷骰。"),
@@ -4820,8 +4820,8 @@ CATALOG: Dict[str, tuple] = {
                            "用幸运保持清醒（守秘人规则书第 125 页）随“花费幸运”这条可选规则一起生效，而 **{campaign}** 关闭了该规则。守秘人可用 `/keeper rules luck_spending:True` 开启。没有花费幸运。"),
     "b14l_wn_conscious_awake": ("⚠️ **{name}** is not marked Unconscious: Luck keeps an investigator awake only once they would pass out (Keeper Rulebook p. 125). Confirming spends {cost} Luck for nothing the bot can see.",
                                 "⚠️ **{name}** 没有被标记为昏迷：只有在将要昏迷时幸运才能让调查员保持清醒（守秘人规则书第 125 页）。确认将花费 {cost} 点幸运，而机器人看不到任何效果。"),
-    "b14l_keeper_rolled": ("🎲 {keeper} rolled this CON check for **{name}** at their button. It is still {name}'s own roll: their player ({player}) may spend Luck on it while the campaign allows it, as on a roll they made themselves; a Keeper cannot spend it for them.",
-        "🎲 {keeper} 替 **{name}** 按下按钮进行了这次体质检定。它仍是 {name} 自己的检定：只要战役允许，其玩家（{player}）可以像自己掷出的检定一样对它花费幸运；守秘人不能替其花费。"),
+    "b14l_keeper_rolled": ("🎲 {keeper} rolled this CON check for **{name}** at their button. It is still {name}'s own roll: their player ({player}) may spend Luck on it from the button below, as on a roll they made themselves; a Keeper cannot spend it for them.",
+        "🎲 {keeper} 替 **{name}** 按下按钮进行了这次体质检定。它仍是 {name} 自己的检定：其玩家（{player}）可以像自己掷出的检定一样，用下方按钮对它花费幸运；守秘人不能替其花费。"),
     "b14l_rec_later": ("Luck can no longer change this week's recovery roll: something has changed this investigator's hit points or wound marks since. Nothing was spent; the Keeper corrects the healing by hand if the table changes the result.",
         "这次每周恢复检定已不能再用幸运改变：此后该调查员的生命值或伤势标记已有改动。没有花费幸运；如果牌桌改变了结果，由守秘人手动修正恢复量。"),
     "b14l_rec_luck": ("🍀 Luck raises **{name}**'s recovery roll to {level}, and the healing follows it: {dice} more (+{gain}). HP {old} → {new} of {max}.",
@@ -5525,8 +5525,8 @@ CATALOG: Dict[str, tuple] = {
                               "🎲 已按标准方法掷出：3D6×5（力量、体质、敏捷、外貌、意志、幸运），(2D6+6)×5（体型、智力、教育）。"),
     "b16p1_finished_basic": ("✅ **{name}**'s basic sheet is complete: all characteristics and Luck are filled in, so the bot can use it for checks. No occupation was chosen, so occupation and skill-point rules were **not** checked (use **Occupation & skills** on a draft for that). Age adjustments are not automated; confirm them with your Keeper.",
                              "✅ **{name}** 的基础角色卡已完成：所有属性和幸运均已填写，机器人可以用它进行检定。未选择职业，因此**没有**检查职业和技能点规则（如需检查，请在草稿上使用 **职业与技能**）。年龄调整不会自动进行，请与守秘人确认。"),
-    "b16p1_tick_luck": ("Luck was spent on this roll, so it earns no improvement tick, whether Luck made it a success or raised one (Keeper Rulebook p. 99; Pulp Cthulhu p. 61).",
-                        "此检定花费了幸运，因此不能获得成长标记，无论幸运是让它成功还是提升了成功等级（守秘人规则书第 99 页；低俗克苏鲁第 61 页）。"),
+    "b16p1_tick_luck": ("Luck was spent on this roll, so it earns no improvement tick, whether Luck made it a success or raised one (Keeper Rulebook p. 99; Pulp Cthulhu p. 62).",
+                        "此检定花费了幸运，因此不能获得成长标记，无论幸运是让它成功还是提升了成功等级（守秘人规则书第 99 页；低俗克苏鲁第 62 页）。"),
     "b16p1_improvement_no_luck": ("not earned — Luck was spent on this roll (Keeper Rulebook p. 99)",
                                   "未获得——本次检定花费了幸运（守秘人规则书第 99 页）"),
     # --- END b16p1 ---------------------------------------------------------------------------------------------------
@@ -5644,6 +5644,32 @@ CATALOG: Dict[str, tuple] = {
     "b16s_keeper_rolled_int": ("🎲 {keeper} rolled this INT roll for **{name}** (a Keeper pressing the player's **Roll INT**). It is still {name}'s own roll: their player ({player}) may spend Luck on it or push it; a Keeper cannot.",
         "🎲 {keeper} 为 **{name}** 进行了这次智力检定（守秘人代按玩家的**智力检定**）。这仍是 {name} 自己的检定：其玩家（{player}）可以花幸运或孤注一掷；守秘人不能。"),
     # --- END b16s ----------------------------------------------------------------------------------------------------
+    # --- BEGIN fx16c: batch sixteen fix run, lane C (rolls the bot judges from a typed check; the Sanity posts) -------
+    "fx16c_prompt_int": ("🧠 **{name}** still owes the INT roll for a Sanity loss: a roll made from a party prompt is never read as it (the bot cannot tell the Keeper asked for that one). Use **Roll INT** on the loss's post, or the player types `/check INT`; this roll counts for the prompt only.",
+        "🧠 **{name}** 仍需为一次理智损失进行智力检定：从团队提示中进行的检定不会被读作该检定（机器人无法判断守秘人要的是不是这一次）。请使用损失帖子上的 **进行智力检定**，或由玩家输入 `/check INT`；这次检定只算作提示的检定。"),
+    "fx16c_keeper_con_both": ("🎲 {keeper} rolled this CON check for **{name}** at their button. It is still {name}'s own roll: their player ({player}) may spend Luck on it or push it from the buttons below, as on a roll they made themselves; a Keeper cannot do either for them.",
+        "🎲 {keeper} 替 **{name}** 按下按钮进行了这次体质检定。它仍是 {name} 自己的检定：其玩家（{player}）可以像自己掷出的检定一样，用下方按钮对它花费幸运或孤注一掷；守秘人不能代为操作。"),
+    "fx16c_keeper_con_push": ("🎲 {keeper} rolled this CON check for **{name}** at their button. It is still {name}'s own roll: their player ({player}) may push it from the button below, as on a roll they made themselves; a Keeper cannot push it for them.",
+        "🎲 {keeper} 替 **{name}** 按下按钮进行了这次体质检定。它仍是 {name} 自己的检定：其玩家（{player}）可以像自己掷出的检定一样，用下方按钮孤注一掷；守秘人不能代为孤注一掷。"),
+    "fx16c_keeper_con_none": ("🎲 {keeper} rolled this CON check for **{name}** at their button. It counts as {name}'s own roll ({player}).",
+        "🎲 {keeper} 替 **{name}** 按下按钮进行了这次体质检定。它算作 {name} 自己的检定（{player}）。"),
+    "fx16c_keeper_int_luck": ("🎲 {keeper} rolled this INT roll for **{name}** (a Keeper pressing the player's **Roll INT**). It is still {name}'s own roll: their player ({player}) may spend Luck on it from the button below; a Keeper cannot.",
+        "🎲 {keeper} 为 **{name}** 进行了这次智力检定（守秘人代按玩家的**智力检定**）。这仍是 {name} 自己的检定：其玩家（{player}）可以用下方按钮花幸运；守秘人不能。"),
+    "fx16c_keeper_int_push": ("🎲 {keeper} rolled this INT roll for **{name}** (a Keeper pressing the player's **Roll INT**). It is still {name}'s own roll: their player ({player}) may push it from the button below; a Keeper cannot.",
+        "🎲 {keeper} 为 **{name}** 进行了这次智力检定（守秘人代按玩家的**智力检定**）。这仍是 {name} 自己的检定：其玩家（{player}）可以用下方按钮孤注一掷；守秘人不能。"),
+    "fx16c_keeper_int_none": ("🎲 {keeper} rolled this INT roll for **{name}** (a Keeper pressing the player's **Roll INT**). It counts as {name}'s own roll ({player}).",
+        "🎲 {keeper} 为 **{name}** 进行了这次智力检定（守秘人代按玩家的**智力检定**）。它算作 {name} 自己的检定（{player}）。"),
+    "fx16c_int_note_luck": ("🧠 This is **{name}**'s INT roll for the Sanity loss: a **success** means they take in the horror and go temporarily insane (Keeper Rulebook p. 155), so Luck here works against them.",
+        "🧠 这是 **{name}** 因理智损失而进行的智力检定：**成功**意味着其看清了恐怖并陷入临时疯狂（《守秘人规则书》第 155 页），因此在这里花幸运只会对其不利。"),
+    "fx16c_int_note_push": ("🧠 This is **{name}**'s INT roll for the Sanity loss: a **success** means they take in the horror and go temporarily insane (Keeper Rulebook p. 155), so a push here works against them.",
+        "🧠 这是 **{name}** 因理智损失而进行的智力检定：**成功**意味着其看清了恐怖并陷入临时疯狂（《守秘人规则书》第 155 页），因此在这里孤注一掷只会对其不利。"),
+    "fx16c_int_note_none": ("🧠 This is **{name}**'s INT roll for the Sanity loss: a **success** means they take in the horror and go temporarily insane (Keeper Rulebook p. 155).",
+        "🧠 这是 **{name}** 因理智损失而进行的智力检定：**成功**意味着其看清了恐怖并陷入临时疯狂（《守秘人规则书》第 155 页）。"),
+    "fx16c_wake_down": ("**{name}** is at 0 hit points, Dying or Dead now: this **Wakes up** no longer applies. Nothing was changed.",
+        "**{name}** 现在生命值为 0、濒死或已死亡：这个 **醒来** 按钮已不再适用。未做任何更改。"),
+    "fx16c_wake_hurt": ("**{name}** has been hit since the heal this **Wakes up** was drawn for: it no longer applies. Nothing was changed; the Keeper lifts Unconscious from the Keeper panel if the table says they come round.",
+        "**{name}** 在这个 **醒来** 按钮所属的治疗之后又受了伤：它已不再适用。未做任何更改；如果牌桌认为其醒来，由守秘人在守秘人面板中解除昏迷。"),
+    # --- END fx16c ---------------------------------------------------------------------------------------------------
     # --- batch 16, lane P2: PDF import, quick fire, occupation names ------------------------------------------------
     "b16p2_n_cut": ("The {where} box on the sheet is {n} characters long; the bot keeps {max}, so it was cut: \"{text}\". Change it in the editor if needed.",
         "角色卡上的 {where} 栏有 {n} 个字符；机器人只保留 {max} 个，因此已截断：\"{text}\"。如有需要，请在编辑器中修改。"),

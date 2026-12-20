@@ -326,7 +326,8 @@ class StabilisedView(_OnceView):
 def _plain_con(roll) -> bool:
     return not (roll is None or roll.private or roll.campaign_id is None or roll.investigator_id is None
                 or roll.rules.ruleset == "pulp" or roll.luck_scope != "campaign"
-                or roll.subject_kind != "characteristic" or (roll.subject_key or "").upper() != "CON")
+                or roll.subject_kind != "characteristic" or (roll.subject_key or "").upper() != "CON"
+                or getattr(roll, "combined", None) is not None)     # fix FX16C, FC-1: never a combined roll
 
 
 def judge_check(db_path: str, roll, actor_id: object, lang: str):

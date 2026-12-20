@@ -204,9 +204,9 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 else:
                     raw[c.field] = f"{c.delta:+d}"
             if raw:
-                from cocbot.pulp.states import not_a_hit
+                from cocbot.pulp.states import not_a_hit, table_result
                 halving = any(c.halve and c.field == "hp" for c in current)     # sweep W, W6: not a hit (p. 76)
-                with not_a_hit() if halving else _nothing():
+                with table_result(), (not_a_hit() if halving else _nothing()):      # fix FX16C, FC-2
                     res = keeper_adjust(conn, actor_id, target.campaign_id, inv.id, raw, reason[:200])
                 from apps.discord_bot.sanity_day_views import follow
                 news_lines, view, news = follow(db_path, actor_id, target.campaign_id, inv.id, res.san_event, lang)

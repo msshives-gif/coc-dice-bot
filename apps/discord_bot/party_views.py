@@ -552,6 +552,23 @@ class PromptView(discord.ui.View):
         self.rolled[uid] = int(roll.id)
         if self.loss:
             notes.append(self._write_loss(interaction, int(roll.id), row))
+        if self._int_unread(roll):                  # fix FX16C, FC-1: said under the roll, never read
+            notes.append((render("fx16c_prompt_int", self.lang, name=row.name), None))
+
+    def _int_unread(self, roll) -> bool:
+        """Fix FX16C, FC-1: a prompt's INT (or Idea) roll is never read as a Sanity loss's INT roll (the prompt cannot
+        say the Keeper asked for that one). True when such a roll is due for the hero now (sanity_day.int_due), so the
+        post says it was not read and how it is made."""
+        if (roll is None or roll.campaign_id is None or roll.investigator_id is None
+                or roll.subject_kind != "characteristic" or (roll.subject_key or "").upper() != "INT"):
+            return False
+        try:
+            from cocbot.campaigns.sanity_day import int_due
+            with get_conn(self.db_path) as conn:
+                return int_due(conn, roll.campaign_id, roll.investigator_id) is not None
+        except Exception:                                   # noqa: BLE001 - the roll stands; only the line is lost
+            log.warning("campaign %s: could not read whether an INT roll is due", self.ro.campaign_id, exc_info=True)
+            return False
 
     def _regroup(self, interaction, lang: str) -> Optional[str]:
         """Batch 16 P1-2: a group Luck roll not yet rolled: its group read again now (Keeper Rulebook p. 90: the lowest
@@ -629,7 +646,7 @@ class PromptView(discord.ui.View):
             await self._redraw(SimpleNamespace(message=getattr(interaction, "message", None) or self.message),
                                it.followup.send)
             await self._say_loss(it, notes)
-        asked = await picking(self.db_path, interaction, CheckArgs(self.ro.what, self.bp, self.difficulty), lang, go)
+        asked = await picking(self.db_path, interaction, CheckArgs(self.ro.what, self.bp, self.difficulty, prompted=True), lang, go)
         if asked is not None:
             self.asking[uid] = asked
 
@@ -682,7 +699,7 @@ class PromptView(discord.ui.View):
         if why is not None:
             await _private(interaction, f"⚠️ {why}")
             return
-        args = CheckArgs(self.ro.what, self.bp, self.difficulty)
+        args = CheckArgs(self.ro.what, self.bp, self.difficulty, prompted=True)
         keeper = interaction.user.id
         notes: list = []
 
@@ -707,6 +724,8 @@ class PromptView(discord.ui.View):
             if roll is None:
                 return
             await after_check(self.db_path, it, roll, lang, box.get("j"))
+            from apps.discord_bot.pulp_next import after_read      # fix FX16C, FC-3: as the player's own press
+            await after_read(self.db_path, it, roll, lang)
             await self._redraw(prompt, it.followup.send)
             await self._say_loss(it, notes)
         asked = await picking(self.db_path, interaction, args, lang, go)
