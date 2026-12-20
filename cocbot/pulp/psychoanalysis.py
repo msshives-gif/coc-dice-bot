@@ -7,7 +7,7 @@ roller picks another active participant (never oneself: ours), who gains 1D3 San
 that patient has its hours halved (rounded up: ours), the condition's text updated and a history line saying so. Once
 per roll (a TREAT_EVENT line keyed to the roll).
 
-A fumbled check offers the Keeper "Apply the fumble": the patient the Keeper picks loses 1D6 Sanity through the same
+A fumbled check offers the Keeper "Apply the fumble": unless still in a bout, the patient loses 1D6 Sanity through the same
 writer (so the day's total and the insanity rules apply), and a BARRED_EVENT line (investigator: the patient;
 new value: the healer's investigator id) records that this healer can no longer treat that patient: a later Treat by
 the pair is refused. Once per roll (a FUMBLE_EVENT line keyed to the roll).
@@ -241,31 +241,48 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
 
 @dataclass(frozen=True)
 class Fumbled:
-    result: object
-    roll: int                       # 1D6
+    result: Optional[object]
+    roll: int                       # 1D6, or 0 when the bout prevented the loss
     healer: str
     healer_id: int
 
 
-def apply_fumble(conn, keeper_id: object, roll_id: int, patient_id: int, rng) -> Fumbled:
-    """Apply the fumble: a Keeper of the roll's campaign; the patient loses 1D6 Sanity and the healer is barred from
-    treating them again."""
+class BoutPending(InvalidState):
+    def __init__(self, name, bout):
+        super().__init__(Msg("fx17c2_therapy_question", name=name, bout=bout[1]))
+        self.name, self.event = name, bout[0]
+
+
+def apply_fumble(conn, keeper_id: object, roll_id: int, patient_id: int, rng, *, answer=None) -> Fumbled:
+    """A Keeper settles the fumble, including any answer (bout event id, over) for this patient."""
+    from cocbot.pulp.one_tx import one_tx
+    with one_tx(conn) as tx:
+        return _fumble(tx, keeper_id, roll_id, patient_id, rng, answer)
+
+
+def _fumble(conn, keeper_id, roll_id, patient_id, rng, answer):
+    from cocbot.campaigns.sanity_bouts import open_bout, end_bout
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.campaigns.standing import require_roll
     from cocbot.campaigns.quick_adjust import quick_adjust
     from cocbot.rolls.service import RollService
     roll = as_psy(RollService(conn)._get(int(roll_id)), fumble=True)     # fix FX16 B-1b: its own fumble
     if roll is None or not _scope(roll) or not is_fumble(roll):
         raise NotFound(Msg("roll_not_found"))
-    loss = int(rng.randint(1, LOSS_DIE))
-
-    def resolve(svc):
-        if fumble_done(svc.conn, roll.id):
-            raise InvalidState(Msg("am_psy_done"))
-        camp = svc.require_keeper(keeper_id, roll.campaign_id)
-        if int(patient_id) == roll.investigator_id:
-            raise InvalidState(Msg("am_psy_self"))
-        view = svc.entry(keeper_id, roll.campaign_id, int(patient_id)).investigator
-        _check_bar(svc.conn, roll, view)
-        return camp, view
+    require_roll(conn, roll)
+    svc = CampaignService(conn)
+    if fumble_done(conn, roll.id):
+        raise InvalidState(Msg("am_psy_done"))
+    camp = svc.require_keeper(keeper_id, roll.campaign_id)
+    if int(patient_id) == roll.investigator_id:
+        raise InvalidState(Msg("am_psy_self"))
+    view = svc.entry(keeper_id, roll.campaign_id, int(patient_id)).investigator
+    _check_bar(conn, roll, view)
+    bout = open_bout(conn, camp.id, view.id)
+    if answer is not None and (not bout or bout[0] != answer[0]):
+        raise InvalidState(Msg("fx17c2_therapy_stale"))
+    if bout and answer is None:
+        raise BoutPending(view.name, bout)
 
     def after(svc, camp, inv, changes) -> None:
         svc._log(camp.id, keeper_id, FUMBLE_EVENT, inv.id, "san", None if changes and changes[0].applied else "unchanged",
@@ -273,12 +290,18 @@ def apply_fumble(conn, keeper_id: object, roll_id: int, patient_id: int, rng) ->
         svc._log(camp.id, keeper_id, BARRED_EVENT, inv.id, "healer", roll.investigator_name or "?",
                  str(int(roll.investigator_id)), None, ref_id=roll.id)
 
-    res = quick_adjust(conn, keeper_id, resolve, {"san": f"-{loss}"}, reason=roll.subject_label, after=after,
+    if bout:
+        if not answer[1]:
+            after(svc, camp, view, ())
+            return Fumbled(None, 0, roll.investigator_name or "?", int(roll.investigator_id))
+        end_bout(conn, keeper_id, camp.id, view.id, bout[0])
+    loss = int(rng.randint(1, LOSS_DIE))
+    res = quick_adjust(conn, keeper_id, lambda _: (camp, view), {"san": f"-{loss}"}, reason=roll.subject_label, after=after,
                        rolled=True)            # fix FX16N, N-2: the bot rolled it, so Mythos Hardened halves it
     return Fumbled(res, loss, roll.investigator_name or "?", int(roll.investigator_id))
 
 
 __all__ = ["BARRED_EVENT", "FUMBLE_EVENT", "Fumbled", "HALVED_EVENT", "Halved", "MONTH_DAYS", "SKILL", "TREAT_EVENT",
-           "TreatAgain", "Treated", "days_kept", "last_treated_day",
+           "BoutPending", "TreatAgain", "Treated", "days_kept", "last_treated_day",
            "apply_fumble", "barred", "fumble_done", "halved_hours", "is_fumble", "offer_fumble", "offer_treat",
            "patients", "treat", "treat_done"]

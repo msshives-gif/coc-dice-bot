@@ -825,6 +825,8 @@ def table_text(tr, lang: str, campaign: bool = False, rolled: Sequence = (), abo
         lines += extra + part_list_lines(R.insane_talent_key(tr.entry.name), lang, campaign)
         return "\n".join(lines + [render("pp_table_insane_hint", lang)])
     summary = tr.entry.summary
+    if tr.table_key == "bout_summary" and tr.entry.name == "Battered":
+        summary = render("fx17c2_battered_summary", lang)
     if standard and tr.table_key in ("bout_real_time", "bout_summary") and str(tr.entry.name).strip().lower() == "amnesia":
         summary = render(f"fx_y_amnesia_std_{tr.table_key}", dl)
     from cocbot.campaigns.sanity_bouts import localized      # sweep S: the 7e bout tables and the lists, in both

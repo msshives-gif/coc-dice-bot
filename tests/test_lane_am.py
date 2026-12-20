@@ -91,6 +91,23 @@ class LaneAmTests(rs.RsBase):
         self.assertIn("can no longer treat", play.text_of(fumble().response.calls[0]))
         self.assertEqual(self.values(self.erin_id)[2], 43)
 
+    def test_fumbled_therapy_during_a_bout_counts_without_sanity_loss(self):
+        from cocbot.campaigns.sanity_bouts import record_bout
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.pulp.psychoanalysis import barred, last_treated_day
+        CampaignService(self.reader).set_rules(KEEPER, self.cid, ruleset="coc7e", allow_other_ruleset=True)
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        record_bout(self.reader, KEEPER, self.cid, self.erin_id, "bout_real_time_7e", "Amnesia")
+        roll = self.check("Psychoanalysis", 0)[2]["view"]
+        pick = self.press(roll.psy_fumble_button, KEEPER).response.calls[0][2]["view"]
+        pick.select._values = [str(self.erin_id)]
+        question = self.press(pick.select, KEEPER).response.calls[0][2]["view"]
+        self.assertFalse(barred(self.reader, self.cid, self.ada_id, self.erin_id))
+        self.press(question.still_button, KEEPER)
+        self.assertEqual(self.values(self.erin_id)[2], 45)
+        self.assertTrue(barred(self.reader, self.cid, self.ada_id, self.erin_id))
+        self.assertEqual(last_treated_day(self.reader, self.cid, self.erin_id), 2)
+
     def test_an_insane_talent_cannot_be_added_after_switching_rules(self):
         from cocbot.campaigns.service import CampaignService
         post = self.kadjust(san="-10")[2]["view"]

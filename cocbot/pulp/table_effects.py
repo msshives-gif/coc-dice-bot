@@ -89,6 +89,42 @@ def pick_room(base: str, length: Optional[str]) -> int:
     return max(1, CONDITION_ROOM - len(base) - 2 - (len(length) + 2 if length else 0))
 
 
+def bout_condition(conn, campaign_id, investigator_id, onset=None, before=None):
+    """Pin Battered to the named onset, the insanity behind a repeat bout (sanity_day._bout_again),
+    or the latest active mark for a free table roll."""
+    args = (campaign_id, investigator_id)
+    query = ("SELECT c.condition_id FROM campaign_conditions c LEFT JOIN campaign_events e ON "
+             "e.campaign_id=c.campaign_id AND e.investigator_id=c.investigator_id AND e.kind='sanity_insanity' "
+             "AND e.old_value=CAST(c.condition_id AS TEXT) WHERE c.campaign_id=? AND c.investigator_id=? "
+             "AND c.bot_key IN ('indefinite','temporary','permanent') AND c.removed_at IS NULL ")
+    if onset is not None:
+        row = conn.execute(query + "AND e.event_id=?", (*args, onset)).fetchone()
+    elif before is not None:
+        row = conn.execute(query + "AND e.event_id<? ORDER BY CASE c.bot_key WHEN 'permanent' THEN 0 "
+                           "WHEN 'indefinite' THEN 1 ELSE 2 END, c.condition_id LIMIT 1", (*args, before)).fetchone()
+    else:
+        row = conn.execute(query + "ORDER BY c.condition_id DESC LIMIT 1", args).fetchone()
+    return row[0] if row else None
+
+
+def insanity_hp(conn, campaign_id, investigator_id, condition_id):
+    """The first later HP change starts at the value held at onset. Reverts are changes in their own right."""
+    if condition_id is None:
+        return None
+    row = conn.execute("SELECT event_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
+                       "AND kind='sanity_insanity' AND old_value=?",
+                       (campaign_id, investigator_id, str(condition_id))).fetchone()
+    if not row:
+        return None
+    args = (campaign_id, investigator_id, row[0])
+    changes = (" FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND field='hp' "
+               "AND kind IN ('resource','pulp_hp','revert') AND event_id")
+    hp = conn.execute("SELECT old_value" + changes + ">? ORDER BY event_id LIMIT 1", args).fetchone()
+    if not hp:
+        hp = conn.execute("SELECT new_value" + changes + "<? ORDER BY event_id DESC LIMIT 1", args).fetchone()
+    return int(hp[0]) if hp and str(hp[0]).isdigit() else None
+
+
 # --- T6: a declared insane talent that failed and calls for a bout ------------------------------------------------
 
 def bout_due(conn, roll) -> Optional[Tuple[str, "data.Part"]]:
@@ -124,5 +160,6 @@ def bout_done(conn, roll_id: int) -> bool:
                         (BOUT_EVENT, bout_key(conn, roll_id))).fetchone() is not None
 
 
-__all__ = ["BOUT_EVENT", "Change", "RolledDice", "bout_done", "bout_due", "bout_key", "by_id", "changes", "condition_label",
+__all__ = ["BOUT_EVENT", "Change", "RolledDice", "bout_condition", "insanity_hp",
+           "bout_done", "bout_due", "bout_key", "by_id", "changes", "condition_label",
            "duration", "halved", "pick_room", "roll_dice", "roll_extras"]

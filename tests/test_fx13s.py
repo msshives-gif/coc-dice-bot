@@ -53,6 +53,19 @@ class Fx13sTests(rs.RsBase):
         self.assertIn("rolled already", play.text_of(again.response.calls[0]))
         self.assertEqual(self.q("SELECT COUNT(*) FROM campaign_events WHERE kind='sanity_bout'"), [(1,)])
 
+    def test_recall_bout_closes_even_an_open_luck_offer(self):
+        from cocbot.pulp.service import PulpService
+        PulpService(self.reader).add_talent(ALICE, self.ada_id, "insane_recall", "insane", "insanity")
+        play.feed(0, 9, 8)
+        i = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, "EDU", 0, None, True, False, "insane_recall"))
+        view = i.response.calls[0][2]["view"]
+        luck = self.press(view.luck_button, ALICE).response.calls[0][2]["view"]
+        self.press(view.bout_buttons[0], KEEPER, 3, 5, 4)
+        refused = self.press(luck.option_buttons[0], ALICE)
+        self.assertIn("already rolled the bout", play.text_of(refused.response.calls[0]))
+        self.assertEqual(self.values()[2:], (44, 50))
+
     def test_insane_recall_takes_its_point_inside_its_own_bout(self):
         """B13 blocker: already insane (9 from 45), a failed declared Insane recall: one bout, none offered after."""
         from cocbot.pulp.service import PulpService

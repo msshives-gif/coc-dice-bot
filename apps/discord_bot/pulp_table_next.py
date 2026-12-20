@@ -47,6 +47,7 @@ class Target:
     inv: Investigator
     campaign_id: Optional[int]
     insanity_event: Optional[int] = None
+    repeat_loss: Optional[int] = None
 
     @property
     def name(self) -> str:
@@ -172,7 +173,7 @@ def _pow_line(old: int, new: int, lang: str) -> str:
 
 def battered_to(halve_from: Optional[int], now: int) -> int:
     """Batch 16 S-3 (Pulp Cthulhu p. 76, Keeper Rulebook p. 159): the hit points Battered brings the investigator down
-    to: half (rounded down) of those held when the bout was rolled (halve_from; None: those held now), never below 1
+    to: half (rounded down) at onset or, without history, at the bout roll, never below 1
     (ours: the books are silent on a halving that would reach 0, and it is not a hit)."""
     return max(1, TE.halved(int(now if halve_from is None else halve_from)))
 
@@ -200,7 +201,10 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
     reason_line: List[str] = []           # the reason /keeper adjust shows last stays last
     pow_change = next((c for c in changes if c.field == "pow"), None)
     current = [c for c in changes if c.field in ("hp", "mp", "san")]
-    with get_conn(db_path) as conn:
+    from contextlib import nullcontext
+    from cocbot.pulp.one_tx import one_tx
+    halving = any(c.halve and c.field == "hp" for c in current)
+    with get_conn(db_path) as db, (one_tx(db) if halving else nullcontext(db)) as conn:
         if target.campaign_id is not None:
             svc = CampaignService(conn)
             svc.require_keeper(actor_id, target.campaign_id)
@@ -209,9 +213,13 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 raise InvalidState(Msg("b16s_battered_gone", name=inv.name))
             raw = {}
             for c in current:
-                if c.halve and c.field == "hp":            # batch 16 S-3: down to half of the HP at the roll
+                if c.halve and c.field == "hp":
                     old = resource_value(inv, c.field) or 0
-                    to = battered_to(halve_from, old)
+                    onset = TE.insanity_hp(conn, target.campaign_id, inv.id, insanity)
+                    base = onset if onset is not None else halve_from
+                    lines.append(render("fx17c2_hp_onset" if onset is not None else "fx17c2_hp_roll", lang,
+                                        hp=old if base is None else base))
+                    to = battered_to(base, old)
                     if old <= to:
                         lines.append(render("b16s_battered_nothing", lang, name=inv.name, hp=old, to=to))
                         continue
@@ -223,7 +231,6 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                     raw[c.field] = f"{c.delta:+d}"
             if raw:
                 from cocbot.pulp.states import not_a_hit, table_result
-                halving = any(c.halve and c.field == "hp" for c in current)     # sweep W, W6: not a hit (p. 76)
                 with table_result(), (not_a_hit() if halving else _nothing()):      # fix FX16C, FC-2
                     res = keeper_adjust(conn, actor_id, target.campaign_id, inv.id, raw, reason[:200],
                                         rolled=True)    # fix FX16N, N-2: the table's dice: Mythos Hardened halves
@@ -260,6 +267,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 if old is None or top is None:
                     raise InvalidState(Msg("resource_unknown_max", field=c.field.upper()))
                 if c.halve and c.field == "hp":            # batch 16 S-3: down to half of the HP at the roll
+                    lines.append(render("fx17c2_hp_roll", lang, hp=old if halve_from is None else halve_from))
                     new = battered_to(halve_from, old)
                     if old <= new:
                         lines.append(render("b16s_battered_nothing", lang, name=inv.name, hp=old, to=new))
@@ -321,18 +329,15 @@ class TableNextView(discord.ui.View):
         self.talent_buttons: List[discord.ui.Button] = []
         self.message = None
         self.changes = TE.changes(entry, rolled)
-        # batch 16 S-3 (Pulp Cthulhu p. 76, Keeper Rulebook p. 159): Battered halves the hit points held when the bout
-        # was rolled, and belongs to the insanity held then (read again at Apply)
+        # The bout's HP are the fallback if History cannot reconstruct the onset.
         self.halve_from: Optional[int] = None
         self.insanity_at_roll: Optional[int] = None
         if any(c.halve and c.field == "hp" for c in self.changes):
             self.halve_from = resource_value(target.inv, "hp")
             if target.campaign_id is not None:
                 with get_conn(db_path) as conn:
-                    r = conn.execute("SELECT MAX(condition_id) FROM campaign_conditions WHERE campaign_id=? AND "
-                                     "investigator_id=? AND bot_key IN ('indefinite', 'temporary', 'permanent') AND "
-                                     "removed_at IS NULL", (int(target.campaign_id), int(target.inv.id))).fetchone()
-                self.insanity_at_roll = int(r[0]) if r and r[0] is not None else None
+                    self.insanity_at_roll = TE.bout_condition(conn, target.campaign_id, target.inv.id,
+                                                              target.insanity_event, target.repeat_loss)
         # a participant's numbers change only in the campaign's channels: elsewhere nothing is offered for it
         elsewhere = target.campaign_id is None and _plays(db_path, target.inv.id)
         if self.changes and not elsewhere:
@@ -624,9 +629,9 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     table_name = data.tables()[table_key].name
 
     def resolve(svc: CampaignService):
-        with_key = TE.bout_key(svc.conn, roll.id)
-        if svc.conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
-                            (TE.BOUT_EVENT, with_key)).fetchone() is not None:
+        # Luck or a replacement may have withdrawn the failure since the post was drawn.
+        current = RollService(svc.conn)._get(roll.id)
+        if current is None or not offer_bout(svc.conn, current):
             raise InvalidState(Msg("nt_bout_done"))
         return svc.require_keeper(interaction.user.id, cid), svc.entry(interaction.user.id, cid, iid).investigator
 
@@ -652,16 +657,24 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
 
     name = R.insane_talents()[talent_key].name if talent_key in R.insane_talents() else talent_key
     raw = {"san": f"-{int(part.fail_san)}"} if part.fail_san else {}
+    from apps.discord_bot.pulp_amnesia import post as amnesia_post
+    from cocbot.campaigns.sanity_day import assess
+    from cocbot.pulp.one_tx import one_tx
     try:
-        with get_conn(parent.db_path) as conn:
+        with get_conn(parent.db_path) as db, one_tx(db) as conn:
             res = quick_adjust(conn, interaction.user.id, resolve, raw, name, after=after,
                                rolled=True)        # fix FX16N, N-2: the talent's own loss: Mythos Hardened halves it
+            # Recall's own point can also cross the daily threshold. That later mark did not cause this bout.
+            target = Target(res.investigator, cid, temporary[0][1].event_id if temporary else None,
+                            repeat_loss=None if temporary else res.san_event)
+            assessed = assess(conn, interaction.user.id, cid, iid, res.san_event, lang, part_of_bout=True)
+            am_lines, am_view = amnesia_post(parent.db_path, interaction.user.id, target, table_key, tr.entry,
+                                             rolled, lang, tx=conn)
     except CharacterError as e:
         await reply_error(interaction, e, Ctx(db_path=parent.db_path, owner_id=interaction.user.id,
                                               guild_id=interaction.guild_id, lang=lang,
                                               channel_id=getattr(interaction, "channel_id", None)))
         return
-    target = Target(res.investigator, cid)
     lines = [table_text(tr, lang, campaign=True, rolled=rolled, about=target.name,
                         standard=no_pulp_talents(parent.db_path, target))]
     if temporary:                                   # sweep S, S10
@@ -674,12 +687,10 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         from apps.discord_bot.sanity_day_views import follow, with_lines
         # fix FX13S: Insane recall's point is part of the bout just rolled (Pulp Cthulhu p. 77): no second bout
         extra, view, news = follow(parent.db_path, interaction.user.id, cid, iid, res.san_event, lang, host=view,
-                                   part_of_bout=True)
+                                   part_of_bout=True, assessed=assessed)
         lines.append(with_lines(result_text(res, lang, insanity_line=news is None), extra, res.reason))
     elif res.halved:      # fix FX16N, N-2: Mythos Hardened halved the point to nothing: said
         lines.append(result_text(res, lang))
-    from apps.discord_bot.pulp_amnesia import post as amnesia_post        # lane Am: talents suspended
-    am_lines, am_view = amnesia_post(parent.db_path, interaction.user.id, target, table_key, tr.entry, rolled, lang)
     lines[1:1] = am_lines
     if am_view is not None:
         from apps.discord_bot.pulp_next import join_views

@@ -233,10 +233,11 @@ class BoutQuestionView(discord.ui.View):
     and enters the loss as the form would have (one post, all its buttons); "Still in the bout: no loss" writes nothing
     and says so in one line in the channel. Unanswered, nothing is entered (the Keeper enters the loss again)."""
 
-    def __init__(self, modal: "SanityLossModal", campaign_id: int, bout_event: int, name: str):
+    def __init__(self, modal: "SanityLossModal", campaign_id: int, bout_event: int, name: str, *, answer=None):
         # Discord lets a private answer be edited for 15 minutes: the question closes before that (ours)
         super().__init__(timeout=min(SL.WINDOW_SECONDS, 14 * 60))
         self.modal, self.lang = modal, modal.lang
+        self.answer = answer
         self.db_path, self.campaign_id, self.bout_event, self.name = modal.db_path, int(campaign_id), int(bout_event), name
         self.asked = None
         self.done = False
@@ -281,6 +282,8 @@ class BoutQuestionView(discord.ui.View):
     async def _over(self, interaction: discord.Interaction) -> None:
         if not await self._gate(interaction):
             return
+        if self.answer is not None:
+            return await self.answer(interaction, self, True)
         if isinstance(self.modal, TypedLoss):           # fix run FX14L: a typed change, written with the answer
             await answer_typed(self, interaction, True)
             return
@@ -305,6 +308,8 @@ class BoutQuestionView(discord.ui.View):
     async def _still(self, interaction: discord.Interaction) -> None:
         if not await self._gate(interaction):
             return
+        if self.answer is not None:
+            return await self.answer(interaction, self, False)
         if isinstance(self.modal, TypedLoss):           # fix run FX14L: the rest of a typed change, written
             await answer_typed(self, interaction, False)
             return

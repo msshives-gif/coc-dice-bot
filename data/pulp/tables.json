@@ -238,7 +238,7 @@
       3
      ],
      "name": "Battered",
-     "summary": "Comes round 1D10 hours later battered, with hit points halved from before the bout; not robbed.",
+     "summary": "Comes round 1D10 hours later battered; not robbed.",
      "dice": [
       {
        "id": "away",

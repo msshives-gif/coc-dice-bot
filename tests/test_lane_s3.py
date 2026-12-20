@@ -146,7 +146,7 @@ class LaneS3Tests(rs.RsBase):
             CampaignService(c).revert(KEEPER, self.lamp, ev)
         self.assertEqual((self.values(self.bob_id)[0], self.states()), (0, ["dying", "major_wound", "unconscious_zero"]))
 
-    def test_dying_stabilised_treated(self):
+    def dying_patient_and_healer(self):
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
@@ -162,6 +162,39 @@ class LaneS3Tests(rs.RsBase):
             svc.join(CY, self.lamp, cy_id)
         self.put(iid=self.bob_id, hp=6)
         self.assertEqual([b.label for b in self.hit("-6")[2]["view"].children], ["Roll CON (dying)"])
+
+    def test_failed_pushed_medicine_needs_the_keepers_ruling(self):
+        from cocbot.campaigns.quick_adjust import keeper_adjust
+        from cocbot.pulp.states_std import healing
+        from tests.test_discord_layer import set_input
+        self.dying_patient_and_healer()
+        with self.conn() as c, healing("first_aid"):
+            keeper_adjust(c, KEEPER, self.lamp, self.bob_id, {"hp": "+1"})
+
+        def press(button, user=CY):
+            p = play.it(user, LAMP_CH, message=Message())
+            self.arun(button.callback(p))
+            return p
+
+        play.feed(0, 8)
+        roll = play.it(CY, LAMP_CH)
+        self.arun(self.bot.tree.get_command("check").callback(roll, "Medicine"))
+        modal = press(roll.response.calls[0][2]["view"].push_button).response.calls[0][1][0]
+        set_input(modal.line, "Attempt surgery")
+        play.feed(0, 9)
+        push = play.it(CY, LAMP_CH)
+        self.arun(modal.on_submit(push))
+        pick = press(push.response.calls[0][2]["view"].fatal_button).response.calls[0][2]["view"]
+        pick.select._values = [str(self.bob_id)]
+        choice = press(pick.select).followup.calls[0][1]["view"]
+        self.assertIn("stabilised", self.states())
+        press(choice.die, KEEPER)
+        self.assertIn("dead", self.states())
+        self.assertNotIn("stabilised", self.states())
+        self.assertEqual(self.values(self.bob_id)[0], 0)
+
+    def test_dying_stabilised_treated(self):
+        self.dying_patient_and_healer()
 
         def heal(skill, die=None):
             play.feed(0, 3)                                         # 30 against 60: a success

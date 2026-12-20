@@ -400,21 +400,26 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             talents = ([(R.insane_talent_key(tr.entry.name), "insane")] if table.value == "insane_talents" else [])
             view = table_view(self.db_path, ctx.lang, target, tr.entry, extras, talents)
             from apps.discord_bot.pulp_amnesia import post as amnesia_post    # lane Am: talents suspended
-            am_lines, am_view = amnesia_post(self.db_path, interaction.user.id, target, table.value, tr.entry, extras,
-                                             ctx.lang)
-            text = "\n".join([text] + am_lines)
-            if am_view is not None:
-                from apps.discord_bot.pulp_next import join_views
-                view = join_views(view, am_view)
+            from cocbot.campaigns.sanity_bouts import is_bout_table, log_bout
+            if is_bout_table(table.value) and target is not None and target.campaign_id is not None:
+                from cocbot.campaigns.service import CampaignService
+                from cocbot.campaigns.standing import require
+                from cocbot.pulp.one_tx import one_tx
+                try:
+                    with get_conn(self.db_path) as db, one_tx(db) as tx:
+                        require(tx, target.campaign_id, target.inv.id)
+                        log_bout(CampaignService(tx), interaction.user.id, target.campaign_id, target.inv.id,
+                                 table.value, tr.entry.name)
+                        am_lines, am_view = amnesia_post(self.db_path, interaction.user.id, target, table.value,
+                                                        tr.entry, extras, ctx.lang, tx=tx)
+                except CharacterError as e:
+                    await reply_error(interaction, e, ctx)
+                    return
+                text = "\n".join([text] + am_lines)
+                if am_view is not None:
+                    from apps.discord_bot.pulp_next import join_views
+                    view = join_views(view, am_view)
         await self._send(interaction, text, public=True, parts=parts, view=view)
-        from cocbot.campaigns.sanity_bouts import is_bout_table, record_bout      # sweep S, S6: the bout it may be in
-        if is_bout_table(table.value) and target is not None and target.campaign_id is not None:
-            try:
-                with get_conn(self.db_path) as conn:
-                    record_bout(conn, interaction.user.id, target.campaign_id, target.inv.id, table.value, tr.entry.name)
-            except Exception:                       # noqa: BLE001 - the bout is posted whatever happens here
-                import logging
-                logging.getLogger(__name__).warning("Could not record the bout of madness", exc_info=True)
 
     @table.autocomplete("investigator")
     async def _table_investigator_choices(self, interaction: discord.Interaction, current: str):

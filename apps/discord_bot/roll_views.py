@@ -177,7 +177,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         fumble = fumble_cost(roll) if offer_fumble(conn, roll) else 0
         heal = offer_heal(conn, roll)
         from apps.discord_bot.pulp_next import offer_fatal
-        fatal = offer_fatal(conn, roll)               # sweep W, W3: First Aid fumbled or failed pushed, a dying patient
+        fatal = offer_fatal(conn, roll)               # First Aid or Medicine on a dying patient
         psychic = offer_psychic(conn, roll) or ""     # lane Np: a psychic power's cost, paid once
         from cocbot.rolls.improvement import offer as offer_tick
         tick = offer_tick(conn, roll)                 # lane B3: the improvement tick, for the roller
@@ -278,8 +278,11 @@ class LuckButtonView(discord.ui.View):
             self.psy_fumble_button.callback = self._next("psy_fumble")  # type: ignore[assignment]
             self.add_item(self.psy_fumble_button)
         self.fatal_button: Optional[discord.ui.Button] = None
-        if fatal:                   # sweep W, W3: for the Keeper, the dying patient of a fumbled First Aid dies
-            self.fatal_button = discord.ui.Button(label=label("sw_w_btn_fatal", lang, 80), emoji="💀",
+        if fatal:
+            from apps.discord_bot.pulp_next import first_aid_roll
+            from cocbot.rulesets import PULP
+            code = "sw_w_btn_fatal" if roll.rules.ruleset == PULP and first_aid_roll(roll) else "fx17c2_name_patient"
+            self.fatal_button = discord.ui.Button(label=label(code, lang, 80), emoji="💀",
                                                   style=discord.ButtonStyle.danger)
             self.fatal_button.callback = self._next("fatal")  # type: ignore[assignment]
             self.add_item(self.fatal_button)

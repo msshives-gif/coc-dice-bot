@@ -399,7 +399,8 @@ class SanityButtons:
                 with get_conn(self.db_path) as raw, one_tx(raw) as conn:
                     svc = CampaignService(conn)
                     inv = svc.entry(interaction.user.id, self.campaign_id, self.investigator_id).investigator
-                    target = Target(inv, self.campaign_id)
+                    target = Target(inv, self.campaign_id, self.insanity_event,
+                                    self.loss_event if self.news and self.news.again else None)
                     if self.loss_event is not None:
                         why = SD.loss_bout_refusal(conn, self.campaign_id, self.investigator_id, self.loss_event,
                                                   self.name, self.insanity_event)

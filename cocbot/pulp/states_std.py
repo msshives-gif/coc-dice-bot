@@ -257,6 +257,18 @@ def dying_failed(svc, campaign_id: int, investigator_id: int, actor_id: object) 
     return tuple(w.out)
 
 
+def fatal_stabilised(svc, campaign_id: int, investigator_id: int, actor_id: object) -> Tuple[StdChange, ...]:
+    """The Keeper ruled death after a failed push. Remove the temporary HP and Stabilised together."""
+    from cocbot.characters.service import InvalidState
+    from cocbot.i18n import Msg
+    marks = held(svc.conn, campaign_id, investigator_id)
+    if STABILISED not in marks or DEAD in marks or S._hp(svc, campaign_id, investigator_id) != 1:
+        raise InvalidState(Msg("fx17c2_patient_changed"))
+    svc._set_value(campaign_id, investigator_id, "hp", 0)
+    ev = svc._log(campaign_id, actor_id, "resource", investigator_id, "hp", 1, 0)
+    return _Writer(svc, campaign_id, investigator_id, actor_id, ev).die()
+
+
 def stabilised_failed(svc, campaign_id: int, investigator_id: int, actor_id: object,
                       reason: Optional[str] = None) -> Tuple[Tuple[StdChange, ...], Optional[int], Optional[int]]:
     """A stabilised investigator's hourly CON roll failed: the hit point First Aid gave is lost (a resource line the
@@ -362,5 +374,5 @@ def is_std(changes: Sequence[StateChange]) -> bool:
 
 
 __all__ = ["FIRST_AID", "MEDICINE", "StdChange", "after_hp", "at_zero", "change_lines", "con_failed",
-           "dying_failed", "half_of", "healing", "hit_at_zero", "is_std", "reconcile", "recovery_extreme",
+           "dying_failed", "fatal_stabilised", "half_of", "healing", "hit_at_zero", "is_std", "reconcile", "recovery_extreme",
            "stabilised_failed", "state_added"]

@@ -105,6 +105,13 @@ class AugmentAndConTests(rs.RsBase):
 class BatteredTests(rs.RsBase):
     table, press = nt.LaneNtTests.table, nt.LaneNtTests.press
 
+    def test_battered_uses_hit_points_at_onset_even_after_a_later_hit(self):
+        self.put(hp=16, san=45)
+        self.kadjust(san="-9")
+        self.kadjust(hp="-4")
+        view = self.table("bout_summary", 3, 6, inv="Ada")
+        self.assertIn("HP 12 → 8", self.press(view.apply_button))
+
     def test_battered_halves_the_hit_points_at_the_roll_and_never_takes_the_last(self):
         """S-3: rolled at 15, 6 lost before Apply: 9 -> 7 (half of 15). Rolled at 1: nothing taken."""
         self.put(hp=15)
