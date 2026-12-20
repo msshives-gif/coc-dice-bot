@@ -2893,6 +2893,10 @@ CATALOG: Dict[str, tuple] = {
                     "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）"
                     "检定。失败：未能理解所见之物，保持清醒；成功：陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。"
                     "若 **进行智力检定** 按钮已失效（时限已过或机器人已重启：此时按下会提示并将其移除），请玩家在同一游戏日、理智发生其他变化之前亲自进行普通的智力检定（`/check INT`：不是灵感检定、组合检定或团队提示的检定）：机器人会将其读作这次检定。否则由守秘人根据结果设置状态。"),
+    "fx16l_int_line": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. A failure: they do not take in what they saw and stay sane; a success: temporarily insane, for 1D10 hours. Keeper Rulebook pp. 155-156. If **Roll INT** no longer works, the Keeper sets the condition from an INT roll's result (Sanity or insanity has changed since this loss, so a typed `/check INT` is not read as it).",
+        "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）检定。失败：未能理解所见之物，保持清醒；成功：陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。若 **进行智力检定** 按钮已失效，由守秘人根据一次智力检定的结果设置状态（此次损失后理智或疯狂已有变化，所以手动输入的 `/check INT` 不会被读作这次检定）。"),
+    "fx16l_int_line_insane": ("🧠 {loss} Sanity lost at once (5 or more): **{name}** makes an INT roll with **Roll INT** below. A failure: they do not take in what they saw and avoid only the temporary insanity of this shock (the insanity said below stands); a success: temporarily insane as well, for 1D10 hours. Keeper Rulebook pp. 155-156. If **Roll INT** no longer works, the Keeper sets the condition from an INT roll's result (Sanity or insanity has changed since this loss, so a typed `/check INT` is not read as it).",
+        "🧠 一次失去 {loss} 点理智（5 点或以上）：**{name}** 用下方的 **进行智力检定** 按钮进行一次智力（INT）检定。失败：未能理解所见之物，只避免这次冲击带来的临时性疯狂（下面所说的疯狂仍然有效）；成功：同时陷入临时性疯狂，持续 1D10 小时。守秘人规则书第 155-156 页。若 **进行智力检定** 按钮已失效，由守秘人根据一次智力检定的结果设置状态（此次损失后理智或疯狂已有变化，所以手动输入的 `/check INT` 不会被读作这次检定）。"),
     "s2_int_line_done": ("🧠 {loss} Sanity lost at once (5 or more): the INT roll for this loss has been made.",
                          "🧠 一次失去 {loss} 点理智（5 点或以上）：此次损失的智力检定已经进行过了。"),
     "s2_indefinite": ("🌀 **{name} is indefinitely insane**: {lost} Sanity lost today, and a fifth of the {start} they "
@@ -5601,6 +5605,8 @@ CATALOG: Dict[str, tuple] = {
         "组合检定需要两个不同的技能或属性。没有掷骰。"),
     "b16r_not_attack": ("Fighting, Firearms and other weapon skills are rolled as attacks, never as a combined roll (Throw without a weapon can be). Nothing was rolled.",
         "格斗、射击等武器技能按攻击掷骰，不能作为组合检定（不带武器的投掷可以）。没有掷骰。"),
+    "fx16l_not_healing": ("First Aid, Medicine and Psychoanalysis are never part of a combined roll: the bot turns their result into hit points, Sanity or a death, so each is rolled on its own (the Keeper asks for the other skill as a separate roll). Nothing was rolled.",
+        "急救、医学和精神分析不能作为组合检定的一部分：机器人会把它们的结果转为生命值、理智值或死亡，所以各自单独掷骰（守秘人另行要求另一项技能的检定）。没有掷骰。"),
     "b16r_push_tk": ("A combined Telekinesis and Throw roll cannot be pushed (Pulp Cthulhu p. 85).",
         "心灵遥感与投掷的组合检定不能孤注一掷（《Pulp Cthulhu》第 85 页）。"),
     "fx16b_psychic_both": ("A combined roll that includes a psychic power succeeds only when both succeed (Pulp Cthulhu p. 85), so it cannot be made with `need:either`. Nothing was rolled.",

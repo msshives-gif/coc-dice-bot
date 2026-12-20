@@ -1330,8 +1330,12 @@ and buttons); migration 118.
   read, and its post says so while one is due); the loss is the investigator's newest Sanity line, not reverted, 5 or
   more, its INT roll not made, written on the campaign's current game day, with no later change to that investigator's
   Sanity or insanity (a Sanity line of any kind, an insanity set for another loss or taken back, a Mythos gain, a
-  Keeper adding or removing an insanity). Outside that the check is an ordinary one and its post says nothing of the
-  loss. Luck and Push on the INT roll close on the same later changes whatever its result (fix FX16C: a success too).
+  Keeper adding or removing an insanity). Not such a change (fix FX16 L-2, ours): the loss's own lines whatever wrote
+  them (a Psychoanalysis fumble's note, a line repeating the loss's numbers), a line that changed no number (an
+  Insane skill augmentation point that Mythos Hardened halved to nothing), and a Luck reduction of that same loss
+  while what is left is still 5 or more (the Sanity it gives back and the insanity it withdraws). Outside that the
+  check is an ordinary one and its post says nothing of the loss, and a loss's post read again then no longer tells
+  the player to type the check (the Keeper sets the condition from an INT roll's result). Luck and Push on the INT roll close on the same later changes whatever its result (fix FX16C: a success too).
 - **Zero** (p. 156): a loss that takes Sanity to 0 says the investigator is permanently insane and sets *Permanently
   insane*.
 - **The Mythos** (p. 164): where the bot has just set an insanity, the post carries **The Mythos caused it** for the
@@ -2248,7 +2252,10 @@ Other limits:
   damage are the Keeper's (the bot does not compare a combined roll with an opposed one). A combined roll is never an
   opposed roll, an attack, or a declared or after-roll talent; a combined roll is never read as a roll the bot judges
   (the dying CON roll, the CON roll to stay conscious, a Sanity loss's INT roll; fix FX16C): it stays an ordinary check.
-  Only two subjects: three or more are made as two rolls by the Keeper.
+  Only two subjects: three or more are made as two rolls by the Keeper. First Aid, Medicine and Psychoanalysis are
+  never part of a combined roll, in either position (fix FX16 L-1, ours): the bot turns their result into hit points,
+  Sanity or a death, so the command refuses in words before any dice and the Keeper asks for the second skill as a
+  separate roll.
 - batch 16, lane N (Sanity awards, magic points, POW and SIZ, Mythos Hardened; accepted): a Luck roll of 01 still says to
   roll the POW improvement by hand (Keeper Rulebook p. 179; not built: the press belongs on the roll's own post, whose
   view another lane was changing); a player's `/adjust` gain on
@@ -2270,3 +2277,10 @@ Other limits:
   (fix FX16T, ZT-7) is the firearm's scale from STR/5 yards with a weapon and the skill's entry without one; under the
   entry the object's weight, and so yards or feet, is the table's call; a sheet weapon's typed range is not read for a
   Throw, and a thrown weapon has no point-blank band (ours). A machine pistol fired from the Handgun skill is not switched to Submachine Gun.
+- found by the last review of batch 16 and not fixed (accepted): a weapon whose attacks are typed by hand as a burst
+  with a number ("burst (3)", "点射（３）") is held to that size by `bullets:`, but `shots:` reads the number as the
+  shots allowed in a round; an Insane accuracy run is not ended by a gun running empty when that gun was added to the
+  sheet from the weapons list during the run (its earlier shots were not counted against it); the group names
+  Photographer and Pilot go straight to the one occupation card of that name, without asking for the other entries
+  under those headings; a quick-fire draft saved before migration 141 with a value placed on a skill whose base is
+  above it shows that value as not yet given until it is entered again.

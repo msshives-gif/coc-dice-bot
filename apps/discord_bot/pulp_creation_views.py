@@ -960,8 +960,10 @@ def characteristic_input(inv: Investigator, key: str, lang: str) -> Tuple[str, s
     formula = generation.formulas(inv.ruleset, core)[key]
     name = "Luck" if key == "LUCK" else key
     if key == core:
-        return (label("pc_char_core_label", lang, 45, key=name, formula=formula),
-                label("pc_quickfire_core", lang, 100, value=generation.QUICK_FIRE_CORE))
+        text = label("pc_char_core_label", lang, 45, key=name, formula=formula)
+        if generation.investigator_max(inv, key) > generation.CHARACTERISTIC_MAX:      # fix FX16 L-3: a finished
+            return text, generation.characteristic_range(inv, key)                      # hero's core POW or SIZ
+        return text, label("pc_quickfire_core", lang, 100, value=generation.QUICK_FIRE_CORE)
     text = label("pc_char_label", lang, 45, key=name, formula=formula)
     if key == "LUCK":
         return text, "0-99"

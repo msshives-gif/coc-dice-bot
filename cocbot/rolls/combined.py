@@ -178,6 +178,9 @@ def not_with(**given) -> Optional[str]:
     return None
 
 
+RESULT_SKILLS = ("first_aid", "medicine", "psychoanalysis")     # fix FX16 L-1: never part of a combined roll
+
+
 def plan_refusal(conn: sqlite3.Connection, first, second) -> Optional[str]:
     """Why these two check targets cannot make a combined roll (an i18n code), or None. Both a skill or characteristic
     of the same investigator; not the same subject twice; neither Sanity nor Luck; no weapon skill but Throw (an attack
@@ -196,6 +199,9 @@ def plan_refusal(conn: sqlite3.Connection, first, second) -> Optional[str]:
     for t in (first, second):
         if t.kind == "skill" and t.key != "throw" and C.family(conn, t.key) is not None:
             return "b16r_not_attack"
+    for t in (first, second):       # fix FX16 L-1: a roll the bot turns into hit points, Sanity or a death is made alone
+        if t.kind == "skill" and t.key in RESULT_SKILLS:
+            return "fx16l_not_healing"
     return None
 
 

@@ -70,8 +70,10 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
         elif news.san <= 0:                     # closing sweep S, S-3: at Sanity 0 no INT roll is offered
             lines.append(render("cs_s_int_at_zero", lang, loss=news.loss, name=news.name))
         elif button:                            # closing sweep S, S-4: beside an insanity, a failure avoids only this
-            lines.append(render("cs_s_int_line_insane" if insane else "s2_int_line", lang, loss=news.loss,
-                                name=news.name))
+            code = "cs_s_int_line_insane" if insane else "s2_int_line"
+            if not news.int_typed:              # fix FX16 L-2: a typed /check INT would not be read: not offered
+                code = "fx16l_int_line_insane" if insane else "fx16l_int_line"
+            lines.append(render(code, lang, loss=news.loss, name=news.name))
             if reducible:
                 lines.append(render("s2_int_line_reduce", lang, name=news.name))
         else:

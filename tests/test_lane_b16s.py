@@ -83,6 +83,23 @@ class AugmentAndConTests(rs.RsBase):
         self.assertEqual(self.q("SELECT COUNT(*) FROM campaign_events WHERE kind IN ('sanity_int', 'judged_roll')"),
                          [(0,)])
 
+    def test_a_line_that_changed_nothing_leaves_the_typed_int_roll_due(self):
+        """Fix FX16 L-2: Mythos Hardened (Cthulhu Mythos 40), a loss of 6, then Insane skill augmentation, whose point
+        halves to nothing: a typed INT check of 33 against 80 is still the loss's INT roll (temporarily insane)."""
+        from cocbot.campaigns.service import CampaignService
+        with self.conn() as c:
+            CampaignService(c).set_rules(KEEPER, self.cid, mythos_hardened=True)
+        self.put(san=45)
+        self.skill("Cthulhu Mythos", 40)
+        self.skill("First Aid", 60)
+        play.PulpDiscordTests.give(self, "insane_skill_augmentation", "insane", "insanity")
+        self.kadjust("Ada", san="-6")
+        self.augmented("first_aid", 70)
+        play.feed(3, 3, 5)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), "INT", 0, None, True, False,
+                                                             None))
+        self.assertEqual(self.q("SELECT COUNT(*) FROM campaign_events WHERE kind='sanity_int'"), [(1,)])
+
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class BatteredTests(rs.RsBase):

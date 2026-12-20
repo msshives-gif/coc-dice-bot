@@ -77,33 +77,20 @@ class CombinedRollTests(rs.RsBase):
         self.assertEqual((out.luck_before - out.luck_after, out.tick_withdrawn), (5, "psychology+spot_hidden"))
         self.assertEqual(self.q(ticks), [])
 
-
-    def test_an_offer_of_one_skill_reads_that_skill_and_the_verdict(self):
-        """Fix FX16 B-1: Heal follows First Aid's own result and the verdict, in either position, at the lower level."""
-        from apps.discord_bot.pulp_next import heal_roll
+    def test_a_healing_skill_is_never_part_of_a_combined_roll(self):
+        """Fix FX16 L-1: First Aid, Medicine and Psychoanalysis, in either position, are refused before any dice (a
+        Luck-bought success once left a fumble's Patient dies beside a successful verdict)."""
         from cocbot.characters.service import InvestigatorService
-        from cocbot.mechanics.checks import SuccessLevel
-        from cocbot.rolls.service import RollService
-        self.put(self.erin_id, hp=6)
         with self.conn() as c:
-            for skill, value in (("First Aid", 30), ("Spot Hidden", 60)):
-                InvestigatorService(c).set_skill(ALICE, self.ada_id, skill, value)
-        for first, second in (("First Aid", "Spot Hidden"), ("Spot Hidden", "First Aid")):
-            kw = self.roll(ALICE, TABLE, 41, first, also=second, need=play.choice("either"))
-            self.assertIn("SUCCESS", kw["embed"].title)
-            self.assertIsNone(kw["view"].heal_button)      # First Aid 30 failed at 41: Spot Hidden heals nobody
-        with self.conn() as c:
-            for skill, value in (("First Aid", 60), ("Psychology", 30)):
-                InvestigatorService(c).set_skill(ALICE, self.ada_id, skill, value)
-        for n, (first, second) in enumerate((("First Aid", "Psychology"), ("Psychology", "First Aid")), start=3):
-            kw = self.roll(ALICE, TABLE, 10, first, also=second)
-            self.assertIsNotNone(kw["view"].heal_button)
-            with self.conn() as c:      # Extreme against 60, Hard against 30: both needed, the heal reads Hard
-                self.assertEqual(heal_roll(RollService(c)._get(n)).effective_level, SuccessLevel.HARD)
-        with self.conn() as c:          # fix FX16 B-1b: a fumble's harm follows the skill that fumbled, second too
-            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Psychoanalysis", 30)
-        kw = self.roll(ALICE, TABLE, 97, "Spot Hidden", also="Psychoanalysis")
-        self.assertIsNotNone(kw["view"].psy_fumble_button)
+            for skill in ("First Aid", "Medicine", "Psychoanalysis"):
+                InvestigatorService(c).set_skill(ALICE, self.ada_id, skill, 30)
+        for first, second in (("First Aid", "Psychology"), ("Psychology", "Medicine"), ("Psychoanalysis", "Spot Hidden")):
+            d100(97)
+            i = play.it(ALICE, TABLE)
+            self.arun(self.bot.tree.get_command("check").callback(i, first, 0, None, True, also=second,
+                                                                   need=play.choice("either")))
+            self.assertIn("never part of a combined roll", str(i.response.calls))
+        self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(0,)])
 
 
 if __name__ == "__main__":

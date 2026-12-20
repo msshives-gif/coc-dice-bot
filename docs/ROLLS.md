@@ -810,8 +810,10 @@ say nothing more of such a roll; everything below past that is the bot's reading
   own list in the box). Refused in words, nothing rolled: a plain number, Sanity or Luck on either side, the same
   subject twice, a weapon skill but Throw (Fighting, Firearms and the like are attacks; Throw without a weapon is not,
   and asks no weapon), and `also:` with `opposed:`, `bullets:`, `shots:` above 1, `range:`, `weapon:` or `declare:`
-  (an attack, an opposed roll, a declared talent, Insane skill augmentation among them). `need:` without `also:` is
-  refused too. `hidden:` passes through as for any check.
+  (an attack, an opposed roll, a declared talent, Insane skill augmentation among them). First Aid, Medicine and
+  Psychoanalysis, in either position, are refused too (fix FX16 L-1, ours): the bot turns their result into hit points,
+  Sanity or a death, so each is rolled on its own and the Keeper asks for the second skill as a separate roll.
+  `need:` without `also:` is refused too. `hidden:` passes through as for any check.
 * **The roll.** One roll with the typed difficulty and bonus or penalty dice (and the automatic talent die the first
   subject would get), stored as an ordinary `rolls` row for the first subject; migration 137 adds `roll_combined`,
   one row per first roll: the second subject, its value at the roll and the mode. A pushed roll reads its first roll's
@@ -829,19 +831,15 @@ say nothing more of such a roll; everything below past that is the bot's reading
   either is enough; the prompt says which. Every other Luck rule and limit is unchanged; the roll row keeps the first
   subject's own level at the bought number.
 * **Ticks.** Each skill that itself succeeded on the roll earns its check by `improvement_check_earned` (so no tick
-  once Luck was spent, in either ruleset: Keeper Rulebook p. 99, Pulp Cthulhu p. 61; the bonus-die rule, the campaign's
+  once Luck was spent, in either ruleset: Keeper Rulebook p. 99, Pulp Cthulhu p. 62; the bonus-die rule, the campaign's
   tick rule); one **Tick** button ticks every skill the roll earned, and Luck or a replacement takes back each one it no
   longer earns. A characteristic earns none, as always. At the press both subjects are treated alike: an untrained
   specialization whose definition was tidied away since the roll is named again from the roll for either subject; a
   skill that earned its check but cannot be held now is named in the reply with the reason.
-* **What belongs to one skill.** An offer that belongs to ONE skill, in either position (`as_skill`), follows that
-  skill: a success's offer (Heal for First Aid or Medicine, Treat for Psychoanalysis) is made when that skill and the
-  verdict both succeeded, and a heal reads the LOWER of the skill's own level and the verdict's (so an Extreme heal needs
-  that skill at Extreme, and the verdict too when both are needed); a fumble's consequence (the fatal choice of a
-  fumbled First Aid, the harm of a fumbled Psychoanalysis) when that skill's own comparison is a fumble, whatever the
-  verdict (the post shows each comparison); a failed push's consequence (the fatal choice of a failed pushed First Aid)
-  when the pushed roll failed for the verdict and for that skill. Each press reads the roll again by its id. No weapon is asked on
-  a combined roll, so no **Roll damage** follows one.
+* **What belongs to one skill.** No skill whose result the bot acts on (First Aid, Medicine, Psychoanalysis) can be
+  part of a combined roll (above), so no Heal, Treat, fatal choice or Psychoanalysis harm follows one. The code that
+  would give such an offer to one skill by its own comparison (`as_skill`) is kept but has nothing to act on. No weapon
+  is asked on a combined roll, so no **Roll damage** follows one.
 * **Psychic powers.** A combined roll that includes a psychic power succeeds only when both do (Pulp Cthulhu p. 85, for
   Telekinesis with Throw; the bot's reading extends it to every power): `need:either` with one is refused in words,
   in either order.

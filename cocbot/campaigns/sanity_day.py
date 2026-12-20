@@ -251,6 +251,7 @@ class News:
     int_rolled: bool              # its INT roll was made already
     again: Optional[Tuple[str, str]] = None     # lane IN: (key, label) of an insanity held before this loss
     again_first: bool = False     # lane IN: this reading logged the extra bout (offered once per loss)
+    int_typed: bool = True        # fix FX16 L-2: a typed /check INT would be read as its INT roll now (int_due)
 
     @property
     def int_roll(self) -> bool:
@@ -337,12 +338,13 @@ def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investi
         rolled = int_rolled(conn, campaign_id, investigator_id, event_id)
         again, first = _bout_again(svc, actor_id, campaign_id, investigator_id, int(event_id), left,
                                    log=not part_of_bout)
+        typed = int_due(conn, campaign_id, investigator_id) == int(event_id)      # fix FX16 L-2
     except Exception:
         conn.rollback()
         raise
     conn.commit()
     return News(int(campaign_id), int(investigator_id), inv.name, str(p.user_id), ruleset, int(event_id), left,
-                old - left, st, tuple(found), rolled, again, first)
+                old - left, st, tuple(found), rolled, again, first, typed)
 
 
 def _bout_again(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, event_id: int,
@@ -660,13 +662,25 @@ def sanity_moved(conn: sqlite3.Connection, campaign_id: int, investigator_id: in
     another loss or taken back, a Mythos gain, or a Keeper adding or removing an insanity the bot names. The insanity
     this loss set (its day's, its INT roll's) does not count."""
     keys = (INDEFINITE, TEMPORARY, PERMANENT)
+    # fix FX16 L-2: not the loss itself: a line that changed no number (a note such as a fumble's or an augmentation's,
+    # or a loss halved to nothing), a line repeating the loss's own numbers, the Sanity a Luck reduction of this loss
+    # gave back, and the withdrawal of an insanity this loss set (the caller already refuses once what is left is
+    # under 5)
+    own = conn.execute("SELECT old_value, new_value FROM campaign_events WHERE event_id=?", (int(loss_event),)).fetchone()
+    red = _reduction_of(conn, loss_event)
     r = conn.execute(
         "SELECT 1 FROM campaign_events e WHERE e.campaign_id=? AND e.investigator_id=? AND e.event_id>? AND ("
-        "e.field='san' OR (e.kind=? AND COALESCE(e.ref_id, -1)<>?) OR e.kind IN (?, ?) OR "
+        "(e.field='san' AND e.old_value IS NOT NULL AND e.old_value IS NOT e.new_value "
+        "AND NOT (e.old_value IS ? AND e.new_value IS ?) "
+        "AND NOT (e.kind='resource' AND e.ref_id IS NOT NULL AND e.ref_id IS ?)) "
+        "OR (e.kind=? AND COALESCE(e.ref_id, -1)<>?) OR e.kind=? OR "
+        "(e.kind=? AND COALESCE(e.ref_id, -1) NOT IN (SELECT i.event_id FROM campaign_events i WHERE i.kind=? "
+        "AND i.ref_id=?)) OR "
         "(e.kind IN ('condition_add', 'condition_remove') AND e.ref_id IN (SELECT condition_id FROM "
         "campaign_conditions WHERE bot_key IN (?, ?, ?)))) LIMIT 1",
-        (int(campaign_id), int(investigator_id), int(after_event), INSANITY, int(loss_event), WITHDRAWN, MYTHOS,
-         *keys)).fetchone()
+        (int(campaign_id), int(investigator_id), int(after_event),
+         None if own is None else own[0], None if own is None else own[1], None if red is None else int(red[0]),
+         INSANITY, int(loss_event), MYTHOS, WITHDRAWN, INSANITY, int(loss_event), *keys)).fetchone()
     return r is not None
 
 
@@ -726,10 +740,13 @@ def int_due(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) ->
     """Batch 16 S-10: the loss whose INT roll is due now, for a typed INT check: the investigator's newest Sanity line
     in the campaign, not reverted, a loss of 5 or more (what is left of it) whose INT roll was not made, with Sanity
     above 0. Fix FX16C, FC-1: only on the game day of the loss (no /keeper day since), and with no later change to
-    that investigator's Sanity or insanity (sanity_moved). None: none."""
-    r = conn.execute("SELECT event_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND kind='resource' "
-                     "AND field='san' AND reverted_by_event_id IS NULL ORDER BY event_id DESC LIMIT 1",
-                     (int(campaign_id), int(investigator_id))).fetchone()
+    that investigator's Sanity or insanity (sanity_moved). Fix FX16 L-2: the Sanity a Luck reduction gave back is not
+    the newest line (it belongs to its loss). None: none."""
+    rows = conn.execute("SELECT event_id, ref_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
+                        "AND kind='resource' AND field='san' AND reverted_by_event_id IS NULL ORDER BY event_id DESC",
+                        (int(campaign_id), int(investigator_id))).fetchall()
+    # fix FX16 L-2: the Sanity a Luck reduction gave back belongs to its loss, so it is not the newest line
+    r = next((x for x in rows if not _reduction_gain(conn, x[1])), None)
     if r is None:
         return None
     ev = int(r[0])
