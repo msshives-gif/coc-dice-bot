@@ -10,7 +10,7 @@ No Discord here: the rules and the stored rows. apps/discord_bot/combat_views.py
 * The damage of one hit (roll_hit): normal, the maximum (an Extreme success, blunt), or the maximum plus another damage
   roll of the weapon (an Extreme success with a weapon that impales). Sweep C: what impales and how much damage bonus
   a weapon adds follow its formula and its name (data/combat_weapons.json) before its family; an opposed roll that is
-  an attack (attack_case); a malfunction number judged on single shots (roll_malfunction).
+  an attack (attack_case); weapon malfunction thresholds (jammed).
 * Volleys of automatic fire (volleys): the size, the penalty dice and the difficulty step of each.
 * Stored: the range a check was asked at (combat_ranges), each damage roll (combat_damage, once per roll and weapon),
   the armour a Keeper typed on it and whom it was applied to (migration 121).
@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
+from cocbot.rolls.outcome import outcome
 from cocbot.mechanics import dice
 
 MELEE, FIREARM, THROWN, BOW = "melee", "firearm", "thrown", "bow"
@@ -791,28 +792,6 @@ def jammed(fam: Optional[str], natural: int, level, malfunction: Optional[int]) 
     return fam in (FIREARM, BOW) or level != SuccessLevel.FUMBLE
 
 
-def roll_malfunction(conn: sqlite3.Connection, roll) -> Optional[Tuple[str, int]]:
-    """Sweep C: (the weapon's name, its malfunction number) when this roll is the picked weapon's malfunction, else
-    None. Batch 15, lane W: judged at the roll from the weapon picked before it (cocbot.combat_pick); a shot of several
-    in a round from its own post. Batch 16, C2-4 (the tables' legend, Keeper Rulebook p. 406, Pulp Cthulhu p. 262): any
-    weapon whose row gives a malfunction number, whatever its skill (a chainsaw's stall, a thrown Molotov's dud), not
-    only a firearm or a bow; the chainsaw's doubled fumble stays as it is."""
-    if roll is None:
-        return None
-    if roll.subject_kind == "skill" and roll.investigator_id is not None:
-        shot = _shot_of(conn, roll.id)
-        if shot is not None:                             # fx13c: a shot of several; its own post judged it
-            (name, d), v = shot
-            return (name, int(d.get("malfunction_at") or v["natural"])) if v.get("malfunction") else None
-    from cocbot.combat_pick import of_roll
-    pick = of_roll(conn, roll.id)
-    if pick is None:
-        return None
-    if jammed(family(conn, pick.skill), roll.natural, roll.natural_level, pick.malfunction):
-        return pick.name, int(pick.malfunction)
-    return None
-
-
 def _shot_of(conn: sqlite3.Connection, roll_id: int):
     """fx13c: ((weapon name, detail), the shot's row) when this roll is one of several shots in a round, else None."""
     r = conn.execute("SELECT weapon_name, detail_json FROM combat_damage WHERE request_key LIKE 'shots:%' AND roll_id<=? "
@@ -827,7 +806,7 @@ def _shot_of(conn: sqlite3.Connection, roll_id: int):
 HH_KEY = "heavy_hitter"
 
 
-def _side_wins(conn: sqlite3.Connection, roll) -> bool:
+def side_wins(conn: sqlite3.Connection, roll) -> bool:
     from cocbot.rolls.opposed import answered
     from cocbot.rolls.service import RollService
     out = answered(RollService(conn), roll.opposed_of)
@@ -865,7 +844,7 @@ def give_back_heavy_hitter(conn: sqlite3.Connection, roll_ids, actor: object, wh
     out = []
     for rid in roll_ids:
         roll = svc._get(int(rid))
-        if roll is None or roll.investigator_id is None or roll.opposed_of is None or _side_wins(conn, roll):
+        if roll is None or roll.investigator_id is None or roll.opposed_of is None or side_wins(conn, roll):
             continue
         links = chain(conn, roll.id)
         paid = hh_paid_rolls(conn, roll.investigator_id)
@@ -915,8 +894,23 @@ def give_back_heavy_hitter(conn: sqlite3.Connection, roll_ids, actor: object, wh
     return out
 
 
+def damage_pick(conn, roll):
+    """Return the chosen weapon for a hit eligible for Roll damage and Heavy Hitter."""
+    from cocbot.combat_pick import of_roll
+    from cocbot.combat_luck import set_of
+    if roll.replaced_by or not outcome(roll).passed:
+        return None
+    if roll.opposed_of is not None:
+        if not side_wins(conn, roll):
+            return None
+    elif set_of(conn, roll.id) is not None:
+        return None
+    pick = of_roll(conn, roll.id)
+    return pick if pick and pick.armed else None
+
+
 def heavy_hitter_target(conn: sqlite3.Connection, inv, campaign_id: Optional[int], user_id: object):
-    """fx13c (Pulp Cthulhu p. 25): the attack a Heavy Hitter payment goes to: the roller's newest combat roll with this
+    """The attack (Pulp Cthulhu p. 25) a Heavy Hitter payment goes to: the roller's newest combat roll with this
     hero in the Luck window (in its campaign, or none), which must be a melee hit (the winning side of an opposed
     attack counts) whose damage is not rolled yet and not paid for already, the talent acting on it. Paying before the
     attack is refused (ours: the book ties the die to dealing the damage, so the bot ties it to a hit). Returns the
@@ -942,8 +936,7 @@ def heavy_hitter_target(conn: sqlite3.Connection, inv, campaign_id: Optional[int
         args = dict(id=roll.id, subject=roll.subject_label, natural=f"{roll.natural:02d}")
         if fam != MELEE:
             raise InvalidState(Msg("fx13c_hh_not_melee", **args))
-        hit = _side_wins(conn, roll) if roll.opposed_of is not None else roll.met
-        if not hit:
+        if damage_pick(conn, roll) is None:
             raise InvalidState(Msg("fx13c_hh_missed", **args))
         if conn.execute("SELECT 1 FROM combat_damage WHERE roll_id=? AND request_key LIKE 'dmg:%'",
                         (int(roll.id),)).fetchone():
@@ -1082,34 +1075,6 @@ def _volley_of(conn: sqlite3.Connection, roll_id: int) -> Optional[dict]:
     return next((v for v in json.loads(r[0] or "{}").get("volleys") or () if v.get("roll_id") == int(roll_id)), None)
 
 
-def combat_verdict(conn: sqlite3.Connection, roll) -> Optional[str]:
-    """fx12b: what a combat roll is shown as when its stored level would read as a success it is not: "malfunction"
-    (a single shot at or above the fired weapon's number, or a volley that jammed), "critical_miss" (a volley that
-    needed a critical and rolled none); None otherwise."""
-    if roll is None:
-        return None
-    if roll_malfunction(conn, roll) is not None:         # batch 15, lane W: a Keeper's number roll with a gun too
-        return "malfunction"
-    if roll.subject_kind != "skill" or roll.investigator_id is None or family(conn, roll.subject_key) not in (FIREARM, BOW):
-        return None
-    v = _volley_of(conn, roll.id)
-    if v is None:
-        return None
-    if v.get("malfunction"):
-        return "malfunction"
-    if v.get("difficulty") == "critical" and v.get("level") != "CRITICAL":
-        return "critical_miss"
-    return None
-
-
-def misses(conn: sqlite3.Connection, roll) -> bool:
-    """Fix run FX16 A, FA-1: this roll cannot hit, whatever level its dice reached (its weapon's malfunction, or a
-    volley that needed a critical: combat_verdict). The one question every place that turns a roll into a hit asks: a
-    roll alone, a side of an opposed roll (cocbot.rolls.opposed.rank), an answer fighting back (Keeper Rulebook
-    pp. 118, 406; Pulp Cthulhu p. 262)."""
-    return combat_verdict(conn, roll) is not None
-
-
 def before_picks(conn: sqlite3.Connection, roll) -> bool:
     """Fix run FX15W, W-5: a weapon-skill roll by an investigator with no weapon stored that was made before weapons were
     picked at the roll (its chain's first roll is older than migration 130): no damage or Luck follows from it; it is
@@ -1131,7 +1096,7 @@ def luck_refusal(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     from either side's), or a roll of a set of shots or volleys that no longer takes it (cocbot.combat_luck.refusal)."""
     from cocbot.rolls.service import RollService
     roll = RollService(conn)._get(int(roll_id))
-    if roll_malfunction(conn, roll) is not None:
+    if roll and outcome(roll).malfunction:
         return "sw_c_luck_malf"
     if before_picks(conn, roll):                     # fix run FX15W, W-5
         return "fx15w_old_roll"
@@ -1246,7 +1211,7 @@ def clean_armour(value: object) -> Optional[int]:
 __all__ = ["AUTO_SKILLS", "BANDS", "Damage", "IMPALE", "IMPALE_WORDS", "MAXIMUM", "NORMAL", "Volley", "automatic",
            "brutal_hit", "formula_extras", "heavy_hitter_die", "max_shots", "barrels", "shotgun", "talent_off",
            "band_formula", "bonus_for", "claim_apply", "clean_armour", "damage_by_id", "damage_by_key", "db_share",
-           "before_picks", "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "jammed", "misses", "spreading_shot", "parse_formula", "combat_verdict",
+           "before_picks", "damage_rolled", "damage_pick", "side_wins", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "jammed", "spreading_shot", "parse_formula",
            "assumed_attacker", "attacker_swapped", "swap_attacker",
            "plain_ammo", "range_of", "ranged", "record_range", "roll_hit", "set_armour", "store_damage", "through", "volley_hits",
            "volley_size", "volleys", "auto_modes", "full_auto_split", "auto_fire_mode", "nearest_full_auto"]

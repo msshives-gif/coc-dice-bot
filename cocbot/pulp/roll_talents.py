@@ -21,6 +21,7 @@ import sqlite3
 from dataclasses import dataclass, field, replace
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.characters.service import InvalidState
 from cocbot.i18n import Msg
@@ -115,23 +116,11 @@ def luck_versus(conn: sqlite3.Connection, roll_id: int) -> Optional[int]:
 
 
 def consequence(part: data.Part, roll) -> Tuple[bool, Optional[int], int]:
-    """Lane T4, W2: (due, versus, number) for a part's failure consequence on this roll as it stands (after Luck; the
-    roll that replaced another is judged itself). A part with ``versus`` (Insane language: 75) is judged by the roll's
-    number against that value at the roll's required difficulty, not the skill's own target; any other part follows
-    the roll's result. Only the consequence follows ``versus``: the roll's result, its record and its improvement
-    check follow the skill. Lane T5, Y1/Y2: the one decision for the player's message (declared or not) and the
-    Keeper's record."""
-    from cocbot.rolls.rules import meets, roll_level
-    if getattr(roll, "combined", None) and roll.combined.declared:
-        from cocbot.rolls.combined import levels, numbers
-        i = roll.combined.declared - 1
-        return bool(part.on_fail) and not meets(levels(roll)[i], roll.difficulty), None, numbers(roll)[i]
-    number = int(roll.effective)
-    if part.versus:
-        met = meets(roll_level(number, int(part.versus), roll.difficulty, roll.rules.to_check_rules()), roll.difficulty)
-    else:
-        met = roll.met
-    return bool(part.on_fail) and not met, part.versus, number
+    """Failure cost, comparison target and number for both the post and the Keeper record."""
+    if not part.on_fail:
+        return False, part.versus, roll.effective
+    result = outcome(roll, versus=part.versus)
+    return not result.talent_passed, result.talent_target, result.talent_number
 
 
 def keeper_record(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
@@ -664,6 +653,7 @@ class RollTalentService:
         if aug:
             self._insert(roll.id, augment.TALENT, augment.PART, "declared", None, 0, None, user_id, None)
             self._settle_run(roll, user_id)
+            roll = self.rolls._get(roll.id)
         for h in auto:
             self._insert(roll.id, h.talent, h.part.id, "auto", "bonus_die" if added else None, 0, None, user_id, None)
         self._psychic_line(roll, user_id)           # B10 fix, T8: concealed and opposed checks too

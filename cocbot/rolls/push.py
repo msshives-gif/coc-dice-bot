@@ -10,9 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Optional
 
+from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import InvalidState
 from cocbot.i18n import Msg
-from cocbot.mechanics.checks import SuccessLevel
 from cocbot.mechanics.dice import roll_d100_bonus_penalty_candidates
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import Roll, RollService, _parse_ts
@@ -66,21 +66,21 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
     """Why ``roll`` cannot be pushed now (None: it can). Skill and characteristic checks only, not Luck or Sanity;
     not a combat skill (Fighting, Firearms, Dodge), a success, a fumble, a pushed roll, a roll that took Luck, a roll
     replaced by another, or any roll but the roller's latest with that investigator; once; within the 30 minutes the
-    roll's other buttons work; a roll the bot judges or settles only while Luck could still change it (batch 15 J-1)."""
+    roll's other buttons work; a roll the bot judges or settles only while Luck could still change it."""
     if roll.subject_kind not in ("skill", "characteristic") or roll.investigator_id is None or (
             roll.subject_kind == "characteristic" and roll.subject_key in NO_PUSH_SUBJECTS):
         return Msg("push_not_kind")
-    if roll.opposed_of is not None:             # lane Po: an opposed roll cannot be pushed
+    if roll.opposed_of is not None:             # an opposed roll cannot be pushed
         return Msg("po_no_push")
     if _combat(svc.conn, roll):
         return Msg("cs_c_push_not_combat")
-    if _attack(svc.conn, roll):                 # sweep C: a Throw made as an attack (Keeper Rulebook p. 85)
+    if _attack(svc.conn, roll):                 # a Throw made as an attack (Keeper Rulebook p. 85)
         return Msg("sw_c_push_attack")
-    from cocbot.rolls.combined import push_refusal as combined_refusal     # batch 16 R: a combined roll's second subject
+    from cocbot.rolls.combined import push_refusal as combined_refusal     # a combined roll's second subject
     why = combined_refusal(svc.conn, roll)
     if why is not None:
         return why
-    from cocbot.pulp.psychic import suspended_use       # fix run Y, Y6: refused as the first roll would be now
+    from cocbot.pulp.psychic import suspended_use       # refused as the first roll would be now
     why = suspended_use(svc.conn, roll.investigator_id, roll.subject_key, roll.rules.ruleset)
     if why is not None:
         return why
@@ -95,25 +95,20 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
         return Msg("fx17d2_gone")
     if not svc._is_latest(roll):                # the rule Luck and the after-roll talents follow
         return Msg("push_not_latest")
-    from cocbot.pulp.augment import succeeded     # fix FX15C, C-5 (batch 16 S-1: one place): an augmented use's own goal
-    if succeeded(svc.conn, roll):
+    result = outcome(roll)
+    if result.passed:
         return Msg("push_not_failed")
-    if roll.combined is not None:               # batch 16 R: the verdict of the dice as rolled
-        from cocbot.rolls.combined import natural_verdict
-        natural = natural_verdict(roll)
-    else:
-        natural = roll.natural_level
-    if natural == SuccessLevel.FUMBLE:
+    if result.fumble:
         return Msg("push_not_fumble")
     if _luck_paid(svc.conn, roll):
         return Msg("push_not_luck")
     if (svc.clock() - _parse_ts(roll.created_at)).total_seconds() > LUCK_WINDOW_SECONDS:
         return Msg("push_expired")
-    from cocbot.pulp.judged import push_refusal     # batch 15 J-1: a judged roll is pushed while Luck could change it
+    from cocbot.pulp.judged import push_refusal     # a judged roll is pushed while Luck could change it
     judged_why = push_refusal(svc.conn, roll)
     if judged_why is not None:
         return Msg(judged_why, name=roll.investigator_name or "?")
-    if roll.campaign_id is not None:                # batch 16 S-10: the loss's INT roll, something later stands
+    if roll.campaign_id is not None:                # the loss's INT roll, something later stands
         from cocbot.campaigns.sanity_day import int_later
         why = int_later(svc.conn, roll)
         if why is not None:

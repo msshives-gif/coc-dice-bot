@@ -13,6 +13,7 @@ import discord
 
 from apps.discord_bot.keeper_views import ConfirmView
 from apps.discord_bot.views import Ctx, reply_error
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import sanity_loss as SL
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError
@@ -219,7 +220,7 @@ def bout_running(db_path: str, keeper_id: object, roll_id: int, typed: object):
     success, failure = SL.parse_loss(typed)
     with get_conn(db_path) as conn:
         roll = SL.check_press(conn, keeper_id, roll_id)
-        side = failure if failure is not None and not roll.met else success
+        side = failure if failure is not None and not outcome(roll).passed else success
         if side.maximum <= 0 or roll.campaign_id is None or roll.investigator_id is None:
             return None
         found = open_bout(conn, roll.campaign_id, roll.investigator_id)

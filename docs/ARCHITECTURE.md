@@ -79,3 +79,11 @@ Implemented in M3A; the full design is in `CAMPAIGNS.md`. In short:
 ## Rolls (migration 014)
 
 Implemented in M3B1; design in `ROLLS.md`. `rolls` stores one immutable record per check (dice, target, required difficulty, rule profile and version, visibility, context); later state (Luck spent, effective result) changes only with a `state_version` bump, enforced by triggers. `roll_events` is append-only with a unique interaction ID per change. `RollService.spend_luck` updates the roll, deducts Luck (on a campaign roll via `CampaignService.spend_luck_in_tx`, otherwise via a guarded update) and writes the events in one `BEGIN IMMEDIATE` transaction. A pushed attempt is its own `rolls` row with `attempt='pushed'` and `parent_roll_id` (`cocbot/rolls/push.py`; ROLLS.md section 8).
+
+### Roll outcomes
+
+Only `cocbot/rolls/outcome.py` decides whether a roll passed and at what level. After Luck,
+a push, a replacement or a Keeper ruling, load the current attempt through `RollService` and use
+`outcome(roll)` for both presentation and follow-ups. History evaluates each attempt separately.
+Use the Regular verdict for a waiting CON or INT check and the individual subject's dice for ticks.
+A settled psychic payment keeps its recorded result.

@@ -21,6 +21,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, Forbidden
 from cocbot.characters.service import InvalidState, NotFound
 from cocbot.i18n import Msg
@@ -113,7 +114,6 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
     replaced in the same box since (and starred again) is another connection, refused the same way."""
     from cocbot.campaigns.sanity_day import INDEFINITE
     from cocbot.db import repo_investigators as repo
-    from cocbot.mechanics.checks import SuccessLevel
     from cocbot.mechanics.dice import d100_check_details, roll_dice
     svc = CampaignService(conn)
     if conn.in_transaction:
@@ -158,7 +158,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         die = 10 if rules.ruleset == PULP else 6
         bonus = 2 if extra_for is not None else int(key)
         check, candidates = d100_check_details(san, bonus, rules.to_check_rules())
-        success = check.level not in (SuccessLevel.FAIL, SuccessLevel.FUMBLE)
+        success = outcome(check).passed
         gained = roll_dice(1, die)[0] if success else None
         from cocbot.campaigns import hardened as H      # fix FX16N, N-2: the failure's point is a loss the bot takes
         lost, was_halved = (0, False) if success else H.halved_loss(conn, campaign_id, investigator_id, 1)

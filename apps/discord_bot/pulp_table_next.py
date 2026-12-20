@@ -25,6 +25,7 @@ from typing import List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.quick_adjust import QuickChange, find_investigator, keeper_adjust, quick_adjust
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_max, resource_value
 from cocbot.characters.models import Investigator
@@ -547,7 +548,7 @@ class TableNextView(discord.ui.View):
         if roll is None:
             self.used.discard(id(b))
             return
-        text = render("b16s_robbed_kept" if roll.met else "b16s_robbed_taken", self.lang, name=self.target.name,
+        text = render("b16s_robbed_kept" if outcome(roll).passed else "b16s_robbed_taken", self.lang, name=self.target.name,
                       roll=roll.id)
         try:
             await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())

@@ -10,6 +10,7 @@ from typing import Dict
 import discord
 
 from apps.discord_bot.roll_views import CheckArgs, _err, _lang, _reply, roll_embed
+from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
@@ -109,7 +110,7 @@ class OpposedView(discord.ui.View):
 
     def embed(self, roll: Roll, started: bool = False) -> discord.Embed:
         lines = ([render("po_started", self.lang)] if started else []) + [render("b15l_opp_line", self.lang)]
-        if roll.subject_kind == "characteristic" and roll.campaign_id and not roll.met:
+        if roll.subject_kind == "characteristic" and roll.campaign_id and not outcome(roll).passed:
             from cocbot.pulp.insane_failures import damage_due
             from apps.discord_bot.pulp_table_next import offer_bout
             with get_conn(self.db_path) as conn:

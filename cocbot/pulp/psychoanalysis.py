@@ -22,10 +22,10 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional
 
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.sanity_day import days_kept
 from cocbot.characters.service import InvalidState, NotFound
 from cocbot.i18n import Msg, render
-from cocbot.mechanics.checks import SuccessLevel
 
 SKILL = "psychoanalysis"
 TREAT_EVENT, FUMBLE_EVENT = "psy_treat", "psy_fumble"     # ref_id: the roll
@@ -56,7 +56,7 @@ def treat_done(conn, roll_id: int) -> bool:
 def recorded_patient(conn, roll):
     """A failed course recorded before this roll's Luck spend. A normal Treat
     after spending Luck (even at maximum Sanity) must never reopen."""
-    if not _scope(roll) or roll.natural_met or not roll.luck_spent:
+    if not _scope(roll) or not roll.luck_spent or not outcome(roll).passed:
         return None
     row = conn.execute(
         "SELECT t.investigator_id FROM campaign_events t JOIN campaign_events l ON l.ref_id=t.ref_id "
@@ -67,7 +67,8 @@ def recorded_patient(conn, roll):
 
 def luck_refusal(conn, roll):
     """At both quote and spend, don't sell a treatment the recorded patient can't receive."""
-    if not _scope(roll) or roll.met:
+    roll = as_psy(roll)
+    if not _scope(roll) or outcome(roll).passed:
         return None
     row = conn.execute("SELECT investigator_id FROM campaign_events WHERE kind=? AND ref_id=?",
                        (TREAT_EVENT, roll.id)).fetchone()
@@ -84,7 +85,7 @@ def fumble_done(conn, roll_id: int) -> bool:
 
 
 def is_fumble(roll) -> bool:
-    return roll.effective_level == SuccessLevel.FUMBLE
+    return outcome(roll).fumble
 
 
 def patients(conn, roll) -> list:
@@ -105,9 +106,8 @@ def as_psy(roll, fumble: bool = False):
 
 
 def offer_treat(conn, roll) -> bool:
-    from cocbot.pulp.augment import succeeded     # batch 16 S-1: an augmented use's own result governs
     roll = as_psy(roll)
-    return (_scope(roll) and succeeded(conn, roll) and not is_fumble(roll)
+    return (_scope(roll) and outcome(roll).passed and not is_fumble(roll)
             and (not treat_done(conn, roll.id) or recorded_patient(conn, roll) is not None)
             and bool(patients(conn, roll)))
 
@@ -121,7 +121,7 @@ def offer_failure(conn, roll) -> bool:
     from cocbot.campaigns.service import CampaignService
     from cocbot.rulesets import PULP
     roll = as_psy(roll)
-    return (_scope(roll) and not roll.pushed_by and not roll.met and not is_fumble(roll)
+    return (_scope(roll) and not roll.pushed_by and not outcome(roll).passed and not is_fumble(roll)
             and roll.rules.ruleset != PULP and not treat_done(conn, roll.id)
             and CampaignService(conn).channel_rules(roll.campaign_id)[1].ruleset != PULP
             and bool(patients(conn, roll)))
@@ -275,8 +275,7 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
         raise InvalidState(Msg("am_psy_not_success"))
     if roll is None or not _scope(roll) or str(roll.user_id) != str(user_id):
         raise NotFound(Msg("roll_not_found"))
-    from cocbot.pulp.augment import succeeded     # batch 16 S-1: an augmented use's own result governs
-    if not succeeded(conn, roll) or is_fumble(roll):
+    if not outcome(roll).passed or is_fumble(roll):
         raise InvalidState(Msg("am_psy_not_success"))
     recorded = recorded_patient(conn, roll)
     if treat_done(conn, roll.id) and recorded != int(patient_id):

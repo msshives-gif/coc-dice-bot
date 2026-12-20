@@ -14,6 +14,7 @@ import sqlite3
 from dataclasses import dataclass, replace
 from typing import List, Optional, Tuple
 
+from cocbot.rolls.outcome import combined_grade, outcome
 from cocbot.mechanics.checks import SuccessLevel
 
 BOTH, EITHER = "both", "either"
@@ -109,11 +110,6 @@ def store(conn: sqlite3.Connection, roll_id: int, c: Combined) -> None:
 
 
 # --- judging: pure, from the stored roll ------------------------------------------------------------------------
-def _rank(level: SuccessLevel) -> int:
-    from cocbot.rolls.rules import _LEVEL_RANK
-    return _LEVEL_RANK[level]
-
-
 def _level(number: int, target: int, roll, adjusted: bool) -> SuccessLevel:
     from cocbot.rolls.rules import luck_adjusted_level, roll_level
     rules = roll.rules.to_check_rules()
@@ -140,67 +136,44 @@ def natural_levels(roll) -> Tuple[SuccessLevel, SuccessLevel]:
     return roll.natural_level, _level(natural_numbers(roll)[1], c.target, roll, False)
 
 
-def _pick(pair: Tuple[SuccessLevel, SuccessLevel], mode: str) -> SuccessLevel:
-    a, b = pair
-    if mode == BOTH:
-        return a if _rank(a) <= _rank(b) else b
-    return a if _rank(a) >= _rank(b) else b
-
-
-def verdict_level(roll) -> SuccessLevel:
-    """THE one decision of a combined roll's result, for everything that follows it: the lower level of the two when
-    both are needed, the higher when either is enough."""
-    return _pick(levels(roll), roll.combined.mode)
-
-
-def shown_level(roll) -> SuccessLevel:
-    """The level a line about the roll's result names: a combined roll's verdict, else the roll's own level."""
-    return verdict_level(roll) if getattr(roll, "combined", None) is not None else roll.effective_level
-
-
-def natural_verdict(roll) -> SuccessLevel:
-    """The verdict of the dice as rolled (a fumble here refuses Push, as a fumbled roll's does)."""
-    return _pick(natural_levels(roll), roll.combined.mode)
-
-
 def as_skill(roll, keys, fumble: bool = False):
-    """Fix FX16 B-1 and B-1b, the bot's own reading: the roll as an offer that belongs to ONE skill reads it (Heal for
-    First Aid or Medicine, Treat and the fumble's harm for Psychoanalysis, the fatal choice of a fumbled or failed pushed
-    First Aid). ``keys``: the skill keys the offer belongs to, or a test of a key. A plain roll: itself when its skill
-    is one of them, else None. A combined roll: that skill in either position, seen as a roll of it alone. For a
-    success's offer and a failed push's consequence, only when its own result and the verdict agree: both succeeded (its
-    level the LOWER of the skill's own and the verdict's) or both failed (the skill's own level). ``fumble``: for a
-    fumble's consequence, which belongs to the skill it is printed for: when that skill's own comparison is a fumble,
-    whatever the verdict. None when the skill is not a subject or the condition is not met."""
+    """Read one skill for Heal, Treat or a fatal choice, including older combined rolls.
+
+    Use the skill's own fumble even when the other side passed. Otherwise use
+    the grade available for this follow-up, if any.
+    """
     if roll is None:
         return None
     has = keys if callable(keys) else (lambda k: k in keys)
     c = getattr(roll, "combined", None)
     if c is None:
         return roll if roll.subject_kind == "skill" and roll.subject_key and has(roll.subject_key) else None
-    import dataclasses
-    from cocbot.rolls.rules import meets
-    verdict = verdict_level(roll)
-    ok = meets(verdict, roll.difficulty)
-    (first, second), (n_first, n_second) = levels(roll), natural_levels(roll)
-    subjects = [(roll.subject_kind, roll.subject_key, roll.subject_label, roll.target, first, n_first),
-                (c.kind, c.key, c.label, c.target, second, n_second)]
-    for i, (kind, key, label, target, own, natural) in enumerate(subjects):
-        if kind != "skill" or not key or not has(key):
+    result = outcome(roll)
+    for side, subject in zip(subject_rolls(roll), result.subjects):
+        if side.subject_kind != "skill" or not side.subject_key or not has(side.subject_key):
             continue
         if fumble:
-            if SuccessLevel.FUMBLE not in (own, natural):
-                continue
-            level = own
-        elif meets(own, roll.difficulty) != ok:
-            continue
-        else:
-            level = (own if _rank(own) <= _rank(verdict) else verdict) if ok else own
-        return dataclasses.replace(roll, subject_kind="skill", subject_key=key, subject_label=label, target=int(target),
-                                   natural=numbers(roll, 0)[i], effective=numbers(roll)[i],
-                                   bonus_penalty=c.bp if i else roll.bonus_penalty,
-                                   natural_level=natural, effective_level=level, combined=None)
+            if subject.natural == SuccessLevel.FUMBLE:
+                return side
+        elif subject.follow_up is not None:
+            return replace(side, effective_level=subject.follow_up)
     return None
+
+
+def subject_rolls(roll):
+    """Project each subject with its own numbers, modifiers and talent for skill-only follow-ups."""
+    c = roll.combined
+    if not c:
+        return (roll,)
+    first, second = outcome(roll).subjects
+    return (
+        replace(roll, combined=None, effective_level=first.level,
+                no_improvement_talent=None if c.declared == 2 else roll.no_improvement_talent),
+        replace(roll, combined=None, subject_kind=c.kind, subject_key=c.key, subject_label=c.label,
+                target=c.target, bonus_penalty=c.bp, natural=natural_numbers(roll)[1], effective=second.number,
+                natural_level=second.natural, effective_level=second.level,
+                no_improvement_talent=roll.no_improvement_talent if c.declared == 2 else None),
+    )
 
 
 def psychic_either(first, second, mode: str) -> bool:
@@ -214,11 +187,12 @@ def prices(roll, targets):
     """The deciding side can change between Regular, Hard and Extreme. An unreachable side blocks only Both."""
     from cocbot.rolls.rules import LuckOption, _luck_threshold, meets
     facts = roll.facts()
-    sides = list(zip(natural_numbers(roll), natural_levels(roll), (roll.target, roll.combined.target)))
+    sides = list(zip(natural_numbers(roll), outcome(roll).subjects, (roll.target, roll.combined.target)))
     choices = {}
     for diff in targets:
         costs = []
-        for number, level, target in sides:
+        for number, side, target in sides:
+            level = side.natural
             threshold = _luck_threshold(replace(facts, target=target), diff)
             if meets(level, diff):
                 costs.append(0)
@@ -228,7 +202,7 @@ def prices(roll, targets):
             continue
         cost = (max if roll.combined.mode == BOTH else min)(costs)
         if cost > 0:
-            verdict = _pick(levels(roll, cost), roll.combined.mode)
+            verdict = combined_grade(levels(roll, cost), roll.combined.mode)
             choices[cost] = LuckOption(diff, cost, numbers(roll, cost)[0], verdict)
     return list(choices.values())
 
@@ -238,11 +212,7 @@ def second_earns(roll) -> bool:
     c = roll.combined
     if c is None or c.kind != "skill":
         return False
-    from cocbot.rolls.rules import improvement_check_earned
-    return improvement_check_earned(c.kind, roll.attempt, natural_levels(roll)[1], roll.difficulty, roll.luck_spent,
-                                    roll.rules.ruleset, talent_withholds=bool(roll.no_improvement_talent and c.declared == 2),
-                                    replaced=roll.replaced_by is not None, subject_key=c.key,
-                                    bonus_penalty=c.bp, on=roll.rules.improvement_on)
+    return subject_rolls(roll)[1].improvement_eligible
 
 
 # --- before the roll -----------------------------------------------------------------------------------------------
@@ -344,7 +314,7 @@ def summary(roll) -> str:
 def history(roll) -> str:
     from cocbot.i18n import render
     return render("fx17d_history", "en", id=roll.id, subjects=summary(roll), difficulty=roll.difficulty,
-                  mode=roll.combined.mode, level=render(f"lvl_{verdict_level(roll).name}", "en"))
+                  mode=roll.combined.mode, level=render(f"lvl_{outcome(roll).rolled.name}", "en"))
 
 
 def dice_line(roll, lang: str) -> str:
@@ -358,8 +328,7 @@ def lines(roll, lang: str) -> List[str]:
     if c is None:
         return []
     from cocbot.i18n import render
-    from cocbot.rolls.rules import meets
-    first, second = levels(roll)
+    first, second = outcome(roll).subjects
 
     def used(bp, language):
         if not bp:
@@ -368,15 +337,16 @@ def lines(roll, lang: str) -> List[str]:
         mode = render(mode + ("1" if abs(bp) == 1 else ""), language, n=abs(bp))
         return render("fx17d_prefix", language, count=1 + abs(bp), mode=mode)
 
-    def part(name, target, level, bp, number):
-        mark = "✅" if meets(level, roll.difficulty) else "❌"
+    def part(name, target, side, bp, number):
+        level = side.level
+        mark = "✅" if side.passed else "❌"
         return render("fx17d_side", lang, subject=name, target=target, number=f"{number:02d}", mark=mark,
                       dice={code: used(bp, code) for code in ("en", "zh")},
                       level={code: render(f"lvl_{level.name}", code) for code in ("en", "zh")})
     name = first_name(roll)
     a, b = numbers(roll)
     out = [part(name, roll.target, first, roll.bonus_penalty, a), part(c.label, c.target, second, c.bp, b)]
-    met_first, met_second = meets(first, roll.difficulty), meets(second, roll.difficulty)
+    met_first, met_second = first.passed, second.passed
     if c.mode == BOTH:
         if met_first and met_second:
             out.append(render("b16r_both_met", lang))
@@ -402,5 +372,5 @@ def tag(roll, lang: str) -> Optional[str]:
 __all__ = ["BOTH", "Combined", "EITHER", "MODES", "as_skill", "levels", "lines", "natural_levels",
            "dice_line", "draw", "history", "natural_numbers", "numbers", "on_read", "prices",
            "shown_numbers", "subjects", "summary",
-           "natural_verdict", "not_with", "plan_refusal", "psychic_either", "psychic_first", "push_refusal", "read", "second_earns",
-           "shown_level", "store", "tag", "verdict_level"]
+           "not_with", "plan_refusal", "psychic_either", "psychic_first", "push_refusal", "read", "second_earns",
+           "subject_rolls", "store", "tag"]

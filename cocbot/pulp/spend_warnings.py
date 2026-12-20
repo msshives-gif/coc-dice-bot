@@ -29,6 +29,7 @@ import json
 import sqlite3
 from typing import List, Optional
 
+from cocbot.rolls.outcome import outcome
 from cocbot.i18n import Msg
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
@@ -85,8 +86,7 @@ def _ago(minutes: int) -> Msg:
 
 
 def _level(roll) -> Msg:
-    from cocbot.rolls.combined import shown_level       # fix FX16 B-4: a combined roll's verdict
-    return Msg(f"lvl_{shown_level(roll).name}")
+    return Msg(f"lvl_{outcome(roll).level.name}")
 
 
 # --- 2.4 ignoring a fumble ----------------------------------------------------------------------------------------
@@ -94,11 +94,12 @@ def _level(roll) -> Msg:
 def _fumbled_subject(roll):
     """A non-weapon fumble stands even when the other side of an Either roll succeeded."""
     if roll.combined:
-        from cocbot.rolls.combined import first_name, natural_levels, natural_numbers
-        for name, number, level in zip((first_name(roll), roll.combined.label), natural_numbers(roll), natural_levels(roll)):
-            if level == SuccessLevel.FUMBLE:
+        from cocbot.rolls.combined import first_name, natural_numbers
+        for name, number, side in zip((first_name(roll), roll.combined.label), natural_numbers(roll),
+                                      outcome(roll).subjects):
+            if side.natural == SuccessLevel.FUMBLE:
                 return name, number
-    elif roll.natural_level == SuccessLevel.FUMBLE:
+    elif outcome(roll).fumble:
         return roll.subject_label, roll.natural
     return None
 
@@ -142,7 +143,7 @@ def halving_refusal(conn: sqlite3.Connection, hero) -> Optional[Msg]:
     the window is warned about, not refused)."""
     inv, cid = hero.inv, hero.ctx.campaign.id if hero.ctx is not None else None
     roll = latest_roll(conn, inv.id, cid, subject="SAN")
-    if roll is None or not roll.met:
+    if roll is None or not outcome(roll).passed:
         return None
     return Msg("b14l_san_passed", name=inv.name, id=roll.id, natural=f"{roll.natural:02d}")
 
@@ -202,7 +203,7 @@ def halve_sanity(conn: sqlite3.Connection, hero, cost: int, halved: bool) -> Lis
         if taken is not None:
             out.append(Msg("wn_san_taken", name=inv.name, id=taken.roll_id, loss=taken.lost) if taken.lost > 0 else
                        Msg("wn_san_taken_none", name=inv.name, id=taken.roll_id))
-    if roll.met:
+    if outcome(roll).passed:
         # halving answers a failed roll (after a success it is refused: halving_refusal, B14 L-7(b)); Resilient
         # alone cancels any loss, a success's too
         return out
@@ -270,10 +271,11 @@ def heal_notes(conn: sqlite3.Connection, res, user_id: object) -> List[Msg]:
             where, args = "campaign_id IS NULL AND user_id=?", [str(user_id)]
         rows = conn.execute(f"SELECT roll_id FROM rolls WHERE {where} AND subject_kind='skill' AND subject_key=? AND "
                             f"created_at >= {_SINCE} AND {_SEEN} ORDER BY roll_id DESC", (*args, kind)).fetchall()
-        rolls = [r for r in (_get(conn, int(x[0])) for x in rows) if r is not None and r.met and r.replaced_by is None]
-        if not rolls:
+        from cocbot.rolls.combined import as_skill
+        rolls = (as_skill(_get(conn, int(x[0])), (kind,)) for x in rows)
+        roll = next((r for r in rolls if r and r.replaced_by is None and outcome(r).passed), None)
+        if roll is None:
             return [Msg("wn_heal_no_roll", skill=skill, minutes=MINUTES)]
-        roll = rolls[0]
         concealed = conn.execute("SELECT visibility FROM rolls WHERE roll_id=?", (roll.id,)).fetchone()
         used = conn.execute("SELECT 1 FROM pulp_events WHERE request_id=? UNION ALL SELECT 1 FROM campaign_events "
                             "WHERE kind=? AND ref_id=?", (f"nb_heal:{roll.id}", HEAL_EVENT, roll.id)).fetchone()

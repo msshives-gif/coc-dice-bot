@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import List, Optional, Tuple
 
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.standing import roll_campaign
 from cocbot.characters.service import InvalidState
 from cocbot.i18n import Msg
@@ -34,7 +35,7 @@ ACCURACY, HARD_TO_HIT = "insane_accuracy", "insanely_hard_to_hit"
 RUNS = (ACCURACY, HARD_TO_HIT)
 PART = "die"
 QUIET_SECONDS = 3 * 60 * 60
-WAIT, HIT = "waiting", "hit"
+WAIT = "waiting"
 MISS, EMPTY, FAILED, QUIET = "miss", "empty", "failed", "quiet"
 
 
@@ -80,91 +81,59 @@ def _empty_at(conn: sqlite3.Connection, root: int) -> Optional[int]:
     return int(r[0]) if r and r[0] is not None else None
 
 
-def augmented(conn, roll) -> Optional[str]:
-    """Only an augmented member of a run needs a combat ruling. Luck can reach both
-    thresholds even after the Keeper ruled on a partial result."""
-    from cocbot.pulp.augment import reading
-    if roll is None or roll.investigator_id is None or roll.subject_kind != "skill" or roll.rules.ruleset != "pulp":
-        return None
-    grade = reading(conn, roll)
-    if grade is None:
-        return None
-    root = _root(conn, roll.id)
-    if set_run_of(conn, root) is None:
-        return None
-    from cocbot.combat import roll_malfunction
-    if roll_malfunction(conn, roll) is not None:
-        return None
-    choice = conn.execute("SELECT hit FROM talent_run_choices WHERE roll_id=?", (root,)).fetchone()
-    if choice is not None and (grade.outcome == "partial" or not roll.luck_spent):
-        return HIT if choice[0] else MISS
-    if grade.outcome == "partial":
-        return WAIT
-    return HIT if grade.outcome == "full" else MISS
-
-
-def combat_level(roll, verdict):
-    """The level for a combat comparison or heading. The underlying skill roll stays intact."""
-    from cocbot.mechanics.checks import SuccessLevel
-    if verdict == MISS and roll.headline != SuccessLevel.FUMBLE:
-        return SuccessLevel.FAIL
-    if verdict == HIT and not roll.met:
-        return SuccessLevel.SUCCESS
-    return roll.headline
-
-
 def history_grade(conn, roll, lang: str) -> str:
-    """Alongside the ordinary roll in both views of /rolls."""
+    """Show the augmented grade and any ruling alongside the final result."""
     from cocbot.i18n import render
-    from cocbot.pulp.augment import reading
-    grade = reading(conn, roll)
+    grade = roll.context.augmentation
     if grade is None:
         return ""
     parts = [render(f"fx17z_grade_{grade.outcome}", lang, fifth=grade.fifth, mythos=grade.mythos)]
-    verdict = augmented(conn, roll)
-    if verdict == WAIT:
-        parts.append(render("fx17b2_pending", lang))
-    elif verdict:
+    result = outcome(roll)
+    if roll.context.augmented_run and not result.waiting and not result.malfunction:
         dodge = roll.subject_key == "dodge"
 
         def result_key(hit):
             key = ("dodged" if hit else "failed") if dodge else ("hit" if hit else "miss")
             return f"fx17b2_{key}"
 
-        choice = conn.execute("SELECT hit FROM talent_run_choices WHERE roll_id=?", (_root(conn, roll.id),)).fetchone()
-        if choice:
-            parts.append(render("fx17z_keeper", lang, choice=Msg(result_key(choice[0]))))
-        if not choice or bool(choice[0]) != (verdict == HIT):
-            parts.append(render(result_key(verdict == HIT), lang))
+        choice = roll.context.keeper_hit
+        if choice is not None:
+            parts.append(render("fx17z_keeper", lang, choice=Msg(result_key(choice))))
+        if choice != result.passed:
+            parts.append(render(result_key(result.passed), lang))
     return " · " + " → ".join(parts)
 
 
-def set_met(conn, roll, row, ordinary):
-    verdict = augmented(conn, roll)
-    if verdict is None:
-        return ordinary
-    row["waiting"] = verdict == WAIT
-    row["combat_level"] = combat_level(roll, verdict).name
+def describe_set_roll(conn, roll, row, result):
+    """Store the level and bilingual explanation for an augmented shot's post."""
+    if not roll.context.augmented_run:
+        return
+    row["waiting"] = result.waiting
+    row["combat_level"] = result.level.name
     from cocbot.pulp.augment import lines as aug_lines
     row["aug"] = {lang: aug_lines(conn, roll, lang) for lang in ("en", "zh")}
-    return verdict == HIT
 
 
 def _judge(conn: sqlite3.Connection, talent_key: str, roll_id: int, got=None) -> Optional[str]:
     """What this roll of a run did to it: MISS, EMPTY, FAILED or None (the run goes on). ``got``: (the set's damage
     row, the roll's row) as they are about to be stored (after Luck), else read."""
-    from cocbot import combat as C
     from cocbot.combat_luck import set_of
     from cocbot.rolls.service import RollService
     got = got if got is not None else set_of(conn, int(roll_id))
-    if talent_key == ACCURACY and got is not None:         # a shot or a volley of a set: its post judged it
-        d, v = got
-        if v.get("malfunction"):
-            return None
-        if v.get("waiting"):
-            return WAIT
-        if not v.get("hits"):
-            return MISS
+    roll = RollService(conn)._get(_latest(conn, roll_id))
+    if roll is None:
+        return None
+    result = outcome(roll, critical_required=bool(got and got[1].get("difficulty") == "critical"))
+    if result.waiting:
+        return WAIT
+    if talent_key == HARD_TO_HIT:
+        return None if result.passed else FAILED
+    if result.malfunction:  # The gun did not fire, so there was no miss.
+        return None
+    if not result.passed:
+        return MISS
+    if got is not None:
+        d, _ = got
         ammo = d.detail.get("ammo")
         fired = [x for x in d.detail.get("volleys") or () if x.get("roll_id") is not None and not x.get("malfunction")]
         if isinstance(ammo, list) and len(ammo) == 2 and int(ammo[1]) <= 0:
@@ -178,19 +147,6 @@ def _judge(conn: sqlite3.Connection, talent_key: str, roll_id: int, got=None) ->
                     if left <= 0:
                         return EMPTY if row["roll_id"] == roll_id else None
         return None
-    roll = RollService(conn)._get(_latest(conn, roll_id))
-    if roll is None:
-        return None
-    verdict = augmented(conn, roll)
-    met = roll.met if verdict is None else verdict == HIT
-    if talent_key == HARD_TO_HIT:
-        return WAIT if verdict == WAIT else None if met else FAILED
-    if C.roll_malfunction(conn, roll) is not None:         # ours: the gun did not fire, so it did not miss
-        return None
-    if verdict == WAIT:
-        return WAIT
-    if not met:
-        return MISS
     return EMPTY if _empty_at(conn, _root(conn, roll.id)) is not None else None
 
 
@@ -423,10 +379,11 @@ def choose(conn, actor, roll_id: int, hit: bool):
     from cocbot.campaigns.standing import require_roll
     require_roll(conn, roll)
     root = _root(conn, roll.id)
-    if roll.replaced_by is not None or augmented(conn, roll) != WAIT:
+    if roll.replaced_by is not None or not outcome(roll).waiting:
         raise InvalidState(Msg("fx17b2_decided"))
     conn.execute("INSERT INTO talent_run_choices (roll_id, hit, actor_user_id) VALUES (?,?,?)",
                  (root, int(hit), str(actor)))
+    roll = RollService(conn)._get(roll.id)
     rejudge(conn, roll, ruling=True)
     return roll
 

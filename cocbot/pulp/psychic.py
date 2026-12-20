@@ -26,6 +26,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.service import CampaignService, resource_max, resource_value
 from cocbot.characters.service import InvalidState, NotFound, ValidationError, refuse_if_playing, touch
@@ -242,13 +243,12 @@ def _roll(conn: sqlite3.Connection, roll_id: int):
 
 def power_failed(conn, roll_id: int, previous: bool = False) -> bool:
     """Read the final attempt for this payment, including any Luck spent since the offer."""
-    from cocbot.pulp.augment import succeeded
     skill = _roll(conn, roll_id)
     # Replacement rolls continue an attempt. A push continues this payment
     # unless it has a separate charge of its own (Clairvoyance).
     while skill and (skill.replaced_by or (skill.pushed_by and not costs()[skill.subject_key].push)):
         skill = _roll(conn, skill.replaced_by or skill.pushed_by)
-    return not succeeded(conn, skill) if skill is not None else previous
+    return not outcome(skill).passed if skill is not None else previous
 
 
 def needs_amount(conn: sqlite3.Connection, user_id: object, roll_id: int) -> bool:
@@ -439,7 +439,7 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
     p = pending_gate(conn, user_id, roll_id)
     if p.hp_part and not is_con_roll(con_roll, p):
         raise InvalidState(Msg("ps_not_con"))
-    passed = bool(p.hp_part and con_roll.met)
+    passed = bool(p.hp_part and outcome(con_roll).regular_passed)
     out: List[Settled] = []
 
     def settled(old_mp: int, new_mp: int, hp_old, hp_new) -> Payment:
@@ -543,7 +543,7 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
     the pushed roll; the payment names its first roll)."""
     from cocbot.pulp import judged as J
     from cocbot.pulp.service import PulpService
-    if con_roll is None or not con_roll.met:
+    if con_roll is None or not outcome(con_roll).regular_passed:
         return None
     first = J.first_of(con_roll)
     p = _paid_by_con(conn, first)

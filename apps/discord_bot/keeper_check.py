@@ -12,6 +12,7 @@ from typing import Optional
 import discord
 
 from apps.discord_bot.views import PANEL_TIMEOUT, reply_error
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.concealed import concealed_check, post_concealed
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.check_target import CheckTargetError
@@ -100,7 +101,7 @@ def concealed_notes(db_path: str, roll, lang: str) -> list:
             out.append(render("sw_w_concealed_not_dying", lang, name=name))
         elif STABILISED in h:
             out.append(render("sw_w_concealed_not_hourly", lang, name=name))
-    if roll.subject_kind == "skill" and roll.met:
+    if roll.subject_kind == "skill" and outcome(roll).passed:
         from cocbot.ui.roll_text import improvement_line
         if roll.bonus_penalty > 0 or roll.luck_spent:
             out.append(improvement_line(roll, lang))

@@ -13,6 +13,7 @@ from typing import List, Optional
 import discord
 
 from apps.discord_bot.views import Ctx, OwnedView, reply_error
+from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
@@ -226,7 +227,7 @@ class PsychicConView(OwnedView):
                     _, out = run_check(db, interaction.user.id, interaction.guild_id, channel, CheckArgs("CON"), lang,
                                        interaction.id, judge_dying=False, tx=conn)
                     con_roll = out.roll
-                    code = "ps_reason_passed" if con_roll.met else "ps_reason_failed"
+                    code = "ps_reason_passed" if outcome(con_roll).regular_passed else "ps_reason_failed"
                 s = settle(conn, interaction.user.id, interaction.guild_id, channel, self.roll_id, con_roll,
                            reason=render(code, lang, skill=roll.subject_label, id=self.roll_id))
                 if con_roll is None:

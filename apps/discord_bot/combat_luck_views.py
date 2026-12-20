@@ -14,6 +14,7 @@ import discord
 
 from apps.discord_bot.roll_views import LuckConfirmView, _err, _lang, _reply, campaign_name
 from cocbot import combat as C
+from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.combat_luck import special_refusal
@@ -95,7 +96,7 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, lang: str, text: st
 
 def _fumble_text(conn, roll, lang: str, n: Optional[int] = None, auto: bool = False) -> str:
     from apps.discord_bot.pulp_next import fumble_cost
-    jam = C.roll_malfunction(conn, roll) is not None
+    jam = outcome(roll).malfunction is not None
     if n is None:
         return label("b15l_btn_jam" if jam else "nb_btn_fumble", lang, 80, cost=fumble_cost(roll))
     key = f"b15l_btn_{'jam' if jam else 'fumble'}_{'volley' if auto else 'shot'}"
@@ -161,7 +162,7 @@ def side_after(p, first_id: int, message) -> After:
         from cocbot.rolls.opposed import answered
         lead = render("b15l_opp_luck", p.lang, name=roll.investigator_name or "?", id=roll.id, cost=roll.luck_spent,
                       natural=f"{roll.natural:02d}", effective=f"{roll.effective:02d}",
-                      level=render(f"lvl_{roll.effective_level.name}", p.lang))
+                      level=render(f"lvl_{outcome(roll).rolled.name}", p.lang))
         with get_conn(p.db_path) as conn:
             out = answered(RollService(conn), first_id)
         if out is None:                     # the starter, before anyone answered

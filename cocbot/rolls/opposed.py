@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Callable, Optional, Tuple
 
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.service import KEEPER_ROLES
 from cocbot.characters.service import InvalidState, NotFound
@@ -38,7 +39,6 @@ class Opposed:
     assumed: Optional[str] = None       # fx12b: "started" (the attacker taken as the side that started) or "swapped"
     ticks_back: Tuple[str, ...] = ()    # fx13c: skills whose tick the tie's Luck took back (from spend_tie_luck)
     hh_back: Tuple[dict, ...] = ()      # fx13y: Heavy Hitter payments given back (cocbot.combat.give_back_heavy_hitter)
-    jammed: Tuple[int, ...] = ()        # fix run FX16 A, FA-1: sides whose roll was its weapon's malfunction (a miss)
 
     @property
     def possible_escape(self) -> bool:
@@ -47,15 +47,14 @@ class Opposed:
                 and self.first.subject_key == "dodge" and self.second.subject_key != "throw")
 
 
-def rank(roll: Roll, jammed: Tuple[int, ...] = ()) -> int:
-    """A side's rank: its level's, or a failure's when the roll was its weapon's malfunction (fix run FX16 A, FA-1: the
-    one reading cocbot.combat.misses gives, Keeper Rulebook p. 118)."""
-    return 0 if roll.id in jammed else _RANK[roll.effective_level]
+def rank(roll: Roll) -> int:
+    """A malfunction and a failed use both rank as failures."""
+    return _RANK[outcome(roll).level]
 
 
-def compare(first: Roll, second: Roll, jammed: Tuple[int, ...] = ()) -> Tuple[Optional[Roll], str]:
+def compare(first: Roll, second: Roll) -> Tuple[Optional[Roll], str]:
     """The better level wins; the same level, the higher value; the same value too, an impasse."""
-    a, b = rank(first, jammed), rank(second, jammed)
+    a, b = rank(first), rank(second)
     if a != b:
         return (first if a > b else second), "level"
     if first.target != second.target:
@@ -63,25 +62,21 @@ def compare(first: Roll, second: Roll, jammed: Tuple[int, ...] = ()) -> Tuple[Op
     return None, "impasse"
 
 
-def judge_attack(case: str, attacker: Roll, defender: Roll, jammed: Tuple[int, ...] = ()) -> Tuple[Optional[Roll], str]:
-    """Sweep C (Keeper Rulebook p. 103, manoeuvres p. 106): an attack against a Dodge or against fighting back. Two
+def judge_attack(case: str, attacker: Roll, defender: Roll) -> Tuple[Optional[Roll], str]:
+    """An attack against a Dodge or against fighting back. Two
     failures: no one is hit. Against a Dodge the attacker hits only with the better level; a tie dodges. Against
     fighting back the attacker hits with the same level or better; the defender's better level hits the attacker."""
-    a, d = rank(attacker, jammed), rank(defender, jammed)
+    a, d = rank(attacker), rank(defender)
     if a == 0 and d == 0:
         return None, "no_hit"
-    if a == d == _RANK[SuccessLevel.EXTREME]:            # sweep D (Pulp Cthulhu p. 62): Luck down to 01 breaks the tie
-        if _lowered_to_01(attacker) and not _lowered_to_01(defender):
+    if a == d == _RANK[SuccessLevel.EXTREME]:  # Luck down to 01 breaks the tie.
+        if outcome(attacker).lowered_to_one and not outcome(defender).lowered_to_one:
             return attacker, "hit"
-        if _lowered_to_01(defender) and not _lowered_to_01(attacker):
+        if outcome(defender).lowered_to_one and not outcome(attacker).lowered_to_one:
             return defender, ("dodged" if case == "dodge" else "fought")
     if case == "dodge":
         return (attacker, "hit") if a > d else (defender, "dodged")
     return (attacker, "hit") if a >= d else (defender, "fought")
-
-
-def _lowered_to_01(roll: Roll) -> bool:
-    return bool(roll.luck_spent) and int(roll.effective) == 1
 
 
 # --- sweep D: Luck on a tied Extreme (Pulp Cthulhu p. 62) ------------------------------------------------------------
@@ -103,14 +98,14 @@ def tie_luck(svc: RollService, out: Opposed) -> Optional[TieLuck]:
     if out.combat not in ("dodge", "fight_back") or out.attacker_id is None or out.winner is None:
         return None
     first, second = out.first, out.second
-    if not (first.effective_level == second.effective_level == SuccessLevel.EXTREME) or out.jammed:
+    if not (outcome(first).level == outcome(second).level == SuccessLevel.EXTREME):
         return None
     loser = second if out.winner.id == first.id else first
     from cocbot.pulp.insane_failures import luck_refusal
     if luck_refusal(svc.conn, loser):
         return None
     # fix run FX15L, L-6: each side keeps its own once-per-roll spend: the other side's Luck does not take this one away
-    if loser.luck_spent or _lowered_to_01(out.winner):
+    if loser.luck_spent or outcome(out.winner).lowered_to_one:
         return None
     if not svc._is_latest(loser):           # fix run FX15L, L-4: the limits ordinary Luck has
         return None
@@ -177,7 +172,7 @@ def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_
         conn.execute(
             "INSERT INTO roll_events (roll_id, actor_user_id, kind, old_effective, new_effective, old_level, "
             "new_level, luck_before, luck_after, request_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (roll.id, str(user_id), "luck_spent", roll.effective, 1, roll.effective_level.name,
+            (roll.id, str(user_id), "luck_spent", roll.effective, 1, outcome(roll).rolled.name,
              SuccessLevel.EXTREME.name, before, after, None if request_id is None else str(request_id)))
         from cocbot.rolls.improvement import withdraw_unearned      # Luck spent: no tick from this roll
         withdraw_unearned(conn, roll.id)
@@ -218,34 +213,22 @@ def after_side_luck(conn, roll: Roll, user_id: object) -> Optional[dict]:
 
 def _result(svc: RollService, first_id: int, second_id: int, already: bool = False) -> Opposed:
     first, second = svc._get(first_id), svc._get(second_id)
-    from cocbot.combat import attack_case, misses
-    jammed = tuple(r.id for r in (first, second) if misses(svc.conn, r))     # fix run FX16 A, FA-1
-    case, attacker = attack_case(svc.conn, first, second)  # type: ignore[arg-type]
-    from cocbot.pulp import runs
-    for side in (first, second):
-        if side.subject_key != "dodge":
-            continue
-        verdict = runs.augmented(svc.conn, side)
-        if verdict == runs.WAIT:
-            return Opposed(first, second, None, "waiting", already, case, getattr(attacker, "id", None), jammed=jammed)
-        if verdict:
-            judged = replace(side, effective_level=runs.combat_level(side, verdict))
-            if side.id == first.id:
-                first = judged
-            else:
-                second = judged
+    from cocbot.combat import attack_case
+    case, attacker = attack_case(svc.conn, first, second)
+    if outcome(first).waiting or outcome(second).waiting:
+        return Opposed(first, second, None, "waiting", already, case, getattr(attacker, "id", None))
     if case is None:
-        winner, by = compare(first, second, jammed)  # type: ignore[arg-type]
-        return Opposed(first, second, winner, by, already, jammed=jammed)  # type: ignore[arg-type]
-    if case == "firearm":           # fx12b: no winner, no damage from here: the shooter's own /check decides (K p. 113)
-        return Opposed(first, second, None, "firearm", already, "firearm", attacker.id, jammed=jammed)  # type: ignore[arg-type,union-attr]
+        winner, by = compare(first, second)  # type: ignore[arg-type]
+        return Opposed(first, second, winner, by, already)  # type: ignore[arg-type]
+    if case == "firearm":           # no winner, no damage from here: the shooter's own /check decides (K p. 113)
+        return Opposed(first, second, None, "firearm", already, "firearm", attacker.id)  # type: ignore[arg-type,union-attr]
     from cocbot.combat import assumed_attacker
-    assumed = assumed_attacker(svc.conn, first, second)   # fx12b
+    assumed = assumed_attacker(svc.conn, first, second)
     if case == "ask":
-        return Opposed(first, second, None, "ask", already, "ask", attacker.id, assumed, jammed=jammed)  # type: ignore[arg-type,union-attr]
+        return Opposed(first, second, None, "ask", already, "ask", attacker.id, assumed)  # type: ignore[arg-type,union-attr]
     defender = second if attacker.id == first.id else first  # type: ignore[union-attr]
-    winner, by = judge_attack(case, attacker, defender, jammed)  # type: ignore[arg-type]
-    return Opposed(first, second, winner, by, already, case, attacker.id, assumed, jammed=jammed)  # type: ignore[arg-type,union-attr]
+    winner, by = judge_attack(case, attacker, defender)  # type: ignore[arg-type]
+    return Opposed(first, second, winner, by, already, case, attacker.id, assumed)  # type: ignore[arg-type,union-attr]
 
 
 def _begin(conn) -> None:

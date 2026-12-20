@@ -20,6 +20,7 @@ successful push takes back what the failure set and applies the success, as Luck
 Every writer here runs inside its caller's transaction, except undo_now.
 """
 from __future__ import annotations
+from cocbot.rolls.outcome import outcome
 
 import json
 from dataclasses import dataclass
@@ -94,19 +95,11 @@ def binary_roll(conn, roll) -> bool:
     return False
 
 
-def regular(roll) -> bool:
-    """A waiting roll keeps the chosen percentile dice. Even the fumble boundary uses the full target."""
-    from cocbot.rolls.rules import meets, roll_level
-    if roll.difficulty == "regular":
-        return roll.met
-    return meets(roll_level(roll.effective, roll.target, "regular", roll.rules.to_check_rules()), "regular")
-
-
 def judge(svc, roll, kind: str, campaign_id: int, investigator_id: int, fail: Optional[Callable[[], object]] = None):
     """Record the judgement of the roll: a success "held"; a failure runs fail (the state writer) and records the
     history lines it wrote. Returns what fail returned (None on a success). Inside the caller's transaction."""
     start = _top(svc.conn)
-    out = fail() if (fail is not None and not regular(roll)) else None
+    out = fail() if (fail is not None and not outcome(roll).regular_passed) else None
     record(svc, roll, kind, campaign_id, investigator_id, start)
     return out
 
@@ -120,7 +113,7 @@ def record(svc, roll, kind: str, campaign_id: int, investigator_id: int, start: 
         "SELECT event_id FROM campaign_events WHERE event_id > ? AND campaign_id=? AND investigator_id=? AND "
         "(kind IN ('condition_add', 'condition_remove') OR (kind='resource' AND field='hp')) ORDER BY event_id",
         (int(start), int(campaign_id), int(investigator_id))).fetchall()
-    passed = regular(roll)
+    passed = outcome(roll).regular_passed
     lines = [] if passed else [int(r[0]) for r in rows]
     svc._log(campaign_id, roll.user_id, JUDGED, investigator_id, kind, json.dumps(lines), HELD if passed else FAILED,
              ref_id=int(roll.id))
@@ -169,7 +162,7 @@ def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
     undone, or the roll is not a success). Inside the caller's transaction."""
     from cocbot.pulp import states as S
     conn = svc.conn
-    if not regular(roll):
+    if not outcome(roll).regular_passed:
         return None
     rid = root_of(conn, roll)
     j = judged(conn, rid)
@@ -232,7 +225,7 @@ def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
 def undo_now(conn, roll, actor_id: object, how: str) -> Optional[Undone]:
     """undo() in a transaction of its own (the Luck spend, the push and the talent replacement are written first)."""
     from cocbot.campaigns.service import CampaignService
-    if roll is None or not regular(roll):
+    if roll is None or not outcome(roll).regular_passed:
         return None
     if conn.in_transaction:
         conn.commit()
@@ -450,6 +443,6 @@ def push_refusal(conn, roll) -> Optional[str]:
 
 
 __all__ = ["CON", "DYING", "HOURLY", "JUDGED", "PSYCHIC", "Judged", "KINDS", "LUCK", "MAJOR_CON", "MedicineHeal", "PUSH", "TALENT",
-           "UNDONE", "medicine_heals", "medicine_point", "medicine_status", "regular",
+           "UNDONE", "medicine_heals", "medicine_point", "medicine_status",
            "Undone", "first_of", "judge", "judged", "later_change", "push_refusal", "record", "root_of", "stands_after", "undo",
            "undo_now"]

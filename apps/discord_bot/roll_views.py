@@ -17,6 +17,7 @@ from typing import Optional, Sequence, Tuple
 
 import discord
 
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import rules_note
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
@@ -92,10 +93,6 @@ def _talents(conn, roll: Roll, push: int = 0):
                                                      room=MAX_COMPONENTS - int(push))
 
 
-from cocbot.mechanics.checks import SuccessLevel as _Level      # fx12b
-_FAIL = _Level.FAIL
-
-
 def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
                extra_lines: Sequence[str] = (), buttons: bool = True, show_conditions: bool = True) -> discord.Embed:
     """The check result, built only from the stored roll and its talent rows (so it looks the same before and
@@ -107,44 +104,39 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         outside = outsider_line(conn, roll, display_name, lang)
         _, display = _talents(conn, roll)
         from apps.discord_bot.pulp_next import result_lines as next_lines
-        steps = next_lines(conn, roll, lang)                  # lane Nb: a next step taken on the roll
+        steps = next_lines(conn, roll, lang)                  # a next step taken on the roll
         one_lines = natural_one_lines(roll, lang, conn)
         from cocbot.pulp.table_effects import bout_done
         bout = roll.campaign_id is not None and bout_done(conn, roll.id)
         from apps.discord_bot.improvement_views import tick_line
-        ticked = tick_line(conn, roll, lang)                  # lane B3: the skill is ticked for improvement
+        ticked = tick_line(conn, roll, lang)                  # the skill is ticked for improvement
         if ticked:
             steps = steps + [ticked]
         from apps.discord_bot.combat_views import result_lines as combat_lines
-        steps = steps + combat_lines(conn, roll, lang)        # lane CB: the range asked; no weapon for damage
+        steps = steps + combat_lines(conn, roll, lang)        # the range asked; no weapon for damage
         from cocbot.pulp.augment import lines as augment_lines
-        steps = steps + augment_lines(conn, roll, lang)       # batch 15 J-3: an augmented use, compared twice
+        steps = steps + augment_lines(conn, roll, lang)       # an augmented use, compared twice
         from cocbot.rolls.combined import dice_line, lines as combined_lines, title as combined_title
-        from cocbot.combat import combat_verdict
-        verdict_note = combat_verdict(conn, roll)             # fx12b: a malfunction is never headed as a success
+        result = outcome(roll)
         from apps.discord_bot.improvement_views import missed_ticks
         from cocbot.campaigns.concealed import concealed_campaign
         if buttons or concealed_campaign(conn, roll.id) is None:
-            steps += missed_ticks(conn, roll, lang, verdict_note)
+            steps += missed_ticks(conn, roll, lang)
         from cocbot.pulp.psychoanalysis import as_psy
-        from cocbot.pulp.augment import succeeded
         psy = as_psy(roll) if roll.rules.ruleset == "pulp" and not roll.replaced_by else None
-        if psy and succeeded(conn, psy):
+        if psy and outcome(psy).passed:
             steps.append(render("fx18z_psy", lang))
-        from cocbot.pulp import runs
-        ruling = runs.augmented(conn, roll) if not verdict_note else None
         from cocbot.campaigns.sanity_bouts import trigger_line
         reminder = trigger_line(conn, lang, roll) if show_conditions else ""
         from apps.discord_bot.pulp_failures import result_line
         failure = result_line(conn, roll, lang) if display.rows else None
     if not buttons:
         display = dataclasses.replace(display, buttons=(), overflow=frozenset())
-    if outside is not None:              # lane Un-c: no campaign label, no Luck footer
+    if outside is not None:              # no campaign label, no Luck footer
         name = None
     talent_lines = roll_talent_lines(display, roll, lang, bout_done=bout, consequence_line=failure)
     actor = f"{roll.investigator_name} · {display_name}" if roll.investigator_name else display_name
     candidates = roll.dice.get("candidates") if roll.bonus_penalty else None
-    level = _FAIL if verdict_note and roll.headline != _Level.FUMBLE else runs.combat_level(roll, ruling)
     inp = CheckEmbedInput(
         actor_name=actor,
         skill_name_display=roll.subject_label if roll.combined is None else combined_title(roll),
@@ -156,19 +148,19 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         bp_candidates=candidates,
         base_value=roll.base_value,
         rules=roll.rules.to_check_rules(),
-        # lane Po: an opposed roll takes no Luck, so its note does not name Luck spending
+        # an opposed roll takes no Luck, so its note does not name Luck spending
         context_note=(rules_note(name, roll.rules_version, roll.rules,
                                  luck=luck_kind_reason(roll.facts()) is None and roll.opposed_of is None, lang=lang)
                       if name else None),
-        # a missed required level: a failure (fx12c, R5: a fumble keeps its heading)
-        level_override=level,
+        # A fumble keeps its heading even when a required difficulty was missed.
+        level_override=result.level,
         extra_lines=([outside] if outside else []) + result_lines(roll, lang) + talent_lines + steps
         + one_lines + list(extra_lines),
         roll_id=roll.id,
         words=check_words(lang),
     )
     embed = build_check_embed_old(inp)
-    if ruling == runs.WAIT:
+    if result.waiting:
         embed.title = f"{roll.subject_label} — {render('fx17b2_pending', lang)}"
         embed.color = discord.Color.gold()
     if reminder:
@@ -549,9 +541,9 @@ class PushModal(discord.ui.Modal):
                 undone = J.undo(CampaignService(tx), new, user, J.PUSH)
                 from cocbot.campaigns.sanity_day import int_resettle    # batch 16 S-10: the loss's INT roll
                 int_now = int_resettle(tx, new, user, p.lang)
-                rec = WD.luck_resettle(tx, new, user, actor_lang(p.db_path, interaction)) if new.met else None
+                rec = WD.luck_resettle(tx, new, user, actor_lang(p.db_path, interaction))
                 psy = psychic_resettle(tx, user, interaction.guild_id, channel, new,
-                                       reason=render("b15j_ps_reason_push", p.lang, id=new.id)) if new.met else None
+                                       reason=render("b15j_ps_reason_push", p.lang, id=new.id))
         except NotFound:
             await _reply(interaction, f"⚠️ {render('push_not_yours', lang)}")
             return
@@ -602,9 +594,9 @@ def settled_already(db_path: str, roll_id: int, user_id: object, lang: str) -> O
         roll = RollService(conn)._get(int(roll_id)) if ev is not None else None
     if roll is None or not roll.luck_spent:
         return None
-    from cocbot.rolls.combined import shown_level, shown_numbers
+    from cocbot.rolls.combined import shown_numbers
     return render("fx14l_luck_settled", lang, id=roll.id, cost=roll.luck_spent, natural=shown_numbers(roll, True),
-                  effective=shown_numbers(roll), level=render(f"lvl_{shown_level(roll).name}", lang),
+                  effective=shown_numbers(roll), level=render(f"lvl_{outcome(roll).rolled.name}", lang),
                   before=ev[0], after=ev[1])
 
 
@@ -696,9 +688,9 @@ class LuckConfirmView(discord.ui.View):
                     return
                 await _reply(interaction, settled_already(self.db_path, self.roll.id, user, self.lang) or _err(e, self.lang))
                 return
-            from cocbot.rolls.combined import shown_level, shown_numbers
+            from cocbot.rolls.combined import shown_numbers
             done = render("luck_spent_done", self.lang, cost=r.luck_spent, natural=shown_numbers(r, True),
-                          effective=shown_numbers(r), level=render(f"lvl_{shown_level(r).name}", self.lang),
+                          effective=shown_numbers(r), level=render(f"lvl_{outcome(r).rolled.name}", self.lang),
                           before=result.luck_before, after=result.luck_after)
             if result.tick_withdrawn:            # lane B3: the Luck cost this roll the tick it had set
                 from apps.discord_bot.improvement_views import withdrawn_line
@@ -1336,12 +1328,10 @@ def recent_embed(db_path: str, user_id: int, lang: str) -> discord.Embed:
         for r in rolls:
             if r.campaign_id and r.campaign_id not in names:
                 names[r.campaign_id] = campaign_name(conn, r) or "?"
-        from cocbot.combat import combat_verdict
-        notes = {r.id: combat_verdict(conn, r) for r in rolls}          # fx12b: a malfunction or a critical missed
         from cocbot.pulp.runs import history_grade
         grades = {r.id: history_grade(conn, r, lang) for r in rolls}
     rolls = [dataclasses.replace(r, campaign_id=None, rules_version=None) if r.id in outside else r for r in rolls]
-    lines = [recent_line(r, lang, names, notes.get(r.id)) + grades[r.id] for r in rolls] or [render("rolls_empty", lang)]
+    lines = [recent_line(r, lang, names) + grades[r.id] for r in rolls] or [render("rolls_empty", lang)]
     while len("\n".join(lines)) > 4000 and len(lines) > 1:
         lines.pop()
     return discord.Embed(title=render("rolls_title", lang)[:256], description="\n".join(lines),
@@ -1357,12 +1347,10 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str) -> discord
         name = campaign_name(conn, roll)
         if outsider_line(conn, roll, "", lang) is not None:     # lane Un fix, F4: shown as the result shows it
             name, roll = None, dataclasses.replace(roll, rules_version=None)
-        from cocbot.combat import combat_verdict
-        note = combat_verdict(conn, roll)                         # fx12b
         from cocbot.pulp.runs import history_grade
         grade = history_grade(conn, roll, lang)
     e = discord.Embed(title=render("rolls_detail_title", lang, id=roll.id, subject=roll.subject_label)[:256],
-                      description=recent_line(roll, lang, {roll.campaign_id: name} if name else None, note) + grade,
+                      description=recent_line(roll, lang, {roll.campaign_id: name} if name else None) + grade,
                       color=discord.Color.blurple())
     from cocbot.pulp.roll_talents import chain_rows
     from cocbot.ui.pulp_text import roll_talent_field
@@ -1370,7 +1358,7 @@ def detail_embed(db_path: str, user_id: int, roll_id: int, lang: str) -> discord
     with get_conn(db_path) as conn:
         talents = roll_talent_field(chain_rows(conn, roll.id), roll, lang)     # lane T2, U6
         side = opposed_earns(conn, roll)                                        # lane B3: the comparison decides
-    for n, v in detail_fields(roll, events, status, lang, name, opposed_earns=side, verdict_note=note):
+    for n, v in detail_fields(roll, events, status, lang, name, opposed_earns=side):
         e.add_field(name=n, value=v or "—", inline=False)
     if talents:
         e.add_field(name=render("rt_field", lang)[:256], value=talents[:1024], inline=False)

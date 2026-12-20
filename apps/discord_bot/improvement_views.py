@@ -10,6 +10,7 @@ from typing import Dict, Optional
 
 import discord
 
+from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, localized_names, render
@@ -95,36 +96,24 @@ def _names(conn, roll: Roll, lang: str) -> str:
     return " + ".join(skill_name(conn, k, lang) for k in keys)
 
 
-def missed_ticks(conn, roll, lang, verdict=None):
+def missed_ticks(conn, roll, lang):
     """Explain each successful skill separately, including the plain side of a combined roll."""
-    from dataclasses import replace
-    from cocbot.rolls.combined import levels, natural_levels
+    from cocbot.rolls.combined import subject_rolls
     from cocbot.ui.roll_text import improvement_line
     if roll.investigator_id is None or (roll.opposed_of == roll.id and roll.opposed_by is None):
         return []
-    sides = [roll]
-    if roll.combined:
-        c = roll.combined
-        first, second = levels(roll)
-        raw_first, raw_second = natural_levels(roll)
-        sides = [
-            replace(roll, combined=None, effective_level=first, natural_level=raw_first,
-                    no_improvement_talent=None if c.declared == 2 else roll.no_improvement_talent),
-            replace(roll, combined=None, subject_kind=c.kind, subject_key=c.key, subject_label=c.label,
-                    effective_level=second, natural_level=raw_second, bonus_penalty=c.bp,
-                    no_improvement_talent=roll.no_improvement_talent if c.declared == 2 else None),
-        ]
+    sides = subject_rolls(roll)
     lines = []
     for side in sides:
-        if side.subject_kind != "skill" or not side.met:
+        if side.subject_kind != "skill" or not outcome(side).subjects[0].passed:
             continue
         opposed = imp.opposed_earns(conn, roll) if roll.opposed_of is not None else None
-        if not side.improvement_eligible or opposed is False or verdict == "malfunction":
-            why = improvement_line(side, lang, opposed, verdict)
+        if not side.improvement_eligible or opposed is False or outcome(side).malfunction:
+            why = improvement_line(side, lang, opposed)
             lines.append(f"{side.subject_label} · {why}" if roll.combined else why)
         elif imp.before_phase(conn, roll):
             lines.append(render("b16p1_tick_before_phase", lang))
-    if any(s.subject_kind == "skill" and s.met and s.improvement_eligible for s in sides):
+    if any(s.subject_kind == "skill" and outcome(s).subjects[0].passed and s.improvement_eligible for s in sides):
         lines.extend(render("fx16b_tick_unheld", lang, localized_names(conn), skill=skill_name(conn, k, lang), why=why)
                      for k, why in imp.unheld(conn, roll))
     return lines

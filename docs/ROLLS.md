@@ -190,8 +190,9 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 ## 6. Privacy and history
 
 * `/rolls` (ephemeral) lists the caller's own recent rolls; `/rolls roll:<id>` shows one with dice and state changes. Nobody can read another user's rolls through it.
-  Both show the ordinary skill result alongside the augmented grade and any Keeper ruling. Damage follows
-  the effective result, including changes bought with Luck against the original skill and Mythos values.
+  The post heading and both history views show the final verdict. For an augmented use they show the
+  augmented grade separately. A partial result during a run waits for the Keeper. The ruling and any
+  subsequent Luck spend count for damage. The improvement tick still uses the skill's own dice.
 * Private rolls: the result, the Luck prompt and the updated result are all ephemeral to the roller. In this fork a roll is private only when made with `hidden:True`, and a campaign participant cannot hide a `/check` in the campaign's channels (refused: the Keeper sees a participant's rolls there; docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels"). The campaign rule that made rolls private is no longer read. A participant's private roll stored before that change keeps its `roll` campaign event, which references the roll ID, and Keepers see it in the campaign history. A roll made since then never writes one; the one way a new line is still written is a talent applied, by a button still on screen, to a roll stored private before the change: the replacement is a new private roll with its own history line, logged for the Keeper like the first roll (docs/PULP.md, "Talents in play").
 * Public rolls: the Luck confirmation is private; only the updated public result is visible to others.
 
@@ -415,7 +416,8 @@ What decides what:
   a firearm's formula that writes DB gets none, and the post says so (ours). Half a damage bonus halves an even
   number of dice (2D6 is 1D6), else a die's sides (1D4 is 1D2, 1D6 is 1D3), and a number toward 0 (ours). A total is
   never below 0 (ours).
-- **Extreme success** (p. 103): a blunt weapon does its maximum and the maximum damage bonus; a weapon that impales
+- **Extreme success** (p. 103). Only a passing attack earns extra damage for its grade, including a
+  typed NPC attack. A blunt weapon does its maximum and the maximum damage bonus. A weapon that impales
   does that and adds another damage roll of the weapon: its dice and its fixed numbers, not the bonus (p. 118's worked
   example adds the Thompson's 1D10+2 again in full; before sweep C the bot left the +2 out). A
   subtracted part ("1D6-1D4", "1D6-DB") counts at its least, so the hit is at its most. The post of such a hit says
@@ -819,8 +821,9 @@ What decides what:
   from the set as it now stands, never the ones the Luck spend replaced.
 - **Heavy Hitter and Insane brutality** (sweep D, fx13c; Pulp Cthulhu pp. 25, 78): a Heavy Hitter payment
   (`/pulp talent_luck`) belongs to one attack: the roller's newest combat roll with that hero in the Luck window,
-  named in the confirmation and on the receipt. It must be a melee hit (the winning side of an opposed attack counts)
-  whose damage is not rolled yet, not paid for already, with the talent acting on it; otherwise the payment is refused
+  named in the confirmation and on the receipt. The melee hit must qualify for **Roll damage** with the
+  selected weapon or unarmed attack. The same augmented verdict and opposed winner apply to both.
+  The talent must apply, payment must still be due and damage must still be unrolled. Otherwise the payment is refused
   in words and no Luck is taken: before any attack roll, after a miss, after a firearm or other non-melee roll, a
   second payment for one hit, or after the damage. Paying before the roll is refused (ours: the book ties the die to
   dealing the damage, so the bot ties it to a hit). **Roll damage** on that hit adds one die of the sides of the
@@ -960,7 +963,7 @@ say nothing more of such a roll; everything below past that is the bot's reading
   talent grants neither skill a payment button.
 * **Judging.** Each subject gets its own level, including criticals and fumbles, at the requested difficulty.
   The verdict is the lower level of the two when both are needed and the higher when either is
-  enough: the one decision (`verdict_level`) behind `Roll.met` and the heading, so Push, the next-step buttons and
+  enough. The heading, Push, the next-step buttons and
   the Keeper's private record follow the verdict. The post shows the dice once, each subject's dice, number and
   level, then the verdict.
 * **Push.** Allowed as for any failed check (the book does not forbid it; the owner's rule for judged rolls): the

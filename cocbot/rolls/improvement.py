@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Dict, Optional, Tuple
 
+from cocbot.rolls.outcome import outcome
 from cocbot.characters.models import STATUS_READY, Investigator
 from cocbot.characters.service import InvalidState, NotFound, ValidationError, playing_campaign, touch
 from cocbot.db import repo_investigators as repo
@@ -135,8 +136,7 @@ def _holds(conn: sqlite3.Connection, roll: Roll, key: str) -> bool:
         return False
     if holding_refusal(conn, inv, key, earned=True) is not None:
         return False
-    from cocbot.combat import roll_malfunction
-    if roll_malfunction(conn, roll) is not None:      # sweep C: the gun did not fire: no tick
+    if outcome(roll).malfunction is not None:      # the gun did not fire: no tick
         return False
     return _side_ok(conn, roll)
 
@@ -205,11 +205,10 @@ def withdraw_unearned(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     if not found:
         return None
     roll = RollService(conn)._get(int(roll_id))
-    from cocbot.combat import roll_malfunction
     keep = set()
-    if roll is not None and roll_malfunction(conn, roll) is None:      # fx12b: nor a malfunction
+    if roll is not None and outcome(roll).malfunction is None:      # nor a malfunction
         keep = ({roll.subject_key} if earns(conn, roll) else set())
-        if getattr(roll, "combined", None) is not None:                 # batch 16 R: each skill by its own result
+        if getattr(roll, "combined", None) is not None:                 # each skill by its own result
             keep |= set(tick_keys(conn, roll))
     gone = [r for r in found if str(r[1]) not in keep]
     if not gone:
@@ -219,7 +218,7 @@ def withdraw_unearned(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     touch(conn, int(gone[0][0]))              # the sheet's tick list changed
     from cocbot.specializations import drop_unused
     drop_unused(conn)
-    return "+".join(str(r[1]) for r in gone)     # batch 16 R: a combined roll's skills, "+"-joined
+    return "+".join(str(r[1]) for r in gone)     # a combined roll's skills, "+"-joined
 
 
 def _begin(conn: sqlite3.Connection) -> None:

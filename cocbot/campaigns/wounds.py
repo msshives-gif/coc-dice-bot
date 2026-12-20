@@ -19,12 +19,13 @@ import sqlite3
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
+from cocbot.rolls.outcome import Outcome, outcome
 from cocbot.campaigns.sanity_day import current_day
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_max, resource_value
 from cocbot.characters.service import InvalidState, NotFound
 from cocbot.i18n import Msg, render
 from cocbot.mechanics import dice
-from cocbot.mechanics.checks import SuccessLevel, success_level
+from cocbot.mechanics.checks import CheckResult, SuccessLevel, success_level
 from cocbot.pulp import states as S
 
 REST_DAY, RECOVERY_POST, RECOVERY_ROLL = "rest_day", "wound_recovery_post", "wound_recovery"
@@ -187,7 +188,7 @@ class Recovery:
     bp: int
     roll: int
     candidates: Tuple[int, ...]
-    level: SuccessLevel
+    result: Outcome
     dice: Tuple[int, ...]
     old: int
     new: int
@@ -195,16 +196,20 @@ class Recovery:
     states: Tuple = ()
 
     @property
+    def level(self) -> SuccessLevel:
+        return self.result.regular_level
+
+    @property
     def extreme(self) -> bool:
-        return self.level in (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
+        return self.result.extreme
 
     @property
     def fumble(self) -> bool:
-        return self.level == SuccessLevel.FUMBLE
+        return self.result.fumble
 
     @property
     def success(self) -> bool:
-        return self.level not in (SuccessLevel.FAIL, SuccessLevel.FUMBLE)
+        return self.result.regular_passed
 
 
 def recovery_done(conn: sqlite3.Connection, post_event: int, investigator_id: int) -> bool:
@@ -261,20 +266,22 @@ def roll_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
         if roll is None:
             rules = svc.channel_rules(campaign_id)[1].to_check_rules()
             d = dice.roll_d100_bonus_penalty_candidates(int(bp))
-            chosen, candidates, level = d.chosen, (tuple(d.candidates) if bp else ()), success_level(d.chosen, con, rules)
+            chosen, candidates = d.chosen, tuple(d.candidates) if bp else ()
+            result = outcome(CheckResult(chosen, con, success_level(chosen, con, rules)))
         else:
-            chosen, level = int(roll.effective), roll.effective_level
-            candidates = ()                                         # the roll's own post shows its dice
+            chosen, candidates = int(roll.effective), ()
+            result = outcome(roll)
+        level = result.regular_level
         gained = _recovery_dice(None, level)
-        hp, new, states = _heal(svc, actor_id, campaign_id, inv.id, hp, top, gained, level, lang)
-        mark = f" #{int(roll.id)}" if roll is not None else ""      # B14 L-2: the roll Luck may change
+        hp, new, states = _heal(svc, actor_id, campaign_id, inv.id, hp, top, gained, result.extreme, lang)
+        mark = f" #{int(roll.id)}" if roll is not None else ""      # the roll Luck may change
         svc._log(campaign_id, actor_id, RECOVERY_ROLL, inv.id, "con", con, f"{chosen} ({level.value}){mark}",
                  ref_id=int(post_event))
     except Exception:
         conn.rollback()
         raise
     conn.commit()
-    return Recovery(inv.name, con, int(bp), chosen, candidates, level, gained, hp, new, top, tuple(states))
+    return Recovery(inv.name, con, int(bp), chosen, candidates, result, gained, hp, new, top, tuple(states))
 
 
 _HEALS = {SuccessLevel.SUCCESS: 1, SuccessLevel.HARD: 1, SuccessLevel.EXTREME: 2, SuccessLevel.CRITICAL: 2}
@@ -288,7 +295,7 @@ def _recovery_dice(before: Optional[SuccessLevel], after: SuccessLevel) -> Tuple
 
 
 def _heal(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, hp: int, top: int,
-          gained: Tuple[int, ...], level: SuccessLevel, lang: str, extreme_now: bool = True):
+          gained: Tuple[int, ...], extreme: bool, lang: str):
     """The week's healing written: hit points through after_hp, and on an Extreme success the Major Wound removed."""
     new = min(top, hp + sum(gained))
     states: list = []
@@ -298,7 +305,7 @@ def _heal(svc: CampaignService, actor_id: object, campaign_id: int, investigator
                       render("s3_rec_reason", lang)[:200])
         svc._set_value(campaign_id, investigator_id, "hp", new)
         states += S.after_hp(svc, campaign_id, investigator_id, hp, new, top, actor_id, ev)
-    if extreme_now and level in (SuccessLevel.EXTREME, SuccessLevel.CRITICAL):
+    if extreme:
         from cocbot.pulp.states_std import recovery_extreme
         states += recovery_extreme(svc, campaign_id, investigator_id, actor_id, ev)     # fix run X: back with its revert
     return hp, new, states
@@ -337,9 +344,9 @@ class RecoveryLuck:
 
 
 def luck_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str = "en") -> Optional[RecoveryLuck]:
-    """B14 L-2: Luck spent on a week's recovery roll: what it heals follows the final result. The dice the new result
+    """Luck spent on a week's recovery roll changes what it heals. The dice the new result
     earns beyond the old one are rolled and written (and on an Extreme success the Major Wound removed), once. None: not
-    a recovery roll, already settled again, or no better result. Its own transaction. Batch 15 J-1: a successful push of
+    a recovery roll, already settled again, or no better result. Its own transaction. A successful push of
     the recovery roll settles it the same way (roll: the pushed roll; its first roll is the one recorded)."""
     from cocbot.pulp.judged import first_of
     line = _recovery_line(conn, first_of(roll)) if roll is not None else None
@@ -354,7 +361,8 @@ def luck_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str = 
         stored = str(line[3])
         before_name = stored.split("(", 1)[1].split(")", 1)[0] if "(" in stored else ""
         before = next((lv for lv in SuccessLevel if lv.value == before_name), SuccessLevel.FAIL)
-        after = roll.effective_level
+        result = outcome(roll)
+        after = result.regular_level
         if _HEALS.get(after, 0) <= _HEALS.get(before, 0):
             conn.rollback()
             return None
@@ -370,8 +378,7 @@ def luck_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str = 
             conn.rollback()
             return None
         gained = _recovery_dice(before, after)
-        extreme = before not in (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
-        old, new, states = _heal(svc, actor_id, cid, iid, int(hp), int(top), gained, after, lang, extreme_now=extreme)
+        old, new, states = _heal(svc, actor_id, cid, iid, int(hp), int(top), gained, result.extreme, lang)
         svc._log(cid, actor_id, RECOVERY_LUCK, iid, "con", before.value, after.value, ref_id=int(line[0]))
     except Exception:
         conn.rollback()
@@ -414,7 +421,7 @@ def treatment_day(conn, campaign_id, target_id, kind, *, roll=None, extreme=Fals
             # A typed heal has no linked roll. Never borrow somebody else's recent Medicine success.
             if not extreme:
                 raise InvalidState(Msg("fx18f2_late_med"))
-        elif roll.effective_level not in (SuccessLevel.HARD, SuccessLevel.EXTREME, SuccessLevel.CRITICAL):
+        elif outcome(roll).level not in (SuccessLevel.HARD, SuccessLevel.EXTREME, SuccessLevel.CRITICAL):
             raise InvalidState(Msg("fx18w_late_med", hard=roll.target // 2))
     elif kind == "first_aid" and S.DYING not in S.held(conn, campaign_id, target_id):
         raise InvalidState(Msg("fx18w_late_aid"))

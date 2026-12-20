@@ -32,17 +32,16 @@ from cocbot.i18n import Msg
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.mechanics.dice import D100BPCandidates, roll_d100_bonus_penalty_candidates
 from cocbot.rulesets import PULP
+from cocbot.rolls.outcome import Context, outcome, read_context
 from cocbot.rolls.rules import (
     DIFFICULTIES,
     REGULAR,
     LuckOption,
     RollFacts,
-    headline_level,
     improvement_check_earned,
     level_from_name,
     luck_adjusted_level,
     luck_eligibility,
-    meets,
     roll_level,
     threshold,
 )
@@ -98,24 +97,15 @@ class Roll:
     opposed_by: Optional[int] = None                # lane Po: the roll that answered this opposed roll
     combined: Optional[object] = None               # batch 16 R: a combined roll's second subject (cocbot.rolls.combined)
 
+    context: Context = Context()
+
     @property
     def met(self) -> bool:
-        if self.combined is not None:               # batch 16 R: a combined roll follows its verdict
-            from cocbot.rolls.combined import verdict_level
-            return meets(verdict_level(self), self.difficulty)
-        return meets(self.effective_level, self.difficulty)
+        return outcome(self).passed
 
     @property
     def headline(self) -> SuccessLevel:
-        """The level the result is headed with (``headline_level``): a failure when the required level was missed."""
-        if self.combined is not None:               # batch 16 R: a combined roll is headed by its verdict
-            from cocbot.rolls.combined import verdict_level
-            return headline_level(verdict_level(self), self.difficulty)
-        return headline_level(self.effective_level, self.difficulty)
-
-    @property
-    def natural_met(self) -> bool:
-        return meets(self.natural_level, self.difficulty)
+        return outcome(self).level
 
     @property
     def private(self) -> bool:
@@ -123,19 +113,18 @@ class Roll:
 
     @property
     def improvement_eligible(self) -> bool:
-        """Skill rolls whose *natural* result met the required difficulty; under Pulp, only
-        without Luck spent (see ``improvement_check_earned``)."""
-        return improvement_check_earned(self.subject_kind, self.attempt, self.natural_level, self.difficulty,
-                                        self.luck_spent, self.rules.ruleset,
+        """Each skill uses its own dice and forgoes the tick after Luck in either ruleset."""
+        return improvement_check_earned(self.subject_kind, self.attempt, outcome(self).subjects[0].natural,
+                                        self.difficulty, self.luck_spent, self.rules.ruleset,
                                         talent_withholds=bool(self.no_improvement_talent and
                                                               (not self.combined or self.combined.declared != 2)),
                                         replaced=self.replaced_by is not None,
                                         subject_key=self.subject_key, bonus_penalty=self.bonus_penalty,
-                                        on=self.rules.improvement_on)       # lane B3: the campaign's tick rule
+                                        on=self.rules.improvement_on)
 
     def facts(self) -> RollFacts:
         return RollFacts(self.subject_kind, self.subject_key, self.investigator_id is not None, self.attempt,
-                         self.natural, self.natural_level, self.target, self.difficulty, self.luck_spent,
+                         self.natural, outcome(self).natural, self.target, self.difficulty, self.luck_spent,
                          self.rules.to_check_rules(), self.rules.luck_spending, self.luck_scope,
                          self.rules.luck_cap, pulp=self.rules.ruleset == PULP)
 
@@ -203,7 +192,7 @@ def _roll(r: sqlite3.Row, conn: Optional[sqlite3.Connection] = None) -> Roll:
         from cocbot.pulp.roll_talents import talent_facts      # the talent rows on and around this roll
         pushed = conn.execute("SELECT min(roll_id) FROM rolls WHERE parent_roll_id=?", (int(r[0]),)).fetchone()[0]
         opposed = None
-        if r[29] is not None and int(r[29]) == int(r[0]):          # lane Po: the answer to an opposed roll started here
+        if r[29] is not None and int(r[29]) == int(r[0]):          # the answer to an opposed roll started here
             opposed = conn.execute("SELECT roll_id FROM rolls WHERE opposed_of=? AND roll_id<>?",
                                    (int(r[0]), int(r[0]))).fetchone()
         from cocbot.rolls import combined as CR
@@ -211,7 +200,9 @@ def _roll(r: sqlite3.Row, conn: Optional[sqlite3.Connection] = None) -> Roll:
                                    pushed_by=None if pushed is None else int(pushed),
                                    opposed_by=None if opposed is None else int(opposed[0]),
                                    combined=CR.read(conn, int(r[0]), r[21], r[22]))
-        return CR.on_read(roll) if roll.combined else roll
+        if roll.combined:
+            roll = CR.on_read(roll)
+        return dataclasses.replace(roll, context=read_context(conn, roll))
     return Roll(int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], int(r[11]), r[12], r[13],
                 int(r[14]), json.loads(r[15]), int(r[16]), level_from_name(r[17]), from_json(r[18]), r[19], r[20],
                 r[21], r[22], int(r[23]), int(r[24]), level_from_name(r[25]), int(r[26]), r[27], r[28],
@@ -438,9 +429,6 @@ class RollService:
                                         natural_level=roll_level(roll.natural, versus, roll.difficulty, facts.rules))
         from cocbot.pulp.augment import luck_numbers    # fix FX15C, C-5: an augmented use prices against its two numbers
         augmented = luck_numbers(self.conn, roll)
-        if roll.combined is not None:
-            from cocbot.rolls.combined import natural_verdict
-            facts = dataclasses.replace(facts, natural_level=natural_verdict(roll))
         if augmented is not None:
             from cocbot.rolls.rules import augmented_luck
             versus = None
@@ -457,7 +445,8 @@ class RollService:
         if reason is None:                                   # lane CB: damage rolled from it, or a volley
             from cocbot.combat import luck_refusal
             why = luck_refusal(self.conn, roll.id)
-            if why is None and roll.subject_key == "psychoanalysis":
+            if why is None and (roll.subject_key == "psychoanalysis" or
+                                (roll.combined and roll.combined.key == "psychoanalysis")):
                 from cocbot.pulp.psychoanalysis import luck_refusal as therapy_refusal
                 why = therapy_refusal(self.conn, roll)
             if why is None:                                  # sweep W, W7: its Heal was given from this result
@@ -504,7 +493,7 @@ class RollService:
 
     def _spend(self, user_id, roll_id, difficulty, request_id, expected_version, expect_rev=None) -> SpendResult:
         roll = self.get(user_id, roll_id)
-        from cocbot.campaigns.standing import require_roll  # fix run FX13X, X-1: an ended campaign, a hero gone
+        from cocbot.campaigns.standing import require_roll  # an ended campaign, a hero gone
         require_roll(self.conn, roll)
         if request_id is not None:
             prior = self.conn.execute("SELECT roll_id, luck_before, luck_after FROM roll_events WHERE request_id=?",
@@ -512,8 +501,7 @@ class RollService:
             if prior is not None:
                 if int(prior[0]) != roll.id:
                     raise InvalidState(Msg("roll_changed"))
-                from cocbot.rolls.combined import shown_level
-                option = LuckOption(roll.difficulty, roll.luck_spent, roll.effective, shown_level(roll))
+                option = LuckOption(roll.difficulty, roll.luck_spent, roll.effective, outcome(roll).rolled)
                 return SpendResult(roll, option, int(prior[1]), int(prior[2]), replayed=True)
         if roll.luck_scope != "campaign":     # the personal sheet: an out-of-date screen is told so first
             check_current(self.conn, roll.investigator_id, expect_rev)
@@ -529,13 +517,13 @@ class RollService:
         shown, reason = (roll.effective_level.name, option.level.name), None
         stored, first_level = option.effective, option.level
         if roll.combined is not None:       # fix FX16 B-4: the change is recorded, and told the History, as the verdict
-            from cocbot.rolls.combined import levels, natural_numbers, summary, verdict_level
+            from cocbot.rolls.combined import levels, natural_numbers, summary
             from cocbot.i18n import render
             stored = max(natural_numbers(roll)) - option.cost
             first_level = levels(roll, option.cost)[0]
             now = dataclasses.replace(roll, luck_spent=option.cost, effective=option.effective,
                                       effective_level=first_level)
-            shown = (verdict_level(roll).name, verdict_level(now).name)
+            shown = (outcome(roll).rolled.name, outcome(now).rolled.name)
             reason = render("fx16b_luck_reason", "en", id=roll.id, subject=summary(now),
                             level=render(f"lvl_{shown[1]}", "en"))[:200]
         if roll.luck_scope != "campaign":
@@ -562,7 +550,7 @@ class RollService:
             "new_level, luck_before, luck_after, request_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (roll.id, str(user_id), "luck_spent", roll.effective, option.effective, shown[0],
              shown[1], before, after, None if request_id is None else str(request_id)))
-        from cocbot.rolls.improvement import withdraw_unearned      # lane B3: Luck can cost the roll its tick
+        from cocbot.rolls.improvement import withdraw_unearned      # Luck can cost the roll its tick
         withdrawn = withdraw_unearned(self.conn, roll.id)
         return SpendResult(self._get(roll.id), option, before, after, tick_withdrawn=withdrawn)  # type: ignore[arg-type]
 

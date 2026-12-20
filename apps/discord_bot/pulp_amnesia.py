@@ -22,6 +22,7 @@ from typing import List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.views import Ctx, reply_error
+from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, render
@@ -139,7 +140,7 @@ class AmnesiaView(discord.ui.View):
             return
         try:
             with get_conn(self.db_path) as conn:
-                removed = A.crisis_roll(conn, interaction.user.id, self.s.condition_id, roll.id, bool(roll.met))
+                removed = A.crisis_roll(conn, interaction.user.id, self.s.condition_id, roll.id, outcome(roll).passed)
         except CharacterError as e:
             await reply_error(interaction, e, self._ctx(interaction))
             return

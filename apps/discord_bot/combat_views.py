@@ -24,10 +24,10 @@ import discord
 from cocbot import combat as C
 from cocbot import weapon_list as WL
 from apps.discord_bot.appearance import KeeperPicks, ask_appearance
+from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError, InvalidState, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
-from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rulesets import PULP
 
 log = logging.getLogger(__name__)
@@ -36,7 +36,6 @@ DAMAGE_WINDOW = 30 * 60         # the Armour and Apply buttons, as long as a rol
 PICK_KEY = "pick"               # batch 15, lane W: the damage key of the weapon picked before the roll
 NPC_KEY = "npc"                 # opposed combat only, damage supplied after the comparison
 STRAY_KEY = "stray"             # batch 16, lane T: Insane accuracy's missed shot (cocbot.pulp.runs)
-EXTREME_LEVELS = (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
 
 
 def _lang(db_path: str, interaction) -> str:
@@ -100,49 +99,28 @@ def _opposed_number(roll) -> bool:
 
 
 def damage_choices(conn, roll, opposed: bool = False) -> List[Tuple[str, str]]:
-    """Batch 15, lane W: [(PICK_KEY, the weapon's name)] for the one weapon picked before a successful combat check
-    ("" for unarmed), or [] when no damage follows: a miss, "No weapon" (or no question asked), a malfunction, a side
-    of an opposed roll that no longer wins. A Keeper's number roll made with a weapon (W-5) too."""
-    from cocbot.pulp.augment import succeeded     # batch 16 S-1: an augmented use's own result governs
+    """Damage choices for a weapon hit, an opposed NPC or an Insane Accuracy stray."""
     if roll is not None and not opposed and roll.investigator_id is not None and roll.replaced_by is None:
-        from cocbot.pulp.runs import stray_roll       # batch 16, lane T: Insane accuracy's missed shot (P p. 77)
+        from cocbot.pulp.runs import stray_roll       # Insane accuracy's missed shot (P p. 77)
         if stray_roll(conn, roll.id):
             pick = _pick(conn, roll)
             return [(STRAY_KEY, pick.name)] if pick is not None and pick.armed and pick.source != "unarmed" else []
-    from cocbot.pulp import runs
-    if roll is None or not succeeded(conn, roll) or runs.augmented(conn, roll) in (runs.WAIT, runs.MISS):
+    if roll is None:
         return []
     if opposed and _opposed_number(roll):
         from cocbot.rolls.opposed import answered
         from cocbot.rolls.service import RollService
         out = answered(RollService(conn), roll.opposed_of)
-        if (not roll.replaced_by and out and out.by in ("hit", "fought")
+        if (not roll.replaced_by and outcome(roll).passed and out and out.by in ("hit", "fought")
                 and out.winner and out.winner.id == roll.id):
             return [(NPC_KEY, "")]
         return []
-    if not opposed:                                     # fix run FX15L, L-1: a shot or volley of a set: its post's
-        from cocbot.combat_luck import set_of           # damage only, never a Roll damage of its own
-        if set_of(conn, roll.id) is not None:
-            return []
-    if opposed or not _number_roll(roll):
-        if _combat_roll(conn, roll, opposed) is None:
-            return []
-    pick = _pick(conn, roll)
-    if pick is None or not pick.armed:
+    if (opposed or not _number_roll(roll)) and _combat_roll(conn, roll, opposed) is None:
         return []
-    if C.roll_malfunction(conn, roll) is not None:     # sweep C: the gun did not fire
-        return []
-    if opposed and not _still_winner(conn, roll):       # sweep D: Luck on a tied Extreme turned the result
+    pick = C.damage_pick(conn, roll)
+    if pick is None:
         return []
     return [(PICK_KEY, "" if pick.source == "unarmed" else pick.name)]
-
-
-def _still_winner(conn, roll) -> bool:
-    """Sweep D: the side of an opposed roll is its winner as the result stands now."""
-    from cocbot.rolls.opposed import answered
-    from cocbot.rolls.service import RollService
-    out = answered(RollService(conn), roll.opposed_of) if roll.opposed_of is not None else None
-    return out is not None and out.winner is not None and out.winner.id == roll.id
 
 
 def _weapon_label(name: str, lang: str) -> str:
@@ -230,7 +208,7 @@ def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
     from cocbot.combat_ammo import lines as ammo_lines  # batch 15, lane A: the round taken at the roll
     out += ammo_lines(conn, roll, lang)
     choices = damage_choices(conn, roll)
-    malf = C.roll_malfunction(conn, roll)
+    malf = outcome(roll).malfunction
     saw = chainsaw_line(conn, roll, lang)
     if malf is not None:                                 # sweep C: a malfunction, said once on the roll
         pick = _pick(conn, roll)
@@ -282,7 +260,7 @@ def chainsaw_line(conn, roll, lang: str) -> Optional[str]:
     from cocbot.rolls.rules import threshold
     rules = roll.rules.to_check_rules()
     basis = threshold(int(roll.target), roll.difficulty)
-    if not C.chainsaw_fumbled(roll.natural, basis, rules):
+    if not outcome(roll).fumble:
         return None
     return render("cs_c_saw_fumble", lang, name=roll.investigator_name or "?", weapon=pick.name,
                   low=C.chainsaw_fumble_min(basis, rules))
@@ -400,11 +378,12 @@ def _investigator(conn, investigator_id: int):
 
 def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = False,
                 bonus: Optional[str] = None, npc=None) -> Tuple[C.Damage, bool]:
-    """The damage of a successful combat check, rolled once per roll (key "dmg:<roll>:<kind>"); (the row, whether it was
-    rolled now). Batch 15, lane W: with the weapon picked before the roll (cocbot.combat_pick), its values as they were
-    then, or with the Keeper's dice after an opposed NPC hit. Lane A: the round came off at the roll. W-5: a Keeper's
-    plain number roll takes the attacker's damage bonus as typed (``bonus``; blank: none), and its damage is the campaign's
-    when the roller keeps the campaign whose channel it was rolled in."""
+    """Return the damage row and whether this call rolled it, once per attack.
+
+    Use the weapon saved at the attack or the Keeper's dice for an opposed NPC hit.
+    The attack already spent its round. A numeric attack uses the typed bonus, if any,
+    and belongs to the channel's campaign when the roller is its Keeper.
+    """
     from cocbot.pulp.one_tx import one_tx
     from cocbot.rolls.service import RollService
     with one_tx(conn) as conn:
@@ -415,17 +394,17 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
             raise NotFound(Msg("cb_not_roller"))
         else:
             damage_gate(conn, roll)
-        owner = roll.user_id                    # batch 16 C2-1: the damage stays the player's (Luck on it is theirs)
+        owner = roll.user_id                    # the damage stays the player's (Luck on it is theirs)
         rkey = f"dmg:{roll.id}:{key}"
         done = C.damage_by_key(conn, rkey)
         if done is not None:
             return done, False
-        if opposed and key != NPC_KEY:                   # fx12c, R2: the side that wins now (after a Keeper's swap)
+        if opposed and key != NPC_KEY:                   # the side that wins now (after a Keeper's swap)
             from cocbot.rolls.opposed import answered
             now = answered(RollService(conn), int(roll.opposed_of))
             if now is None or now.winner is None or int(now.winner.id) != int(roll.id):
                 raise InvalidState(_not_winner(conn, roll, now))
-        if C.before_picks(conn, roll):                  # fix run FX15W, W-5: posted before weapons were picked
+        if C.before_picks(conn, roll):                  # posted before weapons were picked
             raise InvalidState(Msg("fx15w_old_roll"))
         if key == NPC_KEY:
             if npc is None:
@@ -433,12 +412,12 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
             detail = _npc_detail(conn, roll, *npc)
             name = render("fx18x_attack", "en")
         elif key not in dict(damage_choices(conn, roll, opposed)):
-            if opposed and not _still_winner(conn, roll):  # sweep D: the tie was broken with Luck
+            if opposed and not C.side_wins(conn, roll):  # the tie was broken with Luck
                 raise InvalidState(_not_winner(conn, roll))
             raise InvalidState(Msg("b15w_damage_gone"))
         else:
             detail, name, _ = _damage_detail(conn, roll, opposed, bonus, stray=key == STRAY_KEY)
-        # batch 15, lane A: the round came off at the roll (cocbot.combat_ammo); the damage takes nothing more
+        # the round came off at the roll (cocbot.combat_ammo); the damage takes nothing more
         return C.store_damage(conn, rkey, roll.id, owner, _damage_campaign(conn, roll, owner),
                               roll.investigator_id, name, detail, commit=False)
 
@@ -496,8 +475,8 @@ def _not_winner(conn, roll, now=None) -> Msg:
         from cocbot.rolls.opposed import answered
         from cocbot.rolls.service import RollService
         now = answered(RollService(conn), int(roll.opposed_of))
-    if now is not None and now.winner is not None and now.winner.luck_spent and int(now.winner.effective) == 1 \
-            and now.first.effective_level == now.second.effective_level:
+    if now is not None and now.winner is not None and outcome(now.winner).lowered_to_one \
+            and outcome(now.first).level == outcome(now.second).level:
         return Msg("sw_d_not_winner")                   # the tie of two Extremes bought down to 01
     spent = [r for r in (now.first, now.second) if r.luck_spent] if now is not None else []
     if spent:                                           # fix run FX15L, L-7: an ordinary spend judged it again
@@ -522,7 +501,7 @@ def _npc_detail(conn, roll, formula, impales, last_bonus):
     terms = [C.Term(t.sign, "num" if t.kind == "number" else t.kind, t.count, t.sides, t.value) for t in parsed]
     bonus = [terms.pop()] if last_bonus else []
     detail = {"npc": True, "typed_attack": True, "formula": formula, "impales": impales, "notes": []}
-    extreme = _opposed_extreme(conn, roll, roll.effective_level in EXTREME_LEVELS, detail)
+    extreme = _opposed_extreme(conn, roll, outcome(roll).extreme, detail)
     kind = (C.IMPALE if impales else C.MAXIMUM) if extreme else C.NORMAL
     detail["hits"] = [C.roll_hit(terms, bonus, kind)]
     return detail
@@ -561,7 +540,7 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None, 
     else:
         name, formula, setting = weapon.name, weapon.damage or "", weapon.impales
     band = C.range_of(conn, roll.id)
-    extreme = roll.met and roll.effective_level in EXTREME_LEVELS
+    extreme = outcome(roll).extreme
     npc = _number_roll(roll)
     detail = {"formula": formula, "family": fam, "band": band, "extreme": extreme, "skill": roll.subject_label,
               "hero": roll.investigator_name or "", "notes": [], "pick": pick.source}
@@ -713,9 +692,9 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None) -> s
         with get_conn(db_path) as conn:
             svc = RollService(conn)
             for shot in d.detail["volleys"]:
-                if shot.get("roll_id") and not shot.get("malfunction") and not shot.get("waiting"):
+                if shot.get("roll_id"):
                     roll = svc._get(shot["roll_id"])
-                    if roll:
+                    if roll and not (outcome(roll).malfunction or outcome(roll).waiting):
                         for why in missed_ticks(conn, roll, lang):
                             reasons.setdefault(why, []).append(f"#{roll.id}")
         out.extend(f"{', '.join(ids)} · {why}" for why, ids in reasons.items())
@@ -1026,11 +1005,11 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     if inv is None or fam != C.FIREARM:
         raise InvalidState(Msg("cb_auto_not_firearm"))
     from apps.discord_bot.roll_views import args_pick
-    pick = args_pick(conn, plan, args, lang)             # batch 15, lane W: the weapon picked before the volleys
+    pick = args_pick(conn, plan, args, lang)             # the weapon picked before the volleys
     weapon = pick.weapon() if pick is not None else None
     if (weapon is None and target.key not in C.AUTO_SKILLS) or \
             (weapon is not None and not C.automatic(weapon.skill_key, weapon.attacks)):
-        from cocbot.i18n import skill_names                   # fix Z: the skill named in each language
+        from cocbot.i18n import skill_names                   # the skill named in each language
         zh = skill_names(conn, "zh").get(target.key) if target.key else None
         raise InvalidState(Msg("cb_auto_not_auto", skill={"en": target.label, "zh": zh or target.label}))
     from cocbot.combat_skill import AUTO, switched
@@ -1040,7 +1019,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     bullets = int(args.bullets)
     mode = C.auto_fire_mode(bullets, target.value, weapon.attacks if weapon else None,
                             weapon.skill_key if weapon else target.key, picked=weapon is not None)
-    if mode is None:                                     # batch 16, C2-9: a burst's size, a volley's 3 at least
+    if mode is None:                                     # a burst's size, a volley's 3 at least
         raise InvalidState(auto_refusal(conn, target, weapon, bullets))
     targets, yards, size = args.targets, args.yards, args.volley
     if yards < 0 or (yards and targets < 2):
@@ -1055,9 +1034,9 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     except ValueError:
         raise InvalidState(Msg("fx18a_split", bullets=bullets, targets=targets, size=size or C.volley_size(target.value)))
     from cocbot.combat_ammo import EmptyGun, counted, spend_ammo
-    got = counted(conn, inv.id, pick, target.key)        # batch 15, lane A: a count kept on the sheet
+    got = counted(conn, inv.id, pick, target.key)        # a count kept on the sheet
     live, ammo = got if got is not None else (None, None)
-    if ammo is not None and ammo <= 0:                   # lane A: refused before anything is rolled, with Reload
+    if ammo is not None and ammo <= 0:                   # refused before anything is rolled, with Reload
         raise EmptyGun(inv.id, live.id, live.name, live.ammo_capacity, getattr(pick, "listed", False))   # FX16 A, FA-8
     if ammo is not None and bullets + yards > ammo:
         raise InvalidState(Msg("cb_ammo_short", weapon=weapon.name, ammo=ammo, bullets=bullets + yards))
@@ -1076,9 +1055,9 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         if targets > 1:
             per_gap, extra_yards = divmod(yards, targets - 1)
         first_roll, set_run = None, None
-        talents_on = args.talents is not False          # fix FX16T, ZT-3: talents:False holds for automatic fire too
+        talents_on = args.talents is not False          # talents:False holds for automatic fire too
         for v in plan_v:
-            # fix FX16T, ZT-2 (Keeper Rulebook p. 116): the bonus dice the roll will get (a talent's, a run's) cancel
+            # (Keeper Rulebook p. 116): the bonus dice the roll will get (a talent's, a run's) cancel
             # this volley's penalty dice before what is left past two raises the difficulty
             opening = run_open if first_roll is None or run_open == "insane_appearance" else None
             extra = svc.extra_dice(plan, talents_on, opening, set_run)
@@ -1100,40 +1079,40 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                 fired += v.bullets
                 volleys_out.append(row)
                 continue
-            # sweep C: a Critical volley is rolled as Extreme and hits only on a critical (p. 116)
+            # a Critical volley is rolled as Extreme and hits only on a critical (p. 116)
             roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id,
                                  bonus_penalty=v.bonus_penalty - extra, talents_on=talents_on,
                                  difficulty="extreme" if v.difficulty == "critical" else v.difficulty, pick=pick,
-                                 rounds=False,        # lane A: the volleys' rounds come off below, together
-                                 open_run=opening, set_run=set_run)      # batch 16, lane T; fix FX16T, ZT-1
+                                 rounds=False,        # the volleys' rounds come off below, together
+                                 open_run=opening, set_run=set_run)
             set_run = set_run if set_run is not None else RUNS.set_run_of(conn, roll.id)
             if args.range:
                 conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (roll.id, args.range))
             first_roll = first_roll if first_roll is not None else roll.id
-            row.update(roll_id=roll.id, natural=roll.natural, level=roll.effective_level.name,
+            result = outcome(roll, critical_required=v.difficulty == "critical")
+            row.update(roll_id=roll.id, natural=roll.natural, level=result.rolled.name,
                        candidates=roll.dice.get("candidates") or [], bp=roll.bonus_penalty)
-            if v.difficulty == "critical":      # fx12b: a critical by the campaign's range (Keeper Rulebook p. 116)
+            if v.difficulty == "critical":      # a critical by the campaign's range (Keeper Rulebook p. 116)
                 row["crit"] = int(roll.rules.critical_max)
-            if C.jammed(fam, roll.natural, roll.natural_level, weapon.malfunction if weapon else None):   # FX16 A, FA-1
+            if result.malfunction:
                 row["malfunction"] = True
                 row["hits"], row["impales"] = 0, 0
                 volleys_out.append(row)
                 stopped = sum(x.bullets for x in plan_v if x.number >= v.number)     # the jammed volley's too
                 break
             fired += v.bullets
-            extreme = roll.effective_level in EXTREME_LEVELS
-            met = roll.effective_level == SuccessLevel.CRITICAL if v.difficulty == "critical" else roll.met
-            if roll.natural_level == SuccessLevel.FUMBLE:
-                row["fumble"] = True                    # sweep C: a miss; the Keeper says what goes wrong
-            met = RUNS.set_met(conn, roll, row, met)
-            n_hit, n_imp = C.volley_hits(v.bullets, met, extreme, v.difficulty, roll.natural)
+            extreme = result.extreme
+            if result.fumble:
+                row["fumble"] = True
+            RUNS.describe_set_roll(conn, roll, row, result)
+            n_hit, n_imp = C.volley_hits(v.bullets, result.passed, extreme, v.difficulty, roll.natural)
             if not imp:
                 n_imp = 0
             row["hits"], row["impales"] = n_hit, n_imp
             extreme_any = extreme_any or (n_hit and extreme)
             hit_count += n_hit
             if terms is not None:
-                for i in range(n_hit):          # batch 15, lane L: tagged by volley, so Luck re-settles one volley
+                for i in range(n_hit):          # tagged by volley, so Luck re-settles one volley
                     hits.append(dict(C.roll_hit(terms, [], C.IMPALE if i < n_imp else C.NORMAL), volley=v.number))
             volleys_out.append(row)
         from apps.discord_bot.improvement_views import skill_name
@@ -1159,10 +1138,10 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                 detail["loaded_one"] = True
             detail["ammo"] = [ammo, ammo - fired]
         else:
-            detail["ammo"] = "list" if pick.source == "list" else "hand"    # lane A: a list gun keeps no count
+            detail["ammo"] = "list" if pick.source == "list" else "hand"    # a list gun keeps no count
         if run_open == "insane_appearance":
             detail["appearance"] = "campaign" if plan.context else "personal"
-        _with_run(conn, detail)                          # batch 16, lane T: the run the volleys were part of
+        _with_run(conn, detail)                          # the run the volleys were part of
         dmg, new = C.store_damage(conn, key, first_roll, user_id, _plan_campaign(plan), inv.id,
                                   weapon.name if weapon else "", detail, commit=False)
     except Exception:
@@ -1393,7 +1372,7 @@ def _applied_hit_lines(det: dict, lang: str) -> List[str]:
 
 
 def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, request_id: object, *, keeper_picked=False):
-    """Sweep D: /check shots: several shots in one round with one weapon (Keeper Rulebook p. 113; the attacks value,
+    """/check shots: several shots in one round with one weapon (Keeper Rulebook p. 113; the attacks value,
     pp. 405-406): each a recorded roll at the dice and difficulty asked (range first), with one penalty die each when
     the weapon's attacks give one (a number in brackets) and the hero has no Rapid Fire for a handgun; a malfunction
     stops the rest; each hit's damage rolled as a single shot's (its own level, impale, the very-long-range rule); the
@@ -1416,8 +1395,8 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
         raise InvalidState(Msg("sw_d_shots_not_ranged"))
     n = int(args.shots)
     from apps.discord_bot.roll_views import args_pick
-    pick = args_pick(conn, plan, args, lang)             # batch 15, lane W: the weapon picked before the shots
-    from cocbot.combat_skill import SINGLE, switched     # batch 16, lane D: a machine gun's single shots: Rifle
+    pick = args_pick(conn, plan, args, lang)             # the weapon picked before the shots
+    from cocbot.combat_skill import SINGLE, switched     # a machine gun's single shots: Rifle
     plan = switched(conn, plan, pick, SINGLE, user_id, guild_id, channel_id, lang, args.hidden)
     target = plan.target
     weapon = pick.weapon() if pick is not None else None
@@ -1428,16 +1407,16 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
         raise InvalidState(Msg("sw_d_shots_too_many", weapon=weapon.name, attacks=weapon.attacks or "1",
                                most=most, n=n))
     from cocbot.combat_ammo import EmptyGun, ShortGun, counted, spend_ammo
-    got = counted(conn, inv.id, pick, target.key)        # batch 15, lane A: a count kept on the sheet
+    got = counted(conn, inv.id, pick, target.key)        # a count kept on the sheet
     live, ammo = got if got is not None else (None, None)
-    if ammo is not None and ammo <= 0:                   # lane A: refused before anything is rolled, with Reload
+    if ammo is not None and ammo <= 0:                   # refused before anything is rolled, with Reload
         raise EmptyGun(inv.id, live.id, live.name, live.ammo_capacity, pick.listed,
                        uses=pick.skill in (C.THROW_SKILL, "demolitions"))
-    if ammo is not None and n > ammo:                    # batch 16, lane C1: refused with Reload and what can be fired
+    if ammo is not None and n > ammo:                    # refused with Reload and what can be fired
         raise ShortGun(inv.id, live.id, live.name, live.ammo_capacity, ammo, n, pick.listed)
-    penalty = penalty and n > 1                          # fx13c: one shot alone takes none (K p. 405)
+    penalty = penalty and n > 1                          # one shot alone takes none (K p. 405)
     two_barrels = C.barrels(weapon.attacks, weapon.skill_key) and n > 1
-    # batch 15, lane A (item 25; Keeper Rulebook p. 405, Pulp Cthulhu p. 261): a shotgun's two shots, asked whether at
+    # (Keeper Rulebook p. 405, Pulp Cthulhu p. 261): a shotgun's two shots, asked whether at
     # one target (no penalty die, both hits to one participant) or at two (the second shot with a penalty die)
     same_target = getattr(args, "same_target", None)
     two_shot = n == 2 and C.shotgun(weapon.skill_key, weapon.attacks, weapon.damage, weapon.name)   # B16 C2-6: by name
@@ -1449,17 +1428,17 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
         penalty, two_barrels, second_penalty = False, bool(same_target), not same_target
     rapid, rapid_off = False, None
     if penalty and target.key == "handgun" and "rapid_fire" in tuple(inv.talents or ()):
-        # fx13c: the question every talent use asks (cocbot.combat.talent_off), and /check talents:False
+        # the question every talent use asks (cocbot.combat.talent_off), and /check talents:False
         rapid_off = "switch" if args.talents is False else C.talent_off(conn, inv, plan.rules.ruleset, "rapid_fire")
         rapid = rapid_off is None
     dual = bool(getattr(args, "dual", False))
-    if dual:                    # batch 16, lane D (Pulp Cthulhu p. 71): the option's one die (in args) on every shot
+    if dual:                    # (Pulp Cthulhu p. 71): the option's one die (in args) on every shot
         penalty, second_penalty, rapid, rapid_off = False, False, False, None
-    spread = C.spreading_shot(weapon.skill_key or target.key, weapon.damage)     # batch 16, C2-5
+    spread = C.spreading_shot(weapon.skill_key or target.key, weapon.damage)
     bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty, spread, pick=pick,
-                               throw=target.key == C.THROW_SKILL,     # batch 16, lane D
-                               thrown_weapon=C.thrown_weapon(pick))   # fix FX16T, ZT-7: shots have a weapon
-    if penalty and not rapid:                            # fix FX16T, ZT-2: held to the limit at the roll (roll_auto)
+                               throw=target.key == C.THROW_SKILL,
+                               thrown_weapon=C.thrown_weapon(pick))   # shots have a weapon
+    if penalty and not rapid:                            # held to the limit at the roll (roll_auto)
         bp = bp - 1
     alts = C.parse_formula(weapon.damage)
     terms = C.band_formula(alts, args.range or None)[0] if alts else None
@@ -1474,22 +1453,23 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     try:
         rows, hits, fired, stopped, first_roll, set_run = [], [], 0, 0, None, None
         for i in range(1, n + 1):
-            shot_bp = bp                                 # fix FX16T, ZT-2: held to the limit after the talents' dice
-            if second_penalty and i == 2:                # lane A: the second target's shot
+            shot_bp = bp                                 # held to the limit after the talents' dice
+            if second_penalty and i == 2:                # the second target's shot
                 shot_bp = bp - 1
             roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=shot_bp,
                                  difficulty=difficulty, talents_on=args.talents is not False, pick=pick,
-                                 rounds=False,        # lane A: the shots' rounds come off below, together
-                                 open_run=run_open if i == 1 or run_open == "insane_appearance" else None, set_run=set_run)  # lane T; FX16T, ZT-1
+                                 rounds=False,        # the shots' rounds come off below, together
+                                 open_run=run_open if i == 1 or run_open == "insane_appearance" else None, set_run=set_run)
             set_run = set_run if set_run is not None else RUNS.set_run_of(conn, roll.id)
             if args.range:
                 conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (roll.id, args.range))
             first_roll = first_roll if first_roll is not None else roll.id
-            row = {"n": i, "roll_id": roll.id, "natural": roll.natural, "level": roll.effective_level.name,
+            result = outcome(roll)
+            row = {"n": i, "roll_id": roll.id, "natural": roll.natural, "level": result.rolled.name,
                    "candidates": roll.dice.get("candidates") or [], "bp": roll.bonus_penalty, "hits": 0}
             if roll.dice.get("capped"):
                 row["capped"] = True
-            if C.jammed(fam, roll.natural, roll.natural_level, weapon.malfunction):     # batch 16, C2-4: any weapon
+            if result.malfunction:
                 row["malfunction"] = True
                 rows.append(row)
                 if fam == C.THROWN:
@@ -1500,11 +1480,12 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                     stopped = n - i + 1                 # the jammed shot does not fire, nor the rest
                 break
             fired += 1
-            if roll.natural_level == SuccessLevel.FUMBLE:
+            if result.fumble:
                 row["fumble"] = True
-            if RUNS.set_met(conn, roll, row, roll.met):
-                extreme = roll.effective_level in EXTREME_LEVELS
-                if extreme and args.range == "very_long" and roll.natural != 1 and not spread:   # batch 16, C2-5
+            RUNS.describe_set_roll(conn, roll, row, result)
+            if result.passed:
+                extreme = result.extreme
+                if extreme and args.range == "very_long" and roll.natural != 1 and not spread:
                     extreme, row["vl"] = False, True
                 kind = (C.IMPALE if imp else C.MAXIMUM) if extreme else C.NORMAL
                 row["hits"], row["kind"] = 1, kind
@@ -1532,7 +1513,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                                                                      for code in ("en", "zh")}}
                      if pick.skill and pick.skill != target.key else {}),
                   **({"throw": True, "throw_str": (inv.characteristics or {}).get("STR"),
-                      "throw_weapon": C.thrown_weapon(pick)}         # fix FX16T, ZT-7
+                      "throw_weapon": C.thrown_weapon(pick)}
                      if target.key == C.THROW_SKILL else {}),
                   **({"dual": True, "dual_need": int(target.value) if difficulty == "regular" else
                       int(target.value) // (2 if difficulty == "hard" else 5)} if dual else {})}
@@ -1544,13 +1525,13 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
             detail["ammo"] = "uncounted"
         elif fam in (C.FIREARM, C.BOW):
             lw = live_weapon(conn, inv.id, pick)
-            if pick.source == "list":                    # lane A: a list gun keeps no count
+            if pick.source == "list":                    # a list gun keeps no count
                 detail["ammo"] = "list"
-            elif lw is None or lw.ammo_capacity != 1:    # lane A: a magazine of 1 keeps none
+            elif lw is None or lw.ammo_capacity != 1:    # a magazine of 1 keeps none
                 detail["ammo"] = "hand"
         if run_open == "insane_appearance":
             detail["appearance"] = "campaign" if plan.context else "personal"
-        _with_run(conn, detail)                          # batch 16, lane T: the run the shots were part of
+        _with_run(conn, detail)                          # the run the shots were part of
         dmg, new = C.store_damage(conn, key, first_roll, user_id, _plan_campaign(plan), inv.id,
                                   weapon.name, detail, commit=False)
     except Exception:
@@ -1747,11 +1728,10 @@ def _tick_roll(db_path: str, d: C.Damage) -> Optional[int]:
     with get_conn(db_path) as conn:
         svc = RollService(conn)
         for v in d.detail.get("volleys") or ():
-            if v.get("roll_id") is None or v.get("malfunction") or (v.get("difficulty") == "critical"
-                                                                    and not v.get("hits")):
+            if v.get("roll_id") is None:
                 continue
             r = svc._get(v["roll_id"])
-            if r is not None and offer(conn, r):
+            if r is not None and not outcome(r).critical_miss and offer(conn, r):
                 return r.id
     return None
 
@@ -2702,9 +2682,9 @@ def _tail_line(tail: Optional[str], kept, name: str, lang: str) -> str:
 # --- an opposed roll with a combat skill ---------------------------------------------------------------------------
 
 def opposed_damage_line(conn, winner, lang: str) -> Optional[str]:
-    """Batch 15, lane W: the line on an opposed roll's comparison when its winner rolled a combat skill of their own
+    """The line on an opposed roll's comparison when its winner rolled a combat skill of their own
     investigator with "No weapon" picked: no damage is offered. None otherwise."""
-    if winner is None or winner.subject_kind != "skill" or winner.investigator_id is None or not winner.met \
+    if winner is None or winner.subject_kind != "skill" or winner.investigator_id is None or not outcome(winner).passed \
             or C.family(conn, winner.subject_key) is None:
         return None
     pick = _pick(conn, winner)
@@ -2731,12 +2711,12 @@ class OpposedDamageView(discord.ui.View):
 def opposed_damage(conn, db_path: str, out, lang: str) -> Tuple[Optional[str], Optional[OpposedDamageView]]:
     """The winner's attack button (picked weapon or typed NPC damage), or a note when no weapon was picked."""
     winner = out.winner
-    choices = damage_choices(conn, winner, opposed=True) if winner is not None and winner.met else []
+    choices = damage_choices(conn, winner, opposed=True)
     if not choices:
         return opposed_damage_line(conn, winner, lang), None
     key = "fx17b_escape_damage" if out.possible_escape else "fx_z_opp_damage"
     line = "\n".join(per_lang(lang, lambda l: [render(key, l, name=winner.investigator_name or render("b15w_npc", l))]))
-    hh = heavy_hitter_line(conn, winner, lang)          # closing sweep C, C-5
+    hh = heavy_hitter_line(conn, winner, lang)
     if hh:
         line += "\n" + hh
     return line, OpposedDamageView(db_path, winner, lang, choices)

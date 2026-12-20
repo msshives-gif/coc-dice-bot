@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import List, Optional
 
+from cocbot.rolls.outcome import outcome
 from cocbot.i18n import render
 
 TALENT, PART = "insane_skill_augmentation", "roll"
@@ -73,23 +74,6 @@ def reading(conn, roll) -> Optional[Reading]:
     return Reading(number, fifth, mythos, number <= fifth, mythos > 0 and number <= mythos)
 
 
-def failed(conn, roll) -> Optional[bool]:
-    """Fix FX15C, C-5 (Pulp Cthulhu pp. 78-79): on a declared augmented use the roll fails when neither number is met
-    (whatever the skill's own result), and succeeds when one or both are; None: no augmented use declared. Push and
-    the pushed failure's reminder follow this; the improvement tick follows the skill's own result (the book is silent
-    on it: the bot's reading)."""
-    r = reading(conn, roll)
-    return None if r is None else r.outcome == "none"
-
-
-def succeeded(conn, roll) -> bool:
-    """Batch 16 S-1: whether the roll succeeded for everything that follows it (Push, Heal, the fatal choice of a
-    failed pushed First Aid on the dying, Treat, Roll damage): on a declared augmented use its own result (one or both
-    numbers met), otherwise the skill's own. The one place these offers ask; the improvement tick does not (failed)."""
-    aug = failed(conn, roll)
-    return bool(roll.met) if aug is None else not aug
-
-
 # fix FX15C, C-5: Luck on an augmented use buys the roll down to the fifth of the skill, the Cthulhu Mythos, or the lower
 # of the two (both met); the option's key in place of a difficulty
 LUCK_FIFTH, LUCK_MYTHOS, LUCK_BOTH = "aug_fifth", "aug_mythos", "aug_both"
@@ -98,7 +82,7 @@ LUCK_KEYS = (LUCK_FIFTH, LUCK_MYTHOS, LUCK_BOTH)
 
 def luck_numbers(conn, roll):
     """(a fifth of the skill, Cthulhu Mythos) Luck on a declared augmented use is priced against; None: not one."""
-    r = reading(conn, roll)
+    r = roll.context.augmentation if roll is not None else None
     return None if r is None else (r.fifth, r.mythos)
 
 
@@ -180,7 +164,7 @@ def san_line(conn, roll) -> Optional[int]:
 def lines(conn, roll, lang: str) -> List[str]:
     """What the roll's message says about an augmented use: the two comparisons and what they mean, the Sanity the use
     cost, and on a failed pushed augmented roll the Keeper's reminder."""
-    r = reading(conn, roll)
+    r = roll.context.augmentation if roll is not None else None
     if r is None:
         return []
     met = {True: render("b15j_aug_met", lang), False: render("b15j_aug_not_met", lang)}
@@ -199,7 +183,7 @@ def lines(conn, roll, lang: str) -> List[str]:
         out.append(render("b15j_aug_san_outside", lang, name=name))
     if roll.attempt == "pushed":
         out.append(render("b15j_aug_pushed", lang))
-        if r.outcome == "none" and not roll.replaced_by:
+        if not outcome(roll).passed and not roll.replaced_by:
             from cocbot.pulp.insane_failures import current
             from cocbot.ui.pulp_text import data_lang
             failure = current(conn, roll)
@@ -211,4 +195,4 @@ def lines(conn, roll, lang: str) -> List[str]:
 
 
 __all__ = ["INSANE", "LOST", "LUCK_BOTH", "LUCK_FIFTH", "LUCK_KEYS", "LUCK_MYTHOS", "PART", "Reading", "SAN_EVENT",
-           "TALENT", "declared", "failed", "succeeded", "first_id", "lines", "luck_numbers", "reading", "settle", "settled"]
+           "TALENT", "declared", "first_id", "lines", "luck_numbers", "reading", "settle", "settled"]

@@ -17,6 +17,7 @@ from typing import List, Optional, Tuple
 
 from cocbot.characters.service import InvalidState
 from cocbot.i18n import Msg
+from cocbot.rolls.outcome import outcome, unfired
 
 
 class EmptyGun(InvalidState):
@@ -138,13 +139,6 @@ def refuse_empty(conn: sqlite3.Connection, investigator_id: Optional[int], pick,
         raise _empty(conn, investigator_id, got[0], pick)
 
 
-def _unfired(pick, natural) -> bool:
-    """A jam leaves the round in the gun. A thrown item or placed charge is spent even if it fails."""
-    from cocbot import combat as C
-    return (pick is not None and natural is not None and pick.skill not in (C.THROW_SKILL, "demolitions")
-            and C.malfunctioned(natural, pick.malfunction))
-
-
 def take_round(conn: sqlite3.Connection, roll_id: int, investigator_id: Optional[int], pick,
                skill_key: Optional[str] = None, natural: Optional[int] = None) -> Optional[Tuple[int, int]]:
     """Inside the roll's transaction, after the pick is stored: one round off the picked sheet gun (before, after);
@@ -157,7 +151,7 @@ def take_round(conn: sqlite3.Connection, roll_id: int, investigator_id: Optional
     live, count = got
     if count <= 0:
         raise _empty(conn, investigator_id, live, pick)
-    if _unfired(pick, natural):
+    if unfired(pick, natural):
         return None
     loaded_one = spend_ammo(conn, live, count, 1)
     conn.execute("UPDATE combat_picks SET ammo_before=?, ammo_after=?, loaded_one=? WHERE roll_id=?",
@@ -166,7 +160,7 @@ def take_round(conn: sqlite3.Connection, roll_id: int, investigator_id: Optional
 
 
 def replaced_round(conn: sqlite3.Connection, old, natural: int) -> Optional[Tuple[int, int]]:
-    """Fix run FX15W, W-3: inside a replacement's transaction (a talent applied after the roll, RollService.
+    """Inside a replacement's transaction (a talent applied after the roll, RollService.
     insert_replacement): when the chain's first roll was the gun's malfunction (no round taken) and the replacement
     ``natural`` is not, the shot was fired after all, so its round comes off now, once (recorded on the first roll's
     pick, as take_round records it). None otherwise; EmptyGun at 0 refuses the replacement."""
@@ -177,12 +171,13 @@ def replaced_round(conn: sqlite3.Connection, old, natural: int) -> Optional[Tupl
     if r is None or r[0] is not None or not _shot_alone(conn, int(root)):
         return None
     pick = of_roll(conn, root)
-    first = conn.execute("SELECT natural, investigator_id, subject_key FROM rolls WHERE roll_id=?",
-                         (int(root),)).fetchone()
-    if first is None or not _unfired(pick, first[0]) or _unfired(pick, natural):
+    from cocbot.rolls.service import RollService
+    first = RollService(conn)._get(root)
+    if first is None or not outcome(first).unfired or unfired(pick, natural):
         return None
-    # fix run FX16 A, FA-2: a gun from the list added to the sheet since the roll: its round comes off that sheet gun
-    return take_round(conn, int(root), first[1], sheet_pick(conn, first[1], pick) or pick, first[2], int(natural))
+    # a gun from the list added to the sheet since the roll: its round comes off that sheet gun
+    return take_round(conn, root, first.investigator_id, sheet_pick(conn, first.investigator_id, pick) or pick,
+                      first.subject_key, natural)
 
 
 def sheet_pick(conn: sqlite3.Connection, investigator_id: Optional[int], pick):
@@ -252,10 +247,8 @@ def record_fired(conn: sqlite3.Connection, roll_id: int, before: int, after: int
 
 
 def rounds_fired(conn: sqlite3.Connection, roll_id: int) -> int:
-    """Batch 16, lane C1: the rounds the attack of this roll's chain fired: a set of shots' or a volley's own count
-    (their "fired"), else 1 for a lone shot, 0 when every roll of its chain was the weapon's malfunction."""
+    """Use the set's count or count one round if any attempt fired."""
     import json
-    from cocbot.combat_pick import of_roll
     from cocbot.pulp.roll_talents import chain
     ids = chain(conn, newest(conn, int(roll_id)))        # fix run FX16 A, FA-2: the roll as it finally stands
     root = int(ids[0])
@@ -265,25 +258,18 @@ def rounds_fired(conn: sqlite3.Connection, roll_id: int) -> int:
         d = json.loads(r[0] or "{}") if r else {}
         if any(v.get("roll_id") == root for v in d.get("volleys") or ()):
             return int(d.get("fired") or 0)
-    pick = of_roll(conn, root)
-    for rid in ids:
-        n = conn.execute("SELECT natural FROM rolls WHERE roll_id=?", (int(rid),)).fetchone()
-        if n is not None and not _unfired(pick, n[0]):
-            return 1
-    return 0
+    return int(_first_fired(conn, ids) is not None)
 
 
-def _taker(conn: sqlite3.Connection, roll_id: int) -> int:
-    """The roll of the chain whose shot took the round: the first that is not the gun's malfunction (W-3)."""
-    from cocbot.combat_pick import of_roll
-    from cocbot.pulp.roll_talents import chain
-    ids = chain(conn, int(roll_id))
-    pick = of_roll(conn, ids[0])
+def _first_fired(conn, ids):
+    """Only the first attempt to fire takes a round from the weapon."""
+    from cocbot.rolls.service import RollService
+    svc = RollService(conn)
     for rid in ids:
-        n = conn.execute("SELECT natural FROM rolls WHERE roll_id=?", (int(rid),)).fetchone()
-        if n is None or not _unfired(pick, n[0]):
-            return int(rid)
-    return int(ids[0])
+        roll = svc._get(rid)
+        if roll and not outcome(roll).unfired:
+            return rid
+    return None
 
 
 def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
@@ -302,7 +288,7 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
     uses = C.family(conn, roll.subject_key) not in (C.FIREARM, C.BOW)
     if r[2] is not None:                    # fix run FX15W, W-3: on the roll that fired (a malfunction's replacement)
         key = "fx17b_uses_left" if uses else "cb_ammo_left"
-        if _taker(conn, roll.id) != int(roll.id):
+        if _first_fired(conn, chain(conn, roll.id)) != roll.id:
             return []
         out = [render(key, lang, before=r[2], after=r[3])]
         if r[4]:

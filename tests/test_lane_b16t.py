@@ -62,7 +62,7 @@ class LaneB16TTests(rs.RsBase):
         history = play.it(ALICE, TABLE)
         self.arun(self.bot.tree.get_command("rolls").callback(history, 2))
         result = history.response.calls[0][2]
-        self.assertIn("Failure", result["embed"].description)
+        self.assertIn("Regular success ✅", result["embed"].description)
         self.assertIn("partial (⅕ 3, Mythos 40)", result["embed"].description)
         self.assertIn("Keeper ruled Hit", result["embed"].description)
         self.assertIn("Roll damage", result["view"].damage_buttons[0].label)

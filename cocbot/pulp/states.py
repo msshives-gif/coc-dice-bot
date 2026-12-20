@@ -24,6 +24,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from cocbot.rolls.outcome import outcome
 from cocbot.i18n import render
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
@@ -616,8 +617,8 @@ def judge_dying_roll(conn, roll, force: bool = False) -> Optional[str]:
             conn.commit()
             return STALE
         from cocbot.pulp import judged
-        outcome = "held" if judged.regular(roll) else "died"
-        svc._log(roll.campaign_id, roll.user_id, DYING_ROLL, roll.investigator_id, "con", None, outcome,
+        status = "held" if outcome(roll).regular_passed else "died"
+        svc._log(roll.campaign_id, roll.user_id, DYING_ROLL, roll.investigator_id, "con", None, status,
                  ref_id=int(roll.id))
         judged.judge(svc, roll, judged.DYING, roll.campaign_id, roll.investigator_id,
                      lambda: dying_failed(svc, roll.campaign_id, roll.investigator_id, roll.user_id))
@@ -625,7 +626,7 @@ def judge_dying_roll(conn, roll, force: bool = False) -> Optional[str]:
         conn.rollback()
         raise
     conn.commit()
-    return outcome
+    return status
 
 
 def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
@@ -707,7 +708,7 @@ def judge_con_roll(conn, roll) -> Optional[str]:
         conn.rollback()
         raise
     conn.commit()
-    return "held" if J.regular(roll) else "failed"
+    return "held" if outcome(roll).regular_passed else "failed"
 
 
 def condition_name(state_key: Optional[str], bot_key: Optional[str], label: str, lang: str) -> object:

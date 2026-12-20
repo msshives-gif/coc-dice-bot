@@ -24,6 +24,7 @@ from typing import Optional, Set
 
 import discord
 
+from cocbot.rolls.outcome import outcome
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 
@@ -186,11 +187,10 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
                 and roll.campaign_id is not None and roll.luck_scope == "campaign"):
             from apps.discord_bot.roll_views import roll_view
             from cocbot.campaigns.standing import refusal
-            from cocbot.pulp import runs
             if not refusal(conn, roll.campaign_id, roll.investigator_id):
                 recovered = roll_view(db_path, roll, roll.investigator_name, lang, recovery=True)
                 if recovered:
-                    if runs.augmented(conn, roll) == runs.WAIT:
+                    if outcome(roll).waiting:
                         return recovered, render("fx17b2_wait", lang, id=roll.id)
                     if not getattr(recovered, "run_buttons", None):
                         return recovered, None

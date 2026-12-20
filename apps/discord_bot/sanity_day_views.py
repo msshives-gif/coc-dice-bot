@@ -22,6 +22,7 @@ from typing import List, Optional, Tuple
 import discord
 
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import sanity_day as SD
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.service import CharacterError
@@ -333,7 +334,7 @@ class SanityButtons:
         def judge(roll) -> None:        # batch 16 S-10: read before it is drawn, so its own post shows the reading
             try:
                 with get_conn(self.db_path) as conn:
-                    box["res"] = SD.int_result(conn, interaction.user.id, news, roll.id, roll.met, self.lang, keeper)
+                    box["res"] = SD.int_result(conn, interaction.user.id, news, roll.id, outcome(roll).regular_passed, self.lang, keeper)
             except CharacterError as e:
                 box["error"] = e
 

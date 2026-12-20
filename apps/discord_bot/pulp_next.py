@@ -21,11 +21,11 @@ from typing import Optional
 import discord
 
 from apps.discord_bot.views import Ctx, OwnedView, reply_error
+from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
-from cocbot.mechanics.checks import SuccessLevel
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
 
@@ -91,11 +91,9 @@ def fumble_cost(roll) -> int:
 
 
 def offer_fumble(conn, roll) -> bool:
-    """The Pulp 10 Luck (Pulp Cthulhu p. 61) on a hero's Fighting or Firearms roll that is a fumble or (batch 15, lane
-    L) its weapon's malfunction; on a side of an opposed roll and on a shot or volley of a set too."""
-    from cocbot.combat import roll_malfunction
+    """Ignore a weapon fumble or malfunction on a single roll, opposed side or member of a set."""
     return (_ours(conn, roll, sides=True) and fumble_cost(roll) > 0 and _melee_or_firearm(conn, roll)
-            and (roll.natural_level == SuccessLevel.FUMBLE or roll_malfunction(conn, roll) is not None)
+            and (outcome(roll).fumble or outcome(roll).malfunction is not None)
             and not _done(conn, fumble_chain_key(conn, roll.id)))
 
 
@@ -103,13 +101,6 @@ def _std_campaign_roll(roll) -> bool:
     """Lane S3: a standard 7e participant's own roll in its campaign (the Heal button's 7e case)."""
     return (roll.rules.ruleset != PULP and roll.luck_scope == "campaign" and roll.investigator_id is not None
             and roll.campaign_id is not None and roll.replaced_by is None and roll.opposed_of is None)
-
-
-def succeeded(conn, roll) -> bool:
-    """Batch 16 S-1: did the roll succeed for what follows it (cocbot.pulp.augment.succeeded: a declared augmented use's
-    own result governs)."""
-    from cocbot.pulp.augment import succeeded as _succeeded
-    return _succeeded(conn, roll)
 
 
 def heal_roll(roll):
@@ -122,7 +113,7 @@ def heal_roll(roll):
 def offer_heal(conn, roll) -> bool:
     roll = heal_roll(roll)
     if roll is None or not ((_ours(conn, roll) or _std_campaign_roll(roll)) and roll.subject_kind == "skill"
-            and roll.subject_key in HEAL_SKILLS and succeeded(conn, roll) and not heal_done(conn, roll.id)):
+            and roll.subject_key in HEAL_SKILLS and outcome(roll).passed and not heal_done(conn, roll.id)):
         return False
     return roll.luck_scope != "campaign" or bool(heal_candidates(conn, roll))
 
@@ -216,7 +207,7 @@ def result_lines(conn, roll, lang: str):
     if rec is not None:             # fix FX16C, FC-4: a failure's line names only the Luck and Push its post carries
         code = "b16s_int_note_insane" if rec[4] else _int_note(conn, roll)
         out.append(render(code, lang, name=roll.investigator_name or "?"))
-    if roll.subject_key == "telekinesis" and not succeeded(conn, roll):     # armour is not pushed (P p. 85)
+    if roll.subject_key == "telekinesis" and not outcome(roll).passed:     # armour is not pushed (P p. 85)
         from cocbot.rolls.push import can_push
         from cocbot.rolls.service import RollService
         if can_push(RollService(conn), roll):
@@ -235,7 +226,7 @@ def psychic_warnings(conn, roll, lang: str):
     from cocbot.pulp.spend_warnings import psychic_untalented
     out = []
     if (roll.rules.ruleset == PULP and roll.subject_kind == "skill" and roll.subject_key in costs()
-            and roll.replaced_by is None and succeeded(conn, roll)):
+            and roll.replaced_by is None and outcome(roll).passed):
         payment = paid(conn, roll)
         if payment is None or payment.con != FAILED:
             out.append(render(f"fx18v_{roll.subject_key}", lang))
@@ -276,7 +267,7 @@ def judged_lines(conn, roll, lang: str):
             out.append(render("sw_w_undo_partial", lang, name=name))
         return out
     if rid != roll.id:                  # a push or a replacement that did not make it a success
-        return [render("sw_w_push_failed", lang, name=name)] if j.failed and not J.regular(roll) else None
+        return [render("sw_w_push_failed", lang, name=name)] if j.failed and not outcome(roll).regular_passed else None
     if j.kind == J.PSYCHIC:             # its outcome is in the cost's lines (pulp_psychic.roll_lines)
         return None
     tail: list = []
@@ -304,7 +295,7 @@ def first_aid_roll(roll):
     agreeing (cocbot.rolls.combined.as_skill)."""
     from cocbot.rolls.combined import as_skill
     fumbled = as_skill(roll, ("first_aid",), fumble=True)
-    if fumbled is not None and fumbled.natural_level == SuccessLevel.FUMBLE:
+    if fumbled is not None and outcome(fumbled).fumble:
         return fumbled
     return as_skill(roll, ("first_aid",))
 
@@ -314,12 +305,12 @@ def fatal_kind(conn, roll) -> Optional[str]:
     if (roll is None or roll.campaign_id is None or roll.luck_scope != "campaign" or roll.replaced_by is not None):
         return None
     aid = first_aid_roll(roll) if roll.rules.ruleset == PULP else None
-    if aid is not None and aid.natural_level == SuccessLevel.FUMBLE:
+    if aid is not None and outcome(aid).fumble:
         return "fumble"
     if roll.attempt != "pushed":
         return None
     skill = heal_roll(roll)
-    if skill is None or succeeded(conn, skill):
+    if skill is None or outcome(skill).passed:
         return None
     return "push" if aid is not None else skill.subject_key
 
@@ -654,12 +645,10 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
         await _say(interaction, f"⚠️ {render(why, lang)}")
         return
     roll = heal_roll(roll)                      # fix FX16 B-1: the healing skill's own result and level
-    with get_conn(parent.db_path) as conn:      # batch 16 S-1: read again at the press (an augmented use's own result)
-        ok = roll is not None and succeeded(conn, roll)
-    if not ok:
+    if roll is None or not outcome(roll).passed:
         await _say(interaction, f"⚠️ {render('b16s_not_success', lang)}")
         return
-    extreme = roll.effective_level in (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
+    extreme = outcome(roll).extreme
     if roll.luck_scope == "campaign":           # in a campaign: whom to heal (the roller's own or another participant)
         with get_conn(parent.db_path) as conn:
             done = heal_done(conn, roll.id)
@@ -727,7 +716,7 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
     roll = heal_roll(roll)                      # fix FX16 B-1: the healing skill's own result and level
     if roll is None:
         raise InvalidState(Msg("b16s_not_success"))
-    extreme = roll.effective_level in (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
+    extreme = outcome(roll).extreme
     # lane S3: the 7e amounts and states (cocbot.campaigns.wounds), by the campaign's ruleset now, whatever it was when
     # the skill was rolled
     from cocbot.campaigns.service import CampaignService
@@ -755,7 +744,7 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
         if heal_done(svc.conn, roll.id):
             raise InvalidState(Msg("nb_heal_done"))
         now = heal_roll(RollService(svc.conn)._get(roll.id))      # fix FX16 B-1: read again under the write lock
-        if now is None or not succeeded(svc.conn, now):     # batch 16 S-1: an augmented use's own result governs
+        if now is None or not outcome(now).passed:
             raise InvalidState(Msg("b16s_not_success"))
         ctx = svc.context(user_id, channel_id)
         if ctx is None or ctx.campaign.id != roll.campaign_id or ctx.investigator.id != roll.investigator_id:
@@ -1740,7 +1729,7 @@ class WoundNextView(_OnceView):
                                   self.hit[1] if self.hit else None, judge)
         if roll is None:
             return False
-        if self.hit is not None and not roll.met:       # lane S1, H1: a failed CON roll sets Unconscious
+        if self.hit is not None and not outcome(roll).regular_passed:
             from cocbot.ui.pulp_text import state_lines
             text = state_lines(box.get("changes") or (), self.ctx.lang).lstrip("\n")
             if text:                                    # fx12c, R5: the two Luck answers are either/or
@@ -2121,11 +2110,11 @@ async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: s
 async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lang: str) -> None:
     """N6: the public roll message could not be edited after Luck changed the roll: a short correction in the channel;
     when that fails too, the player is told the table did not get it."""
-    from cocbot.rolls.combined import shown_level, shown_numbers, title
+    from cocbot.rolls.combined import shown_numbers, title
     text = render("nb_luck_correction", lang, who=who, id=roll.id,
                   subject=title(roll) if roll.combined else roll.subject_label,
                   natural=shown_numbers(roll, True), effective=shown_numbers(roll),
-                  level=render(f"lvl_{shown_level(roll).name}", lang))
+                  level=render(f"lvl_{outcome(roll).rolled.name}", lang))
     try:
         await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
         return

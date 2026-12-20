@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import discord
 
+from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
@@ -71,7 +72,7 @@ class HitChoice(discord.ui.View):
                     F.settle(tx, roll, key)
                     notes.append(render("fx18p_result", self.lang, id=roll.id, number=roll.effective,
                                         target=roll.target, effect=effect))
-                    return halved(amount) if roll.met else amount
+                    return halved(amount) if outcome(roll).passed else amount
 
                 result = self.write(tx, inv, reduce)
         except (CharacterError, CheckTargetError) as e:
@@ -160,7 +161,7 @@ def opposed_cost(conn, roll, lang):
         return []
     lines = roll_talent_lines(display, roll, lang, bout_done=bout_done(conn, roll.id),
                               consequence_line=result_line(conn, roll, lang))
-    if roll.campaign_id and not roll.met and not F.applied(conn, roll):
+    if roll.campaign_id and not outcome(roll).passed and not F.applied(conn, roll):
         if F.damage_due(conn, roll) or any(t.part and t.part.fail_bout for t in display.rows):
             lines.append(render("fx18p_opposed_cost", lang, id=roll.id))
     return [f"#{roll.id} · {roll.investigator_name} · {line}" for line in lines]
@@ -168,7 +169,7 @@ def opposed_cost(conn, roll, lang):
 
 def injury_button(parent, roll, damage):
     personal = roll.campaign_id is None
-    key = "fx18p_apply" if personal or roll.met else "fx17d2_apply"
+    key = "fx18p_apply" if personal or outcome(roll).passed else "fx17d2_apply"
     button = discord.ui.Button(style=discord.ButtonStyle.danger,
                                label=label(key, parent.lang, 80, damage=damage, hero=roll.investigator_name))
 

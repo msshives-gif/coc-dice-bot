@@ -12,6 +12,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Callable, Optional
 
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import resolve_check_target
@@ -55,7 +56,7 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
                                                  bonus_penalty=bonus_penalty, difficulty=difficulty)
         line = Msg("ks_history", id=roll.id, what=plan.target.label[:60], target=roll.target,
                    difficulty=Msg(f"diff_{roll.difficulty}"), natural=f"{roll.natural:02d}",
-                   level=Msg(f"lvl_{roll.headline.name}"))
+                   level=Msg(f"lvl_{outcome(roll).level.name}"))
         svc._log(camp.id, actor_id, CONCEALED, inv.id, "roll", None, encode_msgs([line]), ref_id=roll.id)
     except Exception:
         conn.rollback()

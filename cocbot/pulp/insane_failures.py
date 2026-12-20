@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from cocbot import combat
+from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import InvalidState
 from cocbot.i18n import Msg
 from cocbot.mechanics import dice
@@ -48,7 +49,7 @@ def record_push(conn, roll) -> None:
     declared = _declaration(conn, root)
     if not declared or conn.execute("SELECT 1 FROM insane_failures WHERE roll_id=?", (root,)).fetchone():
         return
-    if declared.talent_key == augment.TALENT and augment.failed(conn, roll):
+    if declared.talent_key == augment.TALENT and not outcome(roll).passed:
         result = {"total": dice.roll_dice(1, 6)[0]}
         conn.execute("INSERT INTO insane_failures(roll_id, result_json) VALUES (?, ?)", (root, json.dumps(result)))
     else:
@@ -78,7 +79,7 @@ def current(conn, roll) -> Optional[Failure]:
         return None
     key = declared.talent_key
     if key == augment.TALENT:
-        if roll.attempt != "pushed" or not augment.failed(conn, roll):
+        if roll.attempt != "pushed" or outcome(roll).passed:
             return None
     elif not RT.consequence(declared.part, roll)[0]:
         return None
@@ -129,7 +130,7 @@ def remember_hit(conn, roll, damage):
 
 
 def resisted_hit(conn, roll):
-    if roll.subject_key != "CON" or not roll.met or roll.replaced_by or roll.pushed_by:
+    if roll.subject_key != "CON" or not outcome(roll).passed or roll.replaced_by or roll.pushed_by:
         return None
     row = conn.execute("SELECT incoming FROM insane_failures WHERE roll_id=?", (_root(conn, roll),)).fetchone()
     return row[0] if row else None

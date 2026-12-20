@@ -23,6 +23,7 @@ import discord
 from apps.discord_bot.pulp_next import (_OnceView, _say, con_roll_for, drop_stale, hold, post_check_roll, post_followup,
                                         write_states)
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import wounds as WD
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
 from cocbot.characters.service import CharacterError
@@ -30,7 +31,6 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from cocbot.pulp import states as S
 from cocbot.pulp import states_std as S7
-from cocbot.pulp.judged import regular
 from cocbot.ui.keeper_text import mention
 
 log = logging.getLogger(__name__)
@@ -145,7 +145,7 @@ class MajorConView(_OnceView):
         roll = await con_roll_for(self, interaction, self.campaign_id, self.investigator_id, judge)
         if roll is None:
             return False
-        if regular(roll):
+        if outcome(roll).regular_passed:
             await post_followup(interaction, render("s3_con_holds", self.ctx.lang, name=self.name))
             return True
         from cocbot.ui.pulp_text import state_lines
@@ -230,7 +230,7 @@ async def dying_roll(interaction: discord.Interaction, db_path: str, lang: str, 
         if await drop_stale(interaction, db_path, lang, campaign_id, investigator_id):
             return
         judge_dying(db_path, roll, interaction.user.id, campaign_id, investigator_id)
-    if regular(roll):
+    if outcome(roll).regular_passed:
         nxt = StdDyingView(_owner_ctx(db_path, campaign_id, investigator_id, interaction, lang), campaign_id, investigator_id, name,
                            f"{key}:{roll.id}")
         await post_followup(interaction, render("s1_holds", lang, name=name), nxt)
@@ -250,7 +250,7 @@ async def hourly_roll(interaction: discord.Interaction, db_path: str, lang: str,
                            render("s3_hourly_reason", actor_lang(db_path, interaction))[:200])
     else:
         out = judged_now[0]
-    if regular(roll):
+    if outcome(roll).regular_passed:
         nxt = StabilisedView(_owner_ctx(db_path, campaign_id, investigator_id, interaction, lang), campaign_id, investigator_id, name,
                              f"{key}:{roll.id}")
         await post_followup(interaction, render("s3_hourly_holds", lang, name=name), nxt)

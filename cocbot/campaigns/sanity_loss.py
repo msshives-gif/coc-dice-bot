@@ -24,12 +24,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Callable, List, Optional, Tuple
 
+from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.quick_adjust import QuickResult, quick_adjust
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_max, resource_value
 from cocbot.characters.service import CharacterError, InvalidState, NotFound, ValidationError
 from cocbot.i18n import Msg
 from cocbot.mechanics import dice
-from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 
 WINDOW_SECONDS = LUCK_WINDOW_SECONDS          # 30 minutes, as the roll's other buttons
@@ -261,8 +261,9 @@ def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed:
     now = now or _now()
     success, failure = parse_loss(typed)
     roll = check_press(conn, keeper_id, roll_id, now)          # refusals before any die is rolled
-    fumble = roll.effective_level == SuccessLevel.FUMBLE
-    failed = not roll.met
+    result = outcome(roll)
+    fumble = result.fumble
+    failed = not result.passed
     side = failure if failure is not None and failed else success
     rolled, loss = side.roll(fumble)
     from cocbot.campaigns import hardened as H              # batch 16 N-4: halved once, before the creature's cap
