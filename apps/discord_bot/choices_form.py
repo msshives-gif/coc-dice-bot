@@ -26,6 +26,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot import creation_standing as standing
@@ -457,7 +458,7 @@ class ChoicesFormView(StepView):
         await self.show(interaction, "choices", content="\n".join(said), rev=None)
 
 
-class ChoicesModal(discord.ui.Modal):
+class ChoicesModal(announcer.Modal):
     """One form of the step: the groups of parent.plan.forms[index], each shown as saved (or as last sent)."""
 
     def __init__(self, parent: ChoicesFormView, index: int):

@@ -12,6 +12,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from typing import Dict, Iterator, Optional, Tuple
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
@@ -256,7 +257,7 @@ def _text(label: str, default: Optional[object] = None, *, required: bool = Fals
     )
 
 
-class OwnedModal(discord.ui.Modal):
+class OwnedModal(announcer.Modal):
     atomic = False
 
     def __init__(self, ctx: Ctx, title: str, investigator_id: Optional[int] = None, from_panel: bool = True,
@@ -295,9 +296,7 @@ class OwnedModal(discord.ui.Modal):
             with (self.answering(interaction, "save") if hasattr(self, "question_id") else nullcontext()), \
                     service(self.ctx, atomic=self.atomic) as svc:
                 inv = await self.apply(svc)
-                from cocbot.campaigns.keeper_sheet import follow_lines       # closing sweep P, P-1
-                notice = "\n".join(follow_lines(svc.conn, getattr(svc, "sheet_follow", None), inv.name,
-                                                self.ctx.lang))[:2000] or None
+                notice = render("kp_applied", self.ctx.lang) if inv.status == "ready" else None
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
@@ -482,7 +481,7 @@ class ResourcesModal(Question, OwnedModal):
 
 # --- views --------------------------------------------------------------------
 
-class OwnedView(discord.ui.View):
+class OwnedView(announcer.View):
     def __init__(self, ctx: Ctx, timeout: float = PANEL_TIMEOUT):
         super().__init__(timeout=timeout)
         self.ctx = ctx

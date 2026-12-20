@@ -308,25 +308,26 @@ def recovery_extreme(svc, campaign_id: int, investigator_id: int, actor_id: obje
 
 # --- words -----------------------------------------------------------------------------------------------------------
 
-def change_lines(changes: Sequence[StateChange], lang: str) -> List[str]:
+def change_lines(changes: Sequence[StateChange], lang: str, *, announced=False) -> List[str]:
     """What a post says about the 7e states its change set or removed, one participant at a time."""
     lines: List[str] = []
     by_inv: Dict[int, List[StateChange]] = {}
     for c in changes:
         by_inv.setdefault(c.investigator_id, []).append(c)
     for group in by_inv.values():
-        lines += _lines(group, group[0].name, lang)
+        lines += _lines(group, group[0].name, lang, announced)
     return lines
 
 
-def _lines(group: Sequence[StateChange], name: str, lang: str) -> List[str]:
+def _lines(group: Sequence[StateChange], name: str, lang: str, announced: bool) -> List[str]:
     lines: List[str] = []
     added = [c.key for c in group if c.added and not c.restored]
     restored = [c.key for c in group if c.restored]
     removed = [c.key for c in group if not c.added and not c.kept and not c.reverted]
     undone = [c.key for c in group if c.reverted]
     if added:
-        lines.append(render("s1_marked", lang, name=name, states=names_text(added, lang)))
+        if not announced:
+            lines.append(render("s1_marked", lang, name=name, states=names_text(added, lang)))
         mw = next((c for c in group if c.added and c.key == MAJOR_WOUND), None)
         if mw is not None:
             fallen = DEAD in added or DYING in added or UNCONSCIOUS_ZERO in added or UNCONSCIOUS_CON in added
@@ -345,7 +346,7 @@ def _lines(group: Sequence[StateChange], name: str, lang: str) -> List[str]:
     # Dying in place of Stabilised (the hourly roll failed) and the reverse are said by the lines above
     plain = [k for k in removed if k != MAJOR_WOUND and not (k == DYING and (STABILISED in added or DEAD in added))
              and not (k == STABILISED and (DYING in added or DEAD in added))]
-    if plain:
+    if plain and (not announced or STABILISED in plain):
         code = "s3_cleared_medicine" if STABILISED in plain else "s1_cleared"
         lines.append(render(code, lang, name=name, states=names_text(plain, lang)))
     gone = next((c for c in group if not c.added and not c.kept and not c.reverted and c.key == MAJOR_WOUND), None)

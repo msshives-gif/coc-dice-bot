@@ -237,6 +237,12 @@ class RollService:
     def __init__(self, conn: sqlite3.Connection, clock: Clock = _utcnow) -> None:
         self.conn = conn
         self.clock = clock
+        # Standalone callers can supply a plain SQLite connection.
+        try:
+            conn.execute("SELECT sheet_event(NULL,NULL,NULL,NULL) WHERE 0")
+        except sqlite3.OperationalError:
+            from cocbot.db.sheet_outbox import install
+            install(conn)
         self.campaigns = CampaignService(conn)
 
     # --- recording -------------------------------------------------------------------------

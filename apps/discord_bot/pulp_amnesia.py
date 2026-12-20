@@ -21,6 +21,8 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot import announcer
+
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.views import Ctx, reply_error
@@ -116,8 +118,7 @@ class AmnesiaView(QuestionView):
             await _say(interaction, f"⚠️ {self._gone()}")
             await self._close(interaction)
             return
-        await interaction.response.send_message(render("am_returned", self.lang, name=self.name),
-                                                allowed_mentions=discord.AllowedMentions.none())
+        await announcer.post(interaction, render("am_returned", self.lang, name=self.name))
         await self._close(interaction)
 
     async def _crisis(self, interaction: discord.Interaction) -> None:
@@ -166,7 +167,7 @@ class AmnesiaView(QuestionView):
             text = render("am_crisis_fail", self.lang, name=self.name, roll=roll.id, rounds=int(rng().randint(1, 10)))
         try:
             retry = AmnesiaView(self.db_path, self.lang, self.s, self.name, self.player_id) if removed is False else None
-            await interaction.followup.send(text[:2000], view=retry, allowed_mentions=discord.AllowedMentions.none())
+            await announcer.post(interaction, text, retry)
         except discord.HTTPException:
             log.warning("Could not post the crisis Luck roll's reading")
         if removed is not False:

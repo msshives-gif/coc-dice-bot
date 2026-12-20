@@ -45,7 +45,7 @@ class HealCapTests(Fix2Base):
         self.conn.commit()
         res = self.pulp.heal(ALICE, "first_aid", SeqRandom([3]), guild_id=GUILD, channel_id=CH, request_id="h1")
         self.assertEqual((res.heal_amount, res.heal, res.hp_after, res.applied), (3, 1, 24, True))   # lane Rs2: applied
-        self.assertIn("HP 23 + 3 would be 26", T.heal_text(res, "en"))
+        self.assertIn("Healing of 3 stops at the maximum (24)", T.heal_text(res, "en"))
 
 
 # --- CX3 the talents note belongs to Pulp campaigns ---------------------------------------------------

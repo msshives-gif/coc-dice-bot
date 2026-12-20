@@ -241,8 +241,9 @@ class CommandTests(_Helpers):
             InvestigatorService(c).set_characteristics(ALICE, self.ada_id, values)
 
     def add_mythos(self, channel=play.LOUNGE):
-        call = self.pulp_cmd("talent_add", play.it(ALICE, channel), "mythos_knowledge", play.choice("pulp"))
-        return play.text_of(call)
+        i = play.it(ALICE, channel)
+        self.pulp_cmd("talent_add", i, "mythos_knowledge", play.choice("pulp"))
+        return i.followup.calls[0][0][0]
 
     def check_target(self, channel):
         kw = self.check(ALICE, "SAN", 0, 0, channel=channel)
@@ -254,7 +255,7 @@ class CommandTests(_Helpers):
         self.set_res(san=95)            # lane Un-a, U3: a finished sheet's SAN no longer follows POW
         self.assertEqual(self.inv().san, 95)
         text = self.add_mythos()
-        self.assertIn("🤖 Auto · **Mythos Knowledge**: current SAN 95 → 89", text)
+        self.assertIn("SAN 95 → 89", text)
         self.assertNotIn("no change", text)
         self.assertEqual(self.inv().san, 89)
 

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import discord
 
+from apps.discord_bot import announcer
+
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.views import OwnedView, reply_error
@@ -91,7 +93,7 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
         await view.present(interaction, text, ephemeral=encounter is not None)
         return False  # keep the player's confirmation usable if the Keeper defers
     paid, news, marked = result
-    text = _line(paid, ctx.lang)
+    text = _line(paid, ctx.lang) if paid.old == paid.new else ""
     shown = pending.price if pending else confirmed
     if shown and shown.old - shown.new != paid.old - paid.new:
         text += "\n" + render("con1c_belief", ctx.lang, old=shown.old-shown.new, new=paid.old-paid.new)
@@ -110,12 +112,7 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
             text += "\n" + render("qa_san_insanity", ctx.lang, loss=paid.old-paid.new)
     if question is not None:
         await question._close(interaction, "fx13z_bout_over_closed")
-        await announce(interaction, ctx.db_path, paid.campaign, text, ctx.lang, view)
-    elif str(channel) != str(interaction.channel_id):
-        await interaction.response.send_message(_line(paid, ctx.lang), ephemeral=True)
-        await announce(interaction, ctx.db_path, paid.campaign, text, ctx.lang, view)
-    else:
-        await send_post(interaction, text, view, ephemeral=paid.campaign is None)
+    await announcer.post(interaction, text, view)
     return True
 
 

@@ -45,7 +45,7 @@ class LaneRs2Tests(rs.RsBase):
         press = play.PulpDiscordTests.confirm(self, call, ALICE, channel=TABLE)
         (args, kw) = press.followup.calls[0]
         self.assertFalse(kw.get("ephemeral", False))
-        self.assertIn("SAN: 45 → 39", args[0])
+        self.assertIn("SAN 45 → 39 of 99 (-6)", args[0])
         self.assertIn("6 Sanity lost at once", args[0])
         self.assertEqual(self.values()[2:], (39, 26))
         self.assertEqual(self.events(last), [(str(ALICE), "pulp_halve_sanity", "luck", "50", "26"),

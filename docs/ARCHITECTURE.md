@@ -111,3 +111,25 @@ Use the connection yielded by `answering` for every read
 and write that settles the answer. An invalid answer rolls back the write.
 Send the reply after the transaction closes. Supply a data-only reconstruction
 in `rebuild` so a recovered copy answers the same row as the original.
+
+### Announcing finished sheet changes
+
+Only `apps/discord_bot/announcer.py` decides where a sheet change is delivered. Use
+its `Tree.command` for free commands, `command` for cog methods, and its `View` and
+`Modal` bases for components and forms. They run the callback inside `run`, including
+the final delivery when it raises. Nested callbacks share the outer interaction.
+
+Migration 185 watches ready investigators, skills, ticks, talents, weapons, conditions
+and carried marks. `cocbot/db/sheet_outbox.py` runs on the writing connection and
+records the changed fields, including derived values, in the same transaction.
+Register new sheet tables and fields here too. Use the project connection factory.
+Only a deliberately public reason may be passed to `typed`. Never infer one from
+History, a roll or a private note. Offline maintenance has no Discord destination.
+
+For a plain edit, acknowledge privately if needed and leave delivery to `run`.
+For a public ruling or buttons, use `post` or attach a `Receipt` to the message
+and claim it after a successful send. Only `cocbot/ui/sheet_changes.lines` formats
+these rows. Use the channel of the current interaction, even for a resumed question.
+`on_ready` retries pending rows and each interaction retries its own channel.
+The bot runs in one process. A crash between Discord accepting a message and SQLite
+recording delivery can repeat that message with a late label.

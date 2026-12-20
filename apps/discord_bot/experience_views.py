@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
@@ -334,7 +335,7 @@ def restored_text(lang: str, conn, restored: Dict[str, int], content: Optional[s
     return "\n".join(x for x in (content, *lines) if x)
 
 
-class DiscardConfirmView(discord.ui.View):
+class DiscardConfirmView(announcer.View):
     """sweep P: changing or dropping a package with points spent: go on (the points go) or keep it."""
 
     def __init__(self, parent: "PackageView", value: str):

@@ -17,6 +17,8 @@ from typing import Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot import announcer
+
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from cocbot.rolls.outcome import outcome
@@ -115,6 +117,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         if ticked:
             steps = steps + [ticked]
         from apps.discord_bot.combat_views import result_lines as combat_lines
+        ammo = announcer.earlier_ammo(conn, f"roll:{roll.id}") if not roll.private else ""
         steps = steps + combat_lines(conn, roll, lang)        # the range asked; no weapon for damage
         from cocbot.pulp.augment import lines as augment_lines
         steps = steps + augment_lines(conn, roll, lang)       # an augmented use, compared twice
@@ -170,6 +173,8 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
             embed.description += "\n" + reminder
         else:
             embed.add_field(name="\u200b", value=reminder, inline=False)
+    if ammo and len(embed.description) + len(ammo) + 1 <= 4096 and len(embed) + len(ammo) < 6000:
+        embed.description = ammo + "\n" + embed.description
     return embed
 
 
@@ -250,16 +255,11 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         view.pow_button = pow_button(db_path, roll.id, lang, roll.private)
         view.add_item(view.pow_button)
     if patient is not None:
-        from apps.discord_bot.pulp_next import treat_recorded
-
-        async def apply_recorded(interaction):
-            caller = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
-            await treat_recorded(view, interaction, caller, patient)
+        view.recorded_patient = patient
         from apps.discord_bot.questions import Decision
         Decision(view.treat_button).ask(db_path, "therapy.recorded", "opener", amounts=("san",), user=roll.user_id, roll=roll.id,
                                         campaign=roll.campaign_id, investigator=patient)
         view.treat_button.label = label("fx18q_treat", lang, 80, name=patient_name)
-        view.treat_button.callback = apply_recorded
     if failed_therapy:
         from apps.discord_bot.pulp_next import press_psy_fumble
         view.therapy_button = discord.ui.Button(label=label("fx17w_month", lang, 80))
@@ -376,6 +376,7 @@ class LuckButtonView(QuestionView):
             self.tick_button = tick_button(db_path, roll, lang)
             self.tick_button.callback = self._tick  # type: ignore[assignment]
             self.add_item(self.tick_button)
+        self.recorded_patient = None
         self.treat_button: Optional[discord.ui.Button] = None
         self.psy_fumble_button: Optional[discord.ui.Button] = None
         if treat:                   # lane Am: a Psychoanalysis success treats another participant
@@ -444,6 +445,9 @@ class LuckButtonView(QuestionView):
             from apps.discord_bot.pulp_next import press_fumble, press_heal, press_psy_fumble, press_psychic, press_treat
             from apps.discord_bot.pulp_next import press_fatal
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+            if which == "treat" and self.recorded_patient is not None:
+                from apps.discord_bot.pulp_next import treat_recorded
+                return await treat_recorded(self, interaction, lang, self.recorded_patient)
             press = {"fumble": press_fumble, "heal": press_heal, "psychic": press_psychic, "treat": press_treat,
                      "psy_fumble": press_psy_fumble, "fatal": press_fatal}[which]
             await press(self, interaction, lang)
@@ -507,7 +511,13 @@ class LuckButtonView(QuestionView):
                                         if x)
                 if note:
                     content = "\n".join(filter(None, (content, note)))
-                await interaction.response.edit_message(content=content, embed=embed, view=view)
+                changes = announcer.Receipt(fields={"weapon_ammo", "weapon_loaded_one", "tick"})
+                if not new.private:
+                    changes.attach(embed)
+                await interaction.response.edit_message(content=content, embed=embed, view=view,
+                                                        allowed_mentions=discord.AllowedMentions.none())
+                if not new.private:
+                    changes.claim(attack=f"roll:{new.id}")
                 from apps.discord_bot.pulp_next import hold, post_undone
                 hold(view, message)
                 self.stop()
@@ -622,7 +632,12 @@ class PushModal(QuestionModal):
             if new.private:
                 kwargs["ephemeral"] = True
             from apps.discord_bot.pulp_next import hold
+            changes = announcer.Receipt()
+            if not new.private:
+                changes.attach(kwargs["embed"])
             hold(view, await interaction.response.send_message(**kwargs))
+            if not new.private:
+                changes.claim(attack=f"roll:{new.id}")
             if self.roll_message is not None and not first.private:
                 p.stop()
                 try:                                    # the first roll's message: no Push, no Luck; says where it went
@@ -782,7 +797,11 @@ class LuckConfirmView(QuestionView):
                 if private:
                     return
                 try:
-                    await self.public_message.edit(content=None, embed=embed, view=view)
+                    changes = announcer.Receipt(message=self.public_message)
+                    changes.attach(embed)
+                    await self.public_message.edit(content=None, embed=embed, view=view,
+                                                   allowed_mentions=discord.AllowedMentions.none())
+                    changes.claim()
                     from apps.discord_bot.pulp_next import hold
                     hold(view, self.public_message)
                 except discord.HTTPException:   # message deleted or not editable: lane Nb, N6 says so in the channel

@@ -682,14 +682,14 @@ def condition_text(state_key: Optional[str], bot_key: Optional[str], label: str,
 
 # --- words -----------------------------------------------------------------------------------------------------------
 
-def change_lines(changes: Sequence[StateChange], lang: str) -> List[str]:
+def change_lines(changes: Sequence[StateChange], lang: str, *, announced=False) -> List[str]:
     """What a post says about the states its change set or removed, one participant at a time (both languages: the
     English lines, then the Chinese)."""
     if lang == "both":
-        return change_lines(changes, "en") + change_lines(changes, "zh")
+        return change_lines(changes, "en", announced=announced) + change_lines(changes, "zh", announced=announced)
     if any(getattr(c, "std", False) for c in changes):          # lane S3
         from cocbot.pulp import states_std
-        return states_std.change_lines(changes, lang)
+        return states_std.change_lines(changes, lang, announced=announced)
     lines: List[str] = []
     by_inv: Dict[int, List[StateChange]] = {}
     for c in changes:
@@ -703,7 +703,8 @@ def change_lines(changes: Sequence[StateChange], lang: str) -> List[str]:
         undone = [c.key for c in group if c.reverted]
         avoided = [c.key for c in group if c.avoided]
         if added:
-            lines.append(render("s1_marked", lang, name=name, states=names_text(added, lang)))
+            if not announced:
+                lines.append(render("s1_marked", lang, name=name, states=names_text(added, lang)))
             if DYING in added:
                 lines.append(render("s1_dying_hint", lang, name=name))
             if DEAD in added:
@@ -711,7 +712,7 @@ def change_lines(changes: Sequence[StateChange], lang: str) -> List[str]:
                 lines.append(render("sw_w_blaze", lang))        # sweep W, W8: the free final action (p. 69)
             if UNCONSCIOUS_CON in added:
                 lines.append(render("s1_con_keeper", lang))
-        if removed and not (DEAD in added and removed == [DYING]):
+        if removed and not announced and not (DEAD in added and removed == [DYING]):
             lines.append(render("s1_cleared", lang, name=name, states=names_text(removed, lang)))
         if undone:
             lines.append(render("s1_cleared_revert", lang, name=name, states=names_text(undone, lang)))

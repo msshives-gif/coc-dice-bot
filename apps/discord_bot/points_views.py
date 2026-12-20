@@ -14,6 +14,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.creation_views import (
@@ -551,7 +552,7 @@ async def show_preview(view, interaction: discord.Interaction, pool: str, text: 
     await interaction.response.edit_message(content=content, embed=embed, view=preview)
 
 
-class PointsBoxModal(discord.ui.Modal):
+class PointsBoxModal(announcer.Modal):
     """One large box: a pool's skills one a line, already filled in (or with what was typed last)."""
 
     def __init__(self, parent, pool: str, text: Optional[str] = None):

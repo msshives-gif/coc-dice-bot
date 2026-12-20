@@ -19,7 +19,7 @@ class LaneS1Tests(rs.RsBase):
         self.put(hp=10, luck=50)
         call = self.pulp_cmd("wound", play.it(ALICE, TABLE), 12)
         self.assertEqual(self.active(), [("dying",), ("unconscious_zero",)])
-        self.assertIn("marks **Ada**: **Dying, Unconscious**", play.text_of(call))
+        self.assertIn("Condition — → Dying, Condition — → Unconscious", play.text_of(call))
         view = call[2]["view"]
         self.assertEqual([b.label for b in view.children], ["Roll CON (dying)", "Avoid death (all Luck)"])
         play.feed(0, 3)                                         # CON 55: 30 holds on
@@ -87,7 +87,7 @@ class LaneS1Tests(rs.RsBase):
         self.assertEqual(self.active(), [("dying",), ("unconscious_zero",)])
         call = self.kadjust(hp="-30")
         self.assertFalse(call[2].get("ephemeral"))
-        self.assertIn("marks **Ada**: **Dead**", play.text_of(call))
+        self.assertIn("Condition — → Dead", play.text_of(call))
         self.assertEqual(self.active(), [("unconscious_zero",), ("dead",)])         # Dead in place of Dying
         self.assertEqual([b.label for b in call[2]["view"].children], ["Avoid death (all Luck)"])
         (hit, value), = self.q("SELECT event_id, new_value FROM campaign_events WHERE kind='hp_hit'")

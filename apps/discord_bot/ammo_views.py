@@ -11,6 +11,7 @@ import logging
 from functools import partial
 from typing import Optional
 
+from apps.discord_bot import announcer
 import discord
 
 from cocbot.characters.service import CharacterError, InvalidState, StaleScreen
@@ -51,7 +52,7 @@ async def empty_reply(db_path: str, interaction, e: Exception, lang: str, *, pla
     return True
 
 
-class ReloadView(discord.ui.View):
+class ReloadView(announcer.View):
     """Reload one sheet weapon, rechecking the presser and weapon at each step."""
 
     def __init__(self, db_path: str, owner: object, investigator_id: int, weapon_id: int, name: str, lang: str, *,
@@ -110,15 +111,8 @@ class ReloadView(discord.ui.View):
                 return render("fx17b3_ask", self.lang, weapon=live.name, n=live.ammo or "—", size=size), self
             if count is not None and identity != self.offered:
                 raise InvalidState(Msg("fx17b3_changed"))
-            w = svc.reload_weapon(actor, self.investigator_id, live.id, capacity, expect_rev=rev, add=count or None)
-            if mode == "refill":
-                uses = self.uses or C.family(tx, w.skill_key) not in (C.FIREARM, C.BOW)
-                return render("fx17b_refill" if uses else "b15a_reloaded", self.lang, weapon=w.name, n=w.ammo), None
-            if count:
-                return render("fx18p_one" if count == 1 else "fx17b3_added", self.lang,
-                              weapon=w.name, added=int(w.ammo) - before,
-                              n=w.ammo, size=size), None
-            return render("fx17b3_filled", self.lang, weapon=w.name, n=w.ammo), None
+            svc.reload_weapon(actor, self.investigator_id, live.id, capacity, expect_rev=rev, add=count or None)
+            return render("con1d_penalty" if count == 1 else "kp_applied", self.lang), None
 
     def _choices(self, capacity, loose: bool, full: bool) -> None:
         self.clear_items()
@@ -172,7 +166,7 @@ class ReloadView(discord.ui.View):
             await _send(interaction, text, view)
 
 
-class SizeModal(discord.ui.Modal):
+class SizeModal(announcer.Modal):
     """The magazine's size, asked once (stored with the weapon), then the reload."""
 
     def __init__(self, parent):
@@ -197,7 +191,7 @@ async def ask_targets(db_path: str, interaction, args, lang: str) -> None:
     await _send(interaction, render("b15a_targets_ask", lang), view)
 
 
-class TargetView(discord.ui.View):
+class TargetView(announcer.View):
     """Both shots at one target (no penalty die; both hits to one participant) or at two (the second shot with a
     penalty die; each hit applied on its own). Answered once; nothing is rolled before."""
 

@@ -620,22 +620,22 @@ def talent_luck_lines(key: str, lang: str, campaign: bool = False) -> List[str]:
 # --- outcomes (numbers from the service result) ----------------------------------------------------
 
 def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: Sequence[str] = (),
-                 insanity_line: bool = True, manual: bool = True) -> str:
+                 insanity_line: bool = True, manual: bool = True, *, archive=False) -> str:
     """Public text for a PulpActionResult of the six Luck actions; a Sanity receipt ends with the held talents'
     manual parts at the sanity_loss moment (lane T3, V3: Hardened)."""
     k = res.kind
     common = dict(name=res.investigator_name, before=res.luck_before, cost=res.luck_cost, after=res.luck_after)
     if k == "scratch":
-        text = render("pp_done_scratch", lang, die=res.dice[0] if res.dice else "-", hp_before=res.hp_before,
+        text = render("pp_done_scratch" if archive else "con1d_scratch", lang, die=res.dice[0] if res.dice else "-", hp_before=res.hp_before,
                       heal=res.heal, hp_after=res.hp_after, max=res.hp_max, **common)
     elif k == "avoid_death":
-        text = render("pp_done_avoid_death", lang, die=res.dice[0] if res.dice else "-",
+        text = render("pp_done_avoid_death" if archive else "con1d_avoid_death", lang, die=res.dice[0] if res.dice else "-",
                       bonus=R.AVOID_DEATH_HEAL_BONUS, hp_before=res.hp_before, heal=res.heal, hp_after=res.hp_after,
                       max=res.hp_max, **common)
     elif k == "ignore_fumble":
-        text = render("pp_done_ignore_fumble", lang, **common)
+        text = render("pp_done_ignore_fumble" if archive else "con1d_ignore_fumble", lang, **common)
     elif k == "halve_sanity":
-        lines = [render("pp_done_sanity", lang, loss=res.sanity_loss, final=res.sanity_loss_after, **common)]
+        lines = [render("pp_done_sanity" if archive else "con1d_sanity", lang, loss=res.sanity_loss, final=res.sanity_loss_after, **common)]
         if res.hardened_half is not None:
             lines.append(render("b16n_hardened_halved", lang, name=res.investigator_name, rolled=res.sanity_loss,
                                 loss=res.hardened_half))
@@ -646,14 +646,15 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: S
         if res.resilient_points:
             lines.append(render("pp_done_sanity_resilient", lang, tag=tag("auto"), points=res.resilient_points))
         if res.san_before is not None and res.san_after is not None:     # lane Rs2: the bot applied the loss
-            lines.append(render("pp_san_bot", lang, tag=tag("auto"), old=res.san_before, new=res.san_after))
+            if archive:
+                lines.append(render("pp_san_bot", lang, tag=tag("auto"), old=res.san_before, new=res.san_after))
             from cocbot.ui.quick_adjust_text import SANITY_REMINDER_LOSS
             if res.san_before - res.san_after >= SANITY_REMINDER_LOSS and insanity_line:   # lane S2: not with Roll INT
                 lines.append(render("qa_san_insanity", lang, loss=res.san_before - res.san_after))
         lines += moment_lines(talents, "sanity_loss", lang, keeper_applies(context=campaign_name))
         text = "\n".join(lines)
     elif k == "stay_conscious":
-        text = render("pp_done_conscious", lang, round=res.round_number, **common)
+        text = render("pp_done_conscious" if archive else "con1d_conscious", lang, round=res.round_number, **common)
         # sweep W, W2 (p. 61): what the round bought, and who puts the mark back
         if getattr(res, "campaign_id", None) is None:
             text += "\n" + render("sw_w_conscious_personal", lang, name=res.investigator_name)
@@ -663,7 +664,7 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: S
             text += "\n" + render("sw_w_conscious_kept", lang, name=res.investigator_name)
     elif k == "talent_spend":
         key = res.talent_key or ""
-        done = [render("pp_done_talent", data_lang(lang), tag=tag("auto"), talent=talent_display(key), **common)]
+        done = [render("pp_done_talent" if archive else "con1d_spend", data_lang(lang), tag=tag("auto"), talent=talent_display(key), **common)]
         if getattr(res, "talent_roll", None) is not None:    # fx13c: the attack the payment went to
             done.append(render("fx13c_hh_done_for", lang, id=res.talent_roll))
         text = "\n".join(done + (talent_luck_lines(key, lang, keeper_applies(context=campaign_name)) if manual
@@ -707,11 +708,7 @@ def recovery_text(res, lang: str) -> str:
         lines = [render("lk_recover_line_gain", lang, name=res.investigator_name, roll=res.recovery_roll,
                         luck=res.luck_before, die=res.recovery_dice[0] if res.recovery_dice else res.luck_gain)]
         if res.luck_after < res.luck_before + res.luck_gain:
-            lines.append(render("pp_recover_capped", lang, before=res.luck_before, gain=res.luck_gain,
-                                sum=res.luck_before + res.luck_gain, after=res.luck_after, max=R.LUCK_MAX))
-        else:
-            lines.append(render("pp_recover_total", lang, before=res.luck_before, gain=res.luck_gain,
-                                after=res.luck_after))
+            lines.append(render("cs_s_recover_capped", lang, max=R.LUCK_MAX, real=res.luck_after - res.luck_before))
         return "\n".join(lines)
     flat = 10 if res.recovery_beat_luck else 5
     verdict = render("pp_recover_higher" if res.recovery_beat_luck else "pp_recover_not_higher", lang)
@@ -723,15 +720,11 @@ def recovery_text(res, lang: str) -> str:
     if getattr(res, "talents_suspended", False):        # B10 fix, T6: Lucky held, not added (Amnesia)
         lines.append(render("am_lucky_off", lang, name=res.investigator_name))
     if res.luck_after < res.luck_before + res.luck_gain:
-        lines.append(render("pp_recover_capped", lang, before=res.luck_before, gain=res.luck_gain,
-                            sum=res.luck_before + res.luck_gain, after=res.luck_after, max=R.LUCK_MAX))
-    else:
-        lines.append(render("pp_recover_total", lang, before=res.luck_before, gain=res.luck_gain,
-                            after=res.luck_after))
+        lines.append(render("cs_s_recover_capped", lang, max=R.LUCK_MAX, real=res.luck_after - res.luck_before))
     return "\n".join(lines)
 
 
-def recovery_table(recovery, campaign_name: str, lang: str, standard: bool = False) -> str:
+def recovery_table(recovery, campaign_name: str, lang: str, standard: bool = False, *, archive=False) -> str:
     """The Keeper's table for a CampaignRecovery: one row per hero. Each row's dice show every term of
     its formula, the flat part and the Lucky die included, so they add up to the gain (CX5). The table
     has no length limit of its own: it is sent through ``split_message`` (CX9). ``standard`` (lane Lk): the
@@ -742,7 +735,7 @@ def recovery_table(recovery, campaign_name: str, lang: str, standard: bool = Fal
     for r in recovery.results:
         if getattr(r, "recovery_rule", None) == "coc7e":
             if r.recovery_beat_luck:
-                row = render("lk_recover_row_gain", lang, name=r.investigator_name, roll=r.recovery_roll,
+                row = render("lk_recover_row_gain" if archive else "con1d_lk_gain", lang, name=r.investigator_name, roll=r.recovery_roll,
                              luck=r.luck_before, die=r.recovery_dice[0] if r.recovery_dice else r.luck_gain,
                              gain=r.luck_gain, before=r.luck_before, after=r.luck_after)
                 if r.luck_after < r.luck_before + r.luck_gain:      # closing sweep S, S-5: the gain received
@@ -757,7 +750,7 @@ def recovery_table(recovery, campaign_name: str, lang: str, standard: bool = Fal
         if r.lucky_die is not None:
             terms.append(str(r.lucky_die))
             formula = f"{formula} + 1D{sides}"
-        row = render("pp_recover_row", lang, name=r.investigator_name, roll=r.recovery_roll,
+        row = render("pp_recover_row" if archive else "con1d_pp_gain", lang, name=r.investigator_name, roll=r.recovery_roll,
                      luck=r.luck_before, formula=formula, dice=" + ".join(terms), gain=r.luck_gain,
                      before=r.luck_before, after=r.luck_after)
         if r.luck_after < r.luck_before + r.luck_gain:          # closing sweep S, S-5: the gain received
@@ -806,10 +799,12 @@ def wound_text(name: str, w, campaign_name: Optional[str], lang: str, talents: S
     """The full arithmetic for a preview, a personal wound or a cost."""
     from cocbot.ui.quick_adjust_text import format_hit
     hit = format_hit(lang, name=name, wound=w, already_dead=already_dead)
-    lines = [hit.change, hit.outcome,
+    lines = [hit.outcome,
              render("pp_wound_rule", lang),
              render("pp_wound_note_applied" if applied else "s1_wound_note_zero" if judged else "pp_wound_note_lookup",
                     lang)]
+    if not applied:
+        lines.insert(0, hit.change)
     if w.outcome == "dead" and campaign_name is None:   # sweep W, W8: in a campaign the Dead mark's lines say it
         lines.append(render("sw_w_blaze", lang))
     return "\n".join(lines + moment_lines(talents, "wound", lang, keeper_applies(context=campaign_name)))
@@ -832,11 +827,7 @@ def heal_text(res, lang: str) -> str:
                else render("pp_heal_extreme", lang, amount=amount))
         lines = [render(f"pp_heal_{res.heal_kind}", lang, name=name, how=how)]
     if hp + amount > hp_max:
-        lines.append(render("pp_heal_hp_capped", lang, hp=hp, amount=amount, sum=hp + amount, max=hp_max,
-                            new=new_hp))
-    else:
-        lines.append(render("pp_heal_hp", lang, hp=hp, amount=amount, new=new_hp, max=hp_max))
-    # lane Rs2: the healing is written in a campaign too (logged in its history)
+        lines.append(render("con1d_healing_limit", lang, amount=amount, max=hp_max))
     if not res.heal:
         lines.append(render("pp_heal_at_max", lang))
     else:

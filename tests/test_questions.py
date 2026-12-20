@@ -5,6 +5,7 @@ from pathlib import Path
 
 # Outside the resource/condition workflows, or forwarding to a question on another view.
 EXCEPTIONS = {
+    "announcer": "View Modal",
     "age_views": "AgeModal AgeSplitModal",
     "ammo_views": "ReloadView SizeModal TargetView",
     "arrange_views": "ArrangeView",

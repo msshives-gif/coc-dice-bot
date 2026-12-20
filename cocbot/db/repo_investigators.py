@@ -8,6 +8,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Dict, Iterable, List, Mapping, Optional, Tuple
 
+from cocbot.db.sheet_outbox import copying
 from cocbot.characters.models import CHAR_COLUMNS, HeldTalent, Investigator
 
 NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
@@ -193,6 +194,7 @@ def _columns(conn: sqlite3.Connection, table: str) -> List[str]:
     return [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
 
 
+@copying()
 def copy_investigator(conn: sqlite3.Connection, source_id: int, fields: Mapping[str, object]) -> int:
     """A new investigator with every column and every sheet row of ``source_id`` (talents in their order),
     and ``fields`` (name, status, ...) in place of the source's. Every column is read from the table, so a

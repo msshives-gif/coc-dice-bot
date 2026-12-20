@@ -18,6 +18,7 @@ import asyncio
 import logging
 from typing import Optional
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
@@ -486,7 +487,9 @@ class FatalPickView(Question, OwnedView):
             await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
             await post_followup(interaction, text, view)
         else:
-            await interaction.response.edit_message(content=text, view=view, allowed_mentions=discord.AllowedMentions.none())
+            receipt = announcer.Receipt()
+            await interaction.response.edit_message(content=receipt.with_text(text), view=view, allowed_mentions=discord.AllowedMentions.none())
+            receipt.claim()
         await _redraw_roll(self.parent, self.roll_message)
         return True
 
@@ -701,11 +704,8 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
     if res.replayed:
         await _say(interaction, f"{render('pp_replayed', lang)}\n{text}")
         return
-    public = res.campaign_id is not None
-    parts = split_message(text)
-    await interaction.response.send_message(parts[0], ephemeral=not public)
-    for part in parts[1:]:
-        await interaction.followup.send(part, ephemeral=not public)
+    from apps.discord_bot.pulp_cog import send_parts
+    await send_parts(interaction, text, public=res.campaign_id is not None)
     await _redraw_roll(parent, getattr(interaction, "message", None))
 
 
@@ -905,8 +905,7 @@ class HealPickView(Question, OwnedView):
         await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
         try:
             extra = {"view": view} if view is not None else {}
-            hold(view, await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none(),
-                                                       **extra))
+            await announcer.post(interaction, text, view)
         except discord.HTTPException:
             log.warning("Could not post the healing of roll %s", self.roll_id)
             await interaction.followup.send(f"{render('pp_post_failed', self.lang)}\n{text}"[:2000], ephemeral=True)
@@ -999,8 +998,7 @@ class WakeView(QuestionView):
             return
         self.wake_button.disabled = True
         self.stop()
-        await interaction.response.send_message(render("b16s_woke", self.lang, name=self.name),
-                                                allowed_mentions=discord.AllowedMentions.none())
+        await announcer.post(interaction, render("b16s_woke", self.lang, name=self.name))
         message = getattr(interaction, "message", None) or self.message
         if message is not None:
             try:
@@ -1061,8 +1059,8 @@ async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amou
         from apps.discord_bot.pulp_psychic import show_pending
         await show_pending(parent, interaction, p, lang, bool(roll.private))
     else:
-        await interaction.response.send_message(payment_text(p, lang)[:2000], ephemeral=bool(roll.private),
-                                                allowed_mentions=discord.AllowedMentions.none())
+        from apps.discord_bot.pulp_psychic import _send
+        await _send(interaction, payment_text(p, lang), bool(roll.private))
     await _redraw_roll(parent, parent_message(parent, interaction))
 
 
@@ -1200,7 +1198,7 @@ async def drop_buttons(view) -> None:
     if getattr(view, "run_buttons", None):
         from cocbot.pulp.runs import QUIET_SECONDS
         if view.timeout and view.timeout < QUIET_SECONDS:
-            keep = discord.ui.View(timeout=QUIET_SECONDS - view.timeout)
+            keep = announcer.View(timeout=QUIET_SECONDS - view.timeout)
             for button in view.run_buttons:
                 view.remove_item(button)
                 keep.add_item(button)
@@ -1216,7 +1214,7 @@ def shown_view(view):
     return getattr(view, "joined", None) or view
 
 
-class JoinedView(discord.ui.View):
+class JoinedView(announcer.View):
     """Lane MS: two views' buttons on one message (a change that marks a hero dying and loses Sanity at once). Each
     button keeps its own view's interaction_check (run before its callback), callback and on_error, and a press that
     closes its own view redraws the message with this whole view (shown_view). Each part keeps its own life (B10 fix,
@@ -1468,7 +1466,10 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
     kwargs = {"embed": embed, "allowed_mentions": discord.AllowedMentions.none()}
     if view is not None:
         kwargs["view"] = view
-    hold(view, await interaction.response.send_message(**kwargs))     # public, as before: the table sees it
+    changes = announcer.Receipt()
+    changes.attach(embed)
+    hold(view, await interaction.response.send_message(**kwargs))
+    changes.claim()
     if args is not None:            # fix run FX15W, W-6: a list weapon not on the player's sheet: asked of the Keeper
         from apps.discord_bot.weapon_pick_views import offer_add_for
         await offer_add_for(db_path, interaction, roll, lang, player=r[0], campaign_id=int(campaign_id))
@@ -1917,12 +1918,8 @@ async def drop_stale(interaction, view):
     if not keys:
         return True
     text = unfit_line(name, hp, keys, lang)
-    none = discord.AllowedMentions.none()
     try:
-        if interaction.response.is_done():
-            await interaction.followup.send(text, allowed_mentions=none)
-        else:
-            await interaction.response.send_message(text, allowed_mentions=none)
+        await announcer.post(interaction, text)
     except discord.HTTPException:
         log.warning("Could not post a removed mark")
     return True
@@ -1948,8 +1945,7 @@ async def post_followup(interaction: discord.Interaction, text: str, view=None) 
     """Lane S1: a public line after a button's own answer (its view held, so its buttons go when it times out)."""
     extra = {"view": view} if view is not None else {}
     try:
-        hold(view, await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none(),
-                                                   **extra))
+        await announcer.post(interaction, text, view)
     except discord.HTTPException:
         log.warning("Could not post a state line")
 
@@ -2163,9 +2159,12 @@ async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: s
         view = StabilisedView(ctx, u.campaign_id, u.investigator_id, u.name, key)
     extra = {"view": view} if view is not None and view.children else {}
     try:
-        sent = await interaction.followup.send(undone_text(u, lang)[:2000], ephemeral=private,
-                                               allowed_mentions=discord.AllowedMentions.none(), **extra)
-        hold(extra.get("view"), sent)
+        if private:
+            sent = await interaction.followup.send(undone_text(u, lang)[:2000], ephemeral=True,
+                                                   allowed_mentions=discord.AllowedMentions.none(), **extra)
+            hold(extra.get("view"), sent)
+        else:
+            await announcer.post(interaction, undone_text(u, lang), extra.get("view"))
     except discord.HTTPException:
         log.warning("Could not post an undone judgement (roll %s)", u.roll_id)
 
@@ -2179,7 +2178,7 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
                   natural=shown_numbers(roll, True), effective=shown_numbers(roll),
                   level=render(f"lvl_{outcome(roll).rolled.name}", lang))
     try:
-        await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
+        await announcer.post(interaction, text)
         return
     except discord.HTTPException:
         log.warning("Could not post the Luck correction for roll %s", roll.id)
@@ -2228,8 +2227,7 @@ async def treat_recorded(parent, interaction, lang, patient_id):
     except CharacterError as exc:
         await reply_error(interaction, exc, ctx_for(parent.db_path, interaction, lang))
         return
-    await interaction.response.send_message(treat_text(done, lang, parent.db_path),
-                                            allowed_mentions=discord.AllowedMentions.none())
+    await announcer.post(interaction, treat_text(done, lang, parent.db_path))
     await _redraw_roll(parent, interaction.message)
 
 
@@ -2300,7 +2298,7 @@ def treat_text(t, lang: str, db_path: str = "") -> str:
                 kept = days_kept(conn, t.result.campaign.id)
         lines += [render("b16s_psy_month_counted", lang, days=MONTH_DAYS) if kept else render("am_psy_std_month", lang),
                   render("am_psy_std_play", lang)]
-    return "\n".join(lines)
+    return "\n".join(filter(None, lines))
 
 
 class PatientPickView(Question, OwnedView):
@@ -2395,8 +2393,7 @@ class PatientPickView(Question, OwnedView):
             await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
         from apps.discord_bot.sanity_day_views import send_parts
         try:
-            await send_parts(interaction.followup.send, interaction.followup.send, text, view,
-                             allowed_mentions=discord.AllowedMentions.none())
+            await announcer.post(interaction, text, view)
         except discord.HTTPException:
             log.warning("Could not post the Psychoanalysis result of roll %s", self.roll_id)
             await interaction.followup.send(f"{render('pp_post_failed', self.lang)}\n{text}"[:2000], ephemeral=True)

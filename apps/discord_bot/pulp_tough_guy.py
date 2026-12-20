@@ -24,6 +24,7 @@ import logging
 from dataclasses import dataclass
 from typing import Awaitable, Callable, List, Optional
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
@@ -208,7 +209,7 @@ class ToughGuyButtons:
         if isinstance(who, Msg):
             await _say(interaction, f"⚠️ {localize(who, lang)}")
             return
-        view = discord.ui.View(timeout=15 * 60)
+        view = announcer.View(timeout=15 * 60)
         mine = ToughGuyButtons(self.db_path, lang, self.about, self.changed, fixed=who[0],
                                post_message=getattr(interaction, "message", None))
         mine.place(view)
@@ -361,7 +362,7 @@ class ToughGuyButtons:
         none = discord.AllowedMentions.none()
         first = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
         try:
-            await send_parts(first, interaction.followup.send, text, view, allowed_mentions=none)
+            await announcer.post(interaction, text, view)
         except discord.HTTPException:
             log.warning("Could not post a hit taken again with Tough Guy")
 

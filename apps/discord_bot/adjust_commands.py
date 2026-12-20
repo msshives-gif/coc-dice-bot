@@ -1,15 +1,12 @@
-"""Lane Rs1: `/adjust` (a player's own campaign investigator) and `/keeper adjust` (the Keepers).
-
-Both hand the change to the one writer, cocbot.campaigns.quick_adjust. A player's change is posted in the channel; a
-Keeper's is posted in a channel linked to that campaign unless `quiet` is set, and shown only to the Keeper anywhere
-else. An MP shortfall or a possible bout asks before writing. The Keeper can revert changes from History.
-"""
+"""Campaign adjustments use one writer. Only explicit quiet changes stay private."""
 from __future__ import annotations
 
 import logging
 from typing import List, Optional
 
 import discord
+
+from apps.discord_bot import announcer
 from discord import app_commands
 
 from apps.discord_bot.views import reply_error
@@ -109,8 +106,7 @@ def hit_choice(conn, ctx, interaction, cid, inv, raw, write, post, *, private=Fa
 async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, quiet=False, console=False, bout=None):
     actor = interaction.user.id
     with get_conn(ctx.db_path) as conn:
-        here = CampaignService(conn).campaign_for_channel(ctx.channel_id)
-        public = bool(here and here.id == cid and not quiet)
+        public = not quiet
 
         def write(tx, values, **options):
             result = (keeper_adjust(tx, actor, cid, inv.id, values, reason, quiet, **options) if keeper else
@@ -252,7 +248,6 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
             from cocbot.campaigns.sanity_bouts import typed_loss_bout      # batch 14 S-2: asked before writing
             found = typed_loss_bout(conn, camp.id, iid, san)
             entry = svc.entry(interaction.user.id, camp.id, iid) if found is not None else None
-            here = svc.campaign_for_channel(channel)
             if hp and not found:
                 inv = svc.entry(interaction.user.id, camp.id, iid).investigator
                 if await _typed_hit(ctx, interaction, camp.id, inv, raw, reason, keeper=True, quiet=quiet):
@@ -262,8 +257,7 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
         return
     keeper = interaction.user.id
     if entry is not None:
-        # fix run FX14L, FL-3: a quiet change, or one made outside the campaign's channel, stays with the Keeper
-        public = here is not None and here.id == camp.id and not quiet
+        public = not quiet
 
         def write(conn, with_san: bool, values_raw=raw, **options):
             values = _without_san(values_raw, with_san)
@@ -303,8 +297,10 @@ async def _keeper_write(db_path: str, interaction: discord.Interaction, ctx, kee
     if not res.changes:
         await _say(interaction, render("qa_nothing", ctx.lang))
         return
-    public = (here is not None and here.id == res.campaign.id and not quiet
+    public = (not quiet
               and (res.posted or bool(res.states)))           # a hit at 0 that set a state, both rulesets
+    if public and (not here or here.id != campaign_id):
+        await _say(interaction, render("kp_applied", ctx.lang))
     await _post(db_path, interaction, res, ctx.lang, public=public, actor=keeper, said=said, assessed=news)
 
 
@@ -511,27 +507,15 @@ def restore_adjustment(conn, db, q, lang):
 async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, public: bool,
                 actor: Optional[object] = None, said: Optional[str] = None, followed=None,
                 tough: bool = True, console: bool = False, assessed=None) -> None:
-    """The result. Lane S1: a public post that marks a hero dying carries that player's buttons. Lane S2: what a Sanity
-    loss brings (the day's total, insanity, Roll INT on a public post). One change that does both carries both
-    (pulp_next.join_views). Batch 14 S-2: after the bout question, said (the Keeper's answer) comes first and the post
-    goes out as a follow-up; actor is who typed the change. Batch 15, lane T: a public hit-point loss to a hero with Tough
-    Guy carries its buttons (pulp_tough_guy.typed_view; tough False: the hit taken again, whose first post keeps them)."""
-    from apps.discord_bot.sanity_day_views import send_parts, send_post
     actor = interaction.user.id if actor is None else actor
     text, joined = post_content(db_path, res, lang, public, actor, str(interaction.id), followed, tough, assessed)
-    if console:
-        from apps.discord_bot.keeper_views import announce
-        if not interaction.response.is_done():
-            await _say(interaction, render("kp_applied", lang))
-        await announce(interaction, db_path, res.campaign.id, "\n".join(filter(None, (said, text))), lang, joined)
-        return
-    if said is not None and not interaction.response.is_done():
-        text, said = f"{said}\n{text}", None
-    if said is not None or interaction.response.is_done():
-        text = text if said is None else f"{said}\n{text}"
-        await send_parts(interaction.followup.send, interaction.followup.send, text, joined, ephemeral=not public)
-        return
-    await send_post(interaction, text, joined, ephemeral=not public)
+    if console and not interaction.response.is_done():
+        await _say(interaction, render("kp_applied", lang))
+    receipt = announcer.Receipt(iid=res.investigator.id, asked={c.field: c.asked for c in res.changes})
+    if not receipt.text and not public:
+        await _say(interaction, "\n".join(filter(None, (said, text))))
+    elif text or joined or said or (receipt.req and receipt.req.quiet) or any(c.stopped for c in res.changes):
+        await announcer.post(interaction, "\n".join(filter(None, (said, text))), joined, receipt=receipt)
 
 
 def post_content(db_path, res, lang, public, actor, key, followed=None, tough=True, assessed=None):
@@ -561,7 +545,7 @@ def post_content(db_path, res, lang, public, actor, key, followed=None, tough=Tr
             hit = None  # the standard Major Wound or Dying view already owns this check
     con = con_view(db_path, res.campaign.id, res.investigator.id, hit, lang, key) \
         if public else None                 # a big hit above 0: the player's Roll CON (as /pulp wound's)
-    text = with_lines(result_text(res, lang, insanity_line=news is None, final=marks), lines, res.reason)
+    text = with_lines(result_text(res, lang, insanity_line=news is None, final=marks), lines).strip()
     hit_receipt = (res.prior_hp or res).receipt
     if hit_receipt and hit_receipt.damage:
         from cocbot.ui.quick_adjust_text import armour_note

@@ -22,6 +22,7 @@ import logging
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
@@ -298,10 +299,8 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 from cocbot.campaigns.sanity_day import assess
                 news = assess(conn, actor_id, target.campaign_id, inv.id, res.san_event, lang)
                 text = result_text(res, lang, insanity_line=news is None)
-                if res.reason:
-                    text, _, last = text.rpartition("\n")
-                    reason_line = [last]
-                lines.append(text)
+                if text:
+                    lines.append(text)
                 if halving:             # batch 15 J-2: a standard 7e campaign's Battered (Keeper Rulebook p. 159)
                     from cocbot.rulesets import PULP
                     std = svc.channel_rules(target.campaign_id)[1].ruleset != PULP
@@ -345,13 +344,12 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 isvc.set_resources(actor_id, inv.id, **values)
             from cocbot.ui.quick_adjust_text import format_hit
             lines += [format_hit(lang, change=q, source="table").change if q.field == "hp"
-                      else change_line(q, lang) for q in shown]
+                      else change_line(q, lang) for q in shown if not q.applied]
         if pow_change is not None:
             isvc = InvestigatorService(conn)
             old = int(inv.characteristics.get("POW") or 0)
             top = generation.investigator_max(inv, "POW")     # fix FX16N, N-1: a finished hero's POW may pass 99
             new = max(generation.CHARACTERISTIC_MIN, min(max(top, old), old + pow_change.delta))
-            follow: List[str] = []
             if new != old:
                 from cocbot.campaigns.sheet_log import followed
                 before = isvc.get(inv.owner_user_id, inv.id)
@@ -360,13 +358,12 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 if target.campaign_id is not None:
                     svc = CampaignService(conn)
                     svc._log(target.campaign_id, actor_id, "pulp_pow", inv.id, "pow", old, new, reason[:200])
-                    from cocbot.campaigns.keeper_sheet import follow_change, follow_lines
-                    fol = follow_change(conn, actor_id, target.campaign_id, isvc, before,
+                    from cocbot.campaigns.keeper_sheet import follow_change
+                    follow_change(conn, actor_id, target.campaign_id, isvc, before,
                                         render("fxclp_table_reason", "en", old=old, new=new, reason=reason)[:200])
                     conn.commit()
-                    follow = follow_lines(conn, fol, inv.name, lang)
-            lines.append(_pow_line(old, new, lang))
-            lines += follow
+            if new == old:
+                lines.append(_pow_line(old, new, lang))
     def finish():
         # These views read the committed sheet and conditions on separate connections.
         if res is not None:
@@ -552,7 +549,7 @@ class TableNextView(QuestionView):
                 await self._done(interaction, button)
                 return
             text = "\n".join(filter(None, (note, finish())))
-            await send_parts(it.response.send_message, it.followup.send, text, join_views(*views), ephemeral=cid is None)
+            await announcer.post(it, text, join_views(*views))
             await self._done(interaction, button)
 
         with get_conn(self.db_path) as conn:
@@ -620,7 +617,7 @@ class TableNextView(QuestionView):
             said = render("fx13z_bout_over_said" if over else "fx18f4_still", self.lang, name=self.target.name)
             text = said + "\n" + text
             first = interaction.followup.send
-        await send_parts(first, interaction.followup.send, text, join_views(*views), ephemeral=cid is None)
+        await announcer.post(interaction, text, join_views(*views))
         await self._done(getattr(question, "source_press", None) if question else interaction, b)
 
     # --- batch 16 S-7: Robbed's Luck roll ------------------------------------------------------------------------
@@ -689,7 +686,7 @@ class TableNextView(QuestionView):
                           render("fx13s_pick_rolled", self.lang, name=self.target.name)])
         view = None
         if self.condition_button is not None and id(self.condition_button) not in self.used:
-            view = discord.ui.View(timeout=PANEL_TIMEOUT)
+            view = announcer.View(timeout=PANEL_TIMEOUT)
             add = discord.ui.Button(label=label("nt_btn_condition", self.lang, 80), emoji="📌",
                                     style=discord.ButtonStyle.secondary)
 
@@ -705,7 +702,7 @@ class TableNextView(QuestionView):
             add.callback = press  # type: ignore[assignment]
             view.add_item(add)
         from apps.discord_bot.pulp_next import hold
-        hold(view, await interaction.response.send_message(text[:2000], **({"view": view} if view else {})))
+        await announcer.post(interaction, text, view)
         await self._done(interaction, b)
 
     async def add_condition(self, interaction: discord.Interaction, b: discord.ui.Button, picked: Optional[str]) -> None:
@@ -727,10 +724,10 @@ class TableNextView(QuestionView):
             self.used.discard(id(b))
             await reply_error(interaction, e, self._ctx(interaction))
             return
-        added = render("nt_condition_added", self.lang, name=self.target.name, label=condition.shown(self.lang))
+        added = ""
         if self.entry.condition.pick in ("phobia", "mania"):     # closing sweep S, S-8: its effect while insane
             added += "\n" + render(f"cs_s_{self.entry.condition.pick}_note", self.lang, name=self.target.name)
-        await interaction.response.send_message(added)
+        await announcer.post(interaction, added)
         await self._done(interaction, b)
 
     # --- T5 -------------------------------------------------------------------------------------------------------
@@ -755,8 +752,7 @@ class TableNextView(QuestionView):
                 self.used.discard(id(b))
                 await reply_error(interaction, e, self._ctx(interaction))
                 return
-            await interaction.response.send_message(talent_change_text(change, self.lang, names)[:2000],
-                                                    ephemeral=self.target.campaign_id is None)
+            await announcer.post(interaction)
             await self._done(interaction, b)
             from apps.discord_bot.pulp_talent_choice import ask_choice          # lane Hc: its choice, asked now
             await ask_choice(interaction, self.db_path, self.lang, self.target.inv.id, change.talent_key,
@@ -938,7 +934,7 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         from apps.discord_bot.pulp_next import join_views
         view = join_views(view, am_view)
     from apps.discord_bot.sanity_day_views import send_post       # a long post goes on in more messages
-    await send_post(interaction, "\n".join(lines), view)
+    await announcer.post(interaction, "\n".join(lines), view)
     await _redraw_roll(parent, getattr(interaction, "message", None))
 
 

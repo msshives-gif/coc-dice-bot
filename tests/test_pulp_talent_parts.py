@@ -264,7 +264,7 @@ class TalentCommandTests(_PlayHelpers):
         self.assertIn("Then yours to apply:", prompt)
         self.assertIn("✋ Manual · **Tough Guy**: Up to 5 points of the damage taken in one round", prompt)
         post = self.public(press)
-        self.assertIn("🤖 Auto · **Tough Guy**: ✨ **Ada** paid its Luck: 50 − 10 = 40.", post)
+        self.assertIn("🤖 Auto · **Tough Guy** · **Ada** paid 10 Luck.", post)
         self.assertIn("✋ Manual · **Tough Guy**: Up to 5 points", post)
         self.assertIn("/pulp wound", post)
         self.give("resilient")
@@ -292,7 +292,7 @@ class TalentCommandTests(_PlayHelpers):
         self.assertIn("🤖 Auto · **Resilient** talent: 2 more Luck removes 2 more points", prompt)
         post = self.public(press)
         self.assertIn("🤖 Auto · **Resilient**: 2 more points removed for 2 Luck.", post)
-        self.assertIn("🤖 Auto · The bot subtracts the remaining loss from SAN", post)       # lane Rs2
+        self.assertNotIn("SAN 45 →", post)  # the loss was reduced to zero
         self.set_res(luck=4)
         play.feed(36, 3, 7, 6)
         text = play.text_of(self.pulp_cmd("recover", play.it(play.ALICE)))
@@ -300,10 +300,11 @@ class TalentCommandTests(_PlayHelpers):
 
     def test_t2e_mythos_knowledge_receipt_says_what_the_bot_changed(self):
         self.set_res(san=95)
-        call = self.pulp_cmd("talent_add", play.it(play.ALICE), "mythos_knowledge", play.choice("pulp"))
-        text = play.text_of(call)
-        self.assertIn("🤖 Auto · **Mythos Knowledge**: Cthulhu Mythos 0 → 10.", text)
-        self.assertIn("🤖 Auto · **Mythos Knowledge**: current SAN 95 → 89", text)
+        i = play.it(play.ALICE)
+        self.pulp_cmd("talent_add", i, "mythos_knowledge", play.choice("pulp"))
+        text = i.followup.calls[0][0][0]
+        self.assertIn("Cthulhu Mythos — → 10", text)
+        self.assertIn("SAN 95 → 89", text)
         self.assertEqual(self.inv().san_current, 89)
         call = self.pulp_cmd("talent_add", play.it(play.ALICE), "keen_vision", play.choice("pulp"))
         self.assertNotIn("🤖", play.text_of(call))                             # control: nothing changed by the bot

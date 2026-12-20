@@ -565,9 +565,9 @@ class ScreenTests(spec_tests.ScreenTests):
         self.arun(self.cog.skill.callback(self.cog, it, "Language (French)", 40, str(a)))
         it = fake_interaction(OWNER)
         self.arun(self.cog.skill.callback(self.cog, it, "language (FRENCH)", investigator=str(a)))   # value left out
-        text = it.response.calls[0][1][0]
+        text = it.followup.calls[0][0][0]
         self.assertIn("Language (French)", text)
-        self.assertIn("cleared", text)
+        self.assertIn("40 → —", text)
         self.assertNotIn("None", text)
         self.assertNotIn("language_foreign__french", self.get(a).skills)
 
@@ -673,7 +673,7 @@ class ScreenTests(spec_tests.ScreenTests):
         self.arun(self.cog.skill.callback(self.cog, it, "Language (French)", 40, str(a)))
         it = fake_interaction(OWNER)
         self.arun(self.cog.skill.callback(self.cog, it, "language (FRENCH)", None, str(a)))
-        text = it.response.calls[0][1][0]
+        text = it.followup.calls[0][0][0]
         self.assertIn("Language (French)", text)
         with self.conn() as conn:
             self.assertIsNone(conn.execute("SELECT 1 FROM skill_defs WHERE key = 'language_foreign__french'").fetchone())

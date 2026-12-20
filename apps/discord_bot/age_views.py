@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
@@ -213,7 +214,7 @@ class AgeStepView(Question, StepView):
         await self.show(interaction, "occupation" if self.status == age_rules.PENDING else None)
 
 
-class AgeSplitModal(discord.ui.Modal):
+class AgeSplitModal(announcer.Modal):
     """One box per characteristic the band takes from, prefilled with what was sent or an even split."""
 
     def __init__(self, parent: AgeStepView, band: age_rules.Band, chars: Mapping[str, Optional[int]]):
@@ -242,7 +243,7 @@ class AgeSplitModal(discord.ui.Modal):
         await self.parent.on_error(interaction, error, None)
 
 
-class AgeModal(discord.ui.Modal):
+class AgeModal(announcer.Modal):
     """The age alone, from the Age step."""
 
     def __init__(self, parent: AgeStepView, age: Optional[int]):

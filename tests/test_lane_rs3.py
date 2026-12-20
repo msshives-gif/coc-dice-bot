@@ -170,7 +170,7 @@ class LaneRs3Tests(rs.RsBase):
         self.assertIn("37 → 41", play.text_of(prompt))
         play.PulpDiscordTests.confirm(self, prompt, ALICE, channel=TABLE)
         text = posted.edits[-1]["content"]
-        self.assertIn("spent 16 Luck (Luck 50 → 34): the loss is **4** instead of 8", text)
+        self.assertIn("spent 16 Luck and the loss is **4** instead of 8", text)
         self.assertIn("SAN 37 → 41 of 99 (+4)", text)                       # SAN as it is now
         self.assertNotIn("5 or more", text)
         self.assertEqual(self.values()[2:], (41, 34))

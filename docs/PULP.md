@@ -433,7 +433,7 @@ who names no one gets a plain result. The result names that investigator. What a
   Battered and the loss of a temporary First Aid point are not injuries.
   In a campaign a Keeper applies these changes through the
   `/keeper adjust` writer. The post shows the result and History allows a revert. POW goes through the sheet
-  writer (up to 200 after creation) with a separate History entry. Outside a campaign the player applies the change privately to their sheet.
+  writer (up to 200 after creation) with a separate History entry. Outside a campaign the player applies the change to their sheet and the change posts where they pressed the button.
 - **Add as condition** (campaign only, the Keepers): a Keeper-panel condition from the entry and the rolled duration
   ("Rage, 5 rounds", "Blinded, 4 rounds"); for a phobia or mania the Keeper types which in a one-line form
   ("Phobia: spiders"; fix FX13S, ours: a phobia or mania outlasts the bout, so its condition carries no bout length). Either bout's Amnesia offers
@@ -1415,8 +1415,7 @@ The Keeper can correct the flag without changing Sanity with `/keeper change`, *
   A roll with zero loss offers no button. Enter the loss from the roll, a party prompt or a typed adjustment.
   The loss warns that conversion closes **Reduce with Luck**. If the player can still use it, the Keeper
   must confirm **Convert now** while that reduction is available. The button checks the remaining loss, current game day, participant and
-  Keeper again. A reverted loss cannot trigger belief. The conversion is public in a linked campaign
-  channel even when the Keeper entered the loss privately.
+  Keeper again. A reverted loss cannot trigger belief. The conversion posts where the player confirmed it, even if the original loss was quiet.
 - **Player choice.** On a finished sheet use `/character edit` → **Become a believer** and confirm the
   displayed cost. Use a linked channel for a campaign investigator. The post reports any change to the cost at confirmation.
 - **Cost.** Keep the skill and deduct its value from Sanity, stopping at zero. For a first-hand encounter
@@ -1442,7 +1441,7 @@ The Keeper can correct the flag without changing Sanity with `/keeper change`, *
   by the revert returns with the original duration. Even a free conversion has its own
   reversible line. A standing encounter can trigger belief again after a revert while its button is live
   that day. For expired posts or earlier days use `/keeper change` for belief and `/keeper adjust` for
-  any Sanity still owed. Outside a campaign the sheet changes privately and the player handles the
+  any Sanity still owed. Outside a campaign the sheet change posts where it was made and the player handles the
   consequences by hand.
 
 ### Sanity over a day
@@ -1572,8 +1571,7 @@ and buttons); migration 118.
     day, after a revert too (Sanity 0, above, is the one exception); a crossing while an earlier day's *Indefinitely
     insane* is still held says the investigator is still insane and sets nothing new. One removed by hand on a later
     day is set again when that day's own losses reach that day's fifth: a new day's crossing.
-  - A quiet change's revert (`/keeper adjust quiet:`) stays private, and the Keeper's confirmation carries the same
-    lines the public post would: an insanity withdrawn, a Mythos gain given back or left to adjust by hand.
+  - A revert posts its own changes even when the original adjustment was quiet. It includes any insanity withdrawn and any Mythos gain returned or left to adjust by hand.
   **Roll INT** goes when what is left is under 5, **The Mythos caused it** when its insanity is withdrawn. The INT roll
   comes last: once it is made the loss can no longer be reduced (the INT line says so while both are offered). **Roll
   INT** and **The Mythos caused it** refuse in words once their loss was reverted, reduced under 5, or their insanity
@@ -1624,8 +1622,7 @@ and buttons); migration 118.
   assistant answers it, and the loss is then written as that player's. Fix run FX14L: the question is for the
   investigator and player it was asked about; answered once that investigator is no longer that player's active
   participant in the campaign, both answers are refused in words and nothing is written (FL-2). A quiet `/keeper
-  adjust`, or one made outside the campaign's channel, keeps the question and both answers' results with the Keeper
-  (FL-3). Unanswered, nothing is written and the change is typed again. A therapy fumble also asks (below).
+  adjust` keeps the result with the Keeper. Otherwise the change posts where the answer was given. Unanswered, nothing is written and the change is typed again. A therapy fumble also asks (below).
   A player's **Confirm** on `/pulp sanity` asks in the channel if a bout is open at that press. **Still in the bout**
   costs neither Sanity nor Luck. **The bout is over** closes that bout and applies the confirmed spend together.
   A newer bout makes the question stale. A table's **Apply** also waits for the Keeper before a

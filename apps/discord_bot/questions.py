@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from apps.discord_bot import announcer
 import discord
 
 from cocbot.campaigns import questions as store
@@ -116,15 +117,15 @@ def posted(view, msg):
             conn.commit()
 
 
-class QuestionView(Question, discord.ui.View):
+class QuestionView(Question, announcer.View):
     pass
 
 
-class QuestionModal(Question, discord.ui.Modal):
+class QuestionModal(Question, announcer.Modal):
     pass
 
 
-class ReopenForm(discord.ui.View):
+class ReopenForm(announcer.View):
     """Discord requires another interaction to show a form from a follow-up."""
 
     def __init__(self, form, lang):
@@ -234,7 +235,7 @@ def roll_is_damaged(conn, roll, user):
             or combat.damage_rolled(conn, roll.id) or combat.before_picks(conn, roll))
 
 
-class Pages(discord.ui.View):
+class Pages(announcer.View):
     """If the controls exceed Discord's five rows, open one decision at a time."""
 
     def __init__(self, offers, lang, index=0):
@@ -255,7 +256,7 @@ class Pages(discord.ui.View):
             self.add_item(arrow)
 
 
-class Offers(discord.ui.View):
+class Offers(announcer.View):
     """Present several open questions without losing each one's own interaction check."""
 
     def __init__(self, offers):

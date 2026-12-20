@@ -13,6 +13,7 @@ import dataclasses
 import logging
 from typing import Awaitable, Callable, List, Optional
 
+from apps.discord_bot import announcer
 import discord
 
 from cocbot import combat_pick as P
@@ -120,7 +121,7 @@ def _skill_name(conn, key: str, lang: str) -> str:
     return skill_names(conn, lang).get(key, key)
 
 
-class PickView(discord.ui.View):
+class PickView(announcer.View):
     """The private question (W-1): one select (the sheet's weapons, Unarmed, From the full list…, No weapon); the
     list (a select of the weapons for the skill, or of a search, with Search and Back); No weapon's warning (Roll
     without a weapon, Back). Each answer is taken once."""
@@ -292,7 +293,7 @@ class PickView(discord.ui.View):
         await offer_add(self.db_path, proxy, before, self.lang)
 
 
-class PickSearchModal(discord.ui.Modal):
+class PickSearchModal(announcer.Modal):
     """A weapon's name, or part of one, in English or Chinese (the weapons list's search)."""
 
     def __init__(self, parent: PickView):
@@ -377,7 +378,7 @@ async def offer_add_for(db_path: str, interaction, roll, lang: str, *, player: o
         log.warning("Could not ask to add %s to the sheet", pick.name)
 
 
-class AddView(discord.ui.View):
+class AddView(announcer.View):
     """W-4: Add to the sheet (the weapons list's own writer: SheetRestService.add_weapon with weapon_list.sheet_fields)
     or Not now; answered once."""
 
@@ -439,8 +440,7 @@ class AddView(discord.ui.View):
                     live = got[0] if got is not None else P.live_weapon(tx, self.investigator_id, there)
                     if got is not None and fired and got[1] > 0:
                         before, left = A.take_fired(tx, int(self.roll_id), live, fired)  # type: ignore[arg-type]
-                        text = render("fx16a_add_there_taken", self.lang, weapon=live.name, hero=self.hero,
-                                      before=before, after=left, fired=fired)
+                        text = render("fx16a_add_there", self.lang, weapon=live.name, hero=self.hero)
                     elif got is not None and fired:             # it shows none left: nothing to take
                         text = render("fx16a_add_there_empty", self.lang, weapon=live.name, hero=self.hero,
                                       fired=fired)
@@ -453,7 +453,7 @@ class AddView(discord.ui.View):
                     SheetRestService(tx).add_weapon(actor, self.investigator_id, **fields)
                     if left is not None:
                         A.record_fired(tx, int(self.roll_id), int(size), left)  # type: ignore[arg-type]
-                    text = render("b15w_added", self.lang, weapon=self.pick.name, hero=self.hero)
+                    text = render("kp_applied", self.lang)
                     if family == C.THROWN and size and size > 1:
                         text += "\n" + render("fx18p_carried", self.lang)
                     if left is not None and fired > int(size):

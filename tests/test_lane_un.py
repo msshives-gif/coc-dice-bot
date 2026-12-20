@@ -404,11 +404,11 @@ class UncTests(unittest.TestCase):
         self.arun(modal.on_submit(submit))
         self.assertIn("Saved", submit.response.calls[0][2]["content"])
         ((args, kw),) = submit.followup.calls
-        self.assertEqual(args[0], "📝 **Ada** (Masks):\n• HP 20 → 22 of 24 (+2)\n_First \\*aid\\*_")
+        self.assertEqual(args[0], "**Ada** · HP 20 → 22 of 24 (+2) — _First \\*aid\\*_")
         self.assertFalse(kw.get("ephemeral"))
 
 
-    def test_a_quiet_change_reverted_posts_nothing(self):
+    def test_quiet_does_not_apply_to_a_later_revert(self):
         from apps.discord_bot.keeper_views import render_history
         from apps.discord_bot.views import Ctx
         from cocbot.campaigns.quick_adjust import keeper_adjust
@@ -426,10 +426,10 @@ class UncTests(unittest.TestCase):
             self.assertIn("reverted", str(press.response.calls[0]))
             return [args[0] for args, kw in press.followup.calls if not kw.get("ephemeral")]
 
-        self.assertEqual(change_and_revert(quiet=True), [])
+        self.assertIn("**Ada** · HP 22 → 24", change_and_revert(quiet=True)[0])
         posted = change_and_revert(quiet=False)
         self.assertEqual(len(posted), 1)
-        self.assertIn("reverted a change to **Ada**", posted[0])
+        self.assertIn("**Ada** · HP 22 → 24", posted[0])
 
 
 for _name in ("arun", "conn", "keeper_cmd", "campaign", "check"):

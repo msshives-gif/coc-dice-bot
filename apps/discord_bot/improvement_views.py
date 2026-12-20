@@ -10,6 +10,8 @@ from typing import Dict, Optional
 
 import discord
 
+from apps.discord_bot import announcer
+
 from apps.discord_bot.questions import Decision, QuestionView
 
 from cocbot.rolls.outcome import outcome
@@ -39,7 +41,10 @@ def pow_button(db_path, roll_id, lang, private):
                        if gain else render("fx18v_pow_none", lang))
         if gain and new < old + gain:
             text += " " + render("fx18v_pow_cap", lang, cap=new)
-        await interaction.response.send_message(text, ephemeral=private, allowed_mentions=discord.AllowedMentions.none())
+        if private:
+            await interaction.response.send_message(text, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        else:
+            await announcer.post(interaction, text)
         view = button.view
         if view is not None and getattr(interaction, "message", None) is not None:
             view.remove_item(button)
@@ -176,7 +181,12 @@ async def press_tick(view, interaction) -> None:
     new_view = roll_view(view.db_path, roll, view.display_name, view.lang)
     message = getattr(interaction, "message", None)
     content = getattr(message, "content", None) or None          # the text above the embed stays as it was
+    changes = announcer.Receipt()
+    if not roll.private:
+        changes.attach(embed)
     await interaction.response.edit_message(content=content, embed=embed, view=new_view)
+    if not roll.private:
+        changes.claim()
     from apps.discord_bot.pulp_next import hold
     hold(new_view, message)
     view.stop()
@@ -205,8 +215,8 @@ class OpposedTickView(QuestionView):
             if roll is None:
                 return
             self.remove_item(self.buttons.pop(roll_id))
-            with get_conn(self.db_path) as conn:
-                line = render("b3_ticked_line", self.lang, skill=skill_name(conn, roll.subject_key or "", self.lang))
+            changes = announcer.Receipt()
+            line = changes.text
             fits = len(self.text) + 1 + len(line) <= 2000
             if fits:
                 self.text += "\n" + line
@@ -214,6 +224,7 @@ class OpposedTickView(QuestionView):
             await interaction.response.edit_message(content=self.text, view=self if self.children else None)
             if not fits:
                 await interaction.followup.send(line, allowed_mentions=discord.AllowedMentions.none())
+            changes.claim()
             if not self.children:
                 self.stop()
         return cb
@@ -249,9 +260,7 @@ def development_text(conn, dev: imp.Development, lang: str) -> str:
                             name=inv.name, rolled=dev.san_rolled, san=dev.san_before))     # fix run FX14M: carried
     elif dev.san_rolled and dev.san_before is not None:
         gained = (dev.san_after or 0) - dev.san_before
-        if gained == dev.san_rolled:
-            lines.append(render("b3_dev_san", lang, old=dev.san_before, new=dev.san_after))
-        else:                                   # the maximum stopped it: what was given, and why not the rest
+        if gained != dev.san_rolled:
             lines.append(render("b3_dev_san_max", lang, old=dev.san_before, new=dev.san_after, gained=gained,
                                 rolled=dev.san_rolled, max=dev.san_max))
     lines.append(render("b3_dev_cleared", lang))
@@ -356,8 +365,6 @@ def self_help_text(res, lang: str) -> str:
             lines.append(render("b16n_hardened_halved", lang, name=res.name, rolled=1,
                                 loss=res.san_before - res.san_after))
     if res.san_after != res.san_before:
-        lines.append("• " + render("qa_line", lang, field=resource_name("san", lang), old=res.san_before,
-                                   new=res.san_after, max=res.maximum, diff=f"{res.san_after - res.san_before:+d}"))
         if res.san_after < res.san_before:      # fix run FX13K, K-4: downtime, not a game day's loss
             # fix run FX13X, X-3: at 0 it brings Permanently insane (said below), so not "brings no insanity"
             lines.append(render("fx13k_sh_downtime" if res.san_after > 0 else "fx13x_sh_downtime_zero", lang))

@@ -194,7 +194,7 @@ class LaneNpTests(rs.RsBase):
 
     def test_con_success_splits_the_cost_between_mp_and_hp(self):
         (text,), _ = self.short_cost_then_con(10)
-        self.assertIn("MP 2 → 0; 4 from hit points: HP 24 → 20.", text)
+        self.assertIn("HP 24 → 20 of 24 (-4), MP 2 → 0 of 9 (-2)", text)
         self.assertEqual(self.values()[:2], (20, 0))
         changes = self.q("SELECT field, old_value, new_value FROM campaign_events WHERE kind='resource' "
                          "AND campaign_id=? ORDER BY event_id", self.cid)
@@ -203,7 +203,7 @@ class LaneNpTests(rs.RsBase):
     def test_con_failure_marks_unconscious_and_keeps_hp(self):
         (text,), kw = self.short_cost_then_con(90)
         self.assertIn("Stay conscious (Luck)", [b.label for b in kw["view"].children])
-        self.assertIn("falls unconscious and the power does not work. MP 2 → 0; no hit points lost.", text)
+        self.assertIn("falls unconscious and the power does not work. No hit points lost.", text)
         self.assertEqual(self.values()[:2], (24, 0))
         self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL"),
                          [("unconscious_con",)])

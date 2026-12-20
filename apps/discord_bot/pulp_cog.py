@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
+from apps.discord_bot import announcer
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -81,6 +82,10 @@ async def send_parts(interaction: discord.Interaction, text: str, public: bool =
     same visibility. ``parts``: the messages already split (lane T3, V9). ``view``: buttons on the last message (lane
     Nb), which the view holds (to remove them when it times out). ``allowed_mentions``: on every message, when given."""
     from apps.discord_bot.pulp_next import hold
+    changes = announcer.Receipt()
+    if public and changes.text:
+        await announcer.post(interaction, text, view, receipt=changes)
+        return
     parts = parts or split_message(text)
     last = len(parts) - 1
     mentions = {"allowed_mentions": allowed_mentions} if allowed_mentions is not None else {}
@@ -120,7 +125,7 @@ async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, 
     return True
 
 
-class UnderstandingView(discord.ui.View):
+class UnderstandingView(announcer.View):
     def __init__(self, ctx, hero, request):
         super().__init__(timeout=900)
         self.name = hero.inv.name
@@ -194,33 +199,33 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     async def _spend(self, interaction: discord.Interaction, kind: str, **opts) -> None:
         await start_spend(interaction, self.ctx(interaction), kind, **opts)
 
-    @app_commands.command(name="scratch", description="It's Only a Scratch: 20 Luck for 1D6 hit points now")
+    @announcer.command(name="scratch", description="It's Only a Scratch: 20 Luck for 1D6 hit points now")
     async def scratch(self, interaction: discord.Interaction) -> None:
         await self._spend(interaction, "scratch")
 
-    @app_commands.command(name="cheat_death", description="Avoiding Certain Death: spend ALL Luck (30+) for 1D6+1 HP")
+    @announcer.command(name="cheat_death", description="Avoiding Certain Death: spend ALL Luck (30+) for 1D6+1 HP")
     async def cheat_death(self, interaction: discord.Interaction) -> None:
         await self._spend(interaction, "avoid_death")
 
-    @app_commands.command(name="shrug_fumble", description="Spend Luck so a fumble or malfunction causes no extra trouble")
+    @announcer.command(name="shrug_fumble", description="Spend Luck so a fumble or malfunction causes no extra trouble")
     async def shrug_fumble(self, interaction: discord.Interaction) -> None:
         await self._spend(interaction, "ignore_fumble")
 
-    @app_commands.command(name="sanity", description="After a failed Sanity roll: halve the loss with Luck and/or use Resilient")
+    @announcer.command(name="sanity", description="After a failed Sanity roll: halve the loss with Luck and/or use Resilient")
     @app_commands.describe(loss="The Sanity loss you rolled", resilient="Resilient talent: extra Luck, 1 per point",
                            halve="Halve the loss first (default yes). No = use the Resilient talent alone")
     async def sanity(self, interaction: discord.Interaction, loss: app_commands.Range[int, 1, 100],
                      resilient: app_commands.Range[int, 0, 100] = 0, halve: bool = True) -> None:
         await self._spend(interaction, "halve_sanity", loss=loss, resilient=resilient, halve=halve)
 
-    @app_commands.command(name="conscious", description="Stay conscious this round: 1 Luck, doubling every round")
+    @announcer.command(name="conscious", description="Stay conscious this round: 1 Luck, doubling every round")
     @app_commands.rename(round_number="round")
     @app_commands.describe(round_number="Which round you stay awake for (1 for the first)")
     async def conscious(self, interaction: discord.Interaction,
                         round_number: app_commands.Range[int, 1, 10]) -> None:
         await self._spend(interaction, "stay_conscious", round_number=round_number)
 
-    @app_commands.command(name="talent_luck", description="Use a talent that costs Luck (e.g. Tough Guy)")
+    @announcer.command(name="talent_luck", description="Use a talent that costs Luck (e.g. Tough Guy)")
     @app_commands.describe(talent="One of your talents with a Luck cost")
     async def talent_luck(self, interaction: discord.Interaction, talent: str) -> None:
         await self._spend(interaction, "talent_spend", talent_key=talent.strip().lower())
@@ -241,7 +246,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             return None
 
     # --- Luck recovery (2.9) -------------------------------------------------------------------------
-    @app_commands.command(name="recover", description="Roll Luck recovery for your investigator (outside campaigns)")
+    @announcer.command(name="recover", description="Roll Luck recovery for your investigator (outside campaigns)")
     async def recover(self, interaction: discord.Interaction) -> None:
         """Pulp heroes roll the Pulp recovery, standard 7e investigators the 7e one (lane Lk). A recovery of the same
         investigator in the last twelve hours is named first, and only "Run it again" rolls."""
@@ -276,7 +281,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         await confirm_recovery(interaction, ctx, hero.inv, last, interaction.id)
 
     # --- wounds (2.16) and healing (2.15) ------------------------------------------------------------
-    @app_commands.command(name="wound", description="Take damage from one hit: lowers your hero's HP and says what it means")
+    @announcer.command(name="wound", description="Take damage from one hit: lowers your hero's HP and says what it means")
     @app_commands.describe(damage="Damage from one hit",
                            apply="Lower the HP (default yes). No = only say what the hit would mean")
     async def wound(self, interaction: discord.Interaction, damage: app_commands.Range[int, 0, 999],
@@ -320,7 +325,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             return
         await apply_wound(self.db_path, interaction, ctx, hero, damage)
 
-    @app_commands.command(name="heal", description="Roll First Aid, Medicine or a day of natural healing")
+    @announcer.command(name="heal", description="Roll First Aid, Medicine or a day of natural healing")
     @app_commands.describe(kind="How the hero is healed",
                            extreme="First Aid / Medicine: the roll was an Extreme success (heals the full 4)",
                            medicine="Natural healing: a Medicine roll for the hero succeeded today (+1)")
@@ -347,7 +352,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         await self._send(interaction, "\n".join([heal_text(res, ctx.lang)] + notes), public=hero.ctx is not None)
 
     # --- roll tables (3.1-3.3, 4.3, 1.8) -------------------------------------------------------------
-    @app_commands.command(name="table", description="Roll on a Pulp table and post the result")
+    @announcer.command(name="table", description="Roll on a Pulp table and post the result")
     @app_commands.describe(table="Which table",
                            investigator="Who it is about (a Keeper: a participant here; anyone else: their own)")
     @app_commands.choices(table=TABLE_CHOICES)
@@ -434,13 +439,13 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         return hero
 
     async def _talent_changed(self, interaction: discord.Interaction, hero, change, ctx: Ctx, names) -> None:
-        """CX6: in a campaign channel the change is announced like other table events (publicly; lane Kv: a
-        campaign's stored private rule is not read); the campaign history has the event too."""
-        text = talent_change_text(change, ctx.lang, names)
-        public = hero.ctx is not None
-        await self._send(interaction, text, public=public)
+        if hero.ctx is None:
+            await interaction.response.send_message(render("kp_applied", ctx.lang), ephemeral=True)
+        else:
+            await announcer.post(interaction)
 
-    @app_commands.command(name="talents", description="List your hero's talents")
+
+    @announcer.command(name="talents", description="List your hero's talents")
     async def talents(self, interaction: discord.Interaction) -> None:
         ctx = self.ctx(interaction)
         hero = await self._pulp_hero(interaction, ctx, read_only="/pulp talents")
@@ -456,7 +461,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                                                 ephemeral=hero.ctx is None,
                                                 view=UnderstandingView(ctx, hero, interaction.id))
 
-    @app_commands.command(name="talent_add", description="Add an awarded pulp talent or an insane talent")
+    @announcer.command(name="talent_add", description="Add an awarded pulp talent or an insane talent")
     @app_commands.describe(talent="The talent", kind="Pulp talent (an award) or insane talent")
     @app_commands.choices(kind=KIND_CHOICES)
     async def talent_add(self, interaction: discord.Interaction, talent: str,
@@ -489,7 +494,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         return [app_commands.Choice(name=entry.name[:100], value=key) for key, entry in catalogue.items()
                 if key not in held and (not cur or cur in entry.name.lower())][:25]
 
-    @app_commands.command(name="talent_remove", description="Remove a talent from your hero")
+    @announcer.command(name="talent_remove", description="Remove a talent from your hero")
     @app_commands.describe(talent="One of your hero's talents")
     async def talent_remove(self, interaction: discord.Interaction, talent: str) -> None:
         ctx = self.ctx(interaction)
@@ -513,7 +518,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 if not cur or cur in talent_display(k).lower()][:25]
 
     # --- reference ("ref" items in docs/PULP.md) -------------------------------------------------------
-    @app_commands.command(name="reference", description="Short reminders of rules the bot does not automate (Pulp; firearms for both rulesets)")
+    @announcer.command(name="reference", description="Short reminders of rules the bot does not automate (Pulp; firearms for both rulesets)")
     @app_commands.describe(topic="Which rules")
     @app_commands.choices(topic=TOPIC_CHOICES)
     async def reference(self, interaction: discord.Interaction, topic: app_commands.Choice[str]) -> None:

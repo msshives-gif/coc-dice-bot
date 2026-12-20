@@ -114,7 +114,7 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True, final=None) 
     if final is None:
         latest = {s.key: s for s in res.states}
         final = {s.key for s in latest.values() if s.added or s.kept}
-    lines: List[str] = [render("qa_head", lang, name=inv.name, campaign=res.campaign.name)]
+    lines: List[str] = []
     extra = []
     prior = getattr(res, "prior_hp", None)
     for c in res.changes:
@@ -123,10 +123,11 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True, final=None) 
         if c.field == "hp":
             hit = format_hit(lang, change=c, wound=receipt.wound if receipt else wound(c, res.ruleset),
                              final=final, marks=res.states, source=receipt.source if receipt else "typed")
-            lines.append(hit.change)
+            if not c.applied:
+                lines.append(hit.change)
             if hit.outcome:
                 extra.append(hit.outcome)
-        else:
+        elif not c.applied:
             lines.append(change_line(c, lang))
         if c.field == "mp" and c.applied > 0 and c.new > c.maximum:     # batch 16 N-2 (Keeper Rulebook p. 176)
             extra.append(render("b16n_mp_above", lang, new=c.new, max=c.maximum))
@@ -143,7 +144,7 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True, final=None) 
     if res.states:                          # lane S1: the states the change set or removed
         from cocbot.pulp.states import change_lines
         states = tuple(s for s in res.states if s.kept or s.added == (s.key in final))
-        lines += change_lines(states, lang)
+        lines += change_lines(states, lang, announced=True)
     elif res.zero_hit is not None:          # a hit on a hero at 0 that changes no state says so
         lines.append(render("s1_zero_nothing", lang, name=inv.name, loss=res.zero_hit))
     return lines
@@ -164,8 +165,6 @@ def result_text(res: QuickResult, lang: str, insanity_line: bool = True, *, fina
         lines = [en] if en == zh else [en, zh]
     else:
         lines = _lines(res, lang, insanity_line, final)
-    if res.reason:
-        lines.append(f"_{escape_markdown(reason_text(res.reason, lang))}_")
     return "\n".join(lines)
 
 

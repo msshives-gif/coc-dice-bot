@@ -481,7 +481,7 @@ class IntegrationTests(unittest.TestCase):
             CampaignService(c).adjust(KEEPER, cid, iid, {"hp": 10}, confirmed=True)
         feed(2)
         text = text_of(self.pulp_cmd("heal", it(ALICE, TABLE), choice("first_aid")))
-        self.assertIn("HP 10 + 2 = 12", text)
+        self.assertIn("HP 10 → 12 of 24 (+2)", text)
         self.assertIn("in the campaign history", text)                   # lane Rs2: applied in a campaign too
         with self.conn() as c:
             self.assertEqual(c.execute("SELECT hp_current FROM investigators WHERE investigator_id=?",

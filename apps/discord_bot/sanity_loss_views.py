@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
@@ -176,12 +177,7 @@ class SanityLossModal(QuestionModal):
         from apps.discord_bot.sanity_day_views import send_parts, send_post
         if bout is not None:
             await bout._close(interaction, "fx13z_bout_over_closed")
-        if said is None and actor is None:
-            await send_post(interaction, text, view)
-        elif said is None:
-            await send_parts(interaction.followup.send, interaction.followup.send, text, view)
-        else:
-            await send_parts(interaction.followup.send, interaction.followup.send, f"{said}\n{text}", view)
+        await announcer.post(interaction, "\n".join(filter(None, (said, text))), view)
         if self.roll_message is not None and self.refresh is not None:
             try:                                    # the roll's message loses its "Sanity loss" button
                 view = self.refresh()
@@ -344,7 +340,7 @@ class TypedLoss:
     the bout's end on "The bout is over"), so the whole entry is checked before the question closes or anything is
     said (FL-4); "Still in the bout: no loss" writes the other values typed (hit points, Luck, magic points) without
     the Sanity loss, and None when there are none. post(interaction, result, said) says it where the command would
-    have (FL-3: a quiet Keeper's change, or one made outside the campaign's channel, stays private)."""
+    have (FL-3: a quiet Keeper's change stays private)."""
 
     def __init__(self, db_path: str, lang: str, name: str, write, post, *, campaign_id: int, investigator_id: int,
                  player_id: object, san: str = "", ready=None, expected_bout=None, details=None):
@@ -499,16 +495,20 @@ class ReduceView(QuestionView):
                                                embed=None, view=None)
                 return
             await it.response.edit_message(content=render("rs3_reduce_done", lang), embed=None, view=None)
+            changes = announcer.Receipt(message=message)
+            text = changes.with_text(text)
             keep = self._after_reduce(news)
             if keep is None:
                 self.stop()
             if message is None:
-                await it.followup.send(text[:2000], view=keep)
+                from apps.discord_bot.sanity_day_views import send_parts
+                await send_parts(it.followup.send, it.followup.send, text, keep, allowed_mentions=discord.AllowedMentions.none())
             else:
                 from cocbot.ui.pulp_text import split_message
                 parts = split_message(text)
                 try:
-                    await message.edit(content=parts[0], view=keep if len(parts) == 1 else None)
+                    await message.edit(content=parts[0], view=keep if len(parts) == 1 else None,
+                                       allowed_mentions=discord.AllowedMentions.none())
                     for n, part in enumerate(parts[1:], start=1):     # lane S2: a long post goes on in more messages
                         sent = await it.followup.send(part, **({"view": keep} if keep is not None and
                                                                 n == len(parts) - 1 else {}))
@@ -519,6 +519,7 @@ class ReduceView(QuestionView):
                     log.warning("Could not edit the Sanity loss message after a reduction")
                     await it.followup.send(text[:2000])
                 await self._strike_earlier(it)
+            changes.claim()
 
         async def cancel(it: discord.Interaction) -> None:
             _close(view)
@@ -602,7 +603,7 @@ class ReduceView(QuestionView):
         return self if live else None
 
 
-class ResilientModal(discord.ui.Modal):
+class ResilientModal(announcer.Modal):
     """A hero with the Resilient talent says how many extra points of Luck to spend and, where the campaign allows
     halving, whether to halve first (default yes), as /pulp sanity's resilient: and halve: options."""
 

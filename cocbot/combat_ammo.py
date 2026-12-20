@@ -273,8 +273,7 @@ def _first_fired(conn, ids):
 
 
 def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
-    """The roll's post: the round its attack took ("Ammo 6 → 5 on the sheet."), or that a gun from the list keeps no
-    count. Only on the roll that took it (the first of its chain)."""
+    """Firing reminders and weapons without a sheet count. The announcer supplies ammo spent."""
     from cocbot import combat as C
     from cocbot.i18n import render
     from cocbot.pulp.roll_talents import chain
@@ -287,10 +286,9 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
         return []
     uses = C.family(conn, roll.subject_key) not in (C.FIREARM, C.BOW)
     if r[2] is not None:                    # fix run FX15W, W-3: on the roll that fired (a malfunction's replacement)
-        key = "fx17b_uses_left" if uses else "cb_ammo_left"
         if _first_fired(conn, chain(conn, roll.id)) != roll.id:
             return []
-        out = [render(key, lang, before=r[2], after=r[3])]
+        out = []
         if r[4]:
             out.append(render("fx17b3_load_fire", lang))
         return out

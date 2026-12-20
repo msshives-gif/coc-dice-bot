@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import Awaitable, Callable, List, Optional, Sequence
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.views import PANEL_TIMEOUT, reply_error
@@ -54,7 +55,7 @@ def prompt_text(key: str, lang: str) -> str:
                   what=render(f"hc_what_{choice_kind(key)}", lang))
 
 
-class _Owned(discord.ui.View):
+class _Owned(announcer.View):
     def __init__(self, db_path: str, lang: str, owner_id: int, investigator_id: int, public: bool,
                  redraw: Redraw = None):
         super().__init__(timeout=PANEL_TIMEOUT)
@@ -113,7 +114,7 @@ class TalentChoiceView(_Owned):
                          self.public, self.redraw)
 
 
-class TalentChoiceModal(discord.ui.Modal):
+class TalentChoiceModal(announcer.Modal):
     """The one-line form for a Lore name or a free-text choice."""
 
     def __init__(self, parent: TalentChoiceView):
@@ -148,12 +149,12 @@ async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, 
         await reply_error(interaction, e, Ctx(db_path=db_path, owner_id=interaction.user.id,
                                               guild_id=getattr(interaction, "guild_id", None), lang=lang))
         return
-    now = next(k for k in inv.talents if k == key)
-    if before:
-        text = render("hc_changed", _dl(lang), name=inv.name, talent=talent_display(now), old=before)
+    if inv.status == "ready":
+        await interaction.response.send_message(render("kp_applied", lang), ephemeral=True)
     else:
+        now = next(k for k in inv.talents if k == key)
         text = render("hc_set", _dl(lang), name=inv.name, talent=talent_display(now))
-    await interaction.response.send_message(text[:2000], ephemeral=not public)
+        await interaction.response.send_message(text[:2000], ephemeral=True)
     if redraw is not None:
         await redraw()
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
+from apps.discord_bot import announcer
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -116,7 +117,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             return inv
 
     # --- commands ------------------------------------------------------------
-    @app_commands.command(name="create", description="Create a new investigator (opens a form)")
+    @announcer.command(name="create", description="Create a new investigator (opens a form)")
     @app_commands.describe(ruleset="Rules it uses (default: its campaign's, else the server's); a campaign that takes no other wins",
                            campaign="Campaign it is made for (default: this channel's, or your only one here)")
     @app_commands.choices(ruleset=[app_commands.Choice(name="Pulp Cthulhu", value="pulp"),
@@ -153,13 +154,13 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                 for c in found if not cur or cur in c.name.lower() or cur == str(c.id)]
         return out[:25]
 
-    @app_commands.command(name="list", description="List your investigators and which one is active here")
+    @announcer.command(name="list", description="List your investigators and which one is active here")
     @app_commands.describe(show_archived="Include archived investigators")
     async def list_(self, interaction: discord.Interaction, show_archived: bool = False) -> None:
         embed, view = render_collection(self.ctx(interaction), show_archived)
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
-    @app_commands.command(name="view", description="Show an investigator's sheet")
+    @announcer.command(name="view", description="Show an investigator's sheet")
     @app_commands.describe(investigator=INVESTIGATOR_DESC, public="Post the sheet in the channel for everyone")
     async def view(self, interaction: discord.Interaction, investigator: Optional[str] = None,
                    public: bool = False) -> None:
@@ -176,19 +177,19 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         from apps.discord_bot.pulp_next import hold         # a public sheet loses its page buttons when time is up
         hold(view, await interaction.response.send_message(embed=embed, view=view, ephemeral=not public))
 
-    @app_commands.command(name="pdf", description="Get an investigator's sheet as a filled PDF (only you see it)")
+    @announcer.command(name="pdf", description="Get an investigator's sheet as a filled PDF (only you see it)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def pdf(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
         from apps.discord_bot.sheet_pdf_command import player_pdf          # lane P
         await player_pdf(self, interaction, investigator)
 
-    @app_commands.command(name="import", description="Make a new draft from a filled-in sheet PDF (only you see the reply)")
+    @announcer.command(name="import", description="Make a new draft from a filled-in sheet PDF (only you see the reply)")
     @app_commands.describe(sheet="The filled-in fillable sheet as a PDF: standard 7e or Pulp Cthulhu, as /character pdf makes")
     async def import_(self, interaction: discord.Interaction, sheet: discord.Attachment) -> None:
         from apps.discord_bot.sheet_import_command import import_command          # batch 16, lane I
         await import_command(self, interaction, sheet)
 
-    @app_commands.command(name="edit", description="Open the sheet editor for an investigator")
+    @announcer.command(name="edit", description="Open the sheet editor for an investigator")
     @app_commands.describe(investigator=INVESTIGATOR_DESC)
     async def edit(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
         try:
@@ -199,7 +200,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             return
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
-    @app_commands.command(name="select", description="Choose which investigator your rolls use")
+    @announcer.command(name="select", description="Choose which investigator your rolls use")
     @app_commands.describe(
         investigator=INVESTIGATOR_DESC,
         everywhere="Set your default for all servers and DMs. A server where you chose someone else keeps that choice.",
@@ -222,7 +223,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             msg += " `/check` will use their values here."
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @app_commands.command(name="unselect", description="Clear your investigator choice for this server (or your default)")
+    @announcer.command(name="unselect", description="Clear your investigator choice for this server (or your default)")
     @app_commands.describe(everywhere="Clear your default for all servers instead of this server's choice")
     async def unselect(self, interaction: discord.Interaction, everywhere: bool = False) -> None:
         with service(self.ctx(interaction)) as svc:
@@ -237,7 +238,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                 else " You have no active investigator here; `/check` uses base values.")
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @app_commands.command(name="skill", description="Set a trained skill value on an investigator")
+    @announcer.command(name="skill", description="Set a trained skill value on an investigator")
     @app_commands.describe(skill="Skill name", value="Skill value (0-200); leave it out to clear the skill (back to base)",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one",
                            base="Base (0-99) of a new Fighting, Firearms or custom skill named here")
@@ -266,6 +267,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx(interaction))
             return
+        if inv.status == "ready":
+            await interaction.response.send_message(render("kp_applied", lang), ephemeral=True)
+            return
         if own is not None and value is None:          # only the own language's name changed
             text = render("b2_own_named", lang, name=inv.name, skill=shown)
         elif value is None:                     # cleared: the receipt names it as it was stored (R5d)
@@ -275,7 +279,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         text = "\n".join([text, *follow])[:2000]
         await interaction.response.send_message(text, ephemeral=True)
 
-    @app_commands.command(name="tick", description="Set or clear a skill's improvement tick by hand")
+    @announcer.command(name="tick", description="Set or clear a skill's improvement tick by hand")
     @app_commands.describe(skill="Skill name", ticked="True to tick it, False to clear the tick",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def tick(self, interaction: discord.Interaction, skill: str, ticked: bool = True,
@@ -289,15 +293,17 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        code = ("b3_tick_set" if ticked else "b3_tick_cleared") if changed else \
-            ("b3_tick_unchanged_on" if ticked else "b3_tick_unchanged_off")
+        if changed:
+            await interaction.response.send_message(render("kp_applied", ctx.lang), ephemeral=True)
+            return
+        code = "b3_tick_unchanged_on" if ticked else "b3_tick_unchanged_off"
         from apps.discord_bot.improvement_views import skill_name     # closing sweep K, K-11: as the tick lines
         with get_conn(self.db_path) as conn:
             shown = {c: skill_name(conn, key, c) for c in ("en", "zh")}
         await interaction.response.send_message(render(code, ctx.lang, name=inv.name, skill=shown),
                                                 ephemeral=True)
 
-    @app_commands.command(name="development", description="Roll your investigator's ticked skills (outside a campaign)")
+    @announcer.command(name="development", description="Roll your investigator's ticked skills (outside a campaign)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def development(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
         from apps.discord_bot.improvement_views import run_development     # lane B3, K4
@@ -311,7 +317,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         from apps.discord_bot.pulp_cog import send_parts       # the whole result, in as many messages as it needs
         await send_parts(interaction, text, public=True, allowed_mentions=discord.AllowedMentions.none())
 
-    @app_commands.command(name="archive", description="Archive an investigator (reversible)")
+    @announcer.command(name="archive", description="Archive an investigator (reversible)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC)
     async def archive(self, interaction: discord.Interaction, investigator: str) -> None:
         try:
@@ -323,7 +329,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         await interaction.response.send_message(
             f"🗄️ **{inv.name}** archived. Restore with `/character restore`.", ephemeral=True)
 
-    @app_commands.command(name="restore", description="Restore an archived investigator")
+    @announcer.command(name="restore", description="Restore an archived investigator")
     @app_commands.describe(investigator="An archived investigator")
     async def restore(self, interaction: discord.Interaction, investigator: str) -> None:
         try:
@@ -335,7 +341,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             return
         await interaction.response.send_message(f"♻️ **{inv.name}** restored.", ephemeral=True)
 
-    @app_commands.command(name="copy", description="Save a separate copy of one of your investigators")
+    @announcer.command(name="copy", description="Save a separate copy of one of your investigators")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one",
                            name="The copy's name (default: the name with (copy) after it)")
     async def copy(self, interaction: discord.Interaction, investigator: Optional[str] = None,
@@ -351,7 +357,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         await interaction.response.send_message(render("un_copy_made", ctx.lang, copy=new.name, name=src.name),
                                                 ephemeral=True)
 
-    @app_commands.command(name="delete", description="Permanently delete an archived investigator")
+    @announcer.command(name="delete", description="Permanently delete an archived investigator")
     @app_commands.describe(investigator="An archived investigator")
     async def delete(self, interaction: discord.Interaction, investigator: str) -> None:
         ctx = self.ctx(interaction)
@@ -377,7 +383,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
         return [app_commands.Choice(name=occupation_label(o, lang)[:100], value=str(o.id)) for o in found]
 
-    @app_commands.command(name="creation", description="Open the occupation & skill-point creation steps")
+    @announcer.command(name="creation", description="Open the occupation & skill-point creation steps")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def creation(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
         from apps.discord_bot.creation_views import open_creation
@@ -389,7 +395,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             return
         await open_creation(interaction, ctx, inv.id, edit=False)
 
-    @app_commands.command(name="occupation", description="Choose an investigator's occupation (searchable)")
+    @announcer.command(name="occupation", description="Choose an investigator's occupation (searchable)")
     @app_commands.describe(occupation="Occupation",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def occupation(self, interaction: discord.Interaction, occupation: str,
@@ -405,7 +411,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             return
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
-    @app_commands.command(name="allocate", description="Spend creation skill points on one skill")
+    @announcer.command(name="allocate", description="Spend creation skill points on one skill")
     @app_commands.describe(skill="Skill",
                            occupation_points="Occupation points on this skill (omit to keep, 0 to clear)",
                            interest_points="Personal interest points on this skill (omit to keep, 0 to clear)",

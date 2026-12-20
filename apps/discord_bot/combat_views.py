@@ -21,6 +21,8 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot import announcer
+
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from cocbot import combat as C
@@ -991,8 +993,7 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("cb_ammo_hand", lang, used=det.get("fired", 0)))
     elif ammo == "list":                                 # batch 15, lane A
         lines.append(render("b15a_list_no_count", lang, weapon=d.weapon_name))
-    elif ammo is not None:
-        lines.append(render("cb_ammo_left", lang, before=ammo[0], after=ammo[1]))
+
     lines.append(render("b15l_auto_foot", lang))
     if d.applied_to is not None:
         lines.append(render("cb_applied_mark", lang))
@@ -1334,9 +1335,7 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("sw_d_shots_ammo_hand", lang, used=det.get("fired", 0)))
     elif ammo == "list":                                 # batch 15, lane A
         lines.append(render("b15a_list_no_count", lang, weapon=d.weapon_name))
-    elif ammo is not None:
-        key = "fx17b_uses_left" if det.get("throw") else "cb_ammo_left"
-        lines.append(render(key, lang, before=ammo[0], after=ammo[1]))
+
     lines.append(render("b15l_shots_foot", lang))       # batch 15, lane L: Luck on each shot, from the button
     lines += _applied_hit_lines(det, lang)
     if d.applied_to is not None:
@@ -1567,7 +1566,10 @@ async def _post_set(db_path, interaction, dmg, plan, new, lang):
         return
     view = damage_view(db_path, dmg, lang, plan.private)
     text = damage_text(dmg, lang, db_path=db_path, luck=luck_on(view))      # batch 16 P1-6
-    await send_post(interaction, text, view, ephemeral=plan.private, allowed_mentions=discord.AllowedMentions.none())
+    if plan.private:
+        await send_post(interaction, text, view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+    else:
+        await announcer.post(interaction, text, view, attack=f"damage:{dmg.id}")
     if any(v.get("aug") for v in dmg.detail["volleys"]):
         from apps.discord_bot.pulp_next import after_augment
         from cocbot.rolls.service import RollService
@@ -1966,10 +1968,15 @@ class DamageView(QuestionView):
         if self.tough is not None:          # batch 15, lane T: the buttons follow what is open now
             self.tough.place(self)
         try:
+            changes = announcer.Receipt(fields={"luck", "tick"}, message=message)
+            body = damage_text(d, self.lang, db_path=self.db_path, luck=luck_on(self))
+            with get_conn(self.db_path) as conn:
+                ammo = announcer.earlier_ammo(conn, f"damage:{d.id}")
             self.message, self.earlier_messages = await redraw_post(
-                message, self.earlier_messages, damage_text(d, self.lang, db_path=self.db_path, luck=luck_on(self)),
+                message, self.earlier_messages, changes.with_text("\n".join(filter(None, (ammo, body)))),
                 self if self.children else None, send,
                 self.lang)
+            changes.claim()
         except discord.HTTPException:
             log.warning("Could not redraw damage post %s", self.damage_id)
             return False
@@ -2223,8 +2230,7 @@ def pending_choice(parent, lang, request, pending, ring):
         if result.changed:
             old, new = result.changed
             note = "\n".join(filter(None, (render("fx18f1_amount", lang, old=old, new=new), note)))
-        await send_parts(it.response.send_message, it.followup.send, "\n".join(filter(None, (note, text))),
-                         view, allowed_mentions=discord.AllowedMentions.none())
+        await announcer.post(it, "\n".join(filter(None, (note, text))), view)
         await parent.redraw(parent.message, it.followup.send)
 
     if isinstance(pending, ZeroHits):
@@ -2294,8 +2300,7 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
         await interaction.response.edit_message(content=render("pp_posted", lang), view=None)
         if prefix:
             text_so_far, view = applied_post(parent.db_path, prefix, lang, str(interaction.id))
-            await send_parts(interaction.followup.send, interaction.followup.send, text_so_far, view,
-                             allowed_mentions=discord.AllowedMentions.none())
+            await announcer.post(interaction, text_so_far, view)
             await parent.redraw(parent.message, interaction.followup.send)
         await choice.present(interaction, text, followup=True, allowed_mentions=discord.AllowedMentions.none())
         return
@@ -2310,8 +2315,7 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
     text, view = applied_post(parent.db_path, outcome, lang, str(interaction.id))
     await interaction.response.edit_message(content=render("pp_posted", lang), view=None)
     try:
-        await send_parts(interaction.followup.send, interaction.followup.send, text, view,
-                         allowed_mentions=discord.AllowedMentions.none())
+        await announcer.post(interaction, text, view)
     except discord.HTTPException:
         log.warning("Could not post applied damage %s", parent.damage_id)
         await interaction.followup.send(f"{render('pp_post_failed', lang)}\n{text}"[:2000], ephemeral=True)
@@ -2727,7 +2731,8 @@ def _applied_lines(a: "Applied", lang: str, kept=(), tail: Optional[str] = None,
         if many:                                                  # the buttons are said once, below
             hints = _below_hints(res.states, lang)
             text = "\n".join(hints[x] if x in hints else x for x in text.split("\n") if hints.get(x, x) is not None)
-        lines.append(text)
+        if text:
+            lines.append(text)
     if many:
         lines.append(_tail_line(tail, kept, a.name, lang))
     return lines

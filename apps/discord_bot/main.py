@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from typing import List, Optional
 
+from apps.discord_bot import announcer
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -51,7 +52,7 @@ class CocBot(commands.Bot):
         intents = discord.Intents.default()
         # lane Tk2, Z4: no message the bot sends notifies anyone (none relies on it; names chosen by users, such as a
         # hero named "@everyone", are shown as text only)
-        super().__init__(command_prefix=commands.when_mentioned, intents=intents,
+        super().__init__(tree_cls=announcer.Tree, command_prefix=commands.when_mentioned, intents=intents,
                          allowed_mentions=discord.AllowedMentions.none())
         self.db_path = str(db_path or settings.DB_PATH)
         self.b16b_started_at = discord.utils.utcnow()     # batch 16 B-1: posts made before this are a restart's
@@ -98,6 +99,7 @@ class CocBot(commands.Bot):
                 log.warning("Could not clear the per-server copies in guild %s: %s", settings.DISCORD_GUILD_ID, e)
 
     async def on_ready(self) -> None:
+        await announcer.sweep(self.db_path, bot=self)
         log.info("Logged in as %s (id=%s)", self.user, self.user.id if self.user else "?")
 
 
@@ -413,7 +415,12 @@ def register_commands(bot: CocBot) -> None:
         if roll.private:
             kwargs["ephemeral"] = True
         from apps.discord_bot.pulp_next import hold         # its buttons are removed from it when their time is up
+        changes = announcer.Receipt()
+        if not roll.private:
+            changes.attach(embed)
         hold(view, await interaction.response.send_message(**kwargs))
+        if not roll.private:
+            changes.claim(attack=f"roll:{roll.id}")
         await after_check(bot.db_path, interaction, roll, lang, judged_now)
         from apps.discord_bot.pulp_next import after_read       # batch 16 S-2, S-10; fix FX16C, FC-3: one follow-up
         await after_read(bot.db_path, interaction, roll, lang)

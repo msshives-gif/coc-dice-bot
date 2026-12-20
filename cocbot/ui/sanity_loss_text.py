@@ -1,6 +1,6 @@
 """Lane Rs3: the public post of a Sanity roll's loss (cocbot.campaigns.sanity_loss) and its edit after a reduction.
 
-The dice (or the fumble's maximum, or the number typed), the loss, SAN old → new in /adjust's words, the reminder at
+The dice (or the fumble's maximum, or the number typed), the loss, the reminder at
 a loss of 5 or more (Keeper Rulebook pp. 155-156) decided on the Sanity finally lost, and on a failed roll the
 reminder that the Keeper picks an involuntary action (p. 154).
 """
@@ -51,24 +51,15 @@ def _lines(rec: SanityLoss, lang: str, reduced=None, insanity_line: bool = True)
                 "in_used" if rec.loss == 0 and (rec.uncut or 0) > 0 else
                 "in_cut" if rec.uncut is not None and rec.uncut > rec.loss else "in_under")
         lines.append(render(code, lang, **params))
-    old, new, lost = rec.old, rec.new, rec.lost       # this roll's loss; after a reduction, what is left of it
+    lost = rec.lost       # this roll's loss; after a reduction, what is left of it
     if reduced is not None:
         lines.append(render("rs3_reduced", lang, name=rec.investigator_name, cost=reduced.luck_cost,
                             before=reduced.luck_before, after=reduced.luck_after, loss=rec.loss,
                             final=reduced.sanity_loss_after))
-        if reduced.san_before is not None and reduced.san_after is not None:
-            # SAN as it is now: the give-back from the Sanity the reduction found (later changes included)
-            old, new = int(reduced.san_before), int(reduced.san_after)
         if reduced.sanity_loss_after is not None:       # what is left of the loss, as the day's total counts it
             lost = min(rec.lost, int(reduced.sanity_loss_after))
     if rec.loss == 0:
         lines.append(render("rs3_nothing", lang))
-    else:
-        line = render("qa_line", lang, field=resource_name("san", lang), old=old, new=new, max=rec.maximum,
-                      diff=f"{new - old:+d}")
-        if new == 0:
-            line += render("kp_reaches_zero", lang)
-        lines.append(f"• {line}")
     if lost >= SANITY_REMINDER_LOSS and insanity_line:     # lane S2: False when the post carries Roll INT
         lines.append(render("qa_san_insanity", lang, loss=lost))
     if getattr(rec, "hardened_set", False):             # batch 16 N-4: said once, on the loss that set it

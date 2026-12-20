@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.views import Ctx, OwnedView, reply_error, service
@@ -216,7 +217,7 @@ class WeaponListView(OwnedView):
         await interaction.response.edit_message(content=None, embed=embed, view=view)
 
 
-class SearchModal(discord.ui.Modal):
+class SearchModal(announcer.Modal):
     """A name, or part of one, in English or Chinese."""
 
     def __init__(self, parent: WeaponListView):

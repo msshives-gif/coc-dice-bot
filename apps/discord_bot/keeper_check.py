@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.views import PANEL_TIMEOUT, reply_error
@@ -149,7 +150,7 @@ async def check_command(db_path: str, interaction: discord.Interaction, investig
     await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
 
-class PostConcealedView(discord.ui.View):
+class PostConcealedView(announcer.View):
     """The Keeper's private result: "Post it" posts it in the campaign's channel, once (post_concealed decides)."""
 
     def __init__(self, db_path: str, roll_id: int, campaign_id: int, keeper_name: str, lang: str):
@@ -195,7 +196,7 @@ class PostConcealedView(discord.ui.View):
         buttons = {}
         if draw or pow_check:
             from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
-            buttons["view"] = discord.ui.View(timeout=LUCK_WINDOW_SECONDS)
+            buttons["view"] = announcer.View(timeout=LUCK_WINDOW_SECONDS)
         if draw:
             draw(buttons["view"])
         if pow_check:

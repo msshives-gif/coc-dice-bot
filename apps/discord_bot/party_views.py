@@ -20,6 +20,7 @@ import logging
 from types import SimpleNamespace
 from typing import Dict, List, Optional, Tuple
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
@@ -170,7 +171,7 @@ class _Typed:
         self.value = value
 
 
-class LossModal(discord.ui.Modal):
+class LossModal(announcer.Modal):
     """The loss for a Sanity prompt, set once (the notation the Sanity loss form takes: `0/1D6`)."""
 
     def __init__(self, panel: "ReadoutView"):
@@ -217,7 +218,7 @@ class LossModal(discord.ui.Modal):
         await _private(interaction, text)
 
 
-class AwardModal(discord.ui.Modal):
+class AwardModal(announcer.Modal):
     """A Sanity or Luck award. Everyone uses the same expression and rolls separately."""
 
     def __init__(self, panel: "ReadoutView"):
@@ -857,7 +858,7 @@ class PromptView(QuestionView):
                 continue
             text, view = note
             try:
-                await send_parts(interaction.followup.send, interaction.followup.send, text, view)
+                await announcer.post(interaction, text, view)
             except discord.HTTPException:
                 log.warning("campaign %s: could not post a prompt's Sanity loss", self.ro.campaign_id)
 
@@ -957,7 +958,7 @@ class AwardPromptView(PromptView):
         self.results[uid] = award_line(got, self.lang, by)
         text = award_line(got, lang, by)
         try:
-            await interaction.response.send_message(text[:TEXT_MAX], allowed_mentions=discord.AllowedMentions.none())
+            await announcer.post(interaction, text)
         except discord.HTTPException:                   # written already: the post below still shows it
             log.warning("campaign %s: could not post a party award", self.ro.campaign_id)
         await self._redraw(prompt, interaction.followup.send)     # fix FX16N, N-4: a part past the post is sent too

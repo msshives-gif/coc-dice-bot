@@ -155,7 +155,7 @@ class LaneS2Tests(rs.RsBase):
         nxt = kw["view"].buttons
         self.assertEqual(len(nxt.bout_buttons), 2)               # a Pulp campaign: the bout of madness
         self.assertIn("Keepers", play.text_of(self.press(nxt.mythos_button, ALICE).response.calls[0]))
-        self.assertIn("Cthulhu Mythos 0 → 5", play.text_of(self.press(nxt.mythos_button, KEEPER).response.calls[0]))
+        self.assertIn("Cthulhu Mythos — → 5", play.text_of(self.press(nxt.mythos_button, KEEPER).response.calls[0]))
         self.assertEqual((self.inv().skills.get("cthulhu_mythos"), self.inv().derived().san_max), (5, 94))
         call = self.kadjust(san="-3")                            # 9 lost today: indefinitely insane, a second insanity
         mythos = call[2]["view"].buttons.mythos_button
@@ -273,7 +273,7 @@ class LaneS2Tests(rs.RsBase):
         self.put(hp=10, luck=50)
         call = self.adjust(hp="-12", san="-6")
         text, view = play.text_of(call), call[2]["view"]
-        self.assertIn("marks **Ada**: **Dying, Unconscious**", text)
+        self.assertIn("Condition — → Dying, Condition — → Unconscious", text)
         self.assertIn("**Ada** makes an INT roll with **Roll INT** below", text)
         self.assertEqual([(b.label, b.row) for b in view.children],
                          [("Roll CON (dying)", 0), ("Avoid death (all Luck)", 0), ("Roll INT: Ada", 1)])

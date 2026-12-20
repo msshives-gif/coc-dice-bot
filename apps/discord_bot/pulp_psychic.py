@@ -12,6 +12,8 @@ from typing import List, Optional
 
 import discord
 
+from apps.discord_bot import announcer
+
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.views import Ctx, OwnedView, reply_error
@@ -111,8 +113,11 @@ async def _send(interaction: discord.Interaction, text: str, private: bool, view
     from apps.discord_bot.sanity_day_views import send_parts
     first = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
     try:
-        await send_parts(first, interaction.followup.send, text, view, ephemeral=private,
-                         allowed_mentions=discord.AllowedMentions.none())
+        if private:
+            await send_parts(first, interaction.followup.send, text, view, ephemeral=True,
+                             allowed_mentions=discord.AllowedMentions.none())
+        else:
+            await announcer.post(interaction, text, view)
     except discord.HTTPException:
         log.warning("Could not post a psychic cost")
 

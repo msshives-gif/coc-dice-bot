@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Callable, Dict, List, Optional, Tuple
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.views import (PANEL_TIMEOUT, Ctx, OwnedModal, OwnedView, _text, render_panel, reply_error,
@@ -132,7 +133,7 @@ def _ctx_of(interaction, db_path: Optional[str], lang: str) -> Optional[Ctx]:
                lang=lang)
 
 
-class SheetPagesView(discord.ui.View):
+class SheetPagesView(announcer.View):
     """Read-only page buttons under a sheet: only the person it was shown to turns the pages."""
 
     def __init__(self, viewer_id: object, lang: str, loader: Loader, page: str = "sheet"):
@@ -270,8 +271,7 @@ class StoryView(OwnedView):
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        content = (render("sw_p_key_saved", self.ctx.lang, box=label(f"b1_box_{box}", self.ctx.lang, 100)) if box
-                   else render("sw_p_key_cleared", self.ctx.lang))
+        content = render("kp_applied", self.ctx.lang)
         if remind:
             content += "\n" + render("cs_p_key_lost_play", self.ctx.lang)
         if new_key:

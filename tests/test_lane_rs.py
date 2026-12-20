@@ -229,10 +229,10 @@ class InputTests(RsBase):
         last = self.last_event()
         call = self.adjust(hp="-3", san="-6", luck="+5", mp="", reason="  Ghoul   in the crypt ")
         text = play.text_of(call)
-        self.assertIn("HP 10 → 7 of 24 (-3)\n• SAN 40 → 34 of 99 (-6)\n• Luck 50 → 55 of 99 (+5)", text)
+        self.assertIn("HP 10 → 7 of 24 (-3), SAN 40 → 34 of 99 (-6), Luck 50 → 55 of 99 (+5)", text)
         self.assertIn(HURT, text)
         self.assertIn("Sanity lost today 6 · indefinite insanity at 8", text)
-        self.assertTrue(text.endswith("\n_Ghoul in the crypt_"))
+        self.assertIn(" — _Ghoul in the crypt_", text.splitlines()[0])
         self.assertEqual(self.values(), (7, 5, 34, 55))
         r = "Ghoul in the crypt"
         self.assertEqual(self.events_since(last), [(self.ada_id, str(ALICE), "resource", "hp", "10", "7", r),
@@ -261,7 +261,7 @@ class InputTests(RsBase):
         # A2/H1: a value stored above the maximum counts as the maximum, as the Keeper's adjust logs it
         self.put(hp=30)
         last = self.last_event()
-        self.assertEqual(play.text_of(self.adjust(hp="-2")).split("\n")[1], "• HP 24 → 22 of 24 (-2)")
+        self.assertEqual(play.text_of(self.adjust(hp="-2")).split("\n")[0], "**Ada** · HP 24 → 22 of 24 (-2)")
         self.assertEqual(self.events_since(last)[0][4:6], ("24", "22"))
 
 class ParserTests(unittest.TestCase):
@@ -318,7 +318,7 @@ class NothingLostTests(RsBase):
         with self.conn() as c:
             CampaignService(c).adjust(KEEPER, self.cid, self.ada_id, {"hp": 20}, confirmed=True)
         last = self.last_event()
-        self.assertEqual(play.text_of(self.adjust(hp="-3")).split("\n")[1], "• HP 20 → 17 of 24 (-3)")
+        self.assertEqual(play.text_of(self.adjust(hp="-3")).split("\n")[0], "**Ada** · HP 20 → 17 of 24 (-3)")
         self.assertEqual(self.kadjust(hp="-3")[2].get("ephemeral"), False)
         self.assertEqual(self.values()[0], 14)
         self.assertEqual([e[4:6] for e in self.events_since(last)], [("20", "17"), ("17", "14")])
@@ -431,19 +431,19 @@ class LineTests(RsBase):
             CampaignService(self.reader).revert(KEEPER, self.cid, event[0])
             with self.subTest(hp=hp, typed=typed):
                 self.assertTrue(words.startswith(start), words)
-                self.assertEqual(lines[2], words)               # lane S1: the states' lines may follow
+                self.assertEqual(lines[1], words)               # lane S1: the states' lines may follow
         self.put(hp=10)                                              # a gain: no wound line
         lines = play.text_of(self.adjust(hp="+3")).split("\n")
-        self.assertFalse(any(line.startswith("**") for line in lines[2:]), lines)
+        self.assertFalse(any(line.startswith("**") for line in lines[1:]), lines)
         # lane Un-c: a loss typed as a new total gets the line too (old minus new), for both commands
         words = self.wound_words(10, 5)
         for run in (lambda: self.adjust(hp="5"), lambda: self.kadjust(hp="5")):
             self.put(hp=10)
-            self.assertEqual(play.text_of(run()).split("\n")[2:], [words])
+            self.assertEqual(play.text_of(run()).split("\n")[1:], [words])
         # a standard 7e investigator (Bob in Lamp): no Pulp line (lane S3: a regular hit, below half of 12, says nothing
         # more; a Major Wound's lines are lane S3's)
         text = play.text_of(self.adjust(BOB, LAMP_CH, hp="-5"))
-        self.assertEqual(text, "📝 **Bob** (Lamp):\n• HP 12 → 7 of 12 (-5)")
+        self.assertEqual(text, "**Bob** · HP 12 → 7 of 12 (-5)")
 
     def test_a_change_stopped_at_a_bound_is_listed(self):
         """lane Un-c: +3 at the maximum is listed (nothing written, shown only to the caller); beside a real change
@@ -451,12 +451,12 @@ class LineTests(RsBase):
         self.put(hp=24, mp=5)
         before = self.snapshot()
         call = self.adjust(hp="+3")
-        self.assertEqual(play.text_of(call), "📝 **Ada** (Masks):\n• HP 24 of 24: already at the maximum (+3 asked)")
+        self.assertEqual(play.text_of(call), "• HP 24 of 24: already at the maximum (+3 asked)")
         self.assertTrue(call[2].get("ephemeral"))
         self.assertEqual(self.snapshot(), before)
         call = self.adjust(hp="+3", mp="-1")
-        self.assertEqual(play.text_of(call).split("\n")[1:],
-                         ["• HP 24 of 24: already at the maximum (+3 asked)", "• MP 5 → 4 of 9 (-1)"])
+        self.assertEqual(play.text_of(call).split("\n"),
+                         ["**Ada** · MP 5 → 4 of 9 (-1)", "• HP 24 of 24: already at the maximum (+3 asked)"])
         self.assertFalse(call[2].get("ephemeral"))
         self.assertEqual(self.values()[:2], (24, 4))
 

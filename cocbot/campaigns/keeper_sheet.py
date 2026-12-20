@@ -142,7 +142,9 @@ def _follows(conn: sqlite3.Connection, before: Investigator, after: Investigator
 
 
 def keeper_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, what: object,
-                  value: object, reason: Optional[str] = None) -> KeeperChange:
+                  value: object, reason: Optional[str] = None, *, quiet=False) -> KeeperChange:
+    from cocbot.db.sheet_outbox import typed
+    typed(reason, quiet)
     from cocbot.pulp.one_tx import one_tx
     with one_tx(conn) as tx:
         return _keeper_change(tx, actor_id, campaign_id, investigator_id, what, value, reason)

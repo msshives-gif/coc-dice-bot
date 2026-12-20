@@ -15,6 +15,8 @@ from typing import Awaitable, Callable, Optional
 
 import discord
 
+from apps.discord_bot import announcer
+
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.keeper_views import ConfirmView, post_channel
@@ -51,13 +53,7 @@ async def post_public(interaction: discord.Interaction, text: str, view: Optiona
     Discord refused a part (channel gone, no permission), so the caller can say so (CX13). ``view``: buttons on the
     last part (lane Nb)."""
     try:
-        parts = split_message(text)
-        for n, part in enumerate(parts):
-            if view is not None and n == len(parts) - 1:
-                from apps.discord_bot.pulp_next import hold
-                hold(view, await interaction.followup.send(part, view=view))
-            else:
-                await interaction.followup.send(part)
+        await announcer.post(interaction, text, view, fallback=False)
     except discord.HTTPException:
         log.warning("Could not post a Pulp outcome publicly")
         return False
@@ -74,7 +70,7 @@ def _close(view: discord.ui.View) -> None:
 
 async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: str,
                             run: Callable[[PulpService, discord.Interaction, str], object],
-                            outcome: Callable[[object], str],
+                            outcome: Callable[..., str],
                             after: Optional[Callable[[object], Optional[discord.ui.View]]] = None, *,
                             request_key: Optional[str] = None,
                             poster: Optional[Callable[[discord.Interaction, str], Awaitable[bool]]] = None,
@@ -100,9 +96,13 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
                     questions.check(conn, questions.get(conn, parent))
                     questions.finish(conn, parent, "answered", it.user.id, details["kind"])
                 result = run(PulpService(conn), it, key)
-                conn.receipt = outcome(result)
+                # A replay reads the complete stored receipt. The live post gets
+                # balances from the outbox alongside the ruling.
+                conn.receipt = outcome(result, archive=True)
+                correction = ""
                 if expect and result.luck_cost != expect["cost"]:
-                    conn.receipt += "\n" + render("con1c_price", ctx.lang, old=expect["cost"], new=result.luck_cost)
+                    correction = "\n" + render("con1c_price", ctx.lang, old=expect["cost"], new=result.luck_cost)
+                    conn.receipt += correction
         except SanityBout as pending:
             await _ask_sanity_bout(it, ctx, pending, run, key, outcome, poster, details, view.question_id)
             if hasattr(interaction, "edit_original_response"):
@@ -130,13 +130,16 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
             for part in parts[1:]:
                 await it.followup.send(part, ephemeral=True)
             return
+        text = outcome(result) + correction
         nxt = after(result) if after is not None else None
         await it.response.edit_message(content=render("pp_posted", ctx.lang), embed=None, view=nxt)
         if not await (poster or post_public)(it, text):
-            parts = split_message(f"{render('pp_post_failed', ctx.lang)}\n{text}")
+            changes = announcer.Receipt()
+            parts = split_message(f"{render('pp_post_failed', ctx.lang)}\n{changes.with_text(text)}")
             await it.edit_original_response(content=parts[0], embed=None, view=nxt)
             for part in parts[1:]:
                 await it.followup.send(part, ephemeral=True)
+            changes.claim(private=True)
         if then is not None:
             await then(result)
 
@@ -304,11 +307,11 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
     soak = damage_allowance(talent_key) if kind == "talent_spend" else 0
     if soak and receipt:            # Tough Guy: the receipt carries "Enter the damage"
         after = lambda res: SoakView(ctx, soak, key, getattr(res, "event_id", None))  # noqa: E731
-    outcome = lambda res: outcome_text(res, ctx.lang, camp, held)  # noqa: E731
+    outcome = lambda res, archive=False: outcome_text(res, ctx.lang, camp, held, archive=archive)  # noqa: E731
     if soak and not receipt:        # batch 15, lane T: paid on the hit's own post, which takes the points off
         # batch 16 P1-6: no "press Enter the damage" step here (the hit's own post does it)
         prompt = confirm_text(plan, ctx.lang, held, manual=False) + "\n\n" + render("b15t_on_post", ctx.lang)
-        outcome = lambda res: (f"{outcome_text(res, ctx.lang, camp, held, manual=False)}\n"  # noqa: E731
+        outcome = lambda res, archive=False: (f"{outcome_text(res, ctx.lang, camp, held, manual=False, archive=archive)}\n"  # noqa: E731
                                f"{render('b15t_on_post', ctx.lang)}")
     if soak and receipt and in_tx is None and hero.ctx is not None:   # fix run FX15T, T-2: one payment open at a time
         from cocbot.characters.service import InvalidState
@@ -332,7 +335,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
                 prompt += "\n\n" + render("b15t_tg_applied", ctx.lang)
     if kind == "avoid_death":       # lane Nb, N4: a Sanity roll follows; the post carries "Roll Sanity"
         from apps.discord_bot.pulp_next import SanityRollView
-        outcome = lambda res: f"{outcome_text(res, ctx.lang, camp, held)}\n{render('nb_cheat_death_san', ctx.lang)}"  # noqa: E731
+        outcome = lambda res, archive=False: f"{outcome_text(res, ctx.lang, camp, held, archive=archive)}\n{render('nb_cheat_death_san', ctx.lang)}"  # noqa: E731
 
         async def poster(it: discord.Interaction, text: str) -> bool:
             return await post_public(it, text, view=SanityRollView(ctx, (hero.inv.id, hero.inv.name)))
@@ -341,10 +344,11 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         from cocbot.pulp.states import dying_removed
         saved: dict = {}
 
-        def outcome(res) -> str:          # noqa: F811 - the scratch's outcome, with the near-death Sanity roll
-            text = outcome_text(res, ctx.lang, camp, held)
+        def outcome(res, archive=False) -> str:          # noqa: F811 - the scratch's outcome, with the near-death Sanity roll
+            text = outcome_text(res, ctx.lang, camp, held, archive=archive)
             if dying_removed(getattr(res, "states", ()) or ()):
-                saved["view"] = SanityRollView(ctx, (hero.inv.id, hero.inv.name))
+                if not archive:
+                    saved["view"] = SanityRollView(ctx, (hero.inv.id, hero.inv.name))
                 text += "\n" + render("sw_w_saved_san", ctx.lang, name=hero.inv.name)
             return text
 
@@ -355,11 +359,13 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         from apps.discord_bot.sanity_day_views import follow, with_lines
         box: dict = {}
 
-        def outcome(res) -> str:          # noqa: F811 - the campaign's form of the outcome above
-            lines, view, news = follow(ctx.db_path, who, res.campaign_id, res.investigator_id, None,
+        def outcome(res, archive=False) -> str:          # noqa: F811 - the campaign's form of the outcome above
+            if "follow" not in box:
+                box["follow"] = follow(ctx.db_path, who, res.campaign_id, res.investigator_id, None,
                                        ctx.lang, assessed=box.get("news") if not res.replayed else None)
+            lines, view, news = box["follow"]
             box["view"] = view
-            return with_lines(outcome_text(res, ctx.lang, camp, held, insanity_line=news is None), lines)
+            return with_lines(outcome_text(res, ctx.lang, camp, held, insanity_line=news is None, archive=archive), lines)
 
         async def poster(it: discord.Interaction, text: str) -> bool:
             return await post_public(it, text, view=box.get("view"))
@@ -427,7 +433,7 @@ class NextRoundView(Question, OwnedView):
             await reply_error(interaction, exc, self.ctx)
             return
         _close(self)
-        await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none())
+        await announcer.post(interaction, text)
         await self._drop(getattr(interaction, "message", None))
 
     def _fall_text(self, actor_id) -> str:
@@ -531,23 +537,8 @@ async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp:
     def run(svc: PulpService, it: discord.Interaction, request_id: str):
         return svc.recover_luck_campaign(it.user.id, camp.id, rng(), request_id=request_id)
 
-    # lane Un fix, F5: run outside the campaign's channels, the table goes to its channel (post_channel, as the
-    # membership lines go); the Keeper is answered privately either way
-    here = getattr(interaction, "channel_id", None)
-    target = post_channel(ctx.db_path, camp.id, here)
-    poster = None
-    if target is not None and str(here) != target:
-        async def poster(it: discord.Interaction, text: str) -> bool:
-            try:
-                channel = it.client.get_channel(int(target)) or await it.client.fetch_channel(int(target))
-                for part in split_message(text):
-                    await channel.send(part)
-            except discord.HTTPException:
-                log.warning("Could not post the Luck recovery in the campaign's channel")
-                return False
-            return True
     await confirm_then_post(interaction, ctx, prompt, run,
-                            lambda rec: recovery_table(rec, camp.name, ctx.lang, standard=standard), poster=poster,
+                            lambda rec, archive=False: recovery_table(rec, camp.name, ctx.lang, standard=standard, archive=archive),
                             request_key=request, details=dict(campaign=camp.id, guild=ctx.guild_id, request=request or str(interaction.id)),
                             confirm_label=None if last is None else label("lk_btn_again", ctx.lang, 80))
 

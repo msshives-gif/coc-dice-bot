@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.creation_views import (
@@ -566,7 +567,7 @@ class OccupationCardView(StepView):
         await self.show(interaction, step, content=content)
 
 
-class OccupationSearchModal(discord.ui.Modal):
+class OccupationSearchModal(announcer.Modal):
     def __init__(self, parent):
         lang = parent.ctx.lang
         super().__init__(title=label("occ_search_title", lang, 45), timeout=PANEL_TIMEOUT)
@@ -639,7 +640,7 @@ async def make_homebrew(parent: StepView, interaction: discord.Interaction, name
     await parent.show(interaction, "choices", content=content)
 
 
-class HomebrewModal(discord.ui.Modal):
+class HomebrewModal(announcer.Modal):
     def __init__(self, parent: StepView):
         lang = parent.ctx.lang
         super().__init__(title=label("hb_title", lang, 45), timeout=PANEL_TIMEOUT)

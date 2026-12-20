@@ -20,6 +20,8 @@ from typing import List, Optional
 
 import discord
 
+from apps.discord_bot import announcer
+
 from apps.discord_bot.questions import Decision, Question, QuestionView, QuestionModal
 
 from apps.discord_bot.pulp_next import (_OnceView, _say, con_roll_for, drop_stale, hold, post_check_roll, post_followup)
@@ -393,7 +395,8 @@ def rest_text(res: WD.RestResult, keeper_id: object, lang: str) -> str:
     lines = [render("s3_rest_head", lang, day=res.day, keeper=mention(keeper_id)),
              render("s3_rest_pulp_note" if res.pulp else "s3_rest_std_note", lang)]
     for r in res.rows:
-        lines.append("• " + render(f"s3_rest_row_{r.outcome}", lang, name=r.name, old=r.old, new=r.new, max=r.maximum))
+        if r.old == r.new:
+            lines.append("• " + render(f"s3_rest_row_{r.outcome}", lang, name=r.name, old=r.old, new=r.new, max=r.maximum))
         if getattr(r, "quick_off", False):          # B10 fix, T6: Quick Healer not counted (Amnesia)
             lines.append(render("am_rest_quick_off", lang, name=r.name))
     if not res.rows:
@@ -422,8 +425,7 @@ async def give_rest(db_path: str, interaction: discord.Interaction, lang: str, c
         await reply_error(interaction, e, ctx)
         return False
     from apps.discord_bot.sanity_day_views import send_post
-    await send_post(interaction, rest_text(res, interaction.user.id, lang), None,
-                    allowed_mentions=discord.AllowedMentions.none())
+    await announcer.post(interaction, rest_text(res, interaction.user.id, lang))
     await post_recovery(interaction, offers)
     return True
 
@@ -514,7 +516,7 @@ async def post_recovery_luck(interaction: discord.Interaction, rec, lang: str, p
                   dice=" + ".join(str(d) for d in rec.dice) or "0", gain=sum(rec.dice), old=rec.old, new=rec.new,
                   max=rec.maximum) + state_lines(rec.states, lang)
     try:
-        await interaction.followup.send(text, allowed_mentions=discord.AllowedMentions.none())
+        await announcer.post(interaction, text, receipt=announcer.Receipt(fields={"hp", "condition"}))
     except discord.HTTPException:
         log.warning("Could not post a recovery's Luck line")
 
@@ -597,9 +599,10 @@ class RecoveryDiceView(QuestionView):
             kwargs = {"embed": roll_embed(p.db_path, roll, name, p.lang), "allowed_mentions": discord.AllowedMentions.none()}
             if view is not None:
                 kwargs["view"] = view
+            changes = announcer.Receipt()
+            kwargs["content"] = changes.with_text(result_text(res, p.lang))
             hold(view, await interaction.followup.send(**kwargs))
-            await send_parts(interaction.followup.send, interaction.followup.send, result_text(res, p.lang), None,
-                             allowed_mentions=discord.AllowedMentions.none())
+            changes.claim()
         except discord.HTTPException:
             log.warning("Could not post a recovery roll")
         await p.spent(self.investigator_id)

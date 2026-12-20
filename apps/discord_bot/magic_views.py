@@ -95,6 +95,8 @@ class MagicChoice(Question, OwnedView):
         return "\n".join(filter(None, (said, changed, note)))
 
     def _write(self, conn, with_san, values=None, *, pay, reduce=None):
+        from cocbot.db.sheet_outbox import typed
+        typed(self.reason, self.quiet)
         from cocbot.campaigns.sanity_day import assess
         _, inv = self._resolve(CampaignService(conn))
         raw = dict(self.raw if values is None else values)
@@ -126,8 +128,7 @@ class MagicChoice(Question, OwnedView):
                 (result.hp_event_id,)).fetchone():
             cost = None  # The ruling already describes the ignored shortfall.
         news = assess(conn, actor, self.cid, self.iid, result.san_event, self.ctx.lang)
-        here = CampaignService(conn).campaign_for_channel(self.ctx.channel_id)
-        public = self.console or (not self.quiet and here is not None and here.id == self.cid
+        public = self.console or (not self.quiet
                                   and (result.posted or reduce is not None))
         return result, news, public, cost, short
 
@@ -152,7 +153,7 @@ class MagicChoice(Question, OwnedView):
                 current = shortfall(self.raw, inv) if pay else 0
                 bout = typed_loss_bout(conn, self.cid, self.iid, self.raw.get("san"))
                 here = CampaignService(conn).campaign_for_channel(ctx.channel_id)
-                private = self.quiet or not here or here.id != self.cid
+                private = self.quiet
                 if not bout:
                     offer = hit_choice(conn, ctx, interaction, self.cid, inv, self.raw,
                                        lambda tx, v, **kw: write(tx, True, v, **kw), post, private=private,

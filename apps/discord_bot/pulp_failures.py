@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import discord
 
+from apps.discord_bot import announcer
+
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from cocbot.rolls.outcome import outcome
@@ -106,7 +108,7 @@ async def personal_post(db_path, interaction, iid, name, result, lang, note="", 
             armour = armour_note(conn, iid, name, lang)
         if armour:
             text += "\n" + armour
-    await send_parts(interaction, "\n".join(filter(None, (note, text))), view=view)
+    await send_parts(interaction, "\n".join(filter(None, (note, text))), view=view, public=hp != wound.hp_before)
 
 
 def write_wound(tx, hero, damage, guild, channel, *, reserve=None, off=0, reduce=None):

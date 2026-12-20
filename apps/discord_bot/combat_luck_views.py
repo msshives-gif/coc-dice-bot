@@ -10,6 +10,7 @@ import logging
 from functools import partial
 from typing import Awaitable, Callable, List, Optional
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.roll_views import LuckConfirmView, _err, _lang, _reply, campaign_name
@@ -309,7 +310,7 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
     await interaction.response.send_message(render("b15l_pick_which", lang), view=pick, ephemeral=True)
 
 
-class _SetPick(discord.ui.View):
+class _SetPick(announcer.View):
     """Private: which shot or volley takes Luck."""
 
     def __init__(self, db_path: str, rows: List[dict], auto: bool, lang: str, after: After):
@@ -353,12 +354,14 @@ async def redraw_fresh(view, message, send) -> None:
     try:
         fresh.earlier_messages = []
         from apps.discord_bot.combat_views import luck_on
-        sent = await send_parts(send, send, f"{render('fx15l_set_reposted', view.lang)}\n"
-                                f"{damage_text(d, view.lang, db_path=view.db_path, luck=luck_on(fresh))}",
+        changes = announcer.Receipt(fields={"luck", "tick"})
+        sent = await send_parts(send, send, changes.with_text(f"{render('fx15l_set_reposted', view.lang)}\n"
+                                f"{damage_text(d, view.lang, db_path=view.db_path, luck=luck_on(fresh))}"),
                                 fresh if fresh.children else None, allowed_mentions=discord.AllowedMentions.none())
     except discord.HTTPException:
         log.warning("Could not post damage post %s again; its old buttons stay", d.id)
         return
+    changes.claim()
     fresh.message = sent
     view.drawn_version = version            # the old post's next press refuses in words; the new post has the buttons
 

@@ -281,8 +281,8 @@ class PulpDiscordTests(unittest.TestCase):
         press = self.confirm(call)
         self.assertIn("result is posted", press.response.calls[0][2]["content"])
         post = self.public(press)
-        self.assertIn("Luck 50 − 20 = 30", post)
-        self.assertIn("HP 10 + 4 = 14", post)
+        self.assertIn("Luck 50 → 30 of 99 (-20)", post)
+        self.assertIn("HP 10 → 14 of 24 (+4)", post)
         self.assertEqual((self.inv().luck, self.inv().hp), (30, 14))
         # the same interaction again: stored result, nothing changes, nothing posted
         replay = self.confirm(call, interaction_id=press.id)
@@ -306,7 +306,7 @@ class PulpDiscordTests(unittest.TestCase):
         feed(3)
         post = self.public(self.confirm(call))
         self.assertIn("3 + 1", post)
-        self.assertIn("HP 0 + 4 = 4", post)
+        self.assertIn("HP 0 → 4 of 24 (+4)", post)
         self.assertEqual((self.inv().luck, self.inv().hp), (0, 4))
         self.set_res(luck=29)                                          # p. 61: needs at least 30
         call = self.pulp_cmd("cheat_death", it(ALICE))
@@ -351,10 +351,11 @@ class PulpDiscordTests(unittest.TestCase):
     def test_p62_recover_outside_and_inside_a_campaign(self):
         self.set_res(luck=4)
         feed(36, 3, 7)                                                 # p. 62: Luck 4, roll 36: 2D10+10
-        text = text_of(self.pulp_cmd("recover", it(ALICE)))
+        i = it(ALICE)
+        text = text_of(self.pulp_cmd("recover", i))
         self.assertIn("1D100 rolled 36 against Luck 4 — higher", text)
         self.assertIn("2D10+10: 3 + 7 + 10", text)
-        self.assertIn("Luck 4 + 20 = 24", text)
+        self.assertIn("Luck 4 → 24 of 99 (+20)", i.followup.calls[0][0][0])
         self.assertEqual(self.inv().luck, 24)
         self.campaign()
         call = self.pulp_cmd("recover", it(ALICE, TABLE))
@@ -382,9 +383,10 @@ class PulpDiscordTests(unittest.TestCase):
     def test_heal_personal_and_campaign(self):
         self.set_res(hp=10)
         feed(3)
-        text = text_of(self.pulp_cmd("heal", it(ALICE), choice("first_aid")))
+        i = it(ALICE)
+        text = text_of(self.pulp_cmd("heal", i, choice("first_aid")))
         self.assertIn("1D4 rolled 3", text)
-        self.assertIn("HP 10 + 3 = 13", text)
+        self.assertIn("HP 10 → 13 of 24 (+3)", i.followup.calls[0][0][0])
         self.assertEqual(self.inv().hp, 13)
         text = text_of(self.pulp_cmd("heal", it(ALICE), choice("medicine"), True))
         self.assertIn("Extreme success heals the full 4", text)
@@ -393,7 +395,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.set_res(hp=22)
         text = text_of(self.pulp_cmd("heal", it(ALICE), choice("natural"), False, True))   # 3 + 1 Medicine
         self.assertIn("= 4 hit points", text)
-        self.assertIn("HP 22 + 4 would be 26", text)
+        self.assertIn("Healing of 4 stops at the maximum (24)", text)
         self.assertEqual(self.inv().hp, 24)
         cid = self.campaign()
         camp_before = tuple(self.campaign_values(cid))
@@ -423,10 +425,12 @@ class PulpDiscordTests(unittest.TestCase):
 
     def test_talents_list_add_remove(self):
         self.assertIn("No talents yet", text_of(self.pulp_cmd("talents", it(ALICE))))
-        text = text_of(self.pulp_cmd("talent_add", it(ALICE), "keen_vision", choice("pulp")))
-        self.assertIn("Added **Keen Vision** (pulp talent)", text)
-        text = text_of(self.pulp_cmd("talent_add", it(ALICE), "insane_strength", choice("insane")))
-        self.assertIn("insane talent", text)
+        i = it(ALICE)
+        self.pulp_cmd("talent_add", i, "keen_vision", choice("pulp"))
+        self.assertIn("Keen Vision — → yes", i.followup.calls[0][0][0])
+        i = it(ALICE)
+        self.pulp_cmd("talent_add", i, "insane_strength", choice("insane"))
+        self.assertIn("Insane strength — → yes", i.followup.calls[0][0][0])
         listing = text_of(self.pulp_cmd("talents", it(ALICE)))
         self.assertIn("Keen Vision", listing)
         self.assertIn("Insane strength", listing)
@@ -436,8 +440,9 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertNotIn("insane_strength", names)                      # already held
         self.assertIn("insane_power", names)
         self.assertTrue(len(names) <= 25)
-        text = text_of(self.pulp_cmd("talent_remove", it(ALICE), "keen_vision"))
-        self.assertIn("Removed **Keen Vision**", text)
+        i = it(ALICE)
+        self.pulp_cmd("talent_remove", i, "keen_vision")
+        self.assertIn("Keen Vision yes → —", i.followup.calls[0][0][0])
         self.assertEqual(self.inv().talents, ("insane_strength",))
         self.assertIn("already has", text_of(self.pulp_cmd("talent_add", it(ALICE), "insane_strength",
                                                          choice("insane"))))
@@ -453,7 +458,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("in **Masks**", text_of(call))
         feed(5)
         post = self.public(self.confirm(call, channel=TABLE))
-        self.assertIn("HP 10 + 5 = 15", post)
+        self.assertIn("HP 10 → 15 of 24 (+5)", post)
         self.assertIn("Masks", post)
         self.assertEqual(tuple(self.campaign_values(cid)), (30, 15))
 
@@ -471,7 +476,7 @@ class PulpDiscordTests(unittest.TestCase):
         feed(36, 3, 7)
         press = self.confirm(call, uid=KEEPER, channel=TABLE)
         post = self.public(press)
-        self.assertIn("**Ada**: 1D100 36 vs Luck 4 → 2D10+10 (3 + 7 + 10) = +20: Luck 4 → 24", post)   # CX5: the 10 shown
+        self.assertIn("**Ada** rolled 36 vs Luck 4 → 2D10+10 (3 + 7 + 10) = +20", post)   # CX5: the 10 shown
         self.assertEqual(self.campaign_values(cid)[0], 24)
         replay = self.confirm(call, uid=KEEPER, interaction_id=press.id, channel=TABLE)
         self.assertIn("already done", replay.response.calls[0][2]["content"])
@@ -526,7 +531,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("只是擦伤", text_of(call))
         self.assertIn("幸运 50 − 20 = 30", text_of(call))
         feed(4)
-        self.assertIn("HP 20 + 4 = 24", self.public(self.confirm(call)))
+        self.assertIn("HP 20 → 24，上限 24（+4）", self.public(self.confirm(call)))
 
 
     def test_unknown_default_ruleset_stops_start_up(self):

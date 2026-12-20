@@ -148,7 +148,7 @@ class Fix2DiscordTests(_Base):
         self.campaign()
         call = self.pulp_cmd("talent_add", it(ALICE, TABLE), "keen_vision", choice("pulp"))
         self.assertFalse(call[2]["ephemeral"])                          # announced at the table
-        self.assertIn("Added **Keen Vision**", text_of(call))
+        self.assertIn("Keen Vision — → yes", text_of(call))
         self.assertEqual([tuple(r) for r in self.events("pulp_talent_add")], [("pulp_talent_add", "Keen Vision", None)])
         call = self.pulp_cmd("talent_remove", it(ALICE), "keen_vision")        # planted: from outside the channel
         self.assertTrue(call[2]["ephemeral"])
@@ -173,7 +173,7 @@ class Fix2DiscordTests(_Base):
         feed(4)
         prompt, press = self.spend("scratch", channel=TABLE)
         self.assertEqual(press.response.calls[0][2]["content"], "✅ Done — the result is posted in the channel.")
-        self.assertIn("Luck 50 − 20 = 30; 1D6 rolled 4, HP 10 + 4 = 14", self.public(press))
+        self.assertIn("Luck 50 → 30 of 99 (-20), HP 10 → 14 of 24 (+4)", self.public(press))
         self.assertEqual(self.campaign_values(cid)[0], 30)
         self.assertEqual(len(self.events("pulp_scratch")), 1)
 

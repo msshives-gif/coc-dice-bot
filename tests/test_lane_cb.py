@@ -162,7 +162,8 @@ class CombatTests(rs.RsBase):
         self.assertIs(typed.followup.calls[-1][1]["view"], view)
         self.assertIsNone(modal.message.edits[-1]["view"])
         from apps.discord_bot.combat_views import luck_on       # batch 16 P1-6: the Luck line only with its button
-        self.assertEqual("\n".join(shown), damage_text(view._damage(), "en", luck=luck_on(view)))
+        self.assertEqual("\n".join(shown), "**Ada** · Tommy gun Ammo 100 → 70\n" +
+                         damage_text(view._damage(), "en", luck=luck_on(view)))
 
     def test_beady_eye_cancels_the_third_penalty_before_the_limit(self):
         play.PulpDiscordTests.give(self, "beady_eye")
@@ -224,7 +225,7 @@ class CombatTests(rs.RsBase):
         with self.conn() as c:
             self.assertEqual(RollService(c).luck_status(ALICE, 1).reason, "sw_c_luck_malf")
         roll = self.check("Handgun", 1, 4, weapon=".38 revolver")      # 41: the jam fired nothing; this takes the round
-        self.assertIn("Ammo 1 → 0 on the sheet", play.text_of(roll.response.calls[0]))
+        self.assertIn(".38 revolver Ammo 1 → 0", play.text_of(roll.response.calls[0]))
         self.assertNotIn("Ammo", play.text_of(self.damage(roll, ".38", 5).response.calls[0]))   # nothing more
         refused = self.check("Handgun", 1, 4, weapon=".38 revolver")
         self.assertIn("is empty (0 rounds on the sheet): nothing was rolled", play.text_of(refused.response.calls[0]))
@@ -238,7 +239,7 @@ class CombatTests(rs.RsBase):
         full = next(b for b in done.response.calls[0][2]["view"].children if b.label.startswith("Full"))
         self.arun(full.callback(play.it(ALICE, TABLE, message=Message())))
         roll = self.check("Handgun", 8, 8, weapon=".38 revolver")      # 88: a miss takes its round too
-        self.assertIn("Ammo 6 → 5 on the sheet", play.text_of(roll.response.calls[0]))
+        self.assertIn(".38 revolver Ammo 6 → 5", play.text_of(roll.response.calls[0]))
 
     def test_impale_and_damage_bonus_follow_the_weapon(self):
         """Sweep C: shotgun shot impaled, a crossbow added half the damage bonus, a whip's written half DB was ignored
@@ -681,7 +682,7 @@ class CombatTests(rs.RsBase):
         spent = play.it(ERIN, TABLE, message=Message())
         self.arun(offer["view"].luck_button.callback(spent))
         self.assertEqual(self.values()[3], luck)                    # the hit is gone, so the 10 Luck comes back
-        self.assertIn("the 10 Luck paid for Heavy Hitter on that hit is given back: Luck 40 → 50",
+        self.assertIn("**Ada** · Brawl tick yes → no, Luck 40 → 50 of 99 (+10)",
                       play.text_of(spent.response.calls[0]))
         self.assertIn("**Erin · User** fights back and hits **Ada · User**", play.text_of(spent.response.calls[0]))
         self.assertIn("The tick on **Brawl** this roll had set is taken back", play.text_of(spent.response.calls[0]))
@@ -777,7 +778,7 @@ class CombatTests(rs.RsBase):
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.38 revolver'"), [("6",)])
         press = play.it(ALICE, TABLE, message=Message())
         self.arun(jam.response.calls[0][2]["view"].apply_buttons[0].callback(press))   # one penalty die fewer: 27
-        self.assertIn("Ammo 6 → 5 on the sheet", play.text_of(press.response.calls[0]))
+        self.assertIn(".38 revolver Ammo 6 → 5", play.text_of(press.response.calls[0]))
         set_input(form.range_input, "15 yd")
         self.arun(form.on_submit(play.it(ALICE, TABLE)))
         self.assertEqual(self.q("SELECT ammo, weapon_range FROM investigator_weapons WHERE name='.38 revolver'"),

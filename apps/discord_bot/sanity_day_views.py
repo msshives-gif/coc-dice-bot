@@ -21,6 +21,8 @@ from typing import List, Optional, Tuple
 
 import discord
 
+from apps.discord_bot import announcer
+
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
@@ -375,7 +377,7 @@ class SanityButtons:
         await self._spent(interaction, b)
         text, view = int_text(self.db_path, news, res, self.lang)
         try:
-            hold(view, await interaction.followup.send(text[:2000], **({"view": view} if view is not None else {})))
+            await announcer.post(interaction, text, view)
         except discord.HTTPException:
             log.warning("Could not post the INT roll's reading")
 
@@ -387,7 +389,7 @@ class SanityButtons:
         except CharacterError as e:
             await reply_error(interaction, e, self._ctx(interaction))
             return
-        await interaction.response.send_message(mythos_text(res, interaction.user.id, self.lang)[:2000])
+        await announcer.post(interaction, mythos_text(res, interaction.user.id, self.lang))
         await self._spent(interaction, b)
 
     # --- an insane talent (Pulp) ----------------------------------------------------------------------------------
@@ -418,7 +420,7 @@ class SanityButtons:
         view = table_view(self.db_path, self.lang, target, tr.entry, (),
                           [(R.insane_talent_key(tr.entry.name), "insane")])
         text = table_text(tr, self.lang, campaign=True, about=inv.name)
-        hold(view, await interaction.response.send_message(text[:2000], **({"view": view} if view else {})))
+        await announcer.post(interaction, text, view)
         await self._spent(interaction, b)
 
     # --- the bout of madness (Pulp) -------------------------------------------------------------------------------
@@ -472,7 +474,7 @@ class SanityButtons:
             if am_view is not None:
                 from apps.discord_bot.pulp_next import join_views
                 view = join_views(view, am_view)
-            hold(view, await interaction.response.send_message(text[:2000], **({"view": view} if view else {})))
+            await announcer.post(interaction, text, view)
             await self._spent(interaction, *self.bout_buttons)
         return cb
 
@@ -676,8 +678,7 @@ async def post_int_after(interaction: discord.Interaction, db_path: str, settled
         if news is None:
             return
         text, view = int_text(db_path, news, res, lang)
-        hold(view, await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none(),
-                                                   **({"view": view} if view is not None else {})))
+        await announcer.post(interaction, text, view)
     except Exception:                                   # noqa: BLE001 - the spend and the insanity stand
         log.warning("Could not post the INT roll's new reading (roll %s)", getattr(roll, "id", None), exc_info=True)
 
@@ -696,8 +697,7 @@ async def after_int(db_path: str, interaction: discord.Interaction, roll, lang: 
         if news is None:
             return
         text, view = int_text(db_path, news, res, lang)
-        hold(view, await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none(),
-                                                   **({"view": view} if view is not None else {})))
+        await announcer.post(interaction, text, view)
     except Exception:                                   # noqa: BLE001 - the roll and its reading stand
         log.warning("Could not post a typed INT roll's reading (roll %s)", getattr(roll, "id", None), exc_info=True)
 
@@ -707,8 +707,6 @@ def mythos_text(res: SD.MythosResult, keeper_id: object, lang: str) -> str:
                   gain=res.gain, why={c: render("s2_mythos_why_first" if res.first else "s2_mythos_why_later", c)
                                       for c in ("en", "zh")},
                   max_old=res.max_old, max_new=res.max_new)
-    if res.san_old is not None and res.san_new is not None and res.san_new != res.san_old:
-        text += render("s2_mythos_san", lang, old=res.san_old, new=res.san_new)
     if getattr(res, "permanent", False):                  # fix FX2: the lowered maximum brought Sanity to 0
         text += "\n" + render("s2_permanent", lang, name=res.name,
                               label={c: render("s2_cond_permanent", c) for c in ("en", "zh")})
@@ -777,7 +775,7 @@ class RecoveryOffers(QuestionView):
                 return
             text = render("fx18f2_remaining" if remaining else "fx18z_ended", ctx.lang,
                           name=entry.investigator.name, mark=mark.shown(ctx.lang), remaining=", ".join(remaining))
-            await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none())
+            await announcer.post(interaction, text if remaining else "")
         return press
 
 
@@ -835,8 +833,7 @@ async def day_command(db_path: str, interaction: discord.Interaction) -> None:
         await reply_error(interaction, e, ctx)
         return
     from apps.discord_bot.wound_views import RestDayView
-    await send_post(interaction, text, RestDayView(db_path, ctx.lang, camp.id, day_event),
-                    allowed_mentions=discord.AllowedMentions.none())
+    await announcer.post(interaction, text, RestDayView(db_path, ctx.lang, camp.id, day_event))
     await post_recovery(interaction, offers)
 
 

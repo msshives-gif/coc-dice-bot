@@ -3,6 +3,8 @@ import json
 
 import discord
 
+from apps.discord_bot import announcer
+
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from cocbot.campaigns.service import CampaignService
@@ -93,8 +95,11 @@ class ZeroChoice(QuestionView):
         if cid:
             await self.post(it, result, note)
         else:
-            await it.response.send_message(f"**{self.inv.name}** · {note}", ephemeral=True,
+            changes = announcer.Receipt()
+            await it.response.send_message(changes.with_text(note) if changes.text else f"**{self.inv.name}** · {note}",
+                                           ephemeral=not changes.text, allowed_mentions=discord.AllowedMentions.none(),
                                            view=PersonalUndo(self, getattr(it, "channel_id", None)))
+            changes.claim()
             if self.post:
                 await self.post(it, None, None)
 
@@ -151,5 +156,8 @@ class PersonalUndo(QuestionView):
         except CharacterError as exc:
             await it.response.send_message(localize(exc.args[0], choice.lang), ephemeral=True)
             return
-        await it.response.edit_message(content=render("fx18w_undone", choice.lang), view=None)
+        changes = announcer.Receipt()
+        await it.response.edit_message(content=changes.with_text(render("fx18w_undone", choice.lang)), view=None,
+                                       allowed_mentions=discord.AllowedMentions.none())
+        changes.claim()
 

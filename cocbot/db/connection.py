@@ -23,6 +23,8 @@ def connect(db_path: Optional[PathLike] = None) -> sqlite3.Connection:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=10)
     conn.row_factory = sqlite3.Row
+    from cocbot.db.sheet_outbox import install
+    install(conn, path)
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
 

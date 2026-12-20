@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.questions import Question
@@ -405,7 +406,7 @@ class PickerMixin:
         raise NotImplementedError
 
 
-class SkillSearchModal(discord.ui.Modal):
+class SkillSearchModal(announcer.Modal):
     def __init__(self, parent: PickerMixin):
         lang = parent.ctx.lang
         super().__init__(title=label("picker_search_title", lang, 45), timeout=PANEL_TIMEOUT)
@@ -804,7 +805,7 @@ class SpecNameView(StepView):
         raise NotImplementedError
 
 
-class SpecNameModal(discord.ui.Modal):
+class SpecNameModal(announcer.Modal):
     """**Type another…**: the name (the book's suggestions, or an example, as the placeholder); from the
     Interest picker also the interest points, so one submission does both."""
 
@@ -1245,7 +1246,7 @@ class InterestPickerView(PickerMixin, StepView):
                            named_specs=self.named_specs)
 
 
-class InterestPointsModal(discord.ui.Modal):
+class InterestPointsModal(announcer.Modal):
     def __init__(self, parent: InterestPickerView, skill_key: str):
         lang = parent.ctx.lang
         name = parent.names.get(skill_key, skill_key)
@@ -1435,7 +1436,7 @@ class InterestScreenView(StepView):
                                      confirm_remove=False, named_specs=carry), **read)
 
 
-class SkillEditModal(discord.ui.Modal):
+class SkillEditModal(announcer.Modal):
     """One skill, both budgets (occupation points only for occupation skills), saved as one atomic batch."""
 
     def __init__(self, parent: AllocationStepView, skill_key: str, is_occupation: bool):

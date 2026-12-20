@@ -23,7 +23,8 @@ class TalentChoiceTests(_Base):
     def test_choice_asked_on_add_stored_and_shown(self):
         i = it(ALICE)
         self.pulp_cmd("talent_add", i, "psychic_power", choice("pulp"))
-        (_, kw), = i.followup.calls                           # the prompt, private, after the receipt
+        (_, kw), (line, _) = i.followup.calls
+        self.assertIn("Psychic Power — → yes", line[0])
         menu = kw["view"].children[0]
         self.assertEqual([o.value for o in menu.options],
                          ["clairvoyance", "divination", "medium", "psychometry", "telekinesis"])

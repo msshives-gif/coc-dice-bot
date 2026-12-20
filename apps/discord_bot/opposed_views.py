@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 from typing import Dict
 
+from apps.discord_bot import announcer
 import discord
 
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
@@ -163,7 +164,7 @@ class OpposedView(QuestionView):
         await interaction.response.send_modal(OpposedModal(self, lang, getattr(interaction, "message", None)))
 
 
-class OpposedModal(discord.ui.Modal):
+class OpposedModal(announcer.Modal):
     """The other side: the subject and the bonus or penalty dice. On submit one comparison message is posted and the
     first side's message loses its button."""
 
@@ -265,7 +266,9 @@ async def _comparison_parts(interaction, send, text, view):
     async def more(part, **kw):
         return await interaction.followup.send(content=part, wait=True, **kw)
 
-    await send_parts(first, more, text, view, allowed_mentions=discord.AllowedMentions.none())
+    changes = announcer.Receipt()
+    await send_parts(first, more, changes.with_text(text), view, allowed_mentions=discord.AllowedMentions.none())
+    changes.claim()
 
 
 async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Opposed, send, lead: str = "") -> None:

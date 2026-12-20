@@ -12,6 +12,8 @@ from typing import Awaitable, Callable, Dict, Iterator, List, Optional, Tuple
 
 import discord
 
+from apps.discord_bot import announcer
+
 from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error
@@ -172,7 +174,7 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
         # lanes S1, S2: a dying hero's or a Sanity loss's buttons, on the last message of a long post (send_parts)
         from apps.discord_bot.sanity_day_views import send_parts
         if here is not None and str(here) == target:
-            await send_parts(interaction.followup.send, interaction.followup.send, text, view)
+            await announcer.post(interaction, text, view)
         else:
             client = interaction.client
             channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
@@ -236,7 +238,13 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
         done, post = done if isinstance(done, tuple) else (done, None)
         await show(it, ctx, back, content=done)
         if post is not None:
-            await announce(it, ctx.db_path, post[0], post[1], ctx.lang, *post[2:])
+            if data and ("raw" in data or "event" in data):
+                text = post[1]
+                if "event" in data and not announcer.Receipt().ids:
+                    text = t(ctx, "con1d_revert", event=data["event"]) + text
+                await announcer.post(it, text, *post[2:])
+            else:
+                await announce(it, ctx.db_path, post[0], post[1], ctx.lang, *post[2:])
 
     async def cancel(it: discord.Interaction) -> None:
         await show(it, ctx, back, content=t(ctx, "kp_cancelled"))
@@ -464,10 +472,7 @@ class DetailView(OwnedView):
         def action():
             with campaigns(self.ctx) as svc:
                 svc.remove_condition(interaction.user.id, self.campaign_id, condition_id)
-                camp = svc._campaign(self.campaign_id)
-            post = t(self.ctx, "un_post_condition_remove", keeper=mention(interaction.user.id), name=self.name,
-                     campaign=camp.name, label=labels.get(str(condition_id), "?"))
-            return t(self.ctx, "kp_applied"), (self.campaign_id, post)
+            return t(self.ctx, "kp_applied")
         await ask_confirmation(interaction, self.ctx,
                                t(self.ctx, "kp_confirm_remove_condition", label=labels.get(str(condition_id), "?"),
                                  name=self.name), action, self._detail, campaign=self.campaign_id,
@@ -510,7 +515,7 @@ def restore_console(conn, ctx, q):
     if q["kind"] == "bout":
         async def announce_loss(it, out, said):
             line, view = (said, None) if out is None else (said + "\n" + out[0], out[1])
-            await announce(it, db, cid, line, ctx.lang, view)
+            await announcer.post(it, line, view)
         typed = TypedLoss(db, ctx.lang, data["name"], write, announce_loss, campaign_id=cid, investigator_id=iid,
                           player_id=data["player"], san=data["san"], ready=ready, expected_bout=q["bout_id"],
                           details=data)
@@ -606,7 +611,7 @@ class AdjustModal(KeeperModal):
                         done, news = self._write(tx, raw, reason, expected)
                     post, view = self._post(done, news, getattr(interaction, "id", ""))
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "kp_applied"))
-                    await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang, view)
+                    await announcer.post(interaction, post, view)
                     return
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
@@ -653,7 +658,7 @@ class AdjustModal(KeeperModal):
 
         async def post(it: discord.Interaction, out, said: str) -> None:
             text, view = (said, None) if out is None else (f"{said}\n{out[0]}", out[1])
-            await announce(it, self.ctx.db_path, self.campaign_id, text, self.ctx.lang, view)
+            await announcer.post(it, text, view)
         with campaigns(self.ctx) as svc:
             player = svc.entry(actor, self.campaign_id, self.investigator_id).participant.user_id
         lines = list(zip(changes, change_lines(changes, self.ctx.lang)))
@@ -705,70 +710,24 @@ class AdjustModal(KeeperModal):
                             str(key), assessed=news)
 
 
-def keeper_change_text(conn, res, keeper: object, lang: str) -> str:
-    """Sweep K: the post of a Keeper's change to a participant's sheet (cocbot.campaigns.keeper_sheet), in lang."""
-    from cocbot.ui.quick_adjust_text import escape_markdown
-
-    def one(code: str) -> str:
-        from cocbot.ui.keeper_text import resource_name
-        if res.kind == "talent":
-            from cocbot.i18n import localized_names
-            from apps.discord_bot.improvement_views import skill_name
-            text = render("fx18z_gave" if res.new else "fx18z_took", code, keeper=mention(keeper),
-                          name=res.name, talent=escape_markdown(res.new or res.old))
-            for key, old, new in res.follows:
-                field = resource_name("san", code) if key == "SAN" else skill_name(conn, key, code)
-                text += f" · {field} {old} → {new}"
-            if res.hardened:
-                text += "\n" + render("b16n_hardened_set", code, name=res.name)
-            if res.skill_warning:
-                text += "\n" + render("fx17a2_warning", code, localized_names(conn), why=res.skill_warning)
-            return text + (f" — _{escape_markdown(res.reason)}_" if res.reason else "")
-        if res.kind == "power":
-            from cocbot.i18n import localized_names
-            names = localized_names(conn)
-            text = render("fx17w_override", code, names, keeper=mention(keeper), name=res.name, skill=res.new)
-            if res.skill_warning:
-                text += "\n" + render("fx17a2_warning", code, names, why=res.skill_warning)
-            return text + (f" — _{escape_markdown(res.reason)}_" if res.reason else "")
-        if res.kind == "belief":
-            from cocbot.campaigns.belief import status
-            return render("fx17c3_correct", code, keeper=mention(keeper), name=res.name,
-                          state=status(res.new, code)) + (f" — _{escape_markdown(res.reason)}_" if res.reason else "")
-        if res.kind == "char":
-            from cocbot.characters.check_target import STAT_LABELS
-            what = STAT_LABELS[res.key][1 if code == "zh" else 0]
-        else:
-            from apps.discord_bot.improvement_views import skill_name
-            what = skill_name(conn, res.key, code)
-        diff = res.new - res.old
-        why = f" — _{escape_markdown(res.reason)}_" if res.reason else ""
-        lines = [render("sw_k_kc_post", code, keeper=mention(keeper), name=res.name, what=what, old=res.old,
-                        new=res.new, diff=f"{diff:+d}", reason=why)]
-        if res.skill_warning:
-            from cocbot.i18n import localized_names
-            lines.append(render("fx17a2_warning", code, localized_names(conn), why=res.skill_warning))
-        for f, a, b in res.follows:
-            name = render(f if f.startswith("fx13k_") else f"sw_k_kc_f_{f}", code)     # FX13K, K-7: a skill raised
-            lines.append("• " + render("sw_k_kc_follow", code, what=name,
-                                       old="—" if a is None else a, new="—" if b is None else b))
-        if any(f == "san" for f, _, _ in res.follows) and res.key == "cthulhu_mythos":
-            lines.append(render("sw_k_kc_san_lowered", code, name=res.name))
-        if getattr(res, "permanent", False):          # fix run FX13K, K-2: Sanity 0 holds Permanently insane
-            lines.append(render("fx13k_kc_permanent", code, name=res.name))
-            if CampaignService(conn).channel_rules(res.campaign_id)[1].ruleset == "pulp":
-                lines.append(render("fx18z_blaze", code))
-        if getattr(res, "hardened", False):           # batch 16 N-4: Cthulhu Mythos now above Sanity
-            lines.append(render("b16n_hardened_set", code, name=res.name))
-        lines.append(render("sw_k_kc_not_revertible", code, old=res.old))
-        if getattr(res, "lines", ()):                  # fix run FX13K, K-6: what it lowered is reverted from History
-            lines.append(render("fx13k_kc_follow_hint", code, what=", ".join(
-                f"{resource_name(f, code)} #{ev}" for f, ev in res.lines)))
-        return "\n".join(lines)
-    if lang == "both":
-        en, zh = one("en"), one("zh")
-        return en if en == zh else f"{en}\n{zh}"
-    return one(lang)
+def change_ruling(conn, res, lang):
+    """Exceptions and follow-up instructions that belong alongside a change."""
+    from cocbot.i18n import localized_names
+    lines = []
+    if res.con_zero:
+        lines.append(render("cs_p_dead_said" if res.dead_set else "cs_p_dead_held_said", lang, name=res.name))
+    if res.skill_warning:
+        lines.append(render("fx17a2_warning", lang, localized_names(conn), why=res.skill_warning))
+    if res.permanent:
+        lines.append(render("fx13k_kc_permanent", lang, name=res.name))
+        if CampaignService(conn).channel_rules(res.campaign_id)[1].ruleset == "pulp":
+            lines.append(render("fx18z_blaze", lang))
+    if res.hardened:
+        lines.append(render("b16n_hardened_set", lang, name=res.name))
+    if res.lines:
+        lines.append(render("fx13k_kc_follow_hint", lang, what=", ".join(
+            f"{resource_name(f, lang)} #{ev}" for f, ev in res.lines)))
+    return "\n".join(lines)
 
 
 class ChangeModal(KeeperModal):
@@ -796,13 +755,14 @@ class ChangeModal(KeeperModal):
             with self.answering(interaction, "change"), campaigns(self.ctx) as svc:
                 res = keeper_change(svc.conn, interaction.user.id, self.campaign_id, self.investigator_id,
                                     self.what.value, self.value.value, self.reason.value or None)
-                post = keeper_change_text(svc.conn, res, interaction.user.id, self.ctx.lang)
+                post = change_ruling(svc.conn, res, self.ctx.lang)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
         await show(interaction, self.ctx, lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id),
                    content=t(self.ctx, "kp_applied"))
-        await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang)
+        if post:
+            await announcer.post(interaction, post)
 
 
 class ConditionModal(KeeperModal):
@@ -821,20 +781,15 @@ class ConditionModal(KeeperModal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         try:
             with self.answering(interaction, "condition"), campaigns(self.ctx) as svc:
-                cond = svc.add_condition(interaction.user.id, self.campaign_id, self.investigator_id,
-                                         self.label_input.value, reason=self.reason.value or None)
-                camp = svc._campaign(self.campaign_id)
-                reason = svc._clean_reason(self.reason.value or None)
+                from cocbot.db.sheet_outbox import typed
+                typed(self.reason.value)
+                svc.add_condition(interaction.user.id, self.campaign_id, self.investigator_id,
+                                  self.label_input.value, reason=self.reason.value or None)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
         await show(interaction, self.ctx, lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id),
                    content=t(self.ctx, "kp_applied"))
-        from cocbot.ui.quick_adjust_text import escape_markdown
-        why = f" — _{escape_markdown(reason)}_" if reason else "."
-        await announce(interaction, self.ctx.db_path, self.campaign_id,          # lane Un-c, C3
-                       t(self.ctx, "un_post_condition_add", keeper=mention(interaction.user.id), name=self.name,
-                         campaign=camp.name, label=cond.shown(self.ctx.lang), reason=why), self.ctx.lang)
 
 
 # --- history and reverts ---------------------------------------------------------------------
@@ -884,10 +839,11 @@ class HistoryView(OwnedView):
 
         def action():
             with campaigns(self.ctx) as svc:
+                from cocbot.db.sheet_outbox import typed
+                typed(t(self.ctx, "con1d_revert", event=event_id))
                 ev = svc.revert(interaction.user.id, self.campaign_id, event_id)
                 states = svc.last_states                                      # lane S1
                 withdrawn = svc.last_withdrawn                                # lane S2
-                quiet = svc._event(self.campaign_id, event_id).quiet          # lane Un fix, F1
                 from cocbot.pulp.insane_failures import reopened_roll
                 reopened = reopened_roll(svc.conn, ev.reverts_event_id)
                 from apps.discord_bot.pulp_table_next import reopened_battered
@@ -915,14 +871,7 @@ class HistoryView(OwnedView):
                 if tough is not None:
                     permanent += "\n" + t(self.ctx, "fx15t_revert_back", name=self.names.get(tough[0], "?"),
                                           off=tough[1], left=tough[2])
-            if quiet:                   # a quiet change's revert stays private: the Keeper's confirmation only
-                from apps.discord_bot.sanity_day_views import withdrawn_lines     # fix run Y, Y4: what to correct
-                lines = _state_text(states, self.ctx.lang) + "".join(
-                    "\n" + line for line in withdrawn_lines(withdrawn, self.ctx.lang))
-                return t(self.ctx, "kp_reverted") + lines + permanent
-            post = t(self.ctx, "un_post_revert", keeper=mention(interaction.user.id),
-                     name=self.names.get(ev.investigator_id, "?"), campaign=camp.name,
-                     what={c: _revert_what(ev, c) for c in ("en", "zh")}) + _state_text(states, self.ctx.lang)
+            post = ""
             from apps.discord_bot.sanity_day_views import withdrawn_lines
             post += "".join("\n" + line for line in withdrawn_lines(withdrawn, self.ctx.lang)) + permanent
             # lane S3: a mark put back carries its buttons (Roll CON (dying), Roll CON (hourly))
@@ -974,40 +923,6 @@ class HistoryView(OwnedView):
             await show(interaction, self.ctx, lambda: render_roster(self.ctx, self.campaign_id))
         else:
             await show(interaction, self.ctx, lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id))
-
-
-def _state_text(changes, lang: str) -> str:
-    """Lane S1: the states a Keeper's change set or removed, as lines after its public post ("" when none)."""
-    from cocbot.ui.pulp_text import state_lines
-    return state_lines(changes, lang)
-
-
-def _revert_what(ev, lang: str) -> str:
-    """What a revert event set back, in words (lane Un-c, C3)."""
-    if ev.field == "talent":
-        return render("ev_pulp_talent_add" if ev.new_value else "ev_pulp_talent_remove", lang,
-                      old=ev.old_value, new=ev.new_value)
-    if ev.field == "insane_understanding":
-        return render("fx18w_restored", lang)
-    if ev.field == "pow":
-        return render("ev_pulp_pow", lang, old=ev.old_value, new=ev.new_value)
-    if ev.field == "believer":
-        return render("fx17y_restored", lang)
-    extra = (" · " + render("ev_resource", lang, field=resource_name("mp", lang), old=0, new=ev.mp_before)
-             if ev.mp_before is not None else "")
-    if ev.field in RESOURCES:
-        return render("ev_resource", lang, field=resource_name(ev.field, lang), old=ev.old_value, new=ev.new_value) + extra
-    if ev.field == "hit":                       # a hit on a hero at 0
-        return render("con1b_absorbed" if ev.old_value == "0" else "ev_hp_hit", lang, new=ev.old_value) + extra
-    if ev.cond_keys is not None or ev.field == "condition":
-        from cocbot.pulp.states import condition_text
-        state, bot = ev.cond_keys or (None, None)
-        name = condition_text(state, bot, ev.new_value or ev.old_value or "", lang)
-        return render("ev_condition_add" if ev.new_value else "ev_condition_remove", lang,
-                      **({"new": f"`{name}`"} if ev.new_value else {"old": f"`{name}`"}))
-    if ev.new_value:
-        return render("ev_condition_add", lang, new=f"`{ev.new_value}`")
-    return render("ev_condition_remove", lang, old=f"`{ev.old_value}`")
 
 
 def _plain(text: str) -> str:
