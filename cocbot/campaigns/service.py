@@ -46,6 +46,7 @@ RECOVERY_EVENT = "pulp_recover_luck"    # lane Lk: a Luck recovery's gain (Pulp 
 SAN_OUTSIDE_DAY = "fx13k_san"
 LUCK_MAX = 99
 QUIET_REF = 0       # lane Un fix, F1: ref_id of a `/keeper adjust quiet:` resource event (no real id is 0)
+NON_INJURY_REF = -2  # HP spent or recalculated, not a new wound for treatment (TABLE_REF is -1)
 MAX_CONDITIONS = 10
 CONDITION_MAX_LEN = 40
 REASON_MAX_LEN = 200

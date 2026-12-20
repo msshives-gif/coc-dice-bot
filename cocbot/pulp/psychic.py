@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 from cocbot.campaigns.quick_adjust import quick_adjust
-from cocbot.campaigns.service import CampaignService, resource_max, resource_value
+from cocbot.campaigns.service import NON_INJURY_REF, CampaignService, resource_max, resource_value
 from cocbot.characters.service import InvalidState, NotFound, ValidationError, refuse_if_playing, touch
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
@@ -448,7 +448,7 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
             out.append(Settled(q, None, states))
 
         raw = {"mp": "0", "hp": f"-{p.hp_part}"} if passed else {"mp": "0"}
-        res = quick_adjust(conn, user_id, resolve, raw, reason=reason or None, after=after)
+        res = quick_adjust(conn, user_id, resolve, raw, reason=reason or None, after=after, hp_ref=NON_INJURY_REF)
         return dataclasses.replace(out[0], result=res)
     if conn.in_transaction:
         conn.commit()
@@ -548,7 +548,8 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
             _replace(svc.conn, q, FAILED)
             out.append(Settled(q, None, ()))
 
-        res = quick_adjust(conn, user_id, resolve, {"hp": f"-{p.hp_part}"}, reason=reason or None, after=after)
+        res = quick_adjust(conn, user_id, resolve, {"hp": f"-{p.hp_part}"}, reason=reason or None, after=after,
+                           hp_ref=NON_INJURY_REF)
         return dataclasses.replace(out[0], result=res)
     if conn.in_transaction:
         conn.commit()

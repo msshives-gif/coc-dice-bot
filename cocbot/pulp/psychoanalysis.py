@@ -221,13 +221,13 @@ def halved_hours(hours: int) -> int:
 
 @dataclass(frozen=True)
 class Halved:
-    old: int
-    new: int
+    old: Optional[int]
+    new: Optional[int]
 
 
 def _halve_temporary(svc, actor_id: object, campaign_id: int, patient_id: int) -> Optional[Halved]:
     """The patient's temporary insanity held by the bot, its hours halved in its label (inside the caller's
-    transaction); None when none is held or its hours cannot be read."""
+    transaction). None means no mark. Unknown hours must be halved at the table."""
     r = svc.conn.execute("SELECT condition_id, label FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? "
                          "AND bot_key='temporary' AND removed_at IS NULL ORDER BY condition_id DESC LIMIT 1",
                          (int(campaign_id), int(patient_id))).fetchone()
@@ -235,7 +235,7 @@ def _halve_temporary(svc, actor_id: object, campaign_id: int, patient_id: int) -
         return None
     m = re.search(r"[0-9]+", r[1] or "")
     if m is None:
-        return None
+        return Halved(None, None)
     old = int(m.group(0))
     new = halved_hours(old)
     lang = "zh" if _CJK.search(r[1]) else "en"

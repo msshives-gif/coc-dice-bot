@@ -49,8 +49,8 @@ class ClosingSTests(rs.RsBase):
         self.assertIn("A later Sanity loss of **Ada** stands", play.text_of(press.response.calls[0]))
         self.assertEqual(self.values()[2:], (0, 50))
 
-    def medicine(self, uid, channel, target, *dice):
-        play.feed(1, 0, *dice)                                  # 01
+    def medicine(self, uid, channel, target, *dice, natural=1):
+        play.feed(natural % 10, natural // 10, *dice)
         i = play.it(uid, channel)
         self.arun(self.bot.tree.get_command("check").callback(i, "Medicine", 0, None, True, False, None))
         opened = play.it(uid, channel, message=Message())
@@ -60,6 +60,20 @@ class ClosingSTests(rs.RsBase):
         picked = play.it(uid, channel)
         self.arun(pick._picked(picked))
         return picked
+
+    def test_late_pulp_treatment_needs_hard_but_daily_care_does_not(self):
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Erin", "Medicine", "60")
+        self.kadjust(hp="-10")
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        pick = self.medicine(ERIN, TABLE, self.ada_id, natural=42)
+        self.assertIn("needs Hard", play.text_of(pick.response.calls[0]))
+        typed = self.pulp_cmd("heal", play.it(ALICE, TABLE), play.choice("medicine"))
+        self.assertIn("needs Hard", play.text_of(typed))
+        self.medicine(ERIN, TABLE, self.ada_id, 3, natural=22)
+        self.assertEqual(self.values()[0], 17)
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        self.medicine(ERIN, TABLE, self.ada_id, natural=42)
+        self.assertEqual(self.values()[0], 18)
 
     def test_a_second_medicine_is_the_days_point_in_pulp_and_asks_in_7e(self):
         """Fix run FXCLS, S-2: the point is once a game day, not on the treatment's day, and `/pulp heal medicine`

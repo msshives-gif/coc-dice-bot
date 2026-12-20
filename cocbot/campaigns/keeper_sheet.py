@@ -325,7 +325,7 @@ def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, bef
     history line of the campaign with the change as its reason (the Keeper's, or the player's own: closing sweep P), so History reverts it like any other (HP and
     MP: a resource line; SAN: service.SAN_OUTSIDE_DAY, not a loss of the game day: no horror lowered it, ours). K-2:
     Sanity left at 0 holds Permanently insane (Keeper Rulebook p. 156), set here once."""
-    from cocbot.campaigns.service import SAN_OUTSIDE_DAY
+    from cocbot.campaigns.service import NON_INJURY_REF, SAN_OUTSIDE_DAY
     from cocbot.i18n import render
     out: List[Tuple[str, int]] = []
     permanent = False
@@ -335,7 +335,7 @@ def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, bef
             if b is None or a is None or int(a) == int(b):
                 continue
             ev = svc._log(campaign_id, actor_id, SAN_OUTSIDE_DAY if fld == "san" else "resource", after.id, fld,
-                          int(b), int(a), reason)
+                          int(b), int(a), reason, ref_id=NON_INJURY_REF if fld == "hp" else None)
             out.append((fld, ev))
         san_line = next((ev for f, ev in out if f == "san"), None)
         if san_line is not None and after.san is not None and int(after.san) <= 0:

@@ -49,14 +49,13 @@ class LaneAmTests(rs.RsBase):
                                                                       "tough_guy")))
         self.assertIn("Keen Vision", play.text_of(self.check("Spot Hidden", 30)))
 
-    def test_treat_gives_sanity_and_halves_a_temporary_insanity(self):
+    def treat_temporary(self, label):
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Psychoanalysis", 60)
         self.put(iid=self.erin_id, san=40)
         self.reader.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by, bot_key) "
-                            "VALUES (?, ?, 'Temporarily insane (7 hours)', ?, 'temporary')",
-                            (self.cid, self.erin_id, str(KEEPER)))
+                            "VALUES (?, ?, ?, ?, 'temporary')", (self.cid, self.erin_id, label, str(KEEPER)))
         self.reader.commit()
         view = self.check("Psychoanalysis", 20)[2]["view"]
         chooser = self.press(view.treat_button).response.calls[0][2]["view"]
@@ -65,6 +64,15 @@ class LaneAmTests(rs.RsBase):
         play.feed(2)
         i = play.it(ALICE, TABLE)
         self.arun(chooser.select.callback(i))
+        return view, i
+
+    def test_treat_leaves_unknown_hours_to_the_keeper(self):
+        _, i = self.treat_temporary("Temporary Insanity")
+        self.assertIn("Keeper, halve the time left", i.followup.calls[0][0][0])
+        self.assertEqual(self.values(self.erin_id)[2], 42)
+
+    def test_treat_gives_sanity_and_halves_a_temporary_insanity(self):
+        view, i = self.treat_temporary("Temporarily insane (7 hours)")
         self.assertIn("SAN 40 → 42", i.followup.calls[0][0][0])
         self.assertEqual(self.values(self.erin_id)[2], 42)
         self.assertEqual(self.q("SELECT label FROM campaign_conditions WHERE investigator_id=? AND removed_at IS NULL",

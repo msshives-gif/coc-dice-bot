@@ -358,7 +358,10 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
         res = None
         if amount > 0:
             reason = (f"{h.reason} (Tough Guy -{h.off})" if h.reason else f"Tough Guy -{h.off}")[:200]
-            res = quick_adjust(tx, actor_id, resolve, {"hp": f"-{amount}"}, reason=reason)
+            # Changing the amount leaves the date of the original injury (or cost) alone.
+            source = tx.execute("SELECT ref_id FROM campaign_events WHERE event_id=?", (h.event,)).fetchone()
+            original = source[0] if source and source[0] else hit_of or h.event
+            res = quick_adjust(tx, actor_id, resolve, {"hp": f"-{amount}"}, reason=reason, hp_ref=original)
             last = res.hp_event_id
         h = replace(h, event=res.hp_event_id if res is not None else None)
         if magic:

@@ -694,6 +694,10 @@ def _last_removal(conn, mark):
                         "AND kind='condition_remove' AND ref_id=?", (mark.campaign_id, mark.id)).fetchone()[0]
 
 
+def _can_recover(entry):
+    return entry.investigator.san != 0 and not any(m.bot_key == SD.PERMANENT for m in entry.conditions)
+
+
 class RecoveryOffers(discord.ui.View):
     """A separate row of offers so a full page of improvement buttons still fits."""
 
@@ -720,23 +724,26 @@ class RecoveryOffers(discord.ui.View):
                     entry = svc.entry(actor, cid, mark.investigator_id)
                     # Treatment may have shortened this very mark since the post.
                     here = svc.campaign_for_channel(interaction.channel_id)
-                    if (not here or here.id != cid or mark not in entry.conditions
+                    if (not here or here.id != cid or not _can_recover(entry) or mark not in entry.conditions
                             or removed != _last_removal(conn, mark)
                             or period != _period(conn, cid, mark.bot_key)):
                         raise InvalidState(Msg("fx18z_stale"))
                     svc.remove_condition(actor, cid, mark.id)
+                    remaining = [m.shown(ctx.lang) for m in entry.conditions
+                                 if m.id != mark.id and m.bot_key in (SD.TEMPORARY, SD.INDEFINITE)]
             except CharacterError as e:
                 await reply_error(interaction, e, ctx)
                 return
-            await interaction.response.send_message(
-                render("fx18z_ended", ctx.lang, name=entry.investigator.name, mark=mark.shown(ctx.lang)),
-                allowed_mentions=discord.AllowedMentions.none())
+            text = render("fx18f2_remaining" if remaining else "fx18z_ended", ctx.lang,
+                          name=entry.investigator.name, mark=mark.shown(ctx.lang), remaining=", ".join(remaining))
+            await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none())
         return press
 
 
 def recovery_offers(conn, ctx, campaign_id, kind=SD.TEMPORARY):
     roster = CampaignService(conn).roster(ctx.owner_id, campaign_id)
-    rows = [(e.investigator.name, m, _last_removal(conn, m)) for e in roster for m in e.conditions if m.bot_key == kind]
+    rows = [(e.investigator.name, m, _last_removal(conn, m)) for e in roster if _can_recover(e)
+            for m in e.conditions if m.bot_key == kind]
     period = _period(conn, campaign_id, kind)
     heading = render("fx18z_sleep" if kind == SD.TEMPORARY else "fx18z_phase", ctx.lang)
     posts = []

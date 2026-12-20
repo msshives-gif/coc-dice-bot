@@ -737,8 +737,6 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
     # Medicine's follow-up since their last hit is that day's +1 to natural healing, not another 1D4. Fix run FXCLS,
     # S-2: one count with `/pulp heal medicine` (cocbot.pulp.judged.medicine_point): once a game day, reverted heals not
     # counted; refused in words otherwise
-    if std:
-        wounds.treatment_day(conn, roll, target_id)
     day_point = None
     pulp_med = not std and roll.subject_key == "medicine"
     if pulp_med:
@@ -748,6 +746,8 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
         who = _CS(conn)._view(p0).name if p0 is not None else "?"
         first = medicine_point(conn, roll.campaign_id, int(target_id), who)
         day_point = None if first is None else first.source
+    if day_point is None:
+        wounds.treatment_day(conn, roll.campaign_id, target_id, roll.subject_key, roll=roll)
     h = (wounds.std_healing(roll.subject_key, rng) if std else R.Healing("medicine", (), 1) if day_point is not None
          else R.healing(roll.subject_key, rng, extreme=extreme))
 
@@ -2233,7 +2233,9 @@ def treat_text(t, lang: str, db_path: str = "") -> str:
     from cocbot.ui.quick_adjust_text import result_text
     name = t.result.investigator.name
     lines = [render("am_psy_treated", lang, healer=t.healer, name=name, roll=t.roll), result_text(t.result, lang)]
-    if t.halved is not None:
+    if t.halved is not None and t.halved.old is None:
+        lines.append(render("fx18f2_halve", lang, name=name))
+    elif t.halved is not None:
         lines.append(render("am_psy_halved", lang, name=name, old=t.halved.old, new=t.halved.new))
     if t.ruleset != _PULP:
         from cocbot.pulp.psychoanalysis import MONTH_DAYS, days_kept

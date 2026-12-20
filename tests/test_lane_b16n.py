@@ -118,6 +118,20 @@ class LaneNTests(rs.RsBase):
             CampaignService(c).revert(KEEPER, self.cid, ev)
         self.assertEqual(self.values()[1], 12)
 
+    def test_mythos_knowledge_hardens_before_the_next_loss(self):
+        from cocbot.campaigns.hardened import halved_loss
+        from cocbot.campaigns.service import CampaignService
+        svc = CampaignService(self.reader)
+        svc.set_rules(KEEPER, self.cid, mythos_hardened=True)
+        self.put(san=8)
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "talent Mythos Knowledge", "add")
+        self.assertEqual(halved_loss(self.reader, self.cid, self.ada_id, 4), (2, True))
+        event = self.q("SELECT event_id FROM keeper_talent_changes WHERE talent_key='mythos_knowledge'")[0][0]
+        svc.revert(KEEPER, self.cid, event)
+        self.assertEqual(halved_loss(self.reader, self.cid, self.ada_id, 4), (4, False))
+        self.pulp_cmd("talent_add", play.it(ALICE, TABLE), "mythos_knowledge", play.choice("pulp"))
+        self.assertEqual(halved_loss(self.reader, self.cid, self.ada_id, 4), (2, True))
+
     def test_reverting_only_the_loss_that_hardened_the_hero_removes_the_mark(self):
         from cocbot.campaigns.hardened import halved_loss
         from cocbot.campaigns.service import CampaignService

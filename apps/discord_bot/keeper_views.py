@@ -688,6 +688,8 @@ def keeper_change_text(conn, res, keeper: object, lang: str) -> str:
             for key, old, new in res.follows:
                 field = resource_name("san", code) if key == "SAN" else skill_name(conn, key, code)
                 text += f" · {field} {old} → {new}"
+            if res.hardened:
+                text += "\n" + render("b16n_hardened_set", code, name=res.name)
             if res.skill_warning:
                 text += "\n" + render("fx17a2_warning", code, localized_names(conn), why=res.skill_warning)
             return text + (f" — _{escape_markdown(res.reason)}_" if res.reason else "")

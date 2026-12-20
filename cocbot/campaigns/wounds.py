@@ -380,23 +380,43 @@ def luck_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str = 
     return RecoveryLuck(inv.name, before, after, gained, old, new, int(top), tuple(states))
 
 
-# --- First Aid and Medicine (the Heal button's 7e case; apps.discord_bot.pulp_next.heal_other) -------------------
+# --- First Aid and Medicine in either campaign ruleset ----------------------------------------------------------
 
-def treatment_day(conn, roll, target_id):
+def last_injury(conn, campaign_id, target_id):
+    """Latest standing hit, or zero. A positive HP ref is the hit before Tough Guy recalculated it.
+    Costs, changes of maximum and lost temporary HP do not reopen treatment. Older hourly failures
+    identify their HP line in the judgement. Read that list once for the patient."""
+    from cocbot.campaigns.service import NON_INJURY_REF
+    return conn.execute(
+        "SELECT COALESCE(MAX(CASE WHEN e.ref_id>0 THEN e.ref_id ELSE e.event_id END),0) "
+        "FROM campaign_events e WHERE e.campaign_id=? AND e.investigator_id=? "
+        "AND e.field='hp' AND e.reverted_by_event_id IS NULL AND e.ref_id IS NOT ? AND e.magic_damage IS NULL "
+        "AND ((e.kind='hp_hit' AND e.old_value!='ignore') OR "
+        "(e.kind='resource' AND CAST(e.new_value AS INTEGER)<CAST(e.old_value AS INTEGER))) "
+        "AND NOT EXISTS (SELECT 1 FROM battered_applications WHERE hp_event_id=e.event_id) "
+        "AND NOT EXISTS (SELECT 1 FROM fatal_rulings WHERE temporary_hp=e.event_id) "
+        "AND e.event_id NOT IN (SELECT item.value FROM campaign_events j, json_each(j.old_value) item "
+        "WHERE j.campaign_id=? AND j.investigator_id=? AND j.kind='judged_roll' AND j.field='hourly' "
+        "AND item.type='integer')",
+        (campaign_id, target_id, NON_INJURY_REF, campaign_id, target_id)).fetchone()[0]
+
+
+def treatment_day(conn, campaign_id, target_id, kind, *, roll=None, extreme=False):
     """A day boundary is our proxy for late First Aid. Emergency stabilisation is separate (K 65)."""
-    day, number = current_day(conn, roll.campaign_id)
+    day, number = current_day(conn, campaign_id)
     if number <= 1:
         return
-    last = conn.execute(
-        "SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
-        "AND field='hp' AND kind='resource' AND reverted_by_event_id IS NULL "
-        "AND CAST(new_value AS INTEGER)<CAST(old_value AS INTEGER)", (roll.campaign_id, target_id)).fetchone()[0]
+    last = last_injury(conn, campaign_id, target_id)
     if not last or last >= day:
         return
-    if roll.subject_key == "medicine":
-        if roll.effective_level not in (SuccessLevel.HARD, SuccessLevel.EXTREME, SuccessLevel.CRITICAL):
+    if kind == "medicine":
+        if roll is None:
+            # A typed heal has no linked roll. Never borrow somebody else's recent Medicine success.
+            if not extreme:
+                raise InvalidState(Msg("fx18f2_late_med"))
+        elif roll.effective_level not in (SuccessLevel.HARD, SuccessLevel.EXTREME, SuccessLevel.CRITICAL):
             raise InvalidState(Msg("fx18w_late_med", hard=roll.target // 2))
-    elif S.DYING not in S.held(conn, roll.campaign_id, target_id):
+    elif kind == "first_aid" and S.DYING not in S.held(conn, campaign_id, target_id):
         raise InvalidState(Msg("fx18w_late_aid"))
 
 

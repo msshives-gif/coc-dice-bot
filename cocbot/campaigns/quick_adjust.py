@@ -105,14 +105,16 @@ def _relative(text: Optional[str]) -> bool:
 def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                  raw: Mapping[str, Optional[str]], reason: Optional[str] = None, quiet: bool = False,
                  after: Optional[After] = None, mp_over: bool = False, rolled: bool = False,
-                 magic_hit: bool = False, prior_hp: Optional[QuickResult] = None) -> QuickResult:
+                 magic_hit: bool = False, prior_hp: Optional[QuickResult] = None,
+                 hp_ref: Optional[int] = None) -> QuickResult:
     """The writer. ``raw`` maps hp/mp/san/luck to the text typed (None or blank: the field is left alone).
     ``after`` (lane Rs3) runs last inside the same transaction, with what was read and the changes written.
     ``mp_over`` (batch 16 N-2, a Keeper's change): magic points may go above the maximum, up to MP_CEILING (Keeper
     Rulebook p. 176); otherwise a gain stops at the maximum, or at the points held when they are above it already.
     ``rolled`` (fix FX16N, N-2): the Sanity loss in raw is one the bot rolled (a table result, a Psychoanalysis
     fumble), so Mythos Hardened halves it here, under the lock (cocbot.campaigns.hardened.halved_loss); a typed loss
-    is written as typed."""
+    is written as typed. For HP, hp_ref can identify the original hit on recalculation or mark a
+    cost with NON_INJURY_REF. Neither starts a new treatment period."""
     svc = CampaignService(conn)
     if conn.in_transaction:
         conn.commit()
@@ -170,7 +172,11 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         if magic_hit and not (any(c.field == "hp" and c.loss for c in changes)
                               and any(c.field == "mp" and c.new == 0 and c.stopped for c in changes)):
             raise InvalidState(Msg("fx17c3_magic_changed"))
+        from cocbot.pulp.states import TABLE_REF, is_table_result
         for c in changes:
+            ref = QUIET_REF if quiet else None
+            if c.field == "hp" and not quiet:
+                ref = TABLE_REF if is_table_result() else hp_ref
             if magic_hit and c.field == "mp":
                 # HP precedes MP in RESOURCES. A hit at zero with no new mark logs an hp_hit too.
                 if hp_event is None:
@@ -187,18 +193,13 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                     zero_hit = c.loss
                     if ruleset == PULP:
                         from cocbot.pulp.states import hit_at_zero
-                        states, hp_event = hit_at_zero(svc, camp.id, inv.id, c.maximum, c.loss, actor_id, clean,
-                                                       QUIET_REF if quiet else None)
+                        states, hp_event = hit_at_zero(svc, camp.id, inv.id, c.maximum, c.loss, actor_id, clean, ref)
                     else:                                              # lane S3: a standard 7e campaign
                         from cocbot.pulp.states_std import hit_at_zero as std_hit_at_zero
-                        zs, ze = std_hit_at_zero(svc, camp.id, inv.id, c.maximum, c.loss, actor_id, clean,
-                                                 QUIET_REF if quiet else None)
+                        zs, ze = std_hit_at_zero(svc, camp.id, inv.id, c.maximum, c.loss, actor_id, clean, ref)
                         states, hp_event = zs, ze
                 continue
-            from cocbot.pulp.states import TABLE_REF, is_table_result     # fix FX16C, FC-2: a table result's HP line
-            ev = svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean,
-                          ref_id=QUIET_REF if quiet else (TABLE_REF if c.field == "hp" and is_table_result()
-                                                          else None))             # lane Un fix, F1
+            ev = svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean, ref_id=ref)
             svc._set_value(camp.id, inv.id, c.field, c.new, actor_id, source=ev)
             if c.field == "hp":                 # lane S1: what the hit (or the gain) did to the hero's state
                 from cocbot.pulp.states import after_hp

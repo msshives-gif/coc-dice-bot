@@ -259,16 +259,20 @@ class LaneS3Tests(rs.RsBase):
         self.assertNotIn("a second try is a pushed roll", args[0])
         self.assertEqual((self.values(self.bob_id)[0], self.states()),
                          (1, ["major_wound", "stabilised", "unconscious_zero"]))
+        from cocbot.campaigns.sanity_day import begin_day
+        begin_day(self.reader, KEEPER, self.lamp)
         play.feed(0, 9)                                             # 90 against CON 55: the hourly roll fails
         i = play.it(BOB, LAMP_CH, message=Message())
         self.arun(kw["view"].con_button.callback(i))
         self.assertEqual((self.values(self.bob_id)[0], self.states()), (0, ["dying", "major_wound", "unconscious_zero"]))
         heal("First Aid")
+        # Losing the temporary HP and stabilising again did not change the injury date.
+        self.assertIn("needs Hard", play.text_of(heal("Medicine", tens=4).response.calls[0]))
+        self.assertEqual(self.values(self.bob_id)[0], 1)
         heal("Medicine", 2)                                         # 1D3 = 2: treated, no longer stabilised
         self.assertEqual((self.values(self.bob_id)[0], self.states()), (3, ["major_wound"]))
 
         # After another injury the day rolls over. A Regular success cannot heal it.
-        from cocbot.campaigns.sanity_day import begin_day
         self.hit("-1")
         begin_day(self.reader, KEEPER, self.lamp)
         self.assertIn("one-hour", play.text_of(heal("First Aid").response.calls[0]))

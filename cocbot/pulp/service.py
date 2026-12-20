@@ -79,6 +79,7 @@ class TalentChange:
     san_before: Optional[int] = None          # T2e: the sheet's current SAN before and after the change, as the
     san_after: Optional[int] = None           # sheet shows it (Investigator.san: capped, POW when never edited;
     san_max: Optional[int] = None             # adding Mythos Knowledge may lower it to the new maximum; lane T3, V1)
+    hardened: bool = False
 
 
 @dataclass(frozen=True)
@@ -407,17 +408,22 @@ class PulpService:
             raise InvalidState(Msg("pulp_talent_draft"))
         return inv
 
-    def _log_talent_change(self, actor_id: object, inv: Investigator, name: str, added: bool) -> Tuple[int, ...]:
+    def _log_talent_change(self, actor_id: object, inv: Investigator, name: str, added: bool,
+                           mythos_changed: bool = False) -> Tuple[Tuple[int, ...], bool]:
         """CX6: one audited event per active campaign the hero plays in, inside the caller's transaction
-        (the Keepers see it in the campaign history). Returns the campaign ids."""
+        (the Keepers see it in the campaign history). Returns the campaign ids and whether the gain set a mark."""
+        from cocbot.campaigns import hardened
+        marked = False
         out = []
         for camp in self.campaigns.participations(inv.id):
             if camp is None or camp.status != "active":
                 continue
-            self.campaigns._log(camp.id, actor_id, "pulp_talent_add" if added else "pulp_talent_remove", inv.id,
-                                "talent", None if added else name, name if added else None)
+            event = self.campaigns._log(camp.id, actor_id, "pulp_talent_add" if added else "pulp_talent_remove",
+                                        inv.id, "talent", None if added else name, name if added else None)
+            if mythos_changed:
+                marked |= hardened.check(self.campaigns, camp.id, inv.id, actor_id, event)
             out.append(camp.id)
-        return tuple(out)
+        return tuple(out), marked
 
     def add_talent(self, actor_id: object, investigator_id: int, talent_key: str, kind: str,
                    source: str, channel_id: Optional[object] = None, *,
@@ -447,13 +453,14 @@ class PulpService:
             self._clear_base_values(inv, starts)
             repo.add_talent(self.conn, inv.id, key, kind, source)
             changes = self._apply_start(actor_id, inv, key)
-            campaigns = self._log_talent_change(actor_id, inv, catalogue[key].name, True)
+            campaigns, marked = self._log_talent_change(actor_id, inv, catalogue[key].name, True,
+                                                         any(k == "cthulhu_mythos" for k, _, _ in changes))
             fresh = self._finish(actor_id, inv)
         except Exception:                     # the revision too: nothing is kept (touch)
             self.conn.rollback()
             raise
         return TalentChange(fresh, key, kind, source, True, changes, campaigns, san_before=inv.san, san_after=fresh.san,
-                            san_max=fresh.derived().san_max)
+                            san_max=fresh.derived().san_max, hardened=marked)
 
     def remove_talent(self, actor_id: object, investigator_id: int, talent_key: str,
                       expect_rev: Optional[int] = None) -> TalentChange:
@@ -479,7 +486,7 @@ class PulpService:
             repo.remove_talent(self.conn, inv.id, key)
             name = (data.talent(key).name if data.talent(key) else
                     R.insane_talents()[key].name if key in R.insane_talents() else key)
-            campaigns = self._log_talent_change(actor_id, inv, name, False)
+            campaigns, _ = self._log_talent_change(actor_id, inv, name, False)
             fresh = self._finish(actor_id, inv)
         except Exception:                     # the revision too: nothing is kept (touch)
             self.conn.rollback()
@@ -1080,6 +1087,9 @@ class PulpService:
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             hp, hp_max = self.hit_points(hero.inv)
             refuse_heal_marks(self.conn, hero, kind)          # sweep W, W3: dying needs First Aid; Dead heals nothing
+            if hero.ctx is not None and kind in ("medicine", "first_aid"):
+                from cocbot.campaigns.wounds import treatment_day
+                treatment_day(self.conn, hero.ctx.campaign.id, hero.inv.id, kind, extreme=extreme)
             quick = "quick_healer" in hero.inv.talents
             from cocbot.pulp.amnesia import held as suspension      # lane Am: not applied while suspended
             off = quick and kind == "natural" and suspension(self.conn, hero.inv.id) is not None

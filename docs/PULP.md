@@ -560,11 +560,10 @@ for one message repeats its heading); the sheet marks each talent with the tags 
   named roll the player typed (`idea` or `灵感` for INT, `know` or `知识` for EDU), and a part may list the
   named rolls it does not cover. Photographic Memory's die stays on every EDU roll, Know included.
 - Quick Healer with a successful daily Medicine roll heals 4 (item 2.15, our reading).
-- Mythos Knowledge awarded after creation raises Cthulhu Mythos to 10 and lowers current SAN to the new
-  maximum when it is above it. The receipt gives current SAN as the sheet shows it (a hero whose SAN was never
-  edited starts at POW), before and after; run in a campaign channel where the hero plays, it also gives the
-  campaign's current SAN, the number that campaign's rolls use. The campaign's stored value is not rewritten;
-  every read caps it at the new maximum (section 7).
+- Mythos Knowledge awarded after creation raises Cthulhu Mythos to at least 10 and caps current SAN at
+  the new maximum. Both `/keeper change` and `/pulp talent_add` check Mythos Hardened immediately when
+  the option is on (Keeper Rulebook p. 169). Reverting the Keeper's award in History also undoes the
+  mark it caused. Removing the talent in play leaves the skill and mark in place.
 - The numbers a part's text states that the data also holds (Quick Healer's hit points a day, Lucky's die,
   Mythos Knowledge's 10, each fixed Luck cost) are checked against the data by the tests, as is the table below.
 
@@ -1582,8 +1581,9 @@ and buttons); migration 118.
 - **Recovery** (Keeper Rulebook pp. 159, 164, Pulp pp. 72, 74). Temporary insanity ends when its hours have
   elapsed or after a good night's sleep in safety. The Keeper judges elapsed time and rest. In both rulesets
   `/keeper day` and `/keeper rest` list the marks and their durations. At `/keeper development` the Keeper
-  may end indefinite insanity. Each post offers **End insanity** for each applicable mark. A press removes
-  that mark and History can restore it. Opening a day, rest or phase alone clears nothing. Successful
+  may end indefinite insanity. A permanently insane investigator gets no **End insanity** offer.
+  A press names the mark removed and any insanity still held. History can restore the mark.
+  Opening a day, rest or phase alone clears nothing. Successful
   self-help with the key connection can also end indefinite insanity.
 - **No Sanity lost during a bout** (Keeper Rulebook p. 156; sweep S). Every bout rolled for a participant (the bout
   buttons of a loss's post, Insane recall's **Roll the bout**, a Keeper's `/pulp table` bout naming them) is a line in
@@ -1646,9 +1646,10 @@ Item 3.7 (`cocbot/pulp/psychoanalysis.py`), for a participant's own roll in its 
 - A success carries **Treat**, as First Aid carries **Heal**: the roller picks the patient from the campaign's other
   active participants (never oneself: ours; the chooser marks a temporary insanity and a patient this healer can no
   longer treat). The patient gains 1D3 Sanity through the campaign's writer (posted, in the history under the roller,
-  revertible, never above the maximum: one at the maximum is posted as already there). A temporary insanity the bot
-  holds on the patient has its hours halved, rounded up (ours: 7 becomes 4, 1 stays 1), its condition's text updated
-  and a history line saying so. Once per roll. In a standard 7e campaign the post adds that formal therapy is once a
+  revertible, never above the maximum: one at the maximum is posted as already there). In Pulp the bot halves
+  the patient's recorded hours of temporary insanity, rounds up (our reading), updates the mark and logs it.
+  If the duration is unknown, the post asks the Keeper to halve the time left (Pulp p. 38).
+  Once per roll. In a standard 7e campaign the post adds that formal therapy is once a
   game month and what a success can do in play (words only). Batch 16 S-9 (Keeper Rulebook p. 72: the patient's
   therapy, whoever the analyst): it is counted by the campaign's game days (`/keeper day`; ours: a month is 30 game
   days). Success and fumbles count even at a Sanity limit. Reverting the Sanity change cancels that
@@ -1836,13 +1837,21 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   marked again if it moves back. When it moves to standard 7e, the reply names those marked Dying with no Major
   Wound (7e cannot produce that, Keeper Rulebook p. 120); the marks are kept for the Keeper to correct. The week's recovery knows no weeks: posted again within twelve hours it asks first,
   and after that it posts without asking. The hourly and the dying CON rolls are offered on each post, not tied to a clock;
-  the table tracks hours and attempts. In standard 7e an earlier game day in History requires Hard Medicine and
-  rules out ordinary First Aid, with emergency stabilisation still available. The table judges unknown injury dates.
+  the table tracks hours and attempts.
+- In both rulesets, an injury from an earlier game day requires Hard Medicine and rules out ordinary First Aid
+  (Keeper Rulebook pp. 65, 69, 120–121, Pulp pp. 37–38, 66–67). This applies to **Heal** and `/pulp heal`.
+  For late Medicine use **Heal** on the qualifying roll or declare an Extreme success with `extreme` if
+  rolled at the table. Emergency stabilisation and Pulp's daily follow-up point keep their own rules.
+  The table judges unknown dates and hours. We use the last hit still standing in History, with its
+  original date if Tough Guy reduced it. Losing a temporary hit point, paying a cost, Battered and a changed
+  HP maximum do not start a new treatment period. Older History entries without a recorded cause can look
+  like damage. The Keeper judges those at the table.
 - **A day's rest** in a Pulp campaign gives the Pulp day's natural healing (2, or 3 with Quick Healer), without a
   daily Medicine roll's extra point; a hero whose day was already healed with `/pulp heal` is healed twice, and the
   Keeper reverts one (the rest's post says so);
-- a judged CON roll follows its final result ("Rolls the bot judges") while nothing later stands; no judged roll is
-  pushed; Luck is not offered on a Keeper's concealed `/keeper check` (an offer would reveal it) nor on a bare `/roll`
+- A failed judged CON roll can be pushed while eligible for Luck ("Rolls the bot judges"). A successful
+  push settles the result again, including the CON roll for a psychic cost.
+  Luck is not offered on a Keeper's concealed `/keeper check` (an offer would reveal it) nor on a bare `/roll`
   (no target, nothing stored: B14 L-8); the Evil Eye spell's ban on its victim spending or gaining Luck (Keeper
   Rulebook p. 259) is the Keeper's to enforce, the bot not tracking spells; `/pulp shrug_fumble` reads only the hero's
   latest roll, so after a later fumble of another skill a weapon's earlier fumble is refused with it (B14 L-7); on a
@@ -1874,8 +1883,8 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 
 Other limits:
 
-- sweep K: a Keeper's `/keeper change` is not reverted from History (it is corrected by running the command again with
-  the old value, which the post names); an ended campaign (`/keeper end`) cannot be reopened by the bot, and is
+- History can revert a talent given or removed with `/keeper change`. For skill or characteristic corrections,
+  run the command again with the old value shown on the post. An ended campaign (`/keeper end`) cannot be reopened by the bot, and is
   reached only by its number (`/keeper panel campaign:<id>`), where nothing more can be written; a Keeper's change of
   DEX or EDU that raised a trained Dodge or Language (Own) to its new base is not undone by running the change again
   with the old value (fix run FX13K; the skill is changed back with `/keeper change`);
@@ -2356,9 +2365,7 @@ Other limits:
   interest points is on the budgets until its player presses the switch (fix FX15X). A homebrew occupation
   with fewer than eight skills besides Credit Rating cannot place all nine values (Review says which are left), and
   an occupation whose Credit Rating range takes none of the values (none in the catalogue) is set by the Keeper;
-- after the closing sweep's review (accepted, not built): the Medicine count reads a hit-point line written because
-  a rule or the sheet changed (`/keeper low_hp`, a lower CON or SIZ) as a new wound, so one more full treatment is
-  allowed after it. Before the first `/keeper day`, the table counts any daily point for a wound with no recorded
+- Before the first `/keeper day`, the table counts any daily point for a wound with no recorded
   treatment. A recorded treatment waits for the next game day. An investigator whose CON was set to 0 outside any campaign joins
   without *Dead*, and a day's rest can then heal them.
 - batch 14, D-2: the bot cannot tell Telekinesis used as armour from its other uses, so **Push** stays on a failed
@@ -2374,6 +2381,8 @@ Other limits:
   for it before the Keeper corrects it (fix run X's rule for a mark that no longer fits); outside a campaign **Heal**
   is still offered on the roll of a hero carrying Unconscious or Dying and refuses on the press; the PDF knows a
   phobia or mania only by the English or Chinese condition prefixes used for roll reminders.
+- For the optional armour Luck roll when armour covers both head and torso (Keeper Rulebook p. 126),
+  roll the current Luck value as a plain number with one bonus die because named Luck rolls refuse typed dice.
 - the party readout (batch 15 R; docs/CAMPAIGNS.md "The party readout and roll prompts"): a prompt lives in memory
   as its buttons do, so a restart of the bot, or 30 minutes, ends it (its rolls stand; anyone not yet rolled uses
   `/check`); the bot does not know who is in the scene, so with no name picked the group Luck roll is the lowest among

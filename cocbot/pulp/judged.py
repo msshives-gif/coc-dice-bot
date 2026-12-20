@@ -231,23 +231,20 @@ def first_aid_before(conn, campaign_id: int, investigator_id: int, skill: str = 
     last hit that still stands, or None: a second First Aid on the same injuries is warned before it is given.
     Closing sweep S, S-2: skill "medicine" finds the Medicine heal the same way (Keeper Rulebook p. 65). Fix run FXCLS,
     S-2: a heal whose hit points the Keeper reverted is not counted."""
+    from cocbot.campaigns.wounds import last_injury
+    from cocbot.pulp.states import DYING, held
+    if skill == "first_aid" and DYING in held(conn, campaign_id, investigator_id):
+        return None  # A relapse needs stabilisation again, without pushing (K p. 65).
+    hit = last_injury(conn, campaign_id, investigator_id)
     for ev, rid, healer in conn.execute(
             "SELECT e.event_id, e.ref_id, r.investigator_name FROM campaign_events e JOIN rolls r "
             "ON r.roll_id = e.ref_id WHERE e.kind='pulp_heal' AND e.campaign_id=? AND e.investigator_id=? "
             "AND r.subject_key=? ORDER BY e.event_id DESC", (int(campaign_id), int(investigator_id), str(skill))):
-        if _hit_since(conn, campaign_id, investigator_id, int(ev)):
+        if hit > ev:
             return None
         if _button_heal_stands(conn, int(ev), int(investigator_id)):
             return int(rid), str(healer or "?")
     return None
-
-
-def _hit_since(conn, campaign_id: int, investigator_id: int, after: int) -> bool:
-    """Whether a hit that stands was logged on the investigator after event "after" (first_aid_before's test)."""
-    return conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id > ? AND "
-                        "field='hp' AND reverted_by_event_id IS NULL AND ((kind='hp_hit' AND old_value!='ignore') OR (kind IN ('resource', "
-                        "'pulp_hp') AND CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER))) LIMIT 1",
-                        (int(campaign_id), int(investigator_id), int(after))).fetchone() is not None
 
 
 def _button_heal_stands(conn, heal_event: int, investigator_id: int) -> bool:
@@ -294,10 +291,9 @@ def medicine_heals(conn, campaign_id: int, investigator_id: int) -> Tuple[Medici
             kind = None
         if kind == "medicine":
             out.append(MedicineHeal(int(ev), None, "/pulp heal"))
-    out.sort(key=lambda h: h.event_id)
-    while out and _hit_since(conn, cid, iid, out[0].event_id):
-        out.pop(0)
-    return tuple(out)
+    from cocbot.campaigns.wounds import last_injury
+    hit = last_injury(conn, cid, iid)
+    return tuple(h for h in sorted(out, key=lambda h: h.event_id) if h.event_id > hit)
 
 
 def _medicine_given(conn, campaign_id: int, investigator_id: int, heals) -> bool:

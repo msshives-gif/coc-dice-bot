@@ -78,6 +78,28 @@ class LaneS2Tests(rs.RsBase):
         self.press(button, KEEPER)   # a second copy of the old offer cannot undo a deliberate revert
         self.assertEqual(self.conditions(), [("Temporarily insane (3 hours)", "temporary")])
 
+    def test_ending_one_insanity_names_the_other_and_permanent_blocks_recovery(self):
+        buttons = self.adjust(san="-6")[2]["view"].buttons
+        play.feed(3, 2, 3)
+        self.press(buttons.int_button, ALICE)
+        self.kadjust(san="-4")
+        day = play.it(KEEPER, TABLE)
+        self.keeper_cmd("day", day)
+        end = day.followup.calls[-1][1]["view"].children[0]
+        post = play.text_of(self.press(end, KEEPER).response.calls[0])
+        self.assertIn("Temporarily insane", post)
+        self.assertIn("Indefinitely insane", post)
+        self.assertNotIn("recovered", post)
+        phase = play.it(KEEPER, TABLE)
+        self.keeper_cmd("development", phase)
+        old = phase.followup.calls[-1][1]["view"].children[0]
+        self.kadjust(san="0")
+        self.press(old, KEEPER)
+        self.assertIn(("Indefinitely insane", "indefinite"), self.conditions())
+        phase = play.it(KEEPER, TABLE)
+        self.keeper_cmd("development", phase)
+        self.assertFalse(any("Indefinitely insane" in args[0] for args, _ in phase.followup.calls))
+
     def test_only_pulp_offers_a_last_act_at_zero_sanity(self):
         self.put(san=1)
         self.assertIn("Blaze of Glory", play.text_of(self.kadjust(san="-1")))

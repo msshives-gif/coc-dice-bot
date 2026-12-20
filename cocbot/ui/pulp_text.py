@@ -1075,6 +1075,8 @@ def talent_change_text(change, lang: str, names: Optional[NamesByLang] = None) -
     elif change.san_after is not None and change.san_max is not None:
         lines.append(render("pp_talent_add_san_same", lang, tag=tag("auto"), talent=talent, san=change.san_after,
                             max=change.san_max))
+    if change.hardened:
+        lines.append(render("b16n_hardened_set", lang, name=change.investigator.name))
     return "\n".join(lines + _history_line(change, lang))
 
 

@@ -265,7 +265,8 @@ def fatal_stabilised(svc, campaign_id: int, investigator_id: int, actor_id: obje
     if STABILISED not in marks or DEAD in marks or S._hp(svc, campaign_id, investigator_id) != 1:
         raise InvalidState(Msg("fx17c2_patient_changed"))
     svc._set_value(campaign_id, investigator_id, "hp", 0)
-    ev = svc._log(campaign_id, actor_id, "resource", investigator_id, "hp", 1, 0)
+    from cocbot.campaigns.service import NON_INJURY_REF
+    ev = svc._log(campaign_id, actor_id, "resource", investigator_id, "hp", 1, 0, ref_id=NON_INJURY_REF)
     return _Writer(svc, campaign_id, investigator_id, actor_id, ev).die()
 
 
@@ -284,7 +285,8 @@ def stabilised_failed(svc, campaign_id: int, investigator_id: int, actor_id: obj
     if old > 0:
         new = old - 1
         svc._set_value(campaign_id, investigator_id, "hp", new)
-        ev = svc._log(campaign_id, actor_id, "resource", investigator_id, "hp", old, new, reason)
+        from cocbot.campaigns.service import NON_INJURY_REF
+        ev = svc._log(campaign_id, actor_id, "resource", investigator_id, "hp", old, new, reason, ref_id=NON_INJURY_REF)
     w = _Writer(svc, campaign_id, investigator_id, actor_id, ev if ev is not None else
                 held(svc.conn, campaign_id, investigator_id)[STABILISED].source)
     w.by = ev                           # a removal is tied to this roll's own lost hit point only

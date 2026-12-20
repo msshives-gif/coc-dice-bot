@@ -42,6 +42,7 @@ def _row(conn, iid, key):
 
 
 def change(svc, actor, camp, inv, key, value, reason):
+    from cocbot.campaigns import hardened
     from cocbot.campaigns.keeper_sheet import KeeperChange
     from cocbot.db.repo_skill_defs import resolve_skill
     from cocbot.pulp.psychic_points import chosen, leaving_power
@@ -95,8 +96,9 @@ def change(svc, actor, camp, inv, key, value, reason):
         return val[0] if val else 0
 
     follows = tuple((k, number(k, a), number(k, b)) for k, (a, b) in sorted(changes.items()))
+    marked = bool({"cthulhu_mythos", "SAN"} & changes.keys()) and hardened.check(svc, camp.id, iid, actor, event)
     return KeeperChange(camp.id, camp.name, iid, hero.name, "talent", key, old, new or "", None,
-                        reason, follows, skill_warning=warning)
+                        reason, follows, hardened=marked, skill_warning=warning)
 
 
 def revert(svc, actor, ev, reason):
@@ -132,4 +134,9 @@ def revert(svc, actor, ev, reason):
             repo.remove_skill(conn, iid, k)
         else:
             repo.set_skill(conn, iid, k, *old)
+    if {"cthulhu_mythos", "SAN"} & changes.keys():
+        from cocbot.campaigns import hardened
+        removed = hardened.undo_source(svc, ev.campaign_id, iid, actor, ev.id)
+        marked = hardened.check(svc, ev.campaign_id, iid, actor)
+        svc.last_hardened_withdrawn = removed and not marked
     return svc._log(ev.campaign_id, actor, "revert", iid, "talent", ev.new_value, ev.old_value, reason, reverts=ev.id)
