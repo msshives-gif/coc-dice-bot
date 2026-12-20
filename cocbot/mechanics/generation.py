@@ -51,6 +51,18 @@ def characteristic_max(key: str, finished: bool) -> int:
     """The highest value a characteristic may be given: 99, or ABOVE_99_MAX for POW and SIZ of a finished investigator
     (creation keeps 99)."""
     return ABOVE_99_MAX if finished and str(key).upper() in ABOVE_99 else CHARACTERISTIC_MAX
+
+
+def investigator_max(inv: object, key: str) -> int:
+    """Fix FX16N, N-1: characteristic_max for this investigator, finished meaning ready or made from an imported sheet
+    (the one reading every writer and form uses)."""
+    finished = getattr(inv, "status", None) == "ready" or bool(getattr(inv, "imported_sheet", None))
+    return characteristic_max(key, finished)
+
+
+def characteristic_range(inv: object, key: str) -> str:
+    """The range a form shows for the characteristic ("0-99", "0-200" for POW and SIZ once finished)."""
+    return f"{CHARACTERISTIC_MIN}-{investigator_max(inv, key)}"
 LUCK_MIN = 0
 LUCK_MAX = 99
 

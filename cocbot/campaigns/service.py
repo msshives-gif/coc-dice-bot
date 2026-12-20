@@ -255,10 +255,12 @@ class CampaignService:
         )
         return int(cur.lastrowid)
 
-    def _set_value(self, campaign_id: int, investigator_id: int, field: str, value: Optional[int]) -> int:
+    def _set_value(self, campaign_id: int, investigator_id: int, field: str, value: Optional[int],
+                   actor_id: object = None) -> int:
         """Write one of the investigator's current values for a campaign writer, only while it is an active
         participant of an active campaign there; returns 1, else refuses (nothing written). No revision moves
-        (docs/PULP.md)."""
+        (docs/PULP.md). Fix FX16N, N-2: every Sanity write here then reads Mythos Hardened's condition (the mark is
+        set by actor_id; cocbot.campaigns.hardened.after_change)."""
         n = self.conn.execute(
             f"UPDATE investigators SET {COLUMNS[field]}=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
             f"WHERE investigator_id=? AND EXISTS (SELECT 1 FROM campaign_investigators ci JOIN campaigns c "
@@ -267,6 +269,12 @@ class CampaignService:
             (value, int(investigator_id), int(campaign_id), int(investigator_id))).rowcount
         if n != 1:                                  # lane Un fix, F2: an archived campaign writes nothing
             raise InvalidState(Msg("not_in_campaign"))
+        if field == "san":
+            from cocbot.campaigns import hardened
+            if actor_id is None:
+                p = self._participant(campaign_id, investigator_id)
+                actor_id = p.user_id if p is not None else None
+            hardened.after_change(self, campaign_id, investigator_id, actor_id)
         return n
 
     def playing_elsewhere(self, investigator_id: int, campaign_id: int) -> Optional[Campaign]:
@@ -484,6 +492,8 @@ class CampaignService:
         # writers (cocbot.campaigns.carried); what the join note names is what the campaign then holds
         from cocbot.campaigns import carried
         self.last_arrival = carried.arrive(self, campaign_id, inv.id, actor_id, join_event)
+        from cocbot.campaigns import hardened      # fix FX16N, N-2: Cthulhu Mythos already above Sanity at the join
+        self.last_join_hardened = inv.id if hardened.check(self, campaign_id, inv.id, actor_id) else None
 
     def pending(self, actor_id: object, campaign_id: int) -> List[Tuple[Member, Optional[Investigator]]]:
         self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
@@ -571,6 +581,8 @@ class CampaignService:
         marks = carried.note(last if done else carried.preview(self, campaign_id, inv.id), done)
         if marks is not None:
             out.append(marks)
+        if done and self.last_join_hardened == inv.id:      # fix FX16N, N-2: marked as it joined
+            out.append(Msg("b16n_hardened_set", name=inv.name))
         if inv.imported_sheet:                        # batch 16, lane I: made from an imported sheet, and its warnings
             from cocbot.export.sheet_import import join_note
             note = join_note(inv)
@@ -770,16 +782,20 @@ class CampaignService:
         if (any(c.consequential for c in changes) or zero) and not confirmed:
             raise InvalidState(Msg("confirm_needed"))
         self.last_states, self.last_zero_hit = (), None
+        self.last_adjust_hardened = False
         if not changes and not zero:
             return []
         from cocbot.pulp.states import after_hp, hit_at_zero     # lane S1
         with self._tx():
             for c in changes:
-                self._set_value(campaign_id, investigator_id, c.field, c.new)
+                self._set_value(campaign_id, investigator_id, c.field, c.new, actor_id)
                 ev = self._log(campaign_id, actor_id, "resource", investigator_id, c.field, c.old, c.new, reason)
                 if c.field == "hp":
                     self.last_states = after_hp(self, campaign_id, investigator_id, c.old, c.new, c.maximum,
                                                 actor_id, ev, (losses or {}).get("hp"))
+                elif c.field == "san":          # fix FX16N, N-2: the post says the mark the write set
+                    from cocbot.campaigns import hardened
+                    self.last_adjust_hardened = hardened.check(self, campaign_id, investigator_id, actor_id)
             if zero:
                 self.last_zero_hit = zero
                 inv = self.entry(actor_id, campaign_id, investigator_id).investigator
@@ -803,6 +819,7 @@ class CampaignService:
         return int(loss) if resource_value(inv, "hp") == 0 else None
 
     last_zero_hit: Optional[int] = None
+    last_adjust_hardened: bool = False          # fix FX16N, N-2: the Console's change set Mythos Hardened
 
     def add_condition(self, actor_id: object, campaign_id: int, investigator_id: int, label: object,
                       reason: Optional[str] = None) -> Condition:
@@ -891,6 +908,7 @@ class CampaignService:
         return [self._event(campaign_id, r[0]) for r in self.conn.execute(sql, args)]  # type: ignore[misc]
 
     last_states: tuple = ()     # lane S1: the states the last adjust, revert or Pulp HP change set or removed
+    last_join_hardened: Optional[int] = None    # fix FX16N, N-2: the investigator the last join marked Mythos Hardened
     last_arrival = None         # batch 14, lane M: what the last join set from the marks carried (carried.Arrival)
     last_withdrawn = None       # lane S2: what the last revert of a SAN change did to the insanities (sanity_day.Settled)
     last_permanent_set = False  # fix run FX13X, X-2: the last revert set Permanently insane (Sanity 0)
@@ -940,7 +958,7 @@ class CampaignService:
                 maximum = resource_max(entry.investigator, ev.field)
                 if old is not None and maximum is not None and ev.field != "mp":     # lane Un fix, F3: never above a
                     old = min(old, maximum)     # lowered maximum; batch 16 N-2: magic points may stand above it
-                self._set_value(campaign_id, ev.investigator_id, ev.field, old)
+                self._set_value(campaign_id, ev.investigator_id, ev.field, old, actor_id)
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, ev.field, current, old,
                                    reason, reverts=ev.id)
                 if ev.field == "san" and ev.kind != "resource" and old is not None:

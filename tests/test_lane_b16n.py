@@ -51,25 +51,31 @@ class LaneNTests(rs.RsBase):
         self.assertEqual(self.values()[1], 12)
 
     def test_mythos_hardened_halves_every_loss_after_the_one_that_sets_it(self):
-        # option on; Erin SAN 42, Cthulhu Mythos 40: a failed roll's 1D6 = 6 takes her to 36 in full and marks her; the
-        # next 6 is halved to 3 (33), and Luck is not offered to halve it again (Erin has no Resilient)
+        # option on; Erin SAN 42, Cthulhu Mythos 40. Fix FX16N, N-2: the Console's Adjust (the campaign's own writer, which
+        # once skipped the mark) takes 3 to 39 in full and marks her; a failed roll's 1D6 = 6 is halved to 3 (36), and
+        # Luck is not offered to halve it again (Erin has no Resilient); a loss the bot rolled elsewhere (a table result,
+        # a Psychoanalysis fumble: quick_adjust's rolled) of 5 is halved to 2 (34)
+        from cocbot.campaigns.quick_adjust import keeper_adjust
         from cocbot.campaigns.sanity_loss import apply_loss, offers_reduce
+        from cocbot.campaigns.service import CampaignService
         i = play.it(KEEPER, TABLE)
         self.keeper_cmd("rules", i, mythos_hardened=True)
         self.put(iid=self.erin_id, san=42)
         self.keeper_cmd("change", play.it(KEEPER, TABLE), "Erin", "Cthulhu Mythos", "40")
-        recs = []
-        for _ in range(2):
-            play.feed(8, 8)
-            self.arun(self.bot.tree.get_command("check").callback(play.it(rs.ERIN, TABLE), "SAN", 0, None, True))
-            rid = self.q("SELECT max(roll_id) FROM rolls")[0][0]
-            play.feed(6)
-            with self.conn() as c:
-                recs.append(apply_loss(c, KEEPER, rid, "1/1D6"))
-        self.assertEqual([(r.old, r.new, r.halved_from, r.hardened_set) for r in recs],
-                         [(42, 36, None, True), (36, 33, 6, False)])
         with self.conn() as c:
-            self.assertFalse(offers_reduce(c, recs[1]))
+            svc = CampaignService(c)
+            svc.adjust(KEEPER, self.cid, self.erin_id, {"san": 39}, confirmed=True)
+            self.assertTrue(svc.last_adjust_hardened)
+        play.feed(8, 8)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(rs.ERIN, TABLE), "SAN", 0, None, True))
+        rid = self.q("SELECT max(roll_id) FROM rolls")[0][0]
+        play.feed(6)
+        with self.conn() as c:
+            rec = apply_loss(c, KEEPER, rid, "1/1D6")
+            self.assertEqual((rec.old, rec.new, rec.halved_from, rec.hardened_set), (39, 36, 6, False))
+            self.assertFalse(offers_reduce(c, rec))
+            res = keeper_adjust(c, KEEPER, self.cid, self.erin_id, {"san": "-5"}, rolled=True)
+        self.assertEqual((res.halved, self.san(self.erin_id)), ((5, 2), 34))
 
 
 if __name__ == "__main__":

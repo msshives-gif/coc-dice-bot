@@ -52,6 +52,8 @@ class SelfHelp:
     key_box: Optional[str] = None           # FX13K, K-5: the backstory box marked as the key connection, when used
     key_cleared: bool = False               # its mark was removed (a failure with it)
     permanent: bool = False                 # FX13K, K-2: Sanity reached 0 and Permanently insane was set
+    halved: bool = False                    # fix FX16N, N-2: Mythos Hardened halved the failure's point (to 0)
+    hardened_set: bool = False              # fix FX16N, N-2: the point lost set Mythos Hardened
 
 
 def phase_event(conn: sqlite3.Connection, campaign_id: int) -> Optional[int]:
@@ -141,14 +143,17 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         check, candidates = d100_check_details(san, 1 if key else 0, rules.to_check_rules())
         success = check.level not in (SuccessLevel.FAIL, SuccessLevel.FUMBLE)
         gained = roll_dice(1, die)[0] if success else None
-        new = min(maximum if maximum is not None else 99, san + gained) if success else max(0, san - 1)
+        from cocbot.campaigns import hardened as H      # fix FX16N, N-2: the failure's point is a loss the bot takes
+        lost, was_halved = (0, False) if success else H.halved_loss(conn, campaign_id, investigator_id, 1)
+        new = min(maximum if maximum is not None else 99, san + gained) if success else max(0, san - lost)
         ev = None
         box = marked_key(conn, investigator_id) if key else None
-        permanent = cleared = False
+        permanent = cleared = hardened_set = False
         if new != san:
             from cocbot.campaigns.service import SAN_OUTSIDE_DAY
             from cocbot.i18n import render
-            svc._set_value(campaign_id, investigator_id, "san", new)
+            svc._set_value(campaign_id, investigator_id, "san", new, actor_id)
+            hardened_set = H.check(svc, campaign_id, investigator_id, actor_id)
             ev = svc._log(campaign_id, actor_id, SAN_OUTSIDE_DAY, investigator_id, "san", san, new,
                           render("fx13k_sh_reason", "en"))
             if new <= 0:                    # fix run FX13K, K-2: Sanity 0 is permanent, whoever wrote it
@@ -177,7 +182,8 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         raise
     conn.commit()
     return SelfHelp(camp.name, inv.id, inv.name, rules.ruleset, key, False, check.roll, tuple(candidates or ()),
-                    san, success, die, gained, san, new, maximum, ev, ended, box, cleared, permanent)
+                    san, success, die, gained, san, new, maximum, ev, ended, box, cleared, permanent, was_halved,
+                    hardened_set)
 
 
 __all__ = ["DONE", "FAILED", "KINDS", "SKIPPED", "SelfHelp", "key_text", "marked_key", "phase_event", "self_help", "used"]

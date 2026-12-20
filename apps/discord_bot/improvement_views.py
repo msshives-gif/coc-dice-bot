@@ -274,6 +274,9 @@ def self_help_text(res, lang: str) -> str:
         lines.append(render("sw_k_sh_gain", lang, die=f"1D{res.die}", gained=res.gained))
     else:
         lines.append(render("sw_k_sh_loss", lang))
+        if getattr(res, "halved", False):       # fix FX16N, N-2 (Keeper Rulebook p. 169)
+            lines.append(render("b16n_hardened_halved", lang, name=res.name, rolled=1,
+                                loss=res.san_before - res.san_after))
     if res.san_after != res.san_before:
         lines.append("• " + render("qa_line", lang, field=resource_name("san", lang), old=res.san_before,
                                    new=res.san_after, max=res.maximum, diff=f"{res.san_after - res.san_before:+d}"))
@@ -284,6 +287,8 @@ def self_help_text(res, lang: str) -> str:
         lines.append(render("sw_k_sh_at_max", lang, max=res.maximum))
     if getattr(res, "permanent", False):        # fix run FX13K, K-2
         lines.append(render("fx13k_sh_permanent_now", lang, name=res.name))
+    if getattr(res, "hardened_set", False):     # fix FX16N, N-2
+        lines.append(render("b16n_hardened_set", lang, name=res.name))
     if res.key and res.success:
         lines.append(render("sw_k_sh_insanity_ended" if res.insanity_ended else "sw_k_sh_no_insanity", lang,
                             name=res.name))

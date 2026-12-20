@@ -207,7 +207,8 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 from cocbot.pulp.states import not_a_hit, table_result
                 halving = any(c.halve and c.field == "hp" for c in current)     # sweep W, W6: not a hit (p. 76)
                 with table_result(), (not_a_hit() if halving else _nothing()):      # fix FX16C, FC-2
-                    res = keeper_adjust(conn, actor_id, target.campaign_id, inv.id, raw, reason[:200])
+                    res = keeper_adjust(conn, actor_id, target.campaign_id, inv.id, raw, reason[:200],
+                                        rolled=True)    # fix FX16N, N-2: the table's dice: Mythos Hardened halves
                 from apps.discord_bot.sanity_day_views import follow
                 news_lines, view, news = follow(db_path, actor_id, target.campaign_id, inv.id, res.san_event, lang)
                 if views is not None:           # lane MS: a dying hero's buttons too (joined in _apply)
@@ -255,7 +256,8 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
         if pow_change is not None:
             isvc = InvestigatorService(conn)
             old = int(inv.characteristics.get("POW") or 0)
-            new = max(generation.CHARACTERISTIC_MIN, min(generation.CHARACTERISTIC_MAX, old + pow_change.delta))
+            top = generation.investigator_max(inv, "POW")     # fix FX16N, N-1: a finished hero's POW may pass 99
+            new = max(generation.CHARACTERISTIC_MIN, min(max(top, old), old + pow_change.delta))
             follow: List[str] = []
             if new != old:
                 from cocbot.campaigns.sheet_log import followed
@@ -630,7 +632,8 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     raw = {"san": f"-{int(part.fail_san)}"} if part.fail_san else {}
     try:
         with get_conn(parent.db_path) as conn:
-            res = quick_adjust(conn, interaction.user.id, resolve, raw, name, after=after)
+            res = quick_adjust(conn, interaction.user.id, resolve, raw, name, after=after,
+                               rolled=True)        # fix FX16N, N-2: the talent's own loss: Mythos Hardened halves it
     except CharacterError as e:
         await reply_error(interaction, e, Ctx(db_path=parent.db_path, owner_id=interaction.user.id,
                                               guild_id=interaction.guild_id, lang=lang,
@@ -651,6 +654,8 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         extra, view, news = follow(parent.db_path, interaction.user.id, cid, iid, res.san_event, lang, host=view,
                                    part_of_bout=True)
         lines.append(with_lines(result_text(res, lang, insanity_line=news is None), extra, res.reason))
+    elif res.halved:      # fix FX16N, N-2: Mythos Hardened halved the point to nothing: said
+        lines.append(result_text(res, lang))
     from apps.discord_bot.pulp_amnesia import post as amnesia_post        # lane Am: talents suspended
     am_lines, am_view = amnesia_post(parent.db_path, interaction.user.id, target, table_key, tr.entry, rolled, lang)
     lines[1:1] = am_lines

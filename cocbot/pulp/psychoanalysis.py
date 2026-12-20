@@ -268,7 +268,8 @@ def apply_fumble(conn, keeper_id: object, roll_id: int, patient_id: int, rng) ->
         svc._log(camp.id, keeper_id, BARRED_EVENT, inv.id, "healer", roll.investigator_name or "?",
                  str(int(roll.investigator_id)), None, ref_id=roll.id)
 
-    res = quick_adjust(conn, keeper_id, resolve, {"san": f"-{loss}"}, reason=roll.subject_label, after=after)
+    res = quick_adjust(conn, keeper_id, resolve, {"san": f"-{loss}"}, reason=roll.subject_label, after=after,
+                       rolled=True)            # fix FX16N, N-2: the bot rolled it, so Mythos Hardened halves it
     return Fumbled(res, loss, roll.investigator_name or "?", int(roll.investigator_id))
 
 

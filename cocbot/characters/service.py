@@ -13,6 +13,7 @@ import logging
 import random
 import sqlite3
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Dict, Iterator, List, Mapping, Optional, Tuple
 
@@ -131,6 +132,21 @@ def playing_campaign(conn: sqlite3.Connection, investigator_id: Optional[int]) -
         "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' "
         "ORDER BY ci.updated_at DESC LIMIT 1", (int(investigator_id),)).fetchone()
     return None if r is None else str(r[0])
+
+
+# fix FX16N, N-3: set only while /character import writes the sheet's own skill values (cocbot.export.sheet_import),
+# the one writer the new-skill gates (lane H) let through on an imported draft: what a sheet brought in is kept, and
+# Finish stops on what it must; every later route that sets a skill on that draft is gated as on any other draft
+_SHEET_VALUES: ContextVar[bool] = ContextVar("sheet_values", default=False)
+
+
+@contextmanager
+def sheet_values():
+    token = _SHEET_VALUES.set(True)
+    try:
+        yield
+    finally:
+        _SHEET_VALUES.reset(token)
 
 
 def refuse_if_playing(conn: sqlite3.Connection, inv: Investigator) -> None:
@@ -563,9 +579,7 @@ class InvestigatorService:
                     changes["luck"] = parse_int(raw, "Luck", generation.LUCK_MIN, generation.LUCK_MAX)
                 elif k in CHAR_COLUMNS:         # batch 16 N-3: POW and SIZ above 99 after creation
                     changes[CHAR_COLUMNS[k]] = parse_int(
-                        raw, k, generation.CHARACTERISTIC_MIN,
-                        generation.characteristic_max(k, inv.status == STATUS_READY or bool(inv.imported_sheet))
-                    )
+                        raw, k, generation.CHARACTERISTIC_MIN, generation.investigator_max(inv, k))
                 else:
                     raise ValidationError(f"Unknown characteristic {key!r}.")
             if inv.status == STATUS_READY and any(v is None for v in changes.values()):
@@ -946,10 +960,10 @@ class InvestigatorService:
             if specs.is_family(sd.key) and n > ceiling:
                 from cocbot.occupations.rules import name_first
                 raise ValidationError(name_first(sd.key, names))
-        if n is not None and inv.status == STATUS_DRAFT and not inv.imported_sheet and \
+        if n is not None and inv.status == STATUS_DRAFT and not (inv.imported_sheet and _SHEET_VALUES.get()) and \
                 n > max(int(inv.skills.get(sd.key) or 0), int(skill_bases(self.conn, inv).get(sd.key) or 0)):
-            from cocbot.occupations.service import gate_refusal       # batch 16, lane H: as points given (an import
-            why = gate_refusal(self.conn, inv, sd.key, names)          # holds its values: Finish stops instead)
+            from cocbot.occupations.service import gate_refusal       # batch 16, lane H: as points given (the import
+            why = gate_refusal(self.conn, inv, sd.key, names)          # writing the sheet's values: Finish stops)
             if why is not None:
                 raise ValidationError(why)
         if inv.status == STATUS_DRAFT and inv.occupation_id:

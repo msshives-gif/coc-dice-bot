@@ -75,6 +75,8 @@ class QuickResult:
     # and the loss written now set the mark
     hardened: bool = False
     hardened_set: bool = False
+    # fix FX16N, N-2: a loss the bot rolled (rolled=True) that Mythos Hardened halved: (as rolled, as written)
+    halved: Optional[Tuple[int, int]] = None
 
     @property
     def written(self) -> bool:
@@ -100,11 +102,14 @@ def _relative(text: Optional[str]) -> bool:
 
 def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                  raw: Mapping[str, Optional[str]], reason: Optional[str] = None, quiet: bool = False,
-                 after: Optional[After] = None, mp_over: bool = False) -> QuickResult:
+                 after: Optional[After] = None, mp_over: bool = False, rolled: bool = False) -> QuickResult:
     """The writer. ``raw`` maps hp/mp/san/luck to the text typed (None or blank: the field is left alone).
     ``after`` (lane Rs3) runs last inside the same transaction, with what was read and the changes written.
     ``mp_over`` (batch 16 N-2, a Keeper's change): magic points may go above the maximum, up to MP_CEILING (Keeper
-    Rulebook p. 176); otherwise a gain stops at the maximum, or at the points held when they are above it already."""
+    Rulebook p. 176); otherwise a gain stops at the maximum, or at the points held when they are above it already.
+    ``rolled`` (fix FX16N, N-2): the Sanity loss in raw is one the bot rolled (a table result, a Psychoanalysis
+    fumble), so Mythos Hardened halves it here, under the lock (cocbot.campaigns.hardened.halved_loss); a typed loss
+    is written as typed."""
     svc = CampaignService(conn)
     if conn.in_transaction:
         conn.commit()
@@ -114,6 +119,13 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         ruleset = svc.channel_rules(camp.id)[1].ruleset
         clean = svc._clean_reason(reason)
         given = {f: raw.get(f) for f in RESOURCES if (raw.get(f) or "").strip()}
+        from cocbot.campaigns import hardened as H
+        halved: Optional[Tuple[int, int]] = None
+        lost_text = (given.get("san") or "").replace(" ", "")
+        if rolled and lost_text.startswith("-") and lost_text[1:].isdigit():
+            half, was = H.halved_loss(conn, camp.id, inv.id, int(lost_text[1:]))
+            if was:
+                halved, given["san"] = (int(lost_text[1:]), half), f"-{half}"
         current = {f: resource_value(inv, f) for f in RESOURCES}
         targets = parse_adjust(given, current)          # the grammar, against the values read under the lock
         changes: List[QuickChange] = []
@@ -165,7 +177,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                                                  QUIET_REF if quiet else None)
                         states, hp_event = (zs, ze) if zs else (states, hp_event)
                 continue
-            if svc._set_value(camp.id, inv.id, c.field, c.new) != 1:                         # cannot happen under the lock; never write half
+            if svc._set_value(camp.id, inv.id, c.field, c.new, actor_id) != 1:                         # cannot happen under the lock; never write half
                 raise InvalidState(Msg("not_in_campaign"))
             from cocbot.pulp.states import TABLE_REF, is_table_result     # fix FX16C, FC-2: a table result's HP line
             ev = svc._log(camp.id, actor_id, "resource", inv.id, c.field, c.old, c.new, clean,
@@ -178,8 +190,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
             elif c.field == "san":              # lane S2
                 san_event = ev
         lost = any(c.field == "san" and c.applied < 0 for c in changes)
-        from cocbot.campaigns import hardened as H          # batch 16 N-4: read before the loss's own check
-        was_hardened = lost and H.applies(conn, camp.id, inv.id)
+        was_hardened = lost and not rolled and H.applies(conn, camp.id, inv.id)     # batch 16 N-4: a typed loss
         if after is not None:
             after(svc, camp, inv, tuple(changes))
         hardened_set = lost and H.check(svc, camp.id, inv.id, actor_id)
@@ -188,7 +199,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         raise
     conn.commit()
     return QuickResult(camp, inv, tuple(changes), clean, ruleset, states, hp_event, san_event, zero_hit,
-                       was_hardened, hardened_set)
+                       was_hardened, hardened_set, halved)
 
 
 # --- who may act --------------------------------------------------------------------------------------------------
@@ -216,12 +227,13 @@ def player_adjust(conn: sqlite3.Connection, user_id: object, channel_id: Optiona
 
 
 def keeper_adjust(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int,
-                  raw: Mapping[str, Optional[str]], reason: Optional[str] = None, quiet: bool = False) -> QuickResult:
+                  raw: Mapping[str, Optional[str]], reason: Optional[str] = None, quiet: bool = False,
+                  rolled: bool = False) -> QuickResult:
     """`/keeper adjust`: one active participant of a campaign ``actor_id`` is a Keeper or assistant of."""
     def resolve(svc: CampaignService) -> Tuple[Campaign, Investigator]:
         entry = svc.entry(actor_id, campaign_id, investigator_id)      # Keeper roles; an active participant
         return svc.require_keeper(actor_id, campaign_id), entry.investigator
-    return quick_adjust(conn, actor_id, resolve, raw, reason, quiet, mp_over=True)     # batch 16 N-2
+    return quick_adjust(conn, actor_id, resolve, raw, reason, quiet, mp_over=True, rolled=rolled)     # batch 16 N-2
 
 
 def find_investigator(svc: CampaignService, actor_id: object, campaign_id: int, text: object) -> int:

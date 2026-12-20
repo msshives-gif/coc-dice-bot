@@ -623,6 +623,12 @@ class AdjustModal(KeeperModal):
         for c in changes:                       # batch 16 N-2: magic points above the maximum (Keeper Rulebook p. 176)
             if c.field == "mp" and c.maximum is not None and c.new > c.maximum and (c.old is None or c.new > c.old):
                 post += "\n" + t(self.ctx, "b16n_mp_above", new=c.new, max=c.maximum)
+        if getattr(svc, "last_adjust_hardened", False):     # fix FX16N, N-2 (Keeper Rulebook p. 169)
+            post += "\n" + t(self.ctx, "b16n_hardened_set", name=self.name)
+        elif any(c.field == "san" and c.old is not None and c.new < c.old for c in changes):
+            from cocbot.campaigns import hardened
+            if hardened.applies(svc.conn, self.campaign_id, self.investigator_id):     # typed: written as typed
+                post += "\n" + t(self.ctx, "b16n_hardened_typed", name=self.name)
         if zero or any(c.field == "hp" and c.new < c.old for c in changes):      # lane CB: the sheet's armour, said
             from apps.discord_bot.combat_views import armour_note
             note = armour_note(svc.conn, self.investigator_id, self.name, self.ctx.lang)

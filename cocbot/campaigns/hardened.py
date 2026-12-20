@@ -2,14 +2,14 @@
 phase points there too). docs/CAMPAIGNS.md "Mythos Hardened".
 
 With the option on, a participant whose Cthulhu Mythos is above their current Sanity becomes hardened: a mark the bot
-SETS at the moment it sees that true (after a Sanity loss is written, after a Cthulhu Mythos gain, when the Keeper
-switches the option on) and never removes (the page: it is permanent, even when Sanity later rises above Cthulhu
+SETS at the moment it sees that true (after any change of Sanity is written, by its one writer: after_change; after a
+Cthulhu Mythos change; when the hero joins; when the Keeper switches the option on) and never removes (the page: it is permanent, even when Sanity later rises above Cthulhu
 Mythos). It is a campaign condition with its own key, so it is shown where marks are shown and travels with the
 investigator like the other carried marks (cocbot.campaigns.carried). A Keeper may remove it on the Console, as any mark.
 
 While the option is on and the mark is held, every Sanity loss the bot works out from dice (the Sanity loss form on a
-roll, the party prompt's loss: cocbot.campaigns.sanity_loss.apply_loss, the one place a rolled loss is decided) is
-halved, rounding down as the Pulp halving rounds (cocbot.pulp.rules.halve_sanity_loss; the page gives no rounding: the
+roll, the party prompt's loss, a table result, a Psychoanalysis fumble, a failed self-help: halved_loss, the one place
+a rolled loss is halved) is halved, rounding down as the Pulp halving rounds (cocbot.pulp.rules.halve_sanity_loss; the page gives no rounding: the
 bot's reading). A Pulp hero's Luck does not halve it a second time (the books do not say how the two combine: halved
 once, the bot's reading); the Resilient talent still takes points off. A loss TYPED as a number (`/adjust`, `/keeper
 adjust`, the Console) is written as typed, with a line saying the hero is hardened (the bot's reading: the one typing it
@@ -61,15 +61,39 @@ def _condition(svc: CampaignService, campaign_id: int, investigator_id: int) -> 
     return san is not None and cm > int(san)
 
 
-def check(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object) -> bool:
-    """Inside the caller's transaction: set the mark when the option is on, it is not held and Cthulhu Mythos is above
-    current Sanity. True when it was set now (the caller's post says so once)."""
+def _mark(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object) -> bool:
     if not option_on(svc.conn, campaign_id) or held(svc.conn, campaign_id, investigator_id):
         return False
     if not _condition(svc, campaign_id, investigator_id):
         return False
     add(svc, campaign_id, investigator_id, actor_id)
     return True
+
+
+def _just_set(svc: CampaignService) -> set:
+    s = svc.__dict__.get("_hardened_now")
+    if s is None:
+        s = svc.__dict__["_hardened_now"] = set()
+    return s
+
+
+def check(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object) -> bool:
+    """Inside the caller's transaction: set the mark when the option is on, it is not held and Cthulhu Mythos is above
+    current Sanity. True when it was set now (the caller's post says so once): also when this service's Sanity writer
+    set it a moment ago (after_change), so the caller that asks first after the write says it."""
+    key = (int(campaign_id), int(investigator_id))
+    if key in _just_set(svc):
+        _just_set(svc).discard(key)
+        return True
+    return _mark(svc, campaign_id, investigator_id, actor_id)
+
+
+def after_change(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object) -> None:
+    """Fix FX16N, N-2: run by the one writer of a participant's Sanity (CampaignService._set_value), so every change of
+    Sanity, whoever makes it, sets the mark when the condition holds (Cthulhu Mythos changes: keeper_sheet.follow_change
+    and sanity_day; a join: CampaignService._activate)."""
+    if _mark(svc, campaign_id, investigator_id, actor_id):
+        _just_set(svc).add((int(campaign_id), int(investigator_id)))
 
 
 def add(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object) -> int:
@@ -103,11 +127,13 @@ def check_tx(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, a
 
 def halved_loss(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_id: int,
                 loss: int) -> Tuple[int, bool]:
-    """(the loss to write, whether Mythos Hardened halved it)."""
+    """(the loss to write, whether Mythos Hardened halved it). Fix FX16N, N-2: the one place a loss the BOT rolled is
+    halved: the Sanity loss form and the party prompt (sanity_loss.apply_loss), and through quick_adjust's rolled flag
+    a table result, a Psychoanalysis fumble; a failed self-help (self_help)."""
     if loss > 0 and applies(conn, campaign_id, investigator_id):
         return halve(loss), True
     return loss, False
 
 
-__all__ = ["HARDENED", "LABEL", "add", "applies", "check", "check_all", "check_tx", "halve", "halved_loss", "held",
+__all__ = ["HARDENED", "LABEL", "add", "after_change", "applies", "check", "check_all", "check_tx", "halve", "halved_loss", "held",
            "option_on"]

@@ -82,6 +82,8 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True) -> List[str]
         loss = sanity_loss(c)
         if loss and insanity_line:          # lane S2: False when the post carries Roll INT (sanity_day_views)
             lines.append(render("qa_san_insanity", lang, loss=loss))
+    if getattr(res, "halved", None):            # fix FX16N, N-2: a loss the bot rolled, halved (Keeper Rulebook p. 169)
+        lines.append(render("b16n_hardened_halved", lang, name=inv.name, rolled=res.halved[0], loss=res.halved[1]))
     if getattr(res, "hardened_set", False):     # batch 16 N-4 (Keeper Rulebook p. 169)
         lines.append(render("b16n_hardened_set", lang, name=inv.name))
     elif getattr(res, "hardened", False):

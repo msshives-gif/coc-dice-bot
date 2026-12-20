@@ -697,7 +697,7 @@ class PulpService:
                 states = tuple(states) + tuple(lift(self.campaigns, campaign_id, inv.id, actor_id,  # type: ignore[arg-type]
                                                     int(outcome.get("round_number") or 1)))
             if san_changes:       # lane Rs2: the event /adjust writes (player as actor), so the Keeper can revert it
-                self.campaigns._set_value(campaign_id, inv.id, "san", san_after)  # type: ignore[arg-type]
+                self.campaigns._set_value(campaign_id, inv.id, "san", san_after, actor_id)  # type: ignore[arg-type]
                 self.campaigns._log(campaign_id, actor_id, "resource", inv.id, "san", san_before, san_after,  # type: ignore[arg-type]
                                     None, ref_id=event_id)      # lane S2: its pulp_events row (sanity_day)
         else:

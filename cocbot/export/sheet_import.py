@@ -518,7 +518,9 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
         _talents(conn, actor_id, iid, read.talents, note, attempt)
 
     # skills
-    ticks, ticks_named = _skills(conn, svc, actor_id, iid, read, note, attempt)
+    from cocbot.characters.service import sheet_values
+    with sheet_values():                # fix FX16N, N-3: the sheet's own values pass the new-skill gates; later edits do not
+        ticks, ticks_named = _skills(conn, svc, actor_id, iid, read, note, attempt)
 
     # the occupation
     if read.bio.get("occupation"):
@@ -813,9 +815,19 @@ def _current_kept(inv) -> Dict[str, int]:
             continue
         col, mx, _ = CURRENT_COLS[key]
         maximum = getattr(d, mx)
-        if getattr(inv, col) is None and maximum is not None and 0 <= v <= maximum and getattr(inv, key) != v:
+        top = _kept_top(key, maximum)
+        if getattr(inv, col) is None and maximum is not None and 0 <= v <= top and getattr(inv, key) != v:
             out[col] = v
     return out
+
+
+def _kept_top(key: str, maximum: Optional[int]) -> Optional[int]:
+    """Fix FX16N, N-4: the highest current value Finish keeps: the maximum, or for magic points the Keeper's ceiling
+    (points above the maximum are kept: Keeper Rulebook p. 176; cocbot.campaigns.service.MP_CEILING)."""
+    if key == "mp" and maximum is not None:
+        from cocbot.campaigns.service import MP_CEILING
+        return MP_CEILING
+    return maximum
 
 
 def current_lines(inv) -> List[Tuple[Msg, str]]:
@@ -832,7 +844,9 @@ def current_lines(inv) -> List[Tuple[Msg, str]]:
         if now == v:
             continue
         shown = "—" if now is None else now
-        if col in kept:
+        if col in kept and key == "mp" and v > (getattr(d, mx) or 0):     # fix FX16N, N-4 (Keeper Rulebook p. 176)
+            out.append((Msg("fx16n_w_mp_above", sheet=v, max=getattr(d, mx), now=shown), ""))
+        elif col in kept:
             out.append((Msg("fx15i_w_current_kept", what=label, sheet=v, now=shown), ""))
         else:
             maximum = getattr(d, mx)

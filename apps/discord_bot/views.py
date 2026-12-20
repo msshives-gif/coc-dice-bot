@@ -405,7 +405,7 @@ class CharacteristicsModal(OwnedModal):
                 label, placeholder = characteristic_input(inv, key, ctx.lang)
             else:
                 label = f"{'Luck' if key == 'LUCK' else key} (RAW roll: {formulas[key]})"
-                placeholder = "0-99"
+                placeholder = generation.characteristic_range(inv, key)     # fix FX16N, N-1: 0-200 for POW, SIZ
             ti = _text(label, current, max_length=3, placeholder=placeholder)
             self.inputs[key] = ti
             self.add_item(ti)

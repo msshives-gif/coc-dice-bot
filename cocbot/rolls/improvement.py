@@ -406,7 +406,7 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
             after = min(maximum, before + total) if maximum is not None else before + total
             if after != before:
                 if svc is not None:
-                    svc._set_value(campaign_id, inv.id, "san", after)              # type: ignore[arg-type]
+                    svc._set_value(campaign_id, inv.id, "san", after, actor_id)    # type: ignore[arg-type]
                     svc._log(campaign_id, actor_id, "resource", inv.id, "san", before, after)  # type: ignore[arg-type]
                 else:
                     repo.update(conn, inv.id, {"san_current": after})

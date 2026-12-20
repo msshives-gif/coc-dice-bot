@@ -831,7 +831,7 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
         fresh = repo.get(conn, iid)
         max_new = fresh.derived().san_max
         if fresh.san_current is not None and max_new is not None and int(fresh.san_current) > max_new:
-            svc._set_value(campaign_id, iid, "san", max_new)
+            svc._set_value(campaign_id, iid, "san", max_new, actor_id)
             lowered = svc._log(campaign_id, actor_id, MYTHOS_SAN, iid, "san", fresh.san_current, max_new,
                                ref_id=int(insanity_event))
             fresh = repo.get(conn, iid)

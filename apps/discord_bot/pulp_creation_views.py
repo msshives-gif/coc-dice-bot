@@ -965,6 +965,8 @@ def characteristic_input(inv: Investigator, key: str, lang: str) -> Tuple[str, s
     text = label("pc_char_label", lang, 45, key=name, formula=formula)
     if key == "LUCK":
         return text, "0-99"
+    if generation.investigator_max(inv, key) > generation.CHARACTERISTIC_MAX:      # fix FX16N, N-1: a finished hero
+        return text, generation.characteristic_range(inv, key)                      # (no quick-fire hint then)
     others = ", ".join(str(v) for v in generation.QUICK_FIRE_OTHERS)
     return text, label("pc_quickfire_other", lang, 100, values=others)
 

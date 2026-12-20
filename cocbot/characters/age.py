@@ -271,8 +271,9 @@ def undo_changes(inv, rec: Mapping[str, object]) -> Dict[str, object]:
         new[k] += int(n)
     new["APP"] += int(rec.get("app") or 0)
     new["EDU"] += int(rec.get("edu_minus") or 0) - sum(int(c[3]) for c in rec.get("edu") or ())
-    for k in CHARACTERISTICS:
-        new[k] = max(0, min(99, new[k]))
+    from cocbot.mechanics.generation import investigator_max
+    for k in CHARACTERISTICS:           # fix FX16N, N-1: POW and SIZ above 99 are not lowered to it
+        new[k] = max(0, min(max(investigator_max(inv, k), chars[k]), new[k]))
         if new[k] != chars[k]:
             changes[CHAR_COLUMNS[k]] = new[k]
     luck = rec.get("luck")

@@ -150,20 +150,21 @@ def settle(conn, roll, actor_id: object):
 
     def after(svc, camp, inv, changes) -> None:
         c = next((c for c in changes if c.field == "san"), None)
-        svc._log(cid, actor_id, SAN_EVENT, iid, "san", None if c is None else c.old, None if c is None else c.new,
+        now = inv.san if c is None else None    # fix FX16N, N-2: Mythos Hardened halved the point to nothing
+        svc._log(cid, actor_id, SAN_EVENT, iid, "san", now if c is None else c.old, now if c is None else c.new,
                  ref_id=int(roll.id))
 
-    return quick_adjust(conn, actor_id, resolve, {"san": "-1"},
-                        reason=render("b15j_aug_reason", "en", id=int(roll.id))[:200], after=after)
+    return quick_adjust(conn, actor_id, resolve, {"san": "-1"},      # fix FX16N, N-2: the bot's own loss (halvable)
+                        reason=render("b15j_aug_reason", "en", id=int(roll.id))[:200], after=after, rolled=True)
 
 
 def san_line(conn, roll) -> Optional[int]:
     """The Sanity line (campaign event) the augmented use wrote, for the day's Sanity reading; None: none written."""
     if roll is None or roll.campaign_id is None:
         return None
-    ev = conn.execute("SELECT event_id FROM campaign_events WHERE kind=? AND ref_id=? AND new_value IS NOT ? "
-                      "ORDER BY event_id LIMIT 1", (SAN_EVENT, int(roll.id), INSANE)).fetchone()
-    if ev is None:
+    ev = conn.execute("SELECT event_id, old_value, new_value FROM campaign_events WHERE kind=? AND ref_id=? AND "
+                      "new_value IS NOT ? ORDER BY event_id LIMIT 1", (SAN_EVENT, int(roll.id), INSANE)).fetchone()
+    if ev is None or ev[1] is None or ev[1] == ev[2]:    # fix FX16N, N-2: nothing written (halved to nothing)
         return None
     r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='san' AND "
                      "investigator_id=? AND event_id < ?", (int(roll.investigator_id), int(ev[0]))).fetchone()
@@ -184,6 +185,8 @@ def lines(conn, roll, lang: str) -> List[str]:
     s = settled(conn, first_id(roll))
     if s is not None and s[2] == INSANE:
         out.append(render("b15j_aug_san_insane", lang, name=name))
+    elif s is not None and s[0] is not None and str(s[0]) == str(s[1]):     # fix FX16N, N-2: halved to nothing
+        out.append(render("b16n_hardened_halved", lang, name=name, rolled=1, loss=0))
     elif s is not None:
         out.append(render("b15j_aug_san_lost", lang, name=name, old=s[0], new=s[1]))
     elif roll.campaign_id is None:

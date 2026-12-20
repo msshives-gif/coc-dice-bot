@@ -377,9 +377,12 @@ class ReadoutView(OwnedView):
         async def cancel(it: discord.Interaction) -> None:
             await it.response.edit_message(content=render("b15r_cancelled", lang), view=None)
 
-        await interaction.response.send_message(
-            render("b15r_confirm_down", lang, people=_names(down, lang, marks=True))[:TEXT_MAX],
-            view=ConfirmView(self.ctx, confirm, cancel), ephemeral=True)
+        # fix FX16N, N-4c: one name a line, sent in parts at whole lines with the buttons on the last (nothing cut)
+        people = "\n".join(f"• {_names([r], lang, marks=True)}" for r in down)
+        from apps.discord_bot.sanity_day_views import send_parts
+        await send_parts(interaction.response.send_message, interaction.followup.send,
+                         render("b15r_confirm_down", lang, people=people), ConfirmView(self.ctx, confirm, cancel),
+                         ephemeral=True)
 
     async def _prompt_all(self, interaction: discord.Interaction) -> None:
         ro = await self._fresh(interaction)
@@ -891,7 +894,7 @@ class AwardPromptView(PromptView):
             await interaction.response.send_message(text[:TEXT_MAX], allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:                   # written already: the post below still shows it
             log.warning("campaign %s: could not post a Sanity award", self.ro.campaign_id)
-        await self._redraw(prompt)
+        await self._redraw(prompt, interaction.followup.send)     # fix FX16N, N-4: a part past the post is sent too
 
 
 def award_line(got, lang: str, by: Optional[str] = None) -> str:
