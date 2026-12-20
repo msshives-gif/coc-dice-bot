@@ -967,6 +967,10 @@ Follow the steps in order: each leaves things as the next one expects.
 6. K, in #table C: `/check 50 weapon:Blackjack` until a success; **Roll damage: Blackjack (cosh)**, type `+1D4`; **Apply to…** Erin. Then `/check 50` with no `weapon:`; then `/check 50 weapon:Blackjack` in a channel linked to no campaign.
    - [ ] The form asks the damage bonus (blank: none; `abc` refused in words); the post says "A non-player character" and the bonus typed, and carries Armour and **Apply to…** (Erin's HP goes down). Without `weapon:` nothing is asked and no damage button. Outside a campaign the post has no Apply.
 7. Once more in 简体中文 for steps 1-3.
+8. K starts `/check 45 opposed:True` against Dodge, then answers a Brawl with 45 and chooses **Fought back**.
+   - [ ] On an NPC hit, recover **Roll NPC damage** with the winning roll's number in `/rolls`. Enter `d6+d4` and tick both boxes. An Extreme attack adds another d6 to 10. Fighting back rolls both dice normally. **Apply to…** uses the hero's armour.
+9. Throw a list hand grenade and roll damage once.
+   - [ ] Check the three amounts at 3, 6 and 9 yards. Apply half to the thrower and a quarter to Erin. A second hit on Erin is refused. Revert Erin's hit in History and apply it again. The thrower's share stays taken.
 
 ### Batch fifteen, lane A: ammunition and a shotgun's two shots (A the player and K the Keeper, two accounts; Masks a Pulp campaign at #table C with A's Ada (Handgun 60, Rifle/Shotgun 60, a .38 revolver on the sheet with ammo 1 and no magazine size) and Erin)
 1. A: `/check Handgun weapon:.38 revolver` until a miss, then once more; then `/check Handgun weapon:.38 revolver` again.

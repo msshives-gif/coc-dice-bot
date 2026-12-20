@@ -83,6 +83,14 @@ def long_weapon(skill: str, name: str, entry: Optional[dict] = None) -> bool:
     return not re.search(r"\bshort\b|\bsaw(?:n|ed)[\s‐‑–—-]*off\b|短管|短枪管|短槍管|[锯鋸]短", name, re.I)
 
 
+def blast_radius(entry: Optional[dict]) -> Optional[int]:
+    """The two thrown explosives carry their radius in the catalogue name."""
+    if not entry:
+        return None
+    key = entry["id"].removeprefix("modern_")
+    return entry.get("blast_yards") or (3 if key in ("dynamite", "grenade") else None)
+
+
 def conditions(entry: Optional[dict], lang: str) -> List[str]:
     """Table notes shared by the card and the attack post (K pp. 405-406, P pp. 261-262)."""
     if not entry:
@@ -98,8 +106,8 @@ def conditions(entry: Optional[dict], lang: str) -> List[str]:
         lines.append(render("fx18u_stun", lang))
     if "burn" in entry["damage"].lower():
         lines.append(render("fx18u_burn", lang))
-    if entry.get("blast_yards") or key in ("grenade", "dynamite"):
-        radius = entry.get("blast_yards", 3)
+    radius = blast_radius(entry)
+    if radius:
         lines.append(render("fx18u_blast", lang, near=radius, mid=2 * radius, far=3 * radius))
     if entry["attacks"].startswith("1/"):
         lines.append(render("fx18u_rate", lang, rounds=entry["attacks"][2:]))

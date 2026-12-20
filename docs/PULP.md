@@ -889,7 +889,7 @@ was used on; roll outcomes follow Luck. Migration 143 records Keeper rulings and
   what was hit and the table adds the weapon's maximum damage to one normal weapon damage roll by hand.
   Insanely hard to hit ends at the first Dodge that fails. When that Dodge answered an
   attack that hit, the comparison says so and the attacker's **Roll damage** is rolled as for an Extreme success,
-  with a line saying why; against a typed value the line tells the Keeper to roll it so.
+  with a line saying why. **Roll NPC damage** does the same for a typed value.
 - **Augmentation during a run** (pp. 77–79, our ruling). Declare Insane skill augmentation on a shot or Dodge,
   including either side of an opposed Dodge. On `shots:` or `bullets:` the declaration applies to the first shot or
   volley. Meeting both numbers counts as a hit or successful Dodge. Meeting neither means a miss with stray damage
@@ -1910,8 +1910,9 @@ Other limits:
 - combat, batch 15 (the weapon picked before the roll, docs/ROLLS.md section 13): a Keeper's concealed `/keeper check`
   asks no weapon, so nothing is judged from one there (no malfunction, no chainsaw fumble, no damage); the question
   is held in memory only (after a restart it no longer answers, and nothing was rolled); a weapon cannot be changed
-  after the roll; a number roll takes a list weapon only (no sheet), and not on an opposed roll (refused in words);
-  whether a list weapon is on the sheet is told by its name for that skill, so a renamed copy is offered again; for
+  after the roll. A plain number roll takes a list weapon. For an opposed NPC hit the Keeper enters the
+  dice on the comparison. Fighting back deals ordinary damage even on an Extreme (Keeper Rulebook p. 103).
+  Whether a list weapon is on the sheet is told by its name for that skill, so a renamed copy is offered again; for
   the same reason a list pick is taken as the sheet's own gun only by that name (batch 16, lane C1: a gun renamed on
   the sheet and picked from the list fires as a borrowed gun with no count);
 - combat, batch 15 lane A (ammunition, docs/ROLLS.md section 13): a gun already on a sheet has no magazine size until
@@ -1943,7 +1944,10 @@ Other limits:
   revert (its next press, or any later hit's post, offers them);
 - combat, sweep D (docs/ROLLS.md section 13). The modern switch adds the Keeper Rulebook's modern weapons.
   The period pipe bomb and blasting cap remain off the list. A choice of magazine sizes defaults to the first.
-  **Full** uses the Minigun's listed capacity of 4,000 when the editable size is blank. As before, a blast's falling off with distance, burn and stun are the Keeper's. A shotgun's two shots asked to go at one target go to one participant on one post
+  **Full** uses the Minigun's listed capacity of 4,000 when the editable size is blank. Burn and stun are the
+  Keeper's. For blasts the Keeper picks each hero's ring (pp. 260–262, Keeper Rulebook pp. 405–406).
+  We use one total including any Extreme damage and round fractions down before armour (our reading).
+  A shotgun's two shots asked to go at one target go to one participant on one post
   (batch 15, lane A); other shots can be split between targets at Apply, hit by hit. Heavy Hitter is paid after its melee hit and before its Roll damage (ours: the book ties the die to
   dealing the damage); a payment with no such hit is refused, nothing spent. fx13y: when a tie broken with Luck or a
   Keeper's swap of the attacker takes that hit away before its damage is rolled, the payment is given back (a Luck

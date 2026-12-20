@@ -64,8 +64,8 @@ async def _say(interaction, text: str) -> None:
 
 def heroes(conn, about: About) -> List[int]:
     """The heroes the post's buttons may be for: the ones its hits went to (fix run FX15T: each hit's own assignment),
-    and while hits are left on a damage post every active participant but the attacker; only those with Tough Guy in
-    force."""
+    and while hits remain every active participant except the attacker. A blast can still catch the attacker too.
+    Only heroes with Tough Guy in force."""
     if about.damage_id is None:
         ids = [int(about.investigator_id)] if about.investigator_id is not None else []
     else:
@@ -75,10 +75,11 @@ def heroes(conn, about: About) -> List[int]:
             return []
         ids = TG.applied_heroes(d)
         applied = d.detail.get("applied_hits") or {}
-        if d.applied_to is None and len(applied) < len(d.hits):
+        blast = d.detail.get("blast_yards")
+        if d.applied_to is None and (blast or len(applied) < len(d.hits)):
             from cocbot.campaigns.service import CampaignService
             ids += [p.investigator_id for p in CampaignService(conn).active_participants(d.campaign_id)
-                    if p is not None and p.investigator_id != d.investigator_id and p.investigator_id not in ids]
+                    if p is not None and (blast or p.investigator_id != d.investigator_id) and p.investigator_id not in ids]
     return [i for i in ids if TG.in_force(conn, about.campaign_id, i)[0] is not None]
 
 
@@ -328,7 +329,12 @@ class ToughGuyButtons:
         from cocbot import combat as C
         with get_conn(self.db_path) as conn:
             d = C.damage_by_id(conn, self.about.damage_id)
-        rows = [(h.n, d.hits[h.n - 1]["total"], h.full, h.full - h.off, res) for h, res in out]
+        if d.detail.get("blast_yards"):
+            share = d.detail["applied_hits"][str(iid)]
+            d.armour = share[2]
+            rows = [(1, d.hits[0]["total"] // share[3], h.full, h.full - h.off, res) for h, res in out]
+        else:
+            rows = [(h.n, d.hits[h.n - 1]["total"], h.full, h.full - h.off, res) for h, res in out]
         a = CV.Applied(d, name, None, rows, self.about.campaign_id, iid)
         text, view = CV.applied_post(self.db_path, a, lang, f"b15t:{interaction.id}")
         await self._send(interaction, f"{line}\n{text}", view)

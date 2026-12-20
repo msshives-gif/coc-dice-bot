@@ -767,6 +767,44 @@ class CombatTests(rs.RsBase):
         self.assertEqual((self.q("SELECT COUNT(*) FROM rolls"), self.q("SELECT ammo FROM investigator_weapons "
                                                                          "WHERE name='Rifle'")), (rolls, [("5",)]))
 
+    def test_npc_fighting_back_can_roll_damage_after_recovery_but_never_impales(self):
+        from tests.test_lane_po import LanePoTests
+        start = self.check("Brawl", 4, 3, opposed=True, weapon="Club")
+        reply, _ = LanePoTests.against(self, start.response.calls[0][2]["view"], KEEPER, "45", 4, TABLE)
+        judge = play.it(KEEPER, TABLE)
+        self.arun(next(b for b in reply["view"].children if b.label == "Fought back").callback(judge))
+        winner = judge.response.calls[0][2]["view"]
+        again = play.it(rs.CAROL, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(again, winner.roll_id))
+        form = self.damage(again, "NPC", uid=rs.CAROL).response.calls[0][1][0]
+        set_input(form.formula, "d6+1")
+        set_input(form.impales, True)
+        play.feed(3)
+        post = play.it(rs.CAROL, TABLE)
+        self.arun(form.on_submit(post))
+        self.assertIn("1D6 [3] + 1 = **4**", play.text_of(post.response.calls[0]))
+        self.assertIsNotNone(post.response.calls[0][2]["view"].apply_button)
+
+    def test_one_grenade_can_hit_the_thrower_and_another_hero_once_each(self):
+        from cocbot.characters.sheet_rest import SheetRestService
+        SheetRestService(self.reader).set_armour(ERIN, self.erin_id, 2)
+        roll = self.check("Throw", 5, 1, weapon="list:grenade")
+        view = self.damage(roll, "grenade", 5, 6, 6, 6).response.calls[0][2]["view"]
+
+        def apply(iid, ring):
+            press = play.it(KEEPER, TABLE)
+            self.arun(view.apply_button.callback(press))
+            menu = press.response.calls[0][2]["view"]
+            menu.select._values = [str(iid)]
+            pick = play.it(KEEPER, TABLE)
+            self.arun(menu.select.callback(pick))
+            self.arun(pick.response.calls[0][2]["view"].children[ring].callback(play.it(KEEPER, TABLE)))
+
+        apply(self.ada_id, 2)                             # 23 quartered to 5
+        apply(self.erin_id, 1)                            # 11 less armour 2
+        apply(self.ada_id, 0)
+        self.assertEqual((self.values()[0], self.values(self.erin_id)[0]), (19, 15))
+
     def test_a_keepers_number_roll_with_a_list_weapon(self):
         """Batch 15, lane W, W-5: a Keeper's non-player character had no damage button. /check 50 weapon: carries one;
         it asks the attacker's damage bonus, and in the campaign's channel the post applies to a participant. Without

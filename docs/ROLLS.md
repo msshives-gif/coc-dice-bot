@@ -395,7 +395,8 @@ What decides what:
   attacker's damage bonus in a small form (blank: none) and rolls; in a campaign's channel by a Keeper there the damage
   post is the campaign's, with Armour and **Apply to…**; elsewhere it is shown without them. Fix run FX16 A, FA-6: once
   that campaign has ended, its **Roll damage** is refused in words and nothing is written, as every other damage press
-  of an ended campaign is. Without `weapon:` a number roll is as before.
+  of an ended campaign is. A plain number roll without `weapon:` offers no damage. For an opposed NPC hit,
+  leave out `weapon:` and enter the dice on the comparison (below).
 - **Damage** (Keeper Rulebook pp. 103-104, 401-406): the weapon's dice, and the damage bonus as the weapon takes it.
   A formula that writes its bonus is used as written: `DB` full, `½DB` (or `1/2DB`, `DB/2`, `HALFDB`) half (the
   bullwhip's 1D3+½DB adds half). A formula that writes none takes the weapon's entry by name in
@@ -432,7 +433,16 @@ What decides what:
   guess is seen at the table and put right on the weapon's form (its impale setting) or in its formula (DB, ½DB).
 - **One attack, one damage** (sweep C): a roll's damage is rolled once, with the weapon picked before it (batch 15);
   on an opposed roll, once per comparison (the side that hits rolls it from its own roll). A second press answers with
-  that post, and the post is applied once.
+  that post. An ordinary hit is applied once, a blast once per participant.
+- **Blasts** (Keeper Rulebook pp. 405–406, Pulp pp. 260–262). A list weapon with a blast radius, or a sheet
+  weapon recognised by its skill and list name, shows three damage amounts in yards. The Keeper chooses who
+  is in each ring. Use full damage through the listed radius, half through twice that radius, a quarter through
+  three times it and zero farther out. The books give smaller dice pools for dynamite and hand grenades.
+  Our reading uses one roll for everyone, including any extra Extreme damage in that total, then divides and
+  rounds down before armour. For example, 23 at three yards gives 11 in the next three yards and 5 in the last three.
+  Use **Apply to…** once per hero, including the attacker if caught. Pick the hero and then the ring.
+  The post lists the shares and damage after reductions. Reverting a hero's HP entry in History frees only
+  that share. The Keeper handles NPCs using the displayed amounts. The bot tracks no positions.
 - **Malfunction and ammunition on single shots** (pp. 99, 118; Pulp Cthulhu p. 61; sweep C): the malfunction number
   of the weapon picked before the roll (as it was then; batch 15) is judged at the roll, whatever the weapon's skill
   (batch 16, C2-4: the tables' legend, Keeper Rulebook p. 406, Pulp Cthulhu p. 262; a chainsaw, a thrown Molotov or
@@ -626,9 +636,15 @@ What decides what:
   available for an ordinary Dodge only. Its post repeats that condition after Luck and in `/rolls roll:<id>`. Any other opposed
   roll is judged as before (section 9). The side that hits gets the same **Roll damage** button an ordinary success
   has (the weapon that side picked before rolling, batch 15; just below the comparison when it carries a Tick), for
-  its player only; a defender who hits while fighting back gets no Extreme damage (p. 103), and the post says so. A
+  its player or a campaign Keeper. A defender who hits while fighting back gets no Extreme damage (p. 103), and the post says so. A
   side that hits after picking **No weapon** gets one line saying no damage is offered. A successful dodge offers
   nothing.
+  When a typed number hits, **Roll NPC damage** asks a Keeper or assistant for the attack dice in `/roll`
+  notation. Outside a campaign the number's roller does this. Enter any damage bonus as the last term
+  (e.g. `d6+2+d4` for a d4 bonus) and tick **Last term is the damage bonus**. Tick **Impales** for a
+  penetrating attack. On older Discord libraries, type X in place of a tick. On an Extreme attack the bonus reaches its maximum once and only the weapon rolls
+  again for an impale. The ordinary damage post follows. Recover an unrolled hit with `/rolls roll:<id>`
+  using the winning number's roll ID in the original channel. Winning a non-combat comparison gives no NPC damage.
 - **The applied post**: after several hits it carries the buttons of the states held after the last hit only, said
   once at its end; a hit's own line does not point to a button. **Apply to…** lists an active attacker last,
   marked **Attacker**, including on each page of a long roster. A self-hit uses the same armour and Tough Guy

@@ -95,9 +95,10 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True) -> List[str]
 
 def reason_text(reason: str, lang: str) -> str:
     # History stores the generated English reason, including on older rolls.
-    prefix = render("fx17d2_reason", "en", id="")
-    if reason.startswith(prefix) and reason[len(prefix):].isdigit():
-        return render("fx17d2_reason", lang, id=reason[len(prefix):])
+    for key in ("fx17d2_reason", "fx18x_npc_reason"):
+        prefix = render(key, "en", id="")
+        if reason.startswith(prefix) and reason[len(prefix):].isdigit():
+            return render(key, lang, id=reason[len(prefix):])
     return reason
 
 
