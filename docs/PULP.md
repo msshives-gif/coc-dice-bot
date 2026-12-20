@@ -2525,3 +2525,8 @@ Other limits:
   Readings of ours in the same batch: a non-believer's deduction is halved for a hero who is already Mythos Hardened
   (Keeper Rulebook p. 169 covers later losses in general); an augmented shot inside an insane-talent run needs a campaign
   (a personal roll has no Keeper to rule on "one of the two").
+- found by the light review of batch eighteen and left (accepted): a hand-typed grenade, stick of dynamite or mine with no
+  number in its ammunition box counts as ONE use (type the number carried); a roll made in the same second as a
+  development phase that was held before migration 179 is still read as older than it; nobody has yet played the
+  party prompt through to a waiting roll, pushed a waiting roll to a fumble, or spent Luck on a volley while a damage
+  question was open (the reviewers named these as not covered).
