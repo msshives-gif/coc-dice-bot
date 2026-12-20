@@ -625,6 +625,39 @@ def table_view(db_path: str, lang: str, target: Optional[Target], entry: Optiona
 BOUT_TABLES = ("bout_real_time", "bout_summary")
 
 
+def casting_button(db_path, roll, lang):
+    """An optional Keeper table roll. Applying an effect stays a separate, targeted action."""
+    from cocbot.ui.roll_text import casting_failure
+    button = discord.ui.Button(label=label("fx18z_cast_btn", lang, 80))
+
+    async def press(interaction):
+        from apps.discord_bot.pulp_views import rng
+        from apps.discord_bot.sanity_day_views import send_post
+        from cocbot.rolls.service import RollService
+        from cocbot.ui.pulp_text import table_text
+        try:
+            with get_conn(db_path) as conn:
+                svc = CampaignService(conn)
+                now = RollService(conn)._get(roll.id)
+                here = svc.campaign_for_channel(interaction.channel_id)
+                if (not now or not casting_failure(now) or now.replaced_by or not here
+                        or here.id != roll.campaign_id or svc.channel_rules(here.id)[1].ruleset != "pulp"
+                        or now.investigator_id != roll.investigator_id or now.campaign_id != here.id):
+                    raise InvalidState(Msg("fx17c_talent_rules"))
+                target = Target(svc.entry(interaction.user.id, here.id, now.investigator_id).investigator, here.id)
+        except CharacterError as e:
+            await reply_error(interaction, e, Ctx(db_path, interaction.user.id, interaction.guild_id, lang))
+            return
+        result = R.roll_table("failed_casting", rng())
+        extras = TE.roll_extras(result, rng())
+        text = table_text(result, lang, campaign=True, rolled=extras, about=target.name)
+        view = table_view(db_path, lang, target, result.entry, extras)
+        await send_post(interaction, text, view, allowed_mentions=discord.AllowedMentions.none())
+
+    button.callback = press
+    return button
+
+
 def offer_bout(conn, roll) -> bool:
     return TE.bout_due(conn, roll) is not None and not TE.bout_done(conn, roll.id)
 

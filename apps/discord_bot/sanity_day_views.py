@@ -93,6 +93,8 @@ def news_lines(news: SD.News, lang: str, button: bool, reducible: bool = False,
     perm = news.insanity(SD.PERMANENT)
     if perm is not None:
         lines.append(render("s2_permanent", lang, name=news.name, label=_name(perm, lang)))
+        if news.ruleset == PULP:
+            lines.append(render("fx18z_blaze", lang))
     if news.new_insanity or news.restored:
         lines.append(render("s2_mythos_offer", lang))
     if part_of_bout:
@@ -156,6 +158,8 @@ def withdrawn_lines(settled: Optional[SD.Settled], lang: str) -> List[str]:
                               label=_name(ins, lang)))
         elif ins.key == SD.PERMANENT:
             out.append(render("s2_permanent", lang, name=name, label=_name(ins, lang)))
+            if settled.pulp:
+                out.append(render("fx18z_blaze", lang))
     if settled.held:
         def items(c: str) -> str:
             return ", ".join(render("s2_still_item", c, label=condition_text(None, h.key, h.label, c), day=h.day)
@@ -672,8 +676,81 @@ def mythos_text(res: SD.MythosResult, keeper_id: object, lang: str) -> str:
     if getattr(res, "permanent", False):                  # fix FX2: the lowered maximum brought Sanity to 0
         text += "\n" + render("s2_permanent", lang, name=res.name,
                               label={c: render("s2_cond_permanent", c) for c in ("en", "zh")})
+        if res.pulp:
+            text += "\n" + render("fx18z_blaze", lang)
         text += "\n" + render("fx3_mythos_way", lang)      # fix FX3: the way out is by hand
     return text
+
+
+def _period(conn, campaign_id, kind):
+    from cocbot.campaigns.self_help import phase_event
+    return (phase_event(conn, campaign_id) if kind == SD.INDEFINITE
+            else SD.current_day(conn, campaign_id)[0])
+
+
+def _last_removal(conn, mark):
+    # Revert restores the same condition id. A button drawn before the removal stays spent.
+    return conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? "
+                        "AND kind='condition_remove' AND ref_id=?", (mark.campaign_id, mark.id)).fetchone()[0]
+
+
+class RecoveryOffers(discord.ui.View):
+    """A separate row of offers so a full page of improvement buttons still fits."""
+
+    def __init__(self, ctx, period, rows):
+        super().__init__(timeout=PANEL_TIMEOUT)
+        self.message = None
+        for name, mark, removed in rows:
+            button = discord.ui.Button(label=label("fx18z_end", ctx.lang, 80, name=name, id=mark.id))
+            button.callback = self._end(ctx, period, mark, removed)
+            self.add_item(button)
+
+    async def on_timeout(self):
+        from apps.discord_bot.pulp_next import drop_buttons
+        await drop_buttons(self)
+
+    def _end(self, ctx, period, mark, removed):
+        async def press(interaction):
+            from cocbot.characters.service import InvalidState
+            from cocbot.pulp.one_tx import one_tx
+            actor, cid = interaction.user.id, mark.campaign_id
+            try:
+                with get_conn(ctx.db_path) as db, one_tx(db) as conn:
+                    svc = CampaignService(conn)
+                    entry = svc.entry(actor, cid, mark.investigator_id)
+                    # Treatment may have shortened this very mark since the post.
+                    here = svc.campaign_for_channel(interaction.channel_id)
+                    if (not here or here.id != cid or mark not in entry.conditions
+                            or removed != _last_removal(conn, mark)
+                            or period != _period(conn, cid, mark.bot_key)):
+                        raise InvalidState(Msg("fx18z_stale"))
+                    svc.remove_condition(actor, cid, mark.id)
+            except CharacterError as e:
+                await reply_error(interaction, e, ctx)
+                return
+            await interaction.response.send_message(
+                render("fx18z_ended", ctx.lang, name=entry.investigator.name, mark=mark.shown(ctx.lang)),
+                allowed_mentions=discord.AllowedMentions.none())
+        return press
+
+
+def recovery_offers(conn, ctx, campaign_id, kind=SD.TEMPORARY):
+    roster = CampaignService(conn).roster(ctx.owner_id, campaign_id)
+    rows = [(e.investigator.name, m, _last_removal(conn, m)) for e in roster for m in e.conditions if m.bot_key == kind]
+    period = _period(conn, campaign_id, kind)
+    heading = render("fx18z_sleep" if kind == SD.TEMPORARY else "fx18z_phase", ctx.lang)
+    posts = []
+    for i in range(0, len(rows), 25):
+        group = rows[i:i + 25]
+        lines = [f"• #{mark.id} **{name}** · {mark.shown(ctx.lang)}" for name, mark, _ in group]
+        posts.append(("\n".join([heading, *lines]), RecoveryOffers(ctx, period, group)))
+    return posts
+
+
+async def post_recovery(interaction, posts):
+    for text, view in posts:
+        send = interaction.followup.send
+        await send_parts(send, send, text, view, allowed_mentions=discord.AllowedMentions.none())
 
 
 def day_text(conn, campaign_id: int, keeper_id: object, number: int, rows, lang: str) -> str:
@@ -704,23 +781,15 @@ async def day_command(db_path: str, interaction: discord.Interaction) -> None:
             number, rows = SD.begin_day(conn, interaction.user.id, camp.id)
             text = day_text(conn, camp.id, interaction.user.id, number, rows, ctx.lang)
             day_event = SD.current_day(conn, camp.id)[0]
+            offers = recovery_offers(conn, ctx, camp.id)
             text += "\n" + render("s3_day_rest_line", ctx.lang)          # lane S3: the Keeper's "A day's rest"
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
-    from cocbot.ui.pulp_text import split_message
-    parts = split_message(text)
-    from apps.discord_bot.pulp_next import hold
     from apps.discord_bot.wound_views import RestDayView
-    view = RestDayView(db_path, ctx.lang, camp.id, day_event)
-    if len(parts) == 1:
-        hold(view, await interaction.response.send_message(parts[0], view=view,
-                                                           allowed_mentions=discord.AllowedMentions.none()))
-        return
-    await interaction.response.send_message(parts[0], allowed_mentions=discord.AllowedMentions.none())
-    for part in parts[1:-1]:
-        await interaction.followup.send(part, allowed_mentions=discord.AllowedMentions.none())
-    hold(view, await interaction.followup.send(parts[-1], view=view, allowed_mentions=discord.AllowedMentions.none()))
+    await send_post(interaction, text, RestDayView(db_path, ctx.lang, camp.id, day_event),
+                    allowed_mentions=discord.AllowedMentions.none())
+    await post_recovery(interaction, offers)
 
 
 __all__ = ["SanityButtons", "SanityView", "buttons_for", "day_command", "day_text", "follow", "int_text", "onset_event",

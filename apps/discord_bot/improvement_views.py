@@ -95,6 +95,41 @@ def _names(conn, roll: Roll, lang: str) -> str:
     return " + ".join(skill_name(conn, k, lang) for k in keys)
 
 
+def missed_ticks(conn, roll, lang, verdict=None):
+    """Explain each successful skill separately, including the plain side of a combined roll."""
+    from dataclasses import replace
+    from cocbot.rolls.combined import levels, natural_levels
+    from cocbot.ui.roll_text import improvement_line
+    if roll.investigator_id is None:
+        return []
+    sides = [roll]
+    if roll.combined:
+        c = roll.combined
+        first, second = levels(roll)
+        raw_first, raw_second = natural_levels(roll)
+        sides = [
+            replace(roll, combined=None, effective_level=first, natural_level=raw_first,
+                    no_improvement_talent=None if c.declared == 2 else roll.no_improvement_talent),
+            replace(roll, combined=None, subject_kind=c.kind, subject_key=c.key, subject_label=c.label,
+                    effective_level=second, natural_level=raw_second, bonus_penalty=c.bp,
+                    no_improvement_talent=roll.no_improvement_talent if c.declared == 2 else None),
+        ]
+    lines = []
+    for side in sides:
+        if side.subject_kind != "skill" or not side.met:
+            continue
+        opposed = imp.opposed_earns(conn, roll) if roll.opposed_of is not None else None
+        if not side.improvement_eligible or opposed is False or verdict == "malfunction":
+            why = improvement_line(side, lang, opposed, verdict)
+            lines.append(f"{side.subject_label} · {why}" if roll.combined else why)
+        elif imp.before_phase(conn, roll):
+            lines.append(render("b16p1_tick_before_phase", lang))
+    if any(s.subject_kind == "skill" and s.met and s.improvement_eligible for s in sides):
+        lines.extend(render("fx16b_tick_unheld", lang, localized_names(conn), skill=skill_name(conn, k, lang), why=why)
+                     for k, why in imp.unheld(conn, roll))
+    return lines
+
+
 def tick_line(conn, roll: Roll, lang: str) -> Optional[str]:
     """The roll message's line once its skill is ticked (by this roll or before it), else None."""
     if not imp.shows_ticked(conn, roll):
@@ -322,6 +357,8 @@ def self_help_text(res, lang: str) -> str:
         lines.append(render("sw_k_sh_at_max", lang, max=res.maximum))
     if getattr(res, "permanent", False):        # fix run FX13K, K-2
         lines.append(render("fx13k_sh_permanent_now", lang, name=res.name))
+        if res.ruleset == "pulp":
+            lines.append(render("fx18z_blaze", lang))
     if getattr(res, "hardened_set", False):     # fix FX16N, N-2
         lines.append(render("b16n_hardened_set", lang, name=res.name))
     if res.key and res.success:
@@ -449,6 +486,9 @@ async def keeper_development(interaction, ctx, camp) -> None:
             if here is not None and here.id == camp.id and people:     # lane IN: every tally of a horror falls by 1
                 from cocbot.campaigns.sanity_used import development_phase
                 used = development_phase(conn, interaction.user.id, camp.id, [i for i, _ in people])
+                from apps.discord_bot.sanity_day_views import post_recovery, recovery_offers
+                from cocbot.campaigns.sanity_day import INDEFINITE
+                offers = recovery_offers(conn, ctx, camp.id, INDEFINITE)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
@@ -473,6 +513,7 @@ async def keeper_development(interaction, ctx, camp) -> None:
             sent = await interaction.followup.send(render("b3_dev_more", ctx.lang, campaign=camp.name), view=view,
                                                    allowed_mentions=none)
         hold(view, sent)
+    await post_recovery(interaction, offers)
     if used is not None and not used[0]:
         # fix run FX13K, K-8: the command run again in the same phase (its buttons live in memory only) offers
         # self-help again to each participant who has not taken or skipped it; the skill rolls are not offered twice

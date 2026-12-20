@@ -167,7 +167,18 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
     elif ev.kind == "dying_roll" and ev.new_value == "stale":     # fix run X: the Dying mark no longer fitted
         params["new"] = {c: render("fx_x_ev_dying_stale", c, hp=ev.old_value) for c in ("en", "zh")}
     code = f"ev_{ev.kind}"
-    if ev.kind == "fx18v_pow":
+    if ev.kind == "fx18z_story":
+        from cocbot.ui.quick_adjust_text import escape_markdown
+        text = render(ev.kind, lang, box=render("b1_box_" + ev.field, lang),
+                      old=escape_markdown(ev.old_value), new=escape_markdown(ev.new_value))
+    elif ev.kind == "fx18z_key":
+        def box(key):
+            return render("b1_box_" + key, lang) if key != "—" else key
+        text = render(ev.kind, lang, old=box(ev.old_value), new=box(ev.new_value))
+    elif ev.field == "talent" and ev.kind in ("fx18z_talent", "revert"):
+        action = "ev_pulp_talent_add" if ev.new_value else "ev_pulp_talent_remove"
+        text = (render("ev_revert", lang, **params) + " · " if ev.kind == "revert" else "") + render(action, lang, **params)
+    elif ev.kind == "fx18v_pow":
         text = render(ev.kind, lang, id=ev.ref_id, old=ev.old_value, new=ev.new_value)
     elif ev.kind == "revert" and ev.field == "pow":
         text = render(code, lang, **params) + " · " + render("ev_pulp_pow", lang, **params)

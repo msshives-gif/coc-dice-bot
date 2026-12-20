@@ -286,8 +286,7 @@ async def std_dying_con(view, interaction: discord.Interaction) -> bool:
         return False
     if await drop_stale(interaction, view.ctx.db_path, view.ctx.lang, view.campaign_id, view.investigator_id):
         return True                                     # fix run X: Dying no longer fitted; nothing rolled
-    roll = await con_roll_for(view, interaction, view.campaign_id, view.investigator_id, lambda r: judge_dying(
-        view.ctx.db_path, r, interaction.user.id, view.campaign_id, view.investigator_id), dying_roll=True)
+    roll = await con_roll_for(view, interaction, view.campaign_id, view.investigator_id, dying_roll=True)
     if roll is None:
         return False
     await dying_roll(interaction, view.ctx.db_path, view.ctx.lang, view.campaign_id, view.investigator_id,
@@ -331,6 +330,17 @@ def _plain_con(roll) -> bool:
                 or getattr(roll, "combined", None) is not None)     # fix FX16C, FC-1: never a combined roll
 
 
+def judge_standard_dying(conn, roll):
+    """As in Pulp, the roll and any death it causes commit together."""
+    if not _plain_con(roll):
+        return
+    from cocbot.pulp import judged
+    cid, iid = roll.campaign_id, roll.investigator_id
+    svc = CampaignService(conn)
+    if S.DYING in S.held(conn, cid, iid) and not S.unfit(svc, cid, iid)[0] and not judged.judged(conn, roll.id):
+        judged.judge(svc, roll, judged.DYING, cid, iid, lambda: S.dying_failed(svc, cid, iid, roll.user_id))
+
+
 def judge_check(db_path: str, roll, actor_id: object, lang: str):
     """Sweep W, W1/W9: before a plain /check CON by a 7e participant is drawn, it is judged as the roll its state calls
     for (the dying roll when Dying, the hourly roll when Stabilised), so its text already shows the outcome. A mark that
@@ -339,6 +349,11 @@ def judge_check(db_path: str, roll, actor_id: object, lang: str):
     try:
         if not _plain_con(roll):
             return None
+        from cocbot.pulp import judged
+        with get_conn(db_path) as conn:
+            saved = judged.judged(conn, roll.id)
+            if saved is not None and saved.kind == judged.DYING:
+                return ("dying", None)
         h = _held(db_path, roll.campaign_id, roll.investigator_id)
         kind = "dying" if S.DYING in h else "hourly" if S.STABILISED in h else None
         if kind is None:
@@ -415,12 +430,15 @@ async def give_rest(db_path: str, interaction: discord.Interaction, lang: str, c
     try:
         with get_conn(db_path) as conn:
             res = WD.day_rest(conn, interaction.user.id, campaign_id, day_event, actor_lang(db_path, interaction))
+            from apps.discord_bot.sanity_day_views import post_recovery, recovery_offers
+            offers = recovery_offers(conn, ctx, campaign_id)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return False
     from apps.discord_bot.sanity_day_views import send_post
     await send_post(interaction, rest_text(res, interaction.user.id, lang), None,
                     allowed_mentions=discord.AllowedMentions.none())
+    await post_recovery(interaction, offers)
     return True
 
 

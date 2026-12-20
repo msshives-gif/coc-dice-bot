@@ -503,6 +503,20 @@ class PulpService:
             keys += [k for k in specs.held(self.conn, investigator_id) if specs.family_of(k) in families]
         return [k for k in dict.fromkeys(keys) if not specs.is_family(k)]
 
+    def validate_choice(self, inv, t, value):
+        """Validate a catalogue choice for either a player edit or a Keeper award."""
+        kind, text = t.choice["kind"], " ".join(str(value or "").split())
+        if kind == "skill":
+            options = self.choice_options(t.key, inv.id)
+            if text not in options:
+                raise ValidationError(Msg("hc_choice_not_offered", talent=t.name))
+        elif kind == "lore":
+            from cocbot.specializations import prepare
+            _, text, _ = prepare(self.conn, "lore", text)
+        elif not text or len(text) > CHOICE_TEXT_MAX or "`" in text:
+            raise ValidationError(Msg("hc_choice_text_bad", n=CHOICE_TEXT_MAX))
+        return text
+
     def set_talent_choice(self, actor_id: object, investigator_id: int, talent_key: str, value: object,
                           expect_rev: Optional[int] = None) -> Tuple[Investigator, str, Optional[str], str]:
         """Make or change the choice of a held talent, a draft's or a finished hero's: (hero, talent key, the choice
@@ -519,16 +533,7 @@ class PulpService:
             raise NotFound(Msg("talent_not_held", key=t.name if t else key))
         if t is None or not t.choice:
             raise ValidationError(Msg("hc_no_choice", talent=t.name if t else key))
-        kind, text = t.choice["kind"], " ".join(str(value or "").split())
-        if kind == "skill":
-            options = self.choice_options(key, inv.id)
-            if text not in options:
-                raise ValidationError(Msg("hc_choice_not_offered", talent=t.name))
-        elif kind == "lore":
-            from cocbot.specializations import prepare
-            _, text, _ = prepare(self.conn, "lore", text)
-        elif not text or len(text) > CHOICE_TEXT_MAX or "`" in text:
-            raise ValidationError(Msg("hc_choice_text_bad", n=CHOICE_TEXT_MAX))
+        text = self.validate_choice(inv, t, value)
         before = getattr(held[key], "shown", None)
         try:
             touch(self.conn, inv.id, expect_rev)

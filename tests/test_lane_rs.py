@@ -344,6 +344,22 @@ class NothingLostTests(RsBase):
 
 
 class RecordTests(RsBase):
+    def test_keeper_can_reverse_removing_a_talent_with_its_choice(self):
+        from cocbot.campaigns.service import CampaignService
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "talent Fast Load", "add Handgun")
+        self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "talent Fast Load", "remove")
+        self.assertNotIn("fast_load", self.inv().talents)
+        CampaignService(self.reader).revert(KEEPER, self.cid, self.last_event())
+        self.assertEqual(next(t.note for t in self.inv().talents if t == "fast_load"), "handgun")
+
+    def test_erased_backstory_remains_visible_to_the_keeper(self):
+        from cocbot.characters.sheet_rest import SheetRestService
+        rest = SheetRestService(self.reader)
+        rest.set_backstory(ALICE, self.ada_id, {"phobias": "Heights", "injuries": "Scar"})
+        last = self.last_event()
+        rest.set_backstory(ALICE, self.ada_id, {"phobias": "", "injuries": "Scar"})
+        self.assertEqual([row[3:6] for row in self.events_since(last)], [("phobias", "Heights", "—")])
+
     def test_history_and_revert_through_the_panel(self):
         """Invariant 4: one resource event per changed field under the player; the Keeper's History shows it with the
         player's mention; Revert restores the old value, and is refused when the value changed since."""

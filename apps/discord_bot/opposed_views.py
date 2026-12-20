@@ -125,9 +125,12 @@ class OpposedView(discord.ui.View):
             after = opposed_lines(conn, out, lang)
             from apps.discord_bot.pulp_next import psychic_warnings
             after += psychic_warnings(conn, out.second, lang)
+            from apps.discord_bot.improvement_views import missed_ticks
             from apps.discord_bot.pulp_failures import opposed_cost
             for side in (out.first, out.second):
                 after.extend(opposed_cost(conn, side, lang))
+                after.extend(f"{side.investigator_name or side.subject_label} · {why}"
+                             for why in missed_ticks(conn, side, lang))
             from cocbot.campaigns.sanity_bouts import trigger_line
             text = comparison(out, names, lang, extra, after)
             reminder = trigger_line(conn, lang, out.first, out.second)

@@ -82,7 +82,7 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
                   user=mention(user_id), campaign=camp.name, keeper=keeper_mention(conn, campaign_id))
     if replaced is not None:
         post += " " + render("cs_k_post_request_replaces", lang, old=replaced)
-    package = [n for n in notes if getattr(n, "code", None) in ("xp_join_note", "sw_p_join_san_zero",
+    package = [n for n in notes if getattr(n, "code", None) in ("xp_join_note", "sw_p_join_san_zero", "fx18z_blaze",
                                                                 "cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]   # b14m: marks   # lane X, sweep P, cs K: the table hears it too
     if package:
         post += "\n" + notes_text(package, lang)
@@ -417,6 +417,12 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
                     out.append(app_commands.Choice(name=render("fx17c3_change", lang), value="Believer"))
                 if "psychic_power" in inv.talents and (not cur or cur in "psychic power" or cur in "超能力"):
                     out.append(app_commands.Choice(name=render("fx17w_psychic", lang), value="Psychic Power"))
+                if inv.is_pulp and cur:
+                    from cocbot.campaigns.keeper_talents import catalogue
+                    for key, item in catalogue().items():
+                        if cur in f"talent {item.name} {key} 天赋".casefold():
+                            shown = render("fx18z_pick", lang, name=item.name)
+                            out.append(app_commands.Choice(name=shown[:100], value=f"talent {key}"))
                 by = skill_names_by_lang(conn)
                 values = dict(inv.skills)
                 spec_only = [k for k in held(conn, inv.id) if k not in values]
@@ -868,9 +874,9 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         await keeper_pdf(self.db_path, interaction, investigator, campaign)
 
     # sweep K: one skill or characteristic of a participant (cocbot.campaigns.keeper_sheet)
-    @app_commands.command(name="change", description="Change one skill or characteristic of a participant (posted in its channel)")
-    @app_commands.describe(investigator="Investigator in the campaign", what="Skill or characteristic (Cthulhu Mythos, Occult, POW...)",
-                           value="60 sets it, +5 or -3 changes it", reason="Why (kept in the campaign history)",
+    @app_commands.command(name="change", description=render("fx18z_cmd", "en"))
+    @app_commands.describe(investigator="Investigator in the campaign", what=render("fx18z_what", "en"),
+                           value=render("fx18z_value", "en"), reason="Why (kept in the campaign history)",
                            quiet="Show the change only to you", campaign=CAMPAIGN_DESC)
     async def change(self, interaction: discord.Interaction, investigator: str, what: str, value: str,
                      reason: Optional[str] = None, quiet: bool = False, campaign: Optional[str] = None) -> None:

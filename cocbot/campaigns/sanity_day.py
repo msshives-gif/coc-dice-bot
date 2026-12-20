@@ -456,6 +456,7 @@ class Settled:
     state: DayState                     # the participant's day now
     earlier: Optional[int] = None       # fix run Y, Y3: the change was of this earlier game day: nothing judged for it
     san_zero: bool = False              # fix FX2: Sanity is 0 now (Permanently insane holds, whichever day it was)
+    pulp: bool = False
 
 
 def _withdraw(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, insanity_event: int,
@@ -583,7 +584,8 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
     inv = repo.get(conn, int(investigator_id))
     return Settled(inv.name if inv is not None else "?", tuple(out), tuple(held), tuple(set_now),
                    day_state(conn, campaign_id, investigator_id), earlier,
-                   p is not None and p.san is not None and int(p.san) <= 0)
+                   p is not None and p.san is not None and int(p.san) <= 0,
+                   svc.channel_rules(campaign_id)[1].ruleset == "pulp")
 
 
 def rejudge(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, event_id: int,
@@ -880,6 +882,7 @@ class MythosResult:
     san_old: Optional[int]
     san_new: Optional[int]
     permanent: bool = False       # fix FX2: the lowered maximum took Sanity to 0, and Permanently insane was set
+    pulp: bool = False
 
 
 def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanity_event: int) -> MythosResult:
@@ -939,7 +942,7 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
         raise
     conn.commit()
     return MythosResult(inv.name, gain, not before, cm_old, cm_new, int(max_old), int(max_new), san_old, fresh.san,
-                        permanent)
+                        permanent, svc.channel_rules(campaign_id)[1].ruleset == "pulp")
 
 
 def same_loss_gain(conn: sqlite3.Connection, insanity_event: int) -> bool:

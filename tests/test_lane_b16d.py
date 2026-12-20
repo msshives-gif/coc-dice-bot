@@ -38,6 +38,11 @@ class LaneDTests(rs.RsBase):
     def rolls(self):
         return self.q("SELECT subject_key, natural, natural_level, difficulty, bonus_penalty FROM rolls ORDER BY roll_id")
 
+    def test_point_blank_bow_uses_the_ordinary_rule_and_names_the_option(self):
+        text = self.check(BOB, LAMP_CH, "Bow", 5, 3, 4, weapon="list:bow", range=play.choice("point_blank"))
+        self.assertEqual(self.rolls()[-1][-1], 1)
+        self.assertIn("Optional rule (Keeper Rulebook p. 127)", text)
+
     def test_vickers_needs_a_bullet_count_before_the_dice(self):
         from cocbot import weapon_list
         from cocbot.characters.sheet_rest import SheetRestService

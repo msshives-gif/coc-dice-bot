@@ -58,6 +58,31 @@ class LaneS2Tests(rs.RsBase):
         self.assertEqual(self.lost_today(), (0, 8))
         self.assertEqual(self.conditions(), [("Indefinitely insane", "indefinite")])    # the Keeper removes it
 
+    def test_rest_offers_recovery_and_history_can_restore_the_mark(self):
+        from cocbot.campaigns.service import CampaignService
+        buttons = self.adjust(san="-5")[2]["view"].buttons
+        play.feed(0, 4, 3)
+        self.press(buttons.int_button, ALICE)
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        rest = play.it(KEEPER, TABLE)
+        self.keeper_cmd("rest", rest)
+        args, kw = rest.followup.calls[-1]
+        self.assertIn("3 hours", args[0])
+        button = kw["view"].children[0]
+        self.press(button, ALICE)
+        self.assertTrue(self.conditions())
+        self.press(button, KEEPER)
+        line = self.last_event()
+        self.assertNotIn("another bout", play.text_of(self.kadjust(san="-1")))
+        CampaignService(self.reader).revert(KEEPER, self.cid, line)
+        self.press(button, KEEPER)   # a second copy of the old offer cannot undo a deliberate revert
+        self.assertEqual(self.conditions(), [("Temporarily insane (3 hours)", "temporary")])
+
+    def test_only_pulp_offers_a_last_act_at_zero_sanity(self):
+        self.put(san=1)
+        self.assertIn("Blaze of Glory", play.text_of(self.kadjust(san="-1")))
+        self.assertNotIn("Blaze of Glory", play.text_of(self.kadjust("Bob", channel=rs.LAMP_CH, san="0")))
+
     def test_roll_int_once_then_the_mythos(self):
         call = self.adjust(san="-6")
         buttons = call[2]["view"].buttons

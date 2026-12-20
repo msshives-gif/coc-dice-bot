@@ -39,6 +39,12 @@ def dodge_lines(roll: Roll, lang: str, *, typed_dodge: bool = False) -> List[str
     return [render(key, lang, who=roll.investigator_name or Msg("fx17b3_npc"))]
 
 
+def casting_failure(roll):
+    # The command records a Hard POW check, not what the player intended it for.
+    return (roll.rules.ruleset == PULP and roll.attempt == "pushed" and not roll.met
+            and roll.subject_key == "POW" and roll.difficulty == "hard" and not roll.combined)
+
+
 def result_lines(roll: Roll, lang: str) -> List[str]:
     """Lines added under the dice: Luck spent (if any) and whether the required difficulty was met."""
     lines: List[str] = []
@@ -68,6 +74,8 @@ def result_lines(roll: Roll, lang: str) -> List[str]:
                             verdict=verdict))
     if roll.attempt == "pushed" and not roll.met:
         lines.append(render("push_failed_keeper", lang))
+        if casting_failure(roll):
+            lines.append(render("fx18z_cast", lang))
     if roll.pushed_by:
         lines.append(render("push_first_line", lang, id=roll.pushed_by))
     if roll.opposed_by:                                     # lane Po
@@ -150,6 +158,42 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None, ve
             f"{level} {verdict}{tail}")
 
 
+def improvement_line(roll, lang, opposed_earns=None, verdict_note=None):
+    """One explanation on the check itself and in /rolls."""
+    c = roll.combined
+    # lane T5, Y4: the reason is rendered per language inside the line, so bilingual mode says it once
+    params: dict = {}
+    line_lang = lang
+    if roll.improvement_eligible and opposed_earns is False:     # lane B3: lost, an impasse, or not answered
+        code = "b3_improvement_opposed_failure" if roll.rules.improvement_on == "failure" \
+            else "b3_improvement_opposed"
+    elif roll.improvement_eligible and verdict_note == "malfunction":
+        code = "fx13c_improvement_malf"
+    elif roll.improvement_eligible:
+        code = "rolls_improvement_yes"
+    elif roll.replaced_by:                                   # lane T2: the talent rows decide these two
+        code, params = "rt_improvement_replaced", {"id": roll.replaced_by}
+    elif roll.no_improvement_talent and (not c or c.declared != 2):
+        from cocbot.ui.pulp_text import data_lang, tag, talent_display
+        code = "rt_improvement_talent"
+        params = {"tag": tag("auto"), "talent": talent_display(roll.no_improvement_talent)}
+        line_lang = data_lang(lang)
+    elif roll.subject_key in NO_IMPROVEMENT_SKILLS:          # KRB p. 94 (rolls.rules decides; this names why)
+        code = "rolls_improvement_never"
+    elif roll.bonus_penalty > 0 and roll.natural_met:
+        code = "rolls_improvement_bonus"
+    elif roll.rules.improvement_on == "failure" and roll.natural_met:     # lane B3: the house rule
+        code = "b3_improvement_house"
+    elif roll.luck_spent and roll.rules.ruleset == PULP:     # docs/PULP.md 2.8: any Luck spent
+        code = "pp_improvement_no_luck"
+    elif roll.luck_spent:                                    # batch 16 P1-7: any Luck spent (KRB p. 99)
+        code = "b16p1_improvement_no_luck"
+    else:
+        code = "rolls_improvement_no"
+    imp = {c: render(code, c, **params) for c in ("en", "zh")}
+    return render("rolls_improvement", line_lang, status=imp)
+
+
 def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[LuckStatus], lang: str,
                   campaign_name: Optional[str], opposed_earns: Optional[bool] = None,
                   verdict_note: Optional[str] = None) -> List[Tuple[str, str]]:
@@ -186,37 +230,7 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
     if getattr(roll, "combined", None) is not None:      # batch 16 R: the same verdict the post shows
         fields.append(("🎯", "\n".join(combined_lines(roll, lang))))
     if roll.subject_kind == "skill":
-        # lane T5, Y4: the reason is rendered per language inside the line, so bilingual mode says it once
-        params: dict = {}
-        line_lang = lang
-        if roll.improvement_eligible and opposed_earns is False:     # lane B3: lost, an impasse, or not answered
-            code = "b3_improvement_opposed_failure" if roll.rules.improvement_on == "failure" \
-                else "b3_improvement_opposed"
-        elif roll.improvement_eligible and verdict_note == "malfunction":
-            code = "fx13c_improvement_malf"
-        elif roll.improvement_eligible:
-            code = "rolls_improvement_yes"
-        elif roll.replaced_by:                                   # lane T2: the talent rows decide these two
-            code, params = "rt_improvement_replaced", {"id": roll.replaced_by}
-        elif roll.no_improvement_talent and (not c or c.declared != 2):
-            from cocbot.ui.pulp_text import data_lang, tag, talent_display
-            code = "rt_improvement_talent"
-            params = {"tag": tag("auto"), "talent": talent_display(roll.no_improvement_talent)}
-            line_lang = data_lang(lang)
-        elif roll.subject_key in NO_IMPROVEMENT_SKILLS:          # KRB p. 94 (rolls.rules decides; this names why)
-            code = "rolls_improvement_never"
-        elif roll.bonus_penalty > 0 and roll.natural_met:
-            code = "rolls_improvement_bonus"
-        elif roll.rules.improvement_on == "failure" and roll.natural_met:     # lane B3: the house rule
-            code = "b3_improvement_house"
-        elif roll.luck_spent and roll.rules.ruleset == PULP:     # docs/PULP.md 2.8: any Luck spent
-            code = "pp_improvement_no_luck"
-        elif roll.luck_spent:                                    # batch 16 P1-7: any Luck spent (KRB p. 99)
-            code = "b16p1_improvement_no_luck"
-        else:
-            code = "rolls_improvement_no"
-        imp = {c: render(code, c, **params) for c in ("en", "zh")}
-        fields.append(("📈", render("rolls_improvement", line_lang, status=imp)))
+        fields.append(("📈", improvement_line(roll, lang, opposed_earns, verdict_note)))
     if c is not None and c.kind == "skill":     # batch 16 R: the second skill, by its own result (fix FX16 B-4: whatever
         from cocbot.rolls.combined import natural_levels, second_earns      # the first subject is; Luck said as Luck)
         from cocbot.rolls.rules import meets

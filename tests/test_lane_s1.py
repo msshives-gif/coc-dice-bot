@@ -47,6 +47,21 @@ class LaneS1Tests(rs.RsBase):
         self.assertIn("**Ada** is stabilised", pick.followup.calls[0][0][0])
         self.assertEqual(self.active(), [])
 
+    def test_typed_dying_roll_offers_the_next_round_then_a_last_choice(self):
+        self.put(hp=12, luck=50)
+        self.pulp_cmd("wound", play.it(ALICE, TABLE), 12)
+        check = self.bot.tree.get_command("check")
+        i = play.it(ALICE, TABLE)
+        play.feed(0, 3)
+        self.arun(check.callback(i, "CON"))
+        self.assertIn("Roll CON (dying)", [b.label for b in i.followup.calls[0][1]["view"].children])
+        i = play.it(ALICE, TABLE)
+        play.feed(9, 8)
+        self.arun(check.callback(i, "CON"))
+        args, kw = i.followup.calls[0]
+        self.assertIn("Blaze of Glory", args[0])
+        self.assertIn("Avoid death (all Luck)", [b.label for b in kw["view"].children])
+
     def test_dead_stays_through_a_gain_and_goes_with_the_hit(self):
         from cocbot.campaigns.service import CampaignService
         self.put(hp=10)

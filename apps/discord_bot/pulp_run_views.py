@@ -68,7 +68,7 @@ def controls(conn, roll, db_path, lang, opposed=None):
                         from apps.discord_bot.sanity_day_views import send_post
                         damage = group[0]
                         fresh = damage_view(db_path, damage, lang)
-                        text = line + "\n" + damage_text(damage, lang, luck=luck_on(fresh))
+                        text = line + "\n" + damage_text(damage, lang, db_path=db_path, luck=luck_on(fresh))
                         await send_post(interaction, text, fresh, allowed_mentions=discord.AllowedMentions.none())
                     elif now.opposed_of is not None:
                         from apps.discord_bot.opposed_views import OpposedView, post_outcome

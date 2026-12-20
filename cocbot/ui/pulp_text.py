@@ -210,6 +210,8 @@ def who_line(part, lang: str, campaign: bool) -> str:
 
 
 def _how(key, part, lang):
+    if key == "iron_liver":
+        return render("fx18z_drink", lang)
     return render("fx18p_before", lang) if key == "insane_constitution" else part.how
 
 

@@ -1468,6 +1468,9 @@ async def after_read(db_path: str, interaction: discord.Interaction, roll, lang:
     the CON roll to stay conscious (after_con) and the Sanity loss's INT roll (sanity_day_views.after_int). Called by
     every path that posts such a check: a typed /check (also a party prompt's player press), a Keeper's press on a party
     prompt, a Keeper's talent pick request. Nothing when the roll was not read."""
+    if roll.campaign_id is not None and roll.subject_key == "CON" and roll.rules.ruleset == PULP:
+        ctx = Ctx(db_path=db_path, owner_id=int(roll.user_id), guild_id=interaction.guild_id, lang=lang)
+        await dying_followup(interaction, ctx, roll)
     await after_con(db_path, interaction, roll, lang)
     from apps.discord_bot.sanity_day_views import after_int
     await after_int(db_path, interaction, roll, lang)
@@ -1750,7 +1753,19 @@ class ConsciousView(_OnceView):
         self.key, self.campaign_id, self.investigator_id, self.name = key, campaign_id, investigator_id, name
         self.conscious_button = self.button("nb_btn_conscious", "💪", self._conscious)
 
+    psychic_payment = None
+    psychic_mark = None
+
     def _still(self, conn):
+        if self.psychic_payment is not None:
+            from cocbot.pulp.psychic import stored
+            if stored(conn, self.psychic_payment.roll_id) != self.psychic_payment:
+                return Msg("sw_w_conscious_awake", name=self.name)
+            if self.campaign_id is not None:
+                from cocbot.pulp.states import UNCONSCIOUS_CON, held
+                mark = held(conn, self.campaign_id, self.investigator_id).get(UNCONSCIOUS_CON)
+                if mark is None or mark != self.psychic_mark:
+                    return Msg("fx18z_old_wound")
         return conscious_gone_in(conn, self.campaign_id, self.investigator_id, self.name)
 
     def precheck(self) -> Optional[str]:
@@ -1867,6 +1882,24 @@ async def post_followup(interaction: discord.Interaction, text: str, view=None) 
         log.warning("Could not post a state line")
 
 
+async def dying_followup(interaction, ctx, roll):
+    """Read the stored Pulp judgment, whether the player typed CON or used a button."""
+    from cocbot.pulp.states import DEAD, DYING, dying_roll_outcome, held
+    with get_conn(ctx.db_path) as conn:
+        outcome = dying_roll_outcome(conn, roll.id)
+        mark = held(conn, roll.campaign_id, roll.investigator_id).get(DEAD if outcome == "died" else DYING)
+    if outcome not in ("held", "died") or mark is None:
+        return
+    name = roll.investigator_name or "?"
+    dead = outcome == "died"
+    nxt = DyingView(ctx, roll.campaign_id, roll.investigator_id, name, f"dying:{roll.id}",
+                    hit=mark.source, dead=dead, mark=mark)
+    text = render("s1_dies" if dead else "s1_holds", ctx.lang, name=name)
+    if dead:
+        text += "\n" + render("sw_w_blaze", ctx.lang)
+    await post_followup(interaction, text, nxt if nxt.children else None)
+
+
 class DyingView(_OnceView):
     """Lane S1, H2: on the post for a dying hero, for that player: "Roll CON (dying)" (an ordinary CON check: a
     success holds on for the round and posts the button again, a failure marks Dead in place of Dying) and "Avoid
@@ -1874,9 +1907,10 @@ class DyingView(_OnceView):
     allows it)."""
 
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str, key: str,
-                 hit: Optional[int] = None, dead: bool = False):
+                 hit: Optional[int] = None, dead: bool = False, mark=None):
         super().__init__(ctx, (investigator_id, name))
         self.campaign_id, self.investigator_id, self.name, self.key = campaign_id, investigator_id, name, key
+        self.mark = mark
         self.hit = hit          # the hit the state came from (a press after it was reverted changes nothing)
         self.keeper_campaign = campaign_id      # sweep W, W4: a Keeper may make the dying roll for the player
         if not dead:            # a dead hero's post carries Avoid death only
@@ -1896,11 +1930,19 @@ class DyingView(_OnceView):
             return CampaignService(conn).channel_rules(self.campaign_id)[1].ruleset != PULP
 
     def _gone(self, want) -> Optional[str]:
-        why = reason_gone(self.ctx.db_path, self.campaign_id, self.investigator_id, self.name, self.hit, want)
+        with get_conn(self.ctx.db_path) as conn:
+            why = self._still(conn, want)
         return None if why is None else localize(why, self.ctx.lang)
 
+    def _still(self, conn, want):
+        from cocbot.pulp.states import held
+        why = reason_gone_in(conn, self.campaign_id, self.investigator_id, self.name, self.hit, want)
+        if not why and self.mark and self.mark != held(conn, self.campaign_id, self.investigator_id).get(self.mark.key):
+            return Msg("fx18z_old_wound")
+        return why
+
     async def _con(self, interaction: discord.Interaction) -> bool:
-        from cocbot.pulp.states import DYING, dying_roll_outcome
+        from cocbot.pulp.states import DYING
         if self._standard_now():                # batch 14 S-5: the dying roll by the campaign's rules now (7e), as
             from apps.discord_bot.wound_views import std_dying_con      # a plain /check CON is read
             return await std_dying_con(self, interaction)
@@ -1917,16 +1959,7 @@ class DyingView(_OnceView):
             roll = await post_check_roll(interaction, self.ctx.db_path, "CON", self.ctx.lang)   # read as the dying roll
         if roll is None:
             return False
-        with get_conn(self.ctx.db_path) as conn:
-            outcome = dying_roll_outcome(conn, roll.id)
-        if outcome == "held":
-            nxt = DyingView(self.ctx, self.campaign_id, self.investigator_id, self.name, f"{self.key}:{roll.id}")
-            await post_followup(interaction, render("s1_holds", self.ctx.lang, name=self.name), nxt)
-        elif outcome == "died":
-            nxt = DyingView(self.ctx, self.campaign_id, self.investigator_id, self.name, f"{self.key}:{roll.id}",
-                            dead=True)
-            await post_followup(interaction, render("s1_dies", self.ctx.lang, name=self.name) + "\n"
-                                + render("sw_w_blaze", self.ctx.lang), nxt if nxt.children else None)
+        await dying_followup(interaction, self.ctx, roll)
         return True
 
     async def _avoid(self, interaction: discord.Interaction) -> bool:
@@ -1944,8 +1977,7 @@ class DyingView(_OnceView):
         # used up only once confirmed: Cancel leaves both buttons live; Confirm reads the reason again (F2)
         await start_spend(interaction, ctx_for(self.ctx.db_path, interaction, self.ctx.lang), "avoid_death",
                           request_key=f"s1_avoid:{self.key}", then=self.close_on(getattr(interaction, "message", None)),
-                          still=lambda conn: reason_gone_in(conn, self.campaign_id, self.investigator_id, self.name,
-                                                            self.hit, (DYING, DEAD)))
+                          still=lambda conn: self._still(conn, (DYING, DEAD)))
         return False
 
 

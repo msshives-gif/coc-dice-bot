@@ -679,6 +679,18 @@ def keeper_change_text(conn, res, keeper: object, lang: str) -> str:
     from cocbot.ui.quick_adjust_text import escape_markdown
 
     def one(code: str) -> str:
+        from cocbot.ui.keeper_text import resource_name
+        if res.kind == "talent":
+            from cocbot.i18n import localized_names
+            from apps.discord_bot.improvement_views import skill_name
+            text = render("fx18z_gave" if res.new else "fx18z_took", code, keeper=mention(keeper),
+                          name=res.name, talent=escape_markdown(res.new or res.old))
+            for key, old, new in res.follows:
+                field = resource_name("san", code) if key == "SAN" else skill_name(conn, key, code)
+                text += f" · {field} {old} → {new}"
+            if res.skill_warning:
+                text += "\n" + render("fx17a2_warning", code, localized_names(conn), why=res.skill_warning)
+            return text + (f" — _{escape_markdown(res.reason)}_" if res.reason else "")
         if res.kind == "power":
             from cocbot.i18n import localized_names
             names = localized_names(conn)
@@ -711,11 +723,12 @@ def keeper_change_text(conn, res, keeper: object, lang: str) -> str:
             lines.append(render("sw_k_kc_san_lowered", code, name=res.name))
         if getattr(res, "permanent", False):          # fix run FX13K, K-2: Sanity 0 holds Permanently insane
             lines.append(render("fx13k_kc_permanent", code, name=res.name))
+            if CampaignService(conn).channel_rules(res.campaign_id)[1].ruleset == "pulp":
+                lines.append(render("fx18z_blaze", code))
         if getattr(res, "hardened", False):           # batch 16 N-4: Cthulhu Mythos now above Sanity
             lines.append(render("b16n_hardened_set", code, name=res.name))
         lines.append(render("sw_k_kc_not_revertible", code, old=res.old))
         if getattr(res, "lines", ()):                  # fix run FX13K, K-6: what it lowered is reverted from History
-            from cocbot.ui.keeper_text import resource_name
             lines.append(render("fx13k_kc_follow_hint", code, what=", ".join(
                 f"{resource_name(f, code)} #{ev}" for f, ev in res.lines)))
         return "\n".join(lines)
@@ -732,10 +745,10 @@ class ChangeModal(KeeperModal):
     def __init__(self, ctx: Ctx, campaign_id: int, investigator_id: int, name: str):
         super().__init__(ctx, render("sw_k_kc_modal", ctx.lang, name=name))
         self.campaign_id, self.investigator_id, self.name = campaign_id, investigator_id, name
-        self.what = discord.ui.TextInput(label=label("sw_k_kc_what", ctx.lang, 45), max_length=80,
-                                         placeholder=label("sw_k_kc_what_ph", ctx.lang, 100))
-        self.value = discord.ui.TextInput(label=label("sw_k_kc_value_label", ctx.lang, 45), max_length=6,
-                                          placeholder="60 / +5 / -3")
+        self.what = discord.ui.TextInput(label=label("fx18z_modal", ctx.lang, 45), max_length=80,
+                                         placeholder=label("fx18z_example", ctx.lang, 100))
+        self.value = discord.ui.TextInput(label=label("fx18z_field", ctx.lang, 45), max_length=150,
+                                          placeholder=label("fx18z_value", ctx.lang, 100))
         self.reason = discord.ui.TextInput(label=label("kp_reason", ctx.lang, 45), required=False, max_length=200)
         for item in (self.what, self.value, self.reason):
             self.add_item(item)
@@ -840,6 +853,8 @@ class HistoryView(OwnedView):
                 # fix run FX13X, X-2: the revert left Sanity at 0 and set Permanently insane
                 permanent = ("\n" + t(self.ctx, "fx13x_permanent_set", name=self.names.get(ev.investigator_id, "?"))
                              if svc.last_permanent_set else "")
+                if svc.last_permanent_set and svc.channel_rules(self.campaign_id)[1].ruleset == "pulp":
+                    permanent += "\n" + t(self.ctx, "fx18z_blaze")
                 if svc.last_hardened_withdrawn:
                     permanent += "\n" + t(self.ctx, "fx17c_hardened_back", name=self.names.get(ev.investigator_id, "?"))
                 if svc.last_linked_belief:
@@ -920,6 +935,9 @@ def _state_text(changes, lang: str) -> str:
 
 def _revert_what(ev, lang: str) -> str:
     """What a revert event set back, in words (lane Un-c, C3)."""
+    if ev.field == "talent":
+        return render("ev_pulp_talent_add" if ev.new_value else "ev_pulp_talent_remove", lang,
+                      old=ev.old_value, new=ev.new_value)
     if ev.field == "pow":
         return render("ev_pulp_pow", lang, old=ev.old_value, new=ev.new_value)
     if ev.field == "believer":

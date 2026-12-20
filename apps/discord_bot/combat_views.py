@@ -154,7 +154,8 @@ def _range_line(conn, roll, lang: str) -> Optional[str]:
     else:
         where = render("cb_base_range_none", lang)
     shot = pick is not None and C.spreading_shot(pick.skill or roll.subject_key, pick.damage)
-    return render("cb_range_line", lang, band=band_label(band, shot, lang), where=where)
+    line = render("cb_range_line", lang, band=band_label(band, shot, lang), where=where)
+    return line + ("\n" + render("fx18z_point", lang) if band == "point_blank" else "")
 
 
 def throw_range_line(band: str, strength, name: str, lang: str, weapon: bool = False) -> str:
@@ -605,7 +606,7 @@ def _armour_tail(total: int, armour: Optional[int], lang: str, own: bool = False
     return " " + render("cb_through_own" if own else "cb_through", lang, armour=armour, left=C.through(total, armour))
 
 
-def damage_text(d: C.Damage, lang: str, luck: bool = True) -> str:
+def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None) -> str:
     """The damage post (one weapon's hit, or automatic fire's summary). luck (batch 16 P1-6): False when the post
     carries no Spend Luck button (luck_on), so no line sends anyone to one."""
     def lines(l: str) -> List[str]:
@@ -619,6 +620,19 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True) -> str:
             out = [x for x in out if x not in foot]
         return out + _tough_lines(d.detail, l)
     out = per_lang(lang, lines)
+    if db_path and d.detail.get("volleys"):
+        from apps.discord_bot.improvement_views import missed_ticks
+        from cocbot.rolls.service import RollService
+        reasons = {}
+        with get_conn(db_path) as conn:
+            svc = RollService(conn)
+            for shot in d.detail["volleys"]:
+                if shot.get("roll_id") and not shot.get("malfunction") and not shot.get("waiting"):
+                    roll = svc._get(shot["roll_id"])
+                    if roll:
+                        for why in missed_ticks(conn, roll, lang):
+                            reasons.setdefault(why, []).append(f"#{roll.id}")
+        out.extend(f"{', '.join(ids)} · {why}" for why, ids in reasons.items())
     if d.triggers:
         from cocbot.campaigns.sanity_bouts import trigger_names
         dl = "en" if lang == "both" else lang
@@ -806,6 +820,8 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
         where = render("cb_base_range_one", lang, weapon=d.weapon_name, range=det["base_range"]) \
             if d.weapon_name and det.get("base_range") else render("cb_base_range_none", lang)
         lines.append(render("cb_range_line", lang, band=render(f"cb_band_{band}", lang), where=where))
+        if band == "point_blank":
+            lines.append(render("fx18z_point", lang))
     if det.get("skill_from"):                            # assault rifle or machine pistol
         lines.append(render("b16d_skill_auto", lang, weapon=d.weapon_name, used=skill,
                             own=(det.get("skill_from_names") or {}).get(lang) or det["skill_from"]))
@@ -1141,6 +1157,8 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
         where = render("cb_base_range_one", lang, weapon=d.weapon_name, range=det["base_range"]) \
             if det.get("base_range") else render("cb_base_range_none", lang)
         lines.append(render("cb_range_line", lang, band=band_label(band, _det_shot(det), lang), where=where))
+        if band == "point_blank":
+            lines.append(render("fx18z_point", lang))
     if det.get("skill_from"):                            # batch 16, lane D: a machine gun's single shots
         lines.append(render("b16d_skill_single", lang, weapon=d.weapon_name, used=skill,
                             own=(det.get("skill_from_names") or {}).get(lang) or det["skill_from"]))
@@ -1413,10 +1431,10 @@ class TargetsNeeded(Exception):
 async def _post_set(db_path, interaction, dmg, plan, new, lang):
     from apps.discord_bot.sanity_day_views import send_post
     if not new:
-        await _say(interaction, f"{render('cb_replayed', lang)}\n{damage_text(dmg, lang, luck=False)}")
+        await _say(interaction, f"{render('cb_replayed', lang)}\n{damage_text(dmg, lang, db_path=db_path, luck=False)}")
         return
     view = damage_view(db_path, dmg, lang, plan.private)
-    text = damage_text(dmg, lang, luck=luck_on(view))      # batch 16 P1-6
+    text = damage_text(dmg, lang, db_path=db_path, luck=luck_on(view))      # batch 16 P1-6
     await send_post(interaction, text, view, ephemeral=plan.private, allowed_mentions=discord.AllowedMentions.none())
     if any(v.get("aug") for v in dmg.detail["volleys"]):
         from apps.discord_bot.pulp_next import after_augment
@@ -1734,7 +1752,7 @@ class DamageView(discord.ui.View):
             self.tough.place(self)
         try:
             self.message, self.earlier_messages = await redraw_post(
-                message, self.earlier_messages, damage_text(d, self.lang, luck=luck_on(self)),
+                message, self.earlier_messages, damage_text(d, self.lang, db_path=self.db_path, luck=luck_on(self)),
                 self if self.children else None, send,
                 self.lang)
         except discord.HTTPException:

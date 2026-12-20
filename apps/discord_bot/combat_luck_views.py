@@ -292,7 +292,7 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
                         if s), None)
         if stale:       # fix run FX15Y, Y-4: the post is behind the set (its edit and its repost failed): what stands
             from apps.discord_bot.combat_views import damage_text       # now, then the post drawn again with its Apply
-            now = f"{render('fx15y_set_now', lang)}\n{damage_text(d, lang, luck=False)}"
+            now = f"{render('fx15y_set_now', lang)}\n{damage_text(d, lang, db_path=view.db_path, luck=False)}"
             await _reply(interaction, (f"{settled}\n{now}" if settled else now)[:2000])
             await redraw_fresh(view, message, interaction.followup.send)
             return
@@ -353,7 +353,7 @@ async def redraw_fresh(view, message, send) -> None:
         fresh.earlier_messages = []
         from apps.discord_bot.combat_views import luck_on
         sent = await send_parts(send, send, f"{render('fx15l_set_reposted', view.lang)}\n"
-                                f"{damage_text(d, view.lang, luck=luck_on(fresh))}",
+                                f"{damage_text(d, view.lang, db_path=view.db_path, luck=luck_on(fresh))}",
                                 fresh if fresh.children else None, allowed_mentions=discord.AllowedMentions.none())
     except discord.HTTPException:
         log.warning("Could not post damage post %s again; its old buttons stay", d.id)

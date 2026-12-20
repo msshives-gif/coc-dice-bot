@@ -12,6 +12,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
+from cocbot.campaigns.sheet_log import log_sheet_change
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService, ValidationError
 from cocbot.i18n import Msg
@@ -332,6 +333,22 @@ def clean_armour(value: object) -> Optional[int]:
 
 # --- writers ---------------------------------------------------------------------------------------------------
 
+def _story_excerpts(old, new):
+    """Keep the edit visible even when it falls past the start of a long box."""
+    old, new = (s.replace("\\", "\\\\").replace("\n", "\\n") if s else "" for s in (old, new))
+    common = 0
+    while common < min(len(old), len(new)) and old[common] == new[common]:
+        common += 1
+    start = max(0, common - 25) if max(len(old), len(new)) > 58 else 0
+
+    def excerpt(value):
+        if not value:
+            return None
+        return ("…" if start else "") + value[start:start + 58] + ("…" if len(value) > start + 58 else "")
+
+    return excerpt(old), excerpt(new)
+
+
 class SheetRestService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
@@ -360,6 +377,9 @@ class SheetRestService:
                                        (inv.id,)).fetchone()[0]
             shown = marked if marked and boxes.get(marked) else None
             for key, text in cleaned.items():
+                if boxes.get(key) != text:
+                    old, new = _story_excerpts(boxes.get(key), text)
+                    log_sheet_change(self.conn, inv.id, inv.status, actor_id, "fx18z_story", key, old, new)
                 if text:
                     boxes[key] = text
                 else:
@@ -371,6 +391,7 @@ class SheetRestService:
                 # so new text there is not the key connection until it is chosen again; said when it was shown
                 changes["key_connection"] = None
                 self.key_emptied = shown
+                log_sheet_change(self.conn, inv.id, inv.status, actor_id, "fx18z_key", "key_connection", marked, None)
             return svc._write(inv, changes)
 
     def set_key_connection(self, actor_id: object, investigator_id: int, box: Optional[str],
@@ -382,6 +403,8 @@ class SheetRestService:
         with svc.writing(actor_id, investigator_id, expect_rev) as inv:
             if box is not None and not load(self.conn, inv.id).backstory.get(box):
                 raise ValidationError(Msg("sw_p_key_empty", box=Msg("b1_box_" + box)))
+            log_sheet_change(self.conn, inv.id, inv.status, actor_id, "fx18z_key", "key_connection",
+                             load(self.conn, inv.id).key_connection, box)
             return svc._write(inv, {"key_connection": box})
 
     def set_story(self, actor_id: object, investigator_id: int, text: object,

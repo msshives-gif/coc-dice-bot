@@ -122,6 +122,13 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         from cocbot.rolls.combined import dice_line, lines as combined_lines, title as combined_title
         from cocbot.combat import combat_verdict
         verdict_note = combat_verdict(conn, roll)             # fx12b: a malfunction is never headed as a success
+        from apps.discord_bot.improvement_views import missed_ticks
+        steps += missed_ticks(conn, roll, lang, verdict_note)
+        from cocbot.pulp.psychoanalysis import as_psy
+        from cocbot.pulp.augment import succeeded
+        psy = as_psy(roll) if roll.rules.ruleset == "pulp" and not roll.replaced_by else None
+        if psy and succeeded(conn, psy):
+            steps.append(render("fx18z_psy", lang))
         from cocbot.pulp import runs
         ruling = runs.augmented(conn, roll) if not verdict_note else None
         from cocbot.campaigns.sanity_bouts import trigger_line
@@ -211,9 +218,12 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         n_damage = len(damage) + (3 if run_buttons else 0)
         from cocbot.pulp.insane_failures import damage_due
         injury = damage_due(conn, roll)
+        from cocbot.ui.roll_text import casting_failure
+        casting = (casting_failure(roll) and roll.campaign_id is not None and roll.investigator_id is not None
+                   and not roll.private and not recovery)
         eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(fatal)
                                      + int(bool(psychic)) + int(tick) + int(treat) + int(psyf or failed_therapy)
-                                     + n_damage + bool(injury))
+                                     + n_damage + bool(injury) + int(casting))
         from cocbot.combat_luck import on_a_post
         if eligible and on_a_post(conn, roll):      # fix run FX15L, L-1: its Luck is spent from the post it is in
             eligible = False
@@ -230,12 +240,15 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         display = dataclasses.replace(display, buttons=())
     if (not eligible and not display.buttons and not sanity and not push and not fumble and not heal and not bout
             and not psychic and not tick and not treat and not psyf and not failed_therapy
-            and not damage and not fatal and not run_buttons and not injury and not pow_check):
+            and not damage and not fatal and not run_buttons and not injury and not pow_check and not casting):
         return None
     view = LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
                           push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick, treat=treat,
                           psy_fumble=psyf, damage=damage, fatal=fatal, injury=injury)
     view.recovery = recovery
+    if casting:
+        from apps.discord_bot.pulp_table_next import casting_button
+        view.add_item(casting_button(db_path, roll, lang))
     if pow_check:
         from apps.discord_bot.improvement_views import pow_button
         view.pow_button = pow_button(db_path, roll.id, lang, roll.private)
@@ -883,13 +896,17 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
     or investigator raises RequestGone; ``picker`` (the user whose pick "Roll with it" carries) must still be a Keeper
     or assistant of that campaign, else PickWithdrawn. Both before anything is rolled. Batch 15, lane W: a weapon-skill
     roll by an investigator with no weapon picked or named raises PickNeeded, rolling nothing."""
-    from contextlib import nullcontext
+    from contextlib import ExitStack, nullcontext
     from apps.discord_bot.main import specialization_title
     from cocbot.campaigns.checks import plan_check
     from cocbot.pulp.roll_talents import RollTalentService
     # A button that judges the roll in the same transaction supplies its one_tx connection.
-    with (get_conn(db_path) if tx is None else nullcontext(tx)) as conn:
+    with (get_conn(db_path) if tx is None else nullcontext(tx)) as conn, ExitStack() as stack:
         plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
+        if judge_dying and tx is None and plan.target.key == "CON" and plan.context is not None:
+            from cocbot.pulp.one_tx import one_tx
+            conn = stack.enter_context(one_tx(conn))
+            plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
         if pin is not None:
             campaign_id, investigator_id = pin
             if plan.campaign is None or plan.campaign.id != campaign_id:
@@ -942,7 +959,11 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
         if judge_dying and getattr(out, "roll", None) is not None:   # lane S1: a dying hero's CON check is the dying roll
             from cocbot.pulp.states import judge_con_roll, judge_dying_roll
             if judge_dying_roll(conn, out.roll) is None:    # batch 16 S-2: or the CON roll to stay conscious
-                judge_con_roll(conn, out.roll)
+                if out.roll.subject_key == "CON" and out.roll.rules.ruleset != "pulp":
+                    from apps.discord_bot.wound_views import judge_standard_dying
+                    judge_standard_dying(conn, out.roll)
+                else:
+                    judge_con_roll(conn, out.roll)
             from cocbot.campaigns.sanity_day import judge_typed_int     # batch 16 S-10: or the loss's INT roll
             try:                                # fix FX16C, FC-1: typed as INT itself, and not a party prompt's roll
                 if not getattr(args, "prompted", False):

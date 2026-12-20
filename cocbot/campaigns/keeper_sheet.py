@@ -5,7 +5,7 @@ set_skill), so everything that follows a value follows it the same way: hit poin
 lowered maximum, the derived values (damage bonus, Build, MOV, Dodge and Language (Own) bases) follow the
 characteristics, and a higher Cthulhu Mythos lowers maximum Sanity (99 less Cthulhu Mythos) and current Sanity with it
 when it is above the new maximum. The writer logs the change in the campaign's history; this module marks that line as
-the Keeper's (its own kind, the reason kept). A Keeper's change is not reverted from History: running the command
+the Keeper's (its own kind, the reason kept). Talent changes are reversible. For skills and characteristics, running the command
 again with the old value corrects it (said in the post).
 
 `value`: `60` sets, `+5` / `-3` change. A result outside the allowed range is refused in words, nothing written:
@@ -52,7 +52,7 @@ class KeeperChange:
     campaign_name: str
     investigator_id: int
     name: str
-    kind: str                       # "char" | "skill" | "belief" | "power"
+    kind: str                       # "char" | "skill" | "belief" | "power" | "talent"
     key: str                        # STR..EDU, or a skill key
     old: Optional[int | str]
     new: int | str
@@ -159,6 +159,11 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
         from cocbot.campaigns.belief import correct
         return correct(conn, actor_id, campaign_id, investigator_id, value, clean)
     inv = entry.investigator
+    if inv.is_pulp:
+        from cocbot.campaigns import keeper_talents
+        talent = keeper_talents.target(conn, what)
+        if talent:
+            return keeper_talents.change(svc, actor_id, camp, inv, talent, value, clean)
     if str(what).strip().casefold() in ("psychic power", "psychic_power", "灵能", "超能力"):
         from cocbot.characters.service import touch
         from cocbot.pulp.psychic_points import TALENT, chosen, leaving_power
@@ -283,6 +288,8 @@ def follow_lines(conn: sqlite3.Connection, fol: Optional[SheetFollow], name: str
         out.append("• " + render("cs_p_follow_lowered", lang, what=resource_name(f, lang), old=a, new=b, ev=ev))
     if fol.permanent:
         out.append(render("fx13k_kc_permanent", lang, name=name))
+        if CampaignService(conn).channel_rules(fol.campaign_id)[1].ruleset == "pulp":
+            out.append(render("fx18z_blaze", lang))
     if fol.con_zero:
         out.append(render("cs_p_dead_said" if fol.dead_set else "cs_p_dead_held_said", lang, name=name))
     if fol.hardened:                        # batch 16 N-4

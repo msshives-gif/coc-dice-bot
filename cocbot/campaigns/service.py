@@ -134,7 +134,7 @@ class Event:
     def revertible(self) -> bool:
         conversion = self.kind == "belief" and self.belief_source is not None
         return ((conversion or self.kind in ("resource", "condition_add", "condition_remove", "hp_hit",
-                                             RECOVERY_EVENT, SAN_OUTSIDE_DAY, "fx18v_pow"))
+                                             RECOVERY_EVENT, SAN_OUTSIDE_DAY, "fx18v_pow", "fx18z_talent"))
                 and self.reverted_by_event_id is None and self.reverts_event_id is None)
 
     @property
@@ -567,6 +567,8 @@ class CampaignService:
             out.append(note)
         if inv.san is not None and int(inv.san) <= 0:  # sweep P: joins permanently insane (_activate sets it)
             out.append(Msg("sw_p_join_san_zero", name=inv.name, label=render("s2_cond_permanent", "en")))
+            if rules.ruleset == PULP:
+                out.append(Msg("fx18z_blaze"))
         if rules.ruleset == PULP and rules.pulp_low_hp and inv.is_pulp and not inv.low_pulp_hp:
             # closing sweep K, K-1: a finished hero keeps its own hit points until the Keeper applies the rule
             # (/keeper low_hp); nothing is changed here
@@ -1028,7 +1030,10 @@ class CampaignService:
                     touch(self.conn, ev.investigator_id)
                     self.conn.execute("UPDATE investigators SET believer=0 WHERE investigator_id=?", (ev.investigator_id,))
                     self.last_belief_restored = True
-            if ev.kind == "fx18v_pow":
+            if ev.kind == "fx18z_talent":
+                from cocbot.campaigns.keeper_talents import revert
+                new_id = revert(self, actor_id, ev, reason)
+            elif ev.kind == "fx18v_pow":
                 from cocbot.rolls.luck_pow import revert
                 new_id = revert(self, actor_id, ev, reason)
             elif ev.kind == "belief":

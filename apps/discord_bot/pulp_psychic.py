@@ -148,15 +148,16 @@ async def show_pending(parent, interaction: discord.Interaction, p, lang: str, p
 
 
 def _wound(conn, s, user_id, guild_id, channel_id, lang: str):
-    """A success's hit: the wound's lines (when it is more than a scratch) and its buttons, as /pulp wound gives them."""
-    from apps.discord_bot.pulp_next import WoundNextView, dying_view
+    """Capture the failed roll's mark or the successful roll's wound for the follow-up buttons."""
     from cocbot.pulp import rules as R
     from cocbot.pulp.psychic import PASSED
     from cocbot.pulp.service import PulpService
     from cocbot.ui.pulp_text import state_lines, wound_text
     p, res = s.payment, s.result
     if p.con != PASSED:
-        return state_lines(s.states, lang), None
+        from cocbot.pulp.states import UNCONSCIOUS_CON, held
+        mark = None if p.campaign_id is None else held(conn, p.campaign_id, p.investigator_id).get(UNCONSCIOUS_CON)
+        return state_lines(s.states, lang) + "\n" + render("fx12c_conscious_or_luck", lang), mark
     if res is not None:
         c = next((c for c in res.changes if c.field == "hp"), None)
         if c is None:
@@ -246,8 +247,17 @@ class PsychicConView(OwnedView):
 
 
 def _hit_view(db: str, interaction: discord.Interaction, lang: str, s, hit, key: str):
-    """The buttons a success's hit calls for (Roll CON for half the maximum or more above 0, or the dying buttons)."""
+    """A failed CON offers Luck to stay conscious. A successful one may cause a wound."""
     from apps.discord_bot.pulp_next import WoundNextView, ctx_for, dying_view
+    from cocbot.pulp.psychic import FAILED
+    if s.payment.con == FAILED:
+        from apps.discord_bot.pulp_next import ConsciousView
+        p = s.payment
+        view = ConsciousView(ctx_for(db, interaction, lang), f"nb_conscious:{key}", p.campaign_id,
+                             p.investigator_id, p.investigator_name)
+        view.psychic_payment = p
+        view.psychic_mark = hit
+        return view
     if hit is None:
         return None
     w, states, res = hit

@@ -197,6 +197,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("🤖 Auto · **Keen Vision**: +1 bonus die, added by the bot.", desc)     # lane T1 tags
         self.assertIn("✋ Manual · **Night Vision**: In darkness, Spot Hidden", desc)
         self.assertIn("## 🎲 `23`", desc)
+        self.assertIn("not earned — the roll used a bonus die", desc)
         with self.conn() as c:
             row = c.execute("SELECT bonus_penalty, natural FROM rolls ORDER BY roll_id DESC").fetchone()
         self.assertEqual(tuple(row), (1, 23))                         # the dice actually rolled
@@ -342,6 +343,10 @@ class PulpDiscordTests(unittest.TestCase):
         call = self.pulp_cmd("talent_luck", it(ALICE), "keen_vision")
         self.assertNotIn("view", call[2])
         self.assertIn("no fixed Luck cost", text_of(call))
+        self.give("iron_liver")
+        _, press = self.spend("talent_luck", "iron_liver")
+        self.assertIn("difficulty", self.public(press))
+        self.assertIn("penalty die", self.public(press))
 
     def test_p62_recover_outside_and_inside_a_campaign(self):
         self.set_res(luck=4)
