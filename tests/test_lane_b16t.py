@@ -32,6 +32,13 @@ class LaneB16TTests(rs.RsBase):
     def dice(self):
         return [r[0] for r in self.reader.execute("SELECT bonus_penalty FROM rolls ORDER BY roll_id")]
 
+    def test_opposed_strength_rolls_the_declared_die_and_injury(self):
+        play.PulpDiscordTests.give(self, "insane_strength", "insane", "insanity")
+        self.check("STR", 5, 9, 8, 2, 1, opposed=True, declare="insane_strength")
+        self.assertEqual(self.dice(), [1])
+        self.assertEqual(self.q("SELECT natural, json_extract(result_json, '$.total') FROM rolls "
+                                "JOIN insane_failures USING(roll_id)"), [(85, 3)])
+
     def partial_shot(self):
         play.PulpDiscordTests.give(self, "insane_skill_augmentation", "insane", "insanity")
         self.keeper_cmd("change", play.it(rs.KEEPER, TABLE), "Ada", "Cthulhu Mythos", "40")
@@ -61,6 +68,15 @@ class LaneB16TTests(rs.RsBase):
         self.assertIn("Roll damage", result["view"].damage_buttons[0].label)
         self.check("Handgun", 1, 1, 1, weapon=".38 revolver")
         self.assertEqual(self.dice(), [1, 1, 1])
+
+    def test_keeper_recovers_pending_shot_by_number(self):
+        self.partial_shot()
+        history = play.it(rs.KEEPER, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(history, 2))
+        buttons = history.response.calls[0][2]["view"].children
+        judge = play.it(rs.KEEPER, TABLE)
+        self.arun(next(b for b in buttons if b.label == "Hit").callback(judge))
+        self.assertTrue(judge.response.calls[0][2]["view"].damage_buttons)
 
     def test_pending_shot_does_not_hide_the_next_miss(self):
         buttons = self.partial_shot()

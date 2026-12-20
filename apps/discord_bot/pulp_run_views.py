@@ -58,6 +58,34 @@ def controls(conn, roll, db_path, lang, opposed=None):
                                                             allowed_mentions=discord.AllowedMentions.none())
                     return
                 line = render("fx17b2_ruled", lang, id=now.id, choice=Msg(key)) + "\n" + status
+                if getattr(view, "recovery", False):
+                    # /rolls is private. Send the ruling and next steps back to the table.
+                    from cocbot.combat_luck import set_of
+                    with get_conn(db_path) as c:
+                        group = set_of(c, now.id)
+                    if group:
+                        from apps.discord_bot.combat_views import damage_text, damage_view, luck_on
+                        from apps.discord_bot.sanity_day_views import send_post
+                        damage = group[0]
+                        fresh = damage_view(db_path, damage, lang)
+                        text = line + "\n" + damage_text(damage, lang, luck=luck_on(fresh))
+                        await send_post(interaction, text, fresh, allowed_mentions=discord.AllowedMentions.none())
+                    elif now.opposed_of is not None:
+                        from apps.discord_bot.opposed_views import OpposedView, post_outcome
+                        first = comparison.first if comparison else now
+                        original = OpposedView(db_path, first, first.investigator_name, lang)
+                        if comparison:
+                            await post_outcome(original, interaction, comparison, interaction.response.send_message, line)
+                        else:
+                            await interaction.response.send_message(line, embed=original.embed(now, started=True),
+                                                                    view=original)
+                    else:
+                        from apps.discord_bot.pulp_next import hold
+                        fresh = roll_view(db_path, now, view.display_name, lang)
+                        sent = await interaction.response.send_message(
+                            line, embed=roll_embed(db_path, now, view.display_name, lang), view=fresh)
+                        hold(fresh, sent)
+                    return
                 if comparison is not None:
                     from apps.discord_bot.opposed_views import post_outcome
                     await post_outcome(opposed, interaction, comparison, interaction.response.send_message, line)

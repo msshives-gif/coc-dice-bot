@@ -278,6 +278,13 @@ def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonu
     starter's /check said talents:False (sweep C). Batch 16, lane T: a run talent's die (cocbot.pulp.runs), and
     ``open_run``, the one declared on this side (declared_run)."""
     from cocbot.pulp.roll_talents import RollTalentService
+    if open_run and plan.target.kind == "characteristic":
+        # Both sides already own a transaction. Nest the usual declaration,
+        # including the die limit and the one failure draw, inside it.
+        from cocbot.pulp.one_tx import Shared
+        return RollTalentService(Shared(svc.conn), clock=svc.clock).check(
+            plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=bonus_penalty,
+            talents_on=talents, declare=open_run).roll
     if pick is not None:
         from cocbot.combat_ammo import refuse_empty
         inv = plan.target.investigator
@@ -293,9 +300,15 @@ def declared_run(conn, plan: CheckPlan, declare: Optional[str]) -> Optional[str]
         return None
     from cocbot.pulp.roll_talents import RollTalentService
     from cocbot.pulp.runs import run_key
-    held, _ = RollTalentService(conn).resolve_declare(plan, declare)
+    held, effect = RollTalentService(conn).resolve_declare(plan, declare)
+    if (plan.target.kind == "characteristic" and held.talent.startswith("insane_")
+            and effect == "bonus_die" and not held.part.luck):
+        return held.talent
+    if held.talent == "insane_constitution":
+        raise InvalidState(Msg("fx18p_opposed_con"))
     if not run_key(held.talent) and held.talent != "insane_skill_augmentation":
-        raise InvalidState(Msg("b16t_po_declare"))
+        from cocbot.ui.pulp_text import talent_display
+        raise InvalidState(Msg("fx18p_opposed", talent=talent_display(held.talent)))
     return held.talent
 
 
@@ -309,9 +322,9 @@ def start(svc: RollService, plan: CheckPlan, user_id: object, *, guild_id: Optio
     _refuse_kind(plan)
     refuse_shot(svc.conn, plan)                     # fix run FX15W, W-1
     conn = svc.conn
-    open_run = declared_run(conn, plan, declare)
     _begin(conn)
     try:
+        open_run = declared_run(conn, plan, declare)
         roll = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, talents, pick, open_run)
         conn.execute("UPDATE rolls SET opposed_of=roll_id WHERE roll_id=?", (roll.id,))
     except Exception:

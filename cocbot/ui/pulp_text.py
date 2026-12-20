@@ -209,6 +209,10 @@ def who_line(part, lang: str, campaign: bool) -> str:
                   res={c: render(f"res_{part.resource}", c) for c in ("en", "zh")})
 
 
+def _how(key, part, lang):
+    return render("fx18p_before", lang) if key == "insane_constitution" else part.how
+
+
 def manual_detail(part, lang: str, luck_note: bool = True, on_check: bool = False, button: Optional[str] = None, *,
                   key: Optional[str] = None, campaign: bool = False, offered: Optional[str] = None,
                   can_pay: bool = True) -> str:
@@ -227,7 +231,7 @@ def manual_detail(part, lang: str, luck_note: bool = True, on_check: bool = Fals
         return " ".join((part.text, render("tk_part_declare_first", lang)))
     bits = [part.text]
     if part.how:
-        bits += [part.how, who_line(part, lang, campaign)]
+        bits += [_how(key, part, lang), who_line(part, lang, campaign)]
     elif on_check and button == "button":
         bits += [render("pp_part_press", lang), _apply_text(part, lang)]
     else:
@@ -371,7 +375,7 @@ def roll_talent_lines(display, roll, lang: str, bout_done: bool = False, consequ
                 lines.append(render("pp_rt_declared_none", dl, tag=tag("manual"), talent=name))
                 if part is not None:          # lane T4, W2: what the table still needs: the part's text and how
                     lines.append(render("pp_part_line", dl, tag=tag("manual"), talent=name, text=" ".join(
-                        b for b in (part.text, part.how, who_line(part, dl, campaign)) if b)))
+                        b for b in (part.text, _how(t.talent_key, part, dl), who_line(part, dl, campaign)) if b)))
             else:
                 lines.append(render("pp_rt_declared_luck" if t.luck_cost else "pp_rt_declared", dl, tag=tag("auto"),
                                     talent=name, effect=effect, luck=t.luck_cost))
@@ -975,7 +979,7 @@ def _list_part_text(part, lang: str, key: Optional[str] = None, campaign: bool =
     resource it changes (V7), the stage 2 fields as wording, its Luck cost (V2) and its failure consequence."""
     if part.mode != "manual":
         return part.text
-    bits = [part.text, part.how or _apply_text(part, lang), who_line(part, lang, campaign)]
+    bits = [part.text, _how(key, part, lang) or _apply_text(part, lang), who_line(part, lang, campaign)]
     if part.declare:
         bits.append(render("pp_part_declare", lang))
     luck = part_luck(key, part)

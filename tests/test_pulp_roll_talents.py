@@ -315,6 +315,18 @@ class TalentRollTests(_Helpers):
         press(current)
         self.assertEqual(self.inv().hp_current, 20)
 
+    def test_con_choice_precedes_damage_and_spends_both_options(self):
+        self.give("insane_constitution", "insane", "insanity")
+        self.campaign()
+        hit = play.it(ALICE, play.TABLE)
+        self.arun(self.bot.tree.get_command("adjust").callback(hit, hp="-7"))
+        view = self.kw(hit)["view"]
+        self.assertEqual(self.inv().hp, 24)
+        play.feed(5, 1)
+        self.arun(view.resist.callback(play.it(KEEPER, play.TABLE)))
+        self.arun(view.take.callback(play.it(ALICE, play.TABLE)))
+        self.assertEqual(self.inv().hp, 21)
+
     def test_u3_declared_die_adds_to_the_automatic_one_within_the_limit(self):
         self.skill("Spot Hidden", 60)
         self.give("keen_vision")

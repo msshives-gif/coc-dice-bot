@@ -100,7 +100,8 @@ class WeaponQuestionTests(rs.RsBase):
         self.reader.execute("UPDATE investigator_weapons SET ammo='1', attacks='1 (3)'")
         self.reader.commit()
         choices = self.press(shoot(shots=2)[2]["view"].reload_button).response.calls[0][2]["view"]
-        self.press(next(b for b in choices.children if b.label == "+1"))
+        loaded = self.press(next(b for b in choices.children if b.label == "+1"))
+        self.assertIn("one penalty die", play.text_of(loaded.response.calls[0]))
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons"), [("2",)])
         self.assertIn("one penalty die on this shot", play.text_of(shoot()))
         self.assertNotIn("penalty die", play.text_of(shoot()))

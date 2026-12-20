@@ -1129,7 +1129,9 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
     if imp_line is not None and n_hit:
         lines.append(imp_line)
     ammo = det.get("ammo")
-    if ammo == "hand":
+    if ammo == "uncounted":
+        lines.append(render("fx18p_uncounted", lang))
+    elif ammo == "hand":
         lines.append(render("sw_d_shots_ammo_hand", lang, used=det.get("fired", 0)))
     elif ammo == "list":                                 # batch 15, lane A
         lines.append(render("b15a_list_no_count", lang, weapon=d.weapon_name))
@@ -1224,7 +1226,8 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     got = counted(conn, inv.id, pick, target.key)        # batch 15, lane A: a count kept on the sheet
     live, ammo = got if got is not None else (None, None)
     if ammo is not None and ammo <= 0:                   # lane A: refused before anything is rolled, with Reload
-        raise EmptyGun(inv.id, live.id, live.name, live.ammo_capacity, pick.listed)
+        raise EmptyGun(inv.id, live.id, live.name, live.ammo_capacity, pick.listed,
+                       uses=pick.skill in (C.THROW_SKILL, "demolitions"))
     if ammo is not None and n > ammo:                    # batch 16, lane C1: refused with Reload and what can be fired
         raise ShortGun(inv.id, live.id, live.name, live.ammo_capacity, ammo, n, pick.listed)
     penalty = penalty and n > 1                          # fx13c: one shot alone takes none (K p. 405)
@@ -1326,6 +1329,8 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
             if spend_ammo(conn, live, ammo, fired):
                 detail["loaded_one"] = True
             detail["ammo"] = [ammo, ammo - fired]
+        elif pick.skill in (C.THROW_SKILL, "demolitions"):
+            detail["ammo"] = "uncounted"
         elif fam in (C.FIREARM, C.BOW):
             lw = live_weapon(conn, inv.id, pick)
             if pick.source == "list":                    # lane A: a list gun keeps no count
@@ -1853,6 +1858,14 @@ def _hits_left(d: C.Damage) -> List[int]:
     return [] if d.applied_to is not None else [n for n in range(1, len(d.hits) + 1) if str(n) not in applied]
 
 
+class PendingHit(Exception):
+    """Roll back the provisional claim. No hit or Tough Guy payment has been spent."""
+
+    def __init__(self, inv, damage, chosen, amounts):
+        self.inv, self.cid, self.chosen = inv, damage.campaign_id, chosen
+        self.expect, self.amounts = menu_expect(damage, chosen), amounts
+
+
 async def apply_and_post(picker, interaction: discord.Interaction, investigator_id: int,
                          hit_numbers: Optional[Sequence[int]] = None, expect: Optional[dict] = None) -> None:
     """The Keeper's Apply: the hits applied (all, or hit_numbers), the applied post, the damage post drawn again."""
@@ -1860,9 +1873,31 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
     from cocbot.pulp.one_tx import one_tx
     parent, lang = picker.parent, picker.lang
     picker.used = True
+    actor = interaction.user.id
     try:
-        with get_conn(parent.db_path) as conn, one_tx(conn) as tx:
-            outcome = apply_damage(tx, interaction.user.id, parent.damage_id, investigator_id, hit_numbers, expect)
+        with get_conn(parent.db_path) as db, one_tx(db) as conn:
+            outcome = apply_damage(conn, actor, parent.damage_id, investigator_id, hit_numbers, expect, offer=True)
+    except PendingHit as pending:
+        from apps.discord_bot.pulp_failures import HitChoice
+        picker.stop()
+
+        def write(tx, inv, reduce, hit=pending):
+            return apply_damage(tx, actor, parent.damage_id, inv.id, hit.chosen, hit.expect,
+                                reduce=reduce, amounts=hit.amounts)
+
+        async def post(it, result, note):
+            text, view = applied_post(parent.db_path, result, lang, str(it.id))
+            await send_parts(it.response.send_message, it.followup.send, "\n".join(filter(None, (note, text))),
+                             view, allowed_mentions=discord.AllowedMentions.none())
+            await parent.redraw(parent.message, it.followup.send)
+
+        choice = HitChoice(parent.db_path, lang, pending.inv, pending.cid, interaction.id, write, post)
+        text = choice.prompt(" + ".join(map(str, pending.amounts)))
+        if len(pending.amounts) > 1:
+            text += "\n" + render("fx18p_many", lang)
+        await interaction.response.edit_message(content=render("pp_posted", lang), view=None)
+        await interaction.followup.send(text, view=choice, allowed_mentions=discord.AllowedMentions.none())
+        return
     except CharacterError as e:
         picker.used = False
         if getattr(e.args[0] if e.args else None, "code", None) == "fx15l_hits_changed":
@@ -1980,7 +2015,8 @@ def menu_expect(d: C.Damage, hit_numbers: Sequence[int] = ()) -> dict:
 
 
 def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
-                 hit_numbers: Optional[Sequence[int]] = None, expect: Optional[dict] = None) -> Applied:
+                 hit_numbers: Optional[Sequence[int]] = None, expect: Optional[dict] = None, *,
+                 offer=False, reduce=None, amounts=None) -> Applied:
     """The damage of a post applied to one active participant by a Keeper of its campaign: each hit, less the armour
     typed on the post and the participant's own armour, one call of the campaign's hit-point writer (quick_adjust, as
     /keeper adjust), in order, so the wound rules judge each hit. Once per damage post; fx13c: hit_numbers (1-based)
@@ -2055,6 +2091,18 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
                 reserved = TG.record(conn, TG.USE, soak["payment"], investigator_id, actor_id, planned,
                                      damage_id=d.id)
             left = soak["left"]
+        if offer or reduce:
+            from apps.discord_bot.pulp_failures import can_resist
+            room, pending = left, []
+            for n in chosen:
+                amount = C.through(C.through(d.hits[n - 1]["total"], d.armour), own)
+                off = min(room, amount)
+                pending.append(amount - off)
+                room -= off
+            if reduce and amounts != pending:
+                raise InvalidState(Msg("fx15l_hits_changed"))
+            if offer and any(pending) and can_resist(conn, entry.investigator, d.campaign_id):
+                raise PendingHit(entry.investigator, d, chosen, pending)
     except Exception:
         conn.rollback()
         raise
@@ -2075,6 +2123,10 @@ def apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
         if left and amount > 0:
             off = min(left, amount)
             amount, left, taken = amount - off, left - off, taken + off
+        if reduce and amount > 0:
+            # Tough Guy's receipt must only count points it paid for.
+            resisted = amount - reduce(amount)
+            full, amount = full - resisted, amount - resisted
         if amount <= 0:
             rows.append((n, h["total"], after, amount, None))
             if full > 0:

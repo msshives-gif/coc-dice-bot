@@ -33,7 +33,7 @@ def _plan(user_id, guild_id, channel_id, raw: str, lang: str):
 
 
 async def start_opposed(db_path: str, interaction: discord.Interaction, args: CheckArgs) -> None:
-    """/check opposed:True: the first side, posted with "Roll against". No difficulty, hidden or declare."""
+    """/check opposed:True: the first side, posted with "Roll against". No difficulty or hidden."""
     lang = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
     if args.difficulty != "regular" or args.hidden:     # batch 16, lane T: a run talent may be declared (Dodge)
         await _reply(interaction, f"⚠️ {render('b16t_po_options', lang)}")
@@ -105,6 +105,12 @@ class OpposedView(discord.ui.View):
 
     def embed(self, roll: Roll, started: bool = False) -> discord.Embed:
         lines = ([render("po_started", self.lang)] if started else []) + [render("b15l_opp_line", self.lang)]
+        if roll.subject_kind == "characteristic" and roll.campaign_id and not roll.met:
+            from cocbot.pulp.insane_failures import damage_due
+            from apps.discord_bot.pulp_table_next import offer_bout
+            with get_conn(self.db_path) as conn:
+                if damage_due(conn, roll) or offer_bout(conn, roll):
+                    lines.append(render("fx18p_opposed_cost", self.lang, id=roll.id))
         return roll_embed(self.db_path, roll, self.names[roll.id], self.lang, lines)
 
     def text(self, out: Opposed, lang: str) -> str:
@@ -118,7 +124,9 @@ class OpposedView(discord.ui.View):
             from cocbot.pulp.runs import opposed_lines          # batch 16, lane T: Insanely hard to hit's failed Dodge
             after = opposed_lines(conn, out, lang)
             from apps.discord_bot.pulp_next import psychic_warnings
-            after += psychic_warnings(conn, out.second, lang)
+            after += psychic_warnings(conn, out.second, lang)            from apps.discord_bot.pulp_failures import opposed_cost
+            for side in (out.first, out.second):
+                after.extend(opposed_cost(conn, side, lang))
             from cocbot.campaigns.sanity_bouts import trigger_line
             text = comparison(out, names, lang, extra, after)
             reminder = trigger_line(conn, lang, out.first, out.second)

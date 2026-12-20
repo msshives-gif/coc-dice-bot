@@ -93,6 +93,14 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True) -> List[str]
     return lines
 
 
+def reason_text(reason: str, lang: str) -> str:
+    # History stores the generated English reason, including on older rolls.
+    prefix = render("fx17d2_reason", "en", id="")
+    if reason.startswith(prefix) and reason[len(prefix):].isdigit():
+        return render("fx17d2_reason", lang, id=reason[len(prefix):])
+    return reason
+
+
 def result_text(res: QuickResult, lang: str, insanity_line: bool = True) -> str:
     if lang == "both":
         en, zh = "\n".join(_lines(res, "en", insanity_line)), "\n".join(_lines(res, "zh", insanity_line))
@@ -100,7 +108,7 @@ def result_text(res: QuickResult, lang: str, insanity_line: bool = True) -> str:
     else:
         lines = _lines(res, lang, insanity_line)
     if res.reason:
-        lines.append(f"_{escape_markdown(res.reason)}_")
+        lines.append(f"_{escape_markdown(reason_text(res.reason, lang))}_")
     return "\n".join(lines)
 
 

@@ -427,7 +427,7 @@ class AddView(discord.ui.View):
                 # Numeric ammo counts down even above the Reload column's limit (Minigun).
                 size = fields.get("ammo_capacity") or C.plain_ammo(fields.get("ammo"))
                 family = C.family(tx, self.pick.skill)
-                counts = A.keeps_count(family, size)
+                counts = A.keeps_count(family, size, self.pick.skill)
                 left = None
                 fired = 0
                 if self.roll_id is not None and size is not None and counts \
@@ -454,6 +454,8 @@ class AddView(discord.ui.View):
                     if left is not None:
                         A.record_fired(tx, int(self.roll_id), int(size), left)  # type: ignore[arg-type]
                     text = render("b15w_added", self.lang, weapon=self.pick.name, hero=self.hero)
+                    if family == C.THROWN and size and size > 1:
+                        text += "\n" + render("fx18p_carried", self.lang)
                     if left is not None and fired > int(size):
                         text += "\n" + render("fx16a_added_more", self.lang, size=size, fired=fired)
                     elif left is not None:

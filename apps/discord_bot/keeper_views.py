@@ -518,6 +518,12 @@ class AdjustModal(KeeperModal):
                 from cocbot.campaigns.sanity_bouts import open_bout     # batch 14 S-2: a loss during a bout asks
                 bout = open_bout(svc.conn, self.campaign_id, self.investigator_id) if any(
                     c.field == "san" and c.old is not None and c.new < c.old for c in changes) else None
+                if "hp" in values:
+                    from apps.discord_bot.adjust_commands import _typed_hit
+                    inv = svc.entry(actor, self.campaign_id, self.investigator_id).investigator
+                    if await _typed_hit(self.ctx, interaction, self.campaign_id, inv, raw, reason,
+                                        keeper=True, expected=expected, bout=bout):
+                        return
                 if bout is not None:
                     await self._ask_bout(interaction, bout, changes, zero, values, reason, expected, losses)
                     return
@@ -828,6 +834,8 @@ class HistoryView(OwnedView):
                 quiet = svc._event(self.campaign_id, event_id).quiet          # lane Un fix, F1
                 from cocbot.pulp.insane_failures import reopened_roll
                 reopened = reopened_roll(svc.conn, ev.reverts_event_id)
+                from apps.discord_bot.pulp_table_next import reopened_battered
+                battered = reopened_battered(svc.conn, self.ctx.db_path, event_id, self.ctx.lang)
                 camp = svc._campaign(self.campaign_id)
                 # fix run FX13X, X-2: the revert left Sanity at 0 and set Permanently insane
                 permanent = ("\n" + t(self.ctx, "fx13x_permanent_set", name=self.names.get(ev.investigator_id, "?"))
@@ -862,6 +870,10 @@ class HistoryView(OwnedView):
             # lane S3: a mark put back carries its buttons (Roll CON (dying), Roll CON (hourly))
             from apps.discord_bot.pulp_next import dying_view
             view = dying_view(self.ctx.db_path, states, self.ctx.lang, f"rv:{event_id}")
+            if battered:
+                from apps.discord_bot.pulp_next import join_views
+                post += "\n" + t(self.ctx, "fx18p_battered")
+                view = join_views(view, battered)
             if reopened is not None:
                 from apps.discord_bot.roll_views import roll_view
                 post += "\n" + t(self.ctx, "fx17x_reopened", id=reopened.id)

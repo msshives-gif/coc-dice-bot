@@ -5498,8 +5498,8 @@ CATALOG: Dict[str, tuple] = {
         "列表中的 {weapon} 就是角色卡上已有的那件，因此使用卡上的数量。同类的第二件武器请以自己的名字加入角色卡（“故事与装备”→“武器”）。"),
     "b16c1_added_fired": ("It holds {n} of {size} rounds: the {fired} just fired came out of it.",
         "其中有 {n}/{size} 发：刚才射出的 {fired} 发已扣除。"),
-    "fx16a_rolls_keeper": ("Roll #{id} is a player's roll you may act on as a Keeper of its campaign: its details are in the player's own `/rolls`; its damage can be rolled here.",
-        "第 {id} 号检定是玩家的检定，你作为其战役的守秘人可以对其操作：详情见该玩家自己的 `/rolls`；可在此掷它的伤害。"),
+    "fx16a_rolls_keeper": ("Roll #{id} is a player's roll. As Keeper you can act here. Details are in the player's own `/rolls`.",
+        "第 {id} 号检定是玩家的检定。守秘人可在此操作，详情见玩家自己的 `/rolls`。"),
     "fx16a_add_there": ("The **{weapon}** is already on **{hero}**'s sheet (Story & gear → Weapons): nothing was added.",
         "**{weapon}** 已在 **{hero}** 的角色卡上（故事与装备 → 武器）：未重复添加。"),
     "fx16a_add_there_taken": ("The **{weapon}** is already on **{hero}**'s sheet (Story & gear → Weapons). This attack used {fired}, leaving {before} → {after}.",
@@ -5529,13 +5529,13 @@ CATALOG: Dict[str, tuple] = {
         "已从该消息上移除这些按钮，以免他人再按。"),
     "b16b_dead_by_hand": ("Nothing changed. Never repeat a roll because a button expired. Use the original result.\n"
                           "• **Belief** — use `/keeper change` for Believer and `/keeper adjust` for any Sanity still owed.\n"
-                          "• For unrolled attack damage, open `/rolls roll:<number>` in the attack’s channel for **Roll damage**.\n"
+                          "• In the original channel open `/rolls roll:<number>` for **Roll damage**, Keeper **Hit/Miss**, fatal choices, injury, treatment records or bouts. Pick the patient again if asked.\n"
                           "• **Heal**, **Treat** or **Treat anyway** — use `/keeper adjust` for HP or Sanity and `/roll` for dice still due. In standard 7e, adjusting HP alone is not First Aid for a dying patient. Give 1 temporary HP and mark Stabilised and Unconscious in `/keeper panel`. Track these manually. Roll CON hourly until Medicine succeeds. On failure take back that HP, replace Stabilised with Dying and roll CON each round.\n"
                           "• **Tough Guy** — the Keeper checks History in `/keeper panel`, then uses `/keeper adjust` for any outstanding Luck cost and HP correction. Count each payment and reduction once.\n"
                           "• **Wakes up** — the Keeper removes Unconscious in `/keeper panel`. Use that panel for other conditions too.",
         "没有发生变动。按钮失效时切勿重掷，请沿用原结果。\n"
         "• **信仰**用 `/keeper change` 修改信徒状态，用 `/keeper adjust` 补扣应失的理智。\n"
-        "• 攻击尚未掷伤害时，在原频道用 `/rolls roll:<编号>` 找回**掷伤害**按钮。\n"
+        "• 在原频道用 `/rolls roll:<编号>` 找回**掷伤害**、守秘人**命中或未中**、生死裁定、伤害、治疗登记或疯狂发作按钮。按提示重新选择患者。\n"
         "• **治疗**、**心理分析**或**仍要治疗**时，用 `/keeper adjust` 调整生命值或理智值，用 `/roll` 补掷。标准七版中，仅加生命值不能代替对濒死者的急救。给予1点临时生命值，在 `/keeper panel` 手动标记并追踪已稳定及昏迷。医学成功前每小时检定体质，失败则扣除该点，将已稳定改为濒死，改为每轮检定体质。\n"
         "• **硬汉（Tough Guy）**由守秘人先在 `/keeper panel` 核对历史，再用 `/keeper adjust` 补扣未付的幸运或修正生命值。费用和减伤各计一次。\n"
         "• **醒来**时，守秘人在 `/keeper panel` 移除昏迷状态。其他状态也可在这里处理。"),
@@ -5695,10 +5695,25 @@ CATALOG: Dict[str, tuple] = {
     "fx17x_reopened": ("The injury on roll #{id} was undone. The talent’s failure is open again.",
                        "已撤销第 {id} 次检定的伤害，可重新处理该疯狂天赋的失败后果。"),
     "fx17d2_gone": ("That failure has been settled or superseded.", "该失败后果已处理或检定已被替代。"),
+    "fx18p_battered": ("The Keeper can apply Battered again.", "守秘人可重新施加遍体鳞伤的效果。"),
     "fx17d2_reason": ("Insane talent damage on roll #{id}", "第 {id} 次检定的疯狂天赋伤害"),
     "fx17d2_con": ("Roll CON · Insane constitution", "掷体质 · 疯狂体质"),
-    "fx17d2_half": ("Insane constitution halves {damage} damage to **{half}** (Pulp p. 77). Enter it with `/pulp wound`.",
-        "疯狂体质使伤害从 {damage} 减半为 **{half}**（《Pulp 克苏鲁》第77页）。请用 `/pulp wound` 录入。"),
+    "fx17d2_half": ("Insane constitution halves {damage} damage to **{half}** (Pulp p. 77).",
+        "疯狂体质使伤害从 {damage} 减半为 **{half}**（《Pulp 克苏鲁》第77页）。"),
+    "fx18p_apply": ("Apply {damage} damage to {hero}", "对 {hero} 施加 {damage} 点伤害"),
+    "fx18p_offer": ("**{hero}** · {damage} damage pending. Player or Keeper, choose before HP changes.",
+                    "**{hero}** · 待结算 {damage} 点伤害。玩家或守秘人请选择，生命值尚未扣除。"),
+    "fx18p_many": ("Roll separately for each hit that gets through, or take them all as rolled.",
+                   "每次穿透护甲的命中各掷一次体质，或全部按原伤害结算。"),
+    "fx18p_take": ("Take it as it is", "承受原伤害"),
+    "fx18p_pending_all": ("Bout over for {name}. The whole entry awaits the damage choice.",
+                          "{name} 的疯狂发作已结束。选择如何承受伤害后再保存整笔调整。"),
+    "fx18p_pending_rest": ("{name} is still in the bout. The remaining changes await the damage choice.",
+                           "{name} 仍在疯狂发作中。选择如何承受伤害后再保存其余调整。"),
+    "fx18p_result": ("#{id} · CON {number}/{target} · {effect}", "#{id} · 体质 {number}/{target} · {effect}"),
+    "fx18p_zero": ("No HP lost.", "没有损失生命值。"),
+    "fx18p_before": ("Use the hit’s CON button. If you already rolled by hand, enter the final amount once in `/pulp wound` and choose **Take it as it is**. Never repeat a saved hit.",
+                     "请按此次伤害的体质按钮。若已自行掷骰，在 `/pulp wound` 中输入一次最终伤害并选择**承受原伤害**。已保存的伤害切勿重复录入。"),
     "fx17d2_full": ("The hit deals **{damage}** damage.", "此次受到 **{damage}** 点伤害。"),
     "b16r_both_met": ("Both were needed and both succeed: the combined roll succeeds.",
         "两者都需成功，且都成功了：组合检定成功。"),
@@ -6079,6 +6094,12 @@ CATALOG: Dict[str, tuple] = {
     "fx17b3_full": ("Full (out of the fight, or a magazine change)", "装满（战斗外或更换弹匣）"),
     "fx17b3_one": ("+1", "+1"),
     "fx17b3_two": ("+2", "+2"),
+    "fx18p_one": ("🔄 {weapon} +{added} ({n}/{size}). Firing this round? Add one penalty die.",
+                  "🔄 {weapon} +{added}（{n}/{size}）。本轮射击请加一颗惩罚骰。"),
+    "fx18p_size": ("How many uses when full?", "补满后可用多少次？"),
+    "fx18p_refill": ("Refill {weapon}", "补充 {weapon}"),
+    "fx18p_uncounted": ("Uses aren’t counted.", "未记录使用次数。"),
+    "fx18p_carried": ("Set the number you carry on your sheet.", "请在角色卡上填写实际携带数量。"),
     "fx17b3_added": ("🔄 {weapon} loaded +{added}. Ammo {n}/{size} on the sheet.", "🔄 {weapon} 装入 {added} 发。角色卡上现有 {n}/{size} 发。"),
     "fx17b3_filled": ("🔄 {weapon} fully loaded. Ammo {n}/{n} on the sheet.", "🔄 {weapon} 已装满。角色卡上现有 {n}/{n} 发。"),
     "fx17b3_changed": ("This weapon changed. Nothing was loaded. Open Reload again.", "武器信息已变更，未装填。请重新按装填。"),
@@ -6127,8 +6148,8 @@ CATALOG: Dict[str, tuple] = {
     "fx17b2_dodge_wait": ("The comparison waits for the Keeper’s ruling on the Dodge.", "守秘人裁定闪避结果后才能判定对抗结果。"),
     "fx17b2_skipped": ("Roll #{id} is waiting for the Keeper. This roll takes no die from that run and leaves it unchanged.",
                        "第 {id} 次检定正在等待守秘人裁定。本次检定不获得该天赋的奖励骰，也不改变其状态。"),
-    "fx17b2_wait": ("Roll #{id} is waiting for the Keeper to choose a result on its post. Until then, further rolls get no die from this run.",
-                    "第 {id} 次检定正在等待守秘人在原消息上裁定。在此之前，后续检定无法获得该天赋的奖励骰。"),
+    "fx17b2_wait": ("Roll #{id} is waiting for the Keeper. Open `/rolls roll:{id}` in the original channel. No run die until the Keeper rules.",
+                    "第 {id} 次检定正在等待守秘人裁定。请在原频道打开 `/rolls roll:{id}`。裁定前无法获得该天赋的奖励骰。"),
     "fx17b2_ruled": ("The Keeper chose **{choice}** for roll #{id}.", "守秘人将第 {id} 次检定判为**{choice}**。"),
     "fx17b2_decided": ("That roll has already been decided or changed.", "该检定已经裁定或改变。"),
     "fx17b2_needs_keeper": ("Combining augmentation with a run needs an active run in a campaign so a Keeper can judge a partial result.",
@@ -6193,8 +6214,12 @@ CATALOG: Dict[str, tuple] = {
         "自动射击时可宣告 Insane accuracy，或在该天赋生效期间强化第一次检定。"),
     "b16t_po_options": ("An opposed roll sets no difficulty and cannot be hidden: leave those options out.",
         "对抗检定不设难度，也不能隐藏：请不要使用这些选项。"),
-    "b16t_po_declare": ("On an opposed Dodge, declare Insanely hard to hit or augment a Dodge during its run.",
-        "对抗闪避时可宣告 Insanely hard to hit，或在该天赋生效期间强化闪避。"),
+    "fx18p_opposed_con": ("Insane constitution resists a hit with its own CON roll. Use the hit’s CON button.",
+                          "疯狂体质需要单独检定体质以减轻伤害。请按此次伤害的体质按钮。"),
+    "fx18p_opposed": ("{talent} can’t be declared here. Opposed rolls support a free insane talent bonus die on a matching characteristic, or a Dodge run and its augmentation.",
+                      "此处无法宣告 {talent}。对抗检定只支持对应属性的免费疯狂天赋奖励骰，或闪避的持续天赋及其强化。"),
+    "fx18p_opposed_cost": ("Keeper, open `/rolls roll:{id}` for the consequence.",
+                           "守秘人请打开 `/rolls roll:{id}` 处理后果。"),
     "b16t_po_field": ("Pulp talent to declare (optional)", "要宣告的 Pulp 天赋（可选）"),
     "b16t_po_field_ph": ("e.g. Insanely hard to hit, on a Dodge", "例如 Insanely hard to hit（用于闪避）"),
     # --- END b16t ----------------------------------------------------------------------------------------------------

@@ -93,6 +93,7 @@ class ReloadView(discord.ui.View):
             if live.name != self.name or (capacity is not None and size is not None):
                 raise InvalidState(Msg("fx17b3_changed"))
             if size is None:
+                self.uses = C.family(tx, live.skill_key) not in (C.FIREARM, C.BOW)
                 if capacity is None:
                     if count is not None:
                         raise InvalidState(Msg("fx17b3_changed"))
@@ -114,7 +115,8 @@ class ReloadView(discord.ui.View):
                 uses = self.uses or C.family(tx, w.skill_key) not in (C.FIREARM, C.BOW)
                 return render("fx17b_refill" if uses else "b15a_reloaded", self.lang, weapon=w.name, n=w.ammo), None
             if count:
-                return render("fx17b3_added", self.lang, weapon=w.name, added=int(w.ammo) - before,
+                return render("fx18p_one" if count == 1 else "fx17b3_added", self.lang,
+                              weapon=w.name, added=int(w.ammo) - before,
                               n=w.ammo, size=size), None
             return render("fx17b3_filled", self.lang, weapon=w.name, n=w.ammo), None
 
@@ -174,9 +176,11 @@ class SizeModal(discord.ui.Modal):
     """The magazine's size, asked once (stored with the weapon), then the reload."""
 
     def __init__(self, parent):
-        super().__init__(title=label("b15a_size_title", parent.lang, 45, weapon=parent.name[:30]))
+        super().__init__(title=label("fx18p_refill" if parent.uses else "b15a_size_title", parent.lang,
+                                     45, weapon=parent.name[:30]))
         self.parent = parent
-        self.size = discord.ui.TextInput(label=label("b15a_size_field", parent.lang, 45), required=True, max_length=3,
+        field = "fx18p_size" if parent.uses else "b15a_size_field"
+        self.size = discord.ui.TextInput(label=label(field, parent.lang, 45), required=True, max_length=3,
                                          placeholder=label("b15a_size_ph", parent.lang, 100))
         self.add_item(self.size)
 

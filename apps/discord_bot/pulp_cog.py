@@ -322,11 +322,16 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        if not apply or damage == 0:                    # the lookup: nothing written
+        from cocbot.pulp.insane_failures import CON
+        if not apply or damage == 0 or CON in hero.inv.talents:
             w = R.wound_outcome(hp_max, hp, damage)
-            from apps.discord_bot.pulp_failures import con_view
-            await self._send(interaction, wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents),
-                             view=con_view(self.db_path, hero, damage, ctx.lang, interaction.id))
+            from apps.discord_bot.pulp_failures import con_view, wound_choice
+            text = wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents)
+            if apply and damage:
+                view = wound_choice(self.db_path, ctx.lang, hero, damage, interaction)
+                await self._send(interaction, text + "\n" + view.prompt(damage), public=bool(hero.ctx), view=view)
+            else:
+                await self._send(interaction, text, view=con_view(self.db_path, hero, damage, ctx.lang, interaction.id))
             return
         await apply_wound(self.db_path, interaction, ctx, hero, damage)
 

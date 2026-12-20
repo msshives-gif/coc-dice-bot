@@ -418,6 +418,8 @@ who names no one gets a plain result. The result names that investigator. What a
   1 HP (our reading). It names the basis and takes nothing if the investigator is already at or below that target.
   A repeat bout uses the insanity already in effect before the loss. A free table roll uses the newest active
   insanity mark when several are held (our reading). Apply refuses if the mark has been lifted or reverted.
+  Reverting the HP line in History gives the Keeper a fresh **Apply** for that bout, with the original mark
+  and fallback HP (migration 154).
   The same button handles Withered hand (HP loss) and Power surge (POW gain and SAN loss).
   In a campaign a Keeper applies these changes through the
   `/keeper adjust` writer. The post shows the result and History allows a revert. POW goes through the sheet
@@ -797,7 +799,7 @@ roll; the bot then adds no die, and the table applies it.
 | Insane strength (insane, p. 77) | Bonus die on one STR roll. | manual | `/check` (STR) | Declare for the die. On failure the Keeper chooses a broken object or the injury rolled here (1D3 plus the hero's damage bonus). **Apply** takes the HP. |
 | Insane dexterity (insane, p. 77) | Bonus die on one DEX roll. | manual | `/check` (DEX) | Declare for the die. On failure the Keeper chooses a broken object or the 1D4 injury rolled here. **Apply** takes the HP. |
 | Insane power (insane, p. 77) | Bonus die on one POW roll. | manual | `/check` (POW) | Declare for the die. On failure the Keeper chooses fainting or a dangerously amplified effect. |
-| Insane constitution (insane, p. 77) | When damage is taken, may roll CON to bear it: a success halves the damage. | manual | `/pulp wound`, `/check` (CON) | Declare on CON or press **Roll CON** on a wound preview. Failure leaves the full hit and rolls 1D3 rounds of incapacity. The preview supplies the amount for **Apply**. |
+| Insane constitution (insane, p. 77) | When damage is taken, may roll CON to bear it: a success halves the damage. | manual | `/pulp wound`, `/check` (CON) | Choose **Roll CON** before a hit is saved. Failure leaves the full hit and rolls 1D3 rounds of incapacity. A wound preview has a separate **Apply**. |
 | Insane appearance (insane, p. 77) | For one scene or meeting, bonus die on APP rolls and on rolls looks can sway (Charm, Fast Talk...). | manual | `/check` (APP, charm, fast talk) | Declare for the die. Failure brings a social setback chosen by the Keeper. |
 | Insane recall (insane, p. 77) | Bonus die on an EDU, Know or skill roll to remember something the hero could once have heard or seen. | manual | `/check` (EDU, any skill) | Declare for the die. On failure the Keeper's **Roll the bout** takes 1 SAN and resolves the bout, including temporary insanity if needed. |
 | Insane speed (insane, p. 77) | Bonus die on the CON roll that sets speed at the start of a chase: a success adds 1 to speed, an Extreme success 2. | manual | `/check` (CON) | Declare for the die. Failure rolls 1D3 as the minimum number of rounds without movement. |
@@ -830,14 +832,20 @@ and any Push, after-roll talent or Luck choices still available under the usual 
 On a public campaign check **Apply** lets a Keeper charge the named hero once, using the normal HP change,
 wound rules and history. An eligible hero can use **Tough Guy** on that hit (p. 24). Reducing or absorbing
 the damage leaves the failure settled. History can undo any remaining injury.
-Strength and Dexterity injuries bypass armour. If the damage bonus is unknown, the
+Strength and Dexterity injuries bypass armour. Choosing the injury still offers Insane constitution
+before taking HP. If the damage bonus is unknown, the
 Keeper finishes the sum by hand. Outside a campaign the player enters any injury. The table tracks durations.
 
-For Insane constitution, preview a hit with `/pulp wound damage:8 apply:False` and press **Roll CON** before
-entering damage. This is the talent's check, separate from any later roll to stay conscious. A success shows
-half the amount (rounded down, our reading) to enter. On failure **Apply** takes the full amount in a campaign.
-Use the damage after armour. A direct `/check CON declare:insane_constitution` knows no amount, so the table
-enters the hit. Neither route changes HP just for rolling.
+Insane constitution (p. 77) is offered before damage **Apply**, `/pulp wound`, `/adjust` or `/keeper adjust`
+takes HP. The player or a Keeper chooses **Roll CON** or **Take it as it is** once. A success saves half
+(rounded down, our reading), a failure saves the full hit and reports 1D3 rounds of incapacity.
+For several hits applied together the choice covers the group, with a separate roll for each hit left
+after armour and any prepaid Tough Guy reduction. A later CON roll to stay conscious is separate.
+
+For a preview, `/pulp wound damage:8 apply:False` and **Roll CON** leave HP alone. **Apply** then saves
+4 on success or 8 on failure. In a campaign a Keeper applies the failure. For a standalone
+`/check CON declare:insane_constitution`, enter the final amount once with **Take it as it is**.
+Never enter a saved hit again.
 
 #### Insane talents in a fight
 
@@ -877,7 +885,8 @@ was used on; roll outcomes follow Luck. Migration 143 records Keeper rulings and
   or a failed Dodge. For one number the campaign Keeper chooses **Hit** or **Miss** (Dodge succeeds or fails) once
   on the post. Until then the result and its damage wait. The bot records later shots, volleys and Dodges
   without the run die, even on separate posts. On a favourable ruling the first subsequent miss, empty gun
-  or failed Dodge ends the corresponding run. The ruling names the roll. Use `/rolls roll:<id>` for stray damage.
+  or failed Dodge ends the corresponding run. The ruling names the roll. Use `/rolls roll:<id>` in the original
+  channel for a pending ruling, **End of fight** or stray damage.
   On an opposed Dodge compare the successful Dodge against the attack as usual, with at least a Regular success.
   Long rulings continue in the next message. The last part carries the comparison buttons, with the hero
   and roll number on each run control.
@@ -893,7 +902,7 @@ was used on; roll outcomes follow Luck. Migration 143 records Keeper rulings and
   Luck can undo a miss until damage is rolled, but cannot reopen a fight or day. A jam ends nothing.
 - **Standard 7e.** Talents are not in force: declaring either is refused as any talent is, and no run carries on.
 - **The other insane talents in a fight** (checked by running): Insane brutality's two damage rolls follow any melee
-  hit, an opposed one too (sweep D). For Insane constitution use the preview above before applying the hit.
+  hit, an opposed one too (sweep D). Insane constitution is offered on the hit before it is saved.
 
 ### The rest of the sheet
 
@@ -1809,8 +1818,8 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   on each post again, not tied to rounds, so the table says when the round ends (any CON check the dying hero makes in
   the campaign is read as the dying roll, except the wound's own **Roll CON** and **Roll CON (psychic cost)**, which are
   never read as it, and a Keeper's concealed `/keeper check` CON, which is not read as it either); a CON check to stay conscious typed with `/check` is read as that roll only while the hit that asked for it has no answer (batch 16 S-2);
-- `/pulp wound` with Apply on takes the amount entered. Resolve reductions first, including Insane constitution
-  through the preview above and Tough Guy through its Luck receipt.
+- The bot cannot tell when a typed wound duplicates a hit already saved. Use the original post and check History
+  before correcting a hit.
 - when a roll was stored but its message could not be shown (the warning that points to `/rolls`), the roll's
   detail in `/rolls` can still say Luck may be spent through the roll's button, though no message carries one;
 - the `declare` list still offers the Keeper's choice for Scary, Shadow and Handy while `hidden:True` is typed
@@ -1872,12 +1881,13 @@ Other limits:
   the same reason a list pick is taken as the sheet's own gun only by that name (batch 16, lane C1: a gun renamed on
   the sheet and picked from the list fires as a borrowed gun with no count);
 - combat, batch 15 lane A (ammunition, docs/ROLLS.md section 13): a gun already on a sheet has no magazine size until
-  the player gives it (Reload asks once, or the weapon form's fifth part). The bot counts single-use entries
-  such as shuriken and Claymore mines. It leaves other nonnumeric counts (`20/30`) alone and starts counting
+  the player gives it (Reload asks once, or the weapon form's fifth part). A Throw or Demolitions weapon
+  needs only a numeric count. A Shuriken starts with two uses (p. 257). The bot leaves nonnumeric counts
+  (`20/30`) alone and starts counting
   a list gun when it joins the sheet. The bot assumes a one-shot gun is loaded for each attack.
   A Keeper's concealed `/keeper check` takes no round (it asks no weapon). Reload offers **Full** and, for guns
   loaded round by round, **+1** and **+2**. The Keeper tracks rounds and applies the load-and-fire penalty
-  when appropriate (Keeper Rulebook pp. 113, 405). **+1** puts a reminder on that gun's next shot.
+  when appropriate (Keeper Rulebook pp. 113, 405). **+1** reminds the table immediately and on that gun's next shot.
   The refusal's and the shotgun question's buttons are held in memory only (after a restart they no longer answer,
   and nothing was rolled);
 - Tough Guy, batch 15 lane T (the bot's own readings): only the hero's newest payment in the campaign is drawn on (an
@@ -2374,7 +2384,9 @@ Other limits:
   twice. What Discord shows for the private reply and for a post whose buttons were taken off has been run only
   against the library, not a real client. `/rolls roll:<n>` on an attack whose damage was not rolled gives its
   **Roll damage** again, in the roll's own channel only (elsewhere it says where), so the round already spent is not
-  spent twice. Keep the original roll. For a lost **Apply**, healing, treatment or Tough Guy choice, the Keeper
+  spent twice. The same lookup restores pending Keeper rulings, fatal patient choices, insane injuries,
+  treatment records and bout questions. Select the same patient again. For a lost combat **Apply**, healing,
+  successful treatment or Tough Guy choice, the Keeper
   checks History, uses `/roll` for any dice still due and enters outstanding changes with `/keeper adjust`. For
   emergency First Aid on a dying standard 7e patient, give 1 temporary HP and mark Stabilised and Unconscious
   in `/keeper panel`. Those labels are manual. Roll CON hourly until Medicine succeeds. A failure removes that HP and restores Dying
@@ -2429,10 +2441,9 @@ Other limits:
   (fix FX16T, ZT-7) is the firearm's scale from STR/5 yards with a weapon and the skill's entry without one; under the
   entry the object's weight, and so yards or feet, is the table's call; a sheet weapon's typed range is not read for a
   Throw, and a thrown weapon has no point-blank band (ours).
-- found by the light review of batch seventeen and not fixed (accepted): a Shuriken on the sheet holds one use, so
-  `shots:2` from the sheet is refused although the weapon's rate is two a round (throw one at a time, or type a higher
-  count and capacity on the sheet); a line typed as several of a one-use weapon ("Molotov x3") and marked "One use"
-  became 1 of 1 when migration 152 was applied and is corrected by its player.
+- found by the light review of batch seventeen and not fixed (accepted): a line typed as several of a one-use weapon
+  ("Molotov x3") and marked "One use" became 1 of 1 when migration 152 was applied and is corrected by its player.
+
   Readings of ours in the same batch: a non-believer's deduction is halved for a hero who is already Mythos Hardened
   (Keeper Rulebook p. 169 covers later losses in general); an augmented shot inside an insane-talent run needs a campaign
   (a personal roll has no Keeper to rule on "one of the two").

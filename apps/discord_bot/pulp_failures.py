@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import discord
 
-from cocbot.campaigns.checks import plan_check
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
@@ -14,6 +13,120 @@ from cocbot.pulp.roll_talents import RollTalentService
 from cocbot.ui.pulp_text import data_lang, talent_display
 
 
+def can_resist(conn, inv, cid):
+    from cocbot.campaigns.standing import pulp_changed
+    return inv.is_pulp and F.CON in inv.talents and not pulp_changed(conn, cid)
+
+
+class HitChoice(discord.ui.View):
+    """One claim shared by both buttons. The source writer rechecks its own target and
+    calls reduce once for each hit after armour. Post only after the entire press commits."""
+
+    def __init__(self, db_path, lang, inv, cid, offer_id, write, post, *, private=False):
+        super().__init__(timeout=900)
+        self.db_path, self.lang, self.cid = db_path, lang, cid
+        self.iid, self.owner, self.name = inv.id, inv.owner_user_id, inv.name
+        self.offer_id, self.write, self.post = str(offer_id), write, post
+        self.private = private or cid is None
+        self.resist.label = label("fx17d2_con", lang, 80)
+        self.take.label = label("fx18p_take", lang, 80)
+
+    def prompt(self, damage):
+        return render("fx18p_offer", self.lang, hero=self.name, damage=damage)
+
+    @discord.ui.button(style=discord.ButtonStyle.primary)
+    async def resist(self, interaction, button):
+        await self.choose(interaction, True)
+
+    @discord.ui.button(style=discord.ButtonStyle.secondary)
+    async def take(self, interaction, button):
+        await self.choose(interaction, False)
+
+    async def choose(self, interaction, resist):
+        from apps.discord_bot.roll_views import _reply
+        from cocbot.pulp.table_effects import halved
+        notes = []
+        try:
+            with get_conn(self.db_path) as db, one_tx(db) as tx:
+                plan = F.hit_plan(tx, interaction.user.id, self.owner, self.iid, self.cid,
+                                  interaction.guild_id, interaction.channel_id, private=self.private)
+                inv = plan.target.investigator
+                if not can_resist(tx, inv, self.cid):
+                    raise InvalidState(Msg("pulp_changed"))
+                if not tx.execute("INSERT OR IGNORE INTO hit_choices(offer_id,request_id) VALUES (?,?)",
+                                  (self.offer_id, str(interaction.id))).rowcount:
+                    raise InvalidState(Msg("nb_used"))
+
+                def reduce(amount):
+                    if not resist or not amount:
+                        return amount
+                    key = f"hit:{self.offer_id}:{len(notes)}"
+                    out = RollTalentService(tx).check(plan, self.owner, guild_id=interaction.guild_id,
+                                                      channel_id=interaction.channel_id, declare=F.CON, request_id=key)
+                    if out.replayed:
+                        raise InvalidState(Msg("nb_used"))
+                    roll = out.roll
+                    F.remember_hit(tx, roll, amount)
+                    effect = {lang: result_line(tx, roll, lang) for lang in ("en", "zh")}
+                    F.settle(tx, roll, key)
+                    notes.append(render("fx18p_result", self.lang, id=roll.id, number=roll.effective,
+                                        target=roll.target, effect=effect))
+                    return halved(amount) if roll.met else amount
+
+                result = self.write(tx, inv, reduce)
+        except (CharacterError, CheckTargetError) as e:
+            await _reply(interaction, localize(e.args[0], self.lang))
+            return
+        self.stop()
+        await self.post(interaction, result, "\n".join(notes))
+        if getattr(interaction, "message", None):
+            try:
+                await interaction.message.edit(view=None)
+            except discord.HTTPException:
+                pass  # The database claim still prevents a second press.
+
+
+async def personal_post(db_path, interaction, iid, name, result, lang, note=""):
+    from apps.discord_bot.pulp_cog import send_parts
+    from apps.discord_bot.pulp_next import WoundNextView, ctx_for
+    from cocbot.ui.pulp_text import wound_text
+    wound, hp = result
+    view = None
+    if wound.outcome == "con_roll" and hp != wound.hp_before:
+        view = WoundNextView(ctx_for(db_path, interaction, lang), str(interaction.id), (iid, name))
+    text = wound_text(name, wound, None, lang, applied=hp != wound.hp_before)
+    await send_parts(interaction, "\n".join(filter(None, (note, text))), view=view)
+
+
+def wound_choice(db_path, lang, hero, damage, interaction, *, reserve=None, lead=None):
+    from cocbot.campaigns.quick_adjust import player_adjust
+    from cocbot.pulp.service import PulpService
+    from apps.discord_bot.adjust_commands import post_result
+    cid = hero.ctx.campaign.id if hero.ctx else None
+
+    def write(tx, inv, reduce):
+        if reserve:
+            reserve(tx)
+        amount = reduce(damage)
+        if not amount:
+            return None
+        if cid is None:
+            return PulpService(tx).wound_personal(inv.owner_user_id, amount, guild, channel)
+        return player_adjust(tx, inv.owner_user_id, channel, {"hp": f"-{amount}"})
+
+    async def post(it, result, note):
+        note = "\n".join(filter(None, (lead, note)))
+        if result is None:
+            await it.response.send_message(note + "\n" + render("fx18p_zero", lang), ephemeral=cid is None)
+        elif cid is None:
+            await personal_post(db_path, it, hero.inv.id, hero.inv.name, result, lang, note)
+        else:
+            await post_result(db_path, it, result, lang, said=note or None, first_hit=reserve is None)
+
+    guild, channel = interaction.guild_id, interaction.channel_id
+    return HitChoice(db_path, lang, hero.inv, cid, interaction.id, write, post)
+
+
 def result_line(conn, roll, lang):
     from apps.discord_bot.combat_views import hit_text
     from cocbot.pulp.table_effects import halved
@@ -22,7 +135,8 @@ def result_line(conn, roll, lang):
     if not f:
         incoming = F.resisted_hit(conn, roll)
         if incoming:
-            return render("fx17d2_half", lang, damage=incoming, half=halved(incoming))
+            text = render("fx17d2_half", lang, damage=incoming, half=halved(incoming))
+            return text + (" " + render("fx17d2_done", lang) if F.applied(conn, roll) else "")
         return None
     if f.key not in F.INJURY and f.key not in F.DURATION:
         return None
@@ -37,23 +151,70 @@ def result_line(conn, roll, lang):
     if f.applied:
         effect += " " + render("fx17d2_done", lang)
     return render("fx17d2_result", lang, talent=talent_display(f.key), effect=effect)
+def opposed_cost(conn, roll, lang):
+    if roll.subject_kind != "characteristic":
+        return []
+    from cocbot.pulp.table_effects import bout_done
+    from cocbot.ui.pulp_text import roll_talent_lines
+    display = RollTalentService(conn).display(roll)
+    if not any(t.how == "declared" for t in display.rows):
+        return []
+    lines = roll_talent_lines(display, roll, lang, bout_done=bout_done(conn, roll.id),
+                              consequence_line=result_line(conn, roll, lang))
+    if roll.campaign_id and not roll.met and not F.applied(conn, roll):
+        if F.damage_due(conn, roll) or any(t.part and t.part.fail_bout for t in display.rows):
+            lines.append(render("fx18p_opposed_cost", lang, id=roll.id))
+    return [f"#{roll.id} · {roll.investigator_name} · {line}" for line in lines]
 
 
 def injury_button(parent, roll, damage):
+    personal = roll.campaign_id is None
+    key = "fx18p_apply" if personal or roll.met else "fx17d2_apply"
     button = discord.ui.Button(style=discord.ButtonStyle.danger,
-                               label=label("fx17d2_apply", parent.lang, 80, damage=damage, hero=roll.investigator_name))
+                               label=label(key, parent.lang, 80, damage=damage, hero=roll.investigator_name))
 
     async def press(interaction):
         from apps.discord_bot.adjust_commands import post_result
         from apps.discord_bot.pulp_next import _redraw_roll
         from apps.discord_bot.roll_views import _err, _reply
+        actor = interaction.user.id
+        choice = None
         try:
             with get_conn(parent.db_path) as conn, one_tx(conn) as tx:
-                res = F.apply(tx, parent.roll_id, interaction.user.id, interaction.id)
+                if roll.subject_key != "CON":
+                    from cocbot.campaigns.service import CampaignService
+                    from cocbot.rolls.service import RollService
+                    live = RollService(tx)._get(parent.roll_id)
+                    if F.damage_due(tx, live) != damage:
+                        raise InvalidState(Msg("fx17d2_gone"))
+                    cid = live.campaign_id
+                    inv = CampaignService(tx).entry(actor, cid, live.investigator_id).investigator
+                    if can_resist(tx, inv, cid):
+                        def write(db, target, reduce):
+                            return F.apply(db, live.id, actor, interaction.id, expected=damage, reduce=reduce)
+
+                        async def post(it, result, note):
+                            if result is None:
+                                await it.response.send_message(note + "\n" + render("fx18p_zero", parent.lang))
+                            else:
+                                await post_result(parent.db_path, it, result, parent.lang, said=note, first_hit=True)
+                            await _redraw_roll(parent, interaction.message)
+
+                        choice = HitChoice(parent.db_path, parent.lang, inv, cid, interaction.id, write, post)
+                if choice is None:
+                    res = F.apply(tx, parent.roll_id, actor, interaction.id, expected=damage,
+                                  guild=interaction.guild_id, channel=interaction.channel_id)
         except CharacterError as e:
             await _reply(interaction, _err(e, parent.lang))
             return
-        await post_result(parent.db_path, interaction, res, parent.lang, first_hit=True)
+        if choice:
+            await interaction.response.send_message(choice.prompt(damage), view=choice)
+            return
+        if personal:
+            await personal_post(parent.db_path, interaction, roll.investigator_id, roll.investigator_name,
+                                res, parent.lang)
+        else:
+            await post_result(parent.db_path, interaction, res, parent.lang, first_hit=True)
         await _redraw_roll(parent, interaction.message)
     button.callback = press
     return button
@@ -74,14 +235,9 @@ def con_view(db_path, hero, damage, lang, preview_id):
         user, guild, channel = interaction.user.id, interaction.guild_id, interaction.channel_id
         try:
             with get_conn(db_path) as conn, one_tx(conn) as tx:
-                from cocbot.campaigns.standing import require_pulp
-                require_pulp(tx, cid)
-                plan = plan_check(tx, user, guild, channel, "CON")
-                inv = plan.target.investigator
-                if (not inv or inv.id != iid or (plan.campaign.id if plan.campaign else None) != cid
-                        or (cid is not None and not plan.context)):
-                    raise InvalidState(Msg("pulp_changed"))
-                out = RollTalentService(tx).check(plan, user, guild_id=guild, channel_id=channel, declare=F.CON,
+                owner = hero.inv.owner_user_id
+                plan = F.hit_plan(tx, user, owner, iid, cid, guild, channel)
+                out = RollTalentService(tx).check(plan, owner, guild_id=guild, channel_id=channel, declare=F.CON,
                                                   request_id=f"insane_con:{preview_id}")
                 if out.replayed:
                     raise InvalidState(Msg("nb_used"))
@@ -91,10 +247,11 @@ def con_view(db_path, hero, damage, lang, preview_id):
             await _reply(interaction, localize(e.args[0], lang))
             return
         view.stop()
-        name = interaction.user.display_name
+        name = roll.investigator_name
         after = roll_view(db_path, roll, name, lang)
         kwargs = {"view": after} if after else {}
-        hold(after, await interaction.response.send_message(embed=roll_embed(db_path, roll, name, lang), **kwargs))
+        hold(after, await interaction.response.send_message(embed=roll_embed(db_path, roll, name, lang),
+                                                            ephemeral=cid is None, **kwargs))
     button.callback = press
     view.add_item(button)
     return view

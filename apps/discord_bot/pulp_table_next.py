@@ -187,9 +187,27 @@ def _insanity_gone(conn, target: Target, insanity: Optional[int]) -> bool:
                         (int(insanity),)).fetchone() is None
 
 
+def reopened_battered(conn, db_path, event_id, lang):
+    from cocbot.db import repo_investigators
+    from cocbot.pulp import data
+    row = conn.execute("SELECT e.investigator_id, e.campaign_id, b.condition_id, b.fallback_hp "
+                       "FROM battered_applications b JOIN campaign_events e ON e.event_id=b.hp_event_id "
+                       "WHERE e.event_id=? AND e.reverted_by_event_id IS NOT NULL "
+                       "AND NOT EXISTS (SELECT 1 FROM battered_applications WHERE previous_event=e.event_id)",
+                       (event_id,)).fetchone()
+    if not row:
+        return None
+    target = Target(repo_investigators.get(conn, row[0]), row[1])
+    table = "bout_summary" if target.inv.is_pulp else "bout_summary_7e"
+    entry = next(e for e in data.tables()[table].entries if e.low == 3)
+    view = TableNextView(db_path, lang, target, entry)
+    view.previous_event, view.insanity_at_roll, view.halve_from = event_id, row[2], row[3]
+    return view
+
+
 def apply_changes(db_path: str, actor_id: object, target: Target, changes: Sequence[TE.Change], reason: str,
                   lang: str, views: Optional[list] = None, halve_from: Optional[int] = None,
-                  insanity: Optional[int] = None) -> str:
+                  insanity: Optional[int] = None, previous_event=None) -> str:
     """T3: write the changes and return the text to post. In a campaign: current values through `keeper_adjust` (the
     actor must be one of its Keepers; logged in its history), POW through the sheet's writer and a history line.
     Outside one: the actor must own the investigator; the sheet's writers. Raises the writers' refusals. Lanes S1, S2:
@@ -209,6 +227,12 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
             svc = CampaignService(conn)
             svc.require_keeper(actor_id, target.campaign_id)
             inv = svc.entry(actor_id, target.campaign_id, target.inv.id).investigator
+            if previous_event is not None and not conn.execute(
+                    "SELECT 1 FROM campaign_events e JOIN battered_applications b ON b.hp_event_id=e.event_id "
+                    "WHERE e.event_id=? AND e.campaign_id=? AND e.investigator_id=? AND e.reverted_by_event_id "
+                    "IS NOT NULL AND NOT EXISTS (SELECT 1 FROM battered_applications WHERE previous_event=e.event_id)",
+                    (previous_event, target.campaign_id, inv.id)).fetchone():
+                raise InvalidState(Msg("nb_used"))
             if _insanity_gone(conn, target, insanity):      # batch 16 S-3: the bout's insanity is no longer held
                 raise InvalidState(Msg("b16s_battered_gone", name=inv.name))
             raw = {}
@@ -234,6 +258,9 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 with table_result(), (not_a_hit() if halving else _nothing()):      # fix FX16C, FC-2
                     res = keeper_adjust(conn, actor_id, target.campaign_id, inv.id, raw, reason[:200],
                                         rolled=True)    # fix FX16N, N-2: the table's dice: Mythos Hardened halves
+                if halving and res.hp_event_id is not None:
+                    conn.execute("INSERT INTO battered_applications(hp_event_id,previous_event,condition_id,fallback_hp) "
+                                 "VALUES (?,?,?,?)", (res.hp_event_id, previous_event, insanity, halve_from))
                 from apps.discord_bot.sanity_day_views import follow
                 news_lines, view, news = follow(db_path, actor_id, target.campaign_id, inv.id, res.san_event, lang)
                 if views is not None:           # lane MS: a dying hero's buttons too (joined in _apply)
@@ -332,6 +359,7 @@ class TableNextView(discord.ui.View):
         # The bout's HP are the fallback if History cannot reconstruct the onset.
         self.halve_from: Optional[int] = None
         self.insanity_at_roll: Optional[int] = None
+        self.previous_event = None
         if any(c.halve and c.field == "hp" for c in self.changes):
             self.halve_from = resource_value(target.inv, "hp")
             if target.campaign_id is not None:
@@ -432,7 +460,8 @@ class TableNextView(discord.ui.View):
         views: list = []
         try:
             text = apply_changes(self.db_path, interaction.user.id, self.target, self.changes, self.entry.name,
-                                 self.lang, views, halve_from=self.halve_from, insanity=self.insanity_at_roll)
+                                 self.lang, views, halve_from=self.halve_from, insanity=self.insanity_at_roll,
+                                 previous_event=self.previous_event)
         except CharacterError as e:
             self.used.discard(id(b))
             await reply_error(interaction, e, self._ctx(interaction))

@@ -127,11 +127,8 @@ async def reply(client, interaction) -> None:
 
 
 def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object, display_name: str, lang: str):
-    """B-2: (the roll's view carrying only its Roll damage, or None; a line to show instead, or None) for the caller's
-    own roll under /rolls roll:<n>. The view is the roll post's own (roll_views.LuckButtonView, its damage button and
-    present checks: damage_choices here, the roller, the campaign gate and roll_damage at the press, then the damage
-    post's Apply). Offered only while no damage was rolled from it, and only in the roll's own channel, where the damage
-    is posted (elsewhere a line says where); nothing else of the roll's post is attached again."""
+    """Recover unrolled damage and outstanding rulings in the original channel.
+    Only the roller or a campaign Keeper may retrieve the controls."""
     from apps.discord_bot.combat_views import opposed_damage, damage_choices, damage_gate, may_roll_damage
     from apps.discord_bot.roll_views import LuckButtonView
     from cocbot import combat as C
@@ -144,6 +141,18 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
         # it for an absent player: combat_views.may_roll_damage), and the winning side of an opposed roll
         if roll is None or not may_roll_damage(conn, roll, user_id):
             return None, None
+        if (not roll.private and roll.channel_id is not None and str(roll.channel_id) == str(channel_id)
+                and roll.campaign_id is not None and roll.luck_scope == "campaign"):
+            from apps.discord_bot.roll_views import roll_view
+            from cocbot.campaigns.standing import refusal
+            from cocbot.pulp import runs
+            if not refusal(conn, roll.campaign_id, roll.investigator_id):
+                recovered = roll_view(db_path, roll, roll.investigator_name, lang, recovery=True)
+                if recovered:
+                    if runs.augmented(conn, roll) == runs.WAIT:
+                        return recovered, render("fx17b2_wait", lang, id=roll.id)
+                    if not getattr(recovered, "run_buttons", None):
+                        return recovered, None
         opposed = roll.opposed_of is not None
         damage = damage_choices(conn, roll, opposed)
         if not damage or C.damage_rolled(conn, roll.id):

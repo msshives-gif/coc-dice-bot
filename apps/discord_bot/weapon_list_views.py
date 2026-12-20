@@ -204,8 +204,10 @@ class WeaponListView(OwnedView):
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
-        await interaction.response.edit_message(content=render("sw_d_list_added", self.ctx.lang, name=weapon.name),
-                                                embed=embed, view=view)
+        text = render("sw_d_list_added", self.ctx.lang, name=weapon.name)
+        if weapon.skill_key == "throw" and (weapon.ammo_capacity or 0) > 1:
+            text += "\n" + render("fx18p_carried", self.ctx.lang)
+        await interaction.response.edit_message(content=text, embed=embed, view=view)
 
     async def _back(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sheet_rest_views import render_weapons

@@ -124,7 +124,10 @@ def sheet_fields(entry: dict, ruleset: Optional[str], lang: str) -> Dict[str, ob
     writes none (a formula that writes DB or half DB decides by itself)."""
     v = values(entry, ruleset)
     from cocbot.characters.sheet_rest import CAPACITY_MAX, one_use
-    ammo = "1" if v.get("single_use") or one_use(v["ammo"]) else v["ammo"]
+    ammo = v["ammo"]
+    if v.get("single_use") or one_use(ammo):
+        from cocbot.combat import max_shots
+        ammo = str(max(1, max_shots(v["attacks"], v["skill"])[0])) if v["skill"] == "throw" else "1"
     capacity = int(ammo) if str(ammo or "").isdigit() else None
     writes_db = "DB" in v["damage"].upper()
     return {"name": v["zh"] if lang == "zh" else v["en"], "skill": v["skill"], "damage": v["damage"],

@@ -210,7 +210,7 @@ A failed check can be pushed once: a second and last try at the same goal, for w
 
 Two sides each roll their own skill or characteristic (not necessarily the same one); the better level of success wins, from critical down to regular, with a failure and a fumble level with each other; on the same level the higher skill or characteristic value wins; with the same value too it is an impasse, or both roll again (Keeper Rulebook pp. 90-91). An opposed roll cannot be pushed (p. 90), and bonus and penalty dice are meant mostly for opposed rolls (p. 91). Combat's own opposed rolls (fighting back, dodging) have further tie rules: section 13, "Opposed rolls that are attacks".
 
-* **Starting one.** `/check <subject> opposed:True`, with `bonus_penalty` if wanted: the check is rolled and posted with **Roll against**, which anyone but the roller can press for 30 minutes. No difficulty is set; `difficulty` and `hidden` are refused with it, nothing rolled, and so is `declare` for any talent except Insanely hard to hit on a Dodge or augmentation of a Dodge during that run (batch 16, lane T; the answering side declares it in the form's third field; docs/PULP.md "Insane talents in a fight"). Ours: an option of `/check`, not a new command, so the subject, its list and its matching are the ones `/check` has.
+* **Starting one.** `/check <subject> opposed:True`, with `bonus_penalty` if wanted, posts **Roll against**, which anyone but the roller can press for 30 minutes. Leave out `difficulty` and `hidden`. Either side can declare a matching insane talent that gives a free bonus die on a characteristic (Pulp pp. 77–78). Each roll's own failure carries its cost regardless of who wins. For a Keeper choice use `/rolls roll:<n>`. Dodge still allows Insanely hard to hit or augmentation during that run (docs/PULP.md "Insane talents in a fight"). The answering side declares in the form's third field.
 * **The other side.** The form asks for a subject and bonus or penalty dice (0 by default). The subject is a skill or characteristic of the presser's own investigator, matched as `/check` matches it, or a plain number for a non-player character's value. In a campaign's channel only a Keeper or assistant may type a number; a player answers with their investigator. Outside a campaign anyone may type a number (there is no Keeper there). The bot posts both sides (name, subject, value, dice, level) and the outcome. Long comparisons go in parts with the buttons on the last part. The opening roll loses its button and says which roll answered it.
 * **Once.** `cocbot/rolls/opposed.py` decides in the `BEGIN IMMEDIATE` transaction that writes the answer, from the stored rows: an opposed roll already answered gives the presser the stored result, and the starter cannot answer their own. A unique index refuses a second answer row as well.
 * **Storage.** Both sides are ordinary `rolls` rows. Migration 110 adds one column, `opposed_of`: the starter's own roll id on the side that started it, the starter's id on the answer. `attempt` and `parent_roll_id` stay for pushed rolls. In a campaign both rows carry the campaign, as any roll does; like any roll made since private rolls ended, they write no line of their own in the campaign history (section 6), and they change no HP, MP, Sanity or Luck. `/rolls` tags the first side "opposed, answered by #N" (or "not answered") and the answer "opposes #N".
@@ -436,8 +436,9 @@ What decides what:
   stands says the same. Nothing is tracked: the next `/check` fires, and the Keeper says when the gun works again. A Keeper's number roll made with a list gun is judged the same way. The Pulp spend of 10 Luck
   (`/pulp shrug_fumble`) stops the jam's trouble and leaves the shot a miss; since batch 15, lane L, a Pulp hero's post of
   that roll carries it as **Ignore the fumble** (section 13, "The Pulp 10 Luck on a fumble or a jam").
-- **Ammunition** (batch 15, lane A; `cocbot/combat_ammo.py`). A gun or bow with a numeric ammunition count, or
-  another weapon with a capacity and a numeric count, spends one round or use per attack. This includes
+- **Ammunition** (batch 15, lane A; `cocbot/combat_ammo.py`). Guns, bows, Throw and Demolitions weapons spend
+  one round or use per attack when ammunition is a number, even with a blank capacity. With no number a
+  throw or charge says its uses are uncounted. Other weapons need both a count and capacity. This includes
   either side of an opposed roll where the skill allows one. The count changes at the roll, hit or miss, in the
   roll's own transaction, and the roll's post says so ("Ammo 6 → 5 on the sheet"). A firearm or bow
   malfunction spends no ammunition. A thrown item or placed charge is spent even on a
@@ -454,7 +455,7 @@ What decides what:
   adds up to that many to the current numeric count. The reply shows what went in and how many rounds the gun holds.
   Charges and single-use items keep their refill button.
   The Keeper tracks time (Keeper Rulebook pp. 113, 405). Allow a round for up to two loose rounds or a clip
-  change, and two for a machine gun belt. After **+1**, the next shot fired with that sheet weapon reminds the
+  change, and two for a machine gun belt. Both the **+1** reply and the next shot with that sheet weapon remind the
   table of the penalty die if both actions fell in one round. Enter it yourself when it applies. A jam leaves the
   reminder pending. Another reload or a manual change of ammo or capacity replaces it.
   Our reading of the list uses its names in either language and aliases. Revolvers, shotguns, the two generic
@@ -656,8 +657,10 @@ What decides what:
   is blank (the field holds up to 999). Mace spray (Keeper Rulebook pp. 401, 406, Fighting (Brawl)) appears in
   both eras, unpriced in the 1920s and $10 in a modern game. It starts with 25 uses. Each attack spends one,
   and at zero the bot offers **Reload**. The table handles stun and eye protection. The list also counts the
-  single use of a Molotov cocktail, dynamite, a grenade, a shuriken or a Claymore mine. At zero, **Reload**
-  restores one use (Keeper Rulebook pp. 401, 405, Pulp Cthulhu p. 257). Where both books list a
+  single use of a Molotov cocktail, dynamite, a grenade or a Claymore mine. A one-use thrown weapon starts
+  with its maximum attacks per round, so a Shuriken starts and reloads at two (Pulp p. 257, our choice of
+  starting supply). Adding after an attack deducts the uses just spent. Set the actual supply on the sheet.
+  Migration 153 changes only Shuriken at 1 of 1 to 2 of 2. Where both books list a
   weapon the values are Pulp Cthulhu's, and a standard 7e investigator gets the Keeper Rulebook's where they differ;
   fx13c: the chooser's lines show the viewer's book's values too, and the card names the page whose values it shows
   and the other book's page (the double-barrelled 12-gauge is 1 under Pulp, Pulp Cthulhu p. 259, and 1 or 2 under

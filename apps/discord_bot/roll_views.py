@@ -180,7 +180,7 @@ def check_words(lang: str):
     return words
 
 
-def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optional["LuckButtonView"]:
+def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recovery=False) -> Optional["LuckButtonView"]:
     """The view for a roll message: the Luck button when Luck can be spent, and one button per talent part that
     can be applied to the roll now (lane T2, U5); None when there is neither."""
     from apps.discord_bot.pulp_next import fumble_cost, offer_fumble, offer_heal, offer_psychic
@@ -208,9 +208,8 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         from apps.discord_bot.pulp_run_views import controls
         run_buttons = controls(conn, roll, db_path, lang)
         n_damage = len(damage) + (3 if run_buttons else 0)
-        from cocbot.pulp.insane_failures import current
-        failure = current(conn, roll)
-        injury = failure.damage if failure else None
+        from cocbot.pulp.insane_failures import damage_due
+        injury = damage_due(conn, roll)
         eligible, display = _talents(conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(fatal)
                                      + int(bool(psychic)) + int(tick) + int(treat) + int(psyf or failed_therapy)
                                      + n_damage + bool(injury))
@@ -220,6 +219,12 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
         sanity = can_offer(conn, roll)          # lane Rs3: a participant's Sanity check, its loss not yet entered
         from apps.discord_bot.pulp_table_next import offer_bout
         bout = offer_bout(conn, roll)           # lane Nt, T6: a declared insane talent failed, a bout due
+    if recovery:
+        if not (fatal or injury or failed_therapy or psyf or bout or run_buttons):
+            return None
+        eligible = sanity = push = heal = tick = treat = False
+        fumble, psychic, damage = 0, "", ()
+        display = dataclasses.replace(display, buttons=())
     if (not eligible and not display.buttons and not sanity and not push and not fumble and not heal and not bout
             and not psychic and not tick and not treat and not psyf and not failed_therapy
             and not damage and not fatal and not run_buttons and not injury):
@@ -227,7 +232,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str) -> Optiona
     view = LuckButtonView(db_path, roll, display_name, lang, luck=eligible, applies=display.buttons, sanity=sanity,
                           push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick, treat=treat,
                           psy_fumble=psyf, damage=damage, fatal=fatal, injury=injury)
-    if patient is not None:
+    view.recovery = recovery    if patient is not None:
         from apps.discord_bot.pulp_next import treat_recorded
 
         async def apply_recorded(interaction):

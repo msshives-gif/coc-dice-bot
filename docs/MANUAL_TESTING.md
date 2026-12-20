@@ -646,8 +646,8 @@ Every line that shows a talent's effect starts with 🤖 Auto (the bot did it) o
    - [ ] The prompt: 🤖 Auto "the bot takes the Luck", then "Then yours to apply:" and a ✋ Manual line (take up to 5 off the damage before `/pulp wound`). The public post has both lines.
    - [ ] `/pulp talent_luck talent:resilient` is refused and names `/pulp sanity`.
 7. `/pulp wound damage:8`.
-   - [ ] A ✋ Manual line for Tough Guy (and for Insane constitution, if held); HP drops by 8 (`apply:False` changes nothing).
-   - [ ] With Insane constitution, preview a fresh 8 damage with `apply:False`. **Roll CON** leaves HP alone. Success shows 4 to enter. Failure shows 8 and rolls 1D3 rounds. Only a campaign Keeper can apply the 8, once.
+   - [ ] With Insane constitution, HP waits for the choice. **Take it as it is** takes 8. On a fresh hit, **Roll CON** takes 4 on success or 8 on failure and reports the 1D3 rounds on failure. Try a Keeper press too.
+   - [ ] With `apply:False`, **Roll CON** leaves HP alone. **Apply** takes 4 on success or 8 on failure, once. In a campaign only the Keeper can apply the 8.
 8. `/pulp talents` and `/character view`.
    - [ ] Each talent listed part by part, each part with its tag (or "Creation") and its command; on the sheet each talent shows 🤖 and/or ✋.
 9. Repeat 2 and 6 with `/language` set to 简体中文 and to bilingual.
@@ -973,7 +973,7 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] The sheet's count went down once, at the roll; neither the Luck spend, the replacement roll nor the damage takes another.
 3. A: the weapons page, pick the revolver, set ammo 0 with **Edit** (`1 (3) ; 0 ; 100 ;  ; 6`), then **Reload** on the weapons page; `/check Handgun shots:3` with ammo 2; `/check Handgun opposed:True` with ammo 0.
    - [ ] Name a hand-entered Handgun “Webley Mk VI” and check that **Full**, **+1** and **+2** are offered. A magazine-fed handgun offers only **Full**.
-   - [ ] **Reload** then **+2** shows 2/6. The refusal for three shots names the two left. Choose **Reload** then **+1** there. Fire another gun, then fire the revolver twice. Only the first revolver shot shows the same-round penalty reminder. Neither shot gets an automatic penalty. Empty the gun and check that the opposed start offers **Reload** too.
+   - [ ] **Reload** then **+2** shows 2/6. The refusal for three shots names the two left. Choose **Reload** then **+1** there. Check for a same-round penalty die in that reply. Fire another gun, then fire the revolver twice. Only the first revolver shot shows the reminder. Neither shot gets an automatic penalty. Empty the gun and check that the opposed start offers **Reload** too.
    - [ ] Try the list's .45 automatic and Thompson. Both offer only **Full**. Mace spray still replenishes uses directly.
 4. A: from the weapons list add the 12-gauge (semi-auto) and the .25 derringer (1 barrel); `/check Rifle/Shotgun shots:2` with the 12-gauge, answered **Two targets**, then again answered **One target**; `/check Handgun` with the derringer three times; `/check Handgun` with the .45 revolver picked from the full list.
    - [ ] The 12-gauge shows "Magazine 5". Nothing is rolled before the question is answered. Two targets: shot 1 has no penalty die, shot 2 one, and Apply lets K give each hit to a different participant. One target: neither has a penalty die and Apply gives both hits to one participant. "Ammo 5 → 3" then "3 → 1". Each shot empties the derringer and the next shot is allowed without pressing Reload. The .45 from the list says no count is kept (not on the sheet).
@@ -1043,6 +1043,7 @@ Follow the steps in order: each leaves things as the next one expects.
 3. K: `/keeper recovery` for Bob with a Major Wound in Lamp; the week's CON roll fails; B pushes it to a success.
    - [ ] One public line says the push raised the roll and how much it healed (HP old → new); the history has the healing.
 4. In Lamp, K rolls a bout of madness (summary) for Bob until Battered.
+   - [ ] After applying, revert the HP line in History. K can apply again from the new post, once.
    - [ ] The result carries **Apply to Bob** for K only; pressed: HP halved, rounded down, one line in the history K can revert, and the post says it is the bout's, not a hit (no Major Wound, no CON roll, no mark; Keeper Rulebook p. 159). A second press says it was used.
 5. Ada holds Insane skill augmentation (`/pulp talent_add kind:insane`), Medicine 60, Cthulhu Mythos 10, no insanity mark. A: `/check Medicine declare:` (the augmentation offered) with an 08, then an 11, then a 70.
    - [ ] Each post compares the number with 12 (a fifth of 60) and with 10, saying met or not, and what that means (both: the goal; one: partial or flawed; neither: not reached); each takes 1 SAN off Ada (SAN old → new on the roll, a history line, the day's total below it). With a temporary insanity mark on Ada, no SAN is taken and the post says she is insane. A pushes the failed 70 to a failure: the post says the push is the same use and reminds K of at least 1D6 more SAN.
@@ -1064,6 +1065,7 @@ Follow the steps in order: each leaves things as the next one expects.
 6. K: `/keeper party what:Handgun` for Ada, **Roll**, list .45, leave the add offer open; Ada leaves Masks and joins another campaign; K presses **Add to the sheet**. Same with an empty .38 and K's **Reload**.
    - [ ] Both refused in words; Ada's sheet unchanged.
 ### Batch sixteen, lane B: buttons after a restart (A a player; Masks a Pulp campaign at #table C with A's Ada, a .38 revolver with rounds)
+   - [ ] Restart with a shot awaiting a ruling. A and K each open `/rolls roll:<n>` in C. Both see **Hit**, **Miss** and **End of fight**. Only K can give the ruling. Check the same lookup for fatal treatment, injury, month and bout choices.
 1. A: `/check Handgun weapon:.38 revolver` until it hits; do not press **Roll damage**. Restart the bot.
    - [ ] A presses **Roll damage**: a private reply says the bot has restarted since the post, says to keep the original roll, points to `/rolls roll:<number>` for damage and names `/roll`, `/keeper adjust` and `/keeper panel` for healing, treatment, Tough Guy and Wakes up, and the post's buttons are gone. No "This interaction failed".
 2. A: `/rolls roll:<that roll>` in C, then in another channel.
@@ -1142,6 +1144,6 @@ Follow the steps in order: each leaves things as the next one expects.
 3. E: `/check Brawl opposed:True`; A presses **Roll against**, types Dodge and, in the third field, Insanely hard to hit.
    - [ ] The comparison says the run starts. Again with A's Dodge failing: the comparison says the run ends and Erin's **Roll damage** is rolled as an Extreme success with a line saying why.
 4. A: `/check Dodge opposed:True declare:Insanely hard to hit`; `/check STR opposed:True declare:Insane strength`.
-   - [ ] The first works; the second is refused in words, nothing rolled.
+   - [ ] Give Ada Insane strength for the second check. Both declarations work. A failed STR roll shows the injury and where K can apply it.
 5. B in Lamp: `/check Handgun shots:2 declare:Insane accuracy`.
    - [ ] Refused: talents are Pulp only. Steps 1 and 3 once more in 简体中文.

@@ -125,6 +125,18 @@ class BatteredTests(rs.RsBase):
         view = self.table("bout_summary", 3, 6, inv="Ada")
         self.assertIn("HP 22 → 8", self.press(view.apply_button))
 
+    def test_history_reopens_battered_with_its_original_fallback(self):
+        from apps.discord_bot.pulp_table_next import reopened_battered
+        from cocbot.campaigns.service import CampaignService
+        self.put(hp=16)
+        view = self.table("bout_summary", 3, 6, inv="Ada")
+        self.kadjust(hp="-4")
+        self.press(view.apply_button)
+        event = self.last_event()
+        CampaignService(self.reader).revert(KEEPER, self.cid, event)
+        again = reopened_battered(self.reader, self.db, event, "en")
+        self.assertIn("HP 12 → 8", self.press(again.apply_button))
+
     def test_battered_halves_the_hit_points_at_the_roll_and_never_takes_the_last(self):
         """S-3: rolled at 15, 6 lost before Apply: 9 -> 7 (half of 15). Rolled at 1: nothing taken."""
         self.put(hp=15)

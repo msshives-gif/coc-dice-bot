@@ -54,12 +54,20 @@ class LaneDTests(rs.RsBase):
                                                  attacks="全自动射击", damage="1D8")
         self.assertIn("bullets:", self.check(ALICE, TABLE, "Handgun", weapon="Pistol"))
 
-    def test_a_fumbled_shuriken_is_spent(self):
+    def test_throws_spend_a_typed_count_without_capacity(self):
+        from cocbot.characters.sheet_rest import SheetRestService
+        SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name="Darts", skill="Throw",
+                                                 damage="1D4", attacks="2", ammo="3")
+        self.check(ALICE, TABLE, "Throw", 1, 1, 1, 1, 1, 1, 1, 1, weapon="Darts", shots=2)
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='Darts'"), [("1",)])
+
+    def test_shuriken_can_fire_at_rate_and_a_fumble_spends_one(self):
         from cocbot import weapon_list
         from cocbot.characters.sheet_rest import SheetRestService
         fields = weapon_list.sheet_fields(weapon_list.get("shuriken"), "pulp", "en")
         SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, **fields)
-        self.check(ALICE, TABLE, "Throw", 0, 0, weapon="Shuriken")
+        self.check(ALICE, TABLE, "Throw", 0, 0, 0, 5, 8, 8, weapon="Shuriken", shots=2)
+        self.assertEqual(len(self.rolls()), 2)
         self.assertIn("No uses remain", self.check(ALICE, TABLE, "Throw", weapon="list:shuriken"))
 
     def test_machine_pistol_burst_uses_submachine_gun_and_singles_use_handgun(self):

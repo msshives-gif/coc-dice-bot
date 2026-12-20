@@ -593,6 +593,10 @@ async def _redraw_roll(parent, message) -> None:
         roll = RollService(conn)._get(parent.roll_id)
     if roll is None:
         return
+    if getattr(parent, "recovery", False):
+        parent.message = message
+        await drop_buttons(parent)
+        return
     view = roll_view(parent.db_path, roll, parent.display_name, parent.lang)
     try:
         await message.edit(embed=roll_embed(parent.db_path, roll, parent.display_name, parent.lang, parent.extra_lines),
@@ -1597,6 +1601,24 @@ class SoakView(OwnedView):
             await reply_error(interaction, e, ctx)
             return
         absorbed = damage - taken          # fix run FX15T, T-7: only what this hit really lost is used of the payment
+        from cocbot.pulp.insane_failures import CON
+        if taken and CON in hero.inv.talents:
+            from apps.discord_bot.pulp_failures import wound_choice
+
+            def reserve(tx):
+                from cocbot.characters.service import InvalidState
+                from cocbot.pulp import tough_guy as TG
+                if self.event_id is not None and absorbed:
+                    p = TG.payment(tx, hero.ctx.campaign.id if hero.ctx else None, hero.inv.id)
+                    if p is None or p.event != int(self.event_id) or p.left < absorbed:
+                        raise InvalidState(Msg("b15t_receipt_used"))
+                    TG.record(tx, TG.USE, p, hero.inv.id, self.ctx.owner_id, absorbed)
+
+            note = render("tg_note", lang, name=hero.inv.name, damage=damage, off=absorbed, taken=taken)
+            view = wound_choice(ctx.db_path, lang, hero, taken, interaction, reserve=reserve, lead=note)
+            self.used = True
+            await interaction.response.send_message(view.prompt(taken), view=view, ephemeral=hero.ctx is None)
+            return
         reserved = self._take(hero, absorbed) if self.event_id is not None and absorbed else None
         if reserved is False:           # batch 15, lane T: the post's buttons drew on the payment meanwhile
             await _say(interaction, f"⚠️ {render('b15t_receipt_used', lang)}")

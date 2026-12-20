@@ -114,8 +114,8 @@ def reopened_roll(conn, event_id):
 
 def luck_refusal(conn, roll):
     from cocbot.pulp.table_effects import bout_done
-    if roll.rules.ruleset == PULP and roll.campaign_id is not None:
-        if bout_done(conn, roll.id):         # said first: applied() counts the bout too, and its words are the bout's
+    if roll.rules.ruleset == PULP:
+        if roll.campaign_id is not None and bout_done(conn, roll.id):
             return "fx17c2_bout_settled"
         if applied(conn, roll):
             return "fx17x_injury"
@@ -123,7 +123,7 @@ def luck_refusal(conn, roll):
 
 
 def remember_hit(conn, roll, damage):
-    """Keep the preview amount even on success so a redraw can show how much to enter."""
+    """Keep the amount even on success so a redraw can show the reduction."""
     conn.execute("INSERT INTO insane_failures(roll_id, result_json, incoming) VALUES (?, '{}', ?) "
                  "ON CONFLICT(roll_id) DO UPDATE SET incoming=excluded.incoming", (roll.id, damage))
 
@@ -135,26 +135,96 @@ def resisted_hit(conn, roll):
     return row[0] if row else None
 
 
-def apply(conn, roll_id, actor, request_id):
+def hit_plan(conn, actor, owner, iid, cid, guild, channel, *, private=False):
+    """A Keeper acts on the named participant's CON, never the Keeper's own active hero."""
+    from cocbot.campaigns.checks import CheckPlan, plan_check
+    from cocbot.campaigns.service import CampaignContext, CampaignService
+    from cocbot.campaigns.standing import require, require_pulp
+    from cocbot.characters.check_target import resolve_check_target
+    require(conn, cid, iid)
+    require_pulp(conn, cid)
+    if cid is None:
+        if str(actor) != str(owner):
+            raise InvalidState(Msg("pulp_changed"))
+        plan = plan_check(conn, owner, guild, channel, "CON", hidden=True)
+        if plan.campaign or not plan.target.investigator or plan.target.investigator.id != iid:
+            raise InvalidState(Msg("pulp_changed"))
+        return plan
+    svc = CampaignService(conn)
+    if str(actor) != str(owner):
+        svc.require_keeper(actor, cid)
+    here = svc.campaign_for_channel(channel)
+    if not private and (not here or here.id != cid):
+        raise InvalidState(Msg("pulp_changed"))
+    participant = svc._active_participant_of_user(cid, owner)
+    if not participant or participant.investigator_id != iid:
+        raise InvalidState(Msg("pulp_changed"))
+    inv = svc._view(participant)
+    version, rules = svc.channel_rules(cid)
+    ctx = CampaignContext(svc._campaign(cid), inv, participant, rules, version)
+    target = resolve_check_target(conn, owner, guild, "CON", investigator=inv)
+    return CheckPlan(target, rules, ctx.campaign, version, ctx, hidden=private)
+
+
+def damage_due(conn, roll):
+    """Only an unspent preview (success or failure) or a Keeper's choice of injury."""
+    from cocbot.pulp.table_effects import halved
+    if roll is None:
+        return None
+    incoming = resisted_hit(conn, roll)
+    if incoming:
+        return None if applied(conn, roll) else halved(incoming)
+    failure = current(conn, roll)
+    if failure and not failure.applied:
+        return failure.incoming if failure.key == CON else failure.damage
+    return None
+
+
+def settle(conn, roll, request_id, event=None):
+    # Immediate decisions belong to the source action (e.g. the combat post).
+    # Only a preview or standalone injury can reopen from its own HP line.
+    conn.execute("INSERT INTO insane_injuries(request_id, hp_event_id) VALUES (?, ?)", (str(request_id), event))
+    conn.execute("UPDATE insane_failures SET applied_request_id=?, applied_roll_id=? WHERE roll_id=?",
+                 (str(request_id), roll.id, _root(conn, roll)))
+
+
+def apply(conn, roll_id, actor, request_id, *, expected=None, guild=None, channel=None, reduce=None):
     """Under one_tx. As for /keeper adjust, a direct injury bypasses equipment and uses the wound rules."""
     from cocbot.campaigns.quick_adjust import keeper_adjust
     from cocbot.campaigns.standing import require_roll, require_pulp
     roll = RollService(conn)._get(roll_id)
-    failure = current(conn, roll)
-    if not failure or not failure.damage:
+    damage = damage_due(conn, roll) if roll else None
+    if not damage or (expected is not None and expected != damage):
         raise InvalidState(Msg("fx17d2_gone"))
     require_roll(conn, roll)
     require_pulp(conn, roll.campaign_id)
     if conn.execute("SELECT 1 FROM insane_injuries WHERE request_id=?", (str(request_id),)).fetchone():
         raise InvalidState(Msg("pulp_request_reused"))
-    res = keeper_adjust(conn, actor, roll.campaign_id, roll.investigator_id, {"hp": f"-{failure.damage}"},
-                        reason=str(Msg("fx17d2_reason", id=roll.id)))
+    reason = str(Msg("fx17d2_reason", id=roll.id))
+    if reduce:
+        # The Keeper chose an injury on STR or DEX. A CON preview is already resolved.
+        from cocbot.campaigns.service import CampaignService
+        CampaignService(conn).require_keeper(actor, roll.campaign_id)
+        damage = reduce(damage)
+        if not damage:
+            settle(conn, roll, request_id)
+            return None
+    if roll.subject_key == "CON" and roll.campaign_id is None:
+        from cocbot.pulp.service import PulpService
+        hit_plan(conn, actor, roll.user_id, roll.investigator_id, None, guild, channel)
+        res = PulpService(conn).wound_personal(actor, damage, guild, channel)
+        settle(conn, roll, request_id)
+        return res
+    if resisted_hit(conn, roll) and str(actor) == str(roll.user_id):
+        from cocbot.campaigns.quick_adjust import player_adjust
+        hit_plan(conn, actor, actor, roll.investigator_id, roll.campaign_id, guild, channel)
+        res = player_adjust(conn, actor, channel, {"hp": f"-{damage}"}, reason)
+    else:
+        res = keeper_adjust(conn, actor, roll.campaign_id, roll.investigator_id, {"hp": f"-{damage}"}, reason=reason)
     event = res.hp_event_id
     if event is None and res.zero_hit:
         # A hit at zero with no new mark still logged an hp_hit under this write lock.
         event = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
                              "AND kind='hp_hit'", (roll.campaign_id, roll.investigator_id)).fetchone()[0]
-    conn.execute("INSERT INTO insane_injuries(request_id, hp_event_id) VALUES (?, ?)", (str(request_id), event))
-    conn.execute("UPDATE insane_failures SET applied_request_id=?, applied_roll_id=? WHERE roll_id=?",
-                 (str(request_id), roll.id, failure.root))
+    settle(conn, roll, request_id, event)
     return res

@@ -208,7 +208,8 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
         parts.append(f"**{who}**")
     line = " · ".join(parts) + f" · {text}"
     if ev.reason:
-        line += f" — _{ev.reason}_"
+        from cocbot.ui.quick_adjust_text import reason_text
+        line += f" — _{reason_text(ev.reason, lang)}_"
     return line
 
 

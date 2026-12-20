@@ -74,10 +74,10 @@ class MagicChoice(OwnedView):
                 raise InvalidState(Msg("changed_while_confirming", field=f.upper(), current=current, expected=expected))
         return inv
 
-    def _write(self, conn, pay, with_san):
+    def _write(self, conn, pay, with_san, values=None):
         from cocbot.campaigns.sanity_day import assess
         self._validate(conn, pay)
-        raw = dict(self.raw)
+        raw = dict(self.raw if values is None else values)
         if not with_san:
             raw.pop("san", None)
         actor = self.ctx.owner_id
@@ -95,7 +95,7 @@ class MagicChoice(OwnedView):
         return result, news, public
 
     async def _choose(self, interaction, pay):
-        from apps.discord_bot.adjust_commands import _ask_bout, _post
+        from apps.discord_bot.adjust_commands import _ask_bout, _post, hit_choice
         ctx = self.ctx
         if not await self.interaction_check(interaction):
             return
@@ -113,8 +113,13 @@ class MagicChoice(OwnedView):
             with get_conn(ctx.db_path) as db, one_tx(db) as conn:
                 inv = self._validate(conn, pay)
                 bout = typed_loss_bout(conn, self.cid, self.iid, self.raw.get("san"))
+                here = CampaignService(conn).campaign_for_channel(ctx.channel_id)
+                private = self.quiet or not here or here.id != self.cid
                 if not bout:
-                    out = self._write(conn, pay, True)
+                    offer = hit_choice(conn, ctx, interaction, self.cid, inv, self.raw,
+                                       lambda tx, v: self._write(tx, pay, True, v), post, private=private)
+                    if not offer:
+                        out = self._write(conn, pay, True)
         except CharacterError as exc:
             await reply_error(interaction, exc, ctx)
             return
@@ -122,6 +127,10 @@ class MagicChoice(OwnedView):
         self.stop()
         if bout:
             await _ask_bout(ctx.db_path, interaction, ctx, self.cid, self.iid, inv.owner_user_id, inv.name, bout,
-                            self.raw, lambda tx, yes: self._write(tx, pay, yes), post, public=not self.keeper)
+                            self.raw, lambda tx, yes, v=None: self._write(tx, pay, yes, v), post,
+                            public=not self.keeper, private_hit=private)
+        elif offer:
+            view, text = offer
+            await interaction.response.send_message(text, view=view, ephemeral=private)
         else:
             await post(interaction, out, None)
