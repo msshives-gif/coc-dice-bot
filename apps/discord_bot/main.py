@@ -35,6 +35,8 @@ DIFFICULTY_CHOICES = [app_commands.Choice(name="Regular", value="regular"),
                       app_commands.Choice(name="Hard", value="hard"),
                       app_commands.Choice(name="Extreme", value="extreme")]
 # lane CB: a ranged check's band (cocbot.combat.BANDS; Keeper Rulebook p. 112)
+NEED_CHOICES = [app_commands.Choice(name="Both must succeed", value="both"),     # batch 16 R: a combined roll
+                app_commands.Choice(name="Either is enough", value="either")]
 RANGE_CHOICES = [app_commands.Choice(name="Normal (base range)", value="normal"),
                  app_commands.Choice(name="Long (up to twice: Hard)", value="long"),
                  app_commands.Choice(name="Very long (up to four times: Extreme)", value="very_long"),
@@ -240,8 +242,10 @@ def register_commands(bot: CocBot) -> None:
         bullets="Automatic fire (Submachine Gun, Machine Gun, burst or auto weapons): how many bullets",
         shots="Several shots in one round with one weapon (a handgun's 1 (3), a shotgun's 1 or 2): how many",
         weapon="The weapon (asked otherwise): one of your sheet's weapons, or one from the full list",
+        also="Combined roll: a second skill or characteristic of yours the same one roll is compared with",
+        need="Combined roll: both must succeed (default), or either is enough",
     )
-    @app_commands.choices(difficulty=DIFFICULTY_CHOICES, range=RANGE_CHOICES)
+    @app_commands.choices(difficulty=DIFFICULTY_CHOICES, range=RANGE_CHOICES, need=NEED_CHOICES)
     async def check(
         interaction: discord.Interaction,
         target_or_skill: str,
@@ -255,14 +259,28 @@ def register_commands(bot: CocBot) -> None:
         bullets: Optional[app_commands.Range[int, 1, 100]] = None,
         shots: Optional[app_commands.Range[int, 1, 10]] = None,
         weapon: Optional[str] = None,
+        also: Optional[str] = None,
+        need: Optional[app_commands.Choice[str]] = None,
     ) -> None:
         from cocbot.i18n import render
         from cocbot.preferences import get_language
         args = CheckArgs(target_or_skill, bonus_penalty, difficulty.value if difficulty else "regular", talents, hidden,
                          declare, range.value if range else None, int(bullets or 0), int(shots or 0),
-                         (weapon or "").strip() or None)
+                         (weapon or "").strip() or None, also=(also or "").strip() or None,
+                         need=need.value if need else "both")
         with get_conn(bot.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+        if args.also:                           # batch 16 R: a combined roll is no attack, no opposed roll, no talent
+            from cocbot.rolls.combined import not_with
+            with_ = not_with(opposed=opposed, bullets=bullets, shots=bool(shots and shots > 1), range=range,
+                             weapon=args.weapon, declare=(declare or "").strip())
+            if with_ is not None:
+                await interaction.response.send_message(f"❌ {render('b16r_not_with', lang, option=with_)}",
+                                                        ephemeral=True)
+                return
+        elif need is not None:                  # batch 16 R: need: alone asks for nothing; said, not ignored
+            await interaction.response.send_message(f"❌ {render('b16r_need_alone', lang)}", ephemeral=True)
+            return
         if shots and shots > 1 and (bullets or opposed):     # sweep D: several shots are neither
             await interaction.response.send_message(f"❌ {render('sw_d_shots_not_with', lang)}", ephemeral=True)
             return
@@ -422,6 +440,13 @@ def register_commands(bot: CocBot) -> None:
                 name = e["zh"] if lang == "zh" else e["en"]
                 out.append(app_commands.Choice(name=f"📜 {name}"[:100], value=f"{P.LIST_PREFIX}{e['id']}"[:100]))
         return out[:25]
+
+    @check.autocomplete("also")
+    async def also_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
+        """Batch 16 R: the same subjects as target_or_skill, without a plain number."""
+        if current.strip().isdigit():
+            return []
+        return await check_autocomplete(interaction, current)
 
     @check.autocomplete("target_or_skill")
     async def check_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:

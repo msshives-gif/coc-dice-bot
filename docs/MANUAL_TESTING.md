@@ -1060,3 +1060,14 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] In C the detail carries **Roll damage**; pressed, the damage is posted in C with **Apply to…** for K, and the round count is unchanged. Elsewhere a line says to run it in the roll's channel. After the damage, `/rolls` shows no button.
 3. A fresh roll's buttons are pressed as usual right after the restart: one answer each, no restart reply.
 4. Once more in 简体中文 for step 1.
+### Batch sixteen, lane R: combined rolls (A a player, B a player; Masks a Pulp campaign at #table with A's Ada, Spot Hidden 60, Psychology 30, Luck 50; Lamp a standard 7e campaign with B's Bob, the same skills, Luck spending on)
+1. A: `/check Spot Hidden also:Psychology` until a roll between 31 and 60.
+   - [ ] The title names both, headed Failure; one line gives the number against Spot Hidden 60 (a success, ✅) and Psychology 30 (a failure, ❌), the next says both were needed and Psychology did not succeed. Buttons: **Push**, **Spend Luck…**, **Tick Spot Hidden**.
+   - [ ] **Spend Luck…** says it is priced against 30; Regular costs the roll less 30. After it the post shows both successes, headed Success; `/rolls` shows the line with "+ Psychology 30 (both needed)".
+2. A: the same with `need:Either is enough` and a roll between 31 and 60: headed Success, saying Spot Hidden succeeded. A roll of 20 with need Both: **Tick Spot Hidden + Psychology**, pressed, ticks both.
+3. A: a failed combined roll, **Push**: the pushed post compares the new number with both again.
+4. A: `also:` with `Fighting (Brawl)`, `SAN`, the same skill, `opposed:True`, `declare:`; and `need:` alone.
+   - [ ] Each is refused in words; nothing in `/rolls`.
+5. A (Psychic Power, Telekinesis 50, Throw 40): `/check Throw also:Telekinesis` failing on Throw.
+   - [ ] Rolled as Telekinesis + Throw, **Pay the cost** offered, no **Push**.
+6. B in Lamp: steps 1 and 2 in 简体中文; after a 20, **Tick**, then **Spend Luck…** to Hard: both ticks stay (standard 7e).

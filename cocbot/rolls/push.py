@@ -76,6 +76,10 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
         return Msg("cs_c_push_not_combat")
     if _attack(svc.conn, roll):                 # sweep C: a Throw made as an attack (Keeper Rulebook p. 85)
         return Msg("sw_c_push_attack")
+    from cocbot.rolls.combined import push_refusal as combined_refusal     # batch 16 R: a combined roll's second subject
+    why = combined_refusal(svc.conn, roll)
+    if why is not None:
+        return why
     from cocbot.pulp.psychic import suspended_use       # fix run Y, Y6: refused as the first roll would be now
     why = suspended_use(svc.conn, roll.investigator_id, roll.subject_key, roll.rules.ruleset)
     if why is not None:
@@ -92,7 +96,12 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
     aug = augmented_failed(svc.conn, roll)
     if (roll.met if aug is None else not aug):
         return Msg("push_not_failed")
-    if roll.natural_level == SuccessLevel.FUMBLE:
+    if roll.combined is not None:               # batch 16 R: the verdict of the dice as rolled
+        from cocbot.rolls.combined import natural_verdict
+        natural = natural_verdict(roll)
+    else:
+        natural = roll.natural_level
+    if natural == SuccessLevel.FUMBLE:
         return Msg("push_not_fumble")
     if _luck_paid(svc.conn, roll):
         return Msg("push_not_luck")

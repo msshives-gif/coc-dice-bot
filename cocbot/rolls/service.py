@@ -96,14 +96,21 @@ class Roll:
     pushed_by: Optional[int] = None                 # the pushed roll made from this one (cocbot/rolls/push.py)
     opposed_of: Optional[int] = None                # lane Po: the opposed roll this belongs to (its own id: it started it)
     opposed_by: Optional[int] = None                # lane Po: the roll that answered this opposed roll
+    combined: Optional[object] = None               # batch 16 R: a combined roll's second subject (cocbot.rolls.combined)
 
     @property
     def met(self) -> bool:
+        if self.combined is not None:               # batch 16 R: a combined roll follows its verdict
+            from cocbot.rolls.combined import verdict_level
+            return meets(verdict_level(self), self.difficulty)
         return meets(self.effective_level, self.difficulty)
 
     @property
     def headline(self) -> SuccessLevel:
         """The level the result is headed with (``headline_level``): a failure when the required level was missed."""
+        if self.combined is not None:               # batch 16 R: a combined roll is headed by its verdict
+            from cocbot.rolls.combined import verdict_level
+            return headline_level(verdict_level(self), self.difficulty)
         return headline_level(self.effective_level, self.difficulty)
 
     @property
@@ -155,6 +162,7 @@ class LuckStatus:
     current_luck: Optional[int]
     versus: Optional[int] = None     # fix run FX14L, FL-7: the number Luck is priced against when not the target
     augmented: Optional[Tuple[int, int]] = None     # fix FX15C, C-5: (a fifth of the skill, Cthulhu Mythos) priced against
+    combined: Optional[object] = None               # batch 16 R: a combined roll, priced against deciding_target
 
     @property
     def eligible(self) -> bool:
@@ -197,9 +205,11 @@ def _roll(r: sqlite3.Row, conn: Optional[sqlite3.Connection] = None) -> Roll:
         if r[29] is not None and int(r[29]) == int(r[0]):          # lane Po: the answer to an opposed roll started here
             opposed = conn.execute("SELECT roll_id FROM rolls WHERE opposed_of=? AND roll_id<>?",
                                    (int(r[0]), int(r[0]))).fetchone()
+        from cocbot.rolls.combined import read as combined_of      # batch 16 R
         return dataclasses.replace(_roll(r), **talent_facts(conn, int(r[0])),
                                    pushed_by=None if pushed is None else int(pushed),
-                                   opposed_by=None if opposed is None else int(opposed[0]))
+                                   opposed_by=None if opposed is None else int(opposed[0]),
+                                   combined=combined_of(conn, int(r[0]), r[21], r[22]))
     return Roll(int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], int(r[11]), r[12], r[13],
                 int(r[14]), json.loads(r[15]), int(r[16]), level_from_name(r[17]), from_json(r[18]), r[19], r[20],
                 r[21], r[22], int(r[23]), int(r[24]), level_from_name(r[25]), int(r[26]), r[27], r[28],
@@ -215,11 +225,13 @@ class RollService:
     # --- recording -------------------------------------------------------------------------
     def roll_check(self, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
                    channel_id: Optional[object] = None, bonus_penalty: int = 0,
-                   difficulty: str = REGULAR, commit: bool = True, pick=None, rounds: bool = True) -> Roll:
+                   difficulty: str = REGULAR, commit: bool = True, pick=None, rounds: bool = True,
+                   also=None) -> Roll:
         """Roll the dice for ``plan`` and store the result permanently. ``commit=False``: the caller owns the
         transaction (a talent declared with the roll is paid and recorded in the same one, lane T2). Batch 15, lane W:
         ``pick`` is the weapon picked before the roll (cocbot.combat_pick), stored with it. Lane A: with ``rounds`` (a
-        single attack) its round comes off a sheet gun's count here (cocbot.combat_ammo.take_round; 0 refuses)."""
+        single attack) its round comes off a sheet gun's count here (cocbot.combat_ammo.take_round; 0 refuses). Batch 16
+        R: ``also``, a combined roll's second subject (cocbot.rolls.combined.Combined), stored with the roll."""
         if difficulty not in DIFFICULTIES:
             raise ValidationError(Msg("difficulty_invalid", modes=", ".join(DIFFICULTIES)))
         dice = roll_d100_bonus_penalty_candidates(bp=bonus_penalty)
@@ -247,6 +259,13 @@ class RollService:
                 "bonus_penalty, dice_json, natural, natural_level, rules_json, rules_version, visibility, "
                 "effective, effective_level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", values)
             roll_id = int(cur.lastrowid)
+            record_label, record_level = target.label, level
+            if also is not None:                        # batch 16 R: the second subject, with the roll
+                from cocbot.rolls import combined as CR
+                CR.store(self.conn, roll_id, also)
+                second = roll_level(dice.chosen, int(also.target), difficulty, check_rules)
+                record_label = f"{target.label} + {also.label} {also.target} ({also.mode})"
+                record_level = CR._pick((level, second), also.mode)
             if pick is not None:                        # batch 15, lane W: the weapon, with the roll
                 from cocbot.combat_pick import check_live, store
                 check_live(self.conn, inv.id if inv else None, pick)    # fix run FX15W, W-2: edited or gone: refused
@@ -256,8 +275,8 @@ class RollService:
                     take_round(self.conn, roll_id, inv.id if inv else None, pick, target.key, dice.chosen)
             if plan.private and plan.context is not None:
                 self.campaigns.record_roll(
-                    plan.context, f"#{roll_id} {target.label} {target.value} ({difficulty}): "
-                                  f"{dice.chosen:02d} {level.name.lower()}", roll_id=roll_id, commit=False)
+                    plan.context, f"#{roll_id} {record_label} {target.value} ({difficulty}): "
+                                  f"{dice.chosen:02d} {record_level.name.lower()}", roll_id=roll_id, commit=False)
             if commit:
                 self.conn.commit()
         except Exception:
@@ -386,6 +405,12 @@ class RollService:
                                         natural_level=roll_level(roll.natural, versus, roll.difficulty, facts.rules))
         from cocbot.pulp.augment import luck_numbers    # fix FX15C, C-5: an augmented use prices against its two numbers
         augmented = luck_numbers(self.conn, roll)
+        if roll.combined is not None:                   # batch 16 R: priced against the value the verdict needs
+            from cocbot.rolls.combined import deciding_target
+            from cocbot.rolls.rules import roll_level
+            versus = deciding_target(roll)
+            facts = dataclasses.replace(facts, target=versus,
+                                        natural_level=roll_level(roll.natural, versus, roll.difficulty, facts.rules))
         if augmented is not None:
             from cocbot.rolls.rules import augmented_luck
             versus = None
@@ -419,7 +444,7 @@ class RollService:
                 why = "b14l_luck_int_roll"          # B14 L-7(c): Roll INT's post offers none (sweep S, S12), so /rolls agrees
             if why is not None:
                 reason, options = why, []
-        return LuckStatus(roll, reason, tuple(options), luck, versus, augmented)
+        return LuckStatus(roll, reason, tuple(options), luck, versus, augmented, roll.combined)
 
     def luck_status(self, user_id: object, roll_id: int) -> LuckStatus:
         return self._status(self.get(user_id, roll_id))
@@ -460,6 +485,9 @@ class RollService:
         option = next((o for o in status.options if o.difficulty == difficulty), None)
         if option is None:
             raise InvalidState(Msg("luck_not_enough"))
+        if roll.combined is not None:       # batch 16 R: the row keeps the first subject's own level at the new number
+            option = dataclasses.replace(option, level=luck_adjusted_level(option.effective, roll.target,
+                                                                           roll.rules.to_check_rules(), roll.difficulty))
         before = int(status.current_luck)  # type: ignore[arg-type]
         if roll.luck_scope != "campaign":
             touch(self.conn, roll.investigator_id, expect_rev)    # the personal sheet's Luck changes

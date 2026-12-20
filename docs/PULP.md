@@ -2109,3 +2109,10 @@ Other limits:
   roll's post is redrawn when someone else now has the lowest Luck, but a redraw does not ping them; the Tough Guy
   receipt paid from a hit's own post names no next step, and the points taken off are shown on that post, not on the
   receipt; the roll's heading names the subject as stored (`INT (characteristic)`), in English, in either language.
+- combined rolls (batch 16 R; docs/ROLLS.md section 15): the readings past "one roll, two values, both or either" are
+  the bot's own (difficulty and dice on the one roll, push allowed, Luck to the value the verdict needs, a tick per skill
+  that succeeded). A Keeper's party prompt cannot carry a second subject. Telekinesis with Throw is one roll against
+  both, not pushed, its cost asked as for any Telekinesis roll; the target's Dodge against it and the thrown object's
+  damage are the Keeper's (the bot does not compare a combined roll with an opposed one). A combined roll is never an
+  opposed roll, an attack, or a declared or after-roll talent; a CON roll the bot judges (docs "Rolls the bot judges")
+  made as a combined roll follows the verdict. Only two subjects: three or more are made as two rolls by the Keeper.

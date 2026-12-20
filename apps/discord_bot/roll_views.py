@@ -118,6 +118,8 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         steps = steps + combat_lines(conn, roll, lang)        # lane CB: the range asked; no weapon for damage
         from cocbot.pulp.augment import lines as augment_lines
         steps = steps + augment_lines(conn, roll, lang)       # batch 15 J-3: an augmented use, compared twice
+        from cocbot.rolls.combined import lines as combined_lines, title as combined_title
+        steps = combined_lines(roll, lang) + steps            # batch 16 R: a combined roll, against each value
         from cocbot.combat import combat_verdict
         verdict_note = combat_verdict(conn, roll)             # fx12b: a malfunction is never headed as a success
     if not buttons:
@@ -129,7 +131,7 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
     candidates = roll.dice.get("candidates") if roll.bonus_penalty else None
     inp = CheckEmbedInput(
         actor_name=actor,
-        skill_name_display=roll.subject_label,
+        skill_name_display=roll.subject_label if roll.combined is None else combined_title(roll),
         skill_value=roll.target,
         rolled=roll.natural,
         bp_dice=abs(roll.bonus_penalty),
@@ -514,8 +516,9 @@ def settled_already(db_path: str, roll_id: int, user_id: object, lang: str) -> O
         roll = RollService(conn)._get(int(roll_id)) if ev is not None else None
     if roll is None or not roll.luck_spent:
         return None
+    from cocbot.rolls.combined import shown_level           # batch 16 R: a combined roll's verdict
     return render("fx14l_luck_settled", lang, id=roll.id, cost=roll.luck_spent, natural=f"{roll.natural:02d}",
-                  effective=f"{roll.effective:02d}", level=render(f"lvl_{roll.effective_level.name}", lang),
+                  effective=f"{roll.effective:02d}", level=render(f"lvl_{shown_level(roll).name}", lang),
                   before=ev[0], after=ev[1])
 
 
@@ -605,8 +608,9 @@ class LuckConfirmView(discord.ui.View):
                     return
                 await _reply(interaction, settled_already(self.db_path, self.roll.id, user, self.lang) or _err(e, self.lang))
                 return
+            from cocbot.rolls.combined import shown_level         # batch 16 R: a combined roll's verdict
             done = render("luck_spent_done", self.lang, cost=r.luck_spent, natural=f"{r.natural:02d}",
-                          effective=f"{r.effective:02d}", level=render(f"lvl_{r.effective_level.name}", self.lang),
+                          effective=f"{r.effective:02d}", level=render(f"lvl_{shown_level(r).name}", self.lang),
                           before=result.luck_before, after=result.luck_after)
             if result.tick_withdrawn:            # lane B3: the Luck cost this roll the tick it had set
                 from apps.discord_bot.improvement_views import withdrawn_line
@@ -675,6 +679,8 @@ class CheckArgs:
     weapon: Optional[str] = None            # batch 15, lane W: /check weapon:, the weapon named up front
     pick: Optional[object] = None           # batch 15, lane W: the weapon picked (cocbot.combat_pick.Pick)
     same_target: Optional[bool] = None      # batch 15, lane A: a shotgun's two shots at one target (True) or two
+    also: Optional[str] = None              # batch 16 R: a combined roll's second subject (cocbot.rolls.combined)
+    need: str = "both"                      # batch 16 R: both must succeed, or either is enough
 
 
 class PickNeeded(Exception):
@@ -744,6 +750,31 @@ def difficulty_dropped_line(args, roll, lang: str) -> list:
     return [render("sw_s_regular_only", lang)]
 
 
+def combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang: str):
+    """Batch 16 R: (the plan to roll, its cocbot.rolls.combined.Combined) for /check also:, refused in words
+    (InvalidState) when the two cannot make a combined roll. A psychic power named second is rolled first, so its cost
+    is asked as for any roll of it."""
+    from apps.discord_bot.main import specialization_title
+    from cocbot.campaigns.checks import plan_check
+    from cocbot.i18n import Msg
+    from cocbot.rolls import combined as CR
+    other = specialization_title(conn, plan_check(conn, user_id, guild_id, channel_id, str(args.also),
+                                                  hidden=args.hidden), lang)
+    with_ = CR.not_with(bullets=args.bullets, shots=args.shots > 1, range=args.range, weapon=args.weapon,
+                        declare=args.declare and str(args.declare).strip())
+    if with_ is not None:
+        raise InvalidState(Msg("b16r_not_with", option=with_))
+    why = CR.plan_refusal(conn, plan.target, other.target)
+    if why is not None:
+        raise InvalidState(Msg(why))
+    first, second = plan.target, other.target
+    if CR.psychic_first(first, second):
+        plan, first, second = other, second, first
+    label = second.label
+    mode = args.need if args.need in CR.MODES else CR.BOTH
+    return plan, CR.Combined(second.kind, str(second.key), label, int(second.value), mode)
+
+
 def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel_id: Optional[object],
               args: CheckArgs, lang: str, request_id: Optional[object], *, declare: Optional[str] = None,
               keeper_picked: bool = False, pin: Optional[Tuple[int, int]] = None, picker: Optional[object] = None,
@@ -773,6 +804,9 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
                 except CharacterError:
                     raise PickWithdrawn() from None
         plan = specialization_title(conn, plan, lang)
+        also = None
+        if args.also and str(args.also).strip():    # batch 16 R: the second subject, read and checked before the dice
+            plan, also = combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang)
         bonus_penalty, difficulty = args.bonus_penalty, args.difficulty
         if regular_only(plan.target):           # sweep S, S9: Sanity and Luck rolls take no difficulty level
             difficulty = "regular"
@@ -782,7 +816,8 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
             if plan.target.kind != "skill" or not combat.ranged(conn, plan.target.key):
                 from cocbot.i18n import Msg
                 raise InvalidState(Msg("cb_range_not_ranged", skill=plan.target.label))
-        pick = args_pick(conn, plan, args, lang)     # batch 15, lane W: asked before anything is rolled
+        # batch 15, lane W: asked before anything is rolled (batch 16 R: a combined roll takes no weapon)
+        pick = args_pick(conn, plan, args, lang) if also is None else None
         if args.range:                      # batch 16, C2-5: a shotgun's shot keeps its difficulty (the pick's damage)
             from apps.discord_bot.combat_views import band_dice
             from cocbot import combat
@@ -795,7 +830,7 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
         out = RollTalentService(conn).check(
             plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=bonus_penalty,
             difficulty=difficulty, talents_on=args.talents, declare=declare if declare is not None else args.declare,
-            request_id=request_id, keeper_picked=keeper_picked, pick=pick)
+            request_id=request_id, keeper_picked=keeper_picked, pick=pick, also=also)
         if args.range and getattr(out, "roll", None) is not None:
             from cocbot import combat
             combat.record_range(conn, out.roll.id, args.range)

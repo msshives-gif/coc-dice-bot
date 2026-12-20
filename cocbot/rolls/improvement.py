@@ -104,10 +104,26 @@ def qualifies(conn: sqlite3.Connection, roll: Roll) -> bool:
     """The roll earns a tick for its roller's own finished investigator, on a skill it can hold."""
     if not roll.improvement_eligible or roll.investigator_id is None or not roll.subject_key:
         return False
+    return _holds(conn, roll, roll.subject_key)
+
+
+def tick_keys(conn: sqlite3.Connection, roll: Roll) -> list:
+    """Batch 16 R: every skill this roll earns a tick for: its own (qualifies) and, on a combined roll, the second
+    skill when it itself succeeded (cocbot.rolls.combined.second_earns)."""
+    keys = [roll.subject_key] if qualifies(conn, roll) else []
+    c = getattr(roll, "combined", None)
+    if c is not None and roll.investigator_id is not None:
+        from cocbot.rolls.combined import second_earns
+        if second_earns(roll) and _holds(conn, roll, c.key):
+            keys.append(c.key)
+    return keys
+
+
+def _holds(conn: sqlite3.Connection, roll: Roll, key: str) -> bool:
     inv = repo.get(conn, int(roll.investigator_id))
     if inv is None or str(inv.owner_user_id) != str(roll.user_id) or inv.status != STATUS_READY:
         return False
-    if holding_refusal(conn, inv, roll.subject_key) is not None:
+    if holding_refusal(conn, inv, key) is not None:
         return False
     from cocbot.combat import roll_malfunction
     if roll_malfunction(conn, roll) is not None:      # sweep C: the gun did not fire: no tick
@@ -135,13 +151,14 @@ def before_phase(conn: sqlite3.Connection, roll: Roll) -> bool:
 
 def offer(conn: sqlite3.Connection, roll: Roll, now: Optional[datetime] = None) -> bool:
     """Whether the roll's message carries the Tick button now."""
-    return (qualifies(conn, roll) and _age(roll, now) <= TICK_WINDOW_SECONDS and not before_phase(conn, roll)
-            and not is_ticked(conn, roll.investigator_id, roll.subject_key))      # type: ignore[arg-type]
+    return (_age(roll, now) <= TICK_WINDOW_SECONDS and not before_phase(conn, roll)      # batch 16 P1-3
+            # batch 16 R: any skill of a combined roll not yet ticked
+            and any(not is_ticked(conn, roll.investigator_id, k) for k in tick_keys(conn, roll)))  # type: ignore[arg-type]
 
 
 def shows_ticked(conn: sqlite3.Connection, roll: Roll) -> bool:
     """Whether the roll's message says its skill is ticked (by this roll or before it)."""
-    return qualifies(conn, roll) and is_ticked(conn, roll.investigator_id, roll.subject_key)  # type: ignore[arg-type]
+    return any(is_ticked(conn, roll.investigator_id, k) for k in tick_keys(conn, roll))     # type: ignore[arg-type]
 
 
 def _mark(conn: sqlite3.Connection, inv: Investigator, key: str, on: bool, roll_id: Optional[int] = None) -> bool:
@@ -161,19 +178,26 @@ def withdraw_unearned(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     """The tick this roll's Tick button set, taken back when the roll no longer earns it (Luck spent on it afterwards,
     a talent replacing it): the skill key when it was taken back, else None. A tick set by hand or by another roll is
     not touched. In the caller's transaction; no commit."""
-    r = conn.execute("SELECT investigator_id, skill_key FROM investigator_ticks WHERE roll_id=?",
-                     (int(roll_id),)).fetchone()
-    if r is None:
+    found = conn.execute("SELECT investigator_id, skill_key FROM investigator_ticks WHERE roll_id=? ORDER BY skill_key",
+                         (int(roll_id),)).fetchall()
+    if not found:
         return None
     roll = RollService(conn)._get(int(roll_id))
     from cocbot.combat import roll_malfunction
-    if roll is not None and earns(conn, roll) and roll_malfunction(conn, roll) is None:   # fx12b: nor a malfunction
+    keep = set()
+    if roll is not None and roll_malfunction(conn, roll) is None:      # fx12b: nor a malfunction
+        keep = ({roll.subject_key} if earns(conn, roll) else set())
+        if getattr(roll, "combined", None) is not None:                 # batch 16 R: each skill by its own result
+            keep |= set(tick_keys(conn, roll))
+    gone = [r for r in found if str(r[1]) not in keep]
+    if not gone:
         return None
-    conn.execute("DELETE FROM investigator_ticks WHERE roll_id=?", (int(roll_id),))
-    touch(conn, int(r[0]))                    # the sheet's tick list changed
+    for r in gone:
+        conn.execute("DELETE FROM investigator_ticks WHERE roll_id=? AND skill_key=?", (int(roll_id), str(r[1])))
+    touch(conn, int(gone[0][0]))              # the sheet's tick list changed
     from cocbot.specializations import drop_unused
     drop_unused(conn)
-    return str(r[1])
+    return "+".join(str(r[1]) for r in gone)     # batch 16 R: a combined roll's skills, "+"-joined
 
 
 def _begin(conn: sqlite3.Connection) -> None:
@@ -212,14 +236,17 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
         _named_again(conn, roll)
         if roll.luck_spent:                             # batch 16 P1-7 (KRB p. 99; Pulp Cthulhu p. 61)
             raise InvalidState(Msg("b16p1_tick_luck"))
-        if not qualifies(conn, roll):
+        keys = tick_keys(conn, roll)                # batch 16 R: a combined roll ticks each skill that earned it
+        if not keys:
             raise InvalidState(Msg("b3_tick_not_earned"))
         if _age(roll, now) > TICK_WINDOW_SECONDS:
             raise InvalidState(Msg("b3_tick_expired"))
         if before_phase(conn, roll):                    # batch 16 P1-3
             raise InvalidState(Msg("b16p1_tick_before_phase"))
         inv = repo.get(conn, int(roll.investigator_id))            # type: ignore[arg-type]
-        new = _mark(conn, inv, roll.subject_key, True, roll.id)      # type: ignore[arg-type]
+        new = False
+        for key in keys:
+            new = _mark(conn, inv, key, True, roll.id) or new      # type: ignore[arg-type]
         if new:
             touch(conn, inv.id)
     except Exception:
@@ -362,5 +389,5 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
 
 
 __all__ = ["Development", "Gain", "TICK_WINDOW_SECONDS", "before_phase", "develop", "earns", "holding_refusal", "is_ticked", "offer",
-           "opposed_earns", "qualifies", "set_tick", "shows_ticked", "tick_from_roll", "ticked", "ticks",
+           "opposed_earns", "qualifies", "set_tick", "tick_keys", "shows_ticked", "tick_from_roll", "ticked", "ticks",
            "withdraw_unearned"]

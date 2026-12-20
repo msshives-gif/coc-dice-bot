@@ -47,7 +47,7 @@ def skill_name(conn, key: str, lang: str) -> str:
 
 def tick_button(db_path: str, roll: Roll, lang: str) -> discord.ui.Button:
     with get_conn(db_path) as conn:
-        name = skill_name(conn, roll.subject_key or "", lang)
+        name = _names(conn, roll, lang)
     return discord.ui.Button(label=label("b3_btn_tick", lang, 80, skill=name), emoji="📈",
                              style=discord.ButtonStyle.success)
 
@@ -55,14 +55,23 @@ def tick_button(db_path: str, roll: Roll, lang: str) -> discord.ui.Button:
 def withdrawn_line(db_path: str, skill_key: str, lang: str) -> str:
     """The line saying the tick this roll had set is taken back (imp.withdraw_unearned)."""
     with get_conn(db_path) as conn:
-        return render("b3_tick_withdrawn", lang, skill=skill_name(conn, skill_key, lang))
+        # batch 16 R: a combined roll's skills come "+"-joined (imp.withdraw_unearned)
+        names = " + ".join(skill_name(conn, k, lang) for k in skill_key.split("+"))
+        return render("b3_tick_withdrawn", lang, skill=names)
+
+
+def _names(conn, roll: Roll, lang: str) -> str:
+    """Batch 16 R: the skill (or, on a combined roll, every skill) the roll's Tick sets."""
+    keys = imp.tick_keys(conn, roll) or [roll.subject_key or ""]
+    return " + ".join(skill_name(conn, k, lang) for k in keys)
 
 
 def tick_line(conn, roll: Roll, lang: str) -> Optional[str]:
     """The roll message's line once its skill is ticked (by this roll or before it), else None."""
     if not imp.shows_ticked(conn, roll):
         return None
-    return render("b3_ticked_line", lang, skill=skill_name(conn, roll.subject_key or "", lang))
+    keys = [k for k in imp.tick_keys(conn, roll) if imp.is_ticked(conn, roll.investigator_id, k)]   # batch 16 R
+    return render("b3_ticked_line", lang, skill=" + ".join(skill_name(conn, k, lang) for k in keys))
 
 
 async def _tick(db_path: str, interaction, roll_id: int):
@@ -79,7 +88,7 @@ async def _tick(db_path: str, interaction, roll_id: int):
         return None
     if not new:
         with get_conn(db_path) as conn:
-            name = skill_name(conn, roll.subject_key or "", lang)
+            name = _names(conn, roll, lang)
         await _private(interaction, render("b3_tick_already", lang, skill=name))
         return None
     return roll

@@ -198,7 +198,7 @@ Two sides each roll their own skill or characteristic (not necessarily the same 
 
 ## 10. Out of scope
 
-Sanity loss beyond the Keeper's **Sanity loss** button on a participant's SAN check (docs/CAMPAIGNS.md section 7), combat, combined rolls.
+Sanity loss beyond the Keeper's **Sanity loss** button on a participant's SAN check (docs/CAMPAIGNS.md section 7), combat. Combined rolls: section 15.
 
 ## 11. `/roll`: dice that are not checks
 
@@ -716,3 +716,38 @@ any other method.
   drafts keep the point budgets (that skill step is the Pulp book's).
 - A campaign cannot yet limit which methods its drafts use (it would be a new campaign rule with its own checks on
   every creation screen).
+
+## 15. Combined rolls (batch 16 R, `cocbot/rolls/combined.py`)
+
+The Keeper may ask for one roll judged against two skills: ONE percentile roll, compared with each, and the Keeper says
+whether both must succeed or either is enough (Keeper Rulebook pp. 55, 92, 407; Investigator Handbook p. 97). The books
+say nothing more of such a roll; everything below past that is the bot's reading.
+
+* **Asking.** `/check <subject> also:<second subject> need:` (Both must succeed, the default, or Either is enough). The
+  second subject is a skill or characteristic of the same investigator, matched as `/check` matches the first (its
+  own list in the box). Refused in words, nothing rolled: a plain number, Sanity or Luck on either side, the same
+  subject twice, a weapon skill but Throw (Fighting, Firearms and the like are attacks; Throw without a weapon is not,
+  and asks no weapon), and `also:` with `opposed:`, `bullets:`, `shots:` above 1, `range:`, `weapon:` or `declare:`
+  (an attack, an opposed roll, a declared talent, Insane skill augmentation among them). `need:` without `also:` is
+  refused too. `hidden:` passes through as for any check.
+* **The roll.** One roll with the typed difficulty and bonus or penalty dice (and the automatic talent die the first
+  subject would get), stored as an ordinary `rolls` row for the first subject; migration 137 adds `roll_combined`,
+  one row per first roll: the second subject, its value at the roll and the mode. A pushed roll reads its first roll's
+  row, so `/rolls`, the detail and every later press read the same verdict. A psychic power named second is rolled as
+  the first subject, so its cost is asked as for any roll of it.
+* **Judging.** Each value gets its own level of success from the same number at the asked difficulty (a fumble by
+  each value's own range). The verdict is the lower level of the two when both are needed and the higher when either is
+  enough: the one decision (`verdict_level`) behind `Roll.met` and the heading, so Push, the next-step buttons and
+  the Keeper's private record follow the verdict. The post shows the roll against each value with its level and then
+  the verdict in words; `/rolls` tags the line with the second subject and the mode.
+* **Push.** Allowed as for any failed check (the book does not forbid it; the owner's rule for judged rolls): the
+  pushed roll is again one roll against both. A fumble of the verdict is not pushed. Refused also where the second
+  subject is never pushed on its own (Dodge, a combat skill) and for Telekinesis with Throw (Pulp Cthulhu p. 85).
+* **Luck.** Priced against the value the verdict needs: the lower when both are needed, the nearer (the higher) when
+  either is enough; the prompt says which. Every other Luck rule and limit is unchanged; the roll row keeps the first
+  subject's own level at the bought number.
+* **Ticks.** Each skill that itself succeeded on the roll earns its check by `improvement_check_earned` (so under Pulp
+  rules no tick once Luck was spent, the bonus-die rule, the campaign's tick rule); one **Tick** button ticks every
+  skill the roll earned, and Luck or a replacement takes back each one it no longer earns. A characteristic earns
+  none, as always.
+* **Talents.** No talent part is applied to a combined roll after it (no buttons; the command refuses in words).

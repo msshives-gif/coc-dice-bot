@@ -468,7 +468,7 @@ class RollTalentService:
               channel_id: Optional[object] = None, bonus_penalty: int = 0, difficulty: str = "regular",
               talents_on: bool = True, declare: Optional[str] = None,
               request_id: Optional[object] = None, expect_rev: Optional[int] = None,
-              keeper_picked: bool = False, pick=None) -> CheckOutcome:
+              keeper_picked: bool = False, pick=None, also=None) -> CheckOutcome:
         """/check: the declared part (if any) acts on the roll being made, then the automatic talent die as
         before (at most one, within the limit), then the roll is made; Luck paid, roll and talent rows are written
         in one transaction. A replayed interaction returns the roll it made. A part paid from the personal sheet's
@@ -515,7 +515,7 @@ class RollTalentService:
             if declared is not None and declared[0].part.luck:
                 luck = self._pay(user_id, guild_id, channel_id, inv, declared[0].talent, request_id, expect_rev)
             roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=net,
-                                         difficulty=difficulty, commit=False, pick=pick)
+                                         difficulty=difficulty, commit=False, pick=pick, also=also)
             for h in auto:
                 self._insert(roll.id, h.talent, h.part.id, "auto", "bonus_die" if added else None, 0, None, user_id,
                              None)
@@ -599,6 +599,8 @@ class RollTalentService:
         if roll.rules.ruleset != PULP or roll.investigator_id is None:
             return Msg("rt_not_pulp") if roll.rules.ruleset != PULP else \
                 Msg("rt_part_not_here", talent=name, subject=roll.subject_label)
+        if getattr(roll, "combined", None) is not None:      # batch 16 R: no talent changes a combined roll after it
+            return Msg("b16r_no_talent_after")
         if roll.replaced_by is not None:
             return Msg("rt_apply_replaced", id=roll.replaced_by)
         if not self.rolls._is_latest(roll):
@@ -675,8 +677,9 @@ class RollTalentService:
         ch = chain(self.conn, roll.id)
         rows_ = tuple(t for rid in ch for t in rows(self.conn, rid))
         dice_ = {rid: (roll.bonus_penalty if rid == roll.id else self.rolls._get(rid).bonus_penalty) for rid in ch}
-        if roll.rules.ruleset != PULP or roll.investigator_id is None or getattr(roll, "opposed_of", None):
-            return TalentDisplay(rows_, dice_)          # lane Po: no after-roll talents on an opposed roll
+        if roll.rules.ruleset != PULP or roll.investigator_id is None or getattr(roll, "opposed_of", None) \
+                or getattr(roll, "combined", None) is not None:
+            return TalentDisplay(rows_, dice_)          # lane Po: no after-roll talents on an opposed roll (b16 R: combined)
         from cocbot.pulp.amnesia import in_force            # lane Am: a suspended hero's pulp talents offer nothing
         held = in_force(self.conn, roll.investigator_id, self._talents(roll.investigator_id))
         used = {(t.talent_key, t.part_id) for t in rows_}
