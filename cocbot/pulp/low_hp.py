@@ -4,7 +4,7 @@ A campaign's rule (CampaignRules.pulp_low_hp) decides it for the Pulp drafts mad
 (cocbot.characters.service, cocbot.campaigns.creation.low_hp_in_force). A hero finished before, or elsewhere, keeps
 its own setting until a Keeper of a campaign it plays in applies the setting to it here: one participant at a time,
 logged in the campaign history (kind "sw_p_low_hp": old and new maximum, the hit points before and after in the
-reason) and posted by the command. (ours): the damage taken is kept across the change (20 of 24
+reason) and posted by the command. Ours: the damage taken is kept across the change (20 of 24
 becomes 8 of 12, and back again 20 of 24), never below 1 by this command (a hero at 0 stays at 0); the post says
 when it stopped at 1. The new current hit points are also logged as an ordinary hit-point change ("resource", field
 "hp"), so History and the rules that look for later hit-point changes see it.

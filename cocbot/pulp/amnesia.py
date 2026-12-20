@@ -7,7 +7,7 @@ removed by "Talents return" (real-time bout), a successful "Crisis: Luck roll" (
 other condition. The label is stored in English ("Talents suspended (7 rounds)" or "Talents suspended (until a
 crisis)") and named in the reader's language from its key (cocbot.pulp.states.condition_name).
 
-While it is held, readers of a hero's talents ask here: ``in_force`` leaves the pulp
+While it is held, the readers of a hero's talents that were moved onto this module ask here (not every reader was): ``in_force`` leaves the pulp
 talents out (insane talents stay: ours), and ``refusal`` is the words an active use is refused with. A roll made while
 it was held says so on its message (``held_at``, read from the condition's added and removed times).
 """

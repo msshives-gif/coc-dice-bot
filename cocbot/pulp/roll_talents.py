@@ -435,7 +435,7 @@ class RollTalentService:
         """The held part and effect ``/check declare:`` names for this roll, or the refusal. ``talents``: the hero's
         talents as read now (the check runs again inside the roll's transaction); default the plan's.
         The talent may be typed by its key or its name; a typed value echoed in a refusal is cut short.
-        with the roll as asked (``net``, ``difficulty``), a part with two effects is settled by ``settle``;
+        With the roll as asked (``net``, ``difficulty``), a part with two effects is settled by ``settle``;
         where a Keeper settles it, KeeperPicks is raised, unless ``keeper_picked`` (the value carries the Keeper's
         pick, from the request's "Roll with it")."""
         from cocbot.ui.pulp_text import talent_display
@@ -630,7 +630,7 @@ class RollTalentService:
         """The roll /check makes with the automatic talent die and nothing else (no declared part, no Luck), inside
         the caller's transaction: a concealed check and both sides of an opposed roll. talents_on=False (an
         opposed check's talents:False): no automatic die. ``pick``, the weapon picked before it.
-        the die of a run standing (cocbot.pulp.runs); ``open_run``, the run talent declared on this roll;
+        Also the die of a run standing (cocbot.pulp.runs); ``open_run``, the run talent declared on this roll;
         ``set_run``, the run a set's earlier rolls are part of (this roll joins its record). The bonus and
         penalty dice are counted together first, then held to the limit."""
         self._refuse_suspended_power(plan)

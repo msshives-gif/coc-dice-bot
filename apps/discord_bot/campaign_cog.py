@@ -83,7 +83,7 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
     if replaced is not None:
         post += " " + render("cs_k_post_request_replaces", lang, old=replaced)
     package = [n for n in notes if getattr(n, "code", None) in ("xp_join_note", "sw_p_join_san_zero", "fx18z_blaze",
-                                                                "cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]   # marks   # the table hears it too
+                                                                "cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]   # join notes, marks included: the table hears them too
     if package:
         post += "\n" + notes_text(package, lang)
     return text[:2000], post

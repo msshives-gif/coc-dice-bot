@@ -545,7 +545,7 @@ def _opposed_extreme(conn, roll, extreme, detail):
 
 def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None, stray: bool = False):
     """(the damage row's detail, the weapon's name, the sheet weapon as the sheet holds it now or None) for the weapon
-    picked before the roll. (Pulp Cthulhu pp. 77-78): ``stray``, Insane accuracy's
+    picked before the roll. Pulp Cthulhu pp. 77-78: ``stray``, Insane accuracy's
     missed shot, and an attack whose Dodge ended Insanely hard to hit, deal damage as for an Extreme success."""
     from cocbot.combat_pick import live_weapon
     pick = _pick(conn, roll)

@@ -18,7 +18,7 @@ Papers written before 2026-12-20 use the old test file names. The table maps eac
 | `test_lane_b16c2.py` | `test_weapon_damage_posts.py` |
 | `test_lane_b16d.py` | `test_weapon_firing_rules.py` |
 | `test_lane_b16i.py` | `test_character_sheet_import.py` |
-| `test_lane_b16n.py` | `test_party_awards.py` |
+| `test_lane_b16n.py` | `test_awards_magic_points_and_mythos_hardened.py` |
 | `test_lane_b16r.py` | `test_combined_rolls.py` |
 | `test_lane_b16s.py` | `test_augmentation_and_battered.py` |
 | `test_lane_b16t.py` | `test_insane_talent_runs.py` |
@@ -54,8 +54,8 @@ Papers written before 2026-12-20 use the old test file names. The table maps eac
 | `test_lane_w.py` | `test_check_results.py` |
 | `test_lane_wn.py` | `test_luck_healing_warnings.py` |
 | `test_lane_x.py` | `test_experience_packages.py` |
-| `test_m2_ux.py` | `test_skill_point_allocation.py` |
-| `test_playthrough_fixes.py` | `test_mathematics_skill_base.py` |
+| `test_m2_ux.py` | `test_skill_allocation_picker_and_language.py` |
+| `test_playthrough_fixes.py` | `test_pulp_creation_bases_and_messages.py` |
 | `test_pulp_fix2.py` | `test_pulp_skills_and_talents.py` |
 | `test_pulp_fix2_discord.py` | `test_pulp_discord_prompts.py` |
 | `test_pulp_fix3.py` | `test_pulp_luck_confirmations.py` |
@@ -64,7 +64,7 @@ Papers written before 2026-12-20 use the old test file names. The table maps eac
 | `test_pulp_talents_t3.py` | `test_talent_effect_text.py` |
 | `test_pulp_talents_t4.py` | `test_talent_roll_options.py` |
 | `test_pulp_talents_t5.py` | `test_talent_consequences.py` |
-| `test_sweep_k.py` | `test_keeper_sheet_changes.py` |
+| `test_sweep_k.py` | `test_keeper_changes_self_help_and_campaign_end.py` |
 | `test_sweep_p.py` | `test_character_creation_rules.py` |
 | `test_sweep_s.py` | `test_sanity_loss_reductions.py` |
 | `test_sweep_w.py` | `test_wound_recovery.py` |

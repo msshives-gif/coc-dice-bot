@@ -62,7 +62,7 @@ from cocbot.occupations.rules import (
     name_first,
 )
 
-STEPS = ("characteristics", "age", "occupation", "choices", "allocation", "review")      # age
+STEPS = ("characteristics", "age", "occupation", "choices", "allocation", "review")
 POINTS_MAX = 99
 
 

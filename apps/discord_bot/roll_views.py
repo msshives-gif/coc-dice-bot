@@ -1128,14 +1128,14 @@ class KeeperPickView(QuestionView):
     yet). One button per possible effect for a Keeper or assistant of the campaign (checked on each press); for the
     roller "Roll without the talent" and "Cancel" always, and "Roll with it" once a Keeper has picked. The roll is made
     through run_check with the original command's interaction id. Recovered copies share the stored selection.
-    the request is pinned to the campaign and investigator it was made for (a roll press whose fresh plan
+    The request is pinned to the campaign and investigator it was made for (a roll press whose fresh plan
     is for another closes it, rolling nothing; "Roll with it" also needs the picker still a Keeper or assistant there).
     Presses are handled one at a time, in arrival order (the request's line, its place taken before
     anything waits); "Roll with it" carries the pick drawn on its button, and a pick changed since rolls nothing. The request ends LUCK_WINDOW_SECONDS after it was posted,
     whatever is pressed in between.
-    every press is acknowledged before it waits its turn, and answers through the original response and
+    Every press is acknowledged before it waits its turn, and answers through the original response and
     follow-ups; a roll press that fails otherwise than by a stated refusal closes the request.
-    fail closed. A roll, a cancel and a "no longer applies" close the request before any edit; a pick
+    It fails closed: a roll, a cancel and a "no longer applies" close the request before any edit; a pick
     is installed only once the edit showing it has returned; any failure while redrawing closes it."""
 
     def __init__(self, db_path: str, *, roller: object, display_name: str, hero: str, lang: str,
