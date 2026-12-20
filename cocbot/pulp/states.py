@@ -589,6 +589,79 @@ def judge_dying_roll(conn, roll, force: bool = False) -> Optional[str]:
     return outcome
 
 
+def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
+    """Batch 16 S-2 (Pulp Cthulhu p. 66): the hit (its campaign event) whose CON roll to stay conscious is still owed:
+    the newest hit point loss in the campaign, not reverted, of at least half the maximum that left the hero above 0,
+    with no such CON roll judged for the hero since. None: none owed (whether the hero can make it now, the caller
+    reads: above 0, and not marked Unconscious, Dying or Dead)."""
+    from cocbot.campaigns.service import CampaignService, resource_max
+    from cocbot.pulp import judged as J
+    from cocbot.pulp import rules as R
+    svc = CampaignService(conn)
+    p = svc._participant(campaign_id, investigator_id)
+    if p is None:
+        return None
+    top = resource_max(svc._view(p), "hp")
+    if top is None or int(top) < 1:
+        return None
+    last = conn.execute("SELECT COALESCE(MAX(event_id), 0) FROM campaign_events WHERE kind=? AND field=? AND "
+                        "campaign_id=? AND investigator_id=?",
+                        (J.JUDGED, J.CON, int(campaign_id), int(investigator_id))).fetchone()[0]
+    rows = conn.execute("SELECT event_id, old_value, new_value FROM campaign_events WHERE kind='resource' AND "
+                        "field='hp' AND campaign_id=? AND investigator_id=? AND event_id > ? AND "
+                        "reverted_by_event_id IS NULL ORDER BY event_id DESC",
+                        (int(campaign_id), int(investigator_id), int(last))).fetchall()
+    for ev, old, new in rows:
+        try:
+            old, new = int(old), int(new)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= new < old and R.wound_outcome(int(top), old, old - new).outcome == "con_roll":
+            return int(ev)
+    return None
+
+
+def con_roll_due(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
+    """Batch 16 S-2: con_owed, while the hero can still make the roll now: an active participant of a Pulp campaign,
+    above 0 hit points, not marked Unconscious, Dying or Dead. None otherwise."""
+    from cocbot.campaigns.service import CampaignService
+    svc = CampaignService(conn)
+    p = svc._participant(campaign_id, investigator_id)
+    if p is None or p.status != "active" or not _pulp(svc, campaign_id) or p.hp is None or int(p.hp) <= 0:
+        return None
+    if {DYING, DEAD, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO} & set(held(conn, campaign_id, investigator_id)):
+        return None
+    return con_owed(conn, campaign_id, investigator_id)
+
+
+def judge_con_roll(conn, roll) -> Optional[str]:
+    """Batch 16 S-2 (Pulp Cthulhu p. 66): an ordinary CON check made by a Pulp hero whose CON roll to stay conscious is
+    due (con_roll_due) is that roll, read once when it is made, as the wound's Roll CON button reads it (cocbot.pulp.
+    judged, kind CON): a failure marks Unconscious ("failed"), a success "held". None: not such a roll."""
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.pulp import judged as J
+    if (getattr(roll, "subject_kind", None) != "characteristic" or getattr(roll, "subject_key", None) != "CON"
+            or getattr(roll, "luck_scope", None) != "campaign" or roll.campaign_id is None
+            or roll.investigator_id is None or roll.replaced_by is not None):
+        return None
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        svc = CampaignService(conn)
+        cid, iid = int(roll.campaign_id), int(roll.investigator_id)
+        hit = None if J.judged(conn, roll.id) is not None else con_roll_due(conn, cid, iid)
+        if hit is None:
+            conn.rollback()
+            return None
+        J.judge(svc, roll, J.CON, cid, iid, lambda: con_failed(svc, cid, iid, roll.user_id, hit))
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return "held" if roll.met else "failed"
+
+
 def condition_name(state_key: Optional[str], bot_key: Optional[str], label: str, lang: str) -> object:
     """A condition the bot set, named by its key in the reader's language (a dict of both languages for "both", so
     each language's line uses its own name); a Keeper's own condition as it was typed."""
@@ -681,7 +754,7 @@ __all__ = ["CLEARED_BY_GAIN", "DEAD", "DYING", "Held", "KEYS", "LABELS", "StateC
            "UNCONSCIOUS_ZERO", "after_hp", "after_revert", "change_lines", "con_failed", "dying_added",
            "con_zero_dead", "con_zero_refusal",
            "DYING_ROLL", "HIT_AT_ZERO", "after_avoid_death", "condition_name", "condition_text", "dying_roll_outcome",
-           "hit_at_zero", "judge_dying_roll", "reconcile", "ruleset_changed", "dead_added", "STALE", "drop_unfit",
+           "hit_at_zero", "judge_dying_roll", "con_owed", "con_roll_due", "judge_con_roll", "reconcile", "ruleset_changed", "dead_added", "STALE", "drop_unfit",
            "later_lines", "mark_back_refusal", "removed_by", "unfit", "unfit_line",
            "dying_failed", "dying_removed", "held", "held_keys", "hp_tag", "keys_of", "mark_sheet", "names_text",
            "state_name"]

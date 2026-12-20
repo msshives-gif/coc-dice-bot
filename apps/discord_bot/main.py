@@ -370,6 +370,10 @@ def register_commands(bot: CocBot) -> None:
         from apps.discord_bot.pulp_next import hold         # its buttons are removed from it when their time is up
         hold(view, await interaction.response.send_message(**kwargs))
         await after_check(bot.db_path, interaction, roll, lang, judged_now)
+        from apps.discord_bot.pulp_next import after_con        # batch 16 S-2: the CON roll to stay conscious, typed
+        await after_con(bot.db_path, interaction, roll, lang)
+        from apps.discord_bot.sanity_day_views import after_int     # batch 16 S-10: the loss's INT roll, typed
+        await after_int(bot.db_path, interaction, roll, lang)
         from apps.discord_bot.pulp_next import after_augment     # batch 15 J-3: an augmented use's Sanity
         await after_augment(bot.db_path, interaction, roll, lang)
 

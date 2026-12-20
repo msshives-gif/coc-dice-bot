@@ -410,9 +410,12 @@ who names no one gets a plain result. The result names that investigator. What a
   with the entry: every real-time bout's 1D10 rounds; Robbed, Battered, Significant People, Phobia and Mania (summary)
   1D10 hours; Blindness 1D6 rounds; Bleeding eyes 1D4 rounds; Withered hand 1D2 HP; Blood rain 1D6 rounds; Sudden
   aging 2D10 years; Power surge 1D10 POW and 1D10 SAN.
-- **Apply to <name>** (Battered, in either ruleset: current HP halved, rounded down, ours; batch 15 J-2: the standard
-  7e table's Battered too, Keeper Rulebook p. 159; the book halves what they were before the insanity, the bot halves
-  what they are at the press, its reading: a change made since is the Keeper's to revert or re-enter; Withered hand:
+- **Apply to <name>** (Battered, in either ruleset; batch 15 J-2: the standard 7e table's Battered too, Keeper
+  Rulebook p. 159. Batch 16 S-3 (Pulp Cthulhu p. 76, Keeper Rulebook p. 159: half of what they were before the
+  insanity): the hero comes down to half, rounded down, of the hit points held when the bout was rolled, never raised;
+  one already at or below that loses nothing and the post says so; ours, the books being silent: it never takes the
+  last hit point (at most down to 1). In a campaign Apply refuses in words once the insanity mark held when the bout
+  was rolled is no longer held (its loss reverted in the history, or the mark lifted); Withered hand:
   the HP lost; Power surge: POW up, SAN down): in a campaign the Keepers press it and it goes through `/keeper adjust`'s writer (posted, in the
   history, revertible there), with a POW change written through the sheet's own writer (0-99) and a history line;
   outside one the investigator's player presses it and the sheet's writers apply it, shown to them.
@@ -422,6 +425,14 @@ who names no one gets a plain result. The result names that investigator. What a
   no such button: in a campaign the bot sets its own condition ("Talents suspended", below in "Talents in play").
 - **Add <talent> to <name>**: an insane talent from the insane-talent table, or each random talent, added as
   `/pulp talent_add` adds it, pressed by the investigator's player.
+- **Luck roll: Treasured Possession** (batch 16 S-7; Robbed, either ruleset's bout table, P p. 76, K p. 160): the
+  investigator's player makes an ordinary Luck check from the result (refused for anyone else, or while another
+  investigator is theirs there); its reading follows on the post (ours: a success, the possession was not taken; a
+  failure, it was, for the Keeper to note), once.
+- **Roll an insane talent (Keeper)** (batch 16 S-7, p. 75, at the Keeper's discretion): in a Pulp campaign, the post
+  that says a Pulp hero is indefinitely insane (the loss's) or temporarily insane (the INT roll's reading) carries one
+  line and this button for the Keepers; it rolls the insane-talent table about the hero as `/pulp table
+  insane_talents` does, with its **Add** for the player, once; refused in words once that insanity is no longer held.
 - **Roll the bout** (Insane recall, item 3.3): when a participant's roll with the declared talent fails, the roll
   carries **Roll the bout (real time)** and **Roll the bout (summary)** for the Keepers. Either rolls that bout table
   about the investigator (with its own next steps) and takes the talent's 1 SAN through the campaign's writer, with a
@@ -498,12 +509,10 @@ for one message repeats its heading); the sheet marks each talent with the tags 
   language's roll at 75, Insane sense of direction's Luck roll) can still be declared with `/check declare:`.
   The bot adds nothing to the dice and records the declaration; the declared roll still shows the part's own
   line (its text and what the player does), and when the roll does not meet its required difficulty the
-  consequence is shown for the Keeper. A part may carry a number its roll is judged against by hand (`versus` in
-  the data; Insane language: 75, p. 77): its consequence follows the roll's number against that value at the
-  roll's required difficulty, not the skill, and the line says which number was used. The roll itself, its
-  record and its improvement check still follow the skill (section 7). B14 L-6 (p. 77): Luck on a roll with such a
-  part declared is priced against that number (French 70, rolled 78, Insane language declared: 3 Luck makes it 75, a
-  Regular success), and the level Luck buys is read against it.
+  consequence is shown for the Keeper. A part may carry its own effective skill (`versus` in the data; Insane
+  language: 75, p. 77). Batch 16 S-6: the declared roll is made against that number instead of the skill, so its
+  result, its consequence, Push, the improvement tick and the Luck price all follow it (French 30, rolled 75: a
+  Regular success; French 80, rolled 78: a failure, with Push and the consequence, and no tick).
 
 - A talent die the bot could not add says so under the manual tag: when the player set `talents:false`
   (the lines still show), or when the roll already has the most bonus dice allowed.
@@ -784,7 +793,7 @@ roll; the bot then adds no die, and the table applies it.
 | Insane brutality (insane, p. 78) | Once striking, the hero cannot stop until a killing blow, unless knocked out or talked down by someone who succeeds at a Hard roll of Charm, Fast Talk or Intimidate; only one person may try that each round. | manual | `/check` (every melee skill) | Shown, not applied |
 | Insane skill augmentation (insane, p. 78) | One skill (the player picks, the Keeper agrees) is widened by the Cthulhu Mythos, so its goals can be supernatural. | manual | - | Shown; the skill and the goal are agreed at the table (batch 15 J-3: the bot does not keep which skill is augmented, section 7) |
 | Insane skill augmentation (insane, p. 78) | One roll is compared with a fifth of the skill and with Cthulhu Mythos: meeting one gives a partial or flawed result, meeting both the full goal. | manual | `/check` (any skill) | Batch 15 J-3 (pp. 78-79): declared before the roll with `/check declare:` (nothing changes on the dice); the roll's post compares its number as it stands (after any bonus or penalty die and any Luck) with a fifth of the skill (rounded down) and with the hero's Cthulhu Mythos (the sheet now: ours) and says which it met and what that means (neither; one: a partial or flawed result; both: the goal); the Keeper rules what the goal becomes |
-| Insane skill augmentation (insane, p. 79) | A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN. | manual | `/check` (any skill) | Batch 15 J-3: in a campaign the declared use takes 1 SAN off a hero who holds no insanity mark (temporary, indefinite or permanent) through `/adjust`'s writer, once per roll, logged and revertible, with the day's Sanity lines as for any loss; a hero holding one loses none, and the post says which. A push of the roll is the same use (no second point: ours); a failed pushed augmented roll's post reminds the Keeper of the further loss of at least 1D6, which the Keeper enters. Fix FX15C: the point and what it sets (the day's indefinite insanity, permanent insanity at 0) are written before any Discord call (in `run_check`, the path every check rolls through), so a failed send loses only the message. On a declared use "failed" means neither number met, whatever the skill's own result: Push is offered then and a failed push carries the reminder (37 on Medicine 60 with Mythos 10 is a failure of the use); Luck is priced against the two numbers, the roll less a fifth of the skill or less Cthulhu Mythos (the lower meets both), not against the skill's levels (ours); the improvement tick follows the skill's own result, the book being silent on it (ours). Outside a campaign the bot holds no insanity marks, so the post says what a sane hero loses and the player takes it off (section 7) |
+| Insane skill augmentation (insane, p. 79) | A sane hero loses 1 SAN each time the skill is augmented; a failed pushed augmented roll costs at least 1D6 SAN. | manual | `/check` (any skill) | Batch 15 J-3: in a campaign the declared use takes 1 SAN off a hero who holds no insanity mark (temporary, indefinite or permanent) through `/adjust`'s writer, once per roll, logged and revertible, with the day's Sanity lines as for any loss; a hero holding one loses none, and the post says which. A push of the roll is the same use (no second point: ours); a failed pushed augmented roll's post reminds the Keeper of the further loss of at least 1D6, which the Keeper enters. Fix FX15C: the point and what it sets (the day's indefinite insanity, permanent insanity at 0) are written before any Discord call (in `run_check`, the path every check rolls through), so a failed send loses only the message. On a declared use "failed" means neither number met, whatever the skill's own result: Push is offered then and a failed push carries the reminder (37 on Medicine 60 with Mythos 10 is a failure of the use); batch 16 S-1: the same one reading (`cocbot.pulp.augment.succeeded`) governs every offer that follows the roll: **Heal** (offered, and read again at the press), the fatal choice of a failed pushed First Aid on the dying (p. 66), **Treat** and **Roll damage**; Luck is priced against the two numbers, the roll less a fifth of the skill or less Cthulhu Mythos (the lower meets both), not against the skill's levels (ours); the improvement tick follows the skill's own result, the book being silent on it (ours). Outside a campaign the bot holds no insanity marks, so the post says what a sane hero loses and the player takes it off (section 7) |
 
 ### The rest of the sheet
 
@@ -990,7 +999,7 @@ mention them: offering them to Pulp heroes as well is **ours**.
 | 2.14 | Combat tweaks: escaping melee (Dodge opposed by Fighting), knockout maneuver (1 damage), shooting through cover, prone modifiers, suppressing fire | 63-65 | ref |
 | 2.15 | Natural healing 2 hit points a day (3 with Quick Healer, or after a successful daily Medicine roll); First Aid and Medicine each restore 1D4 (4 on an Extreme success, optional for ordinary First Aid). Our reading, not the book's words: Quick Healer and a Medicine success together give 4 a day | 37-38, 66 | assist (applied to the sheet; in a campaign too, logged in its history. A Pulp hero's successful First Aid or Medicine check carries **Heal**, once: the healing `/pulp heal` gives for that kind, Extreme read from the roll. Outside a campaign it heals the roller's own investigator; in a campaign's channel it asks whom to heal, the roller's own investigator or another active participant, listing only those below their maximum HP (no button when nobody is), and the healing goes through `/adjust`'s writer with the roller as actor, posted and in the history; a standard 7e participant's success carries it too, with 7e's amounts (docs/CAMPAIGNS.md). Lane Wn: a typed `/pulp heal` First Aid or Medicine whose post finds no success of that skill in the last 30 minutes (the caller's own outside a campaign, any participant's in it) says so and asks whether the table rolled it another way; a success whose **Heal** was used, or is still on offer, is named (a concealed check the Keeper revealed carries no **Heal**, so nothing is said of it). In a campaign, natural healing a second time in one game day, or after the Keeper's **A day's rest** that day, says so on its post; the Keeper takes the extra back with `/keeper adjust` (the rest's line cannot be reverted from the history once a later healing has changed hit points). Those are said, not refused. Pp. 66-67 and 61: in a campaign a hero marked Dead is healed by none of these, nor by It's Only a Scratch (refused, and left out of the **Heal** chooser); a hero marked Dying gets no Medicine and no natural healing until a First Aid success has stabilised them (refused, said); It's Only a Scratch on a dying hero is the Keeper's call (p. 61 allows that it can still save one), so its confirmation says to ask first and it is not refused. Keeper Rulebook p. 120: a second First Aid **Heal** on a participant with no hit taken since the last one asks before it is given (another attempt is a push of that roll). Closing sweep S (pp. 66-67; Keeper Rulebook p. 65): in a Pulp campaign, a Medicine **Heal** on a hero who had a Medicine heal since their last hit gives 1 hit point, the day's Medicine point added to natural healing, not another 1D4, and its post says why and that the day's own natural healing comes from **A day's rest** or `/pulp heal natural` without its Medicine option; in a standard 7e campaign a second Medicine **Heal** with no hit since asks first, as First Aid does. Fix run FXCLS (pp. 66-67; Keeper Rulebook p. 120): a Pulp hero's Medicine is counted once for the **Heal** button and `/pulp heal medicine` in a campaign: the first Medicine healing since the last hit that stands is the treatment (1D4); a healing whose hit points the Keeper reverted does not count; after it, a Medicine **Heal** is the +1 of one game day (the campaign's `/keeper day`), once a game day, and is refused in words on the treatment's own game day (**ours**: the book's daily point follows in the days after the treatment) and for a second point that day; `/pulp heal medicine` after a treatment is refused and points to the **Heal** button. Luck is not offered on a First Aid or Medicine roll once its **Heal** was given, as Luck after a roll's damage is not) |
 | 2.16 | No major wounds for heroes. One hit for the hero's full maximum kills; one hit for half the maximum or more that also takes the hero to 0 means dying; otherwise 0 hit points is unconscious; half or more in one hit while still above 0 needs a CON roll to stay conscious | 66 | assist (`/pulp wound` lowers HP by the damage, never below 0, and says what the hit means: in a campaign through `/adjust`'s writer, posted and revertible by the Keeper; `apply:False` only says what it would mean; the outcome is also shown when `/adjust` or `/keeper adjust` lowers HP by a relative amount in a Pulp campaign, exactly when `/pulp wound` would answer. In a campaign the outcome is also held: dead, dying and unconscious become conditions the bot sets, see "States the bot holds" below) |
-| 2.17 | Dying: a CON roll when each round ends, or death; First Aid stabilizes; near-death costs 0/1 SAN | 66-67 | assist (the post for a dying hero carries **Roll CON (dying)** and **Avoid death (all Luck)** for that player; a First Aid heal ends Dying, and its post says a Sanity roll follows (0/1) and carries **Roll Sanity** for the patient's player (a typed `/pulp heal` says it), the loss being the Keeper's; Medicine and natural healing wait for First Aid (2.15); any other gain above 0 (an adjust, Scratch, Avoiding Certain Death, reverting the hit) also ends Dying. A First Aid roll that fumbled, or a pushed one that failed, in a Pulp campaign with a participant marked Dying says the book's consequence (the dying patient cannot be saved, p. 66) and carries **Patient dies (Keeper)**: a Keeper names whom it was for and the bot marks them Dead in place of Dying (ours: the bot does not know the patient). See "States the bot holds" and "Rolls the bot judges") |
+| 2.17 | Dying: a CON roll when the next round ends and each round after, or death; First Aid stabilizes; near-death costs 0/1 SAN | 66-67 | assist (the post for a dying hero carries **Roll CON (dying)** and **Avoid death (all Luck)** for that player; a First Aid heal ends Dying, and its post says a Sanity roll follows (0/1) and carries **Roll Sanity** for the patient's player (a typed `/pulp heal` says it), the loss being the Keeper's; Medicine and natural healing wait for First Aid (2.15); any other gain above 0 (an adjust, Scratch, Avoiding Certain Death, reverting the hit) also ends Dying; batch 16 S-5 (pp. 61, 66-67: the Sanity roll follows any near-death survival): Scratch that ends Dying in a campaign says the Sanity roll follows and carries **Roll Sanity**, as First Aid and Avoiding Certain Death do (an adjust or a revert does not: the Keeper's own change). A First Aid roll that fumbled, or a pushed one that failed (batch 16 S-1: on a declared Insane skill augmentation, its own result), in a Pulp campaign with a participant marked Dying says the book's consequence (the dying patient cannot be saved, p. 66) and carries **Patient dies (Keeper)**: a Keeper names whom it was for and the bot marks them Dead in place of Dying (ours: the bot does not know the patient). See "States the bot holds" and "Rolls the bot judges") |
 | 2.18 | Blaze of Glory: one final action with a bonus die, then the hero is dead | 69 | ref (every post that marks a Pulp hero Dead names it beside Avoid death, with its page; the bonus die is typed on the roll) |
 | 2.19 | Development phase: self-help success +1D10 SAN, failure -1 SAN; key connection gives a bonus die and ends indefinite insanity; rare award of a new talent | 69 | assist (talents are added or removed later with `/pulp talent_add` and `/pulp talent_remove`, on finished heroes only: a draft's talents belong to the Talents step. Each change is written to the history of every active campaign the hero plays in, and announced at the table when made in a campaign channel; the receipt says it was written to the history (lane Wn) |
 | 2.20 | Optional Luck limits: cap of 10 or 25 Luck per roll; fumble/malfunction avoidance off or 25 Luck; Sanity halving off; Avoiding Certain Death off | 70 | auto (campaign rules; the per-roll cap also works as a house rule in a standard 7e campaign) |
@@ -1013,7 +1022,7 @@ condition, these and the insanities of "Sanity over a day", are described togeth
 | Dead | one hit of at least the maximum (on a hero at 0 too); a dying hero's CON roll fails (in place of Dying); or a Keeper applies a fumbled or failed pushed First Aid to a dying hero (2.17) | by the Keeper (Remove condition, or Revert of its history line), by reverting the hit, by Avoiding Certain Death, or by the dying roll turned into a success ("Rolls the bot judges") |
 | Dying, with Unconscious | one hit of at least half the maximum that takes the hero to 0, or that lands on a hero already at 0 | any gain that takes hit points above 0 (a First Aid heal, Scratch, Avoiding Certain Death, an adjust, reverting the hit); Medicine and natural healing are refused while it is held (2.15) |
 | Unconscious (from 0) | 0 hit points from a smaller hit | the same as Dying; lifted while Luck keeps the hero awake (2.6) |
-| Unconscious (CON roll) | the wound's **Roll CON** (to stay conscious, above 0) fails | by the Keeper (the post that set it says so), by reverting the hit, or by the roll turned into a success; lifted while Luck keeps the hero awake (2.6) |
+| Unconscious (CON roll) | the wound's **Roll CON** (to stay conscious, above 0) fails, or a typed CON check read as that roll fails (batch 16 S-2) | by the Keeper (the post that set it says so; batch 16 S-8: a heal's post that leaves it names it and carries **Wakes up (Keeper)**, which removes it: ours, Keeper Rulebook pp. 65, 69 say a success can rouse, so a heal alone removes nothing), by reverting the hit, or by the roll turned into a success; lifted while Luck keeps the hero awake (2.6) |
 
 - Each state set or removed is a condition line in the campaign history, under whoever made the change; the post
   that made it says so, and the sheets (the player's and the Keeper's), the Console's roster and detail show the
@@ -1033,11 +1042,18 @@ condition, these and the insanities of "Sanity over a day", are described togeth
   marked Dying in that campaign is the dying roll, and its result says so (a failure marks Dead in place of Dying).
   The Keeper's concealed `/keeper check` CON is not read as it (ours: the dying roll is made in the open), and its
   result says so and how the dying roll is made; a concealed success says no improvement tick was offered.
+- Batch 16 S-2 (p. 66): the CON roll to stay conscious does not depend on its button either. An ordinary CON check
+  (`/check CON`, or a Keeper's press on a party prompt) made by a hero whose roll is due is that roll, read once as
+  the button reads it: a failure marks Unconscious and its follow-up carries **Stay conscious (Luck)**. Due means: the
+  newest hit point loss in the campaign, not reverted, of at least half the maximum that left the hero above 0, with no
+  such CON roll judged since, and the hero above 0 and not marked Unconscious, Dying or Dead now (ours: the hit is the
+  stored fact; a CON check typed for another reason while one is due is read as it). Once it is read, the hit's own
+  **Roll CON** refuses in words.
 - A written hit of at least half the maximum that leaves the hero above 0 carries that player's **Roll CON** from
   every writer (`/pulp wound`, `/adjust`, `/keeper adjust`, the Console's Adjust, a table's **Apply**); its failure's
   post carries **Stay conscious (Luck)** (2.6). The Battered bout's halving (p. 76; batch 15 J-2: the standard 7e
   Battered too, Keeper Rulebook p. 159, no Major Wound) is not a hit: its **Apply** asks no CON roll and sets no mark,
-  and its post says so. The Console's relative input (`-3`, `+2`) stops at 0 or the
+  and its post says so (batch 16 S-3: and it never takes the last hit point). The Console's relative input (`-3`, `+2`) stops at 0 or the
   maximum as `/keeper adjust`'s does.
 - Every press of these buttons reads the state as it is now and changes nothing, saying why, when its reason is gone:
   the hero left the campaign, the campaign no longer plays Pulp, the hit it belongs to was reverted, the hero is no
@@ -1193,7 +1209,7 @@ one answer.
 |---|---|---|---|
 | 3.1 | Bout of madness, real time: 1D10 table, 1D10 rounds | 74-75 | assist (table roll; duration rolled, a condition; a new phobia or mania can be rolled on its list) |
 | 3.2 | Bout of madness, summary: 1D10 table | 75-76 | assist (table roll; hours rolled, Battered applied, a condition; a new phobia or mania can be rolled on its list) |
-| 3.3 | Insane talents: 1D20 table, gained at the Keeper's discretion when a hero goes insane, kept afterwards | 75-78 | assist (table roll; can be added to the sheet) |
+| 3.3 | Insane talents: 1D20 table, gained at the Keeper's discretion when a hero goes insane, kept afterwards | 75-78 | assist (table roll; can be added to the sheet; batch 16 S-7: offered to the Keeper on the post that says a hero goes insane) |
 | 3.4 | Augmented skills: one roll compared with a fifth of the skill and with Cthulhu Mythos; a sane user loses 1 SAN each use | 76-80 | assist (batch 15 J-3: declared with `/check declare:`, the roll compared with both and the result named, a sane user's 1 SAN written in a campaign; "Talents in play") |
 | 3.5 | Permanent insanity at 0 SAN | 74 | assist (in a campaign the bot posts it and sets the condition: "Sanity over a day" below) |
 | 3.7 | Psychoanalysis: anyone may use it on a hero; a success gives 1D3 SAN and halves a temporary insanity's duration; a fumble costs 1D6 SAN and that healer may never treat that patient again; never above 99 minus Cthulhu Mythos. Standard 7e: formal therapy once a game month, a success 1D3 SAN and a fumble 1D6 lost, with no halving of a temporary insanity (that is Pulp's), and no treatment for the permanently insane (Keeper Rulebook p. 164); in play a success can let an insane investigator ignore a phobia or mania, or see through a delusion, briefly | 38; Keeper Rulebook 72, 164-167 | assist in a campaign, both rulesets ("Psychoanalysis" below) |
@@ -1238,8 +1254,15 @@ and buttons); migration 118.
   made after it says the bout was rolled already; fix FX13Z: the bout is recorded before it is shown, under the write
   lock, so two presses at once on the loss's two posts give one bout and the second is told it was rolled already; the INT success post carries the bout buttons unless it was. A bout
   button refuses only when the loss was reverted, its bout was rolled, or the investigator holds no insanity from that
-  loss (nor one held before it) at the press. Sweep S: the INT roll is posted with no **Spend Luck** and no **Push**, and a line says why:
-  its success makes the hero insane, so the bot offers neither (ours; the book leaves it open).
+  loss (nor one held before it) at the press. Batch 16 S-10 (Keeper Rulebook p. 99 does not exclude this roll from
+  Luck, and pp. 84-85 and 155 do not forbid pushing it; the owner's rules): the INT roll carries **Spend Luck** (where
+  the campaign's Luck spending allows it) and **Push** as any roll the bot judges, and one line on it says that a
+  success is what brings the temporary insanity. The final result decides: Luck or a successful push that turns its
+  failure into a success makes the investigator temporarily insane then (1D10 hours, with the Keeper's buttons, in the
+  spend's or the push's own transaction); both are refused in words once the loss was reverted or reduced below 5, or
+  a later Sanity line or insanity of that investigator stands. A Keeper's press rolls the player's own INT check for
+  them (the player's Luck and push, as on the CON buttons), and a typed `/check INT` while the loss's roll is due (the
+  investigator's newest Sanity line, a loss of 5 or more, its INT roll not made) is that roll and is posted the same way.
 - **Zero** (p. 156): a loss that takes Sanity to 0 says the investigator is permanently insane and sets *Permanently
   insane*.
 - **The Mythos** (p. 164): where the bot has just set an insanity, the post carries **The Mythos caused it** for the
@@ -1389,7 +1412,12 @@ Item 3.7 (`cocbot/pulp/psychoanalysis.py`), for a participant's own roll in its 
   revertible, never above the maximum: one at the maximum is posted as already there). A temporary insanity the bot
   holds on the patient has its hours halved, rounded up (ours: 7 becomes 4, 1 stays 1), its condition's text updated
   and a history line saying so. Once per roll. In a standard 7e campaign the post adds that formal therapy is once a
-  game month (said, not counted) and what a success can do in play (words only). Sweep S: in a standard 7e campaign
+  game month and what a success can do in play (words only). Batch 16 S-9 (Keeper Rulebook p. 72: the patient's
+  therapy, whoever the analyst): it is counted by the campaign's game days (`/keeper day`; ours: a month is 30 game
+  days): a **Treat** of a patient treated by anyone less than a game month ago, whose Sanity line still stands, asks
+  "Treat anyway?" with the game day of that treatment, and treats only on that second press. A campaign that keeps no
+  game day says the rule in words only. Pulp's dime-store use (p. 38) names no such limit, so a Pulp campaign does not
+  ask. Sweep S: in a standard 7e campaign
   a Treat is read as that month's therapy roll (Keeper Rulebook p. 72: 1D3 Sanity), with no halving of a temporary
   insanity (Pulp's dime-store benefit, p. 38), and a patient the bot holds as *Permanently insane* is refused in words
   before anything is rolled (p. 164). Batch 14 S-1: in a Pulp campaign too, a **Treat** of a patient holding
@@ -1542,7 +1570,7 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
   whatever changed the sheet since (the bot holds no history there; B14 L-3); a dying hero's **Roll CON (dying)** is offered
   on each post again, not tied to rounds, so the table says when the round ends (any CON check the dying hero makes in
   the campaign is read as the dying roll, except the wound's own **Roll CON** and **Roll CON (psychic cost)**, which are
-  never read as it, and a Keeper's concealed `/keeper check` CON, which is not read as it either); a CON check to stay conscious typed with `/check` sets nothing;
+  never read as it, and a Keeper's concealed `/keeper check` CON, which is not read as it either); a CON check to stay conscious typed with `/check` is read as that roll only while the hit that asked for it has no answer (batch 16 S-2);
 - `/pulp wound` lowers HP by the damage typed: talents that reduce damage (Stout Constitution, Insane constitution)
   are taken off by the player before typing it (Tough Guy's comes from the receipt of its Luck payment);
 - when a roll was stored but its message could not be shown (the warning that points to `/rolls`), the roll's
@@ -1816,7 +1844,8 @@ Other limits:
   it is held; its buttons live until the bot restarts, after which the Keeper removes the condition by hand;
 - Psychoanalysis: reverting a **Treat**'s Sanity line in the history leaves the halved insanity as it is (the Keeper
   edits it), and the "can no longer treat" line of a fumble is not undone by reverting the fumble's Sanity loss; the
-  standard 7e month between therapies is said, not counted;
+  standard 7e month between therapies counts game days only (batch 16 S-9: a Keeper who does not use `/keeper day`
+  gets no question);
 - the Keeper-approved option of a psychic attack in place of a hero's talents (p. 86) is not offered: it
   cannot be chosen on the Talents step, and the bot does not run psychic combat;
 - the talent buttons under a roll, like its Luck button, work for 30 minutes after the roll. After that a press
@@ -1868,10 +1897,6 @@ Other limits:
   the drink penalty, or Master of Disguise's die paid that way and added by hand. The Keeper withholds the check
   by hand if they read the rule that way. Master of Disguise's die declared on its roll is the only paid benefit
   the bot ties to a roll;
-- a declared Insane language roll is judged against 75 for its consequence (the line names the number used),
-  but the roll's own result, its record and its improvement check follow the language skill, since the bot
-  rolls against the skill the player typed; Luck on it is priced against 75 (B14 L-6), so a roll bought to 75 shows
-  the skill's target beside a success;
 - a Keeper's or an outsider's own hero in a campaign channel is told to change their resources on their own
   sheet, but the `/pulp` commands some talents point to (Resilient's points in `/pulp sanity`, `/pulp talent_luck`
   for Resourceful and other talents that pay Luck, `/pulp wound` for Insane constitution) refuse there and say to
@@ -1887,8 +1912,9 @@ Other limits:
   (docs/ROLLS.md, "Wounds and healing in a standard 7e campaign") in a standard 7e one; an investigator of the other
   ruleset in a campaign that allows them is judged by the campaign's rules on its own hit point maximum. It uses the
   loss asked for, not the part applied;
-- Sanity over a day ("Sanity over a day", section 3): the INT roll's result is read when it is posted (sweep S: its post
-  offers no Luck and no push; an INT roll typed with `/check INT` is not read); an earlier day's insanity
+- Sanity over a day ("Sanity over a day", section 3): the INT roll's result is read when it is posted, and Luck or a
+  push changes it only while nothing later stands (batch 16 S-10); a typed `/check INT` is read as the loss's roll only
+  while that loss is the investigator's newest Sanity line (ours); an earlier day's insanity
   stays after its loss is reduced or reverted (the post says it is still marked; the Keeper removes it); a Mythos gain
   is not given back when Cthulhu Mythos was changed after it (the post says so; the Keeper adjusts it); an insanity a
   revert sets (the day's total raised again, or Sanity left at 0) is posted with the revert but carries no **The Mythos caused it** (the
@@ -2065,9 +2091,9 @@ Other limits:
   (one line says so and the roll's **Sanity loss** button stays).
 - batch 15, lane J: a push of a roll the bot judges is offered under the conditions Luck is, so once anything later
   stands on that hero's hit points or wound marks the failure stands for push and Luck alike; the worse consequence of
-  a failed push is the Keeper's. The Battered bout's **Apply** halves the hit points the investigator has at the press
-  (the book: what they were before the insanity), so a change in between is the Keeper's to revert or re-enter; the
-  button is held in memory (once, gone after a restart). Insane skill augmentation: the bot does not keep which skill the
+  a failed push is the Keeper's. The Battered bout's **Apply** reads the hit points held when the bout was rolled and the
+  insanity mark held then (batch 16 S-3), not the history before the insanity; it is held in memory (once, gone after
+  a restart). Insane skill augmentation: the bot does not keep which skill the
   Keeper agreed to, so the use can be declared on any skill roll; Cthulhu Mythos is read from the sheet as it is; the
   comparison follows the roll as it stands, Luck included; a push is the same use (no second Sanity point); outside a
   campaign the bot holds no insanity marks, so it writes no Sanity and the post says what a sane hero loses; the further

@@ -465,6 +465,8 @@ class PushModal(discord.ui.Modal):
                 out = push(RollService(tx), user, p.roll_id, str(self.line.value))
                 new = out.roll
                 undone = J.undo(CampaignService(tx), new, user, J.PUSH) if new.met else None
+                from cocbot.campaigns.sanity_day import int_resettle    # batch 16 S-10: the loss's INT roll
+                int_now = int_resettle(tx, new, user, p.lang) if new.met else None
                 rec = WD.luck_resettle(tx, new, user, actor_lang(p.db_path, interaction)) if new.met else None
                 psy = psychic_resettle(tx, user, interaction.guild_id, channel, new,
                                        reason=render("b15j_ps_reason_push", p.lang, id=new.id)) if new.met else None
@@ -504,6 +506,8 @@ class PushModal(discord.ui.Modal):
         await post_undone(interaction, p.db_path, undone, p.lang, private=bool(new.private))
         await post_recovery_luck(interaction, rec, p.lang, pushed=True)          # batch 15 J-1
         await post_psychic_luck(interaction, p.db_path, psy, new, p.lang, pushed=True)
+        from apps.discord_bot.sanity_day_views import post_int_after     # batch 16 S-10
+        await post_int_after(interaction, p.db_path, int_now, new, p.lang)
 
 
 def settled_already(db_path: str, roll_id: int, user_id: object, lang: str) -> Optional[str]:
@@ -596,6 +600,8 @@ class LuckConfirmView(discord.ui.View):
                                                         expected_version=self.version)
                     r = result.roll
                     undone = J.undo(CampaignService(tx), r, user, J.LUCK) if r.met else None
+                    from cocbot.campaigns.sanity_day import int_resettle    # batch 16 S-10: the loss's INT roll
+                    int_now = int_resettle(tx, r, user, self.lang) if r.met else None
                     rec = WD.luck_resettle(tx, r, user, actor_lang(self.db_path, interaction))
                     psy = psychic_resettle(tx, user, interaction.guild_id, channel, r,
                                            reason=render("b14l_ps_reason", self.lang, id=r.id))
@@ -632,6 +638,8 @@ class LuckConfirmView(discord.ui.View):
             await post_undone(interaction, self.db_path, undone, self.lang, private=private)
             await post_recovery_luck(interaction, rec, self.lang)          # B14 L-2: a week's recovery roll
             await post_psychic_luck(interaction, self.db_path, psy, r, self.lang)   # B14 L-3: a psychic cost's CON
+            from apps.discord_bot.sanity_day_views import post_int_after     # batch 16 S-10
+            await post_int_after(interaction, self.db_path, int_now, r, self.lang)
             if self.after is not None:
                 await self.after(interaction, r, follow)
                 return
@@ -835,8 +843,14 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
             from cocbot import combat
             combat.record_range(conn, out.roll.id, args.range)
         if judge_dying and getattr(out, "roll", None) is not None:   # lane S1: a dying hero's CON check is the dying roll
-            from cocbot.pulp.states import judge_dying_roll
-            judge_dying_roll(conn, out.roll)
+            from cocbot.pulp.states import judge_con_roll, judge_dying_roll
+            if judge_dying_roll(conn, out.roll) is None:    # batch 16 S-2: or the CON roll to stay conscious
+                judge_con_roll(conn, out.roll)
+            from cocbot.campaigns.sanity_day import judge_typed_int     # batch 16 S-10: or the loss's INT roll
+            try:
+                judge_typed_int(conn, out.roll, lang)
+            except Exception:                               # noqa: BLE001 - the roll stands; logged
+                log.warning("Could not read an INT check as the loss's roll (roll %s)", out.roll.id, exc_info=True)
         if getattr(out, "roll", None) is not None:      # batch 15 J-3: an augmented use's Sanity, once
             from cocbot.pulp.augment import settle as settle_augment
             try:

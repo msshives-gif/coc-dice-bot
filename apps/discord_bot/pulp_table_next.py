@@ -152,8 +152,25 @@ def _pow_line(old: int, new: int, lang: str) -> str:
     return "• " + render("nt_pow_line", lang, old=old, new=new, diff=f"{new - old:+d}")
 
 
+def battered_to(halve_from: Optional[int], now: int) -> int:
+    """Batch 16 S-3 (Pulp Cthulhu p. 76, Keeper Rulebook p. 159): the hit points Battered brings the investigator down
+    to: half (rounded down) of those held when the bout was rolled (halve_from; None: those held now), never below 1
+    (ours: the books are silent on a halving that would reach 0, and it is not a hit)."""
+    return max(1, TE.halved(int(now if halve_from is None else halve_from)))
+
+
+def _insanity_gone(conn, target: Target, insanity: Optional[int]) -> bool:
+    """Batch 16 S-3: the insanity mark held when the bout was rolled is no longer held (reverted in the history, or
+    lifted)."""
+    if insanity is None or target.campaign_id is None:
+        return False
+    return conn.execute("SELECT 1 FROM campaign_conditions WHERE condition_id=? AND removed_at IS NULL",
+                        (int(insanity),)).fetchone() is None
+
+
 def apply_changes(db_path: str, actor_id: object, target: Target, changes: Sequence[TE.Change], reason: str,
-                  lang: str, views: Optional[list] = None) -> str:
+                  lang: str, views: Optional[list] = None, halve_from: Optional[int] = None,
+                  insanity: Optional[int] = None) -> str:
     """T3: write the changes and return the text to post. In a campaign: current values through `keeper_adjust` (the
     actor must be one of its Keepers; logged in its history), POW through the sheet's writer and a history line.
     Outside one: the actor must own the investigator; the sheet's writers. Raises the writers' refusals. Lanes S1, S2:
@@ -170,9 +187,18 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
             svc = CampaignService(conn)
             svc.require_keeper(actor_id, target.campaign_id)
             inv = svc.entry(actor_id, target.campaign_id, target.inv.id).investigator
+            if _insanity_gone(conn, target, insanity):      # batch 16 S-3: the bout's insanity is no longer held
+                raise InvalidState(Msg("b16s_battered_gone", name=inv.name))
             raw = {}
             for c in current:
-                if c.halve:
+                if c.halve and c.field == "hp":            # batch 16 S-3: down to half of the HP at the roll
+                    old = resource_value(inv, c.field) or 0
+                    to = battered_to(halve_from, old)
+                    if old <= to:
+                        lines.append(render("b16s_battered_nothing", lang, name=inv.name, hp=old, to=to))
+                        continue
+                    raw[c.field] = f"-{old - to}"
+                elif c.halve:
                     old = resource_value(inv, c.field) or 0
                     raw[c.field] = f"-{old - TE.halved(old)}"
                 else:
@@ -203,7 +229,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                     std = svc.channel_rules(target.campaign_id)[1].ruleset != PULP
                     lines.append(render("b15j_battered_7e" if std else "sw_w_battered", lang, name=inv.name))
                 lines += news_lines
-            else:
+            elif not lines:
                 lines.append(render("nt_applied_head", lang, name=inv.name))
         else:
             isvc = InvestigatorService(conn)
@@ -214,7 +240,13 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 old, top = resource_value(inv, c.field), resource_max(inv, c.field)
                 if old is None or top is None:
                     raise InvalidState(Msg("resource_unknown_max", field=c.field.upper()))
-                new = TE.halved(old) if c.halve else max(0, min(top, old + c.delta))
+                if c.halve and c.field == "hp":            # batch 16 S-3: down to half of the HP at the roll
+                    new = battered_to(halve_from, old)
+                    if old <= new:
+                        lines.append(render("b16s_battered_nothing", lang, name=inv.name, hp=old, to=new))
+                        continue
+                else:
+                    new = TE.halved(old) if c.halve else max(0, min(top, old + c.delta))
                 values[c.field] = str(new)
                 shown.append(QuickChange(c.field, old, new, top, None if c.halve else c.delta))
             if values:
@@ -269,6 +301,18 @@ class TableNextView(discord.ui.View):
         self.talent_buttons: List[discord.ui.Button] = []
         self.message = None
         self.changes = TE.changes(entry, rolled)
+        # batch 16 S-3 (Pulp Cthulhu p. 76, Keeper Rulebook p. 159): Battered halves the hit points held when the bout
+        # was rolled, and belongs to the insanity held then (read again at Apply)
+        self.halve_from: Optional[int] = None
+        self.insanity_at_roll: Optional[int] = None
+        if any(c.halve and c.field == "hp" for c in self.changes):
+            self.halve_from = resource_value(target.inv, "hp")
+            if target.campaign_id is not None:
+                with get_conn(db_path) as conn:
+                    r = conn.execute("SELECT MAX(condition_id) FROM campaign_conditions WHERE campaign_id=? AND "
+                                     "investigator_id=? AND bot_key IN ('indefinite', 'temporary', 'permanent') AND "
+                                     "removed_at IS NULL", (int(target.campaign_id), int(target.inv.id))).fetchone()
+                self.insanity_at_roll = int(r[0]) if r and r[0] is not None else None
         # a participant's numbers change only in the campaign's channels: elsewhere nothing is offered for it
         elsewhere = target.campaign_id is None and _plays(db_path, target.inv.id)
         if self.changes and not elsewhere:
@@ -279,6 +323,10 @@ class TableNextView(discord.ui.View):
         if entry.condition is not None and target.campaign_id is not None and not amnesia:
             self.condition_button = self._button(label("nt_btn_condition", lang, 80), "📌", self._condition,
                                                  discord.ButtonStyle.secondary)
+        self.robbed_button = None               # batch 16 S-7 (P p. 76, K p. 160): Robbed's Luck roll, for the player
+        if entry.luck_roll and not elsewhere:
+            self.robbed_button = self._button(label("b16s_btn_robbed", lang, 80), "🍀", self._robbed,
+                                              discord.ButtonStyle.primary)
         self.pick_button = None                 # sweep S, S5: roll the new phobia or mania on its list
         if self.condition_button is not None and entry.condition.pick:
             self.pick_button = self._button(label(f"sw_s_btn_roll_{entry.condition.pick}", lang, 80), "🎲",
@@ -359,7 +407,7 @@ class TableNextView(discord.ui.View):
         views: list = []
         try:
             text = apply_changes(self.db_path, interaction.user.id, self.target, self.changes, self.entry.name,
-                                 self.lang, views)
+                                 self.lang, views, halve_from=self.halve_from, insanity=self.insanity_at_roll)
         except CharacterError as e:
             self.used.discard(id(b))
             await reply_error(interaction, e, self._ctx(interaction))
@@ -367,6 +415,39 @@ class TableNextView(discord.ui.View):
         from apps.discord_bot.pulp_next import join_views
         from apps.discord_bot.sanity_day_views import send_post
         await send_post(interaction, text, join_views(*views), ephemeral=self.target.campaign_id is None)
+        await self._done(interaction, b)
+
+    # --- batch 16 S-7: Robbed's Luck roll ------------------------------------------------------------------------
+    async def _robbed(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
+        """The hero's player makes the Luck roll Robbed names (an ordinary Luck check, as Amnesia's crisis roll): a
+        success, the Treasured Possession was not taken; a failure, it was (the bot's reading of the roll's sense)."""
+        from apps.discord_bot.pulp_next import post_check_roll
+        if str(interaction.user.id) != str(self.target.inv.owner_user_id):
+            await _say(interaction, f"⚠️ {render('b16s_robbed_who', self.lang, name=self.target.name)}")
+            return
+        channel = getattr(interaction, "channel_id", None)
+        with get_conn(self.db_path) as conn:
+            if self.target.campaign_id is not None:
+                ctx = CampaignService(conn).context(interaction.user.id, channel)
+                now = ctx.investigator.id if ctx is not None and ctx.campaign.id == self.target.campaign_id else None
+            else:
+                from cocbot.characters.service import InvestigatorService
+                act = InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
+                now = act.id if act is not None else None
+        if now != self.target.inv.id:
+            await _say(interaction, f"⚠️ {render('nb_switched', self.lang, name=self.target.name)}")
+            return
+        self.used.add(id(b))                     # taken now: a second press while this one rolls is refused
+        roll = await post_check_roll(interaction, self.db_path, "LUCK", self.lang, dying_roll=False)
+        if roll is None:
+            self.used.discard(id(b))
+            return
+        text = render("b16s_robbed_kept" if roll.met else "b16s_robbed_taken", self.lang, name=self.target.name,
+                      roll=roll.id)
+        try:
+            await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException:
+            log.warning("Could not post the Robbed Luck roll's reading")
         await self._done(interaction, b)
 
     # --- T4 -------------------------------------------------------------------------------------------------------

@@ -207,39 +207,13 @@ async def _say(interaction: discord.Interaction, text: str) -> None:
         await interaction.response.send_message(text[:2000], ephemeral=True)
 
 
-async def keeper_int_roll(interaction: discord.Interaction, db_path: str, news: SD.News, lang: str):
-    """Batch 14 S-3: a Keeper or assistant presses a participant's Roll INT for them: an open INT check with the
-    investigator's values in the campaign (cocbot.campaigns.concealed, the writer the Keeper's CON press uses, posted at
-    once), the post saying who pressed it. No Luck or Push, as on the player's own (sweep S, S12). Returns the roll
-    (None: refused, said)."""
-    from apps.discord_bot.roll_views import roll_embed
-    from cocbot.campaigns.concealed import concealed_check, post_concealed
-    from cocbot.ui.keeper_text import mention
-    try:
-        with get_conn(db_path) as conn:
-            roll = concealed_check(conn, interaction.user.id, news.campaign_id, news.investigator_id, "INT",
-                                   guild_id=interaction.guild_id, channel_id=getattr(interaction, "channel_id", None))
-            post_concealed(conn, interaction.user.id, roll.id)
-    except CharacterError as e:
-        await reply_error(interaction, e, Ctx(db_path=db_path, owner_id=interaction.user.id,
-                                              guild_id=interaction.guild_id, lang=lang,
-                                              channel_id=getattr(interaction, "channel_id", None)))
-        return None
-    line = render("b14s_keeper_rolled_int", lang, name=roll.investigator_name or news.name,
-                  keeper=mention(interaction.user.id))
-    embed = roll_embed(db_path, roll, interaction.user.display_name, lang,
-                       extra_lines=[line, render("sw_s_int_bare", lang)], buttons=False)
-    await interaction.response.send_message(embed=embed, allowed_mentions=discord.AllowedMentions.none())
-    return roll
-
-
 class SanityButtons:
     """The buttons of one post, put on a view of their own or on the post's view (host)."""
 
     def __init__(self, db_path: str, lang: str, campaign_id: int, investigator_id: int, name: str,
                  news: Optional[SD.News] = None, int_button: bool = False, mythos_event: Optional[int] = None,
                  bouts: bool = False, insanity_event: Optional[int] = None, loss_event: Optional[int] = None,
-                 ruleset: Optional[str] = None):
+                 ruleset: Optional[str] = None, talent_event: Optional[int] = None):
         self.db_path, self.lang = db_path, lang
         # fix FX13S: the loss the bouts are for (news's own, or the change a revert set an insanity again for)
         self.loss_event = loss_event if loss_event is not None else (news.event_id if news is not None else None)
@@ -263,6 +237,11 @@ class SanityButtons:
             for key in bout_tables(ruleset or (news.ruleset if news is not None else PULP)):
                 self.bout_buttons.append(self._button(label(button_code(key), lang, 80), "🌀", self._bout(key),
                                                       discord.ButtonStyle.danger))
+        self.talent_event = talent_event    # batch 16 S-7 (Pulp Cthulhu p. 75): the insanity an insane talent may follow
+        self.talent_button = None
+        if talent_event is not None:
+            self.talent_button = self._button(label("b16s_btn_talent", lang, 80), "✨", self._insane_talent,
+                                              discord.ButtonStyle.secondary)
 
     def _button(self, text: str, emoji: str, cb, style) -> discord.ui.Button:
         b = discord.ui.Button(label=text, emoji=emoji, style=style)
@@ -321,19 +300,31 @@ class SanityButtons:
             await _say(interaction, f"⚠️ {render('nb_switched', self.lang, name=news.name)}")
             return
         self.used.add(id(b))                    # taken now: a second press while this one rolls is refused
-        # sweep S, S12: no Luck or Push on this INT roll: its success would make the hero insane (our reading)
-        roll = await (keeper_int_roll(interaction, self.db_path, news, self.lang) if keeper else
-                      post_check_roll(interaction, self.db_path, "INT", self.lang,
-                                      bare_line=render("sw_s_int_bare", self.lang)))
+        box: dict = {}
+
+        def judge(roll) -> None:        # batch 16 S-10: read before it is drawn, so its own post shows the reading
+            try:
+                with get_conn(self.db_path) as conn:
+                    box["res"] = SD.int_result(conn, interaction.user.id, news, roll.id, roll.met, self.lang, keeper)
+            except CharacterError as e:
+                box["error"] = e
+
+        # batch 16 S-10: Luck and Push as on any roll the bot judges (its final result decides); the Keeper's press
+        # is the player's own INT check rolled for them, as the CON buttons' (pulp_next.keeper_con_roll)
+        if keeper:
+            from apps.discord_bot.pulp_next import keeper_con_roll
+            from apps.discord_bot.roll_views import CheckArgs
+            roll = await keeper_con_roll(interaction, self.db_path, news.campaign_id, news.investigator_id, self.lang,
+                                         judge, args=CheckArgs("INT"), line_code="b16s_keeper_rolled_int")
+        else:
+            roll = await post_check_roll(interaction, self.db_path, "INT", self.lang, dying_roll=False, judge=judge)
         if roll is None:
             self.used.discard(id(b))
             return
-        try:
-            with get_conn(self.db_path) as conn:
-                res = SD.int_result(conn, interaction.user.id, news, roll.id, roll.met, self.lang, keeper)
-        except CharacterError as e:
-            await reply_error(interaction, e, self._ctx(interaction))
+        if "error" in box:
+            await reply_error(interaction, box["error"], self._ctx(interaction))
             return
+        res = box["res"]
         await self._spent(interaction, b)
         text, view = int_text(self.db_path, news, res, self.lang)
         try:
@@ -350,6 +341,44 @@ class SanityButtons:
             await reply_error(interaction, e, self._ctx(interaction))
             return
         await interaction.response.send_message(mythos_text(res, interaction.user.id, self.lang)[:2000])
+        await self._spent(interaction, b)
+
+    # --- an insane talent (Pulp) ----------------------------------------------------------------------------------
+    async def _insane_talent(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
+        """Batch 16 S-7 (Pulp Cthulhu p. 75): a Keeper rolls the insane talent the insanity may bring, as `/pulp table
+        insane_talents` does about this hero (its Add press is the player's). Refused once the insanity is gone."""
+        from apps.discord_bot.pulp_next import hold
+        from apps.discord_bot.pulp_table_next import Target, table_view
+        from apps.discord_bot.pulp_views import rng
+        from cocbot.pulp import rules as R
+        from cocbot.ui.pulp_text import table_text
+        if not self._keeper(interaction):
+            await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+            return
+        try:
+            with get_conn(self.db_path) as conn:
+                from cocbot.campaigns.standing import refusal
+                why = refusal(conn, self.campaign_id, self.investigator_id)
+                held = conn.execute(
+                    "SELECT 1 FROM campaign_conditions c JOIN campaign_events e ON e.event_id=? AND e.old_value = "
+                    "CAST(c.condition_id AS TEXT) WHERE c.removed_at IS NULL", (int(self.talent_event),)).fetchone()
+                inv = None if why is not None else CampaignService(conn).entry(
+                    interaction.user.id, self.campaign_id, self.investigator_id).investigator
+        except CharacterError as e:
+            await reply_error(interaction, e, self._ctx(interaction))
+            return
+        if why is not None or held is None:
+            from cocbot.i18n import localize
+            text = localize(why, self.lang) if why is not None else render("b16s_talent_gone", self.lang, name=self.name)
+            await _say(interaction, f"⚠️ {text}")
+            return
+        self.used.add(id(b))
+        tr = R.roll_table("insane_talents", rng())
+        target = Target(inv, self.campaign_id)
+        view = table_view(self.db_path, self.lang, target, tr.entry, (),
+                          [(R.insane_talent_key(tr.entry.name), "insane")])
+        text = table_text(tr, self.lang, campaign=True, about=inv.name)
+        hold(view, await interaction.response.send_message(text[:2000], **({"view": view} if view else {})))
         await self._spent(interaction, b)
 
     # --- the bout of madness (Pulp) -------------------------------------------------------------------------------
@@ -435,10 +464,22 @@ def buttons_for(db_path: str, news: Optional[SD.News], lang: str, public: bool =
     onset = onset_event(news) if news.again is None else None
     # lane IN: once per loss; sweep S, S4: also the bout that begins an indefinite insanity, in either ruleset
     bouts = public and not part_of_bout and news.loss > 0 and (news.again_first or onset is not None)
-    if not int_button and key is None and not bouts:
+    talent = onset if public and onset is not None and talent_due(db_path, news) else None    # batch 16 S-7
+    if not int_button and key is None and not bouts and talent is None:
         return None
     return SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news, int_button, key,
-                         bouts=bouts, insanity_event=onset)
+                         bouts=bouts, insanity_event=onset, talent_event=talent)
+
+
+def talent_due(db_path: str, news: SD.News) -> bool:
+    """Batch 16 S-7 (Pulp Cthulhu p. 75): a Pulp hero in a Pulp campaign who goes temporarily or indefinitely insane
+    may gain an insane talent, at the Keeper's discretion: the post offers the Keeper the roll."""
+    if news.ruleset != PULP:
+        return False
+    with get_conn(db_path) as conn:
+        r = conn.execute("SELECT ruleset FROM investigators WHERE investigator_id=?", (int(news.investigator_id),)
+                         ).fetchone()
+    return r is not None and r[0] == PULP
 
 
 def follow(db_path: str, actor_id: object, campaign_id: Optional[int], investigator_id: Optional[int],
@@ -454,6 +495,8 @@ def follow(db_path: str, actor_id: object, campaign_id: Optional[int], investiga
     buttons = buttons_for(db_path, news, lang, public, part_of_bout)
     lines = news_lines(news, lang, button=buttons is not None and buttons.int_button is not None, reducible=reducible,
                        bouts=buttons is not None and bool(buttons.bout_buttons), part_of_bout=part_of_bout)
+    if buttons is not None and buttons.talent_button is not None:      # batch 16 S-7
+        lines.append(render("b16s_talent_offer", lang, name=news.name))
     if buttons is None:
         return lines, host, news
     if host is not None:
@@ -545,10 +588,51 @@ def int_text(db_path: str, news: SD.News, res: SD.IntResult, lang: str) -> Tuple
     else:
         lines.append(render("fx13s_bout_rolled_line", lang, name=news.name))
     lines.append(render("s2_mythos_offer", lang))
+    talent = res.insanity.event_id if res.insanity and talent_due(db_path, news) else None     # batch 16 S-7
+    if talent is not None:
+        lines.append(render("b16s_talent_offer", lang, name=news.name))
     buttons = SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news,
                             mythos_event=res.insanity.event_id if res.insanity else None, bouts=bout,
-                            insanity_event=res.insanity.event_id if res.insanity else None)
+                            insanity_event=res.insanity.event_id if res.insanity else None, talent_event=talent)
     return "\n".join(lines), (SanityView(buttons) if buttons.items else None)
+
+
+async def post_int_after(interaction: discord.Interaction, db_path: str, settled, roll, lang: str) -> None:
+    """Batch 16 S-10: Luck or a push made the loss's INT roll a success (SD.int_resettle, written with the spend): its
+    reading posted in public with the Keeper's buttons, as the first success's. Nothing when there is none."""
+    if settled is None:
+        return
+    try:
+        from apps.discord_bot.pulp_next import hold
+        loss, res = settled
+        news = news_for(db_path, roll.user_id, roll.campaign_id, roll.investigator_id, loss, lang)
+        if news is None:
+            return
+        text, view = int_text(db_path, news, res, lang)
+        hold(view, await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none(),
+                                                   **({"view": view} if view is not None else {})))
+    except Exception:                                   # noqa: BLE001 - the spend and the insanity stand
+        log.warning("Could not post the INT roll's new reading (roll %s)", getattr(roll, "id", None), exc_info=True)
+
+
+async def after_int(db_path: str, interaction: discord.Interaction, roll, lang: str) -> None:
+    """Batch 16 S-10: a typed INT check that was read as the loss's INT roll (SD.judge_typed_int, in run_check): its
+    reading posted as Roll INT's is, so both end the same way."""
+    try:
+        from apps.discord_bot.pulp_next import hold
+        with get_conn(db_path) as conn:
+            got = SD.int_reading(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
+        if got is None:
+            return
+        loss, res = got
+        news = news_for(db_path, roll.user_id, roll.campaign_id, roll.investigator_id, loss, lang)
+        if news is None:
+            return
+        text, view = int_text(db_path, news, res, lang)
+        hold(view, await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none(),
+                                                   **({"view": view} if view is not None else {})))
+    except Exception:                                   # noqa: BLE001 - the roll and its reading stand
+        log.warning("Could not post a typed INT roll's reading (roll %s)", getattr(roll, "id", None), exc_info=True)
 
 
 def mythos_text(res: SD.MythosResult, keeper_id: object, lang: str) -> str:

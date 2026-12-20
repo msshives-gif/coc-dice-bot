@@ -116,7 +116,7 @@ class PartTextTests(unittest.TestCase):
         part = next(p for p in R.talent_parts("insane_language"))
         line = "\n".join(T.talent_check_lines(["insane_language"], "skill", "language_foreign", "en"))
         self.assertNotIn("/check 75", line)
-        for words in ("does not change the target", "75", "/check declare:", "Keeper"):
+        for words in ("instead of the skill", "75", "/check declare:", "Keeper"):
             self.assertIn(words, part.how)
         self.assertIn(part.how, line)
 

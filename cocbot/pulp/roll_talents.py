@@ -496,6 +496,11 @@ class RollTalentService:
                     raise InvalidState(Msg("rt_impossible", talent=talent_display(held.talent),
                                            effect=Msg(f"pp_apply_{effect}")))
                 net, difficulty = R.with_effect(effect, net, difficulty)
+        if declared is not None and declared[0].part.versus:
+            # batch 16 S-6 (Pulp Cthulhu p. 77): a declared part with its own effective skill (Insane language: 75) is
+            # the number the whole check is made against: its result, Push, the tick and the Luck price
+            import dataclasses
+            plan = dataclasses.replace(plan, target=dataclasses.replace(plan.target, value=int(declared[0].part.versus)))
         inv = plan.target.investigator
         self._refuse_suspended_power(plan)
         net, auto, added = _auto_die(plan, net, talents_on, self.conn)

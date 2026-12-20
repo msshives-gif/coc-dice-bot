@@ -123,7 +123,8 @@ class KeeperAgreementTests(_Helpers):
 
     # --- the reproductions in the GPT report (M1 and its table) and Opus F1 ---------------------------------------
     def test_y1_gpt_m1_language_after_luck(self):
-        """French 70, Insane language declared, 78 rolled, 8 Luck spent: 70 meets 75; no instruction anywhere."""
+        """French 70, Insane language declared, 78 rolled, 3 Luck spent: 75 meets the check made against 75 (batch 16
+        S-6); no instruction anywhere."""
         self.give("insane_language", "insane", "insanity")
         on_fail = _part("insane_language", "speak").on_fail
         self.skill("Language (French)", 70)
@@ -136,7 +137,7 @@ class KeeperAgreementTests(_Helpers):
             final = self.spend(0, lang)
             lines, _ = self.keeper_lines(lang)
             with self.subTest(lang=lang):
-                self.assertIn("70", final)
+                self.assertIn("**Target:** `75`", final)
                 self.assertNotIn(on_fail, final)
                 self.assertNotIn(on_fail, lines[self.last()[0]])
 

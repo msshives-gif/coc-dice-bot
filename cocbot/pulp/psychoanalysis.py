@@ -69,7 +69,8 @@ def patients(conn, roll) -> list:
 
 
 def offer_treat(conn, roll) -> bool:
-    return (_scope(roll) and roll.met and not is_fumble(roll) and not treat_done(conn, roll.id)
+    from cocbot.pulp.augment import succeeded     # batch 16 S-1: an augmented use's own result governs
+    return (_scope(roll) and succeeded(conn, roll) and not is_fumble(roll) and not treat_done(conn, roll.id)
             and bool(patients(conn, roll)))
 
 
@@ -82,6 +83,47 @@ def barred(conn, campaign_id: int, healer_id: int, patient_id: int) -> bool:
     return conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND kind=? AND investigator_id=? AND "
                         "new_value=? AND reverted_by_event_id IS NULL",
                         (int(campaign_id), BARRED_EVENT, int(patient_id), str(int(healer_id)))).fetchone() is not None
+
+
+MONTH_DAYS = 30       # batch 16 S-9, ours: a game month counted as 30 of the campaign's game days
+
+
+class TreatAgain(InvalidState):
+    """Batch 16 S-9: the patient was treated less than a game month ago (standard 7e, Keeper Rulebook p. 72): the
+    press asks "Treat anyway?" first. ``day``: the game day of that treatment."""
+
+    def __init__(self, msg, day: int):
+        super().__init__(msg)
+        self.day = int(day)
+
+
+def days_kept(conn, campaign_id: int) -> bool:
+    """The campaign keeps game days (/keeper day was used at least once)."""
+    from cocbot.campaigns.sanity_day import current_day
+    return current_day(conn, campaign_id)[0] != 0
+
+
+def last_treated_day(conn, campaign_id: int, patient_id: int) -> Optional[int]:
+    """Batch 16 S-9 (Keeper Rulebook p. 72: therapy of a patient once a game month, whoever the analyst): the game day
+    of the patient's latest Treat in this campaign whose Sanity line was not reverted, when it is less than a game
+    month before today; None otherwise, or when the campaign keeps no game days."""
+    from cocbot.campaigns.sanity_day import GAME_DAY, current_day
+    day_ev, today = current_day(conn, campaign_id)
+    if day_ev == 0:
+        return None
+    rows = conn.execute("SELECT event_id FROM campaign_events WHERE campaign_id=? AND kind=? AND investigator_id=? "
+                        "ORDER BY event_id DESC", (int(campaign_id), TREAT_EVENT, int(patient_id))).fetchall()
+    for (ev,) in rows:
+        san = conn.execute("SELECT reverted_by_event_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
+                           "AND kind='resource' AND field='san' AND event_id<? ORDER BY event_id DESC LIMIT 1",
+                           (int(campaign_id), int(patient_id), int(ev))).fetchone()
+        if san is not None and san[0] is not None:
+            continue                        # that Treat's Sanity was taken back: it does not count
+        d = conn.execute("SELECT new_value FROM campaign_events WHERE campaign_id=? AND kind=? AND event_id<? "
+                         "ORDER BY event_id DESC LIMIT 1", (int(campaign_id), GAME_DAY, int(ev))).fetchone()
+        day = int(d[0]) if d is not None and str(d[0]).isdigit() else 0
+        return day if today - day < MONTH_DAYS else None
+    return None
 
 
 def halved_hours(hours: int) -> int:
@@ -132,14 +174,18 @@ class Treated:
     ruleset: str
 
 
-def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: int, rng) -> Treated:
-    """Treat: the roll's success given to one other active participant, the roller as actor."""
+def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: int, rng,
+          anyway: bool = False) -> Treated:
+    """Treat: the roll's success given to one other active participant, the roller as actor. Batch 16 S-9: in a
+    standard 7e campaign that keeps game days, a patient treated less than a game month ago raises TreatAgain unless
+    ``anyway`` (the second press)."""
     from cocbot.campaigns.quick_adjust import quick_adjust
     from cocbot.rolls.service import RollService
     roll = RollService(conn)._get(int(roll_id))
     if roll is None or not _scope(roll) or str(roll.user_id) != str(user_id):
         raise NotFound(Msg("roll_not_found"))
-    if not roll.met or is_fumble(roll):
+    from cocbot.pulp.augment import succeeded     # batch 16 S-1: an augmented use's own result governs
+    if not succeeded(conn, roll) or is_fumble(roll):
         raise InvalidState(Msg("am_psy_not_success"))
     gain = int(rng.randint(1, GAIN_DIE))
     got: List[Optional[Halved]] = [None]
@@ -163,6 +209,10 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
         pulp[0] = svc.channel_rules(roll.campaign_id)[1].ruleset == PULP
         if not pulp[0] and permanently_insane(svc.conn, roll.campaign_id, view.id):
             raise InvalidState(Msg("sw_s_psy_permanent", name=view.name))     # sweep S, S8: Keeper Rulebook p. 164
+        if not pulp[0] and not anyway:      # batch 16 S-9 (K p. 72): once a game month per patient, counted
+            last = last_treated_day(svc.conn, roll.campaign_id, view.id)
+            if last is not None:
+                raise TreatAgain(Msg("b16s_psy_again", name=view.name, day=last), last)
         return ctx.campaign, view
 
     def after(svc, camp, inv, changes) -> None:
@@ -209,6 +259,7 @@ def apply_fumble(conn, keeper_id: object, roll_id: int, patient_id: int, rng) ->
     return Fumbled(res, loss, roll.investigator_name or "?", int(roll.investigator_id))
 
 
-__all__ = ["BARRED_EVENT", "FUMBLE_EVENT", "Fumbled", "HALVED_EVENT", "Halved", "SKILL", "TREAT_EVENT", "Treated",
+__all__ = ["BARRED_EVENT", "FUMBLE_EVENT", "Fumbled", "HALVED_EVENT", "Halved", "MONTH_DAYS", "SKILL", "TREAT_EVENT",
+           "TreatAgain", "Treated", "days_kept", "last_treated_day",
            "apply_fumble", "barred", "fumble_done", "halved_hours", "is_fumble", "offer_fumble", "offer_treat",
            "patients", "treat", "treat_done"]

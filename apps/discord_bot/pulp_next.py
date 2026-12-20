@@ -105,9 +105,16 @@ def _std_campaign_roll(roll) -> bool:
             and roll.campaign_id is not None and roll.replaced_by is None and roll.opposed_of is None)
 
 
+def succeeded(conn, roll) -> bool:
+    """Batch 16 S-1: did the roll succeed for what follows it (cocbot.pulp.augment.succeeded: a declared augmented use's
+    own result governs)."""
+    from cocbot.pulp.augment import succeeded as _succeeded
+    return _succeeded(conn, roll)
+
+
 def offer_heal(conn, roll) -> bool:
     if not ((_ours(conn, roll) or _std_campaign_roll(roll)) and roll.subject_kind == "skill"
-            and roll.subject_key in HEAL_SKILLS and roll.met and not heal_done(conn, roll.id)):
+            and roll.subject_key in HEAL_SKILLS and succeeded(conn, roll) and not heal_done(conn, roll.id)):
         return False
     return roll.luck_scope != "campaign" or bool(heal_candidates(conn, roll))
 
@@ -179,6 +186,11 @@ def result_lines(conn, roll, lang: str):
         out.append(render("s1_roll_line", lang, name=roll.investigator_name or "?", states=names_text(keys, lang)))
     from apps.discord_bot.pulp_psychic import roll_lines
     out += roll_lines(conn, roll, lang)     # lane Np, Ps: the cost as it stands (or still owed after a failed roll)
+    from cocbot.campaigns.sanity_day import int_record      # batch 16 S-10: the loss's INT roll, said before any Luck
+    rec = int_record(conn, roll) if (roll.subject_key or "").upper() == "INT" else None
+    if rec is not None:
+        out.append(render("b16s_int_note" if not rec[4] else "b16s_int_note_insane", lang,
+                          name=roll.investigator_name or "?"))
     if roll.subject_key == "telekinesis" and not roll.met:     # batch 14, D-2: armour is not pushed (P p. 85)
         from cocbot.rolls.push import can_push
         from cocbot.rolls.service import RollService
@@ -255,7 +267,7 @@ def fatal_kind(conn, roll) -> Optional[str]:
             or roll.subject_key != "first_aid" or roll.replaced_by is not None or roll.rules.ruleset != PULP):
         return None
     kind = ("fumble" if roll.natural_level == SuccessLevel.FUMBLE else
-            "push" if roll.attempt == "pushed" and not roll.met else None)
+            "push" if roll.attempt == "pushed" and not succeeded(conn, roll) else None)
     if kind is None:
         return None
     from cocbot.pulp.states import DYING
@@ -471,6 +483,11 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
     if why is not None:
         await _say(interaction, f"⚠️ {render(why, lang)}")
         return
+    with get_conn(parent.db_path) as conn:      # batch 16 S-1: read again at the press (an augmented use's own result)
+        ok = succeeded(conn, roll)
+    if not ok:
+        await _say(interaction, f"⚠️ {render('b16s_not_success', lang)}")
+        return
     extreme = roll.effective_level in (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
     if roll.luck_scope == "campaign":           # in a campaign: whom to heal (the roller's own or another participant)
         with get_conn(parent.db_path) as conn:
@@ -555,6 +572,8 @@ def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_i
     def resolve(svc):
         if heal_done(svc.conn, roll.id):
             raise InvalidState(Msg("nb_heal_done"))
+        if not succeeded(svc.conn, roll):               # batch 16 S-1: an augmented use's own result governs
+            raise InvalidState(Msg("b16s_not_success"))
         ctx = svc.context(user_id, channel_id)
         if ctx is None or ctx.campaign.id != roll.campaign_id or ctx.investigator.id != roll.investigator_id:
             raise InvalidState(Msg("nb_other_hero"))
@@ -688,6 +707,10 @@ class HealPickView(OwnedView):
             if c.user_id:
                 view = SanityRollView(Ctx(db_path=self.parent.db_path, owner_id=int(c.user_id), guild_id=None,
                                           lang=self.lang), (c.investigator_id, c.name))
+        wake = wake_view(self.parent.db_path, res.campaign.id, res.investigator.id, res.investigator.name, self.lang)
+        if wake is not None:    # batch 16 S-8 (K pp. 65, 69): the mark a failed CON roll set stays; the Keeper's press
+            text += "\n" + render("b16s_heal_unconscious", self.lang, name=res.investigator.name)
+            view = wake if view is None else join_views(view, wake)
         await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
         try:
             extra = {"view": view} if view is not None else {}
@@ -697,6 +720,66 @@ class HealPickView(OwnedView):
             log.warning("Could not post the healing of roll %s", self.roll_id)
             await interaction.followup.send(f"{render('pp_post_failed', self.lang)}\n{text}"[:2000], ephemeral=True)
         await _redraw_roll(self.parent, self.roll_message)
+
+
+def wake_view(db_path: str, campaign_id: Optional[int], investigator_id: int, name: str, lang: str):
+    """Batch 16 S-8: a WakeView when the healed participant still holds the Unconscious a failed CON roll set (a heal
+    changes no mark by itself: the bot's reading of K pp. 65, 69, where a success can rouse them); None otherwise."""
+    if campaign_id is None:
+        return None
+    from cocbot.pulp.states import UNCONSCIOUS_CON, held
+    with get_conn(db_path) as conn:
+        h = held(conn, campaign_id, investigator_id).get(UNCONSCIOUS_CON)
+    return None if h is None else WakeView(db_path, lang, campaign_id, investigator_id, name, h.condition_id)
+
+
+class WakeView(discord.ui.View):
+    """Batch 16 S-8: on a heal's post, "Wakes up" for the campaign's Keepers: removes the Unconscious mark the post
+    named (by its id, through the Keeper panel's own writer), once; refused in words when it is no longer held."""
+
+    def __init__(self, db_path: str, lang: str, campaign_id: int, investigator_id: int, name: str, condition_id: int):
+        from apps.discord_bot.views import PANEL_TIMEOUT
+        super().__init__(timeout=PANEL_TIMEOUT)
+        self.db_path, self.lang, self.campaign_id, self.investigator_id = db_path, lang, campaign_id, investigator_id
+        self.name, self.condition_id, self.message = name, int(condition_id), None
+        self.wake_button = discord.ui.Button(label=label("b16s_btn_wake", lang, 80), emoji="☀️",
+                                             style=discord.ButtonStyle.primary)
+        self.wake_button.callback = self._wake  # type: ignore[assignment]
+        self.add_item(self.wake_button)
+
+    async def on_timeout(self) -> None:
+        await drop_buttons(self)
+
+    async def _wake(self, interaction: discord.Interaction) -> None:
+        from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+        ctx = ctx_for(self.db_path, interaction, self.lang)
+        with get_conn(self.db_path) as conn:
+            keeper = CampaignService(conn).role_of(self.campaign_id, interaction.user.id) in KEEPER_ROLES
+            here = conn.execute("SELECT 1 FROM campaign_conditions WHERE condition_id=? AND investigator_id=? AND "
+                                "removed_at IS NULL", (self.condition_id, int(self.investigator_id))).fetchone()
+        if not keeper:
+            await _say(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+            return
+        if here is None:
+            await _say(interaction, f"⚠️ {render('b16s_wake_gone', self.lang, name=self.name)}")
+            return
+        try:
+            with get_conn(self.db_path) as conn:
+                CampaignService(conn).remove_condition(interaction.user.id, self.campaign_id, self.condition_id,
+                                                       render("b16s_wake_reason", "en")[:200])
+        except CharacterError as e:
+            await reply_error(interaction, e, ctx)
+            return
+        self.wake_button.disabled = True
+        self.stop()
+        await interaction.response.send_message(render("b16s_woke", self.lang, name=self.name),
+                                                allowed_mentions=discord.AllowedMentions.none())
+        message = getattr(interaction, "message", None) or self.message
+        if message is not None:
+            try:
+                await message.edit(view=shown_view(self))
+            except discord.HTTPException:
+                log.warning("Could not disable Wakes up")
 
 
 class _AgainView(OwnedView):
@@ -1056,7 +1139,7 @@ class _OnceView(OwnedView):
 
 
 async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campaign_id: int, investigator_id: int,
-                          lang: str, judge=None, dying_roll: bool = False, args=None):
+                          lang: str, judge=None, dying_roll: bool = False, args=None, line_code: Optional[str] = None):
     """Sweep W, W4: a Keeper or assistant presses a participant's CON button for them. B14 L-4: it is the investigator's
     own CON check (its roller is the participant's player, Keeper Rulebook p. 99 "own rolls"; the bot's reading), rolled
     at the Keeper's press with the participant's values in the campaign, judged as the player's would be (judge, before
@@ -1091,8 +1174,8 @@ async def keeper_con_roll(interaction: discord.Interaction, db_path: str, campai
     if judge is not None:
         judge(roll)
     view = roll_view(db_path, roll, interaction.user.display_name, lang)
-    code = "b14l_keeper_rolled"
-    if args is not None:            # batch 16 P1-6: the line names only the Luck and Push buttons this post carries
+    code = line_code or "b14l_keeper_rolled"     # batch 16 S-10: a line of the caller's own (the INT roll)
+    if args is not None and line_code is None:      # batch 16 P1-6: the line names only the Luck and Push buttons this post carries
         kids = list(getattr(view, "children", None) or [])
         luck = getattr(view, "luck_button", None) in kids if kids else False
         push = getattr(view, "push_button", None) in kids if kids else False
@@ -1120,6 +1203,30 @@ async def con_roll_for(view, interaction: discord.Interaction, campaign_id: Opti
                                      dying_roll=dying_roll)
     return await post_check_roll(interaction, view.ctx.db_path, "CON", view.ctx.lang, dying_roll=dying_roll,
                                  judge=judge)
+
+
+async def after_con(db_path: str, interaction: discord.Interaction, roll, lang: str) -> None:
+    """Batch 16 S-2: a typed CON check that was read as the CON roll to stay conscious (cocbot.pulp.states.
+    judge_con_roll) and failed: its follow-up carries Stay conscious (Luck), as the wound's Roll CON does on a failure.
+    Nothing otherwise; a failure here leaves the roll and the mark as they stand."""
+    try:
+        from cocbot.pulp import judged as J
+        from cocbot.pulp.states import UNCONSCIOUS_CON, held
+        with get_conn(db_path) as conn:
+            j = J.judged(conn, roll.id) if roll.campaign_id is not None else None
+            if j is None or j.kind != J.CON or not j.failed or j.undone_how is not None:
+                return
+            if UNCONSCIOUS_CON not in held(conn, roll.campaign_id, roll.investigator_id):
+                return
+        name = roll.investigator_name or "?"
+        ctx = Ctx(db_path=db_path, owner_id=int(roll.user_id), guild_id=None, lang=lang)
+        view = ConsciousView(ctx, f"nb_conscious:b16s:{roll.id}", roll.campaign_id, roll.investigator_id, name)
+        hold(view, await interaction.followup.send(render("b16s_con_typed_failed", lang, name=name)
+                                                   + "\n" + render("fx12c_conscious_or_luck", lang), view=view,
+                                                   wait=True, allowed_mentions=discord.AllowedMentions.none()))
+    except Exception:                                   # noqa: BLE001 - the roll and the mark stand
+        log.warning("Could not post Stay conscious for a typed CON roll (roll %s)", getattr(roll, "id", None),
+                    exc_info=True)
 
 
 async def after_augment(db_path: str, interaction: discord.Interaction, roll, lang: str) -> None:
@@ -1331,7 +1438,12 @@ class WoundNextView(_OnceView):
         if self.hit is None:
             return conscious_gone_in(conn, None, self.about[0] if self.about else None, self._name())
         cid, iid, ev = self.hit
-        return reason_gone_in(conn, cid, iid, self._name(), ev, up=True)
+        why = reason_gone_in(conn, cid, iid, self._name(), ev, up=True)
+        if why is None:
+            from cocbot.pulp.states import con_owed     # batch 16 S-2: a typed CON check may have made this roll
+            if con_owed(conn, cid, iid) != int(ev):
+                return Msg("b16s_con_rolled", name=self._name())
+        return why
 
     async def _con(self, interaction: discord.Interaction) -> bool:
         why = self._gone()
@@ -1792,7 +1904,7 @@ async def press_psy_fumble(parent, interaction: discord.Interaction, lang: str) 
                                                                  owner=interaction.user.id))
 
 
-def treat_text(t, lang: str) -> str:
+def treat_text(t, lang: str, db_path: str = "") -> str:
     """The Treat post: who treated whom, the 1D3, SAN old -> new, the halved insanity; in a standard 7e campaign the
     month's therapy and what a success can do in play (words only)."""
     from cocbot.rulesets import PULP as _PULP
@@ -1802,7 +1914,13 @@ def treat_text(t, lang: str) -> str:
     if t.halved is not None:
         lines.append(render("am_psy_halved", lang, name=name, old=t.halved.old, new=t.halved.new))
     if t.ruleset != _PULP:
-        lines += [render("am_psy_std_month", lang), render("am_psy_std_play", lang)]
+        from cocbot.pulp.psychoanalysis import MONTH_DAYS, days_kept
+        kept = False
+        if db_path:                             # batch 16 S-9: counted where the campaign keeps game days
+            with get_conn(db_path) as conn:
+                kept = days_kept(conn, t.result.campaign.id)
+        lines += [render("b16s_psy_month_counted", lang, days=MONTH_DAYS) if kept else render("am_psy_std_month", lang),
+                  render("am_psy_std_play", lang)]
     return "\n".join(lines)
 
 
@@ -1820,8 +1938,6 @@ class PatientPickView(OwnedView):
         self.add_item(self.select)
 
     async def _picked(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.pulp_views import rng
-        from cocbot.pulp import psychoanalysis as PA
         if self.used:
             await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
@@ -1829,13 +1945,22 @@ class PatientPickView(OwnedView):
         if not values:
             return
         self.used = True
+        await self._do(interaction, int(values[0]))
+
+    async def _do(self, interaction: discord.Interaction, patient_id: int, anyway: bool = False) -> None:
+        from apps.discord_bot.pulp_views import rng
+        from cocbot.pulp import psychoanalysis as PA
         try:
             with get_conn(self.parent.db_path) as conn:
                 if self.what == "treat":
                     done = PA.treat(conn, interaction.user.id, getattr(interaction, "channel_id", None),
-                                    self.roll_id, int(values[0]), rng())
+                                    self.roll_id, patient_id, rng(), anyway=anyway)
                 else:
-                    done = PA.apply_fumble(conn, interaction.user.id, self.roll_id, int(values[0]), rng())
+                    done = PA.apply_fumble(conn, interaction.user.id, self.roll_id, patient_id, rng())
+        except PA.TreatAgain as e:          # batch 16 S-9: treated less than a game month ago: asked first
+            await interaction.response.edit_message(content=localize(e.args[0], self.lang),
+                                                    view=_TreatAgainView(self, patient_id))
+            return
         except CharacterError as e:
             self.used = False
             await reply_error(interaction, e, ctx_for(self.parent.db_path, interaction, self.lang))
@@ -1843,7 +1968,7 @@ class PatientPickView(OwnedView):
         self.stop()
         view = None
         if self.what == "treat":
-            text = treat_text(done, self.lang)
+            text = treat_text(done, self.lang, self.parent.db_path)
         else:
             from apps.discord_bot.sanity_day_views import follow, with_lines
             from cocbot.ui.quick_adjust_text import result_text
@@ -1862,6 +1987,30 @@ class PatientPickView(OwnedView):
             log.warning("Could not post the Psychoanalysis result of roll %s", self.roll_id)
             await interaction.followup.send(f"{render('pp_post_failed', self.lang)}\n{text}"[:2000], ephemeral=True)
         await _redraw_roll(self.parent, self.roll_message)
+
+
+class _TreatAgainView(OwnedView):
+    """Batch 16 S-9: "Treat anyway" or Cancel, for the roller, after a patient treated less than a game month ago."""
+
+    def __init__(self, pick: "PatientPickView", patient_id: int):
+        super().__init__(pick.ctx)
+        self.pick, self.patient_id = pick, int(patient_id)
+        self.go = discord.ui.Button(label=label("b16s_btn_treat_anyway", pick.lang, 80), emoji="🛋️",
+                                    style=discord.ButtonStyle.primary)
+        self.go.callback = self._go  # type: ignore[assignment]
+        self.cancel = discord.ui.Button(label=label("kp_btn_cancel", pick.lang, 80))
+        self.cancel.callback = self._cancel  # type: ignore[assignment]
+        self.add_item(self.go)
+        self.add_item(self.cancel)
+
+    async def _go(self, interaction: discord.Interaction) -> None:
+        self.stop()
+        await self.pick._do(interaction, self.patient_id, anyway=True)
+
+    async def _cancel(self, interaction: discord.Interaction) -> None:
+        self.stop()
+        self.pick.used = False
+        await interaction.response.edit_message(content=render("kp_cancelled", self.pick.lang), view=None)
 
 
 __all__ = ["DyingView", "JoinedView", "PsychicAmountModal", "SanityRollView", "WoundNextView", "con_view", "dying_view", "join_views", "reason_gone", "reason_gone_in", "shown_view", "write_states", "fumble_cost", "offer_fumble", "offer_heal",

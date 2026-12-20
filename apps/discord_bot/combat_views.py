@@ -92,7 +92,8 @@ def damage_choices(conn, roll, opposed: bool = False) -> List[Tuple[str, str]]:
     """Batch 15, lane W: [(PICK_KEY, the weapon's name)] for the one weapon picked before a successful combat check
     ("" for unarmed), or [] when no damage follows: a miss, "No weapon" (or no question asked), a malfunction, a side
     of an opposed roll that no longer wins. A Keeper's number roll made with a weapon (W-5) too."""
-    if roll is None or not roll.met:
+    from cocbot.pulp.augment import succeeded     # batch 16 S-1: an augmented use's own result governs
+    if roll is None or not succeeded(conn, roll):
         return []
     if not opposed:                                     # fix run FX15L, L-1: a shot or volley of a set: its post's
         from cocbot.combat_luck import set_of           # damage only, never a Roll damage of its own

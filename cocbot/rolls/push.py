@@ -92,9 +92,8 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
         return Msg("push_replaced", id=roll.replaced_by)
     if not svc._is_latest(roll):                # the rule Luck and the after-roll talents follow
         return Msg("push_not_latest")
-    from cocbot.pulp.augment import failed as augmented_failed     # fix FX15C, C-5: an augmented use's own goal
-    aug = augmented_failed(svc.conn, roll)
-    if (roll.met if aug is None else not aug):
+    from cocbot.pulp.augment import succeeded     # fix FX15C, C-5 (batch 16 S-1: one place): an augmented use's own goal
+    if succeeded(svc.conn, roll):
         return Msg("push_not_failed")
     if roll.combined is not None:               # batch 16 R: the verdict of the dice as rolled
         from cocbot.rolls.combined import natural_verdict
@@ -111,6 +110,11 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
     judged_why = push_refusal(svc.conn, roll)
     if judged_why is not None:
         return Msg(judged_why, name=roll.investigator_name or "?")
+    if roll.campaign_id is not None:                # batch 16 S-10: the loss's INT roll, something later stands
+        from cocbot.campaigns.sanity_day import int_later
+        why = int_later(svc.conn, roll)
+        if why is not None:
+            return Msg(why, name=roll.investigator_name or "?")
     return None
 
 

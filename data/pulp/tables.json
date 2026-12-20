@@ -222,6 +222,7 @@
       2
      ],
      "name": "Robbed",
+     "luck_roll": true,
      "summary": "Comes round 1D10 hours later robbed but unhurt; valuables are gone, and a Luck roll decides whether a Treasured Possession was taken.",
      "dice": [
       {
@@ -608,6 +609,7 @@
       2
      ],
      "name": "Robbed",
+     "luck_roll": true,
      "summary": "Comes round 1D10 hours later unhurt but robbed: everything of value is gone, and a Luck roll says whether a Treasured Possession was taken.",
      "dice": [
       {
@@ -971,7 +973,7 @@
        "on": [
         "check:language_foreign"
        ],
-       "how": "The bot does not change the target: roll the language with /check and declare this talent (/check declare:). The result shown is still judged against the skill, but the bot judges the consequence against 75 and says so, and Luck spent on the roll is priced against 75; the Keeper applies the rest.",
+       "how": "Roll the language with /check and declare this talent (/check declare:): the bot makes that check against 75 instead of the skill, so its result, Push, the improvement tick and the Luck price all follow 75, and on a failure it says the consequence; the Keeper applies the rest.",
        "on_fail": "The hero forgets their own language for 1D6 days and speaks the new one in its place.",
        "declare": true,
        "versus": 75

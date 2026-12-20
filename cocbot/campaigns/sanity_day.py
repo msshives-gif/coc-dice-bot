@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
-from cocbot.characters.service import InvalidState, NotFound, touch
+from cocbot.characters.service import CharacterError, InvalidState, NotFound, touch
 from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg, render
 from cocbot.mechanics import dice
@@ -634,6 +634,114 @@ def int_result(conn: sqlite3.Connection, user_id: object, news: News, roll_id: i
     return IntResult(bool(success), int(roll_id), hours, insanity)
 
 
+# --- batch 16 S-10: the INT roll follows its final result ------------------------------------------------------
+INT_LUCK = "sanity_int_after"   # ref_id: the INT_ROLL line; new_value: "#<roll> success" (Luck or a push made it one)
+
+
+def int_record(conn: sqlite3.Connection, roll) -> Optional[Tuple[int, int, int, int, bool]]:
+    """(INT_ROLL line, campaign, investigator, loss event, success as read) of the loss's INT roll this roll stands for
+    (itself, or the roll it pushes); None: not such a roll. success is True also once Luck or a push made it one."""
+    if roll is None or getattr(roll, "campaign_id", None) is None:
+        return None
+    from cocbot.pulp.judged import first_of
+    rid = first_of(roll)
+    r = conn.execute("SELECT event_id, campaign_id, investigator_id, ref_id, new_value FROM campaign_events WHERE kind=? "
+                     "AND new_value LIKE ? ORDER BY event_id LIMIT 1", (INT_ROLL, f"#{int(rid)} %")).fetchone()
+    if r is None:
+        return None
+    after = conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (INT_LUCK, int(r[0]))).fetchone()
+    return int(r[0]), int(r[1]), int(r[2]), int(r[3]), str(r[4]).endswith("success") or after is not None
+
+
+def int_later(conn: sqlite3.Connection, roll) -> Optional[str]:
+    """Batch 16 S-10: why Luck or a push can no longer change a failed INT roll of a loss (a message code; None: nothing
+    here stops it), as for the other rolls the bot judges: once its loss was reverted or reduced below 5, or a later
+    Sanity line or insanity of that investigator stands, the failure stands."""
+    rec = int_record(conn, roll)
+    if rec is None or rec[4]:
+        return None
+    ev, cid, iid, loss, _ = rec
+    if _reverted(conn, loss) or loss_left(conn, loss) < INT_LOSS:
+        return "b16s_int_later"
+    later = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id>? AND "
+                         "reverted_by_event_id IS NULL AND ((kind='resource' AND field='san') OR kind=?) LIMIT 1",
+                         (cid, iid, ev, INSANITY)).fetchone()
+    return "b16s_int_later" if later is not None else None
+
+
+def int_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str) -> Optional[Tuple[int, IntResult]]:
+    """Batch 16 S-10: Luck or a push made the loss's failed INT roll a success: temporarily insane for 1D10 hours, as
+    a success at once would have been, once (INT_LUCK). Inside the caller's transaction. Returns (the loss event, the
+    reading); None: nothing to settle."""
+    if roll is None or not roll.met:
+        return None
+    rec = int_record(conn, roll)
+    if rec is None or rec[4] or int_later(conn, roll) is not None:
+        return None
+    ev, cid, iid, loss, _ = rec
+    svc = CampaignService(conn)
+    svc._log(cid, actor_id, INT_LUCK, iid, "int", None, f"#{int(roll.id)} success", ref_id=ev)
+    hours = dice.roll_dice(1, 10)[0]
+    insanity = _set(svc, actor_id, cid, iid, TEMPORARY, render("s2_cond_temporary", _label_lang(lang), hours=hours),
+                    loss, False)
+    return loss, IntResult(True, int(roll.id), hours, insanity)
+
+
+def int_reading(conn: sqlite3.Connection, roll) -> Optional[Tuple[int, IntResult]]:
+    """Batch 16 S-10: (the loss event, the reading) of the loss's INT roll this roll was read as, rebuilt from what
+    was written (for the post of a typed INT check); None: not such a roll."""
+    import re as _re
+    rec = int_record(conn, roll)
+    if rec is None:
+        return None
+    ev, cid, iid, loss, success = rec
+    if not success:
+        return loss, IntResult(False, int(roll.id), None, None)
+    r = conn.execute("SELECT event_id, field, old_value, new_value FROM campaign_events WHERE campaign_id=? AND kind=? "
+                     "AND investigator_id=? AND field=? AND ref_id=? AND event_id>? ORDER BY event_id LIMIT 1",
+                     (cid, INSANITY, iid, TEMPORARY, loss, ev)).fetchone()
+    if r is None:
+        return loss, IntResult(True, int(roll.id), None, None)
+    m = _re.search(r"[0-9]+", str(r[3] or ""))
+    return loss, IntResult(True, int(roll.id), int(m.group(0)) if m else None,
+                           Insanity(TEMPORARY, str(r[3]), int(r[0]), held=r[2] is None))
+
+
+def int_due(conn: sqlite3.Connection, campaign_id: int, investigator_id: int) -> Optional[int]:
+    """Batch 16 S-10: the loss whose INT roll is due now, for a typed INT check: the investigator's newest Sanity line
+    in the campaign, not reverted, a loss of 5 or more (what is left of it) whose INT roll was not made, with Sanity
+    above 0. None: none."""
+    r = conn.execute("SELECT event_id FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND kind='resource' "
+                     "AND field='san' AND reverted_by_event_id IS NULL ORDER BY event_id DESC LIMIT 1",
+                     (int(campaign_id), int(investigator_id))).fetchone()
+    if r is None:
+        return None
+    ev = int(r[0])
+    if loss_left(conn, ev) < INT_LOSS or int_rolled(conn, campaign_id, investigator_id, ev):
+        return None
+    return ev
+
+
+def judge_typed_int(conn: sqlite3.Connection, roll, lang: str) -> Optional["News"]:
+    """Batch 16 S-10: an ordinary INT check (`/check INT`, a prompt's roll) by a participant whose loss's INT roll is
+    due is that roll, read once as Roll INT reads it (int_result). Returns the loss's News when it was read."""
+    if (getattr(roll, "subject_kind", None) != "characteristic" or (getattr(roll, "subject_key", None) or "").upper()
+            != "INT" or getattr(roll, "luck_scope", None) != "campaign" or roll.campaign_id is None
+            or roll.investigator_id is None or int_record(conn, roll) is not None):
+        return None
+    loss = int_due(conn, roll.campaign_id, roll.investigator_id)
+    if loss is None:
+        return None
+    news = assess(conn, roll.user_id, roll.campaign_id, roll.investigator_id, loss, lang)
+    if news is None or not news.int_roll or news.int_rolled:
+        return None
+    try:
+        int_result(conn, roll.user_id, news, roll.id, bool(roll.met), lang)
+    except CharacterError:
+        return None
+    return news
+
+
 # --- the Mythos --------------------------------------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -824,4 +932,5 @@ def pulp_san_event(conn: sqlite3.Connection, pulp_event_id: Optional[int]) -> Op
 __all__ = ["BOUT_AGAIN", "DayRow", "DayState", "INDEFINITE", "INT_LOSS", "IntResult", "Insanity", "MythosResult", "News",
            "PERMANENT", "Settled", "StillHeld", "TEMPORARY", "Withdrawal", "assess", "loss_left", "reduced_to", "rejudge",
            "settle_in_tx", "begin_day", "bout_refusal", "gain_refusal", "loss_bout_refusal", "insanity_refusal", "check_int", "current_day", "day_line", "day_state",
-           "int_result", "int_rolled", "latest_san_event", "mythos", "pulp_san_event"]
+           "int_result", "int_rolled", "latest_san_event", "INT_LUCK", "int_due", "int_later", "int_reading", "int_record", "int_resettle",
+           "judge_typed_int", "mythos", "pulp_san_event"]

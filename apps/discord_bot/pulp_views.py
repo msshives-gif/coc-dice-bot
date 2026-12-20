@@ -230,6 +230,20 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
 
         async def poster(it: discord.Interaction, text: str) -> bool:
             return await post_public(it, text, view=SanityRollView(ctx, (hero.inv.id, hero.inv.name)))
+    if kind == "scratch" and hero.ctx is not None:     # batch 16 S-5 (pp. 61, 66-67): back from dying, a Sanity roll
+        from apps.discord_bot.pulp_next import SanityRollView
+        from cocbot.pulp.states import dying_removed
+        saved: dict = {}
+
+        def outcome(res) -> str:          # noqa: F811 - the scratch's outcome, with the near-death Sanity roll
+            text = outcome_text(res, ctx.lang, camp, held)
+            if dying_removed(getattr(res, "states", ()) or ()):
+                saved["view"] = SanityRollView(ctx, (hero.inv.id, hero.inv.name))
+                text += "\n" + render("sw_w_saved_san", ctx.lang, name=hero.inv.name)
+            return text
+
+        async def poster(it: discord.Interaction, text: str) -> bool:
+            return await post_public(it, text, view=saved.get("view"))
     if kind == "halve_sanity" and hero.ctx is not None:
         # lane S2: in a campaign, the loss's post carries the day's total, any insanity and Roll INT (sanity_day_views)
         from apps.discord_bot.sanity_day_views import follow, with_lines

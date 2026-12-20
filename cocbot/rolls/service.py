@@ -438,10 +438,9 @@ class RollService:
             if why is None:                                  # fix run FX14L, FL-5: a psychic cost's MP changed since
                 from cocbot.pulp.psychic import luck_refusal as psychic_refusal
                 why = psychic_refusal(self.conn, roll)
-            if why is None and roll.campaign_id is not None and roll.subject_key == "INT" and self.conn.execute(
-                    "SELECT 1 FROM campaign_events WHERE kind='sanity_int' AND new_value LIKE ? LIMIT 1",
-                    (f"#{int(roll.id)} %",)).fetchone() is not None:
-                why = "b14l_luck_int_roll"          # B14 L-7(c): Roll INT's post offers none (sweep S, S12), so /rolls agrees
+            if why is None and roll.campaign_id is not None:     # batch 16 S-10: the loss's INT roll, something later
+                from cocbot.campaigns.sanity_day import int_later
+                why = int_later(self.conn, roll)
             if why is not None:
                 reason, options = why, []
         return LuckStatus(roll, reason, tuple(options), luck, versus, augmented, roll.combined)

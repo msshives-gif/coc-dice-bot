@@ -204,6 +204,7 @@ class TableEntry:
     dice: Tuple[TableDice, ...] = ()
     changes: Tuple[TableChange, ...] = ()
     condition: Optional[TableCondition] = None
+    luck_roll: bool = False               # batch 16 S-7: the result names a Luck roll (Robbed): its press is offered
 
 
 @dataclass(frozen=True)
@@ -262,7 +263,8 @@ def _tables() -> Tuple[RollTable, ...]:
                                    tuple(TableChange(str(c["field"]), int(c.get("sign", -1)), c.get("dice"),
                                                      bool(c.get("halve", False))) for c in e.get("changes", ())),
                                    (TableCondition(str(e["condition"]["label"]), e["condition"].get("dice"),
-                                                   e["condition"].get("pick")) if e.get("condition") else None))
+                                                   e["condition"].get("pick")) if e.get("condition") else None),
+                                   luck_roll=bool(e.get("luck_roll", False)))
                         for e in t["entries"])
         out.append(RollTable(key=key, name=t["name"], page=int(t["page"]), die=t["die"], entries=entries))
     return tuple(out)

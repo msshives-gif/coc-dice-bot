@@ -76,6 +76,14 @@ def failed(conn, roll) -> Optional[bool]:
     return None if r is None else r.outcome == "none"
 
 
+def succeeded(conn, roll) -> bool:
+    """Batch 16 S-1: whether the roll succeeded for everything that follows it (Push, Heal, the fatal choice of a
+    failed pushed First Aid on the dying, Treat, Roll damage): on a declared augmented use its own result (one or both
+    numbers met), otherwise the skill's own. The one place these offers ask; the improvement tick does not (failed)."""
+    aug = failed(conn, roll)
+    return bool(roll.met) if aug is None else not aug
+
+
 # fix FX15C, C-5: Luck on an augmented use buys the roll down to the fifth of the skill, the Cthulhu Mythos, or the lower
 # of the two (both met); the option's key in place of a difficulty
 LUCK_FIFTH, LUCK_MYTHOS, LUCK_BOTH = "aug_fifth", "aug_mythos", "aug_both"
@@ -188,4 +196,4 @@ def lines(conn, roll, lang: str) -> List[str]:
 
 
 __all__ = ["INSANE", "LOST", "LUCK_BOTH", "LUCK_FIFTH", "LUCK_KEYS", "LUCK_MYTHOS", "PART", "Reading", "SAN_EVENT",
-           "TALENT", "declared", "failed", "first_id", "lines", "luck_numbers", "reading", "settle", "settled"]
+           "TALENT", "declared", "failed", "succeeded", "first_id", "lines", "luck_numbers", "reading", "settle", "settled"]

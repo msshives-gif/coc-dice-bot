@@ -223,8 +223,8 @@ class CommandTests(_Helpers):
                 (self.assertIn if due else self.assertNotIn)(f"For the Keeper to apply: {part.on_fail}", d)
                 self.assertEqual(self.q("SELECT how, effect FROM roll_talents ORDER BY row_id DESC")[0],
                                  ("declared", None))
-        # the roll itself is still judged against the skill (row 4: 78 against 80 succeeds)
-        self.assertEqual(self.q("SELECT natural, natural_level FROM rolls WHERE roll_id=4"), [(78, "SUCCESS")])
+        # batch 16 S-6 (p. 77): the roll itself is made against 75, not the skill (row 4: 78 against 75 fails)
+        self.assertEqual(self.q("SELECT natural, natural_level, target FROM rolls WHERE roll_id=4"), [(78, "FAIL", 75)])
 
     def test_w2_constitution_and_sense_of_direction_keep_their_part_line(self):
         self.give("insane_constitution", "insane", "insanity")

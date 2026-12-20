@@ -1,0 +1,87 @@
+"""Batch 16, lane S: the faults the fourth sweep found in augmentation, the stay-conscious roll and Battered.
+
+Ada (Pulp, in Masks at TABLE): HP at most 24 (CON 55 + SIZ 65) / 5, CON 55. Expected values by hand from the books:
+an augmented use fails when neither a fifth of the skill nor Cthulhu Mythos is met (P pp. 78-79); a hit of 12 of 24 that
+leaves her above 0 asks a CON roll to stay conscious (P p. 66); Battered halves the hit points held before the
+insanity (P p. 76).
+"""
+import unittest
+
+from tests import test_lane_np as np
+from tests import test_lane_nt as nt
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests.test_discord_layer import HAVE_DISCORD, set_input
+from tests.test_lane_rs import ALICE, KEEPER, TABLE
+
+
+def _labels(view):
+    return [b.label for b in view.children] if view is not None else []
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class AugmentAndConTests(rs.RsBase):
+    skill, press = np.LaneNpTests.skill, np.LaneNpTests.press        # helpers only (not the parent's tests)
+
+    def augmented(self, skill, natural):
+        play.feed(natural % 10, natural // 10)
+        i = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, skill, 0, None, True, False,
+                                                             "insane_skill_augmentation:roll:"))
+        return i.response.calls[0][2].get("view")
+
+    def test_a_failed_augmented_roll_offers_no_heal_and_a_failed_push_is_fatal_for_the_dying(self):
+        """S-1: 70 on First Aid 60 fails; pushed to 37 (a success of the skill) with Mythos 10 meets neither 12 nor 10,
+        with Erin dying: Patient dies, no Heal."""
+        self.put(iid=self.erin_id, hp=10)
+        self.kadjust("Erin", hp="-12")
+        self.skill("First Aid", 60)
+        self.skill("Cthulhu Mythos", 10)
+        play.PulpDiscordTests.give(self, "insane_skill_augmentation", "insane", "insanity")
+        view = self.augmented("first_aid", 70)
+        modal = self.press(view.push_button).response.calls[0][1][0]
+        set_input(modal.line, "reach inside the wound")
+        play.feed(7, 3)
+        u = play.it(ALICE, TABLE)
+        self.arun(modal.on_submit(u))
+        labels = _labels(u.response.calls[0][2]["view"])
+        self.assertIn("Patient dies (Keeper)", labels)
+        self.assertNotIn("Heal", labels)
+
+    def test_a_typed_con_check_is_the_stay_conscious_roll_once(self):
+        """S-2: after the hit, /check CON rolled 80 against 55 marks Unconscious, once: a second typed CON check is not
+        read again, and the hit's own Roll CON refuses."""
+        self.put(hp=20)
+        hit = self.kadjust("Ada", hp="-12")[2]["view"]
+        play.feed(0, 8)
+        i = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, "CON", 0, None, True, False, None))
+        self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL"),
+                         [("unconscious_con",)])
+        self.assertTrue(i.followup.calls)                   # Stay conscious (Luck) follows
+        play.feed(0, 8)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), "CON", 0, None, True, False, None))
+        self.assertEqual(self.q("SELECT COUNT(*) FROM campaign_events WHERE kind='judged_roll'"), [(1,)])
+        con = next(b for b in hit.children if "CON" in (b.label or ""))
+        self.assertEqual(len(self.press(con).response.calls), 1)        # refused in words, nothing rolled
+        self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(2,)])
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class BatteredTests(rs.RsBase):
+    table, press = nt.LaneNtTests.table, nt.LaneNtTests.press
+
+    def test_battered_halves_the_hit_points_at_the_roll_and_never_takes_the_last(self):
+        """S-3: rolled at 15, 6 lost before Apply: 9 -> 7 (half of 15). Rolled at 1: nothing taken."""
+        self.put(hp=15)
+        view = self.table("bout_summary", 3, 6, inv="Ada")
+        self.kadjust(hp="-6")
+        self.assertIn("HP 9 → 7", self.press(view.apply_button))
+        self.put(hp=1)
+        view = self.table("bout_summary", 3, 6, inv="Ada")
+        self.assertIn("nothing was taken", self.press(view.apply_button))
+        self.assertEqual(self.values()[0], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
