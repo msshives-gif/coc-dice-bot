@@ -516,7 +516,7 @@ async def post_recovery_luck(interaction: discord.Interaction, rec, lang: str, p
                   dice=" + ".join(str(d) for d in rec.dice) or "0", gain=sum(rec.dice), old=rec.old, new=rec.new,
                   max=rec.maximum) + state_lines(rec.states, lang)
     try:
-        await announcer.post(interaction, text, receipt=announcer.Receipt(fields={"hp", "condition"}))
+        await announcer.post(interaction, text, receipt=announcer.Receipt(interaction, fields={"hp", "condition"}))
     except discord.HTTPException:
         log.warning("Could not post a recovery's Luck line")
 
@@ -599,7 +599,7 @@ class RecoveryDiceView(QuestionView):
             kwargs = {"embed": roll_embed(p.db_path, roll, name, p.lang), "allowed_mentions": discord.AllowedMentions.none()}
             if view is not None:
                 kwargs["view"] = view
-            changes = announcer.Receipt()
+            changes = announcer.Receipt(interaction)
             kwargs["content"] = changes.with_text(result_text(res, p.lang))
             hold(view, await interaction.followup.send(**kwargs))
             changes.claim()

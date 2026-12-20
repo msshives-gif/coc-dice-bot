@@ -268,9 +268,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             await reply_error(interaction, e, self.ctx(interaction))
             return
         if inv.status == "ready":
-            await interaction.response.send_message(render("kp_applied", lang), ephemeral=True)
-            return
-        if own is not None and value is None:          # only the own language's name changed
+            text = render("kp_applied", lang)
+        elif own is not None and value is None:          # only the own language's name changed
             text = render("b2_own_named", lang, name=inv.name, skill=shown)
         elif value is None:                     # cleared: the receipt names it as it was stored (R5d)
             text = render("skill_cleared", lang, name=inv.name, skill=shown)

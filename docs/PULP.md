@@ -1568,7 +1568,7 @@ and buttons); migration 118.
     day, after a revert too (Sanity 0, above, is the one exception); a crossing while an earlier day's *Indefinitely
     insane* is still held says the investigator is still insane and sets nothing new. One removed by hand on a later
     day is set again when that day's own losses reach that day's fifth: a new day's crossing.
-  - A revert posts its own changes even when the original adjustment was quiet. It includes any insanity withdrawn and any Mythos gain returned or left to adjust by hand.
+  - A revert of a quiet adjustment stays private to the Keeper. Other reverts post where the Keeper confirms them. The reply includes any insanity withdrawn and any Mythos gain returned or left to adjust by hand.
   **Roll INT** goes when what is left is under 5, **The Mythos caused it** when its insanity is withdrawn. The INT roll
   comes last: once it is made the loss can no longer be reduced (the INT line says so while both are offered). **Roll
   INT** and **The Mythos caused it** refuse in words once their loss was reverted, reduced under 5, or their insanity

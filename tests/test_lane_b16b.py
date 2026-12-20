@@ -103,6 +103,19 @@ class DeadButtonTests(unittest.TestCase):
         self.assertIn("CON hourly", calls[1][1])
         self.assertEqual(2, len(calls))
 
+    def test_tick_on_private_reopened_roll_announces_only_the_change(self):
+        from types import SimpleNamespace
+        i = play.it(ALICE, TABLE)
+        self.t.arun(self.bot.tree.get_command("rolls").callback(i, self.roll_id))
+        reply = i.response.calls[0][2]
+        message = SimpleNamespace(flags=SimpleNamespace(ephemeral=reply["ephemeral"]))
+        press = play.it(ALICE, TABLE, message=message)
+        self.t.arun(reply["view"].tick_button.callback(press))
+        ((line,), options), = press.followup.calls
+        self.assertFalse(options.get("ephemeral"))
+        self.assertIn("tick no → yes", line)
+        self.assertNotIn("1D10", line)
+
     def test_rolls_gives_a_stored_attack_its_damage_again(self):
         i = play.it(ALICE, TABLE)
         self.t.arun(self.bot.tree.get_command("rolls").callback(i, self.roll_id))

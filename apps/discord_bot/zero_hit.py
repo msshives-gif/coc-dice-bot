@@ -151,7 +151,7 @@ class PersonalUndo(QuestionView):
         except CharacterError as exc:
             await it.response.send_message(localize(exc.args[0], choice.lang), ephemeral=True)
             return
-        changes = announcer.Receipt()
+        changes = announcer.Receipt(message=getattr(it, "message", None))
         await it.response.edit_message(content=changes.with_text(render("fx18w_undone", choice.lang)), view=None,
                                        allowed_mentions=discord.AllowedMentions.none())
         changes.claim()

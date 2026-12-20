@@ -9,8 +9,9 @@ import discord
 from discord import app_commands
 
 from cocbot.db.connection import get_conn
-from cocbot.db.sheet_outbox import current, request
+from cocbot.db.sheet_outbox import current, prune, request
 from cocbot.i18n import render
+from cocbot.ui.keeper_text import mention
 from cocbot.ui.pulp_text import split_message
 from cocbot.ui.sheet_changes import lines
 
@@ -28,23 +29,48 @@ def _mark(path, ids, delivery, late=False, attack=None):
                              ((delivery, int(late), attack, i) for i in ids))
 
 
+def _lines(conn, rows, *, it=None, late=False, asked=None):
+    """Discord identifies the caller on the public command reply, but not a separate post."""
+    standalone = late or (it is not None and (
+        it.response.is_done() or getattr(it, "message", None) is not None
+        or getattr(it, "type", None) in (discord.InteractionType.component, discord.InteractionType.modal_submit)))
+    by_id = {row["id"]: row for row in rows}
+    for line, ids in lines(conn, rows, late=late, asked=asked):
+        if line and standalone:
+            row = by_id[ids[-1]]
+            owner = conn.execute("SELECT owner_user_id FROM investigators WHERE investigator_id=?",
+                                 (row["investigator_id"],)).fetchone()
+            if owner and row["actor_id"] != owner[0]:
+                line += " · " + render("fxcd_by", row["language"], actor=mention(row["actor_id"]))
+        yield line, ids
+
+
+def _visible(req, message):
+    """An edit can carry a public change only in this channel and on a public message."""
+    message = getattr(message, "resource", message)
+    if getattr(getattr(message, "flags", None), "ephemeral", False):
+        return False
+    channel = getattr(getattr(message, "channel", None), "id", None)
+    return channel is None or str(channel) == req.channel
+
+
 class Receipt:
     """A snapshot. Acknowledge these IDs only after the post carrying them succeeded."""
 
-    def __init__(self, *, iid=None, fields=None, asked=None, message=None):
+    def __init__(self, it=None, *, iid=None, fields=None, asked=None, message=None):
         self.req = req = current.get()
         self.text, self.ids = "", []
         if not req or not req.path:
             return
-        channel = getattr(getattr(message, "channel", None), "id", None)
-        if channel is not None and str(channel) != req.channel:
-            return  # editing a post elsewhere must not carry this interaction's changes
+        if message is not None and (req.quiet or not _visible(req, message)):
+            return  # leave private and off-channel edits out of public delivery
         with get_conn(req.path) as conn:
             rows = conn.execute("SELECT * FROM sheet_outbox WHERE interaction_id=? AND delivery=? ORDER BY id",
                                 (req.key, "quiet" if req.quiet else "pending")).fetchall()
             chosen = [r for r in rows if (iid is None or r["investigator_id"] == iid)
                       and (fields is None or r["field"] in fields)]
-            self.text = "\n".join(line for line, _ in lines(conn, chosen, asked=asked) if line)
+            rendered = _lines(conn, chosen, it=None if req.quiet else it, asked=asked)
+            self.text = "\n".join(line for line, _ in rendered if line)
             self.ids = [r["id"] for r in chosen]
 
     def with_text(self, text):
@@ -58,8 +84,9 @@ class Receipt:
                 return
             embed.description = body
 
-    def claim(self, *, private=False, attack=None):
-        if self.ids and not self.req.quiet:
+    def claim(self, *, private=False, attack=None, message=None):
+        # A callback that can send or edit may only know its destination after sending.
+        if self.ids and not self.req.quiet and _visible(self.req, message):
             _mark(self.req.path, self.ids, "private" if private else "claimed", attack=attack)
 
 
@@ -81,7 +108,7 @@ def _sender(it):
 async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=None):
     """Attach the change to a ruling or button. Plain changes can wait for finish()."""
     from apps.discord_bot.sanity_day_views import send_parts
-    receipt = receipt or Receipt()
+    receipt = receipt or Receipt(it)
     body = receipt.with_text(text)
     if not body:
         return
@@ -105,7 +132,7 @@ async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=No
 
 async def _deliver(path, rows, *, it=None, channel=None, late=False):
     with get_conn(path) as conn:
-        rendered = list(lines(conn, rows, late=late))
+        rendered = list(_lines(conn, rows, it=it, late=late))
     # Keep a delivery boundary at each message so a later failure doesn't replay earlier heroes.
     groups = []
     for line, ids in rendered:
@@ -138,6 +165,9 @@ async def sweep(path, *, it=None, bot=None):
     if it and channel is None:
         return
     with get_conn(path) as conn:
+        if it is None:
+            with conn:
+                prune(conn)
         rows = conn.execute("SELECT * FROM sheet_outbox WHERE delivery='pending' AND channel_id IS NOT NULL "
                             + ("AND channel_id=? " if it else "") + "ORDER BY id",
                             (str(channel),) if it else ()).fetchall()

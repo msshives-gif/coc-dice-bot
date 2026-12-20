@@ -181,7 +181,7 @@ async def press_tick(view, interaction) -> None:
     new_view = roll_view(view.db_path, roll, view.display_name, view.lang)
     message = getattr(interaction, "message", None)
     content = getattr(message, "content", None) or None          # the text above the embed stays as it was
-    changes = announcer.Receipt()
+    changes = announcer.Receipt(message=message)
     if not roll.private:
         changes.attach(embed)
     await interaction.response.edit_message(content=content, embed=embed, view=new_view)
@@ -215,14 +215,14 @@ class OpposedTickView(QuestionView):
             if roll is None:
                 return
             self.remove_item(self.buttons.pop(roll_id))
-            changes = announcer.Receipt()
+            changes = announcer.Receipt(message=getattr(interaction, "message", None))
             line = changes.text
             fits = len(self.text) + 1 + len(line) <= 2000
-            if fits:
+            if fits and line:
                 self.text += "\n" + line
             # fx12c, R2: the comparison's other buttons (the attacker swap) stay
             await interaction.response.edit_message(content=self.text, view=self if self.children else None)
-            if not fits:
+            if line and not fits:
                 await interaction.followup.send(line, allowed_mentions=discord.AllowedMentions.none())
             changes.claim()
             if not self.children:

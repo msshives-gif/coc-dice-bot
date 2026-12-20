@@ -20,8 +20,9 @@ from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import (CharacterError, InvestigatorService, StaleScreen, check_current, guild_scope,
                                        GLOBAL_SCOPE)
-from cocbot.db.connection import get_conn
+from cocbot.db.connection import get_conn, using_connection
 from cocbot.db.repo_skill_defs import skill_display_names
+from cocbot.i18n import render
 from cocbot.mechanics import generation
 from cocbot.mechanics.generation import ROLL_FORMULAS  # noqa: F401  (kept for importers)
 from cocbot.ui.sheet_embed import build_list_embed, build_sheet_embed
@@ -258,8 +259,6 @@ def _text(label: str, default: Optional[object] = None, *, required: bool = Fals
 
 
 class OwnedModal(announcer.Modal):
-    atomic = False
-
     def __init__(self, ctx: Ctx, title: str, investigator_id: Optional[int] = None, from_panel: bool = True,
                  rev: Optional[int] = None):
         super().__init__(title=title, timeout=PANEL_TIMEOUT)
@@ -291,17 +290,34 @@ class OwnedModal(announcer.Modal):
                 check_current(svc.conn, self.investigator_id, self.rev)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        from cocbot.campaigns.keeper_sheet import follow_lines
         self.compare_first()
+        question = hasattr(self, "question_id")
         try:
-            with (self.answering(interaction, "save") if hasattr(self, "question_id") else nullcontext()), \
-                    service(self.ctx, atomic=self.atomic) as svc:
+            with (self.answering(interaction, "save") if question else nullcontext()), \
+                    service(self.ctx, atomic=self.from_panel and not question) as svc:
                 inv = await self.apply(svc)
-                notice = render("kp_applied", self.ctx.lang) if inv.status == "ready" else None
+                if self.from_panel:
+                    # Render against the same transaction, including a Bio edit without a question.
+                    with using_connection(self.ctx.db_path, svc.conn):
+                        embed, view = render_panel(self.ctx, inv.id)
+                    notice = None
+                    if inv.status == "ready":
+                        follow = follow_lines(svc.conn, svc.sheet_follow, inv.name, self.ctx.lang)
+                        notice = "\n".join([render("kp_applied", self.ctx.lang), *follow])
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
         if self.from_panel:
-            await refresh_panel(interaction, self.ctx, inv.id, content=notice)
+            try:
+                await interaction.response.edit_message(content=notice, embed=embed, view=view)
+            except discord.HTTPException:
+                # The save is committed even if Discord has dropped the original panel.
+                send = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+                try:
+                    await send(content=notice, embed=embed, view=view, ephemeral=True)
+                except discord.HTTPException:
+                    log.warning("Saved investigator %s but could not refresh the editor", inv.id, exc_info=True)
         else:
             embed, view = self.created_screen(inv)
             await interaction.response.send_message(
@@ -427,8 +443,6 @@ class CharacteristicsModal(Question, OwnedModal):
 
 
 class SkillModal(Question, OwnedModal):
-    atomic = True  # read the current skill, write it and log any follow-up together
-
     def __init__(self, ctx: Ctx, inv: Investigator):
         super().__init__(ctx, f"Skill — {inv.name}"[:45], inv.id, rev=inv.rev)
         from cocbot.i18n import label

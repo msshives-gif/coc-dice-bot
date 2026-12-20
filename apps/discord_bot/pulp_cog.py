@@ -82,7 +82,7 @@ async def send_parts(interaction: discord.Interaction, text: str, public: bool =
     same visibility. ``parts``: the messages already split (lane T3, V9). ``view``: buttons on the last message (lane
     Nb), which the view holds (to remove them when it times out). ``allowed_mentions``: on every message, when given."""
     from apps.discord_bot.pulp_next import hold
-    changes = announcer.Receipt()
+    changes = announcer.Receipt(interaction)
     if public and changes.text:
         await announcer.post(interaction, text, view, receipt=changes)
         return

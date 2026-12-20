@@ -42,6 +42,12 @@ def typed(reason, quiet=False):
         req.reason = reason
 
 
+def prune(conn):
+    """Keep undelivered changes regardless of age."""
+    conn.execute("DELETE FROM sheet_outbox WHERE delivery <> 'pending' "
+                 "AND created_at < strftime('%s','now','-30 days')")
+
+
 @contextmanager
 def copying():
     token = _copy.set(True)
@@ -131,6 +137,9 @@ def install(conn, path=None):
         if field.lower() in {"str", "con", "siz", "dex", "app", "int", "pow", "edu"}:
             field = field.upper()
         req = current.get()
+        if req and req.quiet:
+            # A quiet edit can have several reversible consequences, including marks.
+            conn.execute("INSERT INTO sheet_quiet_events(event_id) VALUES (?)", (eid,))
         prefix = (req.key if req else None, iid)
 
         def link(name):
@@ -174,8 +183,9 @@ def install(conn, path=None):
             state = "quiet" if req and req.quiet else "pending" if req else "offline"
             cur = conn.execute("""
                 INSERT INTO sheet_outbox(interaction_id, channel_id, actor_id, investigator_id, name,
-                    field, detail, skill_names, old_value, new_value, maximum, history_id, reason, language, delivery)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    field, detail, skill_names, old_value, new_value, maximum, history_id, reason, language, delivery,
+                    created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,strftime('%s','now'))
             """, (req and req.key, req and req.channel, actor, iid, row["name"], field, detail,
                   names(field, detail), a, b, maximum,
                   eid, req and req.reason, req and get_language(conn, req.actor, req.locale), state))

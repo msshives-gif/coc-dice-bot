@@ -222,9 +222,10 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
     ``views`` gets the views the post carries: a dying hero's buttons (pulp_next.dying_view) and a Sanity loss's
     (sanity_day_views.follow), when there are any."""
     from cocbot.characters.service import InvestigatorService
-    from cocbot.ui.quick_adjust_text import change_line, result_text
+    from cocbot.db.sheet_outbox import typed
+    from cocbot.ui.quick_adjust_text import change_line, escape_markdown, result_text
     lines: List[str] = []
-    reason_line: List[str] = []           # the reason /keeper adjust shows last stays last
+    typed(reason)  # the public table entry, including when a later choice settles it
     pow_change = next((c for c in changes if c.field == "pow"), None)
     current = [c for c in changes if c.field in ("hp", "mp", "san")]
     from cocbot.pulp.one_tx import one_tx
@@ -370,13 +371,16 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
             from apps.discord_bot.sanity_day_views import follow
             news_lines, view, _ = follow(db_path, actor_id, target.campaign_id, inv.id, None, lang, assessed=news)
             lines[insert_news:insert_news] = news_lines
+            # At a bound (e.g. already at zero HP) there may be no change line to carry the cause.
+            if res.reason and not any(c.applied for c in res.changes) and not announcer.Receipt().text:
+                lines.append(f"_{escape_markdown(res.reason)}_")
             if views is not None:
                 from apps.discord_bot.pulp_next import con_view, dying_view
                 key = f"nt:{res.hp_event_id}"
                 views.extend(v for v in (None if halving else dying_view(db_path, res.states, lang, key),
                                       None if halving else con_view(db_path, target.campaign_id, inv.id,
                                                                     res.hp_event_id, lang, key), view) if v is not None)
-        return "\n".join(lines + reason_line)
+        return "\n".join(lines)
 
 
     return finish if tx is not None else finish()

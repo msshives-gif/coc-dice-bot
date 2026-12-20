@@ -871,9 +871,9 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        receipt = announcer.Receipt()
         if not quiet and (not here or here.id != camp.id):
             await _send(interaction, render("kp_applied", ctx.lang))
+        receipt = announcer.Receipt(interaction)
         if quiet or text:
             await announcer.post(interaction, text, receipt=receipt)
         if not receipt.text and not interaction.response.is_done():

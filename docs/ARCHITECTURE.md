@@ -53,6 +53,20 @@ schema_migrations        applied migration versions
 
 Database triggers refuse an active selection whose investigator is not owned by that user or is archived, and archiving clears all of an investigator's active slots.
 
+### Hand repairs
+
+Open a repair connection with `cocbot.db.connection.connect`. Migration 185's triggers call
+`sheet_write` and `sheet_event`, which the factory registers on each connection. A plain SQLite
+connection lacks these functions and can fail on a sheet or History write. For example, on a
+backup with the intended database path and investigator ID substituted, run
+
+```python
+from contextlib import closing
+from cocbot.db.connection import connect
+with closing(connect("bot.sqlite3")) as db, db:
+    db.execute("UPDATE investigators SET notes=? WHERE investigator_id=?", ("Corrected", 42))
+```
+
 ## Significant decisions
 
 1. **Investigators belong to users, not servers.** The personal library is independent of any server; servers only influence which investigator is *active*.
@@ -128,8 +142,12 @@ History, a roll or a private note. Offline maintenance has no Discord destinatio
 
 For a plain edit, acknowledge privately if needed and leave delivery to `run`.
 For a public ruling or buttons, use `post` or attach a `Receipt` to the message
-and claim it after a successful send. Only `cocbot/ui/sheet_changes.lines` formats
+and claim it after a successful send. For an edit, pass the target as `Receipt(message=message)`.
+An ephemeral edit cannot claim public delivery. Only `cocbot/ui/sheet_changes.lines` formats
 these rows. Use the channel of the current interaction, even for a resumed question.
 `on_ready` retries pending rows and each interaction retries its own channel.
+The startup sweep removes offline, unchanged, quiet and delivered rows older than 30 days.
+Migration 191 dates existing rows from the upgrade and preserves quiet History event IDs
+separately so a later revert stays private. Pending rows never age out.
 The bot runs in one process. A crash between Discord accepting a message and SQLite
 recording delivery can repeat that message with a late label.

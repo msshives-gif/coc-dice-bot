@@ -548,6 +548,7 @@ CATALOG: Dict[str, tuple] = {
     "con1d_spend": ("{tag} · **{talent}** · **{name}** paid {cost} Luck.", "{tag} · **{talent}** · **{name}** 花费 {cost} 点幸运。"),
     "con1d_lk_gain": ("**{name}** rolled {roll} vs Luck {luck} → 1D10 ({die}) = +{gain}", "**{name}** 掷出 {roll} 对比幸运 {luck} → 1D10（{die}）= +{gain}"),
     "con1d_pp_gain": ("**{name}** rolled {roll} vs Luck {luck} → {formula} ({dice}) = +{gain}", "**{name}** 掷出 {roll} 对比幸运 {luck} → {formula}（{dice}）= +{gain}"),
+    "fxcd_by": ("by {actor}", "由 {actor} 操作"),
     "con1d_penalty": ("Firing this round? Add one penalty die.", "本轮射击请加一颗惩罚骰。"),
     "con1d_healing_limit": ("Healing of {amount} stops at the maximum ({max}).", "恢复 {amount} 点，最多恢复至上限（{max}）。"),
     "con1d_late": ("Late", "补发"),

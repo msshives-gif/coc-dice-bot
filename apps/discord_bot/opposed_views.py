@@ -260,15 +260,20 @@ async def _already(interaction, key, lang, text):
 async def _comparison_parts(interaction, send, text, view):
     from apps.discord_bot.sanity_day_views import send_parts
 
+    # The first part carries the change. A resumed comparison may edit the original reply.
+    destination = None
+
     async def first(part, **kw):
-        return await send(content=part, **kw)
+        nonlocal destination
+        destination = await send(content=part, **kw)
+        return destination
 
     async def more(part, **kw):
         return await interaction.followup.send(content=part, wait=True, **kw)
 
     changes = announcer.Receipt()
     await send_parts(first, more, changes.with_text(text), view, allowed_mentions=discord.AllowedMentions.none())
-    changes.claim()
+    changes.claim(message=destination)
 
 
 async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Opposed, send, lead: str = "") -> None:

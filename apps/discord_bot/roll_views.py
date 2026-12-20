@@ -511,7 +511,7 @@ class LuckButtonView(QuestionView):
                                         if x)
                 if note:
                     content = "\n".join(filter(None, (content, note)))
-                changes = announcer.Receipt(fields={"weapon_ammo", "weapon_loaded_one", "tick"})
+                changes = announcer.Receipt(message=message, fields={"weapon_ammo", "weapon_loaded_one", "tick"})
                 if not new.private:
                     changes.attach(embed)
                 await interaction.response.edit_message(content=content, embed=embed, view=view,

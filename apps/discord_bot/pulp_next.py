@@ -504,7 +504,7 @@ class FatalPickView(Question, OwnedView):
             await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
             await post_followup(interaction, text, view)
         else:
-            receipt = announcer.Receipt()
+            receipt = announcer.Receipt(message=getattr(interaction, "message", None))
             await interaction.response.edit_message(content=receipt.with_text(text), view=view, allowed_mentions=discord.AllowedMentions.none())
             receipt.claim()
         await _redraw_roll(self.parent, self.roll_message)

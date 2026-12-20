@@ -52,6 +52,34 @@ def test_sheet_writes_have_triggers():
     assert not errors, "\n".join(errors)
 
 
+def test_finished_editor_saves_and_refreshes_inside_and_outside_a_campaign():
+    pytest.importorskip("discord")
+    from apps.discord_bot.views import Ctx, SkillModal, render_panel
+    from tests.test_discord_layer import set_input
+    from tests.test_pulp_discord_play import GUILD, masks
+
+    async def edit(path, iid, channel, value):
+        ctx = Ctx(path, ALICE, GUILD, channel_id=channel)
+        _, panel = render_panel(ctx, iid)
+        form = SkillModal(ctx, panel.inv)
+        set_input(form.skill_input, "Cthulhu Mythos")
+        set_input(form.value_input, str(value))
+        submit = it(ALICE, channel)
+        await form.on_submit(submit)
+        (kind, _, updated), = submit.response.calls
+        assert kind == "edit_message" and updated["view"].inv.skills["cthulhu_mythos"] == value
+        ((line,), options), = submit.followup.calls
+        assert "Cthulhu Mythos" in line and not options.get("ephemeral")
+        if channel == TABLE:
+            assert "history #" in updated["content"] and "Keeper" in updated["content"]
+
+    with prepared_db(heroes) as (path, ids):
+        asyncio.run(edit(path, ids[0], LOUNGE, 4))
+        with get_conn(path) as db:
+            masks(db, ids[0])
+        asyncio.run(edit(path, ids[0], TABLE, 92))
+
+
 def test_all_interactions_and_recovery():
     discord = pytest.importorskip("discord")
     from apps.discord_bot import announcer

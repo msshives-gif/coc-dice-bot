@@ -718,12 +718,16 @@ def change_ruling(conn, res, lang):
         lines.append(render("cs_p_dead_said" if res.dead_set else "cs_p_dead_held_said", lang, name=res.name))
     if res.skill_warning:
         lines.append(render("fx17a2_warning", lang, localized_names(conn), why=res.skill_warning))
+    if res.key == "cthulhu_mythos" and any(f == "san" and b < a for f, a, b in res.follows):
+        lines.append(render("sw_k_kc_san_lowered", lang))
     if res.permanent:
         lines.append(render("fx13k_kc_permanent", lang, name=res.name))
         if CampaignService(conn).channel_rules(res.campaign_id)[1].ruleset == "pulp":
             lines.append(render("fx18z_blaze", lang))
     if res.hardened:
         lines.append(render("b16n_hardened_set", lang, name=res.name))
+    if res.kind in ("char", "skill"):
+        lines.append(render("sw_k_kc_not_revertible", lang, old=res.old))
     if res.lines:
         lines.append(render("fx13k_kc_follow_hint", lang, what=", ".join(
             f"{resource_name(f, lang)} #{ev}" for f, ev in res.lines)))
@@ -840,7 +844,10 @@ class HistoryView(OwnedView):
         def action():
             with campaigns(self.ctx) as svc:
                 from cocbot.db.sheet_outbox import typed
-                typed(t(self.ctx, "con1d_revert", event=event_id))
+                original = svc._event(self.campaign_id, event_id)
+                quiet = bool(original and (original.quiet or svc.conn.execute(
+                    "SELECT 1 FROM sheet_quiet_events WHERE event_id=?", (event_id,)).fetchone()))
+                typed(t(self.ctx, "con1d_revert", event=event_id), quiet=quiet)
                 ev = svc.revert(interaction.user.id, self.campaign_id, event_id)
                 states = svc.last_states                                      # lane S1
                 withdrawn = svc.last_withdrawn                                # lane S2
@@ -848,7 +855,6 @@ class HistoryView(OwnedView):
                 reopened = reopened_roll(svc.conn, ev.reverts_event_id)
                 from apps.discord_bot.pulp_table_next import reopened_battered
                 battered = reopened_battered(svc.conn, self.ctx.db_path, event_id, self.ctx.lang)
-                camp = svc._campaign(self.campaign_id)
                 # fix run FX13X, X-2: the revert left Sanity at 0 and set Permanently insane
                 permanent = ("\n" + t(self.ctx, "fx13x_permanent_set", name=self.names.get(ev.investigator_id, "?"))
                              if svc.last_permanent_set else "")
@@ -871,7 +877,12 @@ class HistoryView(OwnedView):
                 if tough is not None:
                     permanent += "\n" + t(self.ctx, "fx15t_revert_back", name=self.names.get(tough[0], "?"),
                                           off=tough[1], left=tough[2])
+            from cocbot.pulp.states import dying_added
+            dying = dying_added(states or ())
             post = ""
+            if dying:
+                hint = "s3_dying_hint" if getattr(dying, "std", False) else "s1_dying_hint"
+                post = t(self.ctx, hint, name=dying.name)
             from apps.discord_bot.sanity_day_views import withdrawn_lines
             post += "".join("\n" + line for line in withdrawn_lines(withdrawn, self.ctx.lang)) + permanent
             # lane S3: a mark put back carries its buttons (Roll CON (dying), Roll CON (hourly))
