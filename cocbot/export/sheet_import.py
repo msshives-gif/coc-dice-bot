@@ -80,12 +80,7 @@ REPLACED = frozenset({"manual_value", "manual_mythos", "credit_range", "over_max
                       "b15c_err_other_occ", "b15c_err_other_boost", "int_overspent",
                       # fx15x, X-3: nor are the +20s (the import holds no interest points); also kept from the notes
                       "b15c_warn_others"})
-HARD = frozenset({"enter_characteristics", "sw_p_con_zero", "sw_p_san_zero"}) | PSYCHIC_STOPS
-
-
-def hard_stops(inv):
-    """The Mystic requirement also applies to imports. Other archetypes keep their import warnings."""
-    return HARD | {"talent_required_missing"} if inv.archetype_key == "mystic" else HARD
+HARD = frozenset({"enter_characteristics", "sw_p_con_zero", "sw_p_san_zero", "talent_required_missing"}) | PSYCHIC_STOPS
 
 
 class ImportRefused(Exception):
@@ -1106,7 +1101,7 @@ def finish_warnings(conn, inv) -> List[Tuple[Msg, str]]:
     if getattr(inv, "occupation_id", None):
         from cocbot.occupations.service import CreationService
         check = CreationService(conn).check_for(inv)
-        excluded = REPLACED | hard_stops(inv)
+        excluded = REPLACED | HARD
         out += [(e, GO_CHECK) for e in check.errors if getattr(e, "code", None) not in excluded]
     return out
 

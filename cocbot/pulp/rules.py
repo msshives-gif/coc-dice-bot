@@ -281,7 +281,7 @@ def required_talents(archetype: Optional["data.Archetype"], allowed: Optional[in
 
 
 def missing_required_talents(held: Sequence[str], archetype: Optional["data.Archetype"], allowed: int) -> List[Msg]:
-    """Shared by the creation check and the Mystic check on sheets that skip it."""
+    """Required talents on guided, basic and imported sheets."""
     errors = []
     for req in required_talents(archetype, allowed):
         if req not in held:

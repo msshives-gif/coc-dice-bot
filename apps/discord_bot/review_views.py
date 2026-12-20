@@ -305,7 +305,7 @@ def findings(r: R, check) -> Findings:
     warned = []
     if r.inv.imported_sheet:          # batch 16, lane I: only what stops every draft stops it; the rest are warnings
         from cocbot.export import sheet_import as si
-        hard = si.hard_stops(r.inv)
+        hard = si.HARD
         warned = [w for w in si.finish_warnings(r.svc.conn, r.inv)     # a stop is listed once, with the stops
                   if getattr(w[0], "code", None) not in hard]
         errors = [e for e in errors if getattr(e, "code", None) in hard]

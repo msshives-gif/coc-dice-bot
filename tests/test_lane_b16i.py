@@ -124,6 +124,21 @@ class ImportTests(unittest.TestCase):
         PulpService(self.conn).set_creation_talents(ALICE, draft.id, ["keen_vision", "psychic_power"])
         self.assertEqual(self.svc.finalize(ALICE, draft.id, confirm_unspent=True).status, "ready")
 
+    def test_cold_blooded_cannot_skip_hardened_on_basic_or_imported_sheets(self):
+        from cocbot.characters.service import InvalidState
+        i = self.svc.create(ALICE, "Cal", "pulp", age=30).id
+        pulp = PulpService(self.conn)
+        pulp.set_archetype(ALICE, i, "cold_blooded")
+        self.svc.set_characteristics(ALICE, i, CHARS)
+        pulp.set_creation_talents(ALICE, i, ["keen_vision", "endurance"])
+        fields = as_fields(self.conn, self.svc.get(ALICE, i))
+        fields.update(investigator_occupation="Author", investigator_talents="")
+        draft = si.import_sheet(self.conn, ALICE, si.read_fields(fields)).investigator
+        for iid in (i, draft.id):
+            with self.assertRaisesRegex(InvalidState, "Hardened"):
+                self.svc.finalize(ALICE, iid, confirm_unspent=True)
+        self.assertEqual(self.svc.finalize(ALICE, i, talents_allowed=0).status, "ready")
+
     def test_fx15x_an_imported_occupation_and_quick_fire_hero_review_and_finish(self):
         """Fix run FX15X: a standard sheet with a catalogue occupation and a Pulp quick-fire hero's sheet each open the
         editor, Review and Finish (X-1); the hero is told once its values were not checked, never that it overspent or
@@ -230,7 +245,8 @@ class ImportTests(unittest.TestCase):
         """Lane B16 P2: the export's own specialization lines come back as themselves (not as the bare skill), a talent
         choice holding a comma stays whole (said), and a filled weapons row with no name is said, naming the row."""
         inv = self.pulp_hero()
-        for skill, value in (("Science (Psychology)", 69), ("Psychology", 32), ("Art/Craft (Disguise)", 70)):
+        for skill, value in (("Science (Psychology)", 69), ("Psychology", 32), ("Art/Craft (Disguise)", 70),
+                             ("Language (Greek)", 1), ("Sword", 20)):
             self.svc.set_skill(ALICE, inv.id, skill, value)
         pulp = PulpService(self.conn)
         pulp.add_talent(ALICE, inv.id, "gadget", "pulp", "award")

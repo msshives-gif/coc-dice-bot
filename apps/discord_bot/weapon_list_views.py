@@ -53,12 +53,13 @@ def card_text(conn, entry: dict, ruleset: Optional[str], lang: str) -> str:
                     ammo=v["ammo"] or "—", malf=v["malfunction"] if v["malfunction"] is not None else "—"),
              render("sw_d_card_rules", lang, imp=render("cb_yes" if v["impales"] == "yes" else "cb_no", lang),
                     db=render(f"sw_d_card_db_{v['db']}", lang)),
-             *([render("b16c2_card_single_use", lang)] if v.get("single_use") else []),     # batch 16, C2-7
+             *([render("b16c2_card_single_use", lang)] if v["id"] == "shuriken" else []),
              render("sw_d_card_source", lang, books=_book_pages(v["pages"], lang), era=era)
              + (" · " + render("sw_d_card_rare", lang) if v.get("rare") else ""),
              price_line(entry, ruleset, lang)]
-    if v.get("blast_yards"):
-        lines.append(render("fx17b2_blast", lang, n=v["blast_yards"]))
+    if v.get("single_use") and v["id"] not in ("shuriken", "law"):
+        lines.append(render("fx18u_consumed", lang))
+    lines.extend(WL.conditions(v, lang))
     if v.get("magazines"):
         lines.append(render("fx17b2_mags", lang, sizes="/".join(map(str, v["magazines"]))))
     if v["ammo"].isdigit() and int(v["ammo"]) > sr.CAPACITY_MAX:

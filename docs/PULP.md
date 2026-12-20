@@ -25,13 +25,13 @@ form); **none** = not modelled (Keeper handles it).
 | 1.6 | SAN = POW; MP = POW/5; Damage Bonus, Build and MOV tables as standard 7e | 23 | auto (unchanged) |
 | 1.7 | Hit points = (CON+SIZ)/5 rounded down (double the standard) | 23 | auto |
 | 1.8 | Two pulp talents, chosen from four tables of ten (Physical, Mental, Combat, Miscellaneous) or rolled (1D4 for the table, 1D10 for the talent) | 23-26 | auto |
-| 1.9 | Cold Blooded requires Hardened. A Mystic requires Psychic Power even without points in psychic skills. Dreamer, Femme Fatale and Grease Monkey recommend Strong Willed, Smooth Talker and Weird Science respectively. | 17-20 | auto. We follow the Mystic description on p. 20 where it differs from the talent list. Review and Finish enforce the Mystic requirement on new and imported drafts, including basic sheets at Finish. Neither archetype requires a talent when the number in force is zero, including a campaign that allows zero talents. Finished heroes keep their talents. |
+| 1.9 | Cold Blooded requires Hardened. A Mystic requires Psychic Power even without points in psychic skills. Dreamer, Femme Fatale and Grease Monkey recommend Strong Willed, Smooth Talker and Weird Science respectively. | 17-20 | auto. We follow the Mystic description on p. 20 where it differs from the talent list. Review and Finish enforce both requirements on guided and imported drafts. Finish also checks basic sheets. Neither archetype requires a talent when the number in force is zero, including a campaign that allows zero talents. Finished heroes keep their talents. |
 | 1.10 | Scholar always starts as a non-believer in the Mythos | 21 | auto (the Mythos experience package does not ask a Scholar "believer" and lowers no current Sanity; Maximum Sanity still falls with Cthulhu Mythos. A believer answer given before the archetype became Scholar stops Finish until the package is taken again) |
 | 1.11 | 68 pulp occupations, each with a skill-point formula, Credit Rating range and skill list; any other occupation may be used with the Keeper's agreement | 24-34 | auto |
 | 1.12 | Occupation points: per formula, spent on occupation skills and Credit Rating (within the range) | 34 | auto (existing) |
 | 1.13 | Archetype points: 100, only on the archetype's skills, unspent points are lost | 34 | auto |
 | 1.14 | Personal interest points: INT x 2, any skill, not Cthulhu Mythos unless the Keeper agrees | 34 | auto (creation puts no interest points into Cthulhu Mythos; a value the Keeper agrees to is set on the finished sheet. The Occultist's elective may take Cthulhu Mythos as occupation points, up to 20 here, 10 for the standard Occultist, with a Review line that it needs the Keeper's agreement: Handbook p. 85, Pulp p. 31; docs/OCCUPATIONS.md section 8) |
-| 1.15 | No cap on points in one skill at creation; skills above 100% are allowed at the Keeper's discretion | 34, 60 | auto (pulp heroes are not held to the 99 creation cap) |
+| 1.15 | The book leaves creation points uncapped and skills over 100% to the Keeper | 34, 60 | Pulp campaigns default to 80 for starting skills. The Keeper can change or disable that cap with `/keeper rules skill_cap:`. The technical ceiling for Pulp creation is 200. See “Making a character for a campaign”. |
 | 1.16 | Skill list and bases as on the hero sheet. Differences from the bot's 7e list: Computer Use base 00; five psychic skills at 00 (Clairvoyance, Divination, Medium, Psychometry, Telekinesis). Lore (01, by specialization) is on the hero sheet; the Keeper Rulebook lists it too, as an uncommon skill (p. 56, pp. 68-69), so the bot offers it under both rulesets (see "Specializations") | 35-36, 84, 271 | auto |
 | 1.17 | Psychic skills need the Psychic Power talent, one psychic skill per talent; Lore needs the Lore talent; psychic powers suit a Mystic (archetype), an Occultist or a Yogi (occupations) | 20, 25, 33, 83-84, 86 | auto. A hero must choose one power on the Psychic Power talent before putting points in its skill (p. 25). This covers occupation, interest, archetype, package and quick-fire points and hand-entered values. The talent allows points only in the chosen power. Taking points off is never refused. A draft that holds such a value anyway (the talent removed or its power changed after the points, or an imported sheet) has it listed among what stops Finish, with **Take Psychic Power** or **Choose Psychic Power's power**, and cannot be finished until the talent names that skill or the value is brought back to 0. An imported sheet keeps the values as typed (fix FX16N: only the import's own writing of them; a new value given to the imported draft afterwards, by any route, is refused as on any draft, and so is a modern-only skill with the switch off); the editor's Imported sheet list names them, and Finish is refused as for any draft. On a finished hero the same talent check applies when a player adds or raises a value through `/character skill` or the editor. The Keeper can override it with `/keeper change` or **Change sheet**. The post warns if the talent is missing, unnamed or names a different power. Existing values stay visible and rollable. The player may lower or clear them, including setting them to 0. A roll can still earn an improvement on an existing positive value (docs/ROLLS.md, “Improvement”). Review still allows an unfunded power or a hero outside the routes of p. 86 and warns the Keeper. The Lore talent stays a note (it covers every Lore specialization) |
 | 1.18 | Quick-fire creation: 90 in the core characteristic and 80, 70, 60, 60, 50, 50, 40 in the others; skill array 80, 70, 70, 60, 60, 50, 50, 50, 40 over eight occupation skills and Credit Rating; five other skills +20; then archetype points | 41 | assist (the characteristic array is a hint on the entry forms, and the draft editor's **Quick fire** form takes it: the core 90, the other seven each number once, refused in words otherwise (sweep P; docs/ROLLS.md "Point buy and quick fire"). Batch fifteen C, the skill step: a draft whose characteristics are that array now (read from the characteristics, however they were entered) takes its skills the quick-fire way on the Skill points step. **Quick-fire values** (in place of occupation points; the occupation formula does not apply) takes each skill's value, not points: 80, 70, 70, 60, 60, 50, 50, 50, 40, each once, on the occupation's skills and Credit Rating, kept as occupation points equal to the value less the base. A value used twice or not in the array, a skill not the occupation's, and a Credit Rating outside the occupation's range (in Review's words) are refused in words before anything is saved; Review and Finish list values not given. The value must exceed the skill's base for this character (**ours**). A refusal lists remaining values that raise this skill and empty skills that can take the proposed value. A zero clears a placement. A high base never spends a free value automatically. When none of the remaining values can raise any empty occupation skill, Review lists the unused values and explains why Finish allows them. Review suggests moving any old placement recorded at or below base (migration 141) and still counts it for Finish. Which step a draft on the array takes is a stored choice of the draft (fix FX15X, migration 134), never read from the shape of its points: a draft no skill point was ever written for takes the quick-fire step while it holds no occupation or interest points (a fresh quick-fire hero; **ours**), and every write of skill points keeps the step its screen showed then, so typing occupation points never switches it. A draft on the point budgets (one from before the step, one whose player placed points, one whose points were written while its characteristics were off the array) keeps them; its Skill points screen offers **Use the quick-fire values: clears the points placed**, one press, the only way to switch (fix FX15C). Where the occupation's Credit Rating range ends below 40 (Hobo 0-5), Credit Rating takes the 40's place at a value in its range and what it leaves of 40 is shared on top of the eight others' values; Review checks that all of it was shared unless a high base leaves a value unused (**ours**: the book says to share the excess, not how). Personal interest is five other skills at +20 each: the interest box with a budget of 100, a skill not at exactly +20 or an occupation skill refused; fewer than five is a note and Finish asks, as unspent points do. Archetype points as for any Pulp hero. Changing the occupation clears the values, and the occupation card says so before. The book offers the skill step only as part of quick-fire creation, so a draft with other characteristics keeps the point budgets. Lane B16 P2: a standard 7e draft made by quick fire takes the same step with its own book's numbers (docs/ROLLS.md "Point buy and quick fire"). Fix FX16 D: while the campaign's modern-game switch is off, an occupation skill that can take no value (Hacker's and Computer Programmer/Technician's Computer Use and Electronics; in Pulp, Electronics) is left out of the step's box, and as many values may stay ungiven; the Skill points screen says so, and Review asks only for the rest (**ours**)) |
@@ -79,6 +79,11 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   whether or not another player holds it. The check makes the definition, which nothing uses, so a later save may
   tidy it away; an improvement tick on that roll names it again. Fighting and Firearms specializations, and custom
   skills, have no family base (their base is given when one is named), so an unnamed one is still an unknown skill.
+- **Occupation weapon skills** (Keeper Rulebook p. 36, Investigator Handbook pp. 50, 90, Pulp pp. 24–34).
+  When the occupation gives Fighting or Firearms without a specialty, select one or more in that family.
+  They fill one group together. An either/or choice still takes just one side. An explicitly named skill stays
+  specific. Spend occupation points on each selected skill separately. In quick fire each placement uses one
+  of the existing values, even when two go to the same family (our reading of Keeper p. 48 and Pulp p. 41).
 - **Talents on a named Fighting or Firearms specialization** (sweep O; pp. 24-25). A talent part on every firearm
   skill of the catalogue (Night Vision's shooting, Beady Eye) or on every melee one (Outmaneuver) is on a
   specialization the player named in that family too ("Firearms (Air Rifle)", "Fighting (Bayonet)"); a part on one
@@ -977,8 +982,8 @@ the same fixed lines, named lines, check boxes, backstory boxes and flows), so t
   or the value is above the maximum, is kept with the import; Review lists it, and Finish writes it as typed if the
   corrected draft fits it and the player has not typed another; otherwise the line says what the sheet had and what
   the draft has; fix FX16N: magic points above the maximum are kept at Finish, up to the Keeper's ceiling of 999, and
-  the line says they are above the maximum, Keeper Rulebook p. 176); every skill line's value (a
-  value at the skill's base is left to follow the base) and its improvement tick; the own language's name; the
+  the line says they are above the maximum, Keeper Rulebook p. 176); every skill line's value (fixed lines at
+  base follow the base, named specializations keep the name and value even at base) and its improvement tick; the own language's name; the
   weapons rows (fix run FX15I: a weapon whose name is a weapons list entry's takes the list's magazine size, impale
   and damage-bonus share for the sheet's ruleset; the sheet has no box for them, so the list match is the rule); the
   ten backstory boxes with the starred key connection, My story and gear (less the lines the export
@@ -1040,8 +1045,8 @@ the same fixed lines, named lines, check boxes, backstory boxes and flows), so t
   "and N more"; Review's Finish button, or the editor's for a draft without an occupation, whose 📥 Imported sheet
   field lists them too); the warnings left are kept as the creation notes the Keeper sees on
   the sheet, and the join's note names the import and how many it finished with. What stops every draft's Finish
-  still stops it, including missing characteristics or Luck, CON 0, starting Sanity 0, a Mystic missing a required
-  Psychic Power talent (1.9) and psychic skill points without the matching talent (1.17). An imported investigator is
+  still stops it, including missing characteristics or Luck, CON 0, starting Sanity 0, a missing required archetype
+  talent (1.9) and psychic skill points without the matching talent (1.17). An imported investigator is
   marked as such (migration 133), on its sheet while a draft and in the join's note.
 - **All or nothing** (fix run FX15I). The import is one transaction: each writer's own refusal becomes a note and
   undoes only its own writes; anything else leaves nothing written, and the reply says the import stopped and nothing
@@ -1083,10 +1088,11 @@ mention them: offering them to Pulp heroes as well is **ours**.
   other pools); a skill's total and the campaign's cap count them like any points. The book settles the points of a
   higher EDU first; here the package's pool is simply its own, spent after the others. "One of" and "two of" choices
   (an officer's Charm, Persuade or Intimidate; Police's Handgun or Rifle/Shotgun and two of the talking skills;
-  Organized crime's one Fighting, one Firearms and one talking skill; Medical's two Sciences) are kept by refusing
+  Organized crime's one talking skill; Medical's two Sciences) are kept by refusing
   points on more of the group's skills than it allows. **Ours:** a skill the package also lists on its own (Police's
   Intimidate) does not count against a group; Language (Other) and War's Survival take any specialization the
-  investigator names; "any Fighting" and "any Firearms" mean one of each.
+  investigator names; Organized crime allows multiple Fighting and Firearms specializations (our reading of
+  Investigator Handbook pp. 50, 61).
 - **Mythos.** A form takes the Cthulhu Mythos agreed with the Keeper (1-99; blank rolls the book's suggestion,
   1D10+5) and whether the investigator is a believer. The bot sets Cthulhu Mythos (higher than a talent's starting
   value only when it is higher: **ours**), Maximum Sanity falls with it, and a believer loses as much current Sanity.
@@ -1505,8 +1511,8 @@ and buttons); migration 118.
   of 36); the total counts losses only (a gain during the day does not lower it) and not a loss the Keeper reverted;
   a loss reduced with Luck afterwards (**Reduce with Luck** on a Sanity roll's loss) counts as what is left of it; a
   new participant's day begins when they join (a returning one too); "the first time" counts this button's own
-  record for the investigator, across campaigns, not Cthulhu Mythos gained another way; Roll INT is offered on a loss
-  of 5 or more even when it also takes Sanity to 0; one loss that sets two insanities at once (indefinite and
+  record for the investigator, across campaigns, not Cthulhu Mythos gained another way; **Roll INT** requires a loss
+  of at least 5 with Sanity still above 0 (Keeper Rulebook pp. 155–156). One loss that sets two insanities at once (indefinite and
   permanent) is one episode, so it carries one **The Mythos caused it** (one Mythos gain per loss).
 - **Reduced or reverted (ours).** A loss reduced with Luck (**Reduce with Luck**, halving or Resilient) counts as what
   is left of it, on the day the loss was made (yesterday's loss reduced today changes yesterday's total, not today's).
@@ -1651,7 +1657,6 @@ Item 3.7 (`cocbot/pulp/psychoanalysis.py`), for a participant's own roll in its 
   the same writer (so the day's total, the insanity checks and **Roll INT** follow), and a history line records that
   this healer can no longer treat this patient. The bot refuses both **Treat** and **Apply the fumble** for that pair
   (ours: within the campaign). Once per roll.
-- A plain failure offers nothing and says nothing new.
 
 ### Self-help in the development phase
 
@@ -1896,7 +1901,8 @@ Other limits:
   the player gives it (Reload asks once, or the weapon form's fifth part). A Throw or Demolitions weapon
   needs only a numeric count. A Shuriken starts with two uses (p. 257). The bot leaves nonnumeric counts
   (`20/30`) alone and starts counting
-  a list gun when it joins the sheet. The bot assumes a one-shot gun is loaded for each attack.
+  a list gun when it joins the sheet. The bot assumes a reusable one-shot gun is loaded for each attack.
+  A disposable LAW remains empty until replaced (Keeper Rulebook p. 406).
   A Keeper's concealed `/keeper check` takes no round (it asks no weapon). Reload offers **Full** and, for guns
   loaded round by round, **+1** and **+2**. The Keeper tracks rounds and applies the load-and-fire penalty
   when appropriate (Keeper Rulebook pp. 113, 405). **+1** reminds the table immediately and on that gun's next shot.
@@ -2225,8 +2231,9 @@ Other limits:
   POW change does not move it; for an investigator finished before, it is POW less the package's Sanity, what the PDF
   printed until then. The Insane box holds the number the bot enforces: in a campaign, a fifth of the game day's
   starting Sanity, rounded up (section 3, "Sanity over a day"); elsewhere a fifth of current Sanity, rounded up
-  (**ours**: what the day would count if it began now). A skill ticked for improvement at its base value gets a line
-  and its tick (or is listed with the others that do not fit). The package and what it spares head My Story;
+  (**ours**: what the day would count if it began now). Named specializations and ticked skills keep a line even at base.
+  Changed values and improvement ticks get priority. The reply names every skill that did not fit, with
+  a notes.txt attachment if the notes exceed the message limit. The package and what it spares head My Story;
 - importing a sheet (`/character import`, "Importing a filled-in sheet"): only the two form-fillable sheets the bot
   fills are read; a scan, a printed-to-PDF copy, an encrypted copy or another layout is refused. Not read: the
   portrait (an image), the fellow investigators' and players' names (a campaign's; a warning when filled), the spending

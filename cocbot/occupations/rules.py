@@ -17,6 +17,7 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.i18n import Msg
 from cocbot.occupations.catalogue import NOT_SELECTABLE, Occupation, SlotDef
+from cocbot.pulp.rules import FAMILY_MEMBERS
 from cocbot.specializations import families_listed, family_of, is_family, suggestions
 
 SKILL_CREATION_MAX = 99
@@ -159,7 +160,19 @@ def is_choice(slot: SlotDef) -> bool:
 
 
 def choice_count(slot: SlotDef) -> int:
+    """Required positions only. Extra weapon specializations share the first position's group."""
     return 1 if named_slot(slot) else slot.count
+
+
+def weapon_families(slot: SlotDef) -> List[str]:
+    """K p. 36, H p. 50. A complete family in a choice means an unspecified weapon skill."""
+    if slot.kind != "choose" or slot.count != 1 or slot.spec:
+        return []
+    return families_listed(slot.options, FAMILY_MEMBERS)
+
+
+def slot_picks(picks: Mapping[Tuple[int, int], str], slot_index: int) -> Tuple[str, ...]:
+    return tuple(picks[pos] for pos in sorted(picks) if pos[0] == slot_index)
 
 
 def fixed_taken(occ: Occupation) -> List[str]:
@@ -214,10 +227,7 @@ def occupation_skills(occ: Occupation, picks: Mapping[Tuple[int, int], str]) -> 
         if not is_choice(s):
             out.append(s.options[0])
         else:
-            for p in range(choice_count(s)):
-                k = picks.get((i, p))
-                if k:
-                    out.append(k)
+            out.extend(slot_picks(picks, i))
     out.append(CREDIT_RATING)
     return list(dict.fromkeys(out))
 
@@ -229,7 +239,11 @@ def validate_pick(occ: Occupation, picks: Mapping[Tuple[int, int], str], slot_in
     if not 0 <= slot_index < len(occ.slots):
         return Msg("pick_no_such")
     slot = occ.slots[slot_index]
-    if not is_choice(slot) or not 0 <= pick_index < choice_count(slot):
+    if not is_choice(slot) or pick_index < 0:
+        return Msg("pick_no_such")
+    same = slot_picks(picks, slot_index)
+    groups = weapon_families(slot)
+    if pick_index >= choice_count(slot) and (not groups or pick_index > len(same)):
         return Msg("pick_no_such")
     options = slot_options(slot, all_skills, families)
     if skill_key not in options and family_of(skill_key) not in options:    # a specialization of a listed family
@@ -239,6 +253,12 @@ def validate_pick(occ: Occupation, picks: Mapping[Tuple[int, int], str], slot_in
     taken = set(fixed_taken(occ)) | {k for pos, k in picks.items() if pos != (slot_index, pick_index)}
     if skill_key in taken:
         return Msg("pick_taken")
+    # Also check replacement of the first pick. Fighting OR Firearms cannot hold both.
+    if groups:
+        group = [k for p, k in enumerate(same) if p != pick_index] + [skill_key]
+        if len(group) > 1 and not any(all(k in FAMILY_MEMBERS[f] or family_of(k) == f for k in group)
+                                      for f in groups):
+            return Msg("fx18u_one_family")
     return None
 
 

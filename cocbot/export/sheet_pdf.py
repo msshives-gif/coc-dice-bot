@@ -265,16 +265,18 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
         v.slots[key] = part
     rows = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT key, category_key, spec_label FROM skill_defs")}
     ticked_set = set(ticked_keys)
-    en = skill_display_names(conn, list(dict.fromkeys([*inv.skills, *ticked_set])), "en")
-    # named slots: only skills whose value is not their base (raised, or set below it), or that carry an improvement
-    # tick (sweep K: a tick at the base value is printed too), the highest values first; a skill of a group with no
-    # slot left goes to the custom lines, then overflows
-    raised = sorted((k for k in dict.fromkeys([*inv.skills, *ticked_set]) if k not in fixed_keys and k in rows
-                     and (k in ticked_set or value_of(k) != int(bases.get(k) or 0))),
-                    key=lambda k: (-value_of(k), en.get(k, k).casefold(), k))
+    # Keep named specializations, including catalogue members the player picked at base.
+    # Changed values and ticks still have first claim on the limited space.
+    from cocbot.occupations.service import load_picks
+    keys = set(inv.skills) | ticked_set | set(load_picks(conn, inv.id).values())
+    en = skill_display_names(conn, list(keys), "en")
+    changed = {k for k in keys if k in ticked_set or value_of(k) != int(bases.get(k) or 0)}
+    named = sorted((k for k in keys - fixed_keys if k in rows
+                    and (k in changed or rows[k][1] or rows[k][0] in CATEGORY_SLOT)),
+                   key=lambda k: (k not in changed, -value_of(k), en.get(k, k).casefold(), k))
     leftover: List[str] = []
     free = {g: slot_parts(kind, g) for g in SLOTS if g != "custom"}
-    for key in raised:
+    for key in named:
         parts = free.get(slot_group(key, rows[key][0]))
         if parts:
             part = parts.pop(0)

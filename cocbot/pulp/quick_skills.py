@@ -172,6 +172,10 @@ def fit(assigned: Mapping[str, int], credit_max: int, m: Optional[Method] = None
     high = tuple(k for k, base in (occupation_bases or {}).items()
                  if free and k not in assigned and k not in left_out and k != CREDIT_RATING
                  and base is not None and base >= free[0])
+    # Extra specializations offer more places for the same eight values. A high base
+    # strands a value only once those alternatives have been exhausted.
+    offered = (set(occupation_bases or ()) | set(left_out)) - {CREDIT_RATING}
+    high = high[max(0, len(offered) - (len(VALUES) - 1)):]
     return Fit(tuple(sorted(given, reverse=True)), tuple(free), tuple(unfit), extra, spare, method=m,
                left_out=hidden + high, high_bases=high)
 

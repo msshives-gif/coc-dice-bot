@@ -65,7 +65,7 @@ def reload_mode(conn, weapon) -> str:
     from cocbot import combat as C, weapon_list as WL
     if C.family(conn, weapon.skill_key) != C.FIREARM:
         return "refill"
-    entry = next((w for w in WL.weapons() if w["skill"] == weapon.skill_key and WL.named(w, weapon.name)), None)
+    entry = WL.matching(weapon.skill_key, weapon.name)
     if entry:
         key = entry["id"]
         if entry["kind"] == "other" or key == "taser_dart":
@@ -106,7 +106,10 @@ def counted(conn: sqlite3.Connection, investigator_id: Optional[int], pick, skil
         return None
     count = C.plain_ammo(live.ammo)
     if family == C.FIREARM and live.ammo_capacity == 1 and count == 0:
-        count = 1       # the owner allows the next shot without a Reload press
+        from cocbot import weapon_list as WL
+        entry = WL.matching(live.skill_key, live.name)
+        if not (entry and entry.get("single_use")):
+            count = 1       # only reusable one-shot guns assume a reload
     return None if count is None else (live, count)
 
 

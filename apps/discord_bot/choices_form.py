@@ -34,7 +34,7 @@ from apps.discord_bot.views import PANEL_TIMEOUT, error_text
 from cocbot import specializations as specs
 from cocbot.characters.service import CharacterError
 from cocbot.i18n import Msg, label, render, skill_names
-from cocbot.occupations.rules import choice_count, named_slot
+from cocbot.occupations.rules import choice_count, named_slot, slot_picks, weapon_families
 from cocbot.occupations.service import ChoicesChanged, CreationService, load_picks, load_points
 from cocbot.ui.creation_text import choices_text, occupation_label, skill_total_label, slot_text
 from cocbot.ui.skill_picker import OTHER_GROUP, group_label, group_of
@@ -57,6 +57,7 @@ class Part:
     count: int
     options: Tuple[str, ...] = ()
     family: Optional[str] = None
+    weapons: bool = False
 
 
 @dataclass
@@ -68,8 +69,7 @@ class Plan:
     picks: Dict[Tuple[int, int], str]
 
     def saved(self, slot: int) -> Tuple[str, ...]:
-        count = choice_count(self.occ.slots[slot])
-        return tuple(self.picks[(slot, p)] for p in range(count) if (slot, p) in self.picks)
+        return slot_picks(self.picks, slot)
 
     def open(self, slot: int) -> bool:
         return len(self.saved(slot)) < choice_count(self.occ.slots[slot])
@@ -103,6 +103,8 @@ def plan(r) -> Plan:
         options = tuple(dict.fromkeys([*options, *[k for k in saved if k not in options]]))
         if not options or len(options) > SELECT_MAX:
             p.picker.append(g)
+        elif weapon_families(slot):
+            p.parts.append(Part(g, slot_i, "select", 1, options, weapons=True))
         elif count == 1 and RADIO_MIN <= len(options) <= RADIO_MAX:
             p.parts.append(Part(g, slot_i, "radio", 1, options))
         elif len(options) <= BOXES_MAX:
@@ -144,7 +146,7 @@ def part_label(r, part: Part) -> str:
     """The part's label: what the group is for and how many to choose, the first topic that fits."""
     if part.kind == "name":
         return r.lbl("cf_label_name", LABEL_MAX, skill=part.family)
-    code = "cf_label_one" if part.count == 1 else "cf_label_n"
+    code = "fx18u_weapon_label" if part.weapons else "cf_label_one" if part.count == 1 else "cf_label_n"
     for topic in _topics(r, part):
         for lang in ((r.lang, "en") if r.lang == "both" else (r.lang,)):
             text = render(code, lang, r.nbl, topic=topic, n=part.count)
@@ -154,6 +156,8 @@ def part_label(r, part: Part) -> str:
 
 
 def part_description(r, part: Part) -> str:
+    if part.weapons:
+        return r.lbl("fx18u_weapon_hint", DESC_MAX)
     code = {"radio": "cf_desc_one", "boxes": "cf_desc_n", "select": "cf_desc_select", "name": "cf_desc_name"}[part.kind]
     if part.kind in ("boxes", "select") and part.count == 1:
         code = "cf_desc_one"
@@ -203,7 +207,7 @@ def choices_step(r, cf_draft: Draft = (), cf_refunds: Sequence[Tuple[str, int]] 
         e.description = "\n".join((standing.balance(r), "", r.t("choices_none", occ=occupation_label(occ, r.lang))))
         return e, ChoicesFormView(r, p, (), (), ())
     total = sum(choice_count(occ.slots[i]) for i in p.slots)
-    done = sum(len(p.saved(i)) for i in p.slots)
+    done = sum(min(len(p.saved(i)), choice_count(occ.slots[i])) for i in p.slots)
     lines = [standing.balance(r), "",
              standing.once("choices_header", r.lang, occ=occupation_label(occ, r.lang), done=done, total=total,
                            left=total - done), "",
@@ -441,8 +445,7 @@ class ChoicesFormView(StepView):
         if naming:                           # a family ticked in a list: its naming screen, the rest saved
             part, kept, families = naming[0]
             said += [self.r.t("cf_needs_naming", skill=f) for _, _, fams in naming for f in fams]
-            saved = tuple(picks[(part.slot, n)] for n in range(choice_count(self.plan.occ.slots[part.slot]))
-                          if (part.slot, n) in picks)
+            saved = slot_picks(picks, part.slot)
             follow = tuple((p.group, k, f) for p, k, f in naming[1:])     # the other groups' families, named next
             await self.show(interaction, "choices", content="\n".join(said), rev=None, group=part.group,
                             draft=kept, naming=families[0], queue=families[1:], before=saved, follow=follow)
@@ -482,7 +485,8 @@ class ChoicesModal(discord.ui.Modal):
                                                     options=[discord.CheckboxGroupOption(label=s, value=k, default=d)
                                                              for s, k, d in opts])
                 else:
-                    item = discord.ui.Select(required=False, min_values=part.count, max_values=part.count,
+                    item = discord.ui.Select(required=False, min_values=part.count,
+                                             max_values=len(opts) if part.weapons else part.count,
                                              options=[discord.SelectOption(label=s, value=k, default=d)
                                                       for s, k, d in opts])
             self.inputs.append(item)

@@ -31,7 +31,7 @@ from cocbot.characters.service import CharacterError, InvalidState, Investigator
 from cocbot.db.connection import get_conn
 from cocbot.i18n import CATALOG, Msg, label, localized_names, render, skill_names
 from cocbot.occupations.rules import MODE_ADD, MODE_SET, CTHULHU_MYTHOS, pick_positions
-from cocbot.occupations.rules import choice_count, is_choice, named_slot
+from cocbot.occupations.rules import choice_count, is_choice, named_slot, slot_picks, weapon_families
 from cocbot import specializations as specs
 from cocbot.occupations.service import (
     BatchRejected, ChoicesChanged, CreationService, all_skill_keys, load_picks, load_points, skill_bases,
@@ -485,8 +485,8 @@ def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[s
     group = min(max(0, group), len(slots) - 1)
     slot_i = slots[group]
     slot = occ.slots[slot_i]
-    count = choice_count(slot)
-    saved = tuple(picks[(slot_i, p)] for p in range(count) if (slot_i, p) in picks)
+    count = None if weapon_families(slot) else choice_count(slot)
+    saved = slot_picks(picks, slot_i)
     draft = tuple(saved if draft is None else draft)
     named_specs = _merge_pending(named_specs, (), draft)
     if named_slot(slot):                             # Other Language and the like: named, never ticked
@@ -515,7 +515,7 @@ def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[s
              choices_text(occ, picks, r.names, current=(slot_i, 0) if count == 1 else None, lang=r.lang), "",
              standing.once("group_title", r.lang, i=group + 1, n=len(slots), slot=slot_text(slot, r.names, r.lang))]
     chosen = ", ".join(r.names.get(k, k) for k in draft)
-    lines.append(r.t("group_selected", k=len(draft), n=count, skills=chosen) if draft
+    lines.append(r.t("fx18u_selected" if count is None else "group_selected", k=len(draft), n=count, skills=chosen) if draft
                  else r.t("group_selected_none"))
     lines.append(r.t("group_unsaved") if draft != saved else r.t("group_saved_state") if saved else "")
     for skill, points in refunds:
@@ -540,7 +540,7 @@ def _choices_panel(r: R, group: Optional[int] = None, draft: Optional[Sequence[s
 class ChoicesStepView(PickerMixin, StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, slots: List[int], group: int, pp: Optional[PickerPage],
                  draft: Sequence[str], saved: Sequence[str], names: Dict[str, str],
-                 bases: Dict[str, Optional[int]], count: int, named_specs: Pending = (),
+                 bases: Dict[str, Optional[int]], count: Optional[int], named_specs: Pending = (),
                  refunds: Sequence[Tuple[str, int]] = (), follow: Sequence = ()):
         StepView.__init__(self, ctx, investigator_id, "choices")
         self.follow = tuple(follow)
@@ -548,8 +548,9 @@ class ChoicesStepView(PickerMixin, StepView):
         self.named_specs, self.refunds = tuple(named_specs), tuple(refunds)    # refunds: as shown for this draft
         lang = ctx.lang
         if pp is not None:
-            self.add_picker(pp, names, bases, label("group_ph", lang, 120, i=group + 1, n=len(slots), k=count),
-                            multi=(self.draft, count))
+            hint = "fx18u_weapon_hint" if count is None else "group_ph"
+            self.add_picker(pp, names, bases, label(hint, lang, 120, i=group + 1, n=len(slots), k=count),
+                            multi=(self.draft, count or len(pp.keys)))
         if len(slots) > 1:
             for code, target in (("btn_prev_group", group - 1), ("btn_next_group", group + 1)):
                 b = discord.ui.Button(label=label(code, lang, 80), row=2, style=discord.ButtonStyle.secondary,
@@ -601,10 +602,10 @@ class ChoicesStepView(PickerMixin, StepView):
             await self.show(interaction, "choices", **self._state(draft=kept, naming=families[0],
                                                                   queue=tuple(families[1:]), before=self.draft))
             return
-        if len(new) > self.count:
+        if self.count is not None and len(new) > self.count:
             await reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx)
             return
-        if len(new) == self.count and tuple(new) != self.saved:     # a full group: a save, unless it returns points
+        if new and (self.count is None or len(new) == self.count) and tuple(new) != self.saved:
             self.compare_first()
             if self.refunds_for(new) == []:
                 await self.save_group(interaction, new, [])
@@ -675,7 +676,7 @@ class ChoicesStepView(PickerMixin, StepView):
         if follow:                                   # another group of the same form send has a family to name
             group, kept, families = follow[0]
             slot_n = self.slots[group]
-            before = tuple(picks[(slot_n, n)] for n in range(choice_count(occ.slots[slot_n])) if (slot_n, n) in picks)
+            before = slot_picks(picks, slot_n)
             await self.show(interaction, "choices", content=saved, rev=None, group=group, draft=tuple(kept),
                             naming=families[0], queue=tuple(families[1:]), before=before, follow=follow[1:])
             return
@@ -692,7 +693,7 @@ class ChoicesStepView(PickerMixin, StepView):
     async def apply_pick(self, interaction: discord.Interaction, skill_key: str) -> None:
         """Add one skill to this group and save it (used by commands and tests)."""
         keys = [k for k in self.draft if k != skill_key] + [skill_key]
-        if len(keys) > self.count:
+        if self.count is not None and len(keys) > self.count:
             keys = keys[-self.count:]
         await self.save_group(interaction, keys)
 
@@ -839,7 +840,7 @@ class ChoiceSpecView(SpecNameView):
     would return occupation points (then **Save choices**), the rule of the other groups."""
 
     def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Sequence[Tuple[str, str]],
-                 slots: List[int], group: int, draft: Sequence[str], saved: Sequence[str], count: int,
+                 slots: List[int], group: int, draft: Sequence[str], saved: Sequence[str], count: Optional[int],
                  back: bool = False, named_specs: Pending = (), queue: Sequence[str] = (),
                  refunds: Sequence[Tuple[str, int]] = (), before: Optional[Sequence[str]] = None,
                  follow: Sequence = ()):
@@ -896,7 +897,7 @@ class ChoiceSpecView(SpecNameView):
 
     async def use(self, interaction: discord.Interaction, key: str, points: Optional[str], pend: Pending) -> None:
         new = tuple(k for k in self.draft if k != key) + (key,)
-        if len(new) > self.count:
+        if self.count is not None and len(new) > self.count:
             if self.count == 1:
                 new = (key,)
             else:
@@ -909,10 +910,10 @@ class ChoiceSpecView(SpecNameView):
             await self.show(interaction, "choices", content=content,
                             **self._state(draft=new, named_specs=named_specs, naming=self.queue[0], queue=self.queue[1:]))
             return
-        if len(new) == self.count and new == self.saved:            # named as saved: settled, the queue moves on
+        if (self.count is None or len(new) == self.count) and new == self.saved:
             await self.save_group(interaction, new, [], named_specs, settle=True)
             return
-        if len(new) == self.count and new != self.saved:            # a full group: a save, unless it returns points
+        if (self.count is None or len(new) == self.count) and new != self.saved:
             self.compare_first()
             if self.refunds_for(new, named_specs) == []:
                 await self.save_group(interaction, new, [], named_specs)

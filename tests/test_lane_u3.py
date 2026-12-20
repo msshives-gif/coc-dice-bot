@@ -123,7 +123,10 @@ class ChoicesFormTests(unittest.TestCase):
         _, view = self.step(inv.id, "choices")
         _, (modal,), _ = self.click(view.form_buttons[0].callback)
         for part, item in zip(modal.parts, modal.inputs):
-            item._value = "fast_talk" if part.slot == 1 else next(k for k in part.options if specs.is_family(k))
+            if part.slot == 1:
+                item._value = "fast_talk"
+            else:
+                item._values = [next(k for k in part.options if specs.is_family(k))]
         _, _, kw = self.click(modal.on_submit)                  # returns Charm's points: asked first
         _, _, kw = self.click(kw["view"]._confirm)
         asked = []
@@ -151,7 +154,7 @@ class ChoicesFormTests(unittest.TestCase):
         _, (modal,), _ = self.click(view.form_buttons[0].callback)
         for part, item in zip(modal.parts, modal.inputs):
             if part.slot in (2, 3):
-                item._value = next(k for k in part.options if specs.is_family(k))
+                item._values = [next(k for k in part.options if specs.is_family(k))]
         _, _, kw = self.click(modal.on_submit)
         asked = []
         while type(kw["view"]).__name__ == "ChoiceSpecView":
@@ -160,6 +163,27 @@ class ChoicesFormTests(unittest.TestCase):
         self.assertEqual(asked, ["fighting", "firearms"])
         self.assertEqual(self.picks(inv.id), {(1, 0): "charm", (2, 0): "sword", (3, 0): "bow"})
         self.assertIn("All occupation skills chosen", kw["content"])
+
+    def test_soldier_weapon_specializations_share_a_group_but_take_points_separately(self):
+        from cocbot.occupations.service import CreationService
+        with self.svc() as conn:
+            svc = CreationService(conn)
+            i = svc.investigators.create(ALICE, "Sam").id
+            svc.investigators.set_characteristics(ALICE, i, FULL)
+            svc.set_occupation(ALICE, i, "soldiers_marines")
+            missing = svc.check(ALICE, i).picks_missing
+        _, view = self.step(i, "choices")
+        _, (modal,), _ = self.click(view.form_buttons[0].callback)
+        for part, item in zip(modal.parts, modal.inputs):
+            if part.slot in (2, 3):
+                self.assertGreaterEqual(item.max_values, 2)
+                item._values = ["brawl", "sword"] if part.slot == 2 else ["handgun", "rifle_shotgun"]
+        self.click(modal.on_submit)
+        with self.svc() as conn:
+            svc = CreationService(conn)
+            svc.allocate_batch(ALICE, i, {"sword": (10, None), "rifle_shotgun": (5, None)})
+            check = svc.check(ALICE, i)
+            self.assertEqual((check.picks_missing, check.occupation_spent), (missing - 2, 15))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 {
- "_about": "Sweep D: the weapons tables of the Keeper Rulebook (pp. 401-405) and Pulp Cthulhu (pp. 256-261) as names and numbers, for the weapon form's Pick from the list (cocbot/weapon_list.py; docs/ROLLS.md section 13). Each weapon: its name in English and Chinese (ours), its kind, the bot's skill key, damage, base range, attacks per round, ammunition (a magazine with several sizes: the first), malfunction (null: none), impales yes/no and the share of the damage bonus it adds, the book(s) and pages, the era (1920s: the Keeper Rulebook only; 1930s: Pulp Cthulhu only; 1920s-1930s: both) and rare where the Keeper Rulebook says so. Where both books list a weapon the values are Pulp Cthulhu's; k holds the Keeper Rulebook's where it differs, used for a standard 7e investigator. Impale marks follow each weapon table. Neither marks the bow. Our readings: each ruleset gets its own book's values where the two differ (fx13c: the double-barrelled 12-gauge is 1 under Pulp, P p. 259, and 1 or 2 in k, K p. 403), burn and stun are left to the Keeper. The modern-game switch offers era modern (K pp. 401-405), including the modern price of Mace and modern versions of three Pulp weapons. Modern costs use the modern column for both rulesets. Magazine alternatives are in magazines, blast radii in blast_yards. The 1920s pipe bomb and blasting cap are omitted. single_use: true marks a weapon its table gives as one use (the shuriken), said on its card. aliases: a few other names a search finds (ours). fumble: double marks a chainsaw, whose fumble range is twice the usual (K p. 406, P p. 262). Batch 14, D-1: price_k is the Keeper Rulebook's 1920s price in dollars (its 20s/Modern column, the first figure; a cell with one figure only taken as it is; price_k_plus: the table adds a plus; fix run FX14L: price_k_era names the era the table gives a one-figure price for when it is not the 1920s, as the Garand's WWII and later at K p. 403), price_p Pulp Cthulhu's 1930s price; null where that book's table gives none (Rare, N/A, a dash) or does not list the weapon. Shown on the card for the sheet's ruleset; never written to a sheet.",
+ "_about": "Sweep D: the weapons tables of the Keeper Rulebook (pp. 401-405) and Pulp Cthulhu (pp. 256-261) as names and numbers, for the weapon form's Pick from the list (cocbot/weapon_list.py; docs/ROLLS.md section 13). Each weapon: its name in English and Chinese (ours), its kind, the bot's skill key, damage, base range, attacks per round, ammunition (a magazine with several sizes: the first), malfunction (null: none), impales yes/no and the share of the damage bonus it adds, the book(s) and pages, the era (1920s: the Keeper Rulebook only; 1930s: Pulp Cthulhu only; 1920s-1930s: both) and rare where the Keeper Rulebook says so. Where both books list a weapon the values are Pulp Cthulhu's; k holds the Keeper Rulebook's where it differs, used for a standard 7e investigator. Impale marks follow each weapon table. Neither marks the bow. Our readings: each ruleset gets its own book's values where the two differ (fx13c: the double-barrelled 12-gauge is 1 under Pulp, P p. 259, and 1 or 2 in k, K p. 403), burn and stun are left to the Keeper. The modern-game switch offers era modern (K pp. 401-405), including the modern price of Mace and modern versions of three Pulp weapons. Modern costs use the modern column for both rulesets. Magazine alternatives are in magazines, blast radii in blast_yards. The 1920s pipe bomb and blasting cap are omitted. single_use: true marks a weapon its table gives as one use or disposable, said on its card. aliases: a few other names a search finds (ours). fumble: double marks a chainsaw, whose fumble range is twice the usual (K p. 406, P p. 262). Batch 14, D-1: price_k is the Keeper Rulebook's 1920s price in dollars (its 20s/Modern column, the first figure; a cell with one figure only taken as it is; price_k_plus: the table adds a plus; fix run FX14L: price_k_era names the era the table gives a one-figure price for when it is not the 1920s, as the Garand's WWII and later at K p. 403), price_p Pulp Cthulhu's 1930s price; null where that book's table gives none (Rare, N/A, a dash) or does not list the weapon. Shown on the card for the sheet's ruleset; never written to a sheet.",
  "kinds": [
   "melee",
   "handgun",
@@ -1252,7 +1252,13 @@
    "pages": "P260",
    "era": "1930s",
    "price_k": null,
-   "price_p": 200
+   "price_p": 200,
+   "magazines": [
+    10,
+    20,
+    30,
+    40
+   ]
   },
   {
    "id": "mp18",
@@ -1290,7 +1296,11 @@
    "pages": "P260",
    "era": "1930s",
    "price_k": null,
-   "price_p": 200
+   "price_p": 200,
+   "magazines": [
+    20,
+    32
+   ]
   },
   {
    "id": "bergmann",
@@ -1309,7 +1319,12 @@
    "pages": "K404",
    "era": "1920s",
    "price_k": 1000,
-   "price_p": null
+   "price_p": null,
+   "magazines": [
+    20,
+    30,
+    32
+   ]
   },
   {
    "id": "thompson",
@@ -1336,6 +1351,11 @@
     "chicago typewriter",
     "汤米枪",
     "芝加哥打字机"
+   ],
+   "magazines": [
+    20,
+    30,
+    50
    ]
   },
   {
@@ -1418,8 +1438,16 @@
    "price_k": 3000,
    "price_p": 1000,
    "k": {
-    "ammo": "47"
-   }
+    "ammo": "47",
+    "magazines": [
+     47,
+     97
+    ]
+   },
+   "magazines": [
+    27,
+    97
+   ]
   },
   {
    "id": "lewis_6",
@@ -1457,7 +1485,11 @@
    "pages": "K404",
    "era": "1920s",
    "price_k": 3000,
-   "price_p": null
+   "price_p": null,
+   "magazines": [
+    30,
+    100
+   ]
   },
   {
    "id": "vickers",
@@ -1501,7 +1533,8 @@
    ],
    "k": {
     "impales": "yes"
-   }
+   },
+   "single_use": true
   },
   {
    "id": "flare_gun",
@@ -1545,7 +1578,8 @@
    "price_p": 2,
    "k": {
     "impales": "yes"
-   }
+   },
+   "single_use": true
   },
   {
    "id": "grenade",
@@ -1565,6 +1599,60 @@
    "era": "1920s-1930s",
    "price_k": null,
    "price_p": null,
+   "k": {
+    "impales": "yes"
+   },
+   "single_use": true
+  },
+  {
+   "id": "field_gun_75",
+   "kind": "other",
+   "en": "75mm Field Gun",
+   "zh": "75毫米野战炮",
+   "skill": "artillery",
+   "damage": "10D10",
+   "range": "500 yards",
+   "attacks": "1/4",
+   "ammo": "Separate",
+   "price_k": 1500,
+   "price_p": 1500,
+   "aliases": [
+    "75 mm field gun"
+   ],
+   "blast_yards": 2,
+   "malfunction": 99,
+   "impales": "no",
+   "db": "none",
+   "books": "KP",
+   "pages": "K405 P261",
+   "era": "1920s-1930s",
+   "k": {
+    "impales": "yes"
+   }
+  },
+  {
+   "id": "anti_personnel_mine",
+   "kind": "other",
+   "en": "Anti-Personnel Mine",
+   "zh": "反人员地雷",
+   "skill": "demolitions",
+   "damage": "4D10",
+   "range": "In place",
+   "attacks": "In place",
+   "ammo": "One use",
+   "price_k": null,
+   "price_p": null,
+   "aliases": [
+    "Antipersonnel mine"
+   ],
+   "blast_yards": 5,
+   "single_use": true,
+   "malfunction": 99,
+   "impales": "no",
+   "db": "none",
+   "books": "KP",
+   "pages": "K405 P261",
+   "era": "1920s-1930s",
    "k": {
     "impales": "yes"
    }
@@ -2464,7 +2552,8 @@
     "C-4",
     "plastic explosive"
    ],
-   "blast_yards": 3
+   "blast_yards": 3,
+   "single_use": true
   },
   {
    "id": "mortar_81",
@@ -2558,7 +2647,8 @@
     "M18A1",
     "阔剑地雷"
    ],
-   "blast_yards": 20
+   "blast_yards": 20,
+   "single_use": true
   },
   {
    "id": "law",
@@ -2582,7 +2672,8 @@
     "M72",
     "light anti tank weapon"
    ],
-   "blast_yards": 1
+   "blast_yards": 1,
+   "single_use": true
   }
  ]
 }

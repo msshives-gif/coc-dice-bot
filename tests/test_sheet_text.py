@@ -60,6 +60,8 @@ class SkillLookupTests(unittest.TestCase):
         self.conn.close()
 
     def test_resolution_variants(self):
+        self.assertEqual(resolve_skill("Forensics", conn=self.conn).key, "forensic")
+        self.assertEqual(resolve_skill("Language (Other)", conn=self.conn).key, "language_foreign")
         for q in ("Spot Hidden", "spot hidden", "SPOT HIDDEN", "spot_hidden", "侦查"):
             with self.subTest(q=q):
                 self.assertEqual(resolve_skill(q, conn=self.conn).key, "spot_hidden")

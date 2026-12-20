@@ -22,6 +22,7 @@ from typing import List, Optional, Sequence, Tuple
 import discord
 
 from cocbot import combat as C
+from cocbot import weapon_list as WL
 from cocbot.characters.service import CharacterError, InvalidState, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
@@ -191,7 +192,9 @@ def weapon_line(conn, roll, lang: str) -> Optional[str]:
         return render("b15w_post_none", lang)
     if pick.source == "unarmed":
         return render("b15w_post_unarmed", lang)
-    return render("b15w_post_list" if pick.source == "list" else "b15w_post_sheet", lang, weapon=pick.name)
+    line = render("b15w_post_list" if pick.source == "list" else "b15w_post_sheet", lang, weapon=pick.name)
+    entry = WL.get(pick.list_id) if pick.list_id else WL.matching(pick.skill, pick.name)
+    return "\n".join([line, *WL.conditions(entry, lang)])
 
 
 def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
@@ -607,6 +610,8 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True) -> str:
     carries no Spend Luck button (luck_on), so no line sends anyone to one."""
     def lines(l: str) -> List[str]:
         out = (_auto_lines if d.detail.get("auto") else _shots_lines if d.detail.get("shots") else _damage_lines)(d, l)
+        if d.detail.get("weapon_skill") and d.weapon_name:
+            out[1:1] = WL.conditions(WL.matching(d.detail["weapon_skill"], d.weapon_name), l)
         if d.detail.get("loaded_one"):
             out.append(render("fx17b3_load_fire", l))
         if not luck:
@@ -940,6 +945,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             volleys_out.append(row)
         from apps.discord_bot.improvement_views import skill_name
         detail = {"auto": True, "hero": inv.name, "bullets": bullets, "skill": target.label, "value": target.value,
+                  "weapon_skill": pick.skill if pick else None,
                   "skill_names": {code: skill_name(conn, target.key, code) for code in ("en", "zh")},
                   "base_range": (weapon.range or "") if weapon is not None else "",
                   "size": bullets if mode == "burst" else C.volley_size(target.value), "band": args.range or None,
@@ -1306,6 +1312,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
             rows.append(row)
         from apps.discord_bot.improvement_views import skill_name
         detail = {"shots": True, "hero": inv.name, "n": n, "skill": target.label, "value": target.value,
+                  "weapon_skill": pick.skill,
                   "skill_names": {code: skill_name(conn, target.key, code) for code in ("en", "zh")},
                   "base_range": weapon.range or "", "band": args.range or None, "penalty": penalty,
                   "rapid_fire": bool(rapid), "volleys": rows, "hits": hits,

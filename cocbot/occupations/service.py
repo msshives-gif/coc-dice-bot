@@ -55,6 +55,8 @@ from cocbot.occupations.rules import (
     occupation_budget,
     occupation_skills,
     pick_positions,
+    slot_picks,
+    weapon_families,
     slot_options,
     validate_pick,
     name_first,
@@ -491,7 +493,7 @@ class CreationService:
             )
             if old and old != sd.key:
                 self._drop_occupation_points(inv.id, old, occ, {**picks, (slot_index, pick_index): sd.key})
-            done = len(load_picks(self.conn, inv.id)) == len(pick_positions(occ))
+            done = set(pick_positions(occ)) <= load_picks(self.conn, inv.id).keys()
             return self._commit_and_reload(actor_id, inv, "allocation" if done else "choices")
         except Exception:
             self.conn.rollback()
@@ -521,7 +523,7 @@ class CreationService:
             if sd.key in resolved:
                 raise ValidationError(Msg("pick_taken"))
             resolved.append(sd.key)
-        if len(resolved) > count:
+        if len(resolved) > count and not weapon_families(slot):
             raise ValidationError(Msg("group_too_many", n=count))
         picks = load_picks(self.conn, inv.id)
         others = {pos: k for pos, k in picks.items() if pos[0] != slot_index}
@@ -558,8 +560,7 @@ class CreationService:
             resolved, refunds = self.preview_slot_picks(inv, slot_index, keys)
             picks = load_picks(self.conn, inv.id)
             if expect is not None:
-                saved = tuple(picks[(slot_index, p)] for p in range(choice_count(occ.slots[slot_index]))
-                              if (slot_index, p) in picks)
+                saved = slot_picks(picks, slot_index)
                 if saved != tuple(expect[0]) or sorted(refunds) != sorted(tuple(r) for r in expect[1]):
                     raise ChoicesChanged(Msg("group_stale"))
         removed = [k for pos, k in picks.items() if pos[0] == slot_index and k not in resolved]
@@ -573,7 +574,7 @@ class CreationService:
                          **{(slot_index, p): k for p, k in enumerate(resolved)}}
             for k in removed:
                 self._drop_occupation_points(inv.id, k, occ, new_picks)
-            done = len(new_picks) == len(pick_positions(occ))
+            done = set(pick_positions(occ)) <= new_picks.keys()
             return self._commit_and_reload(actor_id, inv, "allocation" if done else "choices")
         except Exception:
             self.conn.rollback()
@@ -902,7 +903,7 @@ class CreationService:
         occ = self.occupation_of(inv)
         if occ is None:
             return "occupation"
-        if len(load_picks(self.conn, inv.id)) < len(pick_positions(occ)):
+        if not set(pick_positions(occ)) <= load_picks(self.conn, inv.id).keys():
             return "choices"
         if self.unreconciled(inv):
             return "review"

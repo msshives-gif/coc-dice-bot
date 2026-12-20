@@ -67,6 +67,40 @@ def named(entry: dict, text: str) -> bool:
     return _fold(text) in {_fold(n) for n in (entry["en"], entry["zh"], *entry.get("aliases", ()))}
 
 
+def matching(skill: str, name: str) -> Optional[dict]:
+    """A sheet weapon keeps its skill and editable name, but no catalogue id."""
+    return next((w for w in weapons() if w["skill"] == skill and named(w, name)), None)
+
+
+def conditions(entry: Optional[dict], lang: str) -> List[str]:
+    """Table notes shared by the card and the attack post (K pp. 405-406, P pp. 261-262)."""
+    if not entry:
+        return []
+    from cocbot.i18n import render
+    key = entry["id"].removeprefix("modern_")
+    lines = []
+    if key in ("minigun", "mace_spray", "garrote", "chainsaw", "air_rifle", "claymore", "law"):
+        lines.append(render("fx18u_" + key, lang))
+    if key in ("taser_contact", "taser_dart"):
+        lines.append(render("fx18u_taser", lang))
+    elif "stun" in entry["damage"].lower() and key != "mace_spray":
+        lines.append(render("fx18u_stun", lang))
+    if "burn" in entry["damage"].lower():
+        lines.append(render("fx18u_burn", lang))
+    if entry.get("blast_yards") or key in ("grenade", "dynamite"):
+        radius = entry.get("blast_yards", 3)
+        lines.append(render("fx18u_blast", lang, near=radius, mid=2 * radius, far=3 * radius))
+    if entry["attacks"].startswith("1/"):
+        lines.append(render("fx18u_rate", lang, rounds=entry["attacks"][2:]))
+    if entry["kind"] == "rifle" and re.search("burst|auto", entry["attacks"], re.I):
+        lines.append(render("fx18u_assault", lang))
+    if entry["kind"] == "shotgun":
+        lines.append(render("fx18u_shotgun", lang))
+    elif entry["skill"] == "handgun" and "(" in entry["attacks"]:
+        lines.append(render("fx18u_handgun", lang))
+    return lines
+
+
 def require(entry, modern: bool, ruleset: Optional[str]) -> None:
     from cocbot.characters.service import InvalidState
     from cocbot.i18n import Msg
@@ -137,4 +171,5 @@ def sheet_fields(entry: dict, ruleset: Optional[str], lang: str) -> Dict[str, ob
             "db_share": None if writes_db else v["db"]}
 
 
-__all__ = ["RESULTS_MAX", "get", "kinds", "of_kind", "price", "search", "sheet_fields", "values", "weapons"]
+__all__ = ["RESULTS_MAX", "conditions", "get", "kinds", "matching", "of_kind", "price", "search", "sheet_fields",
+           "values", "weapons"]

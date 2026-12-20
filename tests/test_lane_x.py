@@ -125,7 +125,8 @@ class PackageScreenNamingTests(unittest.TestCase):
             svc.set_characteristics(ALICE, iid, FULL)
             svc.update_bio(ALICE, iid, age=30)
             CreationService(conn).set_occupation(ALICE, iid, "police_detective")
-            ExperienceService(conn).take(ALICE, iid, "crime")      # its "one of" combat and firearms skills
+            ExperienceService(conn).take(ALICE, iid, "crime")
+            ExperienceService(conn).allocate(ALICE, iid, {"handgun": 10})
 
         async def run():
             ctx = Ctx(db_path=db, owner_id=int(ALICE), guild_id=1, lang="en")
@@ -141,7 +142,7 @@ class PackageScreenNamingTests(unittest.TestCase):
 
         asyncio.run(run())
         with get_conn(db) as conn:
-            self.assertEqual(load_package_points(conn, iid), {"firearms__crossbow": 15})
+            self.assertEqual(load_package_points(conn, iid), {"handgun": 10, "firearms__crossbow": 15})
             self.assertEqual(InvestigatorService(conn).get(ALICE, iid).skills["firearms__crossbow"], 35)
 
 

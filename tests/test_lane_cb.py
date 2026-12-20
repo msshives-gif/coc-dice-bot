@@ -313,6 +313,30 @@ class CombatTests(rs.RsBase):
         refused = self.check("Rifle/Shotgun", 1, 1, weapon="M16")
         self.assertIn("not a modern game", play.text_of(refused.response.calls[0]))
 
+    def test_a_disposable_law_does_not_assume_a_reload(self):
+        from cocbot import weapon_list as WL
+        from cocbot.characters.sheet_rest import SheetRestService
+        self.keeper_cmd("rules", play.it(KEEPER, TABLE), modern=True)
+        SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, **WL.sheet_fields(WL.get("law"), "pulp", "zh"))
+        self.check("Heavy Weapons", 1, 1, weapon="list:law")
+        again = self.check("Heavy Weapons", 1, 1, weapon="list:law")
+        self.assertIn("empty", play.text_of(again.response.calls[0]))
+        self.assertEqual(self.q("SELECT natural FROM rolls"), [(11,)])
+
+    def test_period_heavy_weapons_can_roll_damage_from_the_list(self):
+        for skill, name, dice in (("Artillery", "75 mm Field Gun", 10), ("Demolitions", "Anti-Personnel Mine", 4)):
+            roll = self.check(skill, 1, 0, weapon=name)
+            hit = self.damage(roll, name.split()[-1], *([2] * dice))
+            self.assertIn(f"{dice}D10", play.text_of(hit.response.calls[0]))
+
+    def test_minigun_build_reminder_on_card_and_automatic_fire(self):
+        from apps.discord_bot.weapon_list_views import card_text
+        from cocbot import weapon_list as WL
+        self.keeper_cmd("rules", play.it(KEEPER, TABLE), modern=True)
+        self.assertIn("Build 2", card_text(self.reader, WL.get("minigun"), "pulp", "en"))
+        roll = self.check("Machine Gun", 1, 1, weapon="Minigun", bullets=3)
+        self.assertIn("Build 2", play.text_of(roll.response.calls[0]))
+
     def test_impale_marks_follow_the_investigators_book(self):
         from cocbot import weapon_list as WL
         from cocbot.characters.sheet_rest import SheetRestService
@@ -355,6 +379,9 @@ class CombatTests(rs.RsBase):
         # batch 14, D-1: the card gives the viewer's book's price (a .45 revolver: $35 in Pulp Cthulhu p. 258, $30 in
         # the Keeper Rulebook p. 402; a chainsaw has no 1920s price, K p. 401)
         from apps.discord_bot.weapon_list_views import card_text
+        # K p. 404 and P p. 260 give the same alternative but different starting magazines.
+        self.assertIn("47/97", card_text(self.reader, WL.get("lewis_1"), "coc7e", "en"))
+        self.assertIn("27/97", card_text(self.reader, WL.get("lewis_1"), "pulp", "en"))
         self.assertIn("**$30** (1930s price, Pulp Cthulhu p. 258", press.response.calls[0][2]["embed"].description)
         with self.conn() as c:
             self.assertIn("**$35** (1930s price", card_text(c, WL.get("revolver_45"), "pulp", "en"))

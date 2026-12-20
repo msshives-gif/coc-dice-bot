@@ -60,9 +60,10 @@ def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: s
         keys = [k for k, _ in values.overflow]
         names = skill_names(conn, lang)
         names.update(names_for(conn, keys, lang))
-        out.append(render("sp_note_skills", lang, skills=_listing([f"{names.get(k, k)} {v}" + (" 📈" if k in values.overflow_ticked else "")
-                                                       for k, v in values.overflow],
-                                                                  lang)))
+        items = [f"{names.get(k, k)} {v}" + (" 📈" if k in values.overflow_ticked else "")
+                 for k, v in values.overflow]
+        for i in range(0, len(items), NOTE_LIST_MAX):
+            out.append(render("sp_note_skills", lang, skills=", ".join(items[i:i + NOTE_LIST_MAX])))
     if values.extra_weapons:
         out.append(render("sp_note_weapons", lang, n=sp.WEAPON_ROWS, weapons=_listing(values.extra_weapons, lang)))
     if values.portrait:
@@ -123,8 +124,14 @@ async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, lo
         return
     with get_conn(db_path) as conn:
         lines = [render("sp_ready", lang, name=shown.name)] + [f"- {n}" for n in notes(conn, values, result, lang, keeper)]
-    await interaction.followup.send("\n".join(lines)[:2000], ephemeral=True,
-                                    file=discord.File(io.BytesIO(result.data), filename=_filename(shown.name, values.kind)))
+    pdf = discord.File(io.BytesIO(result.data), filename=_filename(shown.name, values.kind))
+    text = "\n".join(lines)
+    if len(text) > 2000:
+        details = discord.File(io.BytesIO(text.encode("utf-8")), filename="notes.txt")
+        await interaction.followup.send(lines[0] + "\n" + render("fx18u_notes_file", lang),
+                                        ephemeral=True, files=[pdf, details])
+    else:
+        await interaction.followup.send(text, ephemeral=True, file=pdf)
 
 
 async def player_pdf(cog, interaction: discord.Interaction, investigator: Optional[str]) -> None:

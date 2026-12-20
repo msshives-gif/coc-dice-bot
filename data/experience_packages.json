@@ -150,23 +150,13 @@
      ]
     },
     "climb",
-    {
-     "pick": 1,
-     "of": [
-      "@combat"
-     ]
-    },
+    "@combat",
     "drive_auto",
     "law",
     "listen",
     "locksmith",
     "psychology",
-    {
-     "pick": 1,
-     "of": [
-      "@shooting"
-     ]
-    },
+    "@shooting",
     "sleight_of_hand",
     "spot_hidden",
     "stealth"

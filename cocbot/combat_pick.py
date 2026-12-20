@@ -75,9 +75,8 @@ def needs(conn: sqlite3.Connection, plan) -> bool:
     t = plan.target
     if t.kind != "skill" or t.investigator is None:
         return False
-    if t.key in ("artillery", "demolitions"):
-        return modern_game(plan) or bool(sheet_weapons(conn, t.investigator.id, t.key))
-    return C.family(conn, t.key) is not None
+    # Both skills have period list entries as well as modern ones.
+    return t.key in ("artillery", "demolitions") or C.family(conn, t.key) is not None
 
 
 def _ruleset(plan) -> Optional[str]:

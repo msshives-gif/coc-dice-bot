@@ -1149,8 +1149,8 @@ class InvestigatorService:
             n = int(talents_allowed) if talents_allowed is not None else talents_in_force(self.conn, inv)
             if n != inv.creation_talents:
                 talents["creation_talents"] = n
-            # A Mystic still needs Psychic Power on both paths that bypass the full creation check.
-            if inv.archetype_key == "mystic" and (inv.imported_sheet or not inv.occupation_id):
+            # Basic sheets and imports bypass the guided talent check.
+            if inv.archetype_key and (inv.imported_sheet or not inv.occupation_id):
                 from cocbot.i18n import Msg
                 from cocbot.pulp import data, rules
                 missing = rules.missing_required_talents(inv.talents, data.archetype(inv.archetype_key), n)

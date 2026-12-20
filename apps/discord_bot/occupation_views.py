@@ -214,6 +214,10 @@ def choice_line(r: R, slot: SlotDef) -> str:
 
 
 def _choice_base(r: R, slot: SlotDef) -> Dict[str, str]:
+    from cocbot.occupations.rules import weapon_families
+    from cocbot.ui.creation_text import slot_text
+    if weapon_families(slot):
+        return {lang: slot_text(slot, r.nbl[lang], lang) for lang in ("en", "zh")}
     if named_slot(slot):
         k = slot.options[0]
         return each_lang("ou_choice_named", r, skill={lang: r.nbl.get(lang, {}).get(k) or r.names.get(k, k)

@@ -105,6 +105,9 @@ Batch 16 N-3: POW and SIZ can stand above 99 after creation (docs/PULP.md, "Magi
 above 99"); a check against them is made against the value as it stands, so only a fumble fails a Regular POW roll at 100
 or more.
 
+The printed names Forensics and Language (Other) resolve to the existing skills (Keeper Rulebook
+pp. 56, 75, Investigator Handbook pp. 98, 118, migration 163). Their bases stay the same.
+
 ## 3. Required difficulty
 
 `/check … difficulty:Regular|Hard|Extreme` (default Regular, so existing commands are unchanged).
@@ -251,7 +254,7 @@ What the bot follows for a standard 7e investigator playing in a campaign (Keepe
 | One hit of half the maximum or more is a Major Wound: prone, and a CON roll or unconscious; exactly the maximum on an uninjured investigator is a Major Wound | 119 | Major Wound marked; the post says prone and gives half the maximum as a number, with **Roll CON** for that player (a failure marks Unconscious) |
 | One hit of more than the maximum is death | 119 | Dead |
 | Hit points never below 0; 0 with a Major Wound is dying: unconscious, a CON roll when each round ends, the first failure is death | 120 | Dying and Unconscious; **Roll CON (dying)** for that player, offered again after each success; a failure marks Dead |
-| First Aid: within an hour, 1 hit point, once (a second try is a push); on the dying it only stabilises (1 temporary hit point, a CON roll each hour until Medicine succeeds). After a relapse First Aid can be tried again next round without pushing if the patient survives | 65, 120–121 | **Heal** on a success: 1 hit point; on the dying, Stabilised in place of Dying and **Roll CON (hourly)**; the clock and the once rule are said, not kept |
+| First Aid: within an hour, 1 hit point, once (a second try is a push); on the dying it only stabilises (1 temporary hit point, a CON roll each hour until Medicine succeeds). After a relapse First Aid can be tried again next round without pushing if the patient survives | 65, 120–121 | **Heal** on a success: 1 hit point; on the dying, Stabilised in place of Dying and **Roll CON (hourly)**; another heal since the last hit asks **Heal anyway?** and names the earlier healer and roll. The table tracks the hour and failed attempts |
 | Medicine: at least an hour, 1D3 on top of First Aid, Hard if not the same day; on the stabilised it ends dying and heals 1D3 | 120 | **Heal** on a success: 1D3; on the stabilised, Stabilised and Unconscious end; refused on the dying (First Aid first); a second Medicine heal with no hit taken since asks first (one successful treatment until further damage, p. 65; closing sweep S) |
 | Recovery without a Major Wound: 1 hit point a day | 120 | **A day's rest** on `/keeper day`'s post (or `/keeper rest`), once per game day |
 | Recovery with a Major Wound: a CON roll each week (bonus die for complete rest, another for medical care, penalty die for a poor environment or a fumbled Medicine roll): failure nothing, success 1D3, Extreme 2D3 and the Major Wound gone; a fumble is a lasting injury. The Major Wound is also gone once hit points are back to half the maximum or more | 121 | `/keeper recovery`: **Roll recovery** per investigator, the dice chosen in one select, once per post; any gain to half the maximum or more removes the Major Wound. B14 L-2: the roll is the investigator's own CON check, posted with its Luck button for its player (a Keeper's press too); Luck that raises the result adds the dice the better result earns (docs/PULP.md "Rolls the bot judges") |
@@ -343,7 +346,7 @@ What decides what:
   thrown weapon (ours, from the bow's entry in the weapons table).
 - **The weapon, picked before the roll** (batch 15, lane W; `cocbot/combat_pick.py`,
   `apps/discord_bot/weapon_pick_views.py`): a weapon-skill roll by an investigator (a Fighting or Firearms skill,
-  Bow, Throw; never Dodge or an ordinary skill) asks its roller first, privately, which weapon: the sheet's weapons for
+  Bow, Throw, Artillery or Demolitions) asks its roller first, privately, which weapon: the sheet's weapons for
   that skill, **Unarmed** for Brawl, **From the full list…** (the weapons list, below in this section: its weapons
   for that skill, or a search by name; a list weapon for another skill is refused in words naming the skill to roll),
   or **No weapon**, which warns that the roll gets no damage button and nothing is judged from a weapon, and rolls after
@@ -470,8 +473,8 @@ What decides what:
   offers all three choices unless its name identifies magazine, clip or belt feeding, including Chinese
   descriptions such as 弹匣供弹, 弹鼓供弹 and 链式供弹. Submachine guns and
   machine guns offer **Full** only.
-  A one-shot gun is treated as loaded for each attack,
-  even at 0. Firing it empties it and ends Insane accuracy. A bow or crossbow with capacity 1 keeps no count.
+  A reusable one-shot gun is treated as loaded for each attack,
+  even at 0. A disposable LAW stays empty at 0. Use **Reload** for a replacement (Keeper p. 406). Firing it empties it and ends Insane accuracy. A bow or crossbow with capacity 1 keeps no count.
   A single-use marker counts as one. Other nonnumeric counts are left alone. A gun picked from the list that is not on the sheet has no
   count, and the roll's post says so in a line. The magazine's size is filled when a weapon is taken from the weapons
   list (the first capacity shown if several are listed), given as the weapon form's fifth part, or asked by
@@ -656,14 +659,19 @@ What decides what:
   modern prices for those rows. The 1930s Pulp chainsaw and pump and semi-auto 12-gauge shotguns have separate
   period entries. Both chainsaws are under melee. In either ruleset their names and aliases select the period entries with the switch off.
   The switch controls list picks and list additions. Sheet weapons stay available by name and in the question,
-  even outside a campaign. Artillery and Demolitions get a question in modern games or when the sheet holds
-  a weapon for that skill. Blast radii are on the cards. We read the two unitless base ranges on Keeper Rulebook
+  even outside a campaign. Both eras offer the 75mm Field Gun (Artillery) and Anti-Personnel Mine
+  (Demolitions). Both skills ask for a weapon. The field gun costs $1,500 in either period and the mine
+  has no listed price (Keeper p. 405, Handbook p. 254, Pulp p. 261). We read the two unitless base ranges on Keeper Rulebook
   p. 405 as yards, 10 for the flare gun and 20 for the M79. The sheet counts down the Minigun's 4,000 rounds.
   **Full** uses that list capacity when the size field
   is blank (the field holds up to 999). Mace spray (Keeper Rulebook pp. 401, 406, Fighting (Brawl)) appears in
   both eras, unpriced in the 1920s and $10 in a modern game. It starts with 25 uses. Each attack spends one,
   and at zero the bot offers **Reload**. The table handles stun and eye protection. The list also counts the
-  single use of a Molotov cocktail, dynamite, a grenade or a Claymore mine. A one-use thrown weapon starts
+  single use of a Molotov cocktail, dynamite, a grenade, C-4, either mine or a LAW.
+  Cards and attack posts give the table's reminders for the Minigun mount, Mace avoidance, Taser limit,
+  garrote escape and damage, chainsaw, Claymore arc, quiet air rifle, fire modes and timing, stun, fire
+  and blast distances (Keeper pp. 64, 405–406, Handbook pp. 254–255, Pulp pp. 261–262).
+  The Keeper handles the additional effects. Sheet weapons are matched by name and skill. A one-use thrown weapon starts
   with its maximum attacks per round, so a Shuriken starts and reloads at two (Pulp p. 257, our choice of
   starting supply). Adding after an attack deducts the uses just spent. Set the actual supply on the sheet.
   Migration 153 changes only Shuriken at 1 of 1 to 2 of 2. Where both books list a
@@ -675,7 +683,8 @@ What decides what:
   its formula writes no damage bonus (a crossbow, a chainsaw, a cavalry lance, a torch, a thrown explosive), its share
   as the weapon's own setting too (migration 128: `investigator_weapons.db_share`), which comes after a formula that
   writes DB and before the name list and the family. Every field stays editable (Edit); the hand-typed form stays. A
-  magazine with several sizes is entered at the first (ours). For Pulp the heavy sword impales and the hatchet/sickle and wood axe
+  magazine with several sizes is entered at the first (ours). The card lists all sizes, including the
+  different Lewis Mk I defaults (47 in standard, 27 in Pulp, both also take 97). For Pulp the heavy sword impales and the hatchet/sickle and wood axe
   do not (pp. 256–257). Standard 7e reverses those marks (Keeper Rulebook pp. 401–402). Both tables give the bow
   Firearms with no impale, the lance Fighting (Spear), and a thrown spear Throw. The weapon tables take precedence
   over the skill headings on Pulp p. 36 here. The Keeper Rulebook (p. 405) and Investigator Handbook (p. 254)

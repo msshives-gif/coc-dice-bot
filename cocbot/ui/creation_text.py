@@ -12,6 +12,7 @@ from typing import List, Mapping, Optional, Sequence, Tuple
 from cocbot.i18n import localize, render
 from cocbot.occupations.catalogue import Occupation, SlotDef
 from cocbot.occupations.rules import AllocationChange, BatchResult, Budget, CreationCheck, SkillRow, named_slot
+from cocbot.occupations.rules import FAMILY_MEMBERS, slot_picks, weapon_families
 
 STEP_CODES = {
     "characteristics": "step_characteristics",
@@ -125,6 +126,11 @@ def _slot_text(slot: SlotDef, names: Mapping[str, str], lang: str) -> str:
         return _n(names, slot.options[0])
     if slot.kind == "any":
         return render("slot_any_1", lang) if slot.count == 1 else render("slot_any_n", lang, n=slot.count)
+    groups = weapon_families(slot)
+    if groups:
+        options = [render("fx18u_family", lang, family=_n(names, f)) for f in groups]
+        options.extend(_n(names, k) for k in slot.options if not any(k in FAMILY_MEMBERS[f] for f in groups))
+        return render("sw_o_or", lang).join(options)
     opts = [_n(names, k) for k in slot.options]
     sep = "、" if lang == "zh" else ", "
     shown = sep.join(opts[:6]) + (f" … (+{len(opts) - 6})" if len(opts) > 6 else "")
@@ -168,7 +174,10 @@ def choices_text(occ: Occupation, picks: Mapping[Tuple[int, int], str], names: M
             marker = "👉" if (i, p) == current else ("✔" if k else "○")
             label = slot_text(s, names, lang) if s.count == 1 or named_slot(s) else \
                 f"{slot_text(s, names, lang, note=p == 0)} ({p + 1}/{s.count})"
-            lines.append(f"{marker} {_n(names, k) if k else '—'}  ·  _{label}_")
+            selected = _n(names, k) if k else "—"
+            if weapon_families(s):
+                selected = ", ".join(_n(names, key) for key in slot_picks(picks, i))
+            lines.append(f"{marker} {selected or '—'}  ·  _{label}_")
     lines.append("✔ " + render("credit_rating_always", lang))
     return _clip("\n".join(lines), 4000)
 
