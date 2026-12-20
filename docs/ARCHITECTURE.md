@@ -62,7 +62,9 @@ connection lacks these functions and can fail on a sheet or History write.
 The quick way is `python scripts/db_shell.py` from the project folder (with the project's virtual
 environment): a prompt on that connection where any SQL works, nothing is saved until `.commit`, and
 a change is recorded as made outside Discord, so it is never posted to a channel. Statements given
-on the command line are run and saved only if all of them succeed. Take a backup first.
+on the command line are run and saved only if all of them succeed. While a change waits for
+`.commit` the bot cannot write (its commands fail after about ten seconds): save or drop promptly,
+or stop the bot first for a long repair. Reading holds nothing. Take a backup first.
 
 The same from code, on a backup with the intended database path and investigator ID substituted:
 

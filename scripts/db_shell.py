@@ -10,9 +10,14 @@ change through functions that only the bot's own connection provides. This shell
 connection, so any statement works. A change made here is recorded as made outside Discord and
 is never posted to a channel.
 
-At the prompt a statement ends with a semicolon. Nothing is saved until .commit;
-.rollback drops what was changed since the last save; .tables lists tables; .quit leaves
-(unsaved changes are dropped). Take a backup first.
+At the prompt a statement ends with a semicolon. Nothing is saved until .commit, a CREATE, DROP
+or ALTER included; .rollback drops what was changed since the last save; .tables lists tables;
+.quit leaves (unsaved changes are dropped). Saving is done with these commands only: BEGIN,
+COMMIT and ROLLBACK typed as SQL are refused.
+
+WHILE A CHANGE WAITS FOR .commit THE BOT CANNOT WRITE: its commands fail after about ten seconds.
+Save or drop promptly, or stop the bot first for a long repair. Reading holds nothing.
+Take a backup first.
 """
 from __future__ import annotations
 
@@ -26,57 +31,76 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cocbot.config import settings  # noqa: E402
 from cocbot.db.connection import connect  # noqa: E402
 
+_CONTROL = ("begin", "commit", "end", "rollback", "savepoint", "release")
+_HELD = "the bot cannot write until .commit or .rollback"
 
-def run(conn: sqlite3.Connection, sql: str, out=print) -> bool:
-    """One statement. Rows are printed; a failure is reported and leaves the session usable."""
+
+def run(conn: sqlite3.Connection, sql: str, out=print) -> str:
+    """One statement: "rows" for a query, "wrote" for a change, "" for a failure (reported; the session stays usable)."""
+    words = sql.split(None, 1)
+    if words and words[0].rstrip(";").lower() in _CONTROL:
+        out("error: save with .commit and drop with .rollback (transaction statements are not taken here)")
+        return ""
     try:
+        if not conn.in_transaction:
+            conn.execute("BEGIN")       # so that CREATE, DROP and ALTER wait for the save as well
         cur = conn.execute(sql)
     except sqlite3.Error as exc:
         out(f"error: {exc}")
-        return False
+        return ""
     if cur.description:
         out(" | ".join(col[0] for col in cur.description))
         rows = cur.fetchall()
         for row in rows:
             out(" | ".join("NULL" if v is None else str(v) for v in row))
         out(f"({len(rows)} row(s))")
-    elif cur.rowcount >= 0:
-        out(f"{cur.rowcount} row(s) changed, not saved yet")
-    return True
+        return "rows"
+    out((f"{cur.rowcount} row(s) changed" if cur.rowcount >= 0 else "done") + f", not saved yet: {_HELD}")
+    return "wrote"
 
 
-def session(conn: sqlite3.Connection, lines, out=print) -> None:
-    """The prompt's loop, fed any iterable of lines."""
-    pending = ""
+def session(conn: sqlite3.Connection, lines, out=print, state=None) -> None:
+    """The prompt's loop, fed any iterable of lines. ``state["pending"]`` tells the prompt a statement is unfinished."""
+    state = {} if state is None else state
+    pending, unsaved = "", False
     for line in lines:
         text = line.strip()
-        if not pending and text.startswith("."):
+        if text.startswith("."):
+            if pending:
+                out("unfinished statement dropped")
+                pending = ""
             if text in (".quit", ".exit"):
                 break
             if text == ".commit":
                 conn.commit()
+                unsaved = False
                 out("saved")
             elif text == ".rollback":
                 conn.rollback()
+                unsaved = False
                 out("dropped")
             elif text == ".tables":
-                run(conn, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name", out)
+                run(conn, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;", out)
             else:
                 out("commands: .commit  .rollback  .tables  .quit")
-            continue
-        pending = (pending + "\n" + line).strip()
-        if pending.endswith(";") and sqlite3.complete_statement(pending):
-            run(conn, pending, out)
-            pending = ""
+        else:
+            pending = (pending + "\n" + line).strip()
+            if sqlite3.complete_statement(pending):
+                unsaved = run(conn, pending, out) == "wrote" or unsaved
+                pending = ""
+        if not unsaved and conn.in_transaction:
+            conn.rollback()             # a read must not hold the database against the bot
+        state["pending"] = bool(pending)
     if conn.in_transaction:
         conn.rollback()
+    if unsaved:
         out("unsaved changes dropped")
 
 
-def _prompt():
+def _prompt(state):
     while True:
         try:
-            yield input("sql> ")
+            yield input("...> " if state.get("pending") else "sql> ")
         except EOFError:
             return
 
@@ -92,15 +116,22 @@ def main() -> int:
     conn = connect(args.db)
     try:
         if args.sql:
-            if all(run(conn, statement) for statement in args.sql):
+            results = []
+            for statement in args.sql:
+                results.append(run(conn, statement))
+                if not results[-1]:
+                    break
+            if all(results):
                 conn.commit()
-                print("saved")
+                print("saved" if "wrote" in results else "nothing to save")
                 return 0
             conn.rollback()
             print("nothing saved")
             return 1
-        print(f"{args.db}: statements end with ';'. Nothing is saved until .commit (.quit leaves)")
-        session(conn, _prompt())
+        print(f"{args.db}: statements end with ';'. Nothing is saved until .commit, and while a change waits "
+              f"{_HELD}. (.quit leaves)")
+        state = {}
+        session(conn, _prompt(state), state=state)
         return 0
     finally:
         conn.close()
