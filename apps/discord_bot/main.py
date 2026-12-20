@@ -81,7 +81,7 @@ class CocBot(commands.Bot):
             await self.tree.sync()
             uploaded = True
             log.info("Synced commands globally")
-        except discord.HTTPException as e:
+        except Exception as e:     # noqa: BLE001 - a refusal, a timeout, a dropped connection: none may stop the start
             # Discord refused the upload (2026-12-19: a description one character too long kept the bot down). It keeps
             # the last set it accepted, so the bot starts and answers the commands Discord still lists; fix and restart.
             log.error("Discord REFUSED the command upload; the bot runs on with the commands of the last upload: %s", e)
@@ -91,7 +91,7 @@ class CocBot(commands.Bot):
                 self.tree.clear_commands(guild=guild)
                 await self.tree.sync(guild=guild)
                 log.info("Cleared the old per-server copies in guild %s", settings.DISCORD_GUILD_ID)
-            except discord.HTTPException as e:
+            except Exception as e:     # noqa: BLE001 - a refusal, a timeout, a dropped connection: none may stop the start
                 log.warning("Could not clear the per-server copies in guild %s: %s", settings.DISCORD_GUILD_ID, e)
 
     async def on_ready(self) -> None:
