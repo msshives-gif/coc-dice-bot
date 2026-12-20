@@ -7,13 +7,14 @@ Usage:
 
 A plain SQLite tool cannot change a finished investigator: the database records every sheet
 change through functions that only the bot's own connection provides. This shell opens that
-connection, so any statement works. A change made here is recorded as made outside Discord and
+connection, so ordinary statements work. A change made here is recorded as made outside Discord and
 is never posted to a channel.
 
 At the prompt a statement ends with a semicolon. Nothing is saved until .commit, a CREATE, DROP
 or ALTER included; .rollback drops what was changed since the last save; .tables lists tables;
 .quit leaves (unsaved changes are dropped). Saving is done with these commands only: BEGIN,
-COMMIT and ROLLBACK typed as SQL are refused.
+COMMIT and ROLLBACK typed as SQL are refused. Every statement runs inside the shell's own
+transaction, so the two that cannot (VACUUM, and switching PRAGMA foreign_keys) are refused too.
 
 WHILE A CHANGE WAITS FOR .commit THE BOT CANNOT WRITE: its commands fail after about ten seconds.
 Save or drop promptly, or stop the bot first for a long repair. Reading holds nothing.
@@ -22,6 +23,7 @@ Take a backup first.
 from __future__ import annotations
 
 import argparse
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -32,29 +34,38 @@ from cocbot.config import settings  # noqa: E402
 from cocbot.db.connection import connect  # noqa: E402
 
 _CONTROL = ("begin", "commit", "end", "rollback", "savepoint", "release")
+_COMMENTS = re.compile(r"\A(?:\s+|--[^\n]*(?:\n|\Z)|/\*.*?(?:\*/|\Z))*", re.S)
 _HELD = "the bot cannot write until .commit or .rollback"
 
 
 def run(conn: sqlite3.Connection, sql: str, out=print) -> str:
     """One statement: "rows" for a query, "wrote" for a change, "" for a failure (reported; the session stays usable)."""
-    words = sql.split(None, 1)
-    if words and words[0].rstrip(";").lower() in _CONTROL:
+    body = _COMMENTS.sub("", sql, count=1).lower()
+    first = re.match(r"[a-z]+", body)
+    if first and first[0] in _CONTROL:
         out("error: save with .commit and drop with .rollback (transaction statements are not taken here)")
+        return ""
+    if first and (first[0] == "vacuum" or re.match(r"pragma\s+foreign_keys\s*[=(]", body)):
+        out("error: this cannot run inside the shell's transaction, so it is not taken here")
         return ""
     try:
         if not conn.in_transaction:
             conn.execute("BEGIN")       # so that CREATE, DROP and ALTER wait for the save as well
+        before = conn.total_changes
         cur = conn.execute(sql)
+        rows = cur.fetchall() if cur.description else None
     except sqlite3.Error as exc:
         out(f"error: {exc}")
         return ""
-    if cur.description:
+    if rows is not None:
         out(" | ".join(col[0] for col in cur.description))
-        rows = cur.fetchall()
         for row in rows:
             out(" | ".join("NULL" if v is None else str(v) for v in row))
         out(f"({len(rows)} row(s))")
-        return "rows"
+        if conn.total_changes == before:
+            return "rows"
+        out(f"changed, not saved yet: {_HELD}")     # a change that RETURNs rows
+        return "wrote"
     out((f"{cur.rowcount} row(s) changed" if cur.rowcount >= 0 else "done") + f", not saved yet: {_HELD}")
     return "wrote"
 
@@ -85,9 +96,14 @@ def session(conn: sqlite3.Connection, lines, out=print, state=None) -> None:
                 out("commands: .commit  .rollback  .tables  .quit")
         else:
             pending = (pending + "\n" + line).strip()
-            if sqlite3.complete_statement(pending):
+            if not pending.strip("; \n\t"):
+                pending = ""
+            elif sqlite3.complete_statement(pending):
                 unsaved = run(conn, pending, out) == "wrote" or unsaved
                 pending = ""
+                if unsaved and not conn.in_transaction:     # only a statement that got past the refusal can do this
+                    unsaved = False
+                    out("warning: that statement ended the transaction itself; look at what is on disk before going on")
         if not unsaved and conn.in_transaction:
             conn.rollback()             # a read must not hold the database against the bot
         state["pending"] = bool(pending)

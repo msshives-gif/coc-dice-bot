@@ -52,9 +52,9 @@ def test_hand_repair_saves_only_on_commit_and_is_never_announced():
             assert conn.execute("SELECT count(*) FROM sheet_quiet_events").fetchone()[0] == 0   # the DROP neither,
             assert any("transaction statements" in s for s in said)             # and a typed COMMIT saved nothing
             conn.rollback()
-            db_shell.session(conn, [change, ".commit", "SELECT nope;"], said.append)
+            db_shell.session(conn, [change.replace(";", " RETURNING luck;"), ".commit", "SELECT nope;"], said.append)
         with closing(connect(path)) as conn:
-            assert conn.execute(luck, (ada,)).fetchone()[0] == before - 5
+            assert conn.execute(luck, (ada,)).fetchone()[0] == before - 5     # a change that returns rows is a change
             deliveries = {r[0] for r in conn.execute("SELECT delivery FROM sheet_outbox WHERE investigator_id=? AND field='luck'", (ada,))}
         assert deliveries == {"offline"}
         assert "unsaved changes dropped" in said and "saved" in said and any(s.startswith("error: no such") for s in said)
