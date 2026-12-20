@@ -136,7 +136,7 @@ def rejudge(conn: sqlite3.Connection, roll) -> Optional[dict]:
     v["level"] = roll.effective_level.name
     v["luck"] = {"cost": int(roll.luck_spent), "effective": int(roll.effective)}
     d.detail["hit_count"] = sum(int(x.get("hits") or 0) for x in d.detail.get("volleys") or ())
-    if d.detail.get("run"):                          # batch 16, lane T: the set's run judged again (cocbot.pulp.runs)
+    if d.detail.get("run") and not d.detail["run"].get("left"):     # batch 16, lane T: the set's run judged again
         from cocbot.pulp.runs import set_summary
         d.detail["run"] = set_summary(conn, d)
     cur = conn.execute("UPDATE combat_damage SET detail_json=? WHERE damage_id=? AND applied_to IS NULL",

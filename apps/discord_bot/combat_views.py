@@ -144,7 +144,7 @@ def _range_line(conn, roll, lang: str) -> Optional[str]:
     if roll.subject_key == C.THROW_SKILL:               # batch 16, lane D: a Throw by its own entry
         inv = _investigator(conn, int(roll.investigator_id)) if roll.investigator_id is not None else None
         return throw_range_line(band, (inv.characteristics or {}).get("STR") if inv is not None else None,
-                                inv.name if inv is not None else "?", lang)
+                                inv.name if inv is not None else "?", lang, weapon=C.thrown_weapon(pick))
     if pick is not None and pick.range:
         where = render("cb_base_range_one", lang, weapon=pick.name, range=pick.range)
     else:
@@ -153,10 +153,15 @@ def _range_line(conn, roll, lang: str) -> Optional[str]:
     return render("cb_range_line", lang, band=band_label(band, shot, lang), where=where)
 
 
-def throw_range_line(band: str, strength, name: str, lang: str) -> str:
+def throw_range_line(band: str, strength, name: str, lang: str, weapon: bool = False) -> str:
     """Batch 16, lane D (Keeper Rulebook p. 77): a Throw's range line: the band as the entry has it, and the distances
-    for the thrower's STR (yards; feet for an object over STR/10 pounds)."""
+    for the thrower's STR (yards; feet for an object over STR/10 pounds). Fix FX16T, ZT-7: ``weapon``, a thrown
+    weapon's attack: the firearm's bands from the base range STR/5 yards (p. 108), and the line says why."""
     got = C.throw_distances(strength)
+    if weapon:
+        where = render("fx16t_throw_wwhere", lang, name=name, str=strength, base=got[0], far=2 * got[0],
+                       vfar=4 * got[0]) if got is not None else render("fx16t_throw_wwhere_none", lang)
+        return render("cb_range_line", lang, band=render(f"fx16t_throw_wband_{band}", lang), where=where)
     where = render("b16d_throw_where", lang, name=name, str=strength, base=got[0], far=got[1], heavy=got[2]) \
         if got is not None else render("b16d_throw_where_none", lang)
     return render("cb_range_line", lang, band=render(f"b16d_throw_band_{band}", lang), where=where)
@@ -819,6 +824,8 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     from apps.discord_bot.main import specialization_title
     from cocbot.campaigns.checks import plan_check
     from cocbot.pulp.roll_talents import RollTalentService
+    import dataclasses
+    from cocbot.pulp import runs as RUNS
     key = f"auto:{request_id}"
     done = C.damage_by_key(conn, key) if request_id is not None else None
     plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
@@ -866,8 +873,15 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     conn.execute("BEGIN IMMEDIATE")
     try:
         volleys_out, hits, fired, stopped, extreme_any, hit_count = [], [], 0, 0, False, 0
-        first_roll = None
+        first_roll, set_run = None, None
+        talents_on = args.talents is not False          # fix FX16T, ZT-3: talents:False holds for automatic fire too
         for v in plan_v:
+            # fix FX16T, ZT-2 (Keeper Rulebook p. 116): the bonus dice the roll will get (a talent's, a run's) cancel
+            # this volley's penalty dice before what is left past two raises the difficulty
+            opening = run_open if first_roll is None else None
+            extra = svc.extra_dice(plan, talents_on, opening, set_run)
+            net, diff = C.volley_dice(v.number - 1, bp + extra, difficulty)
+            v = dataclasses.replace(v, bonus_penalty=net, difficulty=diff)
             row = {"n": v.number, "bullets": v.bullets, "bp": v.bonus_penalty, "difficulty": v.difficulty}
             if v.difficulty is None:            # fired, but past Extreme it cannot hit
                 row["not_rolled"] = True
@@ -876,10 +890,11 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                 continue
             # sweep C: a Critical volley is rolled as Extreme and hits only on a critical (p. 116)
             roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id,
-                                 bonus_penalty=v.bonus_penalty,
+                                 bonus_penalty=v.bonus_penalty - extra, talents_on=talents_on,
                                  difficulty="extreme" if v.difficulty == "critical" else v.difficulty, pick=pick,
                                  rounds=False,        # lane A: the volleys' rounds come off below, together
-                                 open_run=run_open if first_roll is None else None)      # batch 16, lane T
+                                 open_run=opening, set_run=set_run)      # batch 16, lane T; fix FX16T, ZT-1
+            set_run = set_run if set_run is not None else RUNS.set_run_of(conn, roll.id)
             if args.range:
                 conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (roll.id, args.range))
             first_roll = first_roll if first_roll is not None else roll.id
@@ -961,6 +976,14 @@ def _with_run(conn, detail: dict) -> None:
     run = set_summary(conn, SimpleNamespace(detail=detail))
     if run is not None:
         detail["run"] = run
+        return
+    from cocbot.pulp.runs import left_out           # fix FX16T, ZT-3: talents:False on a set while a run stands
+    from cocbot.rolls.service import RollService
+    first = next((v["roll_id"] for v in detail.get("volleys") or () if v.get("roll_id") is not None), None)
+    got = left_out(conn, RollService(conn)._get(int(first))) if first is not None else []
+    if got:
+        detail["run"] = {"talent": got[0][0].talent_key, "first": got[0][0].first, "left": True,
+                         "hero": detail.get("hero") or "?", "dice": [], "end": None}
 
 
 def _jam_lines(d: C.Damage, lang: str) -> List[str]:
@@ -1038,7 +1061,8 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
                     skill=skill, value=det.get("value") or 0, dice=dice_)]
     band = det.get("band")
     if band and det.get("throw"):                        # batch 16, lane D: a Throw by its own entry
-        lines.append(throw_range_line(band, det.get("throw_str"), det.get("hero") or "?", lang))
+        lines.append(throw_range_line(band, det.get("throw_str"), det.get("hero") or "?", lang,
+                                      weapon=bool(det.get("throw_weapon"))))
         band = None
     if band:
         where = render("cb_base_range_one", lang, weapon=d.weapon_name, range=det["base_range"]) \
@@ -1152,6 +1176,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     from cocbot.campaigns.checks import plan_check
     from cocbot.combat_pick import live_weapon
     from cocbot.pulp.roll_talents import RollTalentService
+    from cocbot.pulp import runs as RUNS
     key = f"shots:{request_id}"
     done = C.damage_by_key(conn, key) if request_id is not None else None
     plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
@@ -1205,10 +1230,10 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
         penalty, second_penalty, rapid, rapid_off = False, False, False, None
     spread = C.spreading_shot(weapon.skill_key or target.key, weapon.damage)     # batch 16, C2-5
     bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty, spread,
-                               throw=target.key == C.THROW_SKILL)     # batch 16, lane D
-    if penalty and not rapid:
-        from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
-        bp = max(-MAX_BONUS_PENALTY_DICE, bp - 1)
+                               throw=target.key == C.THROW_SKILL,     # batch 16, lane D
+                               thrown_weapon=C.thrown_weapon(pick))   # fix FX16T, ZT-7: shots have a weapon
+    if penalty and not rapid:                            # fix FX16T, ZT-2: held to the limit at the roll (roll_auto)
+        bp = bp - 1
     alts = C.parse_formula(weapon.damage)
     terms = C.band_formula(alts, args.range or None)[0] if alts else None
     imp, imp_src, imp_row = C.impales_why(fam, target.key, weapon.name, weapon.impales, weapon.damage)
@@ -1219,16 +1244,16 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
         conn.commit()
     conn.execute("BEGIN IMMEDIATE")
     try:
-        rows, hits, fired, stopped, first_roll = [], [], 0, 0, None
+        rows, hits, fired, stopped, first_roll, set_run = [], [], 0, 0, None, None
         for i in range(1, n + 1):
-            shot_bp = bp
+            shot_bp = bp                                 # fix FX16T, ZT-2: held to the limit after the talents' dice
             if second_penalty and i == 2:                # lane A: the second target's shot
-                from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
-                shot_bp = max(-MAX_BONUS_PENALTY_DICE, bp - 1)
+                shot_bp = bp - 1
             roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=shot_bp,
                                  difficulty=difficulty, talents_on=args.talents is not False, pick=pick,
                                  rounds=False,        # lane A: the shots' rounds come off below, together
-                                 open_run=run_open if i == 1 else None)      # batch 16, lane T
+                                 open_run=run_open if i == 1 else None, set_run=set_run)  # lane T; FX16T, ZT-1
+            set_run = set_run if set_run is not None else RUNS.set_run_of(conn, roll.id)
             if args.range:
                 conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (roll.id, args.range))
             first_roll = first_roll if first_roll is not None else roll.id
@@ -1269,7 +1294,8 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                   **({"skill_from": pick.skill, "skill_from_names": {code: skill_name(conn, pick.skill, code)
                                                                      for code in ("en", "zh")}}
                      if pick.skill and pick.skill != target.key else {}),
-                  **({"throw": True, "throw_str": (inv.characteristics or {}).get("STR")}
+                  **({"throw": True, "throw_str": (inv.characteristics or {}).get("STR"),
+                      "throw_weapon": C.thrown_weapon(pick)}         # fix FX16T, ZT-7
                      if target.key == C.THROW_SKILL else {}),
                   **({"dual": True, "dual_need": int(target.value) if difficulty == "regular" else
                       int(target.value) // (2 if difficulty == "hard" else 5)} if dual else {})}
@@ -1329,14 +1355,14 @@ async def several_shots(db_path: str, interaction: discord.Interaction, args, la
 
 
 def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str, shot: bool = False,
-              throw: bool = False) -> Tuple[int, str]:
+              throw: bool = False, thrown_weapon: bool = False) -> Tuple[int, str]:
     """The dice and the required difficulty a range band gives a check (Keeper Rulebook p. 112): long range Hard, very
     long Extreme (never lower than asked), point-blank a bonus die. Batch 16, C2-5: ``shot``, a shotgun firing shot
     (cocbot.combat.spreading_shot; Keeper Rulebook p. 65): no rise at long or very long range, the damage band falls.
-    Batch 16, lane D: ``throw``, a Throw roll, by its own entry (Keeper Rulebook p. 77; cocbot.combat.throw_band_dice)."""
-    from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
+    Batch 16, lane D: ``throw``, a Throw roll, by its own entry (Keeper Rulebook p. 77; cocbot.combat.throw_band_dice);
+    fix FX16T, ZT-7: ``thrown_weapon``, a Throw with a weapon, as an attack (p. 108)."""
     if throw:
-        return C.throw_band_dice(band, bonus_penalty, difficulty)
+        return C.throw_band_dice(band, bonus_penalty, difficulty, weapon=thrown_weapon)
     order = ("regular", "hard", "extreme")
     bp = int(bonus_penalty)
     if shot and band in ("long", "very_long"):
@@ -1345,8 +1371,8 @@ def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str, shot: bo
         difficulty = order[max(order.index(difficulty), 1)]
     elif band == "very_long":
         difficulty = "extreme"
-    elif band == "point_blank":
-        bp = min(MAX_BONUS_PENALTY_DICE, bp + 1)
+    elif band == "point_blank":                 # fix FX16T, ZT-2: held to the limit at the roll, after every die
+        bp = bp + 1
     return bp, difficulty
 
 

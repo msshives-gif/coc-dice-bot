@@ -38,7 +38,7 @@ DIFFICULTY_CHOICES = [app_commands.Choice(name="Regular", value="regular"),
 NEED_CHOICES = [app_commands.Choice(name="Both must succeed", value="both"),     # batch 16 R: a combined roll
                 app_commands.Choice(name="Either is enough", value="either")]
 RANGE_CHOICES = [app_commands.Choice(name="Normal (base range)", value="normal"),
-                 app_commands.Choice(name="Long (up to twice: Hard; a Throw: extended, a penalty die)", value="long"),
+                 app_commands.Choice(name="Long (up to twice: Hard; a Throw with no weapon: extended, a penalty die)", value="long"),
                  app_commands.Choice(name="Very long (up to four times: Extreme)", value="very_long"),
                  app_commands.Choice(name="Point-blank (a bonus die)", value="point_blank")]
 
@@ -253,7 +253,7 @@ def register_commands(bot: CocBot) -> None:
         hidden="Only you see the result (a campaign's players cannot use it in the campaign's channels)",
         declare="Pulp heroes: a talent to use on this roll, said before it (pick from the list; Luck costs are paid)",
         opposed="Start an opposed roll: anyone else presses Roll against to roll the other side (no difficulty)",
-        range="Firearms, bows: the range band; Throw: normal (STR/5 yd) or long (to STR/2 yd, a penalty die)",
+        range="Firearms, bows, thrown weapons: the band; a Throw with no weapon: normal or long (a penalty die)",
         bullets="Automatic fire (Submachine Gun, Machine Gun, burst or auto weapons): how many bullets",
         shots="Several shots in one round with one weapon (a handgun's 1 (3), a shotgun's 1 or 2): how many",
         weapon="The weapon (asked otherwise): one of your sheet's weapons, or one from the full list",
@@ -310,7 +310,10 @@ def register_commands(bot: CocBot) -> None:
             await interaction.response.send_message(f"❌ {render('sw_d_shots_not_with', lang)}", ephemeral=True)
             return
         if (range or bullets) and opposed:      # lane CB: a range or bullets go with an attack, not an opposed roll
-            await interaction.response.send_message(f"❌ {render('cb_not_opposed', lang)}", ephemeral=True)
+            # fix FX16T, ZT-5b: a Throw's extended distance is one penalty die, typed by hand here (K p. 77)
+            why = "fx16t_not_opposed_range" if range and range.value in ("long", "very_long") and not bullets \
+                else "cb_not_opposed"
+            await interaction.response.send_message(f"❌ {render(why, lang)}", ephemeral=True)
             return
         from apps.discord_bot.weapon_pick_views import picking      # batch 15, lane W: the weapon before the dice
 

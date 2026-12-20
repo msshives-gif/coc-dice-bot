@@ -472,8 +472,8 @@ What decides what:
   hit applied keeps the armour it was applied with, on the post and in its total; armour typed afterwards is for the
   hits still to apply.
 - **Range** (p. 112): `/check range:` on a Firearms or Throw check (refused on any other): long range requires Hard,
-  very long Extreme (never lower than the difficulty asked), point-blank adds a bonus die (batch 16, lane D: a Throw
-  follows its own entry instead, "Throw by its own entry" below). Batch 16, C2-5 (Keeper
+  very long Extreme (never lower than the difficulty asked), point-blank adds a bonus die (a Throw: "A Throw's range, split by what is
+  thrown" below). Batch 16, C2-5 (Keeper
   Rulebook pp. 65, 406; Investigator Handbook p. 107): a shotgun firing shot (a Rifle/Shotgun weapon whose damage goes
   by range, `4D6/2D6/1D6`) keeps the difficulty asked at long and very long range; only its damage band falls, and
   the range line says so; it needs no Extreme there, so the very-long impale rule below does not touch it. A slug (one
@@ -497,7 +497,8 @@ What decides what:
   (ours: the book lets a volley be up to the tens digit); bullets that fit neither (more than a burst-only weapon's
   burst, 1 or 2 on a full-auto weapon, 4 or 5 at volleys of 3) are refused in words naming the burst and the nearest
   counts full auto can fire, before anything is rolled or a round taken. A weapon of the Submachine Gun or Machine Gun
-  skill whose text names neither fires full auto; with no weapon picked both are open (ours). The first at the dice and difficulty asked (range first), each further one a penalty die more; past two penalty dice the roll
+  skill whose text names neither fires full auto; with no weapon picked both are open (ours). The first at the dice and difficulty asked (range first), each further one a penalty die more (or a bonus die fewer: every bonus die the volley gets, typed,
+  from point-blank range or a talent's or a run's, is counted first, fix FX16T); past two penalty dice the roll
   keeps two and the difficulty goes up a step: Hard, Extreme, then Critical (only a critical hits: rolled as
   Extreme and judged on the critical, by the campaign's critical range, 01 unless the Keeper widened it: ours, the
   book's Critical being the critical level; the volley line shows the range); past Critical the volley cannot hit and is not rolled (its bullets are still
@@ -719,16 +720,23 @@ What decides what:
   them with a new `/check` while the round allows (ours). On a comparison or a set's post the offer keeps the limits of
   section 2 (the latest roll or newest set, the 30 minutes, no hit of the set applied, no damage rolled from the
   comparison), at the press and again at the confirmation; once one fails the button refuses in words (fix run FX15L).
-- **Throw by its own entry** (batch 16, lane D; Keeper Rulebook p. 77, Investigator Handbook p. 119): `range:` on a
-  Throw check is the skill's two distances, not the firearms ladder: `normal` the base distance (STR/5 yards), `long`
-  the extended one (up to STR/2 yards) with one penalty die and the difficulty unchanged. `very_long` and
-  `point_blank` are bands the entry does not have: refused in words, nothing rolled. The range line names the band
-  and the distances for the thrower's STR (rounded down: ours), and that an object over STR/10 pounds goes the same
-  numbers in feet; the bot knows no object's weight, so the table says which. Several throws (`shots:`) take the same
-  rule. Every thrown row of both weapons tables (Keeper Rulebook pp. 401-405, Pulp Cthulhu pp. 256-261) gives its
-  range as STR/5 yards, the entry's base; a sheet weapon's own typed range is not read for a Throw (ours: the entry
-  decides, and it is the same figure the tables give). Keeper Rulebook p. 108 says a thrown attack's difficulty is set
-  as a firearm's; the bot follows the skill's own entry, as the owner decided ("Throws should be made faithful").
+- **A Throw's range, split by what is thrown** (batch 16, lane D; fix FX16T, ZT-7, the owner's decision; Keeper
+  Rulebook pp. 77, 108, 112, Investigator Handbook p. 119). A Throw made **with a weapon** (the weapon question
+  answered with one from the sheet or the list) is an attack, and p. 108 sets a thrown attack's difficulty as for a
+  firearm: from its base range of STR/5 yards (every thrown row of both weapons tables, Keeper Rulebook pp. 401-405,
+  Pulp Cthulhu pp. 256-261, gives that figure; a sheet weapon's own typed range is not read), `normal` Regular,
+  `long` (up to twice) Hard, `very_long` (up to four times) Extreme. `point_blank` stays refused in words: p. 108
+  extends only the difficulty, and the point-blank bonus die is a firearm's own modifier (p. 113); the refusal says
+  to type a bonus die the Keeper grants (ours). A Throw with **no weapon** (answered "no weapon", or not asked) keeps
+  the skill's own entry (p. 77): `normal` the base distance (STR/5 yards), `long` the extended one (up to STR/2
+  yards) with one penalty die and the difficulty unchanged; `very_long` and `point_blank` are refused in words. Either
+  way the range line says which rule it used and why, with the distances for the thrower's STR (rounded down: ours);
+  under the entry it adds that an object over STR/10 pounds goes the same numbers in feet (the bot knows no object's
+  weight). Several throws (`shots:`) always have a weapon. An opposed roll takes no range: its refusal tells the
+  thrower to type the extended distance's penalty die with no weapon, and that with a weapon the distance sets a
+  difficulty an opposed roll does not take. With a weapon a Throw at long range needs Hard, so its fumble range is
+  the one for a roll needing under 50 (96-100), and on a weapon with a malfunction number a fumble stays the fumble
+  (batch 16, C2-4).
 - **Assault rifles and machine guns** (batch 16, lane D; Keeper Rulebook pp. 65, 406; `cocbot/combat_skill.py`): a
   weapon of the Rifle/Shotgun skill fired with `bullets:` (a burst or full auto) is rolled with the firer's Submachine
   Gun value, and its full-auto volleys are sized from that value; its single shots and `shots:` stay Rifle/Shotgun.

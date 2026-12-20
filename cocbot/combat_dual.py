@@ -75,4 +75,6 @@ def line(conn, roll, lang: str) -> Optional[str]:
     if roll is None or not is_dual(conn, roll.id):
         return None
     need = threshold(int(roll.target), roll.difficulty)
-    return render("b16d_dual_line", lang, need=need, low=C.dual_fumble_min(need))
+    # fix FX16T, ZT-5a: with a bonus die the option's penalty die cancels and none is rolled for it; the band stays
+    key = "fx16t_dual_cancelled" if int(roll.bonus_penalty) >= 0 else "b16d_dual_line"
+    return render(key, lang, need=need, low=C.dual_fumble_min(need))

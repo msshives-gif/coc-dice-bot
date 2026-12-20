@@ -1,7 +1,7 @@
 """Batch 16, lane T: insane talents whose die lasts across rolls (cocbot/pulp/runs.py; docs/PULP.md "Insane talents in
 a fight"; Pulp Cthulhu pp. 77-78).
 
-Two behaviours later work is likely to break: Insane accuracy carried by the bot from roll to roll until a miss, whose
+Behaviours later work is likely to break: Insane accuracy carried by the bot from roll to roll until a miss, whose
 stray shot is rolled as an Extreme impale; Insanely hard to hit declared on an opposed Dodge, whose failure makes the
 attacker's damage an Extreme success. Dice as in tests/test_lane_cb.py (units, then tens).
 """
@@ -41,6 +41,28 @@ class LaneB16TTests(rs.RsBase):
         self.assertIn("1D10 max 10 + 1D10 [3] = **13**", stray)
         self.check("Handgun", 1, 4, weapon=".38 revolver")             # the run is over: no die
         self.assertEqual(self.dice(), [1, 1, 1, 0])
+
+    def test_luck_on_a_set_ends_the_run_at_the_shot_that_still_misses(self):
+        # fix FX16T, ZT-1 (Pulp Cthulhu p. 77): 61 then 96 against Handgun 60; 1 Luck buys shot 1 to a hit, so shot 2,
+        # rolled after the run had ended, is the miss that ends it now: the next shot gets no die
+        from cocbot.characters.sheet_rest import SheetRestService
+        with self.conn() as c:
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Gun", skill="Handgun", damage="1D10", attacks="1 (3)")
+        self.check("Handgun", 1, 2, 2, weapon="Gun", declare="insane_accuracy")
+        shots = self.check("Handgun", 1, 6, 6, 3, 9, weapon="Gun", shots=2)
+        luck = next(b for b in shots.response.calls[0][2]["view"].children if "Luck" in str(b.label))
+        pick = play.it(ALICE, TABLE, message=Message())
+        self.arun(luck.callback(pick))
+        select = pick.response.calls[0][2]["view"].children[0]
+        select._values = [select.options[0].value]
+        confirm = play.it(ALICE, TABLE, message=Message())
+        self.arun(select.callback(confirm))
+        play.feed(5)
+        self.arun(confirm.response.calls[0][2]["view"].children[0].callback(play.it(ALICE, TABLE, message=Message())))
+        from cocbot.pulp import runs
+        self.assertEqual((runs.current(self.reader, self.ada_id, "insane_accuracy").end_roll), 3)
+        self.check("Handgun", 1, 4, weapon="Gun")
+        self.assertEqual(self.dice(), [1, 0, -1, 0])
 
     def test_a_failed_insanely_hard_to_hit_dodge_makes_the_hit_an_extreme_success(self):
         def attack(dodge_dice, declare=None):

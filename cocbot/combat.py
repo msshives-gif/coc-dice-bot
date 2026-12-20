@@ -190,20 +190,40 @@ def chainsaw_level(pick, natural: int, required: int, rules, level):
 THROW_SKILL = "throw"
 
 
-def throw_band_dice(band: Optional[str], bonus_penalty: int, difficulty: str) -> Tuple[int, str]:
+def thrown_weapon(pick) -> bool:
+    """Fix FX16T, ZT-7 (the owner's decision): a Throw made with a weapon, the weapon question answered with one from
+    the sheet or the list. Such a Throw is an attack (Keeper Rulebook p. 108); a Throw with no weapon (answered "no
+    weapon", or not asked) follows the skill's own entry (p. 77)."""
+    return pick is not None and getattr(pick, "source", None) in ("sheet", "list")
+
+
+def throw_band_dice(band: Optional[str], bonus_penalty: int, difficulty: str,
+                    weapon: bool = False) -> Tuple[int, str]:
     """Batch 16, lane D (Keeper Rulebook p. 77, Investigator Handbook p. 119): a Throw roll's range by the skill's own
     entry, not the firearms ladder: normal is the base distance (STR/5 yards), long the extended one (to STR/2 yards)
     with one penalty die and no rise in difficulty. Very long and point-blank are bands the entry does not have: refused
-    in words (InvalidState), nothing rolled."""
+    in words (InvalidState), nothing rolled. Fix FX16T, ZT-7: ``weapon``, a thrown weapon's attack (thrown_weapon):
+    the difficulty as for a firearm (p. 108) from the base range STR/5 yards (the weapons tables' figure, pp. 401-405):
+    long Hard, very long Extreme. Point-blank stays refused: p. 108 sets only the difficulty as for a firearm, and the
+    point-blank bonus die is one of the firearm's modifiers (p. 113) it does not extend (ours)."""
     from cocbot.characters.service import InvalidState
     from cocbot.i18n import Msg
     from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
     bp = int(bonus_penalty)
+    if weapon:
+        if band == "point_blank":
+            raise InvalidState(Msg("fx16t_throw_weapon_pb"))
+        order = ("regular", "hard", "extreme")
+        if band == "long":
+            difficulty = order[max(order.index(difficulty), 1)]
+        elif band == "very_long":
+            difficulty = "extreme"
+        return bp, difficulty
     if band in ("very_long", "point_blank"):
         raise InvalidState(Msg("b16d_throw_band"))
     if band == "long":
         if bp <= -MAX_BONUS_PENALTY_DICE:
-            raise InvalidState(Msg("b16d_dual_most_dice"))
+            raise InvalidState(Msg("fx16t_throw_most_dice"))      # fix FX16T, ZT-5c: what is true, not dual wielding
         bp -= 1
     return bp, difficulty
 
@@ -579,18 +599,26 @@ def volleys(bullets: int, skill_value: int, bonus_penalty: int = 0, difficulty: 
         raise ValueError(f"{bullets} bullets cannot be fired as full auto at skill {skill_value}")
     out: List[Volley] = []
     left, n = bullets, 0
-    base = DIFFS.index(difficulty)
     while left > 0:
         b = sizes[n]
-        net = int(bonus_penalty) - n
-        steps = 0
-        if net < -2:
-            steps, net = -2 - net, -2
-        d = base + steps
-        out.append(Volley(n + 1, b, net, DIFFS[d] if d < len(DIFFS) else None))
+        out.append(Volley(n + 1, b, *volley_dice(n, bonus_penalty, difficulty)))
         left -= b
         n += 1
     return out
+
+
+def volley_dice(index: int, bonus_penalty: int, difficulty: str = "regular") -> Tuple[int, Optional[str]]:
+    """One volley's (dice, difficulty), the first at index 0: the dice asked, with every bonus die already counted in
+    (typed, a point-blank band, a talent's or a run's: fix FX16T, ZT-2), less one for each volley before it; only what
+    is left past two penalty dice raises the difficulty (Keeper Rulebook p. 116: a further roll adds a penalty die or
+    takes away a bonus die). None: past Critical, it cannot hit."""
+    from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
+    net = min(MAX_BONUS_PENALTY_DICE, int(bonus_penalty) - int(index))
+    steps = 0
+    if net < -2:
+        steps, net = -2 - net, -2
+    d = DIFFS.index(difficulty) + steps
+    return net, (DIFFS[d] if d < len(DIFFS) else None)
 
 
 def volley_hits(bullets: int, met: bool, extreme: bool, difficulty: Optional[str], natural: int) -> Tuple[int, int]:

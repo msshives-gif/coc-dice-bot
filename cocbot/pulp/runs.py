@@ -13,7 +13,10 @@ A run is a talent_runs row and the rolls it was used on (talent_run_rolls, migra
 worked out from the rolls as they stand now (after Luck), never stored: a Luck spend that turns the miss into a hit
 lets the run go on. Ours: a jammed shot is not a miss (the gun did not fire); a run also lapses QUIET_SECONDS after its
 last roll (the bot does not know when a scene ends); declaring the talent while a run stands joins that run; a roll
-with talents:False is not part of a run.
+with talents:False is not part of a run, nor is a combined roll (fix FX16T, ZT-4: it takes no die and ends none).
+Fix FX16T, ZT-1: every shot or volley of a set after the first that was part of a run joins the run's record, with or
+without the die, so that after Luck on the set the first shot that still misses (or the one that empties the gun)
+ends it.
 """
 from __future__ import annotations
 
@@ -177,19 +180,24 @@ class Carry:
     talent_key: str
     added: bool         # the talent's die is on this roll
     opened: bool        # declared on this roll (a run started or joined here)
+    member: bool = False    # fix FX16T, ZT-1: a later roll of a set past the run's end: in its record, no die
 
 
-def carry(conn: sqlite3.Connection, plan, net: int, talents_on: bool, user_id: object, *,
-          opening: Optional[str] = None, die: bool = True) -> Tuple[int, Optional[Carry]]:
-    """Inside the roll's transaction, before the dice: the run this roll is part of and its die (net dice, Carry or
-    None). ``opening``: the run talent declared on this roll (a run is started, or the one standing is joined);
-    ``die`` False: the declaration itself put the die on (RollTalentService.check), so the run adds none. Only for a
-    Pulp hero holding the talent (in force) on a subject its part names; talents:False leaves a roll out of any run."""
+def _find(conn: sqlite3.Connection, plan, talents_on: bool, opening: Optional[str], set_run: Optional[int]):
+    """The run a roll about to be made is part of: (talent key, run id or None for a new run, the run stands, declared
+    on this roll), or None. set_run: the run the set's earlier rolls are part of (fix FX16T, ZT-1): every later roll
+    of the set joins its record, standing or not."""
     from cocbot.pulp import rules as R
     from cocbot.rulesets import PULP
     inv = plan.target.investigator
-    if inv is None or plan.rules.ruleset != PULP or (not talents_on and opening is None):
-        return net, None
+    if inv is None or plan.rules.ruleset != PULP:
+        return None
+    if set_run is not None:
+        r = conn.execute(f"SELECT {_RUN_COLS} FROM talent_runs WHERE run_id=?", (int(set_run),)).fetchone()
+        if r is not None:
+            return r[2], int(r[0]), _walk(conn, r).active, False
+    if not talents_on and opening is None:
+        return None
     from cocbot.pulp.amnesia import in_force
     talents = in_force(conn, inv.id, tuple(inv.talents or ()))
     for key in RUNS:
@@ -199,22 +207,53 @@ def carry(conn: sqlite3.Connection, plan, net: int, talents_on: bool, user_id: o
             continue
         run = current(conn, inv.id, key)
         if opening == key:
-            if run is None or not run.active:
-                camp = plan.campaign.id if getattr(plan, "campaign", None) is not None else None
-                cur = conn.execute("INSERT INTO talent_runs (investigator_id, talent_key, campaign_id, actor_user_id) "
-                                   "VALUES (?, ?, ?, ?)", (int(inv.id), key, camp, str(user_id)))
-                run_id = int(cur.lastrowid)
-            else:
-                run_id = run.run_id
-        elif run is not None and run.active:
-            run_id = run.run_id
-        else:
-            continue
-        if not die:
-            return net, Carry(run_id, key, True, True)
-        added = net < R.MAX_DICE
-        return (net + 1 if added else net), Carry(run_id, key, added, opening == key)
-    return net, None
+            return key, (run.run_id if run is not None and run.active else None), True, True
+        if run is not None and run.active:
+            return key, run.run_id, True, False
+    return None
+
+
+def ahead(conn: sqlite3.Connection, plan, talents_on: bool, *, opening: Optional[str] = None,
+          set_run: Optional[int] = None) -> bool:
+    """Fix FX16T, ZT-2: whether carry would put the run's die on the roll about to be made (nothing written), so that
+    a volley's dice can be settled with it counted before the limit on penalty dice raises the difficulty."""
+    got = _find(conn, plan, talents_on, opening, set_run)
+    return got is not None and got[2]
+
+
+def set_run_of(conn: sqlite3.Connection, roll_id: int) -> Optional[int]:
+    """The run a roll joined (fix FX16T, ZT-1: the run a set's later rolls join), else None."""
+    r = conn.execute("SELECT run_id FROM talent_run_rolls WHERE roll_id=?", (int(roll_id),)).fetchone()
+    return None if r is None else int(r[0])
+
+
+def carry(conn: sqlite3.Connection, plan, net: int, talents_on: bool, user_id: object, *,
+          opening: Optional[str] = None, die: bool = True, set_run: Optional[int] = None,
+          combined: bool = False) -> Tuple[int, Optional[Carry]]:
+    """Inside the roll's transaction, before the dice: the run this roll is part of and its die (net dice, Carry or
+    None). opening: the run talent declared on this roll (a run is started, or the one standing is joined); die
+    False: the declaration itself put the die on (RollTalentService.check), so the run adds none. Only for a Pulp hero
+    holding the talent (in force) on a subject its part names; talents:False leaves a roll out of any run, and so does
+    a combined roll (combined; fix FX16T, ZT-4). set_run: a later roll of a set (_find)."""
+    from cocbot.pulp import rules as R
+    if combined:
+        return net, None
+    got = _find(conn, plan, talents_on, opening, set_run)
+    if got is None:
+        return net, None
+    key, run_id, standing, opened = got
+    if run_id is None:
+        inv = plan.target.investigator
+        camp = plan.campaign.id if getattr(plan, "campaign", None) is not None else None
+        cur = conn.execute("INSERT INTO talent_runs (investigator_id, talent_key, campaign_id, actor_user_id) "
+                           "VALUES (?, ?, ?, ?)", (int(inv.id), key, camp, str(user_id)))
+        run_id = int(cur.lastrowid)
+    if not standing:
+        return net, Carry(run_id, key, False, False, member=True)
+    if not die:
+        return net, Carry(run_id, key, True, opened)
+    added = net < R.MAX_DICE
+    return (net + 1 if added else net), Carry(run_id, key, added, opened)
 
 
 def record(conn: sqlite3.Connection, c: Optional[Carry], roll_id: int, user_id: object, *,
@@ -225,7 +264,7 @@ def record(conn: sqlite3.Connection, c: Optional[Carry], roll_id: int, user_id: 
         return
     conn.execute("INSERT INTO talent_run_rolls (run_id, roll_id, die_added) VALUES (?, ?, ?)",
                  (c.run_id, int(roll_id), 1 if c.added else 0))
-    if talent_row:
+    if talent_row and not c.member:
         conn.execute("INSERT INTO roll_talents (roll_id, talent_key, part_id, how, effect, luck_cost, actor_user_id) "
                      "VALUES (?, ?, ?, ?, ?, 0, ?)", (int(roll_id), c.talent_key, PART,
                                                        "declared" if c.opened else "auto",
@@ -250,9 +289,12 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
     from cocbot.i18n import render
     if roll is None or getattr(roll, "id", None) is None:
         return []
-    run = of_roll(conn, roll.id)
-    if run is None or set_of(conn, _root(conn, roll.id)) is not None:
+    if set_of(conn, _root(conn, roll.id)) is not None:
         return []
+    run = of_roll(conn, roll.id)
+    if run is None:                                     # fix FX16T, ZT-3/ZT-4: a run it took no part in goes on
+        return [render(f"fx16t_{'acc' if r.talent_key == ACCURACY else 'htth'}_left_{why}", lang, id=r.first,
+                       hero=_hero(conn, r.investigator_id)) for r, why in left_out(conn, roll)]
     root = _root(conn, roll.id)
     if root not in [r for r, _ in run.rolls]:          # a roll past the run's end
         return []
@@ -261,9 +303,47 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
     hero = _hero(conn, run.investigator_id)
     first = root == run.first
     out = [render(f"b16t_{tag}_start" if first else (f"b16t_{tag}_on" if die else f"b16t_{tag}_on_full"), lang,
-                  id=run.first, hero=hero, minutes=QUIET_SECONDS // 60)]
+                  id=run.first, hero=hero, minutes=QUIET_SECONDS // 60, most=_most())]
     if run.end_roll == root:
         out.append(render(f"b16t_{tag}_{run.end}", lang, hero=hero))
+    return out
+
+
+def _most() -> int:
+    from cocbot.pulp import rules as R
+    return R.MAX_DICE
+
+
+def left_out(conn: sqlite3.Connection, roll) -> List[Tuple[Run, str]]:
+    """Fix FX16T, ZT-3 and ZT-4: the runs this roll took no part in although they stood when it was made and their
+    talent goes with its subject (either subject of a combined roll): (run, "combined" or "off", the roll made with
+    talents:False). Empty for a roll in a run, or with no run standing."""
+    from cocbot.pulp import rules as R
+    from cocbot.rolls.service import _parse_ts
+    from cocbot.rulesets import PULP
+    if roll is None or getattr(roll, "investigator_id", None) is None or roll.rules.ruleset != PULP:
+        return []
+    root = _root(conn, roll.id)
+    if of_roll(conn, root) is not None:
+        return []
+    from cocbot.pulp.amnesia import in_force
+    from cocbot.pulp.roll_talents import RollTalentService
+    talents = in_force(conn, roll.investigator_id, RollTalentService(conn)._talents(roll.investigator_id))
+    combined = getattr(roll, "combined", None)
+    subjects = [(roll.subject_kind, roll.subject_key)] + ([(combined.kind, combined.key)] if combined else [])
+    out: List[Tuple[Run, str]] = []
+    for key in RUNS:
+        if key not in talents or not any(h.talent == key and h.part.id == PART for kind, skey in subjects
+                                         for h in R.check_parts(talents, kind, skey)[1]):
+            continue
+        r = conn.execute(f"SELECT {_RUN_COLS} FROM talent_runs WHERE investigator_id=? AND talent_key=? AND run_id IN "
+                         "(SELECT run_id FROM talent_run_rolls WHERE roll_id<?) ORDER BY run_id DESC LIMIT 1",
+                         (int(roll.investigator_id), key, root)).fetchone()
+        if r is None:
+            continue
+        run = _walk(conn, r, _parse_ts(roll.created_at))      # as it stood when this roll was made
+        if run.end is None or (run.end_roll is not None and run.end_roll > root):
+            out.append((run, "combined" if combined is not None else "off"))
     return out
 
 
@@ -307,6 +387,8 @@ def set_text(det: dict, lang: str) -> List[str]:
     out = [render(f"b16t_set_{what}", lang, id=run.get("first") or "?",
                   list=", ".join(str(n) for n in run.get("dice") or ()) or "-", minutes=QUIET_SECONDS // 60)]
     end = run.get("end")
+    if run.get("left"):                                 # fix FX16T, ZT-3: the set was made with talents:False
+        return [render(f"fx16t_set_left_{what}", lang, id=run.get("first") or "?", hero=run.get("hero") or "?")]
     if end and end.get("n") is not None:
         out.append(render(f"b16t_set_{end['why']}", lang, n=end["n"], what=render(f"b16t_what_{what}", lang),
                           hero=run.get("hero") or "?"))

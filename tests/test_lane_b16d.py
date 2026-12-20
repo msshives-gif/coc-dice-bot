@@ -1,4 +1,4 @@
-"""Batch 16, lane D: dual wielding (Pulp Cthulhu p. 71), a Throw by its own entry (Keeper Rulebook p. 77), an assault
+"""Batch 16, lane D: dual wielding (Pulp Cthulhu p. 71), a Throw's range split by what is thrown (Keeper Rulebook pp. 77, 108), an assault
 rifle on automatic fire rolled with Submachine Gun (Keeper Rulebook pp. 65, 406).
 
 Ada (Pulp, STR 60) plays in Masks (Pulp) at TABLE; Bob (standard 7e) in Lamp. Expected values are worked out by hand
@@ -61,12 +61,13 @@ class LaneDTests(rs.RsBase):
                                                                      weapon="Kitchen knife"))
         self.assertEqual(len(self.rolls()), 3)
 
-    def test_a_throw_by_its_own_entry(self):
-        # long: the extended distance, one penalty die, Regular (not Hard); very long: refused
-        text = self.check(ALICE, TABLE, "Throw", 1, 3, 2, range=play.choice("long"), weapon="Knife")
-        self.assertIn("base up to 12 yards, extended up to 30 yards", text)
-        self.assertEqual(self.rolls(), [("throw", 31, "HARD", "regular", -1)])
-        self.assertIn("Nothing was rolled", self.check(ALICE, TABLE, "Throw", 1, 3, range=play.choice("very_long"),
+    def test_a_throws_range_split_by_what_is_thrown(self):
+        # fix FX16T, ZT-7 (the owner's decision; K pp. 77, 108): with a weapon, long range is Hard as for a firearm from
+        # STR/5 yards; point-blank is refused
+        text = self.check(ALICE, TABLE, "Throw", 1, 3, range=play.choice("long"), weapon="Knife")
+        self.assertIn("base range 12 yards (STR/5, the weapons table's figure), long up to 24", text)
+        self.assertEqual(self.rolls(), [("throw", 31, "HARD", "hard", 0)])
+        self.assertIn("Nothing was rolled", self.check(ALICE, TABLE, "Throw", 1, 3, range=play.choice("point_blank"),
                                                        weapon="Knife"))
         self.assertEqual(len(self.rolls()), 1)
 

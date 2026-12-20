@@ -809,8 +809,16 @@ was used on; whether and where it ended is read from those rolls as they stand n
   talent may be declared). The roll's post says the run starts there. Declaring it while a run stands joins that run.
 - **Carrying on.** Every following roll of the hero that the part names (any Firearms skill; Dodge), made through
   `/check`, a set of shots or volleys, a side of an opposed roll, a Keeper's request or a concealed check, gets the
-  talent's bonus die from the bot, within the two-dice limit, recorded as an automatic talent die; its post says
-  "on since roll #n", and a set's post lists the shots or volleys that took it. `talents:False` leaves a roll out.
+  talent's bonus die from the bot, within the bot's limit of five dice, recorded as an automatic talent die; its post
+  says "on since roll #n", and a set's post lists the shots or volleys that took it. `talents:False` leaves a roll
+  out (one shot, `shots:` and `bullets:` alike), and so does a combined roll (fix FX16T, ours: one roll against two
+  subjects is no Dodge or shot of the run; it takes no die and ends nothing); either post says the run goes on and the
+  roll took no part in it. On automatic fire the run's die, like any bonus die, takes away one of a later volley's
+  penalty dice before the penalty dice past two raise the difficulty (Keeper Rulebook p. 116; fix FX16T); every die is
+  counted before the roll is held to the five-dice limit.
+- **A set's shots** (fix FX16T). Every shot or volley of a set after the first one in the run belongs to its record,
+  whether it took the die or not, so that after Luck on the set the first shot that still misses ends the run (its
+  post's **Stray shot damage** moves to it), and a counted gun the set emptied ends it at the set's last shot.
 - **Ending.** Insane accuracy: at the first shot or volley that misses (a fumble too), or when the sheet's round count
   reaches 0 after a shot. The missed roll's post, or the set's, carries **🎯 Stray shot damage: weapon**: the weapon's
   damage as for an Extreme success with an impale (p. 77 names it, a shotgun's shot too), posted with **Armour** and
@@ -2229,8 +2237,9 @@ Other limits:
 - insane talents in a fight (batch 16, lane T; "Insane talents in a fight"): a gun whose rounds the bot does not count
   (typed by hand, from the weapons list) never ends Insane accuracy by running empty: the Keeper says so and the
   player stops; a run lapses after 30 minutes without a roll it applies to (ours), and a lapsed run is not announced
-  on the next roll; Luck that turns a shot of a set from a miss into a hit lets the run go on, but the set's later
-  shots, rolled without the die, are not rolled again; a Dodge pushed after it failed does not undo the end of the
+  on the next roll; Luck that turns a shot of a set from a miss into a hit does not roll the set's later shots
+  again with the die they would then have had (the first of them that misses ends the run); a volley past Critical,
+  not rolled, ends nothing (it has no roll); a Dodge pushed after it failed does not undo the end of the
   run; the stray shot's damage is rolled at any range as an Extreme impale, with the weapon's own damage bonus share.
 - combined rolls (batch 16 R; docs/ROLLS.md section 15): the readings past "one roll, two values, both or either" are
   the bot's own (difficulty and dice on the one roll, push allowed, Luck to the value the verdict needs, a tick per skill
@@ -2258,5 +2267,6 @@ Other limits:
   `/check dual:True` per hand; the bot does not check that the two attacks fall in one round or that two weapons were
   used, and it allows any pair of guns (the page leaves which to the Keeper). Rapid Fire does not remove the option's
   penalty die, and the campaign's fumble setting does not narrow the option's fumble band (both ours). A Throw's range
-  is the skill's entry; the object's weight, and so yards or feet, is the table's call, and a sheet weapon's typed range
-  is not read for a Throw. A machine pistol fired from the Handgun skill is not switched to Submachine Gun.
+  (fix FX16T, ZT-7) is the firearm's scale from STR/5 yards with a weapon and the skill's entry without one; under the
+  entry the object's weight, and so yards or feet, is the table's call; a sheet weapon's typed range is not read for a
+  Throw, and a thrown weapon has no point-blank band (ours). A machine pistol fired from the Handgun skill is not switched to Submachine Gun.

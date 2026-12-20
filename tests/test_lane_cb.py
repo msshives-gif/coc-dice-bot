@@ -27,6 +27,9 @@ class VolleyTests(unittest.TestCase):
         # a bonus die (point-blank) first; long range starts at Hard
         self.assertEqual([(v.bonus_penalty, v.difficulty) for v in volleys(12, 47, 1, "hard")],
                          [(1, "hard"), (0, "hard"), (-1, "hard")])
+        # fix FX16T, ZT-2: the fourth volley's three penalty dice less a run's bonus die: two, at Regular
+        from cocbot.combat import volley_dice
+        self.assertEqual(volley_dice(3, 1), (-2, "regular"))
         # hits: half (at least 1); Extreme all and half impale; at Extreme difficulty the plain hit, 01 too (p. 116)
         self.assertEqual(volley_hits(4, True, False, "regular", 23), (2, 0))
         self.assertEqual(volley_hits(3, True, False, "regular", 23), (1, 0))
