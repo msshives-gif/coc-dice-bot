@@ -427,16 +427,16 @@ class AddView(discord.ui.View):
                 # Numeric ammo counts down even above the Reload column's limit (Minigun).
                 size = fields.get("ammo_capacity") or C.plain_ammo(fields.get("ammo"))
                 family = C.family(tx, self.pick.skill)
-                counts = A.keeps_count(family, size, self.pick.skill)
                 left = None
                 fired = 0
-                if self.roll_id is not None and size is not None and counts \
-                        and not A.round_counted(tx, int(self.roll_id)):
-                    fired = A.rounds_fired(tx, int(self.roll_id))   # FX16 A, FA-2: counted at the press
                 there = A.sheet_pick(tx, self.investigator_id, self.pick)       # FX16 A, FA-3: read the sheet again
+                # A sheet count entered since the roll can exist even when the list gives no capacity.
+                got = A.counted(tx, self.investigator_id, there)
+                new_count = there is None and size is not None and A.keeps_count(family, size, self.pick.skill)
+                if self.roll_id is not None and (got or new_count) and not A.round_counted(tx, int(self.roll_id)):
+                    fired = A.rounds_fired(tx, int(self.roll_id))   # FX16 A, FA-2: counted at the press
                 if there is not None:
-                    live = P.live_weapon(tx, self.investigator_id, there)
-                    got = A.counted(tx, self.investigator_id, there) if counts else None
+                    live = got[0] if got is not None else P.live_weapon(tx, self.investigator_id, there)
                     if got is not None and fired and got[1] > 0:
                         before, left = A.take_fired(tx, int(self.roll_id), live, fired)  # type: ignore[arg-type]
                         text = render("fx16a_add_there_taken", self.lang, weapon=live.name, hero=self.hero,

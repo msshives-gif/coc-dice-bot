@@ -38,9 +38,11 @@ def use(tx, actor, owner, iid, rev, cid, request):
 
 
 def restore(svc, actor, event, reason):
+    from cocbot.campaigns.keeper_talents import check_later_changes
     tx, iid = svc.conn, event.investigator_id
     if not tx.in_transaction:
         tx.execute("BEGIN IMMEDIATE")
+    check_later_changes(tx, event, KEY)
     latest = tx.execute("SELECT MAX(use_id) FROM understanding_uses WHERE investigator_id=?", (iid,)).fetchone()[0]
     inv = repo.get(tx, iid)
     if (not inv or not inv.is_pulp or KEY in inv.talents or latest != event.ref_id

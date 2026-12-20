@@ -68,6 +68,14 @@ class LaneDTests(rs.RsBase):
         self.check(ALICE, TABLE, "Throw", 1, 1, 1, 1, 1, 1, 1, 1, weapon="Darts", shots=2)
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='Darts'"), [("1",)])
 
+    def test_field_gun_spends_its_last_round_without_a_capacity(self):
+        from cocbot.characters.sheet_rest import SheetRestService
+        SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name="75mm Field Gun", skill="Artillery",
+                                                 damage="10D10", attacks="1/4", ammo="1")
+        self.assertIn("1 → 0", self.check(ALICE, TABLE, "Artillery", 4, 4, weapon="75mm Field Gun"))
+        self.assertIn("No uses remain", self.check(ALICE, TABLE, "Artillery", weapon="list:field_gun_75"))
+        self.assertEqual([r[1] for r in self.rolls()], [44])
+
     def test_shuriken_can_fire_at_rate_and_a_fumble_spends_one(self):
         from cocbot import weapon_list
         from cocbot.characters.sheet_rest import SheetRestService
@@ -89,10 +97,11 @@ class LaneDTests(rs.RsBase):
 
     def test_a_burst_size_does_not_allow_separate_shots(self):
         from cocbot.characters.sheet_rest import SheetRestService
-        for attacks in ("burst (3) only", "3-round burst only", "仅限点射（３发）"):
+        for attacks in ("burst (3) only", "burst only (3)", "3-round burst only", "仅限点射（３发）", "點射限定（３發）"):
             SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, name=attacks, skill="Handgun", attacks=attacks)
             self.assertIn("bullets:", self.check(ALICE, TABLE, "Handgun", weapon=attacks))
             self.assertIn("Nothing was rolled", self.check(ALICE, TABLE, "Handgun", shots=3, weapon=attacks))
+        self.assertIn("Nothing was rolled", self.check(ALICE, TABLE, "Handgun", bullets=2, weapon="burst only (3)"))
         self.assertFalse(self.rolls())
 
     def test_mace_uses_a_charge_even_on_a_miss_and_refuses_at_zero(self):

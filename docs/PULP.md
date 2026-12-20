@@ -285,7 +285,8 @@ as no campaign.
   the number in force (the Keeper lowered it, even to 0) can remove them on the Talents step: a choice that only
   removes is always accepted; one that adds is judged against the number, and while the hero holds more than the
   number the refusal says to take talents away first. At 0 the step asks for no choice. Since sweep O the campaign's
-  number binds the draft: more talents than it stops Finish, and the line names the talents held and how many to drop.
+  number binds a guided, basic or imported draft. Finish reads the current count even after a warning.
+  Too many creation talents stop Finish. The message names them and says how many to drop.
   Fewer stop Finish too, at every number: the campaign's number is exactly the talents a hero takes at creation, 0
   meaning none (batch fifteen C, the owner's decision; the book gives two as standard, one or none for low pulp and
   three for high pulp, pp. 8, 42, and reading each as exact is **ours**). Talents a Keeper grants later in play are not
@@ -462,7 +463,8 @@ who names no one gets a plain result. The result names that investigator. What a
   current rules at the press. A change to standard 7e cancels those offers.
 - **Bout results.** History and the question about whether a bout has ended show the table, result and its meaning.
 - **Roll a phobia** / **Roll a mania**. Both rulesets offer a 1D100 roll on the Keeper Rulebook list (pp. 160–161)
-  beside **Add as condition**. The result gives the name and a short meaning in English or Chinese.
+  beside **Add as condition**. The result gives the name and a short meaning in English or Chinese,
+  including alternative triggers or behaviours such as the two forms of Choreomania.
   Its own **Add as condition** saves the name without a duration. Conditions, History and roll reminders
   explain matching names, including earlier rolls. The Keeper can still enter a custom description. A
   phobia or mania added as a condition this way (rolled or typed) is posted with one line of what it does while the
@@ -819,7 +821,7 @@ roll; the bot then adds no die, and the table applies it.
 | Insanely intimidating (insane, p. 78) | Bonus die on Intimidate rolls. | manual | `/check` (intimidate) | Declare for the die. On failure the Keeper chooses a violent outburst or humiliation. |
 | Insanely hard to hit (insane, p. 78) | Bonus die on every Dodge roll this fight until one fails. | manual | `/check` (dodge; either side of an opposed roll) | Batch 16, lane T: declared before the roll (`/check declare:`, or the **Roll against** form's talent field), its die then carried by the bot onto each following Dodge of the hero until one fails; an attack that hit that failed Dodge has its damage rolled as an Extreme success ("Insane talents in a fight") |
 | Insane sense of direction (insane, p. 78) | The Keeper tells the hero which way leads to a place or thing the player names. | manual | `/check` (LUCK) | Declare on Luck. On failure the Keeper puts danger along the route. |
-| Insane understanding (insane, p. 78) | Once only: one specific question about the plot, answered honestly by the Keeper. | manual | - | On `/pulp talents`, after the Keeper answers at the table, the player or Keeper can use the button to remove the talent. A Keeper can revert the use in History. |
+| Insane understanding (insane, p. 78) | Once only: one specific question about the plot, answered honestly by the Keeper. | manual | - | On `/pulp talents`, after the Keeper answers at the table, the player or Keeper can use the button to remove the talent. A Keeper can revert the use in History unless a later change to that talent still stands. |
 | Insane vision (insane, p. 78) | Bonus die on one Spot Hidden roll; for it, even total darkness counts as twilight. | manual | `/check` (spot hidden) | Declare for the die. On failure the Keeper chooses the rolled 1D10 rounds of blindness or an hour of delusions. |
 | Insane hearing (insane, p. 78) | Bonus die on one Listen roll; the faintest sound can be picked out through any noise. | manual | `/check` (listen) | Declare for the die. On failure the Keeper chooses the rolled 1D10 minutes of deafness or an hour of auditory delusions. |
 | Insane stealth (insane, p. 78) | Bonus die on one Stealth roll; the hero may even try to hide in plain sight. | manual | `/check` (stealth) | Declare for the die. On failure something breaks or the hero makes a racket. |
@@ -1048,7 +1050,8 @@ the same fixed lines, named lines, check boxes, backstory boxes and flows), so t
   "and N more"; Review's Finish button, or the editor's for a draft without an occupation, whose 📥 Imported sheet
   field lists them too); the warnings left are kept as the creation notes the Keeper sees on
   the sheet, and the join's note names the import and how many it finished with. What stops every draft's Finish
-  still stops it, including missing characteristics or Luck, CON 0, starting Sanity 0, a missing required archetype
+  still stops it, including missing characteristics or Luck, CON 0, starting Sanity 0, a mismatch with the
+  campaign’s creation talent count, a missing required archetype
   talent (1.9) and psychic skill points without the matching talent (1.17). An imported investigator is
   marked as such (migration 133), on its sheet while a draft and in the join's note.
 - **All or nothing** (fix run FX15I). The import is one transaction: each writer's own refusal becomes a note and
@@ -1925,7 +1928,7 @@ Other limits:
   the same reason a list pick is taken as the sheet's own gun only by that name (batch 16, lane C1: a gun renamed on
   the sheet and picked from the list fires as a borrowed gun with no count);
 - combat, batch 15 lane A (ammunition, docs/ROLLS.md section 13): a gun already on a sheet has no magazine size until
-  the player gives it (Reload asks once, or the weapon form's fifth part). A Throw or Demolitions weapon
+  the player gives it (Reload asks once, or the weapon form's fifth part). A Throw, Artillery or Demolitions weapon
   needs only a numeric count. A Shuriken starts with two uses. Its plain 2 allows two throws without a rate
   penalty (pp. 257, 261, Keeper Rulebook pp. 401, 405). The bot leaves nonnumeric counts
   (`20/30`) alone and starts counting
@@ -2017,8 +2020,8 @@ Other limits:
   on the finished sheet;
 - an occupation's named specialization (Pilot (Aircraft), Latin) is a Review note only where the data names it
   (docs/OCCUPATIONS.md section 8);
-- a hero's own number of talents in Pulp options (no campaign deciding it) is the number to take: fewer stops Finish,
-  more is a note;
+- without a campaign deciding the number, guided creation requires at least the hero’s own setting and flags
+  extras. Basic and imported sheets can finish with a different count if they meet the archetype requirements.
 - a specialization in use is shared with every player and is not renamed by the bot; its spelling is
   the first one saved. The naming menu shows at most 25 (the book's suggestions, then the hero's own,
   then others') and **Type another…** reaches the rest. A name that is not plain ASCII letters and

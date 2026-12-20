@@ -11,7 +11,7 @@ import sqlite3
 from types import SimpleNamespace
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from cocbot.campaigns.creation import creation_rules, talents_in_force
+from cocbot.campaigns.creation import creation_rules, creation_talent_problems, talents_in_force
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import (
     SKILL_MAX,
@@ -743,8 +743,8 @@ class CreationService:
     def check_for(self, inv: Investigator, talents_allowed: Optional[int] = None) -> CreationCheck:
         """Validate the whole creation. Pulp heroes (docs/PULP.md 1.2, 1.3, 1.8, 1.13-1.17) also get
         the archetype budget, the core characteristic (CX12: pending is an error, a value the core dice cannot give a warning), the archetype, talent and
-        psychic problems, and no 99 cap; ``talents_allowed`` is the number of talents in force
-        (None: cocbot.campaigns.creation.talents_in_force, the campaign's number or else the hero's own setting, ``Investigator.creation_talents``)."""
+        psychic problems, and no 99 cap. Only without a binding campaign can ``talents_allowed`` override
+        the hero's own setting (``Investigator.creation_talents``)."""
         occ = self._require_occupation(inv)
         manual = load_manual_values(self.conn, inv.id)
         points = load_points(self.conn, inv.id)
@@ -872,12 +872,8 @@ class CreationService:
             c.errors.append(Msg("arch_overspent", n=c.archetype_spent - budget))
         elif c.archetype_budget is not None and c.archetype_unspent:
             c.warnings.append(Msg("warn_arch_unspent", n=c.archetype_unspent))
-        rows = repo.load_talents(self.conn, inv.id)
-        creation = [k for k, kind, source, _ in rows if kind == "pulp" and source == "creation"]
-        allowed_n = talents_allowed if talents_allowed is not None else talents_in_force(self.conn, inv)   # lane Ha
-        from cocbot.campaigns.creation import talents_bound          # sweep O: the campaign's number binds a draft
-        bound = talents_allowed is None and talents_bound(self.conn, inv)
-        errors, warnings = pulp_rules.talent_problems(creation, arch, allowed_n, bound)
+        allowed_n = talents_in_force(self.conn, inv, talents_allowed)
+        errors, warnings = creation_talent_problems(self.conn, inv, allowed_n)
         c.errors.extend(errors)
         c.warnings.extend(warnings)
         spent = [k for k in dict.fromkeys(list(points) + list(arch_points))

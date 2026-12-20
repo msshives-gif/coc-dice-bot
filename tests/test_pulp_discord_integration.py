@@ -408,6 +408,24 @@ class IntegrationTests(unittest.TestCase):
 
 
     # --- FX15: a Pulp basic sheet says what was not checked -----------------------------------------
+    def test_basic_finish_reads_the_campaign_count_again_at_confirmation(self):
+        from apps.discord_bot.views import render_panel
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvalidState
+        cid = self.campaign()
+        iid = self.hero(archetype="cold_blooded", talents=("lucky", "keen_vision"))
+        with self.conn() as c:
+            CampaignService(c).set_creation_campaign(ALICE, iid, cid, GUILD)
+        panel = self.build(lambda: render_panel(self.ctx(), iid)[1])
+        _, _, warning = self.click(panel.finish_button.callback)
+        self.assertIn("Cold Blooded → Hardened", warning["content"])
+        self.assertIn("Mystic → Psychic Power", warning["content"])
+        with self.conn() as c:
+            CampaignService(c).set_rules(KEEPER, cid, pulp_talents=0)
+        with self.assertRaisesRegex(InvalidState, "drop 2"):
+            self.click(warning["view"].finish_button.callback)
+        self.assertEqual(self.inv(iid).status, "draft")
+
     def test_fx15_basic_sheet_finish_says_what_is_not_checked(self):
         from apps.discord_bot.views import render_panel
         iid = self.hero(archetype="beefcake", select=False)
@@ -419,7 +437,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(self.inv(iid).status, "draft")
         _, _, kw = self.click(kw["view"].finish_button.callback)
         self.assertEqual(self.inv(iid).status, "ready")
-        self.assertIn("Pulp checks not made on this basic sheet: archetype, talents, skill points.", kw["content"])
+        self.assertIn("archetype, talents and skill points", kw["content"])
         # control: a standard 7e basic sheet confirms too (lane F, F11: both rulesets), with no Pulp line
         seven = self.hero(BOB, "Bob", "coc7e", select=False)
         panel = self.build(lambda: render_panel(self.ctx(BOB), seven)[1])

@@ -42,12 +42,15 @@ class ShortGun(EmptyGun):
         self.ammo, self.n = int(ammo), int(n)
 
 
+_SEPARATE_AMMO = ("artillery", "demolitions")
+
+
 def keeps_count(family, capacity: Optional[int], skill: Optional[str] = None) -> bool:
-    """Throw and Demolitions need only the count. A magazine is optional."""
+    """Throw, Artillery and Demolitions need only the count. A magazine is optional."""
     from cocbot import combat as C
     if family == C.BOW:
         return capacity != 1
-    return family in (C.FIREARM, C.THROWN) or skill == "demolitions" or capacity is not None
+    return family in (C.FIREARM, C.THROWN) or skill in _SEPARATE_AMMO or capacity is not None
 
 
 def reload_size(weapon) -> Optional[int]:
@@ -299,14 +302,18 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
         return out
     if root != int(roll.id):
         return []
-    if r[0] == "sheet" and roll.subject_key in (C.THROW_SKILL, "demolitions") and _shot_alone(conn, root):
-        return [render("fx18p_uncounted", lang)]
-    if r[0] == "list" and _shot_alone(conn, roll.id):
+    separate = roll.subject_key in _SEPARATE_AMMO
+    if r[0] == "sheet" and not separate and roll.subject_key != C.THROW_SKILL:
+        return []
+    if r[0] in ("sheet", "list") and _shot_alone(conn, root):
         from cocbot.combat_pick import of_roll
         pick = of_roll(conn, root)
-        if not uses or (pick and C.plain_ammo(pick.ammo) is not None):
+        numeric = pick is not None and C.plain_ammo(pick.ammo) is not None
+        if r[0] == "list" and (not uses or numeric):
             return [render("fx17b_list_uses" if uses else "b15a_list_no_count", lang, weapon=r[1])]
-        if roll.subject_key in (C.THROW_SKILL, "demolitions"):
+        if separate and not numeric:
+            return [render("fx18f5_ammo_manual", lang)]
+        if roll.subject_key == C.THROW_SKILL:
             return [render("fx18p_uncounted", lang)]
     return []
 

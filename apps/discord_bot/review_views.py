@@ -120,6 +120,8 @@ def _error_fix(r: R, m) -> Optional[Fix]:
     if code in ("talents_too_few", "u1_talents_too_few_1"):
         n = int(p.get("n", 0)) - int(p.get("have", 0))
         return Fix(line, _btn(r, "u5_fix_talent_1" if n == 1 else "u5_fix_talent_n", n=n), _step("talents"), 2)
+    if code == "sw_o_talents_over":
+        return Fix(line, _btn(r, "pc_btn_talents"), _step("talents"), 2)
     if code == "talent_required_missing":
         return Fix(line, _btn(r, "u5_fix_take_talent", talent=p.get("key")), _step("talents"), 2)
     if code in PSYCHIC_STOPS:
@@ -305,7 +307,7 @@ def findings(r: R, check) -> Findings:
     warned = []
     if r.inv.imported_sheet:          # batch 16, lane I: only what stops every draft stops it; the rest are warnings
         from cocbot.export import sheet_import as si
-        hard = si.HARD
+        hard = si.finish_stops(r.svc.conn, r.inv)
         warned = [w for w in si.finish_warnings(r.svc.conn, r.inv)     # a stop is listed once, with the stops
                   if getattr(w[0], "code", None) not in hard]
         errors = [e for e in errors if getattr(e, "code", None) in hard]

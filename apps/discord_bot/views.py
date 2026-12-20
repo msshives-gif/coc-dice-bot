@@ -740,8 +740,13 @@ class EditorView(OwnedView):
             from cocbot.i18n import render
             embed, _ = render_panel(self.ctx, fresh.id)
             view = EditorView(self.ctx, fresh, confirm="finish", in_campaign=self._in_campaign())
-            code = "pc_basic_finish_warning" if fresh.is_pulp else "basic_finish_warning"
-            content = render(code, self.ctx.lang)
+            if fresh.is_pulp:
+                from cocbot.pulp import data
+                requirements = ", ".join(f"{arch.name} → {data.talent(key).name}"
+                                         for arch in data.archetypes().values() for key in arch.required_talents)
+                content = render("pc_basic_finish_warning", self.ctx.lang, requirements=requirements)
+            else:
+                content = render("basic_finish_warning", self.ctx.lang)
             if fresh.imported_sheet:          # batch 16, lane I: the warnings it finishes with, by their number
                 from cocbot.export.sheet_import import finish_warnings, kind_label, warning_lines
                 from cocbot.i18n import localize

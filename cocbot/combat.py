@@ -526,10 +526,11 @@ _BURST_EN = re.compile(r"\bbursts?\b", re.IGNORECASE)
 # fix run FX16 A, FA-4: the burst's size wherever it stands beside the word: "burst 3", "burst of 3", "burst (3)",
 # "burst fire (3 rounds)", "3-round burst", "3 burst", "(3) burst"; in Chinese "点射3", "点射(3发)", "3发点射", "3点射"
 _BURST_UNIT = r"(?:rounds?|rds?|bullets?|shots?)"
-_BURST_N = re.compile(r"\bbursts?\b(?:[\s-]*(?:fire|mode|of))*[\s-]*[(\[]?\s*(\d+)"
-                      rf"(?:[\s-]*{_BURST_UNIT})?(?:\s*[)\]])?"
+_BURST_N = re.compile(r"\bbursts?\b(?:[\s-]*(?:fire|mode|of|only))*[\s-]*[(\[]?\s*(\d+)"
+                      rf"(?:[\s-]*{_BURST_UNIT})?(?:\s*(?:only\s*)?[)\]])?"
                       rf"|[(\[]?(\d+)\s*[)\]]?[\s-]*(?:{_BURST_UNIT}[\s-]*)?(?:\)\s*)?bursts?\b", re.IGNORECASE)
-_BURST_N_ZH = re.compile(r"(?:点射|點射)[(\[]?(\d+)[发發轮輪]?[)\]]?|[(\[]?(\d+)[)\]]?[发發轮輪]?[)\]]?的?(?:点射|點射)")
+_BURST_N_ZH = re.compile(r"[点點]射(?:模式)?(?:限定)?[(\[]?(\d+)[发發轮輪]?[)\]]?"
+                         r"|[(\[]?(\d+)[)\]]?[发發轮輪]?[)\]]?的?[点點]射")
 _FULL_EN = re.compile(r"(?<![\w-])(?<!semi )(?:full(?:y)?[\s-]*)?auto(?:matic)?\b(?![-\s]?load)", re.IGNORECASE)
 _FULL_ZH = re.compile(r"连发|連發|全自[动動]|(?<!半)自[动動](?!装填|裝填)")
 _BURST_ZH = re.compile(r"点射|點射")

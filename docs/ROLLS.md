@@ -379,7 +379,8 @@ What decides what:
   replacement's round comes off the gun now on the sheet). When the sheet already holds a weapon the list entry names
   (the name test below: added by hand, or by another offer), Add adds nothing, says it is already there and takes this
   attack's rounds off that weapon if they were not counted (never below 0; at 0 it says the rounds could not come
-  off). More rounds fired than the magazine holds (automatic fire): it is stored empty and the post says the magazine
+  off). This includes a count entered while the offer was open, even if the list gives no capacity.
+  More rounds fired than the magazine holds (automatic fire): it is stored empty and the post says the magazine
   was changed during the attack, the bot keeping no count of a list gun's reloads. Add also deducts the use just
   made of a weapon with counted charges, such as Mace spray. A list weapon whose English or Chinese name is a sheet weapon's for the same skill is that sheet
   weapon (the sheet keeps no list id, so the name decides, as for the offer; ours): its count is used and it is
@@ -463,9 +464,11 @@ What decides what:
   stands says the same. Nothing is tracked: the next `/check` fires, and the Keeper says when the gun works again. A Keeper's number roll made with a list gun is judged the same way. The Pulp spend of 10 Luck
   (`/pulp shrug_fumble`) stops the jam's trouble and leaves the shot a miss; since batch 15, lane L, a Pulp hero's post of
   that roll carries it as **Ignore the fumble** (section 13, "The Pulp 10 Luck on a fumble or a jam").
-- **Ammunition** (batch 15, lane A; `cocbot/combat_ammo.py`). Guns, bows, Throw and Demolitions weapons spend
-  one round or use per attack when ammunition is a number, even with a blank capacity. With no number a
-  throw or charge says its uses are uncounted. Other weapons need both a count and capacity. This includes
+- **Ammunition** (batch 15, lane A; `cocbot/combat_ammo.py`). Guns, bows, Throw, Artillery and Demolitions weapons spend
+  one round or use per attack when ammunition is a number, even with a blank capacity. With no number,
+  Throw reports uncounted uses and Artillery and Demolitions ask the table to track ammunition
+  (our handling of separate ammunition, Keeper Rulebook p. 405 and Pulp Cthulhu p. 261).
+  Other weapons need both a count and capacity. This includes
   either side of an opposed roll where the skill allows one. The count changes at the roll, hit or miss, in the
   roll's own transaction, and the roll's post says so ("Ammo 6 → 5 on the sheet"). A firearm or bow
   malfunction spends no ammunition. A thrown item or placed charge is spent even on a
@@ -558,7 +561,8 @@ What decides what:
   is read wherever it stands beside the word, before or after, in brackets, with "round", "fire" or "of" between, in
   English and Chinese, half or full width, including "burst (3)", "3-round burst", "3 burst", "点射3" and "3发点射").
   A weapon listing just burst fire or full auto requires `bullets:` even for the first attack (Keeper Rulebook
-  pp. 64–65, 114–115, 404). This includes `burst (3) only`, `仅限三发点射`, `fully automatic fire` and `全自动射击`.
+  pp. 64–65, 114–115, 404, 410). Both `burst only (3)` and `burst (3) only` require exactly three rounds,
+  as do `仅限三发点射` and `點射限定（３發）`. Full auto includes `fully automatic fire` and `全自动射击`.
   An entry such as `1 (2) or burst 3` still permits up to two separate shots. The burst size never grants extra shots.
   For several targets (Keeper Rulebook pp. 114–117, 410), use e.g. `/check Submachine Gun bullets:12 targets:3 yards:6`.
   At skill 60 that fires four rounds at each target and spends six more crossing the gaps. Enter the total distance

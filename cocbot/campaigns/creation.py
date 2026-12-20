@@ -156,15 +156,30 @@ def plan_creation(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
     return CreationPlan(camp, ruleset or (camp.ruleset if camp is not None else None), len(listed), asked)
 
 
-def talents_in_force(conn: sqlite3.Connection, inv) -> int:
+def talents_in_force(conn: sqlite3.Connection, inv, override: Optional[int] = None) -> int:
     """The number of Pulp talents ``inv`` takes at creation: its campaign's ``pulp_talents`` when the
-    campaign decides it (creation_rules), else the hero's own setting (docs/PULP.md 1.8, 1.20). A finished hero is
+    campaign decides it (creation_rules), else the override or hero's own setting (docs/PULP.md 1.8, 1.20). A finished hero is
     not governed by creation rules (lane Ha2): its own stored number, whatever its campaign says now (Finish stores
     the number in force)."""
     if inv.status != STATUS_DRAFT:
         return int(inv.creation_talents)
     decided = creation_rules(conn, inv).talents
-    return int(inv.creation_talents) if decided is None else int(decided)
+    if decided is not None:
+        return int(decided)
+    return int(inv.creation_talents if override is None else override)
+
+
+def creation_talent_problems(conn: sqlite3.Connection, inv, n: int, *, full_review: bool = True):
+    """Review and Finish count only Pulp talents chosen at creation, including on imported sheets."""
+    from cocbot.db import repo_investigators as repo
+    from cocbot.pulp import data, rules
+    arch = data.archetype(inv.archetype_key) if inv.archetype_key else None
+    bound = talents_bound(conn, inv)
+    if not full_review and not bound:
+        return rules.missing_required_talents(inv.talents, arch, n), []
+    chosen = [k for k, kind, source, _ in repo.load_talents(conn, inv.id)
+              if kind == "pulp" and source == "creation"]
+    return rules.talent_problems(chosen, arch, n, bound)
 
 
 def low_hp_in_force(conn: sqlite3.Connection, inv) -> Optional[bool]:
@@ -212,4 +227,5 @@ def heroes_over_talents(conn: sqlite3.Connection, campaign_id: int, n: int) -> L
 
 __all__ = ["CreationCampaign", "CreationPlan", "CreationRules", "NO_CAMPAIGN", "NO_CAMPAIGN_OPTION",
            "campaign_for_creation", "channel_campaign", "choosable_campaigns", "creation_rules", "heroes_over_talents",
+           "creation_talent_problems",
            "hp_in_force", "latest_rules", "low_hp_in_force", "plan_creation", "talents_bound", "talents_in_force"]

@@ -64,19 +64,34 @@ class ClosingCTests(rs.RsBase):
         self.assertIn("p. 91", play.text_of(i.response.calls[0]))
         self.assertFalse(self.q("SELECT 1 FROM rolls"))
 
-    def test_understanding_use_is_once_and_revertible(self):
-        from cocbot.campaigns.service import CampaignService
+    def use_understanding(self, actor):
         play.PulpDiscordTests.give(self, "insane_understanding", "insane", "insanity")
         i = play.it(ALICE, TABLE)
         self.pulp_cmd("talents", i)
         use = i.followup.calls[-1][1]["view"].used
-        self.press(use, KEEPER)
+        self.press(use, actor)
+        return use
+
+    def test_understanding_use_is_once_and_revertible(self):
+        from cocbot.campaigns.service import CampaignService
+        use = self.use_understanding(KEEPER)
         held = "SELECT 1 FROM investigator_talents WHERE talent_key='insane_understanding'"
         self.assertFalse(self.q(held))
         with self.conn() as c:
             CampaignService(c).revert(KEEPER, self.cid, self.last_event())
         self.press(use, ALICE)
         self.assertTrue(self.q(held))
+
+    def test_reverting_understanding_respects_a_later_removal(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvalidState
+        self.use_understanding(ALICE)
+        used = self.last_event()
+        for action in ("add", "remove"):
+            self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "talent Insane understanding", action)
+        with self.conn() as c, self.assertRaisesRegex(InvalidState, "changed again"):
+            CampaignService(c).revert(KEEPER, self.cid, used)
+        self.assertNotIn("insane_understanding", self.inv().talents)
 
     def test_tough_guy_on_a_typed_hits_own_post(self):
         # batch 15, lane T (Pulp Cthulhu p. 24): the Keeper takes 3 off Ada (24 -> 21); Ada presses Tough Guy on that

@@ -81,6 +81,13 @@ REPLACED = frozenset({"manual_value", "manual_mythos", "credit_range", "over_max
 HARD = frozenset({"enter_characteristics", "sw_p_con_zero", "sw_p_san_zero", "talent_required_missing"}) | PSYCHIC_STOPS
 
 
+def finish_stops(conn, inv):
+    from cocbot.campaigns.creation import talents_bound
+    if talents_bound(conn, inv):
+        return HARD | {"sw_o_talents_over", "talents_too_few", "u1_talents_too_few_1"}
+    return HARD
+
+
 class ImportRefused(Exception):
     """The attachment is not a sheet the bot can read; ``msg`` says what is accepted."""
 
@@ -1098,7 +1105,7 @@ def finish_warnings(conn, inv) -> List[Tuple[Msg, str]]:
     if getattr(inv, "occupation_id", None):
         from cocbot.occupations.service import CreationService
         check = CreationService(conn).check_for(inv)
-        excluded = REPLACED | HARD
+        excluded = REPLACED | finish_stops(conn, inv)
         out += [(e, GO_CHECK) for e in check.errors if getattr(e, "code", None) not in excluded]
     return out
 

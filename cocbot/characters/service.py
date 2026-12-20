@@ -1069,8 +1069,9 @@ class InvestigatorService:
                  expect_unspent: Optional[Tuple[int, ...]] = None,
                  expect_rev: Optional[int] = None) -> Investigator:
         """Finish creation. A Pulp hero with an occupation also needs an archetype and a core
-        characteristic that is not pending (CX12: rolled, entered or kept as the core), passes the talent checks (``talents_allowed``: the number
-        in force, None for the hero's own setting) and confirms unspent archetype points too
+        characteristic that is not pending (CX12: rolled, entered or kept as the core), passes the talent checks
+        and confirms unspent archetype points too. Every Pulp draft follows its campaign's exact talent count.
+        Only without a binding campaign can ``talents_allowed`` override the hero's own setting
         (docs/PULP.md 1.2, 1.3, 1.8, 1.13). ``expect_unspent``: the unspent points a confirmation showed
         (occupation, interest, and archetype for a Pulp hero); when they are no longer those, nothing is
         saved (ChoicesChanged) and the confirmation is shown again. ``expect_rev``: the revision the screen
@@ -1145,17 +1146,16 @@ class InvestigatorService:
         if low is not None:
             talents["low_pulp_hp"] = 1 if low else 0
         if inv.is_pulp:      # lane Ha: the number of talents in force is kept as the hero's own setting
-            from cocbot.campaigns.creation import talents_in_force
-            n = int(talents_allowed) if talents_allowed is not None else talents_in_force(self.conn, inv)
+            from cocbot.campaigns.creation import creation_talent_problems, talents_in_force
+            n = talents_in_force(self.conn, inv, talents_allowed)
             if n != inv.creation_talents:
                 talents["creation_talents"] = n
-            # Basic sheets and imports bypass the guided talent check.
-            if inv.archetype_key and (inv.imported_sheet or not inv.occupation_id):
+            # Basic sheets and imports may skip the full review, but never a campaign's exact count.
+            if inv.imported_sheet or not inv.occupation_id:
                 from cocbot.i18n import Msg
-                from cocbot.pulp import data, rules
-                missing = rules.missing_required_talents(inv.talents, data.archetype(inv.archetype_key), n)
-                if missing:
-                    raise InvalidState(Msg("not_finished", errors=missing))
+                errors, _ = creation_talent_problems(self.conn, inv, n, full_review=False)
+                if errors:
+                    raise InvalidState(Msg("not_finished", errors=errors))
         if inv.imported_sheet:     # batch 16, lane I: an imported sheet finishes with its warnings, once confirmed
             from cocbot.export.sheet_import import finish_imported
             return finish_imported(self, inv, talents, confirm_unspent, expect_unspent)

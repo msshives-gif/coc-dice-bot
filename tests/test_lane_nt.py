@@ -73,6 +73,13 @@ class LaneNtTests(rs.RsBase):
         self.assertEqual(condition.label, "Phobia: Ablutophobia")
         self.assertIn("bathing", condition.shown("en"))
 
+    def test_choreomania_can_also_mean_frenzy(self):
+        from cocbot.campaigns.sanity_bouts import explained_condition
+        play.feed(26)
+        post = self.pulp_cmd("table", play.it(KEEPER, TABLE), play.choice("manias"))
+        self.assertIn("frenzy", play.text_of(post))
+        self.assertIn("狂乱", explained_condition("Mania: Choreomania", "zh"))
+
     def test_a_bout_in_history_explains_what_the_hero_did(self):
         from cocbot.campaigns.service import CampaignService
         from cocbot.ui.keeper_text import history_text

@@ -1381,15 +1381,16 @@ CATALOG: Dict[str, tuple] = {
                                   "新规则中没有的技能上的点数和数值"),
     "pp_rules_cap_house": ("Luck limit per roll {cap} (house rule)", "每次检定幸运上限 {cap}（房规）"),
     "pc_btn_finish_basic_confirm": ("Confirm unchecked", "确认：不检查完成"),
-    "pc_basic_finish_warning": ("Finishing as a basic sheet skips the Pulp creation checks: the **archetype**, the "
-                                "**talents** and the **skill points** (occupation, personal interest and archetype "
-                                "points) are not checked in full. A Mystic still needs Psychic Power if talents are allowed. "
+    "pc_basic_finish_warning": ("On a basic sheet the **archetype**, the **talents** and the **skill points** "
+                                "are not checked in full. Match your campaign’s exact talent count, even at zero. "
+                                "If talents are allowed, these archetypes require the following talents ({requirements}). "
                                 "For a full check, use **Occupation & skills** and follow "
                                 "the steps to Review. Click again to finish as a basic sheet anyway.",
-                                "以基础角色卡完成时，不会全面检查**原型**、**天赋**和**技能点**（职业、个人兴趣和原型点数）。如果允许选择天赋，Mystic 仍须选择 Psychic Power。"
+                                "以基础角色卡完成时，不会全面检查**原型**、**天赋**和**技能点**。天赋数量必须与战役规定一致，即使是零。"
+                                "如果允许选择天赋，以下原型必须选择对应的天赋（{requirements}）。"
                                 "如需检查，请使用“职业与技能”并按步骤进行到“检查”。再次点击仍以基础角色卡完成。"),
-    "pc_basic_finished_unchecked": ("Pulp checks not made on this basic sheet: archetype, talents, skill points.",
-                                    "该基础角色卡未进行低俗检查：原型、天赋、技能点。"),
+    "pc_basic_finished_unchecked": ("This basic sheet skips the full review of archetype, talents and skill points.",
+                                    "该基础角色卡未全面检查原型、天赋和技能点。"),
     # --- END lane INT ------------------------------------------------------------------------
     # --- the skills panel of the creation screens (cocbot.ui.skills_panel) ------------------------
     "sp_show_all": ("Show all skills", "显示全部技能"),
@@ -5296,8 +5297,8 @@ CATALOG: Dict[str, tuple] = {
         "各技能高出基础值共 {spent} 点；预算为 {budget}（{parts}）：多出 {n} 点。"),
     "b16i_w_under_budget": ("The skills hold {spent} points above their bases; the budgets give {budget} ({parts}): {n} not spent.",
         "各技能高出基础值共 {spent} 点；预算为 {budget}（{parts}）：还有 {n} 点未用。"),
-    "b16i_w_no_occupation": ("No occupation chosen: the creation checks (points, Credit Rating, Pulp talents) are not made until one is, in 🧭 Occupation & skills.",
-        "尚未选择职业：在 🧭 职业与技能中选择职业之前，不会进行创建检查（点数、信誉、Pulp 天赋）。"),
+    "b16i_w_no_occupation": ("No occupation chosen. Choose one in 🧭 Occupation & skills to check points and Credit Rating.",
+        "尚未选择职业。请在 🧭 职业与技能中选择职业以检查点数和信誉。"),
     "b16i_w_mythos": ("Cthulhu Mythos is {value}; a new investigator starts at {start}.", "克苏鲁神话为 {value}；新调查员从 {start} 开始。"),
     "b16i_w_below_base": ("{skill} is {value}, below its base {base}.", "{skill} 为 {value}，低于其基础值 {base}。"),
     "b16i_w_derived": ("{what}: the sheet says {sheet}, the bot works out {bot} (the bot's is used).",
@@ -5815,7 +5816,7 @@ CATALOG: Dict[str, tuple] = {
     "fx18y_phobias_4": ("fears crowds and open plazas", "害怕人群和空旷的广场"),
     "fx18y_phobias_5": ("fears chickens", "害怕鸡"),
     "fx18y_phobias_6": ("dreads garlic", "害怕大蒜"),
-    "fx18y_phobias_7": ("dreads riding in vehicles", "害怕乘车"),
+    "fx18y_phobias_7": ("dreads occupying or riding vehicles", "害怕待在车内或乘车"),
     "fx18y_phobias_8": ("fears the wind", "害怕刮风"),
     "fx18y_phobias_9": ("fears men", "害怕男性"),
     "fx18y_phobias_10": ("fears England and English customs", "害怕英格兰及其风俗"),
@@ -5881,8 +5882,8 @@ CATALOG: Dict[str, tuple] = {
     "fx18y_phobias_70": ("fears birds", "害怕鸟类"),
     "fx18y_phobias_71": ("fears parasites", "害怕寄生虫"),
     "fx18y_phobias_72": ("fears dolls", "害怕玩偶"),
-    "fx18y_phobias_73": ("dreads swallowing or being eaten", "害怕吞食或被吃掉"),
-    "fx18y_phobias_74": ("fears medication", "害怕药物"),
+    "fx18y_phobias_73": ("fears eating, swallowing, being eaten", "害怕进食、吞咽或被吃掉"),
+    "fx18y_phobias_74": ("dreads drugs of any kind", "害怕各类药物和毒品"),
     "fx18y_phobias_75": ("fears ghosts", "害怕鬼魂"),
     "fx18y_phobias_76": ("dreads daylight", "害怕日光"),
     "fx18y_phobias_77": ("fears beards", "害怕胡须"),
@@ -5935,7 +5936,7 @@ CATALOG: Dict[str, tuple] = {
     "fx18y_manias_23": ("sees maps in everything", "看什么都像地图"),
     "fx18y_manias_24": ("fixates on jumping from heights", "总想从高处跳下"),
     "fx18y_manias_25": ("craves cold surroundings or objects", "渴望寒冷的环境或冰冷的东西"),
-    "fx18y_manias_26": ("cannot stop dancing", "跳起舞来就停不下"),
+    "fx18y_manias_26": ("uncontrollable dancing or frenzy", "不由自主地跳舞或陷入狂乱"),
     "fx18y_manias_27": ("longs to stay in bed", "只想赖在床上"),
     "fx18y_manias_28": ("fixates on graveyards", "痴迷墓地"),
     "fx18y_manias_29": ("fixates on one color", "痴迷某一种颜色"),
@@ -5950,7 +5951,7 @@ CATALOG: Dict[str, tuple] = {
     "fx18y_manias_38": ("constantly gives presents", "忍不住送人礼物"),
     "fx18y_manias_39": ("cannot resist wandering off", "忍不住独自走开"),
     "fx18y_manias_40": ("must keep roaming", "总想四处游荡"),
-    "fx18y_manias_41": ("worships oneself", "盲目崇拜自己"),
+    "fx18y_manias_41": ("self-obsessed or idolizes oneself", "极度以自我为中心或盲目崇拜自己"),
     "fx18y_manias_42": ("craves public office", "一心想当官"),
     "fx18y_manias_43": ("feels certain of having sinned", "坚信自己犯了罪孽"),
     "fx18y_manias_44": ("must keep learning", "不停追求新知识"),
@@ -5975,7 +5976,7 @@ CATALOG: Dict[str, tuple] = {
     "fx18y_manias_63": ("fixates on string", "痴迷绳线"),
     "fx18y_manias_64": ("cannot resist entering lotteries", "忍不住参加抽奖或买彩票"),
     "fx18y_manias_65": ("sinks into profound sadness", "陷入深深的忧郁"),
-    "fx18y_manias_66": ("standing stones spark strange notions", "见到石阵或立石就产生怪念头"),
+    "fx18y_manias_66": ("stone circles/monoliths spark odd ideas", "见到石阵或立石就产生怪念头"),
     "fx18y_manias_67": ("fixates on music or melodies", "痴迷音乐或某段旋律"),
     "fx18y_manias_68": ("must keep writing poetry", "不停写诗"),
     "fx18y_manias_69": ("consumed by hatred", "满脑子都是憎恨"),
@@ -6439,6 +6440,8 @@ CATALOG: Dict[str, tuple] = {
     "fx18p_size": ("How many uses when full?", "补满后可用多少次？"),
     "fx18p_refill": ("Refill {weapon}", "补充 {weapon}"),
     "fx18p_uncounted": ("Uses aren’t counted.", "未记录使用次数。"),
+    "fx18f5_ammo_manual": ("No ammunition count on the sheet. Track ammunition at the table.",
+                           "角色卡上没有弹药数量，请在游戏中自行记录弹药。"),
     "fx18p_carried": ("Set the number you carry on your sheet.", "请在角色卡上填写实际携带数量。"),
     "fx17b3_added": ("🔄 {weapon} loaded +{added}. Ammo {n}/{size} on the sheet.", "🔄 {weapon} 装入 {added} 发。角色卡上现有 {n}/{size} 发。"),
     "fx17b3_filled": ("🔄 {weapon} fully loaded. Ammo {n}/{n} on the sheet.", "🔄 {weapon} 已装满。角色卡上现有 {n}/{n} 发。"),

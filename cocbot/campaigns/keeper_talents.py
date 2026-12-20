@@ -101,6 +101,19 @@ def change(svc, actor, camp, inv, key, value, reason):
                         reason, follows, hardened=marked, skill_warning=warning)
 
 
+def check_later_changes(conn, ev, key):
+    """A removed and re-awarded talent can look identical to the original. Check all three writers."""
+    from cocbot.pulp.understanding import EVENT
+    later = conn.execute(
+        "SELECT 1 FROM campaign_events e LEFT JOIN keeper_talent_changes k ON k.event_id=e.event_id "
+        "WHERE e.investigator_id=? AND e.event_id>? AND e.reverted_by_event_id IS NULL AND "
+        "(k.talent_key=? OR (e.kind IN ('pulp_talent_add','pulp_talent_remove') AND "
+        "COALESCE(e.new_value,e.old_value)=?) OR (e.kind=? AND e.old_value=?)) LIMIT 1",
+        (ev.investigator_id, ev.id, key, catalogue()[key].name, EVENT, key)).fetchone()
+    if later:
+        raise InvalidState(Msg("fx18z_changed"))
+
+
 def revert(svc, actor, ev, reason):
     """Check the named holding and just the values changed by this edit under the write lock."""
     conn, iid = svc.conn, ev.investigator_id
@@ -114,13 +127,8 @@ def revert(svc, actor, ev, reason):
     expected = (key, kind, source, note) if ev.new_value else None
     changes = json.loads(effects)
     values = _values(conn, iid)
-    # A removed and re-awarded talent can look identical to the original.
-    later = conn.execute(
-        "SELECT 1 FROM campaign_events e LEFT JOIN keeper_talent_changes k ON k.event_id=e.event_id "
-        "WHERE e.investigator_id=? AND e.event_id>? AND e.reverted_by_event_id IS NULL AND "
-        "(k.talent_key=? OR (e.kind IN ('pulp_talent_add','pulp_talent_remove') AND "
-        "COALESCE(e.new_value,e.old_value)=?)) LIMIT 1", (iid, ev.id, key, catalogue()[key].name)).fetchone()
-    if later or _row(conn, iid, key) != expected or any(values.get(k) != b for k, (_, b) in changes.items()):
+    check_later_changes(conn, ev, key)
+    if _row(conn, iid, key) != expected or any(values.get(k) != b for k, (_, b) in changes.items()):
         raise InvalidState(Msg("fx18z_changed"))
     touch(conn, iid)
     if ev.new_value:
