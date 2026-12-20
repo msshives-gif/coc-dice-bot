@@ -854,6 +854,10 @@ takes HP. The player or a Keeper chooses **Roll CON** or **Take it as it is** on
 (rounded down, our reading), a failure saves the full hit and reports 1D3 rounds of incapacity.
 For several hits applied together the choice covers the group, with a separate roll for each hit left
 after armour and any prepaid Tough Guy reduction. A later CON roll to stay conscious is separate.
+We count an MP shortfall paid from HP on a typed adjustment as a hit too (Keeper Rulebook p. 176,
+Pulp pp. 66, 77). The talent has no exception for this damage. If the entry also deals HP damage,
+one choice covers both hits, with the typed hit rolled first. A success against a one-point shortfall
+leaves no wound. The available MP are still spent.
 
 For a preview, `/pulp wound damage:8 apply:False` and **Roll CON** leave HP alone. **Apply** then saves
 4 on success or 8 on failure. In a campaign a Keeper applies the failure. For a standalone

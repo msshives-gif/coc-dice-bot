@@ -170,6 +170,16 @@ class LaneS3Tests(rs.RsBase):
         self.assertIn("dead", self.states())
         self.assertIn("already Dead", play.text_of(self.hit("-2")))
 
+    def test_killing_shortfall_replaces_the_first_hits_dying_instructions(self):
+        self.fresh(3)
+        pay = self.adjust(BOB, LAMP_CH, hp="-6", mp="-12")[2]["view"].pay
+        ask, answer = play.it(BOB, LAMP_CH), play.it(KEEPER, LAMP_CH)
+        self.arun(pay.callback(ask))
+        self.arun(ask.response.calls[0][2]["view"].kill.callback(answer))
+        post = play.text_of(answer.response.calls[0])
+        self.assertIn("Dead", post)
+        self.assertNotIn("dying", post.lower())
+
     def test_a_hit_at_zero_waits_for_the_keeper(self):
         self.fresh(12)
         for _ in range(3):

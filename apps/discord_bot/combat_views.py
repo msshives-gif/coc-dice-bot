@@ -2597,7 +2597,7 @@ def applied_post(db_path: str, a: Applied, lang: str, key: str):
     states = [c for r in written for c in r[4].states]
     with get_conn(db_path) as conn:
         final = held(conn, a.campaign_id, a.investigator_id)
-    kept = tuple(c for c in states if c.added and c.key in final)       # set by a hit and still held at the end
+    kept = tuple(c for c in states if c.added and c.key in final and (DEAD not in final or c.key == DEAD))
     dying = dying_view(db_path, kept, lang, key) if kept else None
     if dying is not None and type(dying).__name__ == "MajorConView":
         from apps.discord_bot.wound_views import hit_gone
@@ -2615,7 +2615,7 @@ def applied_post(db_path: str, a: Applied, lang: str, key: str):
     except ValueError:
         view = dying or con
     tail = _button_kind(dying, con)
-    return "\n".join(per_lang(lang, lambda l: _applied_lines(a, l, kept, tail))), view
+    return "\n".join(per_lang(lang, lambda l: _applied_lines(a, l, kept, tail, final))), view
 
 
 def _button_kind(dying, con) -> Optional[str]:
@@ -2649,7 +2649,7 @@ def _below_hints(changes, lang: str) -> dict:
     return out
 
 
-def _applied_lines(a: "Applied", lang: str, kept=(), tail: Optional[str] = None) -> List[str]:
+def _applied_lines(a: "Applied", lang: str, kept=(), tail: Optional[str] = None, final=None) -> List[str]:
     from cocbot.ui.quick_adjust_text import result_text
     d = a.damage
     many = len(a.rows) > 1
@@ -2676,7 +2676,7 @@ def _applied_lines(a: "Applied", lang: str, kept=(), tail: Optional[str] = None)
             lines.append(prefix + " " + render("cb_applied_nothing", lang))
             continue
         lines.append(prefix)
-        text = result_text(res, lang, insanity_line=False)       # with the states the hit set
+        text = result_text(res, lang, insanity_line=False, final=final)
         if many:                                                  # the buttons are said once, below
             hints = _below_hints(res.states, lang)
             text = "\n".join(hints[x] if x in hints else x for x in text.split("\n") if hints.get(x, x) is not None)

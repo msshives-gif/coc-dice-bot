@@ -662,8 +662,8 @@ What decides what:
   penetrating attack. On older Discord libraries, type X in place of a tick. On an Extreme attack the bonus reaches its maximum once and only the weapon rolls
   again for an impale. The ordinary damage post follows. Recover an unrolled hit with `/rolls roll:<id>`
   using the winning number's roll ID in the original channel. Winning a non-combat comparison gives no NPC damage.
-- **The applied post**: after several hits it carries the buttons of the states held after the last hit only, said
-  once at its end; a hit's own line does not point to a button. **Apply to…** lists an active attacker last,
+- **The applied post** shows each hit and gives instructions and buttons for the final wound state.
+  A killing blow replaces Dying, so no dying roll is due. **Apply to…** lists an active attacker last,
   marked **Attacker**, including on each page of a long roster. A self-hit uses the same armour and Tough Guy
   as any other hit. The Keeper can use this for a blast or a stray shot (ours).
 - **Tough Guy and Apply** (Pulp Cthulhu p. 24; sweep C, batch 15 lane T, fix run FX15T): when the target's Tough Guy
@@ -677,7 +677,8 @@ What decides what:
   written).
   When a typed HP loss shares an adjustment with an MP shortfall, resolve the typed hit first and the
   shortfall as a separate hit (Keeper Rulebook p. 176, Pulp Cthulhu p. 66). Either can cause a wound or
-  require CON. Tough Guy reduces the typed hit and leaves the full magic cost in place.
+  require CON. Insane constitution offers one choice and a roll per hit (Pulp p. 77, our reading).
+  Tough Guy reduces only the typed hit and keeps the shortfall damage as resolved.
   If armour or Tough Guy changes the damage while an Insane Constitution question is open, answering it
   uses the current amount for those hits and reports the change.
 - **Tough Guy on the hit's own post** (Pulp Cthulhu p. 24; batch 15, lane T, `apps/discord_bot/pulp_tough_guy.py`): a

@@ -3,6 +3,7 @@ import json
 
 import discord
 
+from cocbot.campaigns.quick_adjust import check_resources
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, refuse_if_playing, touch
 from cocbot.db.connection import get_conn
@@ -45,11 +46,13 @@ def typed_hits(conn, cid, inv, raw, short=0):
 
 
 class ZeroChoice(discord.ui.View):
-    def __init__(self, db, lang, inv, cid, request, hits, seen, write=None, post=None, *, private=False):
+    def __init__(self, db, lang, inv, cid, request, hits, seen, write=None, post=None, *, private=False,
+                 validate=None):
         super().__init__(timeout=900)
         self.db, self.lang, self.inv, self.cid = db, lang, inv, cid
         self.request, self.hits, self.seen = str(request), hits, seen
         self.write, self.post, self.private = write, post, private
+        self.validate = validate
         self.used = False
         self.ignore.label = label("fx18w_ignore_btn", lang, 80)
         self.kill.label = label("fx18w_kill_btn", lang, 80)
@@ -81,7 +84,11 @@ class ZeroChoice(discord.ui.View):
                 if cid:
                     svc = CampaignService(tx)
                     live = svc.entry(actor, cid, iid).investigator
-                    if (live.hp != self.inv.hp or live.owner_user_id != self.inv.owner_user_id
+                    if self.validate:
+                        self.validate(tx, live)
+                    else:
+                        check_resources(live, {"hp": self.inv.hp})
+                    if (live.owner_user_id != self.inv.owner_user_id
                             or svc.channel_rules(cid)[1].ruleset == PULP or stamp(tx, cid, iid) != self.seen):
                         raise InvalidState(Msg("pulp_changed"))
                 if not tx.execute("INSERT OR IGNORE INTO zero_hit_answers "
@@ -126,7 +133,8 @@ def personal_offer(conn, ctx, it, raw):
 def personal_answer(tx, actor, inv, request, kill):
     live = InvestigatorService(tx).get(actor, inv.id, include_archived=False)
     refuse_if_playing(tx, live)
-    if live.hp != 0 or live.is_pulp:
+    check_resources(live, {"hp": inv.hp})
+    if live.is_pulp:
         raise InvalidState(Msg("pulp_changed"))
     touch(tx, live.id, inv.rev)
     if kill:

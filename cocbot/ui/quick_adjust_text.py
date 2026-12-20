@@ -65,15 +65,25 @@ def change_line(c: QuickChange, lang: str) -> str:
     return f"• {line}"
 
 
-def _lines(res: QuickResult, lang: str, insanity_line: bool = True) -> List[str]:
+def _lines(res: QuickResult, lang: str, insanity_line: bool = True, final=None) -> List[str]:
+    from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO
     inv = res.investigator
+    if final is None:
+        latest = {s.key: s for s in res.states}
+        final = {s.key for s in latest.values() if s.added or s.kept}
+    fallen = {DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO}.intersection(final)
     lines: List[str] = [render("qa_head", lang, name=inv.name, campaign=res.campaign.name)]
     lines += [change_line(c, lang) for c in res.changes]
     for c in res.changes:
         w = wound(c, res.ruleset)
         if w is not None:
             from cocbot.ui.pulp_text import wound_line_code
-            lines.append(render(wound_line_code(w), lang, max=w.max_hp))
+            # Show each HP change, but only give instructions the hero can still follow.
+            if DEAD in final and w.outcome != "dead":
+                if w.hp_before == 0 and not res.states:
+                    lines.append(render("fx18f3_dead", lang))
+            elif not ((w.outcome in ("con_roll", "hurt") and fallen) or (w.outcome == "unconscious" and DYING in final)):
+                lines.append(render(wound_line_code(w), lang, max=w.max_hp))
         if c.field == "mp" and c.applied > 0 and c.new > c.maximum:     # batch 16 N-2 (Keeper Rulebook p. 176)
             lines.append(render("b16n_mp_above", lang, new=c.new, max=c.maximum))
         loss = sanity_loss(c)
@@ -87,7 +97,8 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True) -> List[str]
         lines.append(render("b16n_hardened_typed", lang, name=inv.name))
     if res.states:                          # lane S1: the states the change set or removed
         from cocbot.pulp.states import change_lines
-        lines += change_lines(res.states, lang)
+        states = tuple(s for s in res.states if s.kept or s.added == (s.key in final))
+        lines += change_lines(states, lang)
     elif res.zero_hit is not None:          # a hit on a hero at 0 that changes no state says so
         lines.append(render("s1_zero_nothing", lang, name=inv.name, loss=res.zero_hit))
     return lines
@@ -102,12 +113,12 @@ def reason_text(reason: str, lang: str) -> str:
     return reason
 
 
-def result_text(res: QuickResult, lang: str, insanity_line: bool = True) -> str:
+def result_text(res: QuickResult, lang: str, insanity_line: bool = True, *, final=None) -> str:
     if lang == "both":
-        en, zh = "\n".join(_lines(res, "en", insanity_line)), "\n".join(_lines(res, "zh", insanity_line))
+        en, zh = ("\n".join(_lines(res, code, insanity_line, final)) for code in ("en", "zh"))
         lines = [en] if en == zh else [en, zh]
     else:
-        lines = _lines(res, lang, insanity_line)
+        lines = _lines(res, lang, insanity_line, final)
     if res.reason:
         lines.append(f"_{escape_markdown(reason_text(res.reason, lang))}_")
     return "\n".join(lines)

@@ -334,7 +334,7 @@ def _lines(group: Sequence[StateChange], name: str, lang: str) -> List[str]:
         lines.append(render("s1_marked", lang, name=name, states=names_text(added, lang)))
         mw = next((c for c in group if c.added and c.key == MAJOR_WOUND), None)
         if mw is not None:
-            fallen = DYING in added or UNCONSCIOUS_ZERO in added or UNCONSCIOUS_CON in added
+            fallen = DEAD in added or DYING in added or UNCONSCIOUS_ZERO in added or UNCONSCIOUS_CON in added
             lines.append(render("s3_major_zero" if fallen else "s3_major", lang, name=name,
                                 half=getattr(mw, "half", None)))
         if DYING in added:

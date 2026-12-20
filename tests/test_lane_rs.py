@@ -277,6 +277,18 @@ class ParserTests(unittest.TestCase):
 
 
 class NothingLostTests(RsBase):
+    def test_pending_damage_refuses_a_changed_sanity_total(self):
+        from cocbot.pulp.service import PulpService
+        PulpService(self.reader).add_talent(ALICE, self.ada_id, "insane_constitution", "insane", "insanity")
+        ask = self.adjust(hp="-7", san="40")
+        self.assertIn("SAN 40", play.text_of(ask))
+        self.adjust(san="-10")
+        before = self.snapshot()
+        answer = self.it(KEEPER, TABLE)
+        self.arun(ask[2]["view"].take.callback(answer))
+        self.assertIn("SAN changed to 35", play.text_of(answer.response.calls[0]))
+        self.assertEqual(self.snapshot(), before)
+
     def open_form(self):
         from apps.discord_bot.keeper_views import render_detail
         from apps.discord_bot.views import Ctx

@@ -14,13 +14,13 @@ from discord import app_commands
 
 from apps.discord_bot.views import reply_error
 from apps.discord_bot.magic_views import ask_magic
-from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, player_adjust
-from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
+from cocbot.campaigns.quick_adjust import check_resources, find_investigator, keeper_adjust, player_adjust
+from cocbot.campaigns.service import KEEPER_ROLES, CampaignService, resource_value
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.pulp.one_tx import one_tx
-from cocbot.ui.quick_adjust_text import result_text
+from cocbot.ui.quick_adjust_text import escape_markdown, result_text
 
 log = logging.getLogger(__name__)
 
@@ -35,54 +35,70 @@ def _ctx(db_path: str, interaction: discord.Interaction):
     return campaign_ctx(db_path, interaction)
 
 
-def _typed_damage(conn, cid, inv, raw):
+def _resistible_hits(conn, cid, inv, raw, short):
     from apps.discord_bot.pulp_failures import can_resist
     from cocbot.ui.keeper_text import parse_adjust
-    if not raw.get("hp") or inv.hp is None or not can_resist(conn, inv, cid):
-        return 0
+    if inv.hp is None or not can_resist(conn, inv, cid):
+        return 0, 0
     # Keep the full hit even when it would take the hero below zero.
-    hp = parse_adjust({"hp": raw["hp"]}, {"hp": inv.hp}).get("hp", inv.hp)
-    return max(0, inv.hp - hp)
+    hp = parse_adjust({"hp": raw.get("hp")}, {"hp": inv.hp}).get("hp", inv.hp)
+    return max(0, inv.hp - hp), short
 
 
-def hit_choice(conn, ctx, interaction, cid, inv, raw, write, post, *, private=False, short=0):
+def _pending_details(lang, short, targets, reason):
+    lines = []
+    if short:
+        lines.append(render("fx18f3_cost", lang, short=short))
+    elif targets.get("mp", 0) < 0:
+        lines.append(render("fx18f3_stop", lang))
+    why = CampaignService._clean_reason(reason)
+    if why:
+        lines.append(f"_{escape_markdown(discord.utils.escape_mentions(why))}_")
+    return "".join("\n" + line for line in lines)
+
+
+def hit_choice(conn, ctx, interaction, cid, inv, raw, write, post, *, private=False, short=0, reason=None,
+               bout=None):
     """Keep the whole typed entry behind the hit decision, including any other fields."""
     from apps.discord_bot.pulp_failures import HitChoice
     from cocbot.characters.service import InvalidState
     from cocbot.i18n import Msg
     from apps.discord_bot.zero_hit import ZeroChoice, stamp, typed_hits
+    from cocbot.campaigns.sanity_bouts import typed_loss_bout
+    from cocbot.ui.keeper_text import parse_adjust, resource_name
     hits = typed_hits(conn, cid, inv, raw, short)
-    if hits:
-        from cocbot.campaigns.sanity_bouts import typed_loss_bout
-        from cocbot.campaigns.service import resource_value
-        from cocbot.ui.keeper_text import parse_adjust, resource_name
-        given = {k: v for k, v in raw.items() if (v or "").strip()}
-        seen = {k: resource_value(inv, k) for k in given}
-        parse_adjust(given, seen)
-
-        def apply(tx):
-            svc = CampaignService(tx)
-            live = svc._view(svc._participant(cid, inv.id))
-            if any(resource_value(live, k) != v for k, v in seen.items()) or typed_loss_bout(tx, cid, inv.id, raw.get("san")):
-                raise InvalidState(Msg("pulp_changed"))
-            return write(tx, raw)
-
-        view = ZeroChoice(ctx.db_path, ctx.lang, inv, cid, interaction.id, hits, stamp(conn, cid, inv.id),
-                          apply, post, private=private)
-        fields = ", ".join(f"{resource_name(k, ctx.lang)} {v}" for k, v in given.items())
-        return view, view.prompt() + "\n" + fields
-    damage = _typed_damage(conn, cid, inv, raw)
-    if not damage:
+    damage, cost = _resistible_hits(conn, cid, inv, raw, short)
+    if not (hits or damage or cost):
         return None
+    given = {k: v.strip().replace(" ", "") for k, v in raw.items() if (v or "").strip()}
+    seen = {k: resource_value(inv, k) for k in given}
+    seen["hp"] = inv.hp  # paying a shortfall writes HP even without a typed HP change
+    targets = parse_adjust(given, seen)
+    fields = ", ".join(f"{resource_name(k, ctx.lang)} {v}" for k, v in given.items())
+    fields += _pending_details(ctx.lang, short, targets, reason)
+
+    def validate(tx, live):
+        check_resources(live, seen)
+        if not bout and typed_loss_bout(tx, cid, inv.id, raw.get("san")):
+            raise InvalidState(Msg("pulp_changed"))
+
+    if hits:
+        view = ZeroChoice(ctx.db_path, ctx.lang, inv, cid, interaction.id, hits, stamp(conn, cid, inv.id),
+                          lambda tx: write(tx, raw), post, private=private, validate=validate)
+        return view, view.prompt() + "\n" + fields
 
     def resolve(tx, live, reduce):
-        from cocbot.campaigns.sanity_bouts import typed_loss_bout
-        if live.hp != inv.hp or typed_loss_bout(tx, cid, inv.id, raw.get("san")):
-            raise InvalidState(Msg("pulp_changed"))
-        return write(tx, dict(raw, hp=f"-{reduce(damage)}"))
+        validate(tx, live)
+        values = dict(raw, hp=f"-{reduce(damage)}") if damage else raw
+        if cost:
+            return write(tx, values, short_damage=reduce(cost))
+        return write(tx, values)
 
     view = HitChoice(ctx.db_path, ctx.lang, inv, cid, interaction.id, resolve, post, private=private)
-    return view, view.prompt(damage)
+    text = view.prompt(f"{damage} + {cost}" if damage and cost else damage or cost)
+    if damage and cost:
+        text += "\n" + render("fx18f3_both", ctx.lang)
+    return view, text + "\n" + fields
 
 
 async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, quiet=False, expected=None, bout=None):
@@ -94,7 +110,8 @@ async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, q
 
         def write(tx, values):
             if expected:
-                refuse_if_changed(CampaignService(tx), actor, cid, inv.id, expected)
+                refuse_if_changed(CampaignService(tx), actor, cid, inv.id,
+                                  {k: v for k, v in expected.items() if (values.get(k) or "").strip()})
             result = (keeper_adjust(tx, actor, cid, inv.id, values, reason, quiet) if keeper else
                       player_adjust(tx, actor, ctx.channel_id, values, reason))
             if result.investigator.id != inv.id or result.campaign.id != cid:
@@ -111,14 +128,14 @@ async def _typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, q
             await _post(ctx.db_path, it, result, ctx.lang, public, actor=actor, assessed=news, said=note or None,
                         console=bool(expected))
 
-        offer = hit_choice(conn, ctx, interaction, cid, inv, raw, write, post, private=not public)
+        offer = hit_choice(conn, ctx, interaction, cid, inv, raw, write, post, private=not public, reason=reason)
     if not offer:
         return False
     if bout:
         # A mixed Keeper form uses the same question and the same stale-form checks.
         await _ask_bout(ctx.db_path, interaction, ctx, cid, inv.id, inv.owner_user_id, inv.name, bout, raw,
                         lambda tx, over, v=raw: write(tx, _without_san(v, over)), post,
-                        public=False, private_hit=not public)
+                        public=False, private_hit=not public, reason=reason)
         return True
     view, text = offer
     await interaction.response.send_message(text, view=view, ephemeral=not public)
@@ -178,7 +195,8 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
                 await _post(db_path, it, res, ctx.lang, public=res.posted or bool(res.states), actor=user, said=said,
                             followed=followed)
         await _ask_bout(db_path, interaction, ctx, cid, iid, user, here.investigator.name, found, raw, write, post,
-                        public=True, ready=_ready(db_path, ctx.lang, user, lambda res: res.posted or bool(res.states)))
+                        public=True, reason=reason,
+                        ready=_ready(db_path, ctx.lang, user, lambda res: res.posted or bool(res.states)))
         return
     try:
         if here and hp and await _typed_hit(ctx, interaction, here.campaign.id, here.investigator, raw, reason):
@@ -254,7 +272,7 @@ async def keeper_command(db_path: str, interaction: discord.Interaction, investi
                 await _post(db_path, it, res, ctx.lang, public=public and (res.posted or bool(res.states)),
                             actor=keeper, said=said, followed=followed)
         await _ask_bout(db_path, interaction, ctx, camp.id, iid, entry.participant.user_id, entry.investigator.name,
-                        found, raw, write, post, public=False, private_hit=not public,
+                        found, raw, write, post, public=False, private_hit=not public, reason=reason,
                         ready=_ready(db_path, ctx.lang, keeper, lambda res: public and (res.posted or bool(res.states))))
         return
     await _keeper_write(db_path, interaction, ctx, keeper, channel, camp.id, iid, raw, reason, quiet, None)
@@ -323,52 +341,61 @@ def _ready(db_path: str, lang: str, actor: object, public_of):
 
 async def _ask_bout(db_path: str, interaction: discord.Interaction, ctx, campaign_id: int, investigator_id: int,
                     player_id: object, name: str, found, raw, write, post, public: bool, ready=None,
-                    private_hit=False, short=0) -> None:
+                    private_hit=False, short=0, reason=None) -> None:
     """Batch 14 S-2: the Sanity loss form's bout question (sanity_loss_views.BoutQuestionView), asked before the typed
     change is written; "The bout is over" writes it as typed (every field). Fix run FX14L: "Still in the bout: no
     loss" writes the other fields typed (FL-4), the question is pinned to this investigator and player (FL-2), and
     every value typed is read as a number before the question is asked (FL-4: nothing is asked of an entry that would
     be refused anyway)."""
     from apps.discord_bot.sanity_loss_views import TypedLoss, ask_typed_bout
-    from cocbot.campaigns.service import resource_value
     from cocbot.ui.keeper_text import parse_adjust, resource_name
     lang = ctx.lang
-    given = {f: v for f, v in raw.items() if (v or "").strip()}
+    given = {f: v.strip().replace(" ", "") for f, v in raw.items() if (v or "").strip()}
     try:
         with get_conn(db_path) as conn:
             svc = CampaignService(conn)
             p = svc._participant(campaign_id, investigator_id)
             inv = svc._view(p) if p is not None else None
-            parse_adjust(given, {f: resource_value(inv, f) if inv is not None else None for f in given})
+            seen = {f: resource_value(inv, f) if inv is not None else None for f in given}
+            if short and inv:
+                seen["hp"] = inv.hp
+            targets = parse_adjust(given, seen)
+            details = _pending_details(lang, short, targets, reason)
             from apps.discord_bot.zero_hit import typed_hits
-            pending = inv and (_typed_damage(conn, campaign_id, inv, given) or
+            pending = inv and (any(_resistible_hits(conn, campaign_id, inv, given, short)) or
                                typed_hits(conn, campaign_id, inv, given, short))
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
         return
-    typed = ", ".join(f"{resource_name(f, lang)} {str(v).strip()}" for f, v in given.items())
-    entry = TypedLoss(db_path, lang, name, write, post, campaign_id=campaign_id, investigator_id=investigator_id,
+    typed = ", ".join(f"{resource_name(f, lang)} {v}" for f, v in given.items())
+
+    def validate(target, over):
+        check_resources(target, {k: v for k, v in seen.items() if over or k != "san"})
+
+    def checked_write(tx, over):
+        svc = CampaignService(tx)
+        validate(svc._view(svc._participant(campaign_id, investigator_id)), over)
+        return write(tx, over)
+
+    entry = TypedLoss(db_path, lang, name, checked_write, post, campaign_id=campaign_id, investigator_id=investigator_id,
                       player_id=player_id, san=f"{resource_name('san', lang)} {str(raw.get('san') or '').strip()}",
-                      ready=ready)
-    rest = ", ".join(f"{resource_name(f, lang)} {str(v).strip()}" for f, v in given.items() if f != "san")
+                      ready=ready, expected_bout=found[0])
+    rest = ", ".join(f"{resource_name(f, lang)} {v}" for f, v in given.items() if f != "san")
     if pending:
         # The Keeper's answer selects the fields. Save the answer and those fields together on the hit press.
         from apps.discord_bot.sanity_loss_views import BoutQuestionView
-        from cocbot.campaigns.sanity_bouts import end_bout, open_bout
+        from cocbot.campaigns.sanity_bouts import end_bout
         from cocbot.characters.service import InvalidState
         from cocbot.i18n import Msg
 
         async def answer(it, question, over):
             actor = it.user.id
 
-            def enter(tx, values):
+            def enter(tx, values, **kwargs):
                 entry.recheck(tx, actor)
-                CampaignService(tx).require_keeper(actor, campaign_id)
-                if open_bout(tx, campaign_id, investigator_id) != found:
-                    raise InvalidState(Msg("pulp_changed"))
                 if over:
                     end_bout(tx, actor, campaign_id, investigator_id, found[0])
-                return write(tx, over, dict(raw, hp=values.get("hp")))
+                return write(tx, over, values, **kwargs)
 
             async def announce(press, result, note):
                 await post(press, ready(result) if ready else result, note)
@@ -377,9 +404,10 @@ async def _ask_bout(db_path: str, interaction: discord.Interaction, ctx, campaig
                 with get_conn(db_path) as db:
                     entry.recheck(db, actor)
                     target = CampaignService(db).entry(actor, campaign_id, investigator_id).investigator
-                    offer = hit_choice(db, ctx, interaction, campaign_id, target, {"hp": raw.get("hp")},
-                                       enter, announce, private=private_hit, short=short)
-                    if not offer or open_bout(db, campaign_id, investigator_id) != found:
+                    validate(target, over)
+                    offer = hit_choice(db, ctx, interaction, campaign_id, target, _without_san(raw, over),
+                                       enter, announce, private=private_hit, short=short, reason=reason, bout=found)
+                    if not offer:
                         raise InvalidState(Msg("pulp_changed"))
             except CharacterError as e:
                 await reply_error(it, e, ctx)
@@ -390,9 +418,8 @@ async def _ask_bout(db_path: str, interaction: discord.Interaction, ctx, campaig
 
         question = BoutQuestionView(entry, campaign_id, found[0], name, answer=answer)
         question.asked = interaction
-        await interaction.response.send_message(render("fx14l_bout_question_rest", lang, name=name,
-                                                        bout=found[1], typed=typed, rest=rest)[:2000],
-                                                view=question, ephemeral=not public)
+        text = render("fx18f3_bout", lang, name=name, bout=found[1], typed=typed, rest=rest)
+        await interaction.response.send_message((text + details)[:2000], view=question, ephemeral=not public)
         return
     await ask_typed_bout(interaction, entry, campaign_id, found, typed, public=public, rest=rest)
 
@@ -411,7 +438,8 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
     lines, view, news = followed if followed is not None else follow(
         db_path, actor, res.campaign.id, res.investigator.id, res.san_event, lang, public=public, assessed=assessed)
     states = res.states
-    if res.prior_hp:
+    marks = None
+    if res.prior_hp or res.zero_hit:
         # The second hit may have killed a patient the first left dying.
         from cocbot.pulp.states import DEAD, held
         with get_conn(db_path) as conn:
@@ -431,7 +459,7 @@ async def _post(db_path: str, interaction: discord.Interaction, res, lang: str, 
             hit = None  # the standard Major Wound or Dying view already owns this check
     con = con_view(db_path, res.campaign.id, res.investigator.id, hit, lang, str(interaction.id)) \
         if public else None                 # a big hit above 0: the player's Roll CON (as /pulp wound's)
-    text = with_lines(result_text(res, lang, insanity_line=news is None), lines, res.reason)
+    text = with_lines(result_text(res, lang, insanity_line=news is None, final=marks), lines, res.reason)
     if any(c.field == "hp" and c.loss for c in res.changes):     # lane CB: armour on the sheet, said (not taken off)
         from apps.discord_bot.combat_views import armour_note
         with get_conn(db_path) as conn:

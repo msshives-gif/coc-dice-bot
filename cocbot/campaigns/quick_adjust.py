@@ -283,12 +283,17 @@ def refuse_if_changed(svc: CampaignService, actor_id: object, campaign_id: int, 
     """R5: the Keeper Console's Adjust form refuses when a field it is about to change no longer has the value the
     form showed when it opened (a player's `/adjust` in between); nothing is saved."""
     inv = svc.entry(actor_id, campaign_id, investigator_id).investigator
+    check_resources(inv, seen)
+
+
+def check_resources(inv: Investigator, seen: Mapping[str, Optional[int]]) -> None:
+    """Compare only the resources this answer would write, on the freshly resolved sheet."""
     for field, value in seen.items():
         current = resource_value(inv, field)
         if current != value:
-            raise InvalidState(Msg("changed_while_confirming", field=field.upper(), current=current,
+            raise InvalidState(Msg("changed_while_confirming", field=Msg(f"res_{field}"), current=current,
                                    expected=value))
 
 
-__all__ = ["QuickChange", "QuickResult", "find_investigator", "keeper_adjust", "player_adjust", "player_refusal",
+__all__ = ["QuickChange", "QuickResult", "check_resources", "find_investigator", "keeper_adjust", "player_adjust", "player_refusal",
            "quick_adjust", "refuse_if_changed"]

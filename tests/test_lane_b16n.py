@@ -44,6 +44,18 @@ class LaneNTests(rs.RsBase):
         self.assertIn("changed", play.text_of(confirm.response.calls[0]))
         self.assertFalse(confirm.followup.calls)
 
+    def test_insane_constitution_resists_the_hit_and_the_shortfall_separately(self):
+        from cocbot.pulp.service import PulpService
+        PulpService(self.reader).add_talent(ALICE, self.ada_id, "insane_constitution", "insane", "insanity")
+        pay = self.adjust(hp="-7", mp="-12")[2]["view"].pay
+        ask = play.it(ALICE, TABLE)
+        self.arun(pay.callback(ask))
+        self.assertEqual(self.values()[:2], (24, 9))
+        play.feed(1, 8, 2, 5, 1)  # CON 81 leaves 7 intact, CON 15 halves the 3-point shortfall to 1
+        self.arun(ask.response.calls[0][2]["view"].resist.callback(play.it(KEEPER, TABLE)))
+        self.assertEqual(self.values()[:2], (16, 0))
+        self.assertEqual(self.q("SELECT natural FROM rolls ORDER BY roll_id"), [(81,), (15,)])
+
     def test_small_magic_shortfall_keeps_the_first_hits_con_roll(self):
         question = self.adjust(hp="-12", mp="-10")[2]["view"]
         paid = play.it(ALICE, TABLE)

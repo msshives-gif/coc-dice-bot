@@ -103,6 +103,7 @@ async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, 
     False: refused, nothing written."""
     camp = hero.ctx.campaign.name if hero.ctx is not None else None
     changes, hit, zero = (), None, False     # lane S1: the states the hit set, the hit's event, a hit at 0 judged
+    already_dead = False
     try:
         with get_conn(db_path) as conn:
             if hero.ctx is not None:
@@ -111,6 +112,9 @@ async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, 
                 w, written = R.wound_outcome(c.maximum, c.old, damage), res.written
                 changes = res.states
                 zero = res.zero_hit is not None
+                if zero and not changes:
+                    from cocbot.pulp.states import DEAD, held
+                    already_dead = DEAD in held(conn, res.campaign.id, res.investigator.id)
                 if res.hp_event_id is not None:
                     hit = (res.campaign.id, hero.inv.id, res.hp_event_id)
             else:
@@ -129,7 +133,7 @@ async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, 
         nxt = dying_view(db_path, changes, ctx.lang, str(interaction.id))
     from cocbot.ui.pulp_text import state_lines
     text = wound_text(hero.inv.name, w, camp, ctx.lang, hero.inv.talents, applied=written,
-                      judged=bool(changes) or zero) + state_lines(changes, ctx.lang)
+                      judged=bool(changes) or zero, already_dead=already_dead) + state_lines(changes, ctx.lang)
     if zero and not changes:            # a hit on a hero at 0 that changes no state says so (in the public post)
         text += "\n" + render("s1_zero_nothing", ctx.lang, name=hero.inv.name, loss=damage)
     if damage:                          # lane CB: armour on the sheet, said (the bot cannot know it applies)

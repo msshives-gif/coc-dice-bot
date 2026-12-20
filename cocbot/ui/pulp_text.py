@@ -802,13 +802,13 @@ def wound_line_code(w) -> str:
 
 
 def wound_text(name: str, w, campaign_name: Optional[str], lang: str, talents: Sequence[str] = (),
-               applied: bool = False, judged: bool = False) -> str:
+               applied: bool = False, judged: bool = False, already_dead: bool = False) -> str:
     """T2c: after the arithmetic, a manual line for every held part at the wound moment (damage the
     player lowers before entering it: Tough Guy, Stout Constitution, Insane constitution). Lane Rs2: ``applied``
     when the hit points were lowered, else the text is a lookup that changed nothing."""
     lines = [render("pp_wound_head", lang, name=name, hp=w.hp_before, max=w.max_hp, damage=w.damage,
                     after=w.hp_after),
-             render(wound_line_code(w), lang, max=w.max_hp),
+             render("fx18f3_dead" if already_dead else wound_line_code(w), lang, max=w.max_hp),
              render("pp_wound_rule", lang),
              render("pp_wound_note_applied" if applied else "s1_wound_note_zero" if judged else "pp_wound_note_lookup",
                     lang)]
