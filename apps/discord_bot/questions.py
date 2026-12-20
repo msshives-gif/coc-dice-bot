@@ -163,6 +163,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             q = store.get(conn, key)
             if not q or q["status"] != "open" or not store.allowed(conn, q, user, channel):
                 continue
+            if custom and (problem := store.changed_injury(conn, q)):
+                from cocbot.i18n import localize
+                return None, localize(problem, lang)
             if roll:
                 import json
                 unique = (q["kind"], q["investigator_id"], q["damage_id"], q["event_id"], q["condition_id"],
@@ -570,7 +573,7 @@ def rebuild(conn, db_path, q, lang):
                                 payment=data["payment"], absorbed=data["absorbed"])
         view = ZeroChoice(db_path, lang, inv, None, data["request"], data["hits"], data["seen"], private=True)
         if kind == "undo":
-            return PersonalUndo(view, q["channel_id"])
+            return PersonalUndo(view, q["channel_id"], data["seen"])
         return view.ask(db_path, kind, "opener")
     if kind == "talent":
         from apps.discord_bot.roll_views import KeeperPickView, CheckArgs
@@ -599,6 +602,7 @@ def rebuild(conn, db_path, q, lang):
             view.pick, view.picked_by, view.picked_by_id = pick
             view._draw(view.pick)
             view.tag()
+            q["snapshot"]["prompt"] = view.content()
         return view
     if kind == "magic":
         from apps.discord_bot.magic_views import MagicChoice

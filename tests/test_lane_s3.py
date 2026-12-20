@@ -225,6 +225,37 @@ class LaneS3Tests(rs.RsBase):
         self.assertEqual(self.states(), ["unconscious_zero"])
         self.assertEqual(self.q("SELECT old_value FROM campaign_events WHERE kind='hp_hit'"), [("ignore",)])
 
+    def test_ignoring_a_second_hit_does_not_discard_the_first(self):
+        self.hit("-12")
+        first = self.hit("-7")[2]["view"]
+        second = self.hit("-3")[2]["view"]
+        self.arun(second.ignore.callback(play.it(KEEPER, LAMP_CH)))
+        self.arun(first.kill.callback(play.it(KEEPER, LAMP_CH)))
+        self.assertIn("dead", self.states())
+        self.assertEqual(self.q("SELECT old_value,new_value FROM campaign_events WHERE kind='hp_hit' ORDER BY event_id"),
+                         [("ignore", "3"), ("kill", "7")])
+
+    def test_personal_ruling_cannot_follow_bob_to_another_injury(self):
+        from apps.discord_bot.questions import recover
+        from cocbot.campaigns.service import CampaignService
+        svc = CampaignService(self.reader)
+        self.hit("-12")
+        svc.leave(BOB, self.lamp)
+        original = self.adjust(BOB, rs.LOUNGE, hp="-4")[2]["view"]
+        view, _ = recover(self.db, BOB, rs.LOUNGE, "en", custom=original.kill.custom_id)
+        svc.invite(KEEPER, self.lamp, BOB)
+        svc.join(BOB, self.lamp, self.bob_id)
+        self.hit("+12")
+        self.hit("-12")
+        svc.leave(BOB, self.lamp)
+        _, refusal = recover(self.db, BOB, rs.LOUNGE, "en", custom=original.kill.custom_id)
+        self.assertIn("/adjust", refusal)
+        press = play.it(BOB, rs.LOUNGE)
+        self.arun(view.kill.callback(press))
+        self.assertIn("new ruling", play.text_of(press.response.calls[0]))
+        self.assertEqual(self.q("SELECT state_key FROM carried_marks WHERE investigator_id=? "
+                                "AND state_key IN ('dying','dead')", self.bob_id), [("dying",)])
+
     def test_reverting_the_stabilising_first_aid_leaves_them_dying(self):
         """Reverting the First Aid that stabilised took Stabilised away and left no Dying: no roll could kill them."""
         from cocbot.campaigns.quick_adjust import keeper_adjust
@@ -279,11 +310,21 @@ class LaneS3Tests(rs.RsBase):
         play.feed(0, 9)
         push = play.it(CY, LAMP_CH)
         self.arun(modal.on_submit(push))
-        pick = press(push.response.calls[0][2]["view"].fatal_button).response.calls[0][2]["view"]
+        fatal = push.response.calls[0][2]["view"].fatal_button
+        self.kadjust("Cy", channel=LAMP_CH, hp="-12")
+        first = press(fatal).response.calls[0][2]["view"]
+        first.select._values = [next(o.value for o in first.select.options if o.label == "Cy")]
+        old = press(first.select).followup.calls[0][1]["view"]
+        pick = press(fatal).response.calls[0][2]["view"]
         pick.select._values = [str(self.bob_id)]
         choice = press(pick.select).followup.calls[0][1]["view"]
+        press(old.die, KEEPER)
+        from apps.discord_bot.questions import recover
+        recovered, _ = recover(self.db, KEEPER, LAMP_CH, "en", roll=choice.pick.roll_id)
+        self.assertIn("Bob", recovered.die.label)
+        self.assertFalse(any("Cy" in (item.label or "") for item in recovered.children))
         self.assertIn("stabilised", self.states())
-        press(choice.die, KEEPER)
+        press(recovered.die, KEEPER)
         self.assertIn("dead", self.states())
         self.assertNotIn("stabilised", self.states())
         self.assertEqual(self.values(self.bob_id)[0], 0)

@@ -919,6 +919,10 @@ class RequestGone(Exception):
         self.code = code
 
 
+class PickChanged(Exception):
+    """Leave the request open and show the selection another copy saved."""
+
+
 class PickWithdrawn(Exception):
     """Lane Tk2, Z1: the person whose pick stands is no longer a Keeper or assistant of the request's campaign at
     "Roll with it". Nothing is rolled."""
@@ -1104,12 +1108,24 @@ def _effect(effect: str) -> dict:
     return {c: render(f"pp_apply_{effect}", c) for c in ("en", "zh")}
 
 
+async def post_request_roll(interaction, lang, content, view=None, **kw):
+    """A recovered request is private, but its campaign roll belongs in the channel."""
+    flags = getattr(getattr(interaction, "message", None), "flags", None)
+    if not getattr(flags, "ephemeral", False):
+        return await interaction.edit_original_response(content=content, view=view, **kw)
+    sent = await interaction.followup.send(content=content, view=view, ephemeral=False, wait=True, **kw)
+    try:
+        await interaction.edit_original_response(content=render("pp_posted", lang), view=None)
+    except discord.HTTPException:
+        log.warning("Could not clear the recovered talent controls")
+    return sent
+
+
 class KeeperPickView(QuestionView):
     """Lane Tk, K5: the public request a /check posts when a Keeper picks a declared part's effect (nothing rolled
     yet). One button per possible effect for a Keeper or assistant of the campaign (checked on each press); for the
     roller "Roll without the talent" and "Cancel" always, and "Roll with it" once a Keeper has picked. The roll is made
-    through run_check with the original command's interaction id, so it is made once. In memory only: after a restart
-    the buttons no longer answer (docs/PULP.md section 7).
+    through run_check with the original command's interaction id. Recovered copies share the stored selection.
     Lane Tk2: the request is pinned to the campaign and investigator it was made for (Z1: a roll press whose fresh plan
     is for another closes it, rolling nothing; "Roll with it" also needs the picker still a Keeper or assistant there).
     Presses are handled one at a time, in arrival order (Z2; lane Tk4, Q1: the request's line, its place taken before
@@ -1260,7 +1276,7 @@ class KeeperPickView(QuestionView):
         await interaction.followup.send(f"⚠️ {render(code, lang)}", ephemeral=True)
 
     async def _redraw(self, interaction: discord.Interaction, pick: Optional[str], picked_by: str,
-                      picked_by_id: Optional[object], lang: str) -> bool:
+                      picked_by_id: Optional[object], lang: str, *, save=True) -> bool:
         """Lane Tk3, Y3: every redraw of the request (a pick, a withdrawn pick). Lane Tk5: the pick is installed only
         once the edit showing it has returned (R2); any failure from drawing the buttons to that edit, whatever was
         raised and whether or not Discord applied it, closes the request, rolling nothing, and the presser is told
@@ -1269,8 +1285,9 @@ class KeeperPickView(QuestionView):
             self._draw(pick)
             self.tag()
             from cocbot.campaigns.questions import revise
-            with get_conn(self.db_path) as conn:
-                revise(conn, self.question_id, selection=[pick, picked_by, picked_by_id])
+            if save:
+                with get_conn(self.db_path) as conn:
+                    revise(conn, self.question_id, selection=[pick, picked_by, picked_by_id])
             await interaction.edit_original_response(content=self._text(pick, picked_by), embed=None, view=self)
         except BaseException as e:
             self._close()
@@ -1305,6 +1322,9 @@ class KeeperPickView(QuestionView):
                     await self._refuse(interaction, ended[0], **ended[1])
                     return
                 lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
+                if str(interaction.channel_id) != str(self.channel_id):
+                    await self._refuse(interaction, "con1c_owner")
+                    return
                 try:
                     with get_conn(self.db_path) as conn:
                         svc = CampaignService(conn)
@@ -1347,24 +1367,31 @@ class KeeperPickView(QuestionView):
                 stated = True
                 await self._refuse(interaction, ended[0], **ended[1])
                 return
-            if with_talent and shown != self.pick:                     # Z2: not the pick on the roller's screen
-                stated = True
-                await self._refuse(interaction, "tk_pick_changed")
-                return
             declare = f"{self.talent_key}:{self.part_id}:{shown}" if with_talent else ""
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
             try:
-                if self.resume is not None:
-                    with self.answering(interaction, declare or "without"):
+                with self.answering(interaction, declare or "without") as tx:
+                    if with_talent:
+                        from cocbot.campaigns.questions import get
+                        selection = get(tx, self.question_id)["snapshot"]["data"].get("selection", [None, "", None])
+                        if selection != [shown, self.picked_by, self.picked_by_id] or shown != self.pick:
+                            raise PickChanged()
+                    if self.resume is not None:
                         post = self.resume(self, interaction, declare)
+                    else:
+                        _, out = run_check(self.db_path, interaction.user.id, self.guild_id, self.channel_id, self.args,
+                                           self.lang, self.request_id, declare=declare, keeper_picked=with_talent,
+                                           pin=(self.campaign_id, self.investigator_id),
+                                           picker=selection[2] if with_talent else None, tx=tx)
+                if self.resume is not None:
                     self._close()
                     await post
                     return
-                with self.answering(interaction, declare or "without") as tx:
-                    _, out = run_check(self.db_path, interaction.user.id, self.guild_id, self.channel_id, self.args,
-                                       self.lang, self.request_id, declare=declare, keeper_picked=with_talent,
-                                       pin=(self.campaign_id, self.investigator_id),
-                                       picker=self.picked_by_id if with_talent else None, tx=tx)
+            except PickChanged:
+                stated = True
+                if await self._redraw(interaction, *selection, lang, save=False):
+                    await self._refuse(interaction, "tk_pick_changed")
+                return
             except RequestGone as e:                                    # Z1: closed, nothing rolled
                 stated = True
                 await self._gone(interaction, e.code, lang)
@@ -1388,10 +1415,8 @@ class KeeperPickView(QuestionView):
                 raise RuntimeError("the roll press stored no roll")
             embed = roll_embed(self.db_path, roll, self.display_name, self.lang)
             view = roll_view(self.db_path, roll, self.display_name, self.lang)
-            # the request message becomes the roll's result message, with its usual buttons (lane Kv: a
-            # participant's roll is never private, so the result is always this public message)
             from apps.discord_bot.pulp_next import hold
-            hold(view, await interaction.edit_original_response(content=None, embed=embed, view=view))
+            hold(view, await post_request_roll(interaction, self.lang, None, embed=embed, view=view))
             from apps.discord_bot.pulp_next import after_read          # fix FX16C, FC-3: a roll the bot read
             await after_read(self.db_path, interaction, roll, self.lang)
             try:                                                        # batch 15, lane W, W-4: a list weapon
@@ -1420,8 +1445,12 @@ class KeeperPickView(QuestionView):
             if ended:
                 await self._refuse(interaction, ended[0], **ended[1])
                 return
-            with self.answering(interaction, "cancel", withdrawn=True):
-                pass
+            try:
+                with self.answering(interaction, "cancel", withdrawn=True):
+                    pass
+            except CharacterError as exc:
+                await _reply(interaction, _err(exc, self.lang))
+                return
             self._close()
             await interaction.edit_original_response(
                 content=render("tk_cancelled", self.lang, who=self.who, talent=self._talent(), skill=self.skill),

@@ -302,13 +302,35 @@ def injury_events(conn, cid, iid):
         "AND item.type='integer')", (cid, iid, NON_INJURY_REF, cid, iid))
 
 
+def zero_stamp(conn, cid, iid):
+    """Identify the injury across a campaign exit and personal HP edits.
+
+    A hit judged at zero has a History line but does not move HP. Personal
+    changes have no History, so also keep the last actual HP write.
+    """
+    event = conn.execute(
+        "SELECT MAX(event_id) FROM campaign_events WHERE investigator_id=? AND field='hp' "
+        "AND kind!='hp_hit' AND reverted_by_event_id IS NULL", (iid,)).fetchone()[0]
+    change = conn.execute("SELECT MAX(id) FROM sheet_outbox WHERE investigator_id=? AND field='hp'",
+                          (iid,)).fetchone()[0]
+    if cid is None:
+        marks = conn.execute("SELECT state_key,mark_id FROM carried_marks WHERE investigator_id=? "
+                             "AND state_key IN ('dying','stabilised','dead','major_wound') ORDER BY mark_id",
+                             (iid,))
+    else:
+        marks = conn.execute("SELECT state_key,condition_id FROM campaign_conditions WHERE campaign_id=? "
+                             "AND investigator_id=? AND removed_at IS NULL AND state_key IN "
+                             "('dying','stabilised','dead','major_wound') ORDER BY condition_id", (cid, iid))
+    return dict(event=event, hp_change=change, marks=[list(row) for row in marks])
+
+
 def _personal_zero(tx, actor, inv, r, request, kill):
     """A personal ruling is kept on the answer, since there is no campaign History."""
     import json
     from cocbot.characters.service import InvestigatorService, refuse_if_playing, touch
     live = InvestigatorService(tx).get(actor, inv.id, include_archived=False)
     refuse_if_playing(tx, live)
-    touch(tx, live.id, inv.rev)
+    touch(tx, live.id, live.rev)
     if kill:
         rows = tx.execute("SELECT from_campaign_id,label,state_key,bot_key,detail FROM carried_marks "
                           "WHERE investigator_id=? AND state_key IN ('dying','stabilised','dead')", (inv.id,)).fetchall()

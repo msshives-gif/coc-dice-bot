@@ -400,6 +400,16 @@ async def press_fatal(parent, interaction: discord.Interaction, lang: str) -> No
                                             ephemeral=True, view=view)
 
 
+def _withdraw_fatal(conn, roll_id, actor, iid):
+    """Replace the previous nomination under the same lock as its successor."""
+    from cocbot.campaigns.questions import finish
+    previous = conn.execute("SELECT question_id, investigator_id FROM questions "
+                            "WHERE roll_id=? AND kind='fatal.rule' AND status='open'", (roll_id,)).fetchall()
+    for key, _ in previous:
+        finish(conn, key, "withdrawn", actor, iid)
+    return any(patient != iid for _, patient in previous)
+
+
 class FatalPickView(Question, OwnedView):
     def __init__(self, parent, roll, people, lang, user, roll_message, kind, direct, reopened=False):
         super().__init__(Ctx(db_path=parent.db_path, owner_id=int(user), guild_id=roll.guild_id, lang=lang,
@@ -416,8 +426,9 @@ class FatalPickView(Question, OwnedView):
         from dataclasses import asdict
         self.details = dict(people={i: [n, asdict(m)] for i, (n, m) in people.items()},
                             kind=kind, direct=direct, reopened=reopened, user=user)
-        self.ask(parent.db_path, "fatal.pick", "opener", user=user, campaign=roll.campaign_id,
-                 roll=roll.id, data=self.details)
+        if not reopened:
+            self.ask(parent.db_path, "fatal.pick", "opener", user=user, campaign=roll.campaign_id,
+                     roll=roll.id, data=self.details)
 
     def _current(self, conn, iid):
         from cocbot.characters.service import InvalidState
@@ -430,7 +441,7 @@ class FatalPickView(Question, OwnedView):
             from cocbot.campaigns.standing import require_pulp
             require_pulp(conn, roll.campaign_id)
         patient = _fatal_patients(conn, roll).get(iid)
-        if not patient or iid not in self.people or patient[1] != self.people[iid][1]:
+        if not patient or patient != self.people.get(iid):
             raise InvalidState(Msg("fx17c2_patient_changed"))
         return roll, patient
 
@@ -449,17 +460,20 @@ class FatalPickView(Question, OwnedView):
                 roll, (name, _) = self._current(conn, iid)
                 if str(roll.user_id) != str(interaction.user.id):
                     CampaignService(conn).require_keeper(interaction.user.id, self.campaign_id)
+                changed = _withdraw_fatal(conn, self.roll_id, interaction.user.id, iid)
+                choice = FatalChoiceView(self, iid, tx=conn)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
             return
         await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
         code = "fx17c2_medical_choice" if self.kind in HEAL_SKILLS else "fx17c2_pulp_choice"
-        await post_followup(interaction, render(code, self.lang, name=name, id=self.roll_id),
-                            FatalChoiceView(self, iid))
+        text = render(code, self.lang, name=name, id=self.roll_id)
+        if changed:
+            text = render("fxcb_patient_changed", self.lang, name=name) + "\n" + text
+        await post_followup(interaction, text, choice)
 
     async def settle(self, interaction, iid, dies, question=None):
         from cocbot.campaigns.service import CampaignService
-        from cocbot.pulp.one_tx import one_tx
         from cocbot.pulp.states import fatal_ruling
         from cocbot.ui.pulp_text import state_lines
         actor, cid = interaction.user.id, self.campaign_id
@@ -468,6 +482,7 @@ class FatalPickView(Question, OwnedView):
                 svc = CampaignService(conn)
                 svc.require_keeper(actor, cid)
                 roll, (name, mark) = self._current(conn, iid)
+                changed = self.direct and _withdraw_fatal(conn, self.roll_id, actor, iid)
                 changes = ()
                 event = "fx17c2_spared"
                 if dies:
@@ -480,6 +495,8 @@ class FatalPickView(Question, OwnedView):
             return False
         code = f"sw_w_fa_fatal_applied_{self.kind}" if event == FATAL_EVENT else event
         text = render(code, self.lang, name=name) + state_lines(changes, self.lang)
+        if changed:
+            text = render("fxcb_patient_changed", self.lang, name=name) + "\n" + text
         view = dying_view(self.parent.db_path, changes, self.lang, f"fatal:{self.roll_id}")
         if self.reopened:
             await interaction.response.send_message(text, view=view, allowed_mentions=discord.AllowedMentions.none())
@@ -497,30 +514,33 @@ class FatalPickView(Question, OwnedView):
 def reopened_choice(ctx, roll_id, iid):
     """The original post may be gone. Give the restored patient's Keeper a fresh decision."""
     from cocbot.rolls.service import RollService
-    with get_conn(ctx.db_path) as conn:
+    from cocbot.pulp.one_tx import one_tx
+    with get_conn(ctx.db_path) as db, one_tx(db) as conn:
         roll = RollService(conn)._get(roll_id)
         kind = fatal_kind(conn, roll)
         people = _fatal_patients(conn, roll) if kind and not _fatal_result(conn, roll) else {}
-    if iid not in people:
-        return None
-    pick = FatalPickView(ctx, roll, {iid: people[iid]}, ctx.lang, ctx.owner_id, None, kind, False, reopened=True)
-    return FatalChoiceView(pick, iid)
+        if iid not in people:
+            return None
+        _withdraw_fatal(conn, roll_id, ctx.owner_id, iid)
+        pick = FatalPickView(ctx, roll, {iid: people[iid]}, ctx.lang, ctx.owner_id, None, kind, False, reopened=True)
+        return FatalChoiceView(pick, iid, tx=conn)
 
 
 class FatalChoiceView(QuestionView):
-    def __init__(self, pick, iid):
+    def __init__(self, pick, iid, *, tx=None):
         from apps.discord_bot.views import PANEL_TIMEOUT
         super().__init__(timeout=PANEL_TIMEOUT)
         self.message = None
         self.pick, self.iid = pick, iid
-        self.die = discord.ui.Button(label=label("sw_w_btn_fatal", pick.lang, 80), style=discord.ButtonStyle.danger)
-        self.other = discord.ui.Button(label=label("fx17c2_rule_other", pick.lang, 80))
+        name = pick.people[iid][0]
+        self.die = discord.ui.Button(label=label("fxcb_die", pick.lang, 80, name=name), style=discord.ButtonStyle.danger)
+        self.other = discord.ui.Button(label=label("fxcb_other", pick.lang, 80, name=name))
         self.die.callback = self._answer(True)
         self.other.callback = self._answer(False)
         self.add_item(self.die)
         self.add_item(self.other)
         self.ask(pick.parent.db_path, "fatal.rule", "keeper", campaign=pick.campaign_id,
-                 investigator=iid, roll=pick.roll_id, data=pick.details)
+                 investigator=iid, roll=pick.roll_id, data=pick.details, tx=tx)
 
     async def on_timeout(self) -> None:
         await drop_buttons(self)

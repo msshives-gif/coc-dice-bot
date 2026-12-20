@@ -563,7 +563,7 @@ class TableNextView(QuestionView):
                 text = view.prompt(damage)
             elif receipt.question == "zero":
                 view = ZeroChoice(self.db_path, self.lang, inv, cid, interaction.id, [(None, damage)],
-                                  stamp(conn, cid, iid) if cid else inv.rev, write, post, source="table")
+                                  stamp(conn, cid, iid), write, post, source="table")
                 text = view.prompt()
             else:
                 return False

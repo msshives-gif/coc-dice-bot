@@ -4,24 +4,15 @@ import json
 import discord
 
 from apps.discord_bot import announcer
+from apps.discord_bot.questions import QuestionView
 
-from apps.discord_bot.questions import Question, QuestionView, QuestionModal
-
+from cocbot.campaigns.hits import zero_stamp as stamp
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, refuse_if_playing, touch
-from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import states_std
-from cocbot.pulp.one_tx import one_tx
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import parse_adjust
-
-
-def stamp(conn, cid, iid):
-    """Also invalidates a question if HP went up and came back down."""
-    return conn.execute(
-        "SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND "
-        "(field IN ('hp','hit','condition') OR kind='join')", (cid, iid)).fetchone()[0]
 
 
 class ZeroChoice(QuestionView):
@@ -66,8 +57,6 @@ class ZeroChoice(QuestionView):
                     if (live.owner_user_id != self.inv.owner_user_id
                             or svc.channel_rules(cid)[1].ruleset == PULP):
                         raise InvalidState(Msg("pulp_changed"))
-                    if not self.projected and stamp(tx, cid, iid) != self.seen:
-                        raise InvalidState(Msg("con1c_zero"))
                 # Preserve each hit's receipt for History. Only the first can kill.
                 answers = [(amount, kill and i == 0, actor) for i, (_, amount) in enumerate(hits)]
                 if not tx.execute("INSERT OR IGNORE INTO zero_hit_answers "
@@ -83,8 +72,13 @@ class ZeroChoice(QuestionView):
                                    (json.dumps(answers), self.request))
                 else:
                     from cocbot.campaigns.hits import apply
-                    apply(CampaignService(tx), None, self.inv, actor, self.source, answers[0][0],
-                          expected={"hp": self.inv.hp}, personal_answer=(self.request, kill))
+                    live = InvestigatorService(tx).get(actor, iid, include_archived=False)
+                    if self.source == "table":
+                        from cocbot.campaigns.questions import finish
+                        finish(tx, self.question_data["parent"], "answered", actor, "apply")
+                    apply(CampaignService(tx), None, live, actor, self.source, answers[0][0],
+                          expected={"hp": 0}, personal_answer=(self.request, kill))
+                    ruling = stamp(tx, None, iid)
         except CharacterError as exc:
             await it.response.send_message(localize(exc.args[0], self.lang), ephemeral=True)
             return
@@ -98,7 +92,7 @@ class ZeroChoice(QuestionView):
             changes = announcer.Receipt()
             await it.response.send_message(changes.with_text(note) if changes.text else f"**{self.inv.name}** · {note}",
                                            ephemeral=not changes.text, allowed_mentions=discord.AllowedMentions.none(),
-                                           view=PersonalUndo(self, getattr(it, "channel_id", None)))
+                                           view=PersonalUndo(self, getattr(it, "channel_id", None), ruling))
             changes.claim()
             if self.post:
                 await self.post(it, None, None)
@@ -118,18 +112,19 @@ def personal_offer(conn, ctx, it, raw):
     from cocbot.campaigns.hits import plan
     hit = plan(conn, None, inv, "typed", -target)
     if hit.question == "zero":
-        view = ZeroChoice(ctx.db_path, ctx.lang, inv, None, it.id, [(None, hit.damage)], inv.rev, private=True)
+        view = ZeroChoice(ctx.db_path, ctx.lang, inv, None, it.id, [(None, hit.damage)],
+                          stamp(conn, None, inv.id), private=True)
         return view.ask(ctx.db_path, "personal", "opener", user=inv.owner_user_id, investigator=inv.id,
                         channel=ctx.channel_id, premises={"hp": 0}, prompt=view.prompt(),
-                        data=dict(request=it.id, hits=view.hits, seen=inv.rev))
+                        data=dict(request=it.id, hits=view.hits, seen=view.seen))
 
 
 class PersonalUndo(QuestionView):
-    def __init__(self, choice, channel=None):
+    def __init__(self, choice, channel, ruling):
         super().__init__(timeout=900)
         self.choice = choice
         self.ask(choice.db, "undo", "opener", user=choice.inv.owner_user_id, investigator=choice.inv.id,
-                 channel=channel, data=dict(request=choice.request, hits=choice.hits, seen=choice.seen))
+                 channel=channel, data=dict(request=choice.request, hits=choice.hits, seen=ruling))
         self.undo.label = label("fx18w_undo", choice.lang, 80)
 
     @discord.ui.button(style=discord.ButtonStyle.secondary)
@@ -140,7 +135,7 @@ class PersonalUndo(QuestionView):
             with self.answering(it, "undo") as tx:
                 live = InvestigatorService(tx).get(it.user.id, iid, include_archived=False)
                 refuse_if_playing(tx, live)
-                touch(tx, iid, choice.seen + 1)
+                touch(tx, iid, live.rev)
                 row = tx.execute("SELECT death_mark,previous_marks FROM zero_hit_answers WHERE request_id=? "
                                  "AND investigator_id=? AND undone=0", (choice.request, iid)).fetchone()
                 if not row:
@@ -148,7 +143,7 @@ class PersonalUndo(QuestionView):
                 if row[0]:
                     if not tx.execute("DELETE FROM carried_marks WHERE investigator_id=? AND mark_id=?",
                                       (iid, row[0])).rowcount:
-                        raise InvalidState(Msg("pulp_changed"))
+                        raise InvalidState(Msg("fxcb_undo_changed"))
                     for mark in json.loads(row[1]):
                         tx.execute("INSERT INTO carried_marks(investigator_id,from_campaign_id,label,state_key,"
                                    "bot_key,detail) VALUES (?,?,?,?,?,?)", (iid, *mark))

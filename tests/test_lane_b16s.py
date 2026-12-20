@@ -32,7 +32,7 @@ class AugmentAndConTests(rs.RsBase):
 
     def test_a_failed_augmented_roll_offers_no_heal_and_a_failed_push_is_fatal_for_the_dying(self):
         """S-1: 70 on First Aid 60 fails; pushed to 37 (a success of the skill) with Mythos 10 meets neither 12 nor 10,
-        with Erin dying: Patient dies, no Heal."""
+        with Erin dying: the fatal patient picker, no Heal."""
         self.put(iid=self.erin_id, hp=10)
         self.kadjust("Erin", hp="-12")
         self.skill("First Aid", 60)
@@ -44,9 +44,9 @@ class AugmentAndConTests(rs.RsBase):
         play.feed(7, 3, 4)  # 37, then the minimum further SAN loss
         u = play.it(ALICE, TABLE)
         self.arun(modal.on_submit(u))
-        labels = _labels(u.response.calls[0][2]["view"])
-        self.assertIn("Patient dies (Keeper)", labels)
-        self.assertNotIn("Heal", labels)
+        view = u.response.calls[0][2]["view"]
+        self.assertIn(view.fatal_button, view.children)
+        self.assertNotIn("Heal", _labels(view))
 
     def test_a_typed_con_check_is_the_stay_conscious_roll_once(self):
         """S-2: after the hit, /check CON rolled 80 against 55 marks Unconscious, once: a second typed CON check is not

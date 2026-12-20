@@ -217,6 +217,28 @@ class KeeperPickTests(_Helpers):
         self.assertEqual(self.last()[1:4], (1, "regular", 87))
         self.assertIn("social", self.shown(result)[2]["embed"].description)
 
+    def test_recovered_roll_must_confirm_the_latest_pick_in_the_channel(self):
+        from types import SimpleNamespace
+        from apps.discord_bot.questions import recover
+        self.table()
+        _, _, request = self.request()
+        self.press(request.pick_buttons["bonus_die"], KEEPER)
+        custom = request.roll_with_button.custom_id
+        player, _ = recover(self.db, ALICE, TABLE, "en", custom=custom)
+        keeper, _ = recover(self.db, KEEPER, TABLE, "en", custom=custom)
+        self.press(keeper.pick_buttons["easier"], KEEPER)
+        stale = self.press(player.roll_with_button, ALICE)
+        self.assertIn("one difficulty level easier", self.shown(stale)[2]["content"])
+        self.assertFalse(self.q("SELECT 1 FROM rolls"))
+        confirm = _it(ALICE, TABLE)
+        confirm.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+        play.feed(5, 4)
+        self.arun(player.roll_with_button.callback(confirm))
+        self.assertEqual(self.last()[1:4], (0, "regular", 45))
+        post = confirm.followup.calls[0][1]
+        self.assertFalse(post.get("ephemeral"))
+        self.assertIn("one difficulty level easier", post["embed"].description)
+
     def test_i5_one_roll_and_then_the_request_is_closed(self):
         from apps.discord_bot.roll_views import run_check
         self.table()

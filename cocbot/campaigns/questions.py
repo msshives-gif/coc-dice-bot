@@ -107,6 +107,20 @@ def receipt(conn, key, actor):
         return row["answer"]
 
 
+def changed_injury(conn, q):
+    """Projected hits have no injury yet. Only guard an existing zero-HP ruling."""
+    if q["kind"] not in ("personal", "undo", "typed.zero", "damage.zero", "table.hit"):
+        return None
+    if q["kind"] != "undo" and (q["snapshot"].get("premises") or {}).get("hp") != 0:
+        return None
+    from cocbot.campaigns.hits import zero_stamp
+    data = q["snapshot"]["data"]
+    if data.get("stamp", data.get("seen")) != zero_stamp(conn, q["campaign_id"], q["investigator_id"]):
+        if q["kind"] == "undo":
+            return Msg("fxcb_undo_changed")
+        return Msg("fxcb_personal_changed" if q["kind"] == "personal" else "con1c_zero")
+
+
 def check(conn, q, selected=None, *, answer=None):
     if q["kind"] in ("psychic", "psychic.hit") and q["status"] == "stale":
         from cocbot.pulp.psychic import CLOSED, stored
@@ -170,7 +184,7 @@ def check(conn, q, selected=None, *, answer=None):
     reducible = premises.pop("reducible", None)
     if iid is None and selected is not None and str(selected) in (snapshot.get("amounts") or {}):
         iid = selected
-    if iid is not None and (snapshot.get("premises") or sets or snapshot.get("amounts")):
+    if iid is not None and (snapshot.get("premises") or sets or snapshot.get("amounts") or q["kind"] == "undo"):
         from cocbot.campaigns.quick_adjust import check_resources
         from cocbot.characters.service import InvestigatorService
         if cid:
@@ -183,6 +197,8 @@ def check(conn, q, selected=None, *, answer=None):
             inv = svc._view(p)
         else:
             inv = InvestigatorService(conn).get(q["user_id"], iid, include_archived=False)
+        if problem := changed_injury(conn, q):
+            raise InvalidState(problem)
         check_resources(inv, premises)
         check_resources(inv, sets)
     if reducible is not None:
