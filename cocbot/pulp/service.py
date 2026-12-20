@@ -779,6 +779,16 @@ class PulpService:
         # ``halve`` False: the player uses the Resilient talent alone (its own text, book p. 25, asks for
         # no halving first); halving also stays off where the campaign turns it off.
         allowed = bool(hero.rules.pulp_halve_san)
+        if hero.ctx is not None and already_lost is None:     # batch 16 N-4: /pulp sanity for a Mythos Hardened
+            from cocbot.campaigns import hardened as H            # hero: the loss stated is halved once, Luck
+            if H.applies(self.conn, hero.ctx.campaign.id, hero.inv.id):   # never halves it again (the bot's
+                if not use_resilient:                                     # reading); a loss's own post: the record
+                    raise InvalidState(Msg("b16n_pulp_hardened", name=hero.inv.name, loss=loss,  # (sanity_loss)
+                                           half=H.halve(loss)))
+                loss = H.halve(loss)
+                if use_resilient > loss:
+                    raise ValidationError(Msg("pulp_resilient_range", max=loss))
+                allowed, halve = False, False
         halved = allowed and bool(halve)
         if not halved and not use_resilient:
             raise InvalidState(Msg("pulp_halve_off")) if not allowed else ValidationError(Msg("pulp_sanity_nothing"))

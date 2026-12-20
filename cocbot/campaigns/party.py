@@ -84,7 +84,7 @@ class Readout:
 def _marks(conditions) -> Tuple[tuple, ...]:
     out = []
     for c in conditions:
-        if c.state_key in KEYS or c.bot_key in INSANITIES:
+        if c.state_key in KEYS or c.bot_key in INSANITIES or c.bot_key == "mythos_hardened":   # batch 16 N-4
             out.append((c.state_key, c.bot_key, c.label))
     rank = {k: n for n, k in enumerate((DEAD, DYING, UNCONSCIOUS_ZERO, UNCONSCIOUS_CON))}
     return tuple(sorted(out, key=lambda m: rank.get(m[0], len(rank))))
@@ -129,4 +129,81 @@ def readout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, what: 
     return Readout(camp.id, camp.name, raw, shown, first.kind, str(first.key or ""), tuple(rows))
 
 
-__all__ = ["DOWN", "Readout", "Row", "readout"]
+# --- batch 16 N-1: a Sanity award through the party prompt (Keeper Rulebook p. 167) --------------------------------
+
+@dataclass(frozen=True)
+class Award:
+    """One hero's award: the dice (or number) set on the prompt, what they rolled, and what the writer did with it."""
+    name: str
+    typed: str                           # the award as set (`1D6`, `3`)
+    dice: Tuple[int, ...]
+    total: int                           # what was rolled (the award asked for)
+    old: int
+    new: int
+    maximum: int                         # 99 less Cthulhu Mythos, as the writer read it
+    event_id: Optional[int] = None       # the Sanity line in the campaign's History (None: nothing was written)
+
+    @property
+    def gained(self) -> int:
+        return self.new - self.old
+
+    @property
+    def cut(self) -> bool:
+        """The maximum cut the award (part of it, or all of it)."""
+        return self.gained < self.total
+
+
+def parse_award(text: object):
+    """The award as the Sanity loss form reads one side of a loss (`3`, `1d6`, `1d4+1`); the notation A/B has no
+    meaning for an award and is refused. A cocbot.campaigns.sanity_loss.Side."""
+    from cocbot.campaigns.sanity_loss import parse_loss
+    side, other = parse_loss(text)
+    if other is not None:
+        raise ValidationError(Msg("b16n_award_one"))
+    return side
+
+
+def award(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, player_id: object,
+          typed: object) -> Award:
+    """The award for one prompted hero: their own roll of the award (no Sanity roll; Keeper Rulebook p. 167), added
+    through /adjust's writer (cocbot.campaigns.quick_adjust, relative `+N`): one transaction, the gain stopping at the
+    hero's maximum, refused while the hero is Permanently insane (sanity_day.gain_refusal), one `resource` line in the
+    History with actor_id as its actor. actor_id is the player of player_id's hero, or a Keeper or assistant of the
+    campaign (a Keeper's press for an absent player). The hero must still be player_id's active participant there."""
+    from cocbot.campaigns.quick_adjust import quick_adjust
+    from cocbot.campaigns.sanity_day import gain_refusal
+    from cocbot.campaigns.service import KEEPER_ROLES
+    from cocbot.characters.service import InvalidState, NotFound
+    from cocbot.i18n import render
+    side = parse_award(typed)
+
+    def resolve(svc: CampaignService):
+        camp = svc._campaign(campaign_id)
+        if camp is not None and camp.status != "active":
+            raise InvalidState(Msg("fx13k_ended", campaign=camp.name))
+        p = svc._participant(campaign_id, investigator_id)
+        if camp is None or p is None or p.status != "active" or str(p.user_id) != str(player_id):
+            raise NotFound(Msg("not_in_campaign"))
+        if str(actor_id) != str(p.user_id) and svc.role_of(campaign_id, actor_id) not in KEEPER_ROLES:
+            raise InvalidState(Msg("fx15p_not_keeper", campaign=camp.name))
+        return camp, svc._view(p)
+
+    svc = CampaignService(conn)
+    camp, inv = resolve(svc)
+    why = gain_refusal(conn, camp.id, inv.id, inv.name)      # asked before the dice too; the writer asks again
+    if why is not None:
+        raise InvalidState(why)
+    dice, total = side.roll(False)
+    old, maximum = int(inv.san or 0), int(inv.derived().san_max or 0)
+    if total <= 0:
+        return Award(inv.name, side.text, dice, 0, old, old, maximum)
+    res = quick_adjust(conn, actor_id, resolve, {"san": f"+{total}"},
+                       reason=render("b16n_award_reason", "en", award=side.text))
+    c = next((x for x in res.changes if x.field == "san"), None)
+    if c is None:
+        return Award(inv.name, side.text, dice, total, old, old, maximum)
+    return Award(res.investigator.name, side.text, dice, total, c.old, c.new, c.maximum,
+                 res.san_event if c.applied else None)
+
+
+__all__ = ["DOWN", "Award", "Readout", "Row", "award", "parse_award", "readout"]

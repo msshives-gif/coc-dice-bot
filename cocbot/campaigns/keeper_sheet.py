@@ -9,7 +9,8 @@ the Keeper's (its own kind, the reason kept). A Keeper's change is not reverted 
 again with the old value corrects it (said in the post).
 
 `value`: `60` sets, `+5` / `-3` change. A result outside the allowed range is refused in words, nothing written:
-characteristics 0 to 99, skills 0 to 200, Cthulhu Mythos 0 to 99 (the sheet's own limits).
+characteristics 0 to 99 (POW and SIZ to 200: batch 16 N-3), skills 0 to 200, Cthulhu Mythos 0 to 99 (the sheet's own
+limits).
 """
 from __future__ import annotations
 
@@ -61,6 +62,7 @@ class KeeperChange:
     # closing sweep P, P-2: the change left CON at 0 (dead, Keeper Rulebook p. 37); the Dead mark was set now
     con_zero: bool = False
     dead_set: bool = False
+    hardened: bool = False          # batch 16 N-4: the change made the hero Mythos Hardened (cocbot.campaigns.hardened)
 
 
 @dataclass(frozen=True)
@@ -75,10 +77,11 @@ class SheetFollow:
     permanent: bool = False
     con_zero: bool = False
     dead_set: bool = False
+    hardened: bool = False          # batch 16 N-4: Mythos Hardened set now (Cthulhu Mythos above Sanity)
 
     @property
     def empty(self) -> bool:
-        return not (self.raised or self.lowered or self.permanent or self.con_zero)
+        return not (self.raised or self.lowered or self.permanent or self.con_zero or self.hardened)
 
 
 def parse_value(text: object) -> Tuple[bool, int]:
@@ -149,6 +152,8 @@ def keeper_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
         if old is None:
             raise InvalidState(Msg("sw_k_kc_blank", what=key))
         lo, hi = CHAR_RANGE
+        from cocbot.mechanics.generation import characteristic_max
+        hi = characteristic_max(key, True)      # batch 16 N-3: POW and SIZ above 99 (Keeper Rulebook p. 37)
         shown = key
     else:
         from cocbot.characters.service import SKILL_MAX, SKILL_MIN
@@ -187,7 +192,8 @@ def keeper_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
         raised.append(("cs_p_dead_set" if fol.dead_set else "cs_p_dead_held", "—", "💀"))
     return KeeperChange(campaign_id, camp.name, inv.id, inv.name, kind, key, old, new, n if relative else None,
                         clean, tuple(_follows(conn, before, after)) + tuple(raised),
-                        tuple((f, ev) for f, _, _, ev in fol.lowered), fol.permanent, fol.con_zero, fol.dead_set)
+                        tuple((f, ev) for f, _, _, ev in fol.lowered), fol.permanent, fol.con_zero, fol.dead_set,
+                        fol.hardened)
 
 
 def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, writer: InvestigatorService,
@@ -223,7 +229,9 @@ def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
         con_zero = True
         with svc._tx():                     # fix run FXCLP, P-1: the killing hit's writer (Dead in place of Dying)
             dead_set = S.dead_added(S.con_zero_dead(svc, campaign_id, before.id, actor_id)) is not None
-    return SheetFollow(int(campaign_id), tuple(raised), lowered, permanent, con_zero, dead_set)
+    from cocbot.campaigns import hardened as H      # batch 16 N-4: a Mythos gain, or Sanity lowered with the maximum
+    hard = H.check_tx(conn, campaign_id, before.id, actor_id)
+    return SheetFollow(int(campaign_id), tuple(raised), lowered, permanent, con_zero, dead_set, hard)
 
 
 def follow_lines(conn: sqlite3.Connection, fol: Optional[SheetFollow], name: str, lang: str) -> List[str]:
@@ -241,6 +249,8 @@ def follow_lines(conn: sqlite3.Connection, fol: Optional[SheetFollow], name: str
         out.append(render("fx13k_kc_permanent", lang, name=name))
     if fol.con_zero:
         out.append(render("cs_p_dead_said" if fol.dead_set else "cs_p_dead_held_said", lang, name=name))
+    if fol.hardened:                        # batch 16 N-4
+        out.append(render("b16n_hardened_set", lang, name=name))
     if fol.lowered:
         out.append(render("cs_p_follow_hint", lang))
     return out

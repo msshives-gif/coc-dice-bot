@@ -77,9 +77,15 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True) -> List[str]
         if c.field == "mp" and c.asked is not None and c.asked < 0 and c.new == 0 and c.old + c.asked < 0:
             # sweep W, W10 (Keeper Rulebook p. 176): magic points past 0 come off hit points; the Keeper's to take
             lines.append(render("sw_w_mp_short", lang, short=-(c.old + c.asked), asked=-c.asked, paid=c.old))
+        if c.field == "mp" and c.applied > 0 and c.new > c.maximum:     # batch 16 N-2 (Keeper Rulebook p. 176)
+            lines.append(render("b16n_mp_above", lang, new=c.new, max=c.maximum))
         loss = sanity_loss(c)
         if loss and insanity_line:          # lane S2: False when the post carries Roll INT (sanity_day_views)
             lines.append(render("qa_san_insanity", lang, loss=loss))
+    if getattr(res, "hardened_set", False):     # batch 16 N-4 (Keeper Rulebook p. 169)
+        lines.append(render("b16n_hardened_set", lang, name=inv.name))
+    elif getattr(res, "hardened", False):
+        lines.append(render("b16n_hardened_typed", lang, name=inv.name))
     if res.states:                          # lane S1: the states the change set or removed
         from cocbot.pulp.states import change_lines
         lines += change_lines(res.states, lang)

@@ -1,0 +1,76 @@
+"""Batch 16, lane N: a Sanity award through the party prompt, magic points above the maximum, Mythos Hardened.
+
+Masks (Pulp) at TABLE with Ada (Alice) and Erin (tests.test_lane_rs). Expected values by hand from the dice fed in.
+"""
+import unittest
+
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests.test_discord_layer import HAVE_DISCORD
+from tests.test_lane_nb import Message
+from tests.test_lane_rs import ALICE, KEEPER, TABLE
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class LaneNTests(rs.RsBase):
+    def san(self, iid):
+        return self.q("SELECT san_current FROM investigators WHERE investigator_id=?", iid)[0][0]
+
+    def test_an_award_is_each_heros_own_roll_capped_at_their_maximum(self):
+        # 2D10 to both: Ada (SAN 97 of 99) rolls 9 + 8 = 17 and gains 2; the Keeper's press for Erin (SAN 50) rolls 3 + 4
+        # = 7. No Sanity roll is stored; each gain is one History line with the presser as actor
+        self.put(san=97)
+        self.put(iid=self.erin_id, san=50)
+        i = play.it(KEEPER, TABLE)
+        self.arun(self.keeper_cog.app_command.get_command("party").callback(self.keeper_cog, i, "SAN"))
+        view = i.response.calls[0][2]["view"]
+        view.award = "2D10"
+        p = play.it(KEEPER, TABLE)
+        self.arun(view._prompt_all(p))
+        post = p.response.calls[0][2]["view"]
+        for uid, dice in ((ALICE, (9, 8)), (KEEPER, (3, 4))):
+            play.feed(*dice)
+            self.arun(post.roll_button.callback(play.it(uid, TABLE, message=Message())))
+        self.assertEqual((self.san(self.ada_id), self.san(self.erin_id)), (99, 57))
+        self.assertIn("**2** gained", post.text())
+        self.assertEqual(self.q("SELECT count(*) FROM rolls"), [(0,)])
+        self.assertEqual(self.q("SELECT actor_user_id, old_value, new_value FROM campaign_events WHERE field='san' "
+                                "ORDER BY event_id"), [(str(ALICE), "97", "99"), (str(KEEPER), "50", "57")])
+
+    def test_a_keepers_magic_points_above_the_maximum_are_spent_and_kept_by_a_revert(self):
+        # MP 9 of 9: the Keeper's +3 gives 12; the player's +1 stops there, -2 gives 10; reverting the -2 gives 12 back
+        from cocbot.campaigns.service import CampaignService
+        self.put(mp=9)
+        self.kadjust(mp="+3")
+        self.adjust(mp="+1")
+        self.adjust(mp="-2")
+        self.assertEqual(self.values()[1], 10)
+        with self.conn() as c:
+            ev = c.execute("SELECT max(event_id) FROM campaign_events WHERE field='mp'").fetchone()[0]
+            CampaignService(c).revert(KEEPER, self.cid, ev)
+        self.assertEqual(self.values()[1], 12)
+
+    def test_mythos_hardened_halves_every_loss_after_the_one_that_sets_it(self):
+        # option on; Erin SAN 42, Cthulhu Mythos 40: a failed roll's 1D6 = 6 takes her to 36 in full and marks her; the
+        # next 6 is halved to 3 (33), and Luck is not offered to halve it again (Erin has no Resilient)
+        from cocbot.campaigns.sanity_loss import apply_loss, offers_reduce
+        i = play.it(KEEPER, TABLE)
+        self.keeper_cmd("rules", i, mythos_hardened=True)
+        self.put(iid=self.erin_id, san=42)
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Erin", "Cthulhu Mythos", "40")
+        recs = []
+        for _ in range(2):
+            play.feed(8, 8)
+            self.arun(self.bot.tree.get_command("check").callback(play.it(rs.ERIN, TABLE), "SAN", 0, None, True))
+            rid = self.q("SELECT max(roll_id) FROM rolls")[0][0]
+            play.feed(6)
+            with self.conn() as c:
+                recs.append(apply_loss(c, KEEPER, rid, "1/1D6"))
+        self.assertEqual([(r.old, r.new, r.halved_from, r.hardened_set) for r in recs],
+                         [(42, 36, None, True), (36, 33, 6, False)])
+        with self.conn() as c:
+            self.assertFalse(offers_reduce(c, recs[1]))
+
+
+if __name__ == "__main__":
+    unittest.main()

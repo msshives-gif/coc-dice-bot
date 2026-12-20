@@ -432,7 +432,8 @@ class ReduceView(discord.ui.View):
             return
         if "resilient" in hero.inv.talents:
             await interaction.response.send_modal(ResilientModal(self, rec, lang, message,
-                                                                 bool(hero.rules.pulp_halve_san)))
+                                                                 bool(hero.rules.pulp_halve_san)
+                                                                 and rec.halved_from is None))    # batch 16 N-4
             return
         await self.prompt(interaction, rec, lang, 0, message)
 

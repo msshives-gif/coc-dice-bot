@@ -616,7 +616,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                            improvement="Which skill rolls offer an improvement tick (default: successes, the book's rule)",
                            packages="Investigators may take an experience package at creation (default yes)",
                            age="Standard 7e: the age table changes characteristics at creation (default yes)",
-                           low_hp="Pulp option: low-pulp hit points, (CON+SIZ)/10, for drafts made for it (default no)")
+                           low_hp="Pulp option: low-pulp hit points, (CON+SIZ)/10, for drafts made for it (default no)",
+                           mythos_hardened="Mythos Hardened: Cthulhu Mythos above Sanity halves every later loss (default no)")
     @app_commands.choices(fumble=FUMBLE_CHOICES, ruleset=RULESET_CHOICES,
                           luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES, talent_pick=TALENT_PICK_CHOICES,
                           improvement=IMPROVEMENT_CHOICES)
@@ -637,7 +638,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                     improvement: Optional[app_commands.Choice[str]] = None,
                     packages: Optional[bool] = None,
                     age: Optional[bool] = None,
-                    low_hp: Optional[bool] = None) -> None:
+                    low_hp: Optional[bool] = None,
+                    mythos_hardened: Optional[bool] = None) -> None:
         ctx = self.ctx(interaction)
         pulp = {"ruleset": ruleset.value if ruleset else None, "luck_cap": luck_cap.value if luck_cap else None,
                 "pulp_talents": talents, "pulp_avoid_death": certain_death, "pulp_halve_san": halve_sanity,
@@ -647,7 +649,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                 "improvement_on": improvement.value if improvement else None,      # lane B3, K2
                 "experience_packages": packages,                                   # lane X
                 "age_modifiers": age,                                              # lane AG
-                "pulp_low_hp": low_hp}                                             # sweep P
+                "pulp_low_hp": low_hp,                                             # sweep P
+                "mythos_hardened": mythos_hardened}                                # batch 16 N-4
         changing = (critical_max is not None or fumble is not None
                     or luck_spending is not None or any(v is not None for v in pulp.values()))
         try:
@@ -655,6 +658,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             with get_conn(self.db_path) as conn:
                 svc = CampaignService(conn)
                 before, removed, unfit = None, (), []
+                hardened_now: list = []
                 if changing:
                     _, before = svc.rules(interaction.user.id, camp.id)
                     # fix run FXCLP, P-2: turning a Pulp-only setting off is never refused; turning one on is refused
@@ -672,6 +676,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
                         luck_spending=luck_spending, **pulp)
                     removed = svc.last_marks_removed            # lane S3: marks the new ruleset has no rules for
                     unfit = svc.last_unfit                      # fix FX2: marks that no longer fit the sheet
+                    hardened_now = list(svc.last_hardened)      # batch 16 N-4: marked as the option came on
                 else:
                     version, current = svc.rules(interaction.user.id, camp.id)
         except CharacterError as e:
@@ -715,6 +720,8 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         if unfit:
             from cocbot.pulp.states import unfit_line
             text += "".join("\n" + unfit_line(n, hp, keys, ctx.lang) for n, hp, keys in unfit)
+        if hardened_now:        # batch 16 N-4: Cthulhu Mythos already above Sanity when the option came on
+            text += "\n" + render("b16n_rules_hardened_now", ctx.lang) + "".join(f"\n• {n}" for n in hardened_now)
         from apps.discord_bot.sanity_day_views import send_parts
         await send_parts(interaction.response.send_message, interaction.followup.send, text, None, ephemeral=True)
         if before is not None and before != current:        # sweep K: the table hears what changed, in one line

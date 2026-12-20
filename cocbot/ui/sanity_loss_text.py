@@ -19,6 +19,9 @@ def _dice_line(rec: SanityLoss, lang: str) -> str:
     if rec.uncut is not None:                           # lane IN: the dice as rolled, before the creature's cap
         from dataclasses import replace
         rec = replace(rec, loss=rec.uncut)
+    if getattr(rec, "halved_from", None) is not None:   # batch 16 N-4: as rolled, before Mythos Hardened halved it
+        from dataclasses import replace
+        rec = replace(rec, loss=rec.halved_from)
     if rec.dice:
         shown = " + ".join(str(d) for d in rec.dice)
         mod = re.search(r"([+-])(\d+)$", rec.side)          # the side's modifier (2D6-2), shown as typed
@@ -35,6 +38,9 @@ def _lines(rec: SanityLoss, lang: str, reduced=None, insanity_line: bool = True)
     lines = [render("rs3_head", lang, name=rec.investigator_name, campaign=rec.campaign_name, roll=rec.roll_id,
                     result=render(f"rs3_result_{result}", lang)),
              _dice_line(rec, lang)]
+    if getattr(rec, "halved_from", None) is not None:   # batch 16 N-4 (Keeper Rulebook p. 169)
+        half = rec.uncut if rec.uncut is not None else rec.loss
+        lines.append(render("b16n_hardened_halved", lang, name=rec.investigator_name, rolled=rec.halved_from, loss=half))
     if rec.creature is not None:                        # lane IN: getting used to a horror (Keeper Rulebook p. 169)
         kept = rec.lost                                 # after a reduction with Luck, what is left of it
         if reduced is not None and getattr(reduced, "sanity_loss_after", None) is not None:
@@ -65,6 +71,8 @@ def _lines(rec: SanityLoss, lang: str, reduced=None, insanity_line: bool = True)
         lines.append(f"• {line}")
     if lost >= SANITY_REMINDER_LOSS and insanity_line:     # lane S2: False when the post carries Roll INT
         lines.append(render("qa_san_insanity", lang, loss=lost))
+    if getattr(rec, "hardened_set", False):             # batch 16 N-4: said once, on the loss that set it
+        lines.append(render("b16n_hardened_set", lang, name=rec.investigator_name))
     if rec.failed:
         lines.append(render("rs3_involuntary", lang))
     return lines

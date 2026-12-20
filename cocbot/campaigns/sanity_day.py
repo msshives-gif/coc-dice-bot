@@ -807,6 +807,8 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
             if fresh.san is not None and int(fresh.san) <= 0:        # fix FX2: Sanity 0 means permanent here too
                 permanent = not _set(svc, actor_id, campaign_id, iid, PERMANENT, render("s2_cond_permanent", "en"),
                                      int(lowered), True).held
+        from cocbot.campaigns import hardened as H          # batch 16 N-4: Cthulhu Mythos now above Sanity
+        H.check(svc, campaign_id, iid, actor_id)
     except Exception:
         conn.rollback()
         raise

@@ -37,6 +37,9 @@ from cocbot.i18n import Msg, localize, render
 ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER = "keeper", "assistant", "player"
 KEEPER_ROLES = (ROLE_KEEPER, ROLE_ASSISTANT)
 RESOURCES = ("hp", "mp", "san", "luck")
+# batch 16 N-2: the most magic points a Keeper's change may set (Keeper Rulebook p. 176: points from outside may sit above
+# a fifth of POW; three digits, as the adjust grammar reads them; the bot's own ceiling)
+MP_CEILING = 999
 RECOVERY_EVENT = "pulp_recover_luck"    # lane Lk: a Luck recovery's gain (Pulp or standard 7e), Keeper-revertible
 # fix run FX13K, K-4 and K-6: a Sanity change outside any game day (self-help's downtime, a Keeper's change lowering the
 # maximum): written and revertible like a resource line, but no game day counts it and it brings no insanity check
@@ -722,8 +725,9 @@ class CampaignService:
             maximum = resource_max(inv, field)
             if maximum is None:
                 raise InvalidState(Msg("resource_unknown_max", field=field.upper()))
-            if not isinstance(new, int) or not 0 <= new <= maximum:
-                raise ValidationError(Msg("resource_out_of_range", field=field.upper(), max=maximum,
+            top = MP_CEILING if field == "mp" else maximum      # batch 16 N-2: a Keeper's change, above the maximum
+            if not isinstance(new, int) or not 0 <= new <= top:
+                raise ValidationError(Msg("resource_out_of_range", field=field.upper(), max=top,
                                           value=new))
             old = resource_value(inv, field)
             if old != new:
@@ -934,8 +938,8 @@ class CampaignService:
                                                             expected=ev.new_value), ev))
                 old = None if ev.old_value in (None, "None") else int(ev.old_value)
                 maximum = resource_max(entry.investigator, ev.field)
-                if old is not None and maximum is not None:     # lane Un fix, F3: never above a lowered maximum
-                    old = min(old, maximum)
+                if old is not None and maximum is not None and ev.field != "mp":     # lane Un fix, F3: never above a
+                    old = min(old, maximum)     # lowered maximum; batch 16 N-2: magic points may stand above it
                 self._set_value(campaign_id, ev.investigator_id, ev.field, old)
                 new_id = self._log(campaign_id, actor_id, "revert", ev.investigator_id, ev.field, current, old,
                                    reason, reverts=ev.id)
@@ -1160,6 +1164,7 @@ class CampaignService:
                 raise InvalidState(Msg("rules_ruleset_mixed", ruleset=new.ruleset,
                                        who=", ".join(inv.name for inv in others)))
         self.last_marks_removed, self.last_unfit = (), []
+        self.last_hardened = []
         with self._tx():
             self.conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) "
                               "VALUES (?, ?, ?, ?)", (int(campaign_id), version + 1, new.to_json(), str(actor_id)))
@@ -1168,9 +1173,13 @@ class CampaignService:
                 from cocbot.pulp.states import drop_unfit_all, ruleset_changed
                 self.last_marks_removed = ruleset_changed(self, campaign_id, new.ruleset, actor_id)
                 self.last_unfit = drop_unfit_all(self, campaign_id, actor_id)     # fix FX2: either way
+            if new.mythos_hardened and not current.mythos_hardened:     # batch 16 N-4: the condition read now
+                from cocbot.campaigns.hardened import check_all
+                self.last_hardened = check_all(self, campaign_id, actor_id)
         return version + 1, new
 
     last_marks_removed: Tuple[str, ...] = ()
+    last_hardened: list = []    # batch 16 N-4: the participants the option, switched on, marked Mythos Hardened
     last_unfit: list = []       # fix FX2: (name, hit points, keys) of the marks a ruleset change left unfit
 
     # --- campaign context for players ------------------------------------------------------------

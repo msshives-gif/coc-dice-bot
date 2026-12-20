@@ -596,6 +596,9 @@ class AdjustModal(KeeperModal):
             if typed[0] == "-":
                 losses[f] = int(typed[1:])
             top = self.maxima.get(f)
+            if f == "mp":                       # batch 16 N-2: a Keeper's change may go above the maximum
+                from cocbot.campaigns.service import MP_CEILING
+                top = MP_CEILING
             values[f] = max(0, values[f] if top is None else min(top, values[f]))
         return losses
 
@@ -617,6 +620,9 @@ class AdjustModal(KeeperModal):
                  reason=why) + _state_text(svc.last_states, self.ctx.lang)
         if zero and not svc.last_states:        # a hit on a hero at 0 that changes no state says so
             post += "\n" + t(self.ctx, "s1_zero_nothing", name=self.name, loss=zero)
+        for c in changes:                       # batch 16 N-2: magic points above the maximum (Keeper Rulebook p. 176)
+            if c.field == "mp" and c.maximum is not None and c.new > c.maximum and (c.old is None or c.new > c.old):
+                post += "\n" + t(self.ctx, "b16n_mp_above", new=c.new, max=c.maximum)
         if zero or any(c.field == "hp" and c.new < c.old for c in changes):      # lane CB: the sheet's armour, said
             from apps.discord_bot.combat_views import armour_note
             note = armour_note(svc.conn, self.investigator_id, self.name, self.ctx.lang)
@@ -663,6 +669,8 @@ def keeper_change_text(conn, res, keeper: object, lang: str) -> str:
             lines.append(render("sw_k_kc_san_lowered", code, name=res.name))
         if getattr(res, "permanent", False):          # fix run FX13K, K-2: Sanity 0 holds Permanently insane
             lines.append(render("fx13k_kc_permanent", code, name=res.name))
+        if getattr(res, "hardened", False):           # batch 16 N-4: Cthulhu Mythos now above Sanity
+            lines.append(render("b16n_hardened_set", code, name=res.name))
         lines.append(render("sw_k_kc_not_revertible", code, old=res.old))
         if getattr(res, "lines", ()):                  # fix run FX13K, K-6: what it lowered is reverted from History
             from cocbot.ui.keeper_text import resource_name

@@ -491,11 +491,11 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
     from cocbot.mechanics import generation
     chars: Dict[str, object] = {}
     for c, v in read.chars.items():
-        if generation.CHARACTERISTIC_MIN <= v <= generation.CHARACTERISTIC_MAX:
+        top = generation.characteristic_max(c, True)      # batch 16 N-3: POW and SIZ above 99 read back
+        if generation.CHARACTERISTIC_MIN <= v <= top:
             chars[c] = v
         else:
-            note(None, "b16i_n_range", where=c, value=v, lo=generation.CHARACTERISTIC_MIN,
-                 hi=generation.CHARACTERISTIC_MAX)
+            note(None, "b16i_n_range", where=c, value=v, lo=generation.CHARACTERISTIC_MIN, hi=top)
     luck = read.current.get("luck")
     if luck is not None:
         if generation.LUCK_MIN <= luck <= generation.LUCK_MAX:

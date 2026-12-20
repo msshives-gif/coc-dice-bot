@@ -40,6 +40,17 @@ ROLL_FORMULAS: Dict[str, str] = {
 # the rules use it (e.g. STR 0 = cannot stand).
 CHARACTERISTIC_MIN = 0
 CHARACTERISTIC_MAX = 99
+# Batch 16 N-3: after creation, POW and SIZ may go above 99 (Keeper Rulebook p. 37: human POW can exceed 100, some humans
+# exceed SIZ 99; p. 179: POW rises in play). The bot's own ceiling for both is 200: above the heaviest human the page
+# lists (SIZ 180) and well past what a human's POW reaches, while keeping a sheet's numbers within three digits.
+ABOVE_99 = ("POW", "SIZ")
+ABOVE_99_MAX = 200
+
+
+def characteristic_max(key: str, finished: bool) -> int:
+    """The highest value a characteristic may be given: 99, or ABOVE_99_MAX for POW and SIZ of a finished investigator
+    (creation keeps 99)."""
+    return ABOVE_99_MAX if finished and str(key).upper() in ABOVE_99 else CHARACTERISTIC_MAX
 LUCK_MIN = 0
 LUCK_MAX = 99
 

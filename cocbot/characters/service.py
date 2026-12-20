@@ -560,9 +560,10 @@ class InvestigatorService:
                 k = key.upper()
                 if k == "LUCK":
                     changes["luck"] = parse_int(raw, "Luck", generation.LUCK_MIN, generation.LUCK_MAX)
-                elif k in CHAR_COLUMNS:
+                elif k in CHAR_COLUMNS:         # batch 16 N-3: POW and SIZ above 99 after creation
                     changes[CHAR_COLUMNS[k]] = parse_int(
-                        raw, k, generation.CHARACTERISTIC_MIN, generation.CHARACTERISTIC_MAX
+                        raw, k, generation.CHARACTERISTIC_MIN,
+                        generation.characteristic_max(k, inv.status == STATUS_READY or bool(inv.imported_sheet))
                     )
                 else:
                     raise ValidationError(f"Unknown characteristic {key!r}.")
@@ -1021,6 +1022,8 @@ class InvestigatorService:
             label, column, maximum = limits[key]
             if maximum is None:
                 raise InvalidState(f"Enter characteristics before tracking {label}.")
+            if key == "mp" and inv.mp_current is not None:      # batch 16 N-2: points above the maximum may be kept
+                maximum = max(maximum, int(inv.mp_current))
             n = parse_int(raw, label, 0, maximum)
             if n is None and inv.status == STATUS_DRAFT:
                 # closing sweep P, P-4: on a draft a blank box keeps following the starting value (NULL: full HP and
@@ -1282,8 +1285,11 @@ def _clamp_resources_for(inv: Investigator, char_changes: Mapping[str, object]) 
     d = compute_derived(merged, age=inv.age, cthulhu_mythos=inv.skills.get("cthulhu_mythos", 0),
                         ruleset=ruleset, low_pulp_hp=low_pulp_hp)
     out: Dict[str, object] = {}
+    before = inv.derived().mp_max
     for column, current, maximum in (("hp_current", inv.hp_current, d.hp_max),
                                      ("mp_current", inv.mp_current, d.mp_max)):
+        if column == "mp_current" and current is not None and before is not None and current > before:
+            continue        # batch 16 N-2: magic points above the maximum stay until spent (Keeper Rulebook p. 176)
         if current is not None and maximum is not None and current > maximum:
             out[column] = maximum
     return out

@@ -46,7 +46,8 @@ PDF_BOXES = {S.MAJOR_WOUND: "attribute_major_wound_check", S.UNCONSCIOUS_ZERO: "
              S.UNCONSCIOUS_CON: "attribute_unconsious_check", S.DYING: "attribute_dying_check",
              "temporary": "attribute_sanity_temporary_insanity_check",
              "indefinite": "attribute_sanity_indefinite_insanity_check"}
-PHOBIA_HEADS = ("phobia", "mania")              # a typed condition naming one (a bout table's "Phobia: spiders"; ours)
+PHOBIA_HEADS = ("phobia", "mania")
+HARDENED = "mythos_hardened"                    # batch 16 N-4 (cocbot.campaigns.hardened.HARDENED)              # a typed condition naming one (a bout table's "Phobia: spiders"; ours)
 
 
 @dataclass(frozen=True)
@@ -85,7 +86,7 @@ def travels(state_key: Optional[str], bot_key: Optional[str]) -> bool:
     if state_key is not None:
         return state_key in S.KEYS
     if bot_key is not None:
-        return bot_key in INSANITIES
+        return bot_key in INSANITIES or bot_key == HARDENED     # batch 16 N-4: Mythos Hardened travels too
     return True                     # a condition a Keeper typed
 
 
@@ -213,6 +214,11 @@ def arrive(svc, campaign_id: int, investigator_id: int, actor_id: object, join_e
                     S._add(svc, campaign_id, investigator_id, m.state_key, actor_id, None, who)
                 else:
                     states_std._add(svc, campaign_id, investigator_id, m.state_key, actor_id, None, who)
+                _tag(conn, campaign_id, investigator_id, tag)
+        elif m.bot_key == HARDENED:                 # batch 16 N-4: set as the bot sets it, once
+            from cocbot.campaigns import hardened
+            if not hardened.held(conn, campaign_id, investigator_id):
+                hardened.add(svc, campaign_id, investigator_id, actor_id)
                 _tag(conn, campaign_id, investigator_id, tag)
         elif m.bot_key is not None:
             # fix run FX14M, B-4: every temporary insanity arrives (each with its own hours); an indefinite or a

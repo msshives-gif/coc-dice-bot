@@ -100,6 +100,7 @@ def readout_text(ro: Readout, lang: str) -> str:
         help_lines.append(render("fx15p_help_group", lang))
     if ro.sanity:
         help_lines.append(render("b15r_help_san", lang))
+        help_lines.append(render("b16n_help_award", lang))
     if ro.no_dice:
         help_lines.append(render("b15r_help_no_dice", lang))
     if len(ro.rows) > SELECT_MAX:
@@ -188,6 +189,8 @@ class LossModal(discord.ui.Modal):
             await reply_error(interaction, e, self.panel.ctx)
             return
         self.panel.loss = " ".join(str(self.loss.value).split())
+        dropped = self.panel.award                      # batch 16 N-1: a loss and an award are two kinds of prompt
+        self.panel.award = None
         from cocbot.campaigns.sanity_used import creature_shown, shown_as
         typed = creature_shown(getattr(self.creature, "value", None))
         with get_conn(self.panel.ctx.db_path) as conn:      # the campaign's own spelling when it names one used
@@ -195,6 +198,38 @@ class LossModal(discord.ui.Modal):
         text = render("b15r_loss_set", lang, loss=self.panel.loss)
         if self.panel.creature:
             text += "\n" + render("b16p1_loss_creature", lang, creature=self.panel.creature)
+        if dropped:
+            text += "\n" + render("b16n_award_dropped", lang, award=dropped)
+        await _private(interaction, text)
+
+
+class AwardModal(discord.ui.Modal):
+    """Batch 16 N-1: a Sanity award for the prompt (Keeper Rulebook p. 167: the same dice for everyone, each rolls their
+    own), as dice or a number in the notation one side of a loss takes (`1D6`, `2D10`, `3`)."""
+
+    def __init__(self, panel: "ReadoutView"):
+        from cocbot.campaigns.sanity_loss import MAX_LOSS_TEXT
+        super().__init__(title=label("b16n_award_title", panel.ctx.lang, 45))
+        self.panel = panel
+        self.award = discord.ui.TextInput(label=label("b16n_award_field", panel.ctx.lang, 45), placeholder="1D6",
+                                          max_length=MAX_LOSS_TEXT, default=panel.award or None)
+        self.add_item(self.award)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        from cocbot.campaigns.party import parse_award
+        lang = self.panel.ctx.lang
+        if not await self.panel._gate(interaction):
+            return
+        try:
+            side = parse_award(self.award.value)
+        except CharacterError as e:
+            await reply_error(interaction, e, self.panel.ctx)
+            return
+        dropped = self.panel.loss
+        self.panel.award, self.panel.loss, self.panel.creature = side.text, None, None
+        text = render("b16n_award_set", lang, award=side.text)
+        if dropped:
+            text += "\n" + render("b16n_loss_dropped", lang, loss=dropped)
         await _private(interaction, text)
 
 
@@ -208,6 +243,7 @@ class ReadoutView(OwnedView):
         self.picked: List[int] = []
         self.difficulty, self.bp, self.loss = "regular", 0, None
         self.creature: Optional[str] = None             # batch 16 P1-1: the creature the loss is to (optional)
+        self.award: Optional[str] = None                # batch 16 N-1: a Sanity award instead of a Sanity roll
         lang = ctx.lang
         rows = ro.rows[:SELECT_MAX]
         self.pick = discord.ui.Select(placeholder=label("b15r_pick_ph", lang, 150), min_values=1,
@@ -235,6 +271,7 @@ class ReadoutView(OwnedView):
             self.group_button = self._button("b15r_btn_group", self._group, discord.ButtonStyle.success, "🍀")
         if ro.sanity:
             self.loss_button = self._button("b15r_btn_loss", self._set_loss, discord.ButtonStyle.secondary, "🧠")
+            self.award_button = self._button("b16n_btn_award", self._set_award, discord.ButtonStyle.success, "🎁")
 
     def _button(self, code: str, callback, style, emoji: str) -> discord.ui.Button:
         b = discord.ui.Button(label=label(code, self.ctx.lang, 80), style=style, emoji=emoji, row=3)
@@ -283,6 +320,11 @@ class ReadoutView(OwnedView):
         if not await self._gate(interaction):
             return
         await interaction.response.send_modal(LossModal(self))
+
+    async def _set_award(self, interaction: discord.Interaction) -> None:
+        if not await self._gate(interaction):
+            return
+        await interaction.response.send_modal(AwardModal(self))
 
     # --- the actions ---
     async def _fresh(self, interaction) -> Optional[Readout]:
@@ -387,8 +429,12 @@ class ReadoutView(OwnedView):
         difficulty = "regular" if ro.no_dice else self.difficulty
         bp = 0 if ro.no_dice else self.bp
         loss = self.loss if ro.sanity else None
-        view = PromptView(self.bot, self.ctx.db_path, ro, interaction.user.id, rows, difficulty, bp, loss, group,
-                          down, cannot, self.ctx.lang, creature=self.creature if loss else None, among=among)
+        if ro.sanity and self.award and not group:       # batch 16 N-1: each hero rolls their own award, no SAN roll
+            view = AwardPromptView(self.bot, self.ctx.db_path, ro, interaction.user.id, rows, self.award, down,
+                                   cannot, self.ctx.lang)
+        else:
+            view = PromptView(self.bot, self.ctx.db_path, ro, interaction.user.id, rows, difficulty, bp, loss, group,
+                              down, cannot, self.ctx.lang, creature=self.creature if loss else None, among=among)
         from apps.discord_bot.sanity_day_views import send_parts
         users = [discord.Object(id=int(r.user_id)) for r in rows]
         mentions = discord.AllowedMentions(users=users, everyone=False, roles=False)
@@ -734,6 +780,115 @@ class PromptView(discord.ui.View):
                 log.warning("campaign %s: could not post a prompt's Sanity loss", self.ro.campaign_id)
 
 
+class AwardPromptView(PromptView):
+    """Batch 16 N-1: the public award prompt (Keeper Rulebook p. 167). No Sanity roll: each prompted player's press rolls
+    their own award and adds it through /adjust's writer (cocbot.campaigns.party.award: the cap at that hero's maximum,
+    the refusal while Permanently insane, the History line); a Keeper's press makes it for an absent player (the
+    post names the Keeper). Once per player, as the roll prompt."""
+
+    def __init__(self, bot, db_path: str, ro: Readout, keeper_id: object, rows: List[Row], award_text: str,
+                 down: List[Row], cannot: List[Row], lang: str):
+        super().__init__(bot, db_path, ro, keeper_id, rows, "regular", 0, None, False, down, cannot, lang)
+        self.award = award_text
+        self.results: Dict[str, str] = {}               # user id -> the hero's line on the post (in the post's language)
+        self.roll_button.label = label("b16n_btn_roll_award", lang, 80)
+        self.roll_button.emoji = "🎁"
+
+    def text(self) -> str:
+        lang = self.lang
+        who = ", ".join(f"<@{r.user_id}> (**{r.name}**)" for r in self.prompted.values())
+        lines = [render("b16n_prompt", lang, keeper=mention(self.keeper_id), award=self.award, who=who)]
+        if self.down:
+            lines.append(render("b15r_left_out", lang, people=_names(self.down, lang, marks=True)))
+        if self.cannot:
+            lines.append(render("b15r_not_prompted_cannot", lang, people=_names(self.cannot, lang)))
+        lines += [self.results[u] for u in self.prompted if u in self.results]
+        waiting = [f"**{row.name}**" for u, row in self.prompted.items() if self.rolled.get(u) is None]
+        if waiting and self.results:
+            lines.append(render("b15r_waiting", lang, list=", ".join(waiting)))
+        if not waiting:
+            lines.append(render("b16n_all_awarded", lang))
+        return "\n".join(lines)
+
+    def _done(self, uid: str, lang: str) -> Optional[str]:
+        """The award of prompted player uid already rolled (said with what it gave), else None."""
+        if self.rolled.get(uid) is None or uid not in self.results:
+            return None
+        return render("b16n_award_already", lang, name=self.prompted[uid].name)
+
+    def _refusal(self, uid: str, lang: Optional[str] = None) -> Optional[str]:
+        if uid in self.prompted:
+            with get_conn(self.db_path) as conn:
+                from cocbot.preferences import get_language
+                done = self._done(uid, lang or get_language(conn, uid, None))
+            if done is not None:
+                return done
+        return super()._refusal(uid, lang)
+
+    def _keeper_refusal(self, keeper: object, uid: str, lang: str) -> Optional[str]:
+        if self._is_keeper(str(keeper)) and self._done(uid, lang) is not None:
+            return self._done(uid, lang)
+        return super()._keeper_refusal(keeper, uid, lang)
+
+    async def _roll(self, interaction: discord.Interaction) -> None:
+        uid = str(interaction.user.id)
+        self._channel = getattr(interaction, "channel_id", None)
+        lang = _lang(self.db_path, interaction)
+        if uid not in self.prompted and self._is_keeper(uid):      # a Keeper's press: for a player not here
+            await self._keeper_press(interaction)
+            return
+        why = self._refusal(uid)
+        if why is not None:
+            await _private(interaction, f"⚠️ {why}")
+            return
+        prompt = SimpleNamespace(message=getattr(interaction, "message", None) or self.message)
+        await self._give(interaction, uid, interaction.user.id, prompt, lang)
+
+    async def _keeper_roll(self, interaction, uid: str, prompt, lang: str) -> None:
+        why = self._keeper_refusal(interaction.user.id, uid, lang)
+        if why is not None:
+            await _private(interaction, f"⚠️ {why}")
+            return
+        await self._give(interaction, uid, interaction.user.id, prompt, lang)
+
+    async def _give(self, interaction, uid: str, actor: object, prompt, lang: str) -> None:
+        """The award written (one transaction, before any Discord call), then said in the open and on the post."""
+        from cocbot.campaigns.party import award
+        row = self.prompted[uid]
+        self.rolled[uid] = None                         # a second press while this one runs is refused
+        try:
+            with get_conn(self.db_path) as conn:
+                got = award(conn, actor, int(self.ro.campaign_id), int(row.investigator_id), uid, self.award)
+        except CharacterError as e:
+            del self.rolled[uid]
+            reason = localize(e.args[0] if e.args else e, lang)
+            await _private(interaction, f"⚠️ {render('b16n_award_refused', lang, name=row.name, reason=reason)}")
+            return
+        self.rolled[uid] = got.event_id or 0
+        by = None if str(actor) == uid else mention(actor)
+        self.results[uid] = award_line(got, self.lang, by)
+        text = award_line(got, lang, by)
+        try:
+            await interaction.response.send_message(text[:TEXT_MAX], allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException:                   # written already: the post below still shows it
+            log.warning("campaign %s: could not post a Sanity award", self.ro.campaign_id)
+        await self._redraw(prompt)
+
+
+def award_line(got, lang: str, by: Optional[str] = None) -> str:
+    """Batch 16 N-1: one hero's award as the post shows it: what they rolled and the Sanity it gave, and, where the
+    maximum (99 less Cthulhu Mythos) cut it, how much was actually gained."""
+    rolled = "+".join(str(d) for d in got.dice) if len(got.dice) > 1 else ""
+    shown = f"{got.total}" + (f" ({rolled})" if rolled else "")
+    line = render("b16n_award_line", lang, name=got.name, award=got.typed, rolled=shown, old=got.old, new=got.new,
+                  max=got.maximum, gained=got.gained)
+    if got.total > 0 and got.cut:
+        line += " " + render("b16n_award_cut", lang, gained=got.gained, max=got.maximum)
+    if by:
+        line += " " + render("b16n_award_by", lang, keeper=by)
+    return line
+
+
 class KeeperWhichView(discord.ui.View):
     """Batch 15 J-4: which prompted player a Keeper's press rolls for (those not yet rolled); answered once."""
 
@@ -759,4 +914,4 @@ class KeeperWhichView(discord.ui.View):
         await self.prompt_view._keeper_roll(interaction, str(values[0]), self.prompt, self.lang)
 
 
-__all__ = ["KeeperWhichView", "PromptView", "ReadoutView", "party_command", "readout_text"]
+__all__ = ["AwardModal", "AwardPromptView", "KeeperWhichView", "PromptView", "award_line", "ReadoutView", "party_command", "readout_text"]

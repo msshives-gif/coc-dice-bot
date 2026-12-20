@@ -260,7 +260,8 @@ class InputTests(RsBase):
         call = self.adjust(hp="-3", san="abc")
         self.assertEqual(play.text_of(call), invalid("SAN"))
         self.assertEqual(self.snapshot(), before)
-        for call in (self.adjust(hp="-3", mp="10"), self.kadjust(hp="-3", mp="10")):
+        # batch 16 N-2: only the player's /adjust stops at the maximum; a Keeper may set magic points above it
+        for call in (self.adjust(hp="-3", mp="10"),):
             self.assertEqual(play.text_of(call), out_of_range("MP", 9, 10))
             self.assertEqual(self.snapshot(), before)
         # no field at all

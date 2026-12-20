@@ -1155,6 +1155,9 @@ campaign holds on a participant belong to the investigator, not the campaign:
 - Existing data: marks of participants who were already in a campaign when this was built stay there; marks left
   behind in a campaign before it (by a hero who left earlier) stay in that campaign and are not carried.
 
+- Batch 16 N-4: the Mythos Hardened mark (docs/CAMPAIGNS.md "Mythos Hardened") travels too and arrives as the bot sets
+  it, once; it halves losses only in a campaign whose switch is on.
+
 ### Rolls the bot judges
 
 Keeper Rulebook p. 99; Pulp Cthulhu pp. 60-61. Code: `cocbot/pulp/judged.py`. The bot reads these CON rolls when they
@@ -1486,6 +1489,26 @@ and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets
 | 4.4 | Psychic skill costs in magic points: Clairvoyance 1D6+1 (5 more to push), Divination 1D6, Medium 1D10, Psychometry 1D6+4, Telekinesis 1 per object or per point of armour | 83-85 | assist (the costs are data beside the talent, `data/pulp/talents.json` `psychic_costs`; a psychic-skill check by a hero with Psychic Power, success or failure, carries **Pay the cost** for its roller, 30 minutes, once: the bot rolls the cost in the open, lowers MP (in a campaign through `/adjust`'s writer, posted and in the history; otherwise on the sheet) and posts the cost and MP old → new. Telekinesis's cost depends on the task, so the button asks for the amount. A failed skill roll still costs (p. 83): its button stays, and the roll's message and the payment say the power did not work. A cost above the MP left (p. 83) takes nothing at first: the post gives the cost, the MP left and the part that would come from hit points, and carries **Roll CON** for the roller (an ordinary CON check, posted as `/check` posts it, its result read once; B14 L-3, batch 15 J-1: Luck and Push are offered on it as on any CON check, and a failure Luck or a push makes a success is settled again as a success, once, "Rolls the bot judges"). A success: MP to 0 and the rest off HP, in a campaign through the same writer in one transaction (logged, revertible, and one hit for the wound states and their buttons); the power works (after a failed skill roll the post says the HP were lost for nothing). A failure: the hero falls unconscious (in a Pulp campaign the bot marks Unconscious, as a failed wound CON roll does; on a personal sheet in words only), the power does not work, no HP are lost, and MP go to 0 (ours: the book says the points are exhausted and does not say they are kept). The roll's message, its `/rolls roll:N` detail and the history reasons say what was paid in MP and HP, or that the hero passed out. A pushed Clairvoyance roll's button charges the 5 for pushing; a pushed roll of a power with no push cost has no button, the use being paid from the first roll: ours. Lane Wn: a psychic-skill check by a Pulp hero without Psychic Power is rolled as before, gets no button, and its message says the talent is missing; in a campaign it also writes one history line for the Keeper, a pushed roll too. Batch 14, D-2: a failed Telekinesis check that can still be pushed says in one line that its use as armour is not pushed (p. 85); **Push** stays for its other uses, the bot not knowing which use was meant, section 7) |
 | 4.5 | Psychic attacks (POW against POW, 1D10 magic points), possession | 85-86 | ref |
 | 4.6 | Weird science gadgets: build difficulty tiers and sample gadgets | 86-88 | none |
+
+### Magic points above the maximum; POW and SIZ above 99 (batch 16 N-2, N-3)
+
+- **Magic points** (Keeper Rulebook p. 176: points gained from outside may stand above a fifth of POW; they can be spent,
+  and what is above the maximum does not come back by itself). A Keeper's change (`/keeper adjust mp:`, the Console's
+  Adjust form) may take magic points above the maximum, up to 999 (three digits, as the adjust grammar reads them: the
+  bot's own ceiling); its post says they are above the maximum and will not come back once spent. A player's own
+  `/adjust` gain still stops at the maximum (above it already: at the points held), and spending from above it works as
+  usual. Every place that shows magic points shows the number held (the sheet, the Console, the PDF), `12/9`; a psychic
+  power's cost is paid from them; a History revert puts back the value the line replaced, above the maximum too. A
+  characteristic change keeps points already above the old maximum (the bot's reading); points at or below it are
+  lowered to a lower new maximum as before. The bot does not regenerate magic points, so it never refills above the
+  maximum.
+- **POW and SIZ** (Keeper Rulebook p. 37: human POW can exceed 100, some humans exceed SIZ 99; p. 179: POW rises in play).
+  Creation keeps 0 to 99. After creation, a Keeper's `/keeper change` and the sheet editor take POW and SIZ up to 200
+  (the bot's ceiling: above the heaviest human the page lists, SIZ 180, and well past any human POW, keeping three
+  digits); the other characteristics stay at 99. What follows from them follows as for any change: magic points and their
+  maximum, hit points, damage bonus and Build (the table's step of one more D6 and Build per 80 points continues), MOV.
+  The PDF prints them, and `/character import` reads them back (an imported sheet's draft takes them up to 200: the bot's
+  reading, an imported sheet being one made elsewhere).
 
 ## 5. Keeper-side material (chapters 9 and 15)
 
@@ -2158,3 +2181,13 @@ Other limits:
   damage are the Keeper's (the bot does not compare a combined roll with an opposed one). A combined roll is never an
   opposed roll, an attack, or a declared or after-roll talent; a CON roll the bot judges (docs "Rolls the bot judges")
   made as a combined roll follows the verdict. Only two subjects: three or more are made as two rolls by the Keeper.
+- batch 16, lane N (Sanity awards, magic points, POW and SIZ, Mythos Hardened; accepted): a Luck roll of 01 still says to
+  roll the POW improvement by hand (Keeper Rulebook p. 179; not built: the press belongs on the roll's own post, whose
+  view another lane was changing); a Pulp table result that raises POW still stops at 99; a player's `/adjust` gain on
+  magic points already above the maximum says "already at the maximum"; Mythos Hardened halves the losses the bot
+  rolls (the Sanity loss form, a party prompt's loss) and `/pulp sanity`'s, not those written another way (self-help's
+  failed roll, a Psychoanalysis fumble, a Pulp table result, an insane talent's automatic point, a loss typed as a
+  number, which carries a line saying the hero is hardened); a hero who becomes hardened through a Mythos gain from
+  "The Mythos caused it" is marked, but that post does not say so; an award refused while Permanently insane leaves
+  the player awaited on the prompt, and the award is rolled again from scratch once the mark is lifted; an award's
+  Sanity line is an ordinary `resource` line, so it counts in the game day like any other gain.

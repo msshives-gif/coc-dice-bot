@@ -18,6 +18,7 @@ from typing import Callable, List, Mapping, Optional, Tuple
 
 from cocbot.campaigns.service import (
     KEEPER_ROLES,
+    MP_CEILING,
     QUIET_REF,
     RESOURCES,
     Campaign,
@@ -70,6 +71,10 @@ class QuickResult:
     hp_event_id: Optional[int] = None   # lane S1: the campaign event of the HP change (the hit), when one was written
     san_event: Optional[int] = None     # lane S2: the SAN change's campaign event (cocbot.campaigns.sanity_day)
     zero_hit: Optional[int] = None      # a hit on someone already at 0 hit points: its size (judged, not written)
+    # batch 16 N-4 (cocbot.campaigns.hardened): the hero held Mythos Hardened when a Sanity loss was written as typed,
+    # and the loss written now set the mark
+    hardened: bool = False
+    hardened_set: bool = False
 
     @property
     def written(self) -> bool:
@@ -95,9 +100,11 @@ def _relative(text: Optional[str]) -> bool:
 
 def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                  raw: Mapping[str, Optional[str]], reason: Optional[str] = None, quiet: bool = False,
-                 after: Optional[After] = None) -> QuickResult:
+                 after: Optional[After] = None, mp_over: bool = False) -> QuickResult:
     """The writer. ``raw`` maps hp/mp/san/luck to the text typed (None or blank: the field is left alone).
-    ``after`` (lane Rs3) runs last inside the same transaction, with what was read and the changes written."""
+    ``after`` (lane Rs3) runs last inside the same transaction, with what was read and the changes written.
+    ``mp_over`` (batch 16 N-2, a Keeper's change): magic points may go above the maximum, up to MP_CEILING (Keeper
+    Rulebook p. 176); otherwise a gain stops at the maximum, or at the points held when they are above it already."""
     svc = CampaignService(conn)
     if conn.in_transaction:
         conn.commit()
@@ -120,12 +127,15 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
             old = current[field]
             if old is None:
                 raise InvalidState(Msg("resource_unknown_max", field=field.upper()))
+            top = maximum
+            if field == "mp":           # batch 16 N-2: points above the maximum (Keeper Rulebook p. 176)
+                top = MP_CEILING if mp_over else max(maximum, old)
             if _relative(given[field]):
                 asked: Optional[int] = target - old
-                new = max(0, min(maximum, target))
+                new = max(0, min(top, target))
             else:
-                if not 0 <= target <= maximum:
-                    raise ValidationError(Msg("resource_out_of_range", field=field.upper(), max=maximum,
+                if not 0 <= target <= top:
+                    raise ValidationError(Msg("resource_out_of_range", field=field.upper(), max=top,
                                               value=target))
                 asked, new = None, target
             if new != old or asked:             # lane Un-c: a change fully stopped at a bound is listed too
@@ -165,13 +175,18 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                 states = after_hp(svc, camp.id, inv.id, c.old, c.new, c.maximum, actor_id, ev, c.loss or None)
             elif c.field == "san":              # lane S2
                 san_event = ev
+        lost = any(c.field == "san" and c.applied < 0 for c in changes)
+        from cocbot.campaigns import hardened as H          # batch 16 N-4: read before the loss's own check
+        was_hardened = lost and H.applies(conn, camp.id, inv.id)
         if after is not None:
             after(svc, camp, inv, tuple(changes))
+        hardened_set = lost and H.check(svc, camp.id, inv.id, actor_id)
     except Exception:
         conn.rollback()
         raise
     conn.commit()
-    return QuickResult(camp, inv, tuple(changes), clean, ruleset, states, hp_event, san_event, zero_hit)
+    return QuickResult(camp, inv, tuple(changes), clean, ruleset, states, hp_event, san_event, zero_hit,
+                       was_hardened, hardened_set)
 
 
 # --- who may act --------------------------------------------------------------------------------------------------
@@ -204,7 +219,7 @@ def keeper_adjust(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     def resolve(svc: CampaignService) -> Tuple[Campaign, Investigator]:
         entry = svc.entry(actor_id, campaign_id, investigator_id)      # Keeper roles; an active participant
         return svc.require_keeper(actor_id, campaign_id), entry.investigator
-    return quick_adjust(conn, actor_id, resolve, raw, reason, quiet)
+    return quick_adjust(conn, actor_id, resolve, raw, reason, quiet, mp_over=True)     # batch 16 N-2
 
 
 def find_investigator(svc: CampaignService, actor_id: object, campaign_id: int, text: object) -> int:

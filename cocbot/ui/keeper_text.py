@@ -40,6 +40,8 @@ def rules_summary(rules: CampaignRules, lang: str) -> str:
         text += " · " + render("sw_p_rules_low_hp", lang)
     if rules.ruleset != PULP and rules.luck_spending:                # lane Lk: standard 7e Luck recovery comes with it
         text += " · " + render("lk_rules_recovery", lang)
+    if getattr(rules, "mythos_hardened", False):                     # batch 16 N-4: said only when on
+        text += " · " + render("b16n_rules_hardened", lang)
     return text
 
 

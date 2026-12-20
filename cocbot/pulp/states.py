@@ -674,6 +674,9 @@ def condition_name(state_key: Optional[str], bot_key: Optional[str], label: str,
         if lang == "both":
             return {c: render(f"s2_cond_{bot_key}", c, **params) for c in ("en", "zh")}
         return render(f"s2_cond_{bot_key}", lang, **params)
+    if bot_key == "mythos_hardened":            # batch 16 N-4 (cocbot.campaigns.hardened)
+        return {c: render("b16n_cond_hardened", c) for c in ("en", "zh")} if lang == "both" else \
+            render("b16n_cond_hardened", lang)
     from cocbot.pulp import amnesia             # lane Am: talents suspended by Amnesia
     if bot_key == amnesia.KEY:
         rounds = amnesia.rounds_of(label)

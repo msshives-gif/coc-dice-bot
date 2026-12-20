@@ -438,7 +438,8 @@ class HpMpConsistencyRegressionTests(ServiceTestCase):
                           (self.inv.id,))
         self.conn.commit()
         inv = self.svc.get(ALICE, self.inv.id)
-        self.assertEqual((inv.hp, inv.mp), (12, 9))
+        # batch 16 N-2: magic points are shown as stored, above the maximum too (Keeper Rulebook p. 176)
+        self.assertEqual((inv.hp, inv.mp), (12, 50))
 
 
 class HpMpPersistenceRegressionTests(unittest.TestCase):

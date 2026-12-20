@@ -92,6 +92,10 @@ Out of scope here: Luck to halve Sanity loss, Luck in combat (fumble/malfunction
 
 **Idea rolls** (batch 16; Keeper Rulebook pp. 90, 199-200). `/check Idea` (or `灵感`) is rolled against INT as an INT roll is, with no mechanism of its own; the roll's post carries one line in our words saying how an Idea roll differs (the clue comes either way, the result says how; the highest INT rolls; Hard by default, Regular or Extreme by how plainly the clue was given). The difficulty stays the one the player asks. The line is on the post as first sent (a redraw after Luck is spent draws the roll from its stored record, which does not keep the typed name: docs/PULP.md section 7).
 
+Batch 16 N-3: POW and SIZ can stand above 99 after creation (docs/PULP.md, "Magic points above the maximum; POW and SIZ
+above 99"); a check against them is made against the value as it stands, so only a fumble fails a Regular POW roll at 100
+or more.
+
 ## 3. Required difficulty
 
 `/check … difficulty:Regular|Hard|Extreme` (default Regular, so existing commands are unchanged).

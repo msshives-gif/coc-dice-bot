@@ -1071,3 +1071,22 @@ Follow the steps in order: each leaves things as the next one expects.
 5. A (Psychic Power, Telekinesis 50, Throw 40): `/check Throw also:Telekinesis` failing on Throw.
    - [ ] Rolled as Telekinesis + Throw, **Pay the cost** offered, no **Push**.
 6. B in Lamp: steps 1 and 2 in 简体中文; after a 20, **Tick**, then **Spend Luck…** to Hard: both ticks stay (standard 7e).
+
+### Batch sixteen, lane N: Sanity awards, magic points, POW and SIZ, Mythos Hardened (K the Keeper, P and Q players; Masks a Pulp campaign at #table with P's Ada (SAN 45, POW 45, Cthulhu Mythos 0) and Q's Erin; Lamp a standard 7e campaign at #lamp)
+
+- K: `/keeper party what:SAN`, **Set an award** `1D6`, **Prompt everyone**. One post pings P and Q with **Roll my award** and
+  says no Sanity roll is made. P presses: P's line shows the roll and SAN 45 → 45+roll; P presses again: "rolled
+  already". K presses: Erin's award is rolled, the line names K. History shows two "Sanity award 1D6 (party prompt)"
+  lines. Set Ada's SAN to 98 and prompt `2D10`: the line says how much the maximum cut. Typing `0/1D6` as an award is
+  refused. Repeat at #lamp.
+- K: `/keeper adjust investigator:Ada mp:+3` at 9/9: MP 12 of 9 with the line about points above the maximum; P:
+  `/adjust mp:+1` stops; `/adjust mp:-2` gives 10. The sheet and the Console show 10/9. Revert the -2 from History: 12.
+- K: `/keeper change investigator:Ada what:POW value:120`: Max MP 24; `what:SIZ value:+90`: HP, damage bonus and Build
+  follow; `what:STR value:120` and `what:POW value:201` are refused. Export the PDF, import it with `/character import`:
+  POW and SIZ come back.
+- K: `/keeper rules mythos_hardened:True`, then `/keeper change investigator:Ada what:Cthulhu Mythos value:50`: the post
+  says Ada is Mythos Hardened. P: `/check SAN` failed, K enters `1/1D6`: the post shows the roll, its halving and SAN;
+  no **Reduce with Luck** (Ada has no Resilient). `/keeper adjust san:-4`: written as typed, with the hardened line. On
+  Erin (SAN 42, Cthulhu Mythos 40): a failed loss of 6 takes her to 36 unhalved and says she is now hardened; the next is
+  halved. Switch the option off and on: the reply names who is marked. Move Ada to another campaign: the mark arrives.
+  Repeat the halving at #lamp.

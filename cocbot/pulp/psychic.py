@@ -322,7 +322,7 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
         old, top = resource_value(inv, "mp"), resource_max(inv, "mp")
         if old is None or top is None:
             raise InvalidState(Msg("resource_unknown_max", field="MP"))
-        old = min(int(old), int(top))
+        old = int(old)                                  # batch 16 N-2: points above the maximum are spent too
         new = old if cost > old else old - cost         # lane Ps: a cost above the points left takes nothing yet
         if new != old:
             touch(conn, inv.id)
@@ -462,7 +462,7 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
         mp, top = resource_value(inv, "mp"), resource_max(inv, "mp")
         if mp is None or top is None:
             raise InvalidState(Msg("resource_unknown_max", field="MP"))
-        mp = min(int(mp), int(top))
+        mp = int(mp)                                    # batch 16 N-2: as stored, above the maximum too
         values = {"mp_current": 0}
         hp_old = hp_new = None
         if passed:

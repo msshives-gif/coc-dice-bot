@@ -114,7 +114,11 @@ class Investigator:
 
     @property
     def mp(self) -> Optional[int]:
-        return self._current(self.mp_current, self.derived().mp_max)
+        """Batch 16 N-2: magic points as stored, even above the maximum (Keeper Rulebook p. 176: points gained from
+        outside may sit above a fifth of POW until spent); NULL means "at maximum"."""
+        if self.mp_current is not None:
+            return int(self.mp_current)
+        return self.derived().mp_max
 
     @property
     def san(self) -> Optional[int]:
