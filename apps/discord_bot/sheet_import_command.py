@@ -75,6 +75,8 @@ async def finish_import(interaction: discord.Interaction, ctx, read: si.SheetRea
     lines: List[str] = [render("b16i_done", lang, name=inv.name, kind=kind)]
     if result.taken_name:
         lines.append(render("b16i_done_taken", lang, taken=result.taken_name, name=inv.name))
+    if result.marks_note:
+        lines.append(localize(result.marks_note, lang))
     if result.notes:
         lines.append(render("b16i_done_notes", lang, n=len(result.notes)))
         lines += [f"- {localize(m, lang, names)}" for m in result.notes[:NOTES_SHOWN]]

@@ -2,7 +2,8 @@
 
 The owner's decision (2026-12-19): the marks a campaign holds on a participant go with the investigator when its
 membership there ends, and arrive in the next campaign it joins. One place holds them between campaigns (the table
-carried_marks, migration 129); take() fills it when a membership ends, arrive() empties it when the investigator joins.
+carried_marks, migration 129); take() fills it when a membership ends, import_boxes() on a new draft from a PDF.
+arrive() transfers the marks the joining campaign uses.
 
 * What travels: the wound marks (Dead, Dying, Unconscious, and in standard 7e Major Wound and Stabilised), the
   insanities the bot set (temporary with its hours, indefinite, permanent) and every condition a Keeper typed (a phobia,
@@ -143,6 +144,26 @@ def names(marks: Sequence[Mark], lang: str, *, compact: bool = False) -> object:
         if n not in out:
             out.append(n)
     return ("、" if lang == "zh" else ", ").join(out)
+
+
+def import_boxes(conn, investigator_id: int, boxes: Sequence[str], hp: Optional[int]) -> Msg:
+    """Inside the new draft's import transaction. Each box has one mark and no source campaign.
+    Only Unconscious at zero HP clears on healing. A tick supplies no temporary insanity duration."""
+    from cocbot.i18n import render
+    unconscious = S.UNCONSCIOUS_ZERO if hp == 0 else S.UNCONSCIOUS_CON
+    labels = {S.MAJOR_WOUND: "b16i_mark_major", unconscious: "b16i_mark_uncon", S.DYING: "b16i_mark_dying",
+              TEMPORARY: "b16i_mark_temp", "indefinite": "b16i_mark_indef"}
+    codes = []
+    for key, code in labels.items():
+        if PDF_BOXES[key] not in boxes:
+            continue
+        codes.append(code)
+        conn.execute("INSERT INTO carried_marks (investigator_id, label, state_key, bot_key, detail) "
+                     "VALUES (?, ?, ?, ?, ?)",
+                     (investigator_id, S.LABELS.get(key) or render(code, "en"), key if key in S.KEYS else None,
+                      key if key in INSANITIES else None, CON_MADE if key == S.MAJOR_WOUND else None))
+    return Msg("fx18k_import_marks", marks={lang: sep.join(render(code, lang) for code in codes)
+                                           for lang, sep in (("en", ", "), ("zh", "、"))})
 
 
 def take(svc, campaign_id: int, investigator_id: int, actor_id: object) -> List[Mark]:
@@ -346,7 +367,7 @@ def pdf_marks(conn, investigator_id: int) -> Tuple[Set[str], List[str], Optional
                                                                              and m.bot_key not in PDF_BOXES))]
     if not rest:
         return boxes, phobias, None
-    return boxes, phobias, render("b14m_pdf_marks" if camp is not None else "b14m_pdf_carried", "en",
+    return boxes, phobias, render("b14m_pdf_marks" if camp is not None else "fx18k_pdf_carried", "en",
                                   marks=names(rest, "en"))
 
 
@@ -356,5 +377,5 @@ def pdf_line(conn, investigator_id: int) -> Optional[str]:
     return pdf_marks(conn, investigator_id)[2]
 
 
-__all__ = ["Arrival", "EVENT", "Mark", "arrive", "arrived_held", "end_lines", "held", "in_force", "leave_line", "names",
-           "note", "pdf_line", "pdf_marks", "preview", "sheet_line", "take", "travels"]
+__all__ = ["Arrival", "EVENT", "Mark", "PDF_BOXES", "arrive", "arrived_held", "end_lines", "held", "import_boxes",
+           "in_force", "leave_line", "names", "note", "pdf_line", "pdf_marks", "preview", "sheet_line", "take", "travels"]

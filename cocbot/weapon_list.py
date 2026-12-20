@@ -72,6 +72,17 @@ def matching(skill: str, name: str) -> Optional[dict]:
     return next((w for w in weapons() if w["skill"] == skill and named(w, name)), None)
 
 
+def long_weapon(skill: str, name: str, entry: Optional[dict] = None) -> bool:
+    """Point-blank range (K p. 127). Use the picked weapon's own skill, even when firing switches skills.
+    The two sawed-off loads are the list's only short shotguns. A folding stock alone doesn't shorten a barrel."""
+    if skill not in ("rifle_shotgun", "bow"):
+        return skill in ("machine_gun", "heavy_weapon", "flamethrower", "artillery")
+    row = entry or matching(skill, name)
+    if row:
+        return row["id"] not in ("g12_sawed", "g12_sawed_slug")
+    return not re.search(r"\bshort\b|\bsaw(?:n|ed)[\s‐‑–—-]*off\b|短管|短枪管|短槍管|[锯鋸]短", name, re.I)
+
+
 def conditions(entry: Optional[dict], lang: str) -> List[str]:
     """Table notes shared by the card and the attack post (K pp. 405-406, P pp. 261-262)."""
     if not entry:
@@ -171,5 +182,5 @@ def sheet_fields(entry: dict, ruleset: Optional[str], lang: str) -> Dict[str, ob
             "db_share": None if writes_db else v["db"]}
 
 
-__all__ = ["RESULTS_MAX", "conditions", "get", "kinds", "matching", "of_kind", "price", "search", "sheet_fields",
-           "values", "weapons"]
+__all__ = ["RESULTS_MAX", "conditions", "get", "kinds", "long_weapon", "matching", "of_kind", "price", "search",
+           "sheet_fields", "values", "weapons"]

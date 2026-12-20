@@ -992,7 +992,7 @@ the same fixed lines, named lines, check boxes, backstory boxes and flows), so t
   and damage-bonus share for the sheet's ruleset; the sheet has no box for them, so the list match is the rule); the
   ten backstory boxes with the starred key connection, My story and gear (less the lines the export
   itself writes there: the marks line and the experience package line; fix run FX15I: the marks line is listed for
-  the Keeper as the ticked boxes are); cash and assets where they are not what
+  the Keeper without creating marks from prose); cash and assets where they are not what
   Credit Rating gives; for Pulp the archetype and the talents with their choices (every talent as a creation talent, **ours**: the
   sheet does not say which were awarded later; an insane talent is listed for the Keeper, not imported).
   Talents set their starting values before skills are read. The bot then matches choices against the draft's
@@ -1057,8 +1057,13 @@ the same fixed lines, named lines, check boxes, backstory boxes and flows), so t
   was kept. The stored record is bounded so it always fits its column: a printed derived value is kept to 60
   characters, and the last notes give way when there is no room, counted in one line Review shows.
 - **No overwrite.** An import only ever makes a new draft. A name the player already uses gets " (imported)" after it,
-  and the reply says so. The marks boxes (Major Wound, Unconscious, Dying, the insanities) are a campaign's to hold:
-  they are not imported, and the reply lists those ticked so the Keeper can set them after the join.
+  and the reply says so. Even an investigator already playing in a campaign keeps its own sheet and marks.
+- **Status boxes.** The reply names the ticks saved with the draft. Major Wound, Unconscious, Dying, Temporary
+  Insanity and Indefinite Insanity each travel once when ticked (see “Marks that travel”). Joining sets the marks
+  that campaign uses and announces them. A Keeper can remove them on the Console. An imported Major Wound,
+  including one added beside Dying in standard 7e, counts as having had its CON roll. We treat Unconscious at
+  0 HP as the kind that clears on healing and otherwise leave it for the Keeper. The temporary insanity box
+  gives no duration, so the bot shows it as unknown.
 - **Said, never silent** (lane B16 P2, the owner's decision: import with a warning and the editor to fix it). The
   Talents box is read one talent a line; on a line, commas and semicolons separate talents only before a choice's
   colon, so "Gadget: Jet Pack, Lucky" is the Gadget with that choice, kept whole, and a warning names Lucky in case it
@@ -2251,7 +2256,7 @@ Other limits:
   fills are read; a scan, a printed-to-PDF copy, an encrypted copy or another layout is refused. Not read: the
   portrait (an image), the fellow investigators' and players' names (a campaign's; a warning when filled), the spending
   level (it follows Credit Rating; a warning when it differs), the Insane box (the bot's own number), the experience package (named in the reply when the
-  export's line is in the story), and the marks boxes (listed for the Keeper). An archetype with a choice of core
+  export's line is in the story), and marks described only in the story (listed for the Keeper). An archetype with a choice of core
   characteristic and a Fighting or Firearms specialization the bot has never seen (its base unknown) are listed for
   the player instead of set. Text cut by a sheet viewer that does not keep a box's whole value comes across as the
   viewer kept it. A wrong name typed on the sheet that matches a different real skill is taken as that skill (the

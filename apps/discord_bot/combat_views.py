@@ -151,13 +151,20 @@ def _range_line(conn, roll, lang: str) -> Optional[str]:
         inv = _investigator(conn, int(roll.investigator_id)) if roll.investigator_id is not None else None
         return throw_range_line(band, (inv.characteristics or {}).get("STR") if inv is not None else None,
                                 inv.name if inv is not None else "?", lang, weapon=C.thrown_weapon(pick))
-    if pick is not None and pick.range:
-        where = render("cb_base_range_one", lang, weapon=pick.name, range=pick.range)
-    else:
-        where = render("cb_base_range_none", lang)
     shot = pick is not None and C.spreading_shot(pick.skill or roll.subject_key, pick.damage)
+    return _fire_range(band, shot, pick and pick.name, pick and pick.range, bool(pick and pick.long_weapon), lang)
+
+
+def _fire_range(band: str, shot: bool, weapon: Optional[str], base_range: Optional[str],
+                long_weapon: bool, lang: str) -> str:
+    """The range decision saved at the roll, shared by single shots, volleys and multiple shots."""
+    where = render("cb_base_range_one", lang, weapon=weapon, range=base_range) \
+        if weapon and base_range else render("cb_base_range_none", lang)
     line = render("cb_range_line", lang, band=band_label(band, shot, lang), where=where)
-    return line + ("\n" + render("fx18z_point", lang) if band == "point_blank" else "")
+    if band != "point_blank":
+        return line
+    code = "fx18k_point_long" if long_weapon else "fx18k_point_bonus" if weapon else "fx18k_point_unknown"
+    return line + "\n" + render(code, lang)
 
 
 def throw_range_line(band: str, strength, name: str, lang: str, weapon: bool = False) -> str:
@@ -833,11 +840,7 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("fx18a_gaps", lang, targets=det["targets"], yards=det["yards"], wasted=det["wasted"]))
     band = det.get("band")
     if band:                    # as an ordinary ranged check's post: the band and the weapon's base range
-        where = render("cb_base_range_one", lang, weapon=d.weapon_name, range=det["base_range"]) \
-            if d.weapon_name and det.get("base_range") else render("cb_base_range_none", lang)
-        lines.append(render("cb_range_line", lang, band=render(f"cb_band_{band}", lang), where=where))
-        if band == "point_blank":
-            lines.append(render("fx18z_point", lang))
+        lines.append(_fire_range(band, False, d.weapon_name, det.get("base_range"), det.get("long_weapon", False), lang))
     if det.get("skill_from"):                            # assault rifle or machine pistol
         lines.append(render("b16d_skill_auto", lang, weapon=d.weapon_name, used=skill,
                             own=(det.get("skill_from_names") or {}).get(lang) or det["skill_from"]))
@@ -943,7 +946,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         raise InvalidState(Msg("fx18a_burst"))
     if size is not None and not C.MIN_VOLLEY <= size <= C.volley_size(target.value):
         raise InvalidState(Msg("fx18a_size", size=C.volley_size(target.value)))
-    bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty)
+    bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty, pick=pick)
     try:
         plan_v = C.volleys(bullets, target.value, bp, difficulty, burst=mode == "burst", targets=targets, size=size)
     except ValueError:
@@ -1032,6 +1035,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         from apps.discord_bot.improvement_views import skill_name
         detail = {"auto": True, "hero": inv.name, "bullets": bullets, "skill": target.label, "value": target.value,
                   "weapon_skill": pick.skill if pick else None,
+                  "long_weapon": bool(pick and pick.long_weapon),
                   "skill_names": {code: skill_name(conn, target.key, code) for code in ("en", "zh")},
                   "base_range": (weapon.range or "") if weapon is not None else "",
                   "size": bullets if mode == "burst" else size or C.volley_size(target.value), "band": args.range or None,
@@ -1179,11 +1183,8 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
                                       weapon=bool(det.get("throw_weapon"))))
         band = None
     if band:
-        where = render("cb_base_range_one", lang, weapon=d.weapon_name, range=det["base_range"]) \
-            if det.get("base_range") else render("cb_base_range_none", lang)
-        lines.append(render("cb_range_line", lang, band=band_label(band, _det_shot(det), lang), where=where))
-        if band == "point_blank":
-            lines.append(render("fx18z_point", lang))
+        lines.append(_fire_range(band, _det_shot(det), d.weapon_name, det.get("base_range"),
+                                 det.get("long_weapon", False), lang))
     if det.get("skill_from"):                            # batch 16, lane D: a machine gun's single shots
         lines.append(render("b16d_skill_single", lang, weapon=d.weapon_name, used=skill,
                             own=(det.get("skill_from_names") or {}).get(lang) or det["skill_from"]))
@@ -1351,7 +1352,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     if dual:                    # batch 16, lane D (Pulp Cthulhu p. 71): the option's one die (in args) on every shot
         penalty, second_penalty, rapid, rapid_off = False, False, False, None
     spread = C.spreading_shot(weapon.skill_key or target.key, weapon.damage)     # batch 16, C2-5
-    bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty, spread,
+    bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty, spread, pick=pick,
                                throw=target.key == C.THROW_SKILL,     # batch 16, lane D
                                thrown_weapon=C.thrown_weapon(pick))   # fix FX16T, ZT-7: shots have a weapon
     if penalty and not rapid:                            # fix FX16T, ZT-2: held to the limit at the roll (roll_auto)
@@ -1410,6 +1411,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
         from apps.discord_bot.improvement_views import skill_name
         detail = {"shots": True, "hero": inv.name, "n": n, "skill": target.label, "value": target.value,
                   "weapon_skill": pick.skill,
+                  "long_weapon": pick.long_weapon,
                   "skill_names": {code: skill_name(conn, target.key, code) for code in ("en", "zh")},
                   "base_range": weapon.range or "", "band": args.range or None, "penalty": penalty,
                   "rapid_fire": bool(rapid), "volleys": rows, "hits": hits,
@@ -1500,9 +1502,10 @@ async def several_shots(db_path: str, interaction: discord.Interaction, args, la
 
 
 def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str, shot: bool = False,
-              throw: bool = False, thrown_weapon: bool = False) -> Tuple[int, str]:
+              throw: bool = False, thrown_weapon: bool = False, *, pick=None) -> Tuple[int, str]:
     """The dice and the required difficulty a range band gives a check (Keeper Rulebook p. 112): long range Hard, very
-    long Extreme (never lower than asked), point-blank a bonus die. Batch 16, C2-5: ``shot``, a shotgun firing shot
+    long Extreme (never lower than asked), point-blank a bonus die except for long weapons (p. 127).
+    Batch 16, C2-5: ``shot``, a shotgun firing shot
     (cocbot.combat.spreading_shot; Keeper Rulebook p. 65): no rise at long or very long range, the damage band falls.
     Batch 16, lane D: ``throw``, a Throw roll, by its own entry (Keeper Rulebook p. 77; cocbot.combat.throw_band_dice);
     fix FX16T, ZT-7: ``thrown_weapon``, a Throw with a weapon, as an attack (p. 108)."""
@@ -1516,7 +1519,7 @@ def band_dice(band: Optional[str], bonus_penalty: int, difficulty: str, shot: bo
         difficulty = order[max(order.index(difficulty), 1)]
     elif band == "very_long":
         difficulty = "extreme"
-    elif band == "point_blank":                 # fix FX16T, ZT-2: held to the limit at the roll, after every die
+    elif band == "point_blank" and not (pick and pick.long_weapon):
         bp = bp + 1
     return bp, difficulty
 

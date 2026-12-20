@@ -43,6 +43,7 @@ class Pick:
     db_share: Optional[str] = None
     listed: bool = False        # batch 16, lane C1: a sheet weapon reached through the list's entry of its name
     dual: bool = False          # batch 16, lane D: made under the dual-wielding option (Pulp Cthulhu p. 71)
+    long_weapon: bool = False   # K p. 127. Older rolls gave the die to every weapon.
 
     @property
     def armed(self) -> bool:
@@ -90,8 +91,10 @@ def sheet_weapons(conn: sqlite3.Connection, investigator_id: int, skill_key: str
 
 
 def from_sheet(w) -> Pick:
+    from cocbot import weapon_list as WL
     return Pick(SHEET, w.name, int(w.id), None, w.skill_key, w.damage, w.attacks, w.range, w.ammo,
-                None if w.malfunction is None else int(w.malfunction), w.impales, w.db_share)
+                None if w.malfunction is None else int(w.malfunction), w.impales, w.db_share,
+                long_weapon=WL.long_weapon(w.skill_key, w.name))
 
 
 def from_list(entry: dict, ruleset: Optional[str], lang: str) -> Pick:
@@ -101,7 +104,8 @@ def from_list(entry: dict, ruleset: Optional[str], lang: str) -> Pick:
     imp = f.get("impales")
     return Pick(LIST, str(f["name"]), None, entry["id"], str(f["skill"]), f.get("damage"), f.get("attacks"),
                 f.get("weapon_range"), f.get("ammo"), None if f.get("malfunction") is None else int(f["malfunction"]),
-                None if imp is None else (1 if imp in ("yes", 1, True) else 0), f.get("db_share"))
+                None if imp is None else (1 if imp in ("yes", 1, True) else 0), f.get("db_share"),
+                long_weapon=WL.long_weapon(f["skill"], f["name"], entry))
 
 
 def list_skill(entry: dict, ruleset: Optional[str]) -> str:
@@ -229,7 +233,8 @@ def of_roll(conn: sqlite3.Connection, roll_id: Optional[int]) -> Optional[Pick]:
     snap = json.loads(r[4] or "{}")
     fields = {k: snap.get(k) for k in ("skill", "damage", "attacks", "range", "ammo", "malfunction", "impales",
                                        "db_share")}
-    return Pick(r[0], r[3] or "", None if r[1] is None else int(r[1]), r[2], **fields, dual=bool(snap.get("dual")))
+    return Pick(r[0], r[3] or "", None if r[1] is None else int(r[1]), r[2], **fields, dual=bool(snap.get("dual")),
+                long_weapon=bool(snap.get("long_weapon")))
 
 
 def live_weapon(conn: sqlite3.Connection, investigator_id: Optional[int], pick: Optional[Pick]):

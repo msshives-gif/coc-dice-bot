@@ -511,11 +511,16 @@ What decides what:
   participant with armour on the sheet that it comes off as well. Closing sweep C: on a post applied hit by hit, each
   hit applied keeps the armour it was applied with, on the post and in its total; armour typed afterwards is for the
   hits still to apply.
-- **Range** (p. 112): `/check range:` on a Firearms or Throw check (refused on any other): long range requires Hard,
-  very long Extreme (never lower than the difficulty asked), point-blank adds a bonus die under the ordinary rule
-  (Keeper Rulebook p. 113). The post names the option under which a rifle, a full-length shotgun or a bow
-  gets no such die (p. 127). When using that option, choose the normal band instead (a Throw: "A Throw's range, split by what is
-  thrown" below). Batch 16, C2-5 (Keeper
+- **Range** (p. 112). On Firearms and Bow checks, `/check range:` requires Hard at long range and Extreme at
+  very long range (never lower than the difficulty asked). For Throw see “A Throw's range, split by what is thrown” below.
+  Both rulesets use Keeper Rulebook pp. 113 and 127 for `point_blank` (Pulp pp. 64–65 give no exception).
+  The difficulty stays as at normal range. Handguns, machine pistols, submachine guns and short or sawn-off
+  shotguns get one bonus die. Rifles, full-length shotguns and bows get none. We include assault rifles,
+  crossbows, machine guns, heavy weapons and flamethrowers in the latter group. A folding stock alone leaves
+  a shotgun full-length. The weapon picked decides this even if automatic fire changes the skill rolled.
+  The same rule applies to multiple shots and dual wielding. For unlisted sheet weapons we use the weapon's
+  skill, treating Rifle/Shotgun and Bow as long unless the name indicates short or sawn-off. With **No weapon**
+  the bot adds the die and reminds the player of the restriction. Batch 16, C2-5 (Keeper
   Rulebook pp. 65, 406; Investigator Handbook p. 107): a shotgun firing shot (a Rifle/Shotgun weapon whose damage goes
   by range, `4D6/2D6/1D6`) keeps the difficulty asked at long and very long range; only its damage band falls, and
   the range line says so; it needs no Extreme there, so the very-long impale rule below does not touch it. A slug (one
@@ -858,7 +863,7 @@ What decides what:
   `/pulp reference topic:Firearms circumstances`, for both rulesets, lists the dice or difficulty each circumstance
   gives (aiming, point-blank, cover and concealment, prone, a moving or small target, loading and firing in one round,
   several handgun shots, firing into a melee and who a fumble hits, diving for cover, bracing) with its page, and
-  marks Pulp's differences. No mechanism: the dice are typed on `/check`, as its first line says.
+  marks Pulp's differences. It identifies the modifiers `/check` applies automatically, including point-blank range.
 
 ## 14. Point buy and quick fire (sweep P, `cocbot/mechanics/methods.py`)
 

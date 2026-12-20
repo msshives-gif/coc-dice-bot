@@ -38,10 +38,12 @@ class LaneDTests(rs.RsBase):
     def rolls(self):
         return self.q("SELECT subject_key, natural, natural_level, difficulty, bonus_penalty FROM rolls ORDER BY roll_id")
 
-    def test_point_blank_bow_uses_the_ordinary_rule_and_names_the_option(self):
-        text = self.check(BOB, LAMP_CH, "Bow", 5, 3, 4, weapon="list:bow", range=play.choice("point_blank"))
-        self.assertEqual(self.rolls()[-1][-1], 1)
-        self.assertIn("Optional rule (Keeper Rulebook p. 127)", text)
+    def test_point_blank_depends_on_the_weapon(self):
+        band = play.choice("point_blank")
+        text = self.check(BOB, LAMP_CH, "Bow", 5, 6, 3, weapon="list:bow", range=band)
+        self.assertIn("Keeper Rulebook p. 127", text)
+        self.check(ALICE, TABLE, "Rifle/Shotgun", 5, 6, 3, weapon="list:g12_sawed", range=band)
+        self.assertEqual([r[1] for r in self.rolls()], [65, 35])  # only the sawed-off gets the second tens die
 
     def test_vickers_needs_a_bullet_count_before_the_dice(self):
         from cocbot import weapon_list

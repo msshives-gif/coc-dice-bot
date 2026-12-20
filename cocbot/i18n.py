@@ -3435,7 +3435,7 @@ CATALOG: Dict[str, tuple] = {
     "cb_band_normal": ("normal range", "常规射程"),
     "cb_band_long": ("long range (Hard)", "远距离（困难）"),
     "cb_band_very_long": ("very long range (Extreme)", "超远距离（极难）"),
-    "cb_band_point_blank": ("point-blank (a bonus die)", "抵近射击（一颗奖励骰）"),
+    "cb_band_point_blank": ("point-blank", "抵近射击"),
     "cb_range_line": ("📏 Range: {band} · {where}", "📏 射程：{band} · {where}"),
     "cb_base_range_one": ("{weapon}'s base range: {range}", "{weapon} 的基础射程：{range}"),
     "cb_base_range_none": ("no base range on the sheet for this skill", "角色卡上没有该技能武器的基础射程"),
@@ -4955,11 +4955,10 @@ CATALOG: Dict[str, tuple] = {
     # --- END b14d ---------------------------------------------------------------------------------------------------
     # --- BEGIN b14m: batch 14, lane M (marks travel with the investigator) -----------------------
     "b14m_join_note": ("🩹 {lines}", "🩹 {lines}"),
-    "b14m_join_set": ("**{name}** carries marks from an earlier campaign, now set here: {marks}.",
-                      "**{name}** 带着之前团中的标记，现已在本团设置：{marks}。"),
-    "b14m_join_will_set": ("**{name}** carries marks from an earlier campaign; they are set here when the hero joins: "
-                           "{marks}.",
-                           "**{name}** 带着之前团中的标记，加入时将在本团设置：{marks}。"),
+    "b14m_join_set": ("**{name}** joined with these marks, now in effect: {marks}.",
+                      "**{name}** 加入时携带的以下标记已在本团生效：{marks}。"),
+    "b14m_join_will_set": ("These marks will take effect when **{name}** joins: {marks}.",
+                           "**{name}** 加入本团时，以下标记将生效：{marks}。"),
     "b14m_join_major_added": ("A standard 7e campaign has no Dying without a Major Wound (Keeper Rulebook p. 120), so "
                               "a **Major Wound** is set beside it.",
                               "标准 7 版团中没有不带重伤的濒死（守秘人规则书第 120 页），因此同时设置**重伤**。"),
@@ -4975,6 +4974,8 @@ CATALOG: Dict[str, tuple] = {
                          "{marks}\n只读：将在该调查员加入的下一个团中设置，由该团的游戏进程或守秘人清除。"),
     "b14m_pdf_marks": ("Marks: {marks}", "标记：{marks}"),
     "b14m_pdf_carried": ("Marks carried from an earlier campaign: {marks}", "从之前的团带来的标记：{marks}"),
+    "fx18k_pdf_carried": ("Carried marks: {marks}", "携带的标记：{marks}"),
+    "fx18k_temporary": ("Temporarily insane (duration unknown)", "临时性疯狂（时长未知）"),
     "ev_b14m_carried": ("marks taken out with the investigator: {new}", "随调查员带走的标记：{new}"),
     # --- END b14m ---------------------------------------------------------------------------------
     # --- BEGIN b14l: batch fourteen, lane L (Luck outside combat) -------------------------------------------------
@@ -5265,6 +5266,9 @@ CATALOG: Dict[str, tuple] = {
         "武器“{text}”在角色卡上为 {sheet}；其技能（{skill}）在这里为 {bot}（机器人使用技能的数值）。"),
     "b16i_n_arith": ("Halves and fifths that do not follow their value on the sheet ({fields}): the bot works them out itself.",
         "角色卡上与其数值不符的一半和五分之一值（{fields}）：机器人会自行计算。"),
+    "fx18k_import_marks": ("Ticked on the sheet and saved with this investigator: {marks}. Each mark will apply on joining a campaign that uses it.",
+        "已将角色卡上勾选的状态随调查员保存：{marks}。加入采用相应规则的战役时，这些状态就会生效。"),
+    # Older imports kept only this warning.
     "b16i_n_marks": ("Ticked on the sheet: {marks}. Marks are a campaign's to hold, so they were not imported: the Keeper sets them after the join.",
         "角色卡上勾选了：{marks}。这些状态由战役持有，因此未导入：由守秘人在加入后设置。"),
     "b16i_n_package": ("The story box names an experience package ({text}): packages are not imported. Take it on Review if it applies.",
@@ -5318,8 +5322,8 @@ CATALOG: Dict[str, tuple] = {
     # --- fx15i: fix run FX15I, the PDF import (cocbot/export/sheet_import.py) ----------------------------------------
     "fx15i_n_new_skill": ("\"{text}\" ({where}, {value}) is a skill the bot does not hold yet: not imported, as a new skill would be offered to every player before this draft is finished. Add it in Skill points if you want it.",
         "“{text}”（{where}，{value}）是机器人尚无的技能：未导入，因为新技能会在此草稿完成前就提供给所有玩家。如需要，请在技能点数中添加。"),
-    "fx15i_n_story_marks": ("The story box holds the bot's own marks line: \"{text}\". Marks are a campaign's to hold, so they were not imported: the Keeper sets them after the join.",
-        "故事栏中有机器人写入的标记行：“{text}”。标记由团持有，因此未导入：加入后由守秘人设定。"),
+    "fx15i_n_story_marks": ("The story box lists \"{text}\". This text sets no marks. Ask the Keeper to check any details beyond the ticked boxes after joining.",
+        "故事栏列出“{text}”。这段文字不会设置状态。加入战役后，请守秘人核对勾选框以外的细节。"),
     "fx15i_notes_cut": ("{n} more import note(s) had no room to be kept and are not listed.",
         "另有 {n} 条导入备注因没有空间保存而未列出。"),
     "fx15i_w_current_kept": ("Current {what}: the sheet had {sheet}; Finish keeps it as typed (the draft shows {now} until then).",
@@ -6513,8 +6517,8 @@ CATALOG: Dict[str, tuple] = {
         "🔀 使用 **{used}** 而非{own}掷骰：{weapon} 此处为单发射击，机枪的单发射击使用步枪/霰弹枪技能（《守秘人规则书》第 65 页）。其点射和全自动射击仍用{own}。"),
     "b16d_ref_title": ("📖 Reference: {topic}", "📖 规则速查：{topic}"),
     "b16d_reftopic_firearms": ("Firearms circumstances (both rulesets)", "枪械情境（两种规则）"),
-    "b16d_ref_firearms": ("_Reference only, both rulesets: the bot adds none of these; type the dice on `/check` (`bonus_penalty`, `difficulty`) as the Keeper rules. The few it does add say so. K: the Keeper Rulebook._\n**Range** (K p. 112): base range Regular, up to twice Hard, up to four times Extreme; everything else below is a bonus or a penalty die. (`range:` on `/check` sets this.)\n• **Aiming** (K p. 113): declared on your turn, fired on the same turn next round with nothing else done: one bonus die (one at most). Taking damage or moving loses it.\n• **Point-blank** (K p. 113): within a fifth of your DEX in feet: one bonus die (`range:point_blank` adds it). The bot uses this ordinary rule for all guns and bows. The optional rule (K p. 127) excludes rifles, full-length shotguns and bows, but keeps short or sawn-off shotguns.\n• **Cover and concealment** (K p. 113): half the target or more hidden: one penalty die. Shooting through the cover (K p. 127, optional): that die, and the cover's armour comes off the damage. A target hidden all round: the difficulty goes up one step for a small hiding place, more (or a critical only) for a large one (K p. 127).\n• **Prone** (K pp. 127-128, optional): shooting at a prone target: one penalty die (none at point-blank); a prone shooter: one bonus die; fighting attacks on someone prone: one bonus die.\n• **Moving or small target** (K p. 113): a target at full speed (MOV 8+): one penalty die. Build -2 or smaller: one penalty die; Build 4 or larger: one bonus die. A shooter who moves up to their MOV in yards fires as normal; one who covers up to MOV x5 yards is firing on the run: one penalty die (K p. 127, optional).\n• **Loading and firing in one round** (K p. 113): one round put in the chamber and fired: one penalty die. Loading takes a round for two shells, a round for a clip, two for a belt.\n• **Several handgun shots** (K p. 113): one penalty die on each (`shots:` adds it).\n• **Firing into a melee** (K pp. 113-114): one penalty die. On a fumble an ally takes the shot: among the allies it could have struck, whoever has the lowest Luck.\n• **Diving for cover** (K p. 113): a target that sees it coming may dive and roll Dodge; on a success the shooter takes one penalty die. Success or not, the diver gives up its next attack (all of them, if it has several; the next round's, if it has already attacked).\n• **Bracing** (K p. 127, optional): a bipod, tripod or mount doubles the base range; a gun braced on a vehicle or building gets one bonus die.\n**Pulp's differences** (Pulp Cthulhu p. 65): prone shooting and shooting through cover are part of Pulp's own rules, not options. Suppressing fire with an automatic gun: everyone in the area may dive for cover (heroes choose, one roll for all the others), then the targets are picked at random from the whole group (also K p. 126, optional).",
-        "_仅供参考，两种规则通用：机器人不会自动加入以下任何骰子；请按守秘人的裁定在 `/check` 上输入（`bonus_penalty`、`difficulty`）。少数会自动加入的项目会注明。_\n**射程**（守秘人规则书第 112 页）：基础射程内为常规，至两倍为困难，至四倍为极难；以下其余情况都是奖励骰或惩罚骰。（`/check` 的 `range:` 设置此项。）\n• **瞄准**（第 113 页）：在自己的回合宣告，下一轮同一回合射击且期间不做其他事：一个奖励骰（最多一个）。受伤或移动则失去。\n• **抵近射击**（第 113 页）：在你 DEX 五分之一英尺以内：一个奖励骰（`range:point_blank` 会加入）。机器人对所有枪和弓采用上述常规规则。可选规则（第 127 页）排除步枪、全长霰弹枪和弓，短管或锯短的霰弹枪仍可获得。\n• **掩体与隐蔽**（第 113 页）：目标被遮挡一半或以上：一个惩罚骰。穿透掩体射击（第 127 页，可选规则）：同样的惩罚骰，伤害再扣除掩体的护甲值。目标整轮完全隐蔽：藏身处小则难度提高一级，大则再提高（或只有大成功才命中）（第 127 页）。\n• **卧倒**（第 127-128 页，可选规则）：射击卧倒的目标：一个惩罚骰（抵近射击时不计）；卧倒的射手：一个奖励骰；对卧倒者的格斗攻击：一个奖励骰。\n• **移动或体型小的目标**（第 113 页）：全速移动（MOV 8 以上）的目标：一个惩罚骰。体格 -2 或更小：一个惩罚骰；体格 4 或更大：一个奖励骰。射手当轮移动不超过 MOV 码时正常射击；移动至 MOV×5 码则是边跑边射：一个惩罚骰（第 127 页，可选规则）。\n• **同一轮装弹并射击**（第 113 页）：上一发子弹并射出：一个惩罚骰。装弹：两发霰弹一轮，换弹夹一轮，换弹链两轮。\n• **手枪多发射击**（第 113 页）：每一发一个惩罚骰（`shots:` 会加入）。\n• **向近战中射击**（第 113-114 页）：一个惩罚骰。大失败时打中队友：射线上的队友中幸运最低的那位。\n• **扑向掩护**（第 113 页）：察觉到射击的目标可以扑向掩护并进行闪避检定；成功则射手承受一个惩罚骰。无论成功与否，扑向掩护者都失去下一次攻击（有多次攻击则全部失去；本轮已攻击过则失去下一轮的攻击）。\n• **架枪**（第 127 页，可选规则）：两脚架、三脚架或固定架使基础射程加倍；固定在载具或建筑上的枪获得一个奖励骰。\n**Pulp 的不同之处**（《Pulp Cthulhu》第 65 页）：卧倒射击和穿透掩体射击是 Pulp 自身的规则，而非可选规则。用自动武器进行压制射击：区域内的人都可扑向掩护（英雄自行决定，其他人统一掷一次），然后从整个群体中随机决定目标（亦见守秘人规则书第 126 页，可选规则）。"),
+    "b16d_ref_firearms": ("_Both rulesets. The entries below say which dice `/check` adds. Enter the rest with `bonus_penalty` or `difficulty` as the Keeper rules. K = Keeper Rulebook._\n**Range** (K p. 112): base range Regular, up to twice Hard, up to four times Extreme; everything else below is a bonus or a penalty die. (`range:` on `/check` sets this.)\n• **Aiming** (K p. 113): declared on your turn, fired on the same turn next round with nothing else done: one bonus die (one at most). Taking damage or moving loses it.\n• **Point-blank** (K pp. 113, 127): within DEX/5 feet, `range:point_blank` adds one bonus die for handguns, machine pistols, SMGs and short or sawn-off shotguns. Rifles, full-length shotguns and bows get none. We also exclude machine guns, heavy weapons and flamethrowers. With no weapon selected the bot adds the die.\n• **Cover and concealment** (K p. 113): half the target or more hidden: one penalty die. Shooting through the cover (K p. 127, optional): that die, and the cover's armour comes off the damage. A target hidden all round: the difficulty goes up one step for a small hiding place, more (or a critical only) for a large one (K p. 127).\n• **Prone** (K pp. 127-128, optional): shooting at a prone target: one penalty die (none at point-blank); a prone shooter: one bonus die; fighting attacks on someone prone: one bonus die.\n• **Moving or small target** (K p. 113): a target at full speed (MOV 8+): one penalty die. Build -2 or smaller: one penalty die; Build 4 or larger: one bonus die. A shooter who moves up to their MOV in yards fires as normal; one who covers up to MOV x5 yards is firing on the run: one penalty die (K p. 127, optional).\n• **Loading and firing in one round** (K p. 113): one round put in the chamber and fired: one penalty die. Loading takes a round for two shells, a round for a clip, two for a belt.\n• **Several handgun shots** (K p. 113): one penalty die on each (`shots:` adds it).\n• **Firing into a melee** (K pp. 113-114): one penalty die. On a fumble an ally takes the shot: among the allies it could have struck, whoever has the lowest Luck.\n• **Diving for cover** (K p. 113): a target that sees it coming may dive and roll Dodge; on a success the shooter takes one penalty die. Success or not, the diver gives up its next attack (all of them, if it has several; the next round's, if it has already attacked).\n• **Bracing** (K p. 127, optional): a bipod, tripod or mount doubles the base range; a gun braced on a vehicle or building gets one bonus die.\n**Pulp's differences** (Pulp Cthulhu p. 65): prone shooting and shooting through cover are part of Pulp's own rules, not options. Suppressing fire with an automatic gun: everyone in the area may dive for cover (heroes choose, one roll for all the others), then the targets are picked at random from the whole group (also K p. 126, optional).",
+        "_两种规则通用。下文注明 `/check` 自动处理的项目，其余请按守秘人裁定用 `bonus_penalty` 或 `difficulty` 输入。_\n**射程**（守秘人规则书第 112 页）：基础射程内为常规，至两倍为困难，至四倍为极难；以下其余情况都是奖励骰或惩罚骰。（`/check` 的 `range:` 设置此项。）\n• **瞄准**（第 113 页）：在自己的回合宣告，下一轮同一回合射击且期间不做其他事：一个奖励骰（最多一个）。受伤或移动则失去。\n• **抵近射击**（第 113、127 页）：距离在 DEX/5 英尺内时，`range:point_blank` 给手枪、自动手枪、冲锋枪和短管或锯短的霰弹枪加一颗奖励骰。步枪、全长霰弹枪和弓没有此奖励。我们也将机枪、重武器和火焰喷射器排除在外。未选择武器时仍加奖励骰。\n• **掩体与隐蔽**（第 113 页）：目标被遮挡一半或以上：一个惩罚骰。穿透掩体射击（第 127 页，可选规则）：同样的惩罚骰，伤害再扣除掩体的护甲值。目标整轮完全隐蔽：藏身处小则难度提高一级，大则再提高（或只有大成功才命中）（第 127 页）。\n• **卧倒**（第 127-128 页，可选规则）：射击卧倒的目标：一个惩罚骰（抵近射击时不计）；卧倒的射手：一个奖励骰；对卧倒者的格斗攻击：一个奖励骰。\n• **移动或体型小的目标**（第 113 页）：全速移动（MOV 8 以上）的目标：一个惩罚骰。体格 -2 或更小：一个惩罚骰；体格 4 或更大：一个奖励骰。射手当轮移动不超过 MOV 码时正常射击；移动至 MOV×5 码则是边跑边射：一个惩罚骰（第 127 页，可选规则）。\n• **同一轮装弹并射击**（第 113 页）：上一发子弹并射出：一个惩罚骰。装弹：两发霰弹一轮，换弹夹一轮，换弹链两轮。\n• **手枪多发射击**（第 113 页）：每一发一个惩罚骰（`shots:` 会加入）。\n• **向近战中射击**（第 113-114 页）：一个惩罚骰。大失败时打中队友：射线上的队友中幸运最低的那位。\n• **扑向掩护**（第 113 页）：察觉到射击的目标可以扑向掩护并进行闪避检定；成功则射手承受一个惩罚骰。无论成功与否，扑向掩护者都失去下一次攻击（有多次攻击则全部失去；本轮已攻击过则失去下一轮的攻击）。\n• **架枪**（第 127 页，可选规则）：两脚架、三脚架或固定架使基础射程加倍；固定在载具或建筑上的枪获得一个奖励骰。\n**Pulp 的不同之处**（《Pulp Cthulhu》第 65 页）：卧倒射击和穿透掩体射击是 Pulp 自身的规则，而非可选规则。用自动武器进行压制射击：区域内的人都可扑向掩护（英雄自行决定，其他人统一掷一次），然后从整个群体中随机决定目标（亦见守秘人规则书第 126 页，可选规则）。"),
     "b16d_shots_dual": ("dual wielding: one penalty die on every shot, Pulp Cthulhu p. 71",
         "双持：每一发各一个惩罚骰，《Pulp Cthulhu》第 71 页"),
     # --- END b16d ----------------------------------------------------------------------------------------------------
@@ -6635,8 +6639,12 @@ CATALOG: Dict[str, tuple] = {
     "fx18z_cast": ("If this was spellcasting, the Keeper chooses or rolls an effect on Table 13 with `/pulp table table:Failed casting` (Pulp p. 83).",
                    "若这是施法检定，守秘人可从表 13 选择后果，或用 `/pulp table table:Failed casting` 掷骰（低俗克苏鲁第 83 页）。"),
     "fx18z_cast_btn": ("Keeper · Failed casting", "守秘人 · 施法失败"),
-    "fx18z_point": ("Optional rule (Keeper Rulebook p. 127) · A rifle, a full-length shotgun or a bow gets no such die under it. A short or sawn-off shotgun still does.",
-                    "可选规则（守秘人规则书第 127 页）· 步枪、全长霰弹枪、弓等长武器不获此奖励骰，短管霰弹枪仍可获得。"),
+    "fx18k_point_choice": ("Point-blank (no bonus for long weapons)", "抵近射击（长武器无奖励骰）"),
+    "fx18k_point_long": ("No point-blank bonus die for a long or bulky weapon (Keeper Rulebook p. 127).",
+                         "武器过长或笨重，抵近射击没有奖励骰（守秘人规则书第 127 页）。"),
+    "fx18k_point_bonus": ("One bonus die for point-blank range.", "抵近射击获得一颗奖励骰。"),
+    "fx18k_point_unknown": ("No weapon selected. One bonus die added. Long or bulky weapons do not qualify (Keeper Rulebook p. 127).",
+                            "未选择武器，已加一颗奖励骰。过长或笨重的武器不享受此奖励（守秘人规则书第 127 页）。"),
     "fx18z_old_wound": ("That wound has changed. Use the buttons for the current injury.", "伤势已变化，请使用当前伤势的按钮。"),
 }
 

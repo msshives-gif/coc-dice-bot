@@ -60,7 +60,6 @@ class ImportTests(unittest.TestCase):
         inv = self.pulp_hero()
         fields = as_fields(self.conn, inv)
         fields["skill_custom_1_name"], fields["skill_custom_1"] = "Basket weaving", "33"
-        fields["attribute_dying_check"] = "/Yes"
         # fix run FX15I: a skill the bot does not hold is not defined for everyone by an unfinished import (I-1); the
         # export's own marks line is listed (I-4); a list weapon keeps the list's magazine (I-5); a long printed value
         # still fits the record (I-2)
@@ -85,9 +84,28 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(sorted(si.record(new)["ticks"]), ["language_foreign__french", "library_use"])
         codes = [m.code for m in result.notes]
         self.assertIn("b16i_n_skill", codes)             # listed with what it was and where, never dropped
-        self.assertIn("b16i_n_marks", codes)             # a mark is the campaign's: listed for the Keeper
         self.assertIn("fx15i_n_story_marks", codes)
         self.assertIn("fx15i_n_new_skill", codes)
+
+    def test_ticked_boxes_arrive_once_without_a_new_con_roll(self):
+        from cocbot.campaigns import carried
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.pulp.states_std import major_con_owed
+        inv = self.svc.create(ALICE, "Rita", age=30)
+        self.svc.set_characteristics(ALICE, inv.id, CHARS)
+        fields = as_fields(self.conn, self.svc.finalize(ALICE, inv.id))
+        fields.update(attribute_major_wound_check="/Yes", attribute_sanity_temporary_insanity_check="/Yes",
+                      attribute_unconsious_check="/Off")
+        result = si.import_sheet(self.conn, ALICE, si.read_fields(fields))
+        self.assertIn("Major Wound", result.marks_note)
+        iid = self.svc.finalize(ALICE, result.investigator.id, confirm_unspent=True).id
+        camp = CampaignService(self.conn)
+        cid = camp.create(100, "Lamp", channel_id=1, guild_id=9).id
+        camp.invite(100, cid, ALICE)
+        camp.join(ALICE, cid, iid)
+        self.assertCountEqual([m.state_key or m.bot_key for m in camp.conditions(cid, iid)], ["major_wound", "temporary"])
+        self.assertIsNone(major_con_owed(self.conn, cid, iid))
+        self.assertFalse(carried.held(self.conn, iid))
 
     def test_an_imported_draft_finishes_only_with_its_warnings_confirmed_and_keeps_them_for_the_keeper(self):
         inv = self.pulp_hero()

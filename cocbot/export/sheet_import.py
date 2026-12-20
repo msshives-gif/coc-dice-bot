@@ -25,6 +25,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
+from cocbot.campaigns import carried
 from cocbot.characters.service import CharacterError, InvalidState
 from cocbot.export import sheet_pdf as sp
 from cocbot.i18n import Msg, decode_msgs, encode_msgs
@@ -55,11 +56,8 @@ LUCK_STARTING = "attribute_luck_starting"
 PRINTED = {"hp_max": "attribute_hit_point_max", "mp_max": "attribute_magic_points_max",
            "damage_bonus": "attribute_damage_bonus", "build": "attribute_build", "move": "attribute_move",
            "san_max": "attribute_sanity_max", "san_start": "attribute_sanity_starting"}
-# the marks boxes (a campaign's to hold): listed for the Keeper, never imported
-MARK_FIELDS = (("attribute_major_wound_check", "b16i_mark_major"), ("attribute_unconsious_check", "b16i_mark_uncon"),
-               ("attribute_dying_check", "b16i_mark_dying"),
-               ("attribute_sanity_temporary_insanity_check", "b16i_mark_temp"),
-               ("attribute_sanity_indefinite_insanity_check", "b16i_mark_indef"))
+# Both sheets share the export's field map. The two causes of Unconscious share one box.
+MARK_FIELDS = tuple(dict.fromkeys(carried.PDF_BOXES.values()))
 # a named line's family: a name typed there without its family is read as that family's specialization
 SLOT_FAMILY = {"language_other": "language_foreign", "art_craft": "art_craft", "science": "science",
                "fighting": "fighting", "firearms": "firearms", "pilot": "pilot", "survival": "survival"}
@@ -174,7 +172,7 @@ class SheetRead:
     assets: str = ""
     archetype: str = ""
     talents: List[str] = field(default_factory=list)
-    marks: List[str] = field(default_factory=list)       # MARK_FIELDS codes of the boxes ticked
+    marks: List[str] = field(default_factory=list)       # ticked status field names
     story_marks: List[str] = field(default_factory=list)  # FX15I, I-4: the marks lines the export wrote in the story
     package: str = ""                                    # the bot's own experience package line found in the story
     unreadable: List[Tuple[str, str]] = field(default_factory=list)     # (where, text) not a number
@@ -341,7 +339,7 @@ def read_fields(fields: Mapping[str, object]) -> SheetRead:
     r.fellows = [n for n in (_text(fields, f"associates_{who}_{i}_name") for who in ("character", "player")
                              for i in range(1, sp.FELLOW_ROWS + 1)) if n]
     r.spending = _text(fields, "resources_spending_level")
-    r.marks = [code for fld, code in MARK_FIELDS if is_on(fields.get(fld))]
+    r.marks = [fld for fld in MARK_FIELDS if is_on(fields.get(fld))]
     return r
 
 
@@ -373,8 +371,8 @@ def _strip_bot_lines(r: SheetRead, story: str) -> str:
         text = para.strip()
         if not text:
             continue
-        if any(text.startswith(_prefix(c)) for c in ("b14m_pdf_marks", "b14m_pdf_carried")):
-            r.story_marks.append(text)          # FX15I, I-4: listed for the Keeper as ticked boxes are
+        if any(text.startswith(_prefix(c)) for c in ("b14m_pdf_marks", "b14m_pdf_carried", "fx18k_pdf_carried")):
+            r.story_marks.append(text)          # Only check boxes set marks. Keep the prose for the Keeper.
             continue
         if text.startswith(_prefix("sw_k_pdf_package")):
             r.package = text[len(_prefix("sw_k_pdf_package")):].split(".", 1)[0].strip()[:SHOWN_MAX]
@@ -390,6 +388,7 @@ class ImportResult:
     investigator: object                     # the new draft (characters.models.Investigator)
     notes: List[Msg]                         # what the reply and Review list
     taken_name: Optional[str] = None         # the sheet's name, when the player already has one so named
+    marks_note: Optional[Msg] = None         # successful import, separate from the capped warning list
 
 
 def _short(text: object) -> str:
@@ -555,9 +554,7 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
 
     if read.arithmetic:
         note(None, "b16i_n_arith", fields=", ".join(read.arithmetic[:8]) + (" …" if len(read.arithmetic) > 8 else ""))
-    if read.marks:
-        from cocbot.i18n import render
-        note(None, "b16i_n_marks", marks={c: ", ".join(render(m, c) for m in read.marks) for c in ("en", "zh")})
+    marks_note = carried.import_boxes(conn, iid, read.marks, read.current.get("hp")) if read.marks else None
     for text in read.story_marks:           # FX15I, I-4: the export's own marks line, as the sheet has it (English)
         note(None, "fx15i_n_story_marks", text=_short_to(text, MARKS_SHOWN))
     if read.package:
@@ -571,7 +568,7 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
     rec["notes"] = json.loads(encode_msgs([m for _, m in notes]) or "[]")
     rec["go"] = [g for g, _ in notes]
     _save_record(svc, actor_id, iid, rec, believer)
-    return ImportResult(svc.get(actor_id, iid), [m for _, m in notes], taken)
+    return ImportResult(svc.get(actor_id, iid), [m for _, m in notes], taken, marks_note)
 
 
 def _save_record(svc, actor_id: object, iid: int, rec: Mapping[str, object], believer: Optional[bool] = None) -> None:

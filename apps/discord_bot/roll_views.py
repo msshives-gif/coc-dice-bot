@@ -946,7 +946,7 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
             from apps.discord_bot.combat_views import band_dice
             from cocbot import combat
             shot = pick is not None and combat.spreading_shot(pick.skill or plan.target.key, pick.damage)
-            bonus_penalty, difficulty = band_dice(args.range, bonus_penalty, difficulty, shot,
+            bonus_penalty, difficulty = band_dice(args.range, bonus_penalty, difficulty, shot, pick=pick,
                                                   throw=plan.target.key == combat.THROW_SKILL,    # batch 16, lane D
                                                   thrown_weapon=combat.thrown_weapon(pick))     # fix FX16T, ZT-7
         if pick is not None:                        # batch 15, lane A: an empty gun is refused before the dice

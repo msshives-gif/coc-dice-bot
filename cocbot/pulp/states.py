@@ -718,10 +718,12 @@ def condition_name(state_key: Optional[str], bot_key: Optional[str], label: str,
     if bot_key in ("indefinite", "permanent", "temporary"):
         import re
         m = re.search(r"\d+", label or "")
-        params = {"hours": m.group(0) if m else "?"}
+        # A PDF status box gives no hours.
+        code = "fx18k_temporary" if bot_key == "temporary" and not m else f"s2_cond_{bot_key}"
+        params = {"hours": m.group(0)} if m else {}
         if lang == "both":
-            return {c: render(f"s2_cond_{bot_key}", c, **params) for c in ("en", "zh")}
-        return render(f"s2_cond_{bot_key}", lang, **params)
+            return {c: render(code, c, **params) for c in ("en", "zh")}
+        return render(code, lang, **params)
     if bot_key == "mythos_hardened":            # batch 16 N-4 (cocbot.campaigns.hardened)
         return {c: render("b16n_cond_hardened", c) for c in ("en", "zh")} if lang == "both" else \
             render("b16n_cond_hardened", lang)

@@ -27,6 +27,7 @@ from cocbot.config import settings
 from cocbot.db.connection import get_conn
 from cocbot.db.bootstrap import bootstrap
 from cocbot.db.repo_skill_defs import search_skills
+from cocbot.i18n import render
 from cocbot.mechanics.checks import RAW_RULES
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
 from cocbot.ui.check_embed_old import CheckEmbedInput
@@ -42,7 +43,7 @@ NEED_CHOICES = [app_commands.Choice(name="Both must succeed", value="both"),    
 RANGE_CHOICES = [app_commands.Choice(name="Normal (base range)", value="normal"),
                  app_commands.Choice(name="Long (up to twice: Hard; a Throw with no weapon: extended, a penalty die)", value="long"),
                  app_commands.Choice(name="Very long (up to four times: Extreme)", value="very_long"),
-                 app_commands.Choice(name="Point-blank (a bonus die)", value="point_blank")]
+                 app_commands.Choice(name=render("fx18k_point_choice", "en"), value="point_blank")]
 
 
 class CocBot(commands.Bot):
