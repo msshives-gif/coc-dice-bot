@@ -177,7 +177,7 @@ def _plan(marks: Sequence[Mark], pulp: bool) -> Tuple[List[Mark], List[Mark], bo
     added = not pulp and S.DYING in keys and S.MAJOR_WOUND not in keys
     if added:
         # ours: that hit already knocked the hero out, so the Major Wound's CON roll is not owed in 7e (fix run FX14M)
-        to_set.append(Mark(S.LABELS[S.MAJOR_WOUND], S.MAJOR_WOUND, CON_MADE))
+        to_set.append(Mark(S.LABELS[S.MAJOR_WOUND], S.MAJOR_WOUND, detail=CON_MADE))
     return to_set, not_used, added
 
 

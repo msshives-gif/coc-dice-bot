@@ -326,16 +326,13 @@ PSYCHIC_EVENT = "pulp_psychic_untalented"        # a campaign roll of a psychic 
 
 def psychic_untalented(conn: sqlite3.Connection, roll) -> bool:
     """A Pulp hero's roll of a psychic skill (one with a cost beside Psychic Power) while not holding the talent."""
-    from cocbot.db import repo_investigators as repo
-    from cocbot.pulp.psychic import TALENT, costs
+    from cocbot.pulp.psychic import costs, held_power
     from cocbot.rulesets import PULP
     if roll is None or roll.investigator_id is None or roll.subject_kind != "skill" or roll.rules.ruleset != PULP:
         return False
     if roll.subject_key not in costs():
         return False
-    from cocbot.pulp.psychic import other_power     # sweep S, S11: the talent names another power
-    return (TALENT not in repo._talent_keys(conn, int(roll.investigator_id))
-            or other_power(conn, roll.investigator_id, roll.subject_key) is not None)
+    return held_power(conn, roll.investigator_id) != roll.subject_key
 
 
 __all__ = ["DECLARED_ON_ROLL", "MINUTES", "ON_MELEE_HIT", "PSYCHIC_EVENT", "for_preview", "halve_sanity", "heal_notes",

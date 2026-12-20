@@ -126,6 +126,18 @@ class LaneAmTests(rs.RsBase):
         self.press(treat)
         self.assertEqual((self.values()[3], self.values(self.erin_id)[2]), (40, 47))
 
+    def test_failed_treatment_keeps_the_days_starting_sanity(self):
+        from cocbot.campaigns.service import CampaignService
+        CampaignService(self.reader).set_rules(KEEPER, self.cid, ruleset="coc7e", allow_other_ruleset=True)
+        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        button = self.check("Psychoanalysis", 80)[2]["view"].therapy_button
+        pick = self.press(button, KEEPER).response.calls[0][2]["view"].select
+        pick._values = [str(self.erin_id)]
+        self.press(pick, KEEPER)
+        self.kadjust("Erin", san="-4")
+        self.assertIn("indefinite insanity at 9 (a fifth of 45)", play.text_of(self.kadjust("Erin", san="-4")))
+        self.assertIn("Erin is indefinitely insane", play.text_of(self.kadjust("Erin", san="-1")))
+
     def test_failed_monthly_treatment_prompts_before_a_fumble(self):
         from cocbot.campaigns.service import CampaignService
         from cocbot.pulp.psychoanalysis import barred

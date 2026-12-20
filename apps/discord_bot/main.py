@@ -12,6 +12,8 @@ from apps.discord_bot.characters_cog import CharacterCog
 from apps.discord_bot.pulp_cog import PulpCog
 from apps.discord_bot.views import reply_error
 from cocbot.characters.check_target import (
+    NUMERIC_MAX,
+    NUMERIC_MIN,
     STAT_LABELS,
     CheckTarget,
     CheckTargetError,
@@ -218,6 +220,7 @@ def subject_choices(conn, lang: str, current: str, inv, ruleset: str,
 
 
 def register_commands(bot: CocBot) -> None:
+    from cocbot.i18n import render
     tree = bot.tree
 
     @tree.command(name="roll", description="Roll dice like d20, 2d6+1, 1d3+1d4, 1d8+db.")
@@ -247,7 +250,7 @@ def register_commands(bot: CocBot) -> None:
         description="CoC 7e check: a target number, a skill or a characteristic, using your investigator.",
     )
     @app_commands.describe(
-        target_or_skill="Number (1-100), skill (e.g. Listen) or characteristic (STR, Luck, SAN)",
+        target_or_skill=render("fx18s_check_subject", "en", lo=NUMERIC_MIN, hi=NUMERIC_MAX),
         bonus_penalty="Bonus (+) or penalty (-) dice",
         difficulty="Required difficulty (default Regular)",
         talents="Pulp heroes: add talent bonus dice automatically (default on)",

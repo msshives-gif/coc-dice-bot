@@ -44,7 +44,7 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
         check_sanity_dice(target, dice_requested or bonus_penalty)  # the two options may cancel
         if target.investigator is None:                                 # a plain number is not their value
             raise ValidationError(Msg("ks_subject_needed", name=inv.name))
-        plan = CheckPlan(target, rules, camp, version, None, hidden=True)
+        plan = CheckPlan(target, rules, camp, version, None, hidden=True, concealed=True)
         from cocbot.rolls.rules import NO_DICE_SUBJECTS     # fix FX13S: SAN and Luck at Regular only, as /check rolls them
         if getattr(target, "kind", None) == "characteristic" and str(getattr(target, "key", "")).upper() in NO_DICE_SUBJECTS:
             difficulty = "regular"

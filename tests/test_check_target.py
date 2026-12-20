@@ -31,9 +31,9 @@ class CheckTargetTests(unittest.TestCase):
 
     def test_numeric_independent_of_character(self):
         for user in (ALICE, CAROL):
-            t = self.r(user, "60")
-            self.assertEqual((t.value, t.kind, t.investigator), (60, "numeric", None))
-        for bad in ("0", "101"):
+            t = self.r(user, "999")
+            self.assertEqual((t.value, t.kind, t.investigator), (999, "numeric", None))
+        for bad in ("0", "1000"):
             with self.assertRaises(CheckTargetError):
                 self.r(CAROL, bad)
 

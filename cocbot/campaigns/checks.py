@@ -40,6 +40,7 @@ class CheckPlan:
     rules_version: Optional[int] = None
     context: Optional[CampaignContext] = None       # set when rolling as a campaign participant
     hidden: bool = False                            # the roller asked that only they see the result
+    concealed: bool = False                         # Keeper rolling for a participant, without access to their Luck
 
     @property
     def private(self) -> bool:

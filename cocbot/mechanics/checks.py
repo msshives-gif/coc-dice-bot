@@ -28,7 +28,7 @@ class CheckRules:
     The defaults are Rules-As-Written for Call of Cthulhu 7th Edition
     (Keeper Rulebook, ch. 5 "Skill Rolls"):
 
-    * a roll of 01 is a Critical success;
+    * a roll of 01 within the target is a Critical success;
     * if the skill/target is below 50, a roll of 96-100 is a Fumble;
       otherwise only 100 is a Fumble.
 
@@ -57,9 +57,6 @@ def success_level(roll: int, target: int, rules: CheckRules = RAW_RULES,
     target = int(target)
     basis = target if required is None else int(required)
 
-    if roll <= rules.critical_max:
-        return SuccessLevel.CRITICAL
-
     if roll == 100:
         return SuccessLevel.FUMBLE
     if basis < rules.fumble_low_skill_threshold and roll >= rules.fumble_low_skill_min:
@@ -67,6 +64,9 @@ def success_level(roll: int, target: int, rules: CheckRules = RAW_RULES,
 
     if roll > target:
         return SuccessLevel.FAIL
+
+    if roll <= rules.critical_max:
+        return SuccessLevel.CRITICAL
 
     if roll <= target // 5:
         return SuccessLevel.EXTREME

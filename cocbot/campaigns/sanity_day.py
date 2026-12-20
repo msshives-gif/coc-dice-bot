@@ -165,6 +165,13 @@ class DayState:
         return (int(self.start_san) + 4) // 5
 
 
+# History also records notes on 'san' (including old treatment records with "unchanged"
+# in old_value). Only a pair of different SAN numbers records movement, whatever the writer.
+_SAN_CHANGE = ("e.field='san' AND e.old_value <> e.new_value "
+               "AND e.old_value <> '' AND e.old_value NOT GLOB '*[^0-9]*' "
+               "AND e.new_value <> '' AND e.new_value NOT GLOB '*[^0-9]*'")
+
+
 def day_state(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
               at_event: Optional[int] = None) -> DayState:
     """The participant's day as the campaign's record has it (an internal read: callers have authorized); at_event:
@@ -172,8 +179,8 @@ def day_state(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
     the day the loss was made, whenever it was reduced."""
     start, end, number = _window(conn, campaign_id, investigator_id, at_event)
     rows = conn.execute(
-        "SELECT event_id, kind, old_value, new_value, ref_id, reverted_by_event_id FROM campaign_events "
-        "WHERE campaign_id=? AND investigator_id=? AND field='san' AND event_id>? AND event_id<? ORDER BY event_id",
+        "SELECT event_id, kind, old_value, new_value, ref_id, reverted_by_event_id FROM campaign_events e "
+        f"WHERE campaign_id=? AND investigator_id=? AND {_SAN_CHANGE} AND event_id>? AND event_id<? ORDER BY event_id",
         (int(campaign_id), int(investigator_id), start, end if end is not None else 2 ** 62)).fetchall()
     start_san = _int(rows[0][2]) if rows else None
     if start_san is None:
@@ -737,7 +744,7 @@ def sanity_moved(conn: sqlite3.Connection, campaign_id: int, investigator_id: in
     red = _reduction_of(conn, loss_event)
     r = conn.execute(
         "SELECT 1 FROM campaign_events e WHERE e.campaign_id=? AND e.investigator_id=? AND e.event_id>? AND ("
-        "(e.field='san' AND e.old_value IS NOT NULL AND e.old_value IS NOT e.new_value "
+        f"({_SAN_CHANGE} "
         "AND NOT (e.old_value IS ? AND e.new_value IS ?) "
         "AND NOT (e.kind='resource' AND e.ref_id IS NOT NULL AND e.ref_id IS ?)) "
         "OR (e.kind=? AND COALESCE(e.ref_id, -1)<>?) OR e.kind=? OR "

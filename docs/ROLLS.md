@@ -91,7 +91,9 @@ once without a new month check. Luck is refused if the recorded patient can no l
 
 ### Target values
 
-Stored targets range from 0 to 999 (migration 014; databases that applied its first 1–100 version are rebuilt by migration 015, see §4): skills and Luck can be 0, and improved skills can exceed 100. The special results are unchanged by the target: 01 is always a Critical (or 01–N under a campaign's critical range), 100 is always a Fumble, and 96–99 are Fumbles under the RAW fumble rule when the number the roll had to reach (target, half or fifth, by the required difficulty) is below 50. A target of 0 has no reachable success level, so Luck is never offered for it (under Pulp rules too: fix run FXCLC, ours, Pulp Cthulhu p. 62 not settling it). Closing sweep C (Pulp Cthulhu p. 62): under Pulp rules a roll Luck lowers to 01 is an Extreme success, so a required Hard or Extreme level whose threshold rounds down to 0 (a skill of 1 to 4, or 1 to 9 for Extreme) can still be bought, with 01; two levels bought with the same 01 are one offer.
+Stored targets range from 0 to 999 (migration 014; databases that applied its first 1–100 version are rebuilt by migration 015, see §4): skills and Luck can be 0, and improved skills can exceed 100. A typed target for `/check` or an opposed answer can be 1 through 999. Use the full value for ties and for calculating half and fifth. For example, 140 gives Hard at 70 and Extreme at 28 (Keeper Rulebook p. 91). Numeric rolls have no Luck.
+
+A roll above the full value fails, including 01 against 0. The book gives no specific exception at zero (Keeper Rulebook pp. 82–83, 89–91). We apply the critical range (01, or 01–N in a campaign) only within the full target. A critical still meets any difficulty. 100 is always a Fumble, and 96–99 are Fumbles under the RAW fumble rule when the number the roll had to reach (target, half or fifth, by the required difficulty) is below 50. A target of 0 has no reachable success level, so Luck is never offered for it (under Pulp rules too: fix run FXCLC, ours, Pulp Cthulhu p. 62 not settling it). Closing sweep C (Pulp Cthulhu p. 62): under Pulp rules a roll Luck lowers to 01 is an Extreme success, so a required Hard or Extreme level whose threshold rounds down to 0 (a skill of 1 to 4, or 1 to 9 for Extreme) can still be bought, with 01; two levels bought with the same 01 are one offer.
 
 **Luck recovery** (standard 7e, Keeper Rulebook p. 99, part of the optional rule for spending Luck; lane Lk): after each session 1D100 for each investigator, as for an improvement check: above current Luck adds 1D10, equal or under adds nothing; Luck never passes 99, and starting Luck plays no part. In a campaign the Keeper rolls it for the whole table with `/keeper luck_recovery` (only while the campaign's Luck spending is on; docs/CAMPAIGNS.md section 5); outside campaigns the player rolls it with `/pulp recover`. Pulp's own recovery (2D10+10 or 1D10+5, at the start of a session) is in docs/PULP.md 2.9.
 
@@ -868,6 +870,8 @@ say nothing more of such a roll; everything below past that is the bot's reading
   bonus or penalty die, taking the lowest result for a bonus or the highest for a penalty. With Keen Vision,
   units 5 and tens 8 and 2 give Spot Hidden 25 and Listen 85 in either order. With one typed penalty, Spot Hidden
   uses just the first tens die and Listen uses both. A psychic power goes first so its cost is asked as usual.
+  With two psychic skills, the one named by Psychic Power goes first regardless of input order. An unnamed
+  talent grants neither skill a payment button.
 * **Judging.** Each subject gets its own level, including criticals and fumbles, at the requested difficulty.
   The verdict is the lower level of the two when both are needed and the higher when either is
   enough: the one decision (`verdict_level`) behind `Roll.met` and the heading, so Push, the next-step buttons and

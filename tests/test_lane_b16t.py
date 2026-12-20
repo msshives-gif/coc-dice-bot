@@ -49,12 +49,14 @@ class LaneB16TTests(rs.RsBase):
         self.arun(buttons["Hit"].callback(judge))
         damage = judge.response.calls[0][2]["view"].damage_buttons[0]
         self.assertIn("Roll damage", damage.label)
+        self.keeper_cmd("change", play.it(rs.KEEPER, TABLE), "Ada", "Handgun", "80")
         self.keeper_cmd("change", play.it(rs.KEEPER, TABLE), "Ada", "Cthulhu Mythos", "5")
         self.arun(buttons["Miss"].callback(play.it(rs.KEEPER, TABLE)))
         history = play.it(ALICE, TABLE)
         self.arun(self.bot.tree.get_command("rolls").callback(history, 2))
         result = history.response.calls[0][2]
         self.assertIn("Failure", result["embed"].description)
+        self.assertIn("partial (⅕ 3, Mythos 40)", result["embed"].description)
         self.assertIn("Keeper ruled Hit", result["embed"].description)
         self.assertIn("Roll damage", result["view"].damage_buttons[0].label)
         self.check("Handgun", 1, 1, 1, weapon=".38 revolver")
@@ -87,6 +89,18 @@ class LaneB16TTests(rs.RsBase):
         press = play.it(ALICE, rs.LOUNGE)
         self.arun(first.response.calls[0][2]["view"].run_buttons[-1].callback(press))
         self.assertIn("Fight over", play.text_of(press.response.calls[0]))
+
+    def test_concealed_dodge_ends_only_the_campaign_run(self):
+        check = self.bot.tree.get_command("check").callback
+        play.feed(1, 1, 1)
+        self.arun(check(play.it(ALICE, rs.LOUNGE), "Dodge", declare="insanely_hard_to_hit"))
+        self.check("Dodge", 1, 1, 1, declare="insanely_hard_to_hit")
+        play.feed(8, 8, 8)
+        self.keeper_cmd("check", play.it(rs.KEEPER, TABLE), "Ada", "Dodge")
+        self.check("Dodge", 1, 1, 1)
+        play.feed(1, 1, 1)
+        self.arun(check(play.it(ALICE, rs.LOUNGE), "Dodge"))
+        self.assertEqual(self.dice(), [1, 1, 1, 0, 1])
 
     def test_dodge_run_stays_in_its_campaign_and_fight(self):
         old = self.check("Dodge", 1, 1, 1, declare="insanely_hard_to_hit")

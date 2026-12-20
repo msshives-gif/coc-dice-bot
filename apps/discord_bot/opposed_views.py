@@ -117,6 +117,8 @@ class OpposedView(discord.ui.View):
             extra = result_lines(conn, out.second, lang, runs=False)
             from cocbot.pulp.runs import opposed_lines          # batch 16, lane T: Insanely hard to hit's failed Dodge
             after = opposed_lines(conn, out, lang)
+            from apps.discord_bot.pulp_next import psychic_warnings
+            after += psychic_warnings(conn, out.second, lang)
             from cocbot.campaigns.sanity_bouts import trigger_line
             text = comparison(out, names, lang, extra, after)
             reminder = trigger_line(conn, lang, out.first, out.second)

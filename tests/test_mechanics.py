@@ -42,6 +42,7 @@ class SuccessLevelTests(unittest.TestCase):
 
     def test_house_rule_hook(self):
         wide = CheckRules(critical_max=5)
+        self.assertEqual(success_level(4, 1, wide), S.FAIL)
         self.assertEqual(success_level(5, 60, wide), S.CRITICAL)
         self.assertEqual(success_level(5, 60), S.EXTREME)
 

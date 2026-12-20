@@ -220,11 +220,23 @@ def result_lines(conn, roll, lang: str):
         if can_push(RollService(conn), roll):
             out.append(render("fx14l_tk_no_push", lang))
     out += fatal_lines(conn, roll, lang)
+    out += psychic_warnings(conn, roll, lang)
+    from cocbot.pulp.amnesia import held_at     # lane Am: rolled while the hero's talents were suspended
+    if roll.rules.ruleset == PULP and held_at(conn, roll.investigator_id, roll.created_at) is not None:
+        out.append(render("am_roll_line", lang, name=roll.investigator_name or "?"))
+    return out
+
+
+def psychic_warnings(conn, roll, lang: str):
+    """The same notice on a check's own post and on the answering side of a contest."""
     from cocbot.pulp.spend_warnings import psychic_untalented
+    out = []
     if psychic_untalented(conn, roll):      # lane Wn, W4: informs (the campaign history has it too); refuses nothing
-        from cocbot.pulp.psychic import other_power
-        power = other_power(conn, roll.investigator_id, roll.subject_key)     # sweep S, S11
-        if power is not None:
+        from cocbot.pulp.psychic import held_power
+        power = held_power(conn, roll.investigator_id)
+        if power == "":
+            out.append(render("fx18s_unnamed_power", lang, name=roll.investigator_name or "?"))
+        elif power:
             from cocbot.i18n import fallback_name, skill_names_by_lang
             by = skill_names_by_lang(conn)
             named = {k: {c: by[c].get(k) or fallback_name(k) for c in ("en", "zh")} for k in (power, roll.subject_key)}
@@ -234,9 +246,6 @@ def result_lines(conn, roll, lang: str):
         else:
             out.append(render("wn_psychic_line_campaign" if roll.campaign_id is not None else "wn_psychic_line", lang,
                               name=roll.investigator_name or "?"))
-    from cocbot.pulp.amnesia import held_at     # lane Am: rolled while the hero's talents were suspended
-    if roll.rules.ruleset == PULP and held_at(conn, roll.investigator_id, roll.created_at) is not None:
-        out.append(render("am_roll_line", lang, name=roll.investigator_name or "?"))
     return out
 
 
@@ -1078,7 +1087,7 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
     INT read its result. dying_roll False: the roll is never read as a dying hero's CON roll (a wound's Roll CON).
     Sweep W, W1/W9: judge, called with the roll before it is drawn, writes what the roll's result sets, so the roll's
     own text and buttons already show the judgement (it must not raise)."""
-    from apps.discord_bot.roll_views import CheckArgs, roll_embed, roll_view, run_check
+    from apps.discord_bot.roll_views import CheckArgs, run_check
     try:
         _, out = run_check(db_path, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
                            CheckArgs(subject), lang, None, judge_dying=dying_roll, in_tx=in_tx)
@@ -1091,6 +1100,12 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
     roll = out.roll
     if judge is not None:
         judge(roll)
+    return await post_stored_check(interaction, db_path, roll, lang, bare_line)
+
+
+async def post_stored_check(interaction, db_path, roll, lang, bare_line=None):
+    """Draw the stored roll after its judgement commits."""
+    from apps.discord_bot.roll_views import roll_embed, roll_view
     if bare_line is not None:       # sweep S, S12: a roll posted without Luck or Push, the line saying why
         kwargs = {"embed": roll_embed(db_path, roll, interaction.user.display_name, lang, extra_lines=[bare_line],
                                       buttons=False)}

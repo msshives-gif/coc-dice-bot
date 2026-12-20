@@ -429,6 +429,8 @@ def check_parts(talent_keys: Iterable[str], subject_kind: str, subject_key: Opti
     manual: List[HeldPart] = []
     for tk in dict.fromkeys(talent_keys):
         chosen = getattr(tk, "note", None)      # lane Hc: the held talent's choice (characters.models.HeldTalent)
+        if tk == PSYCHIC_TALENT and chosen != key:
+            continue                            # p. 25: only the named power has a cost
         for p in talent_parts(tk):
             subjects = p.subjects
             if alias and alias in p.except_aliases:

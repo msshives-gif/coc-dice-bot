@@ -279,8 +279,9 @@ class Carry:
 
 def _campaign(plan):
     """A channel can supply rules without the hero participating in its campaign."""
-    from cocbot.rolls.service import luck_scope
-    return plan.campaign.id if plan.campaign is not None and luck_scope(plan) == "campaign" else None
+    if plan.campaign is not None and (plan.context is not None or plan.concealed):
+        return plan.campaign.id
+    return None
 
 
 def _find(conn: sqlite3.Connection, plan, talents_on: bool, opening: Optional[str], set_run: Optional[int]):
@@ -506,6 +507,10 @@ def left_out(conn: sqlite3.Connection, roll) -> List[Tuple[Run, str]]:
     root = _root(conn, roll.id)
     if of_roll(conn, root) is not None:
         return []
+    campaign = roll_campaign(roll)
+    if campaign is None and roll.private and roll.campaign_id is not None:
+        from cocbot.campaigns.concealed import concealed_campaign
+        campaign = concealed_campaign(conn, root)
     from cocbot.pulp.amnesia import in_force
     from cocbot.pulp.roll_talents import RollTalentService
     talents = in_force(conn, roll.investigator_id, RollTalentService(conn)._talents(roll.investigator_id))
@@ -518,7 +523,7 @@ def left_out(conn: sqlite3.Connection, roll) -> List[Tuple[Run, str]]:
             continue
         r = conn.execute(f"SELECT {_RUN_COLS} FROM talent_runs WHERE investigator_id=? AND talent_key=? AND campaign_id IS ? AND run_id IN "
                          "(SELECT run_id FROM talent_run_rolls WHERE roll_id<?) ORDER BY run_id DESC LIMIT 1",
-                         (int(roll.investigator_id), key, roll_campaign(roll), root)).fetchone()
+                         (int(roll.investigator_id), key, campaign, root)).fetchone()
         if r is None:
             continue
         run = _walk(conn, r, _parse_ts(roll.created_at))      # as it stood when this roll was made

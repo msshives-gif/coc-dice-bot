@@ -855,7 +855,7 @@ def combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang: str):
 def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel_id: Optional[object],
               args: CheckArgs, lang: str, request_id: Optional[object], *, declare: Optional[str] = None,
               keeper_picked: bool = False, pin: Optional[Tuple[int, int]] = None, picker: Optional[object] = None,
-              judge_dying: bool = True, in_tx=None):
+              judge_dying: bool = True, tx=None):
     """The one path of a /check (the command, and the request's "Roll with it" and "Roll without the talent"): the
     plan made now (the hero and the campaign's rules as they are), then RollTalentService.check. ``declare`` replaces
     the stored option (the request's buttons). Returns (plan, CheckOutcome); refusals raise as the command's do.
@@ -863,12 +863,12 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
     or investigator raises RequestGone; ``picker`` (the user whose pick "Roll with it" carries) must still be a Keeper
     or assistant of that campaign, else PickWithdrawn. Both before anything is rolled. Batch 15, lane W: a weapon-skill
     roll by an investigator with no weapon picked or named raises PickNeeded, rolling nothing."""
+    from contextlib import nullcontext
     from apps.discord_bot.main import specialization_title
     from cocbot.campaigns.checks import plan_check
     from cocbot.pulp.roll_talents import RollTalentService
-    from contextlib import nullcontext
-    from cocbot.pulp.one_tx import one_tx
-    with get_conn(db_path) as db, (one_tx(db) if in_tx else nullcontext(db)) as conn:
+    # A button that judges the roll in the same transaction supplies its one_tx connection.
+    with (get_conn(db_path) if tx is None else nullcontext(tx)) as conn:
         plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
         if pin is not None:
             campaign_id, investigator_id = pin

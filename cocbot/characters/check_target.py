@@ -3,7 +3,7 @@
 Pure application logic (no Discord). Given the raw text a player typed, the
 player's ID and the guild, decide the target number:
 
-1. A number (1-100)              -> used as-is, no character needed.
+1. A number (1-999)              -> used as-is, no character needed.
 2. A characteristic / Luck / SAN -> the active investigator's current value.
 3. A skill name (EN/ZH/alias)    -> the active investigator's trained value,
                                     else the skill's base (derived bases such
@@ -33,7 +33,7 @@ from cocbot.i18n import Msg
 from cocbot.mechanics.derived import eval_derived_formula
 from cocbot.rulesets import base_override, default_ruleset
 
-NUMERIC_MIN, NUMERIC_MAX = 1, 100
+NUMERIC_MIN, NUMERIC_MAX = 1, 999
 
 # key -> (EN display, ZH display)
 STAT_LABELS: Dict[str, tuple] = {

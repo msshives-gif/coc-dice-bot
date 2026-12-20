@@ -193,8 +193,8 @@ class TargetBoundaryTests(Base):
 
     def test_zero_target(self):
         self.inv.set_skill(ALICE, self.ada.id, "Cthulhu Mythos", 0)
-        crit = self.check(ALICE, "Cthulhu Mythos", 1)
-        self.assertEqual((crit.target, crit.natural_level), (0, SuccessLevel.CRITICAL))      # 01 stays a Critical
+        one = self.check(ALICE, "Cthulhu Mythos", 1)
+        self.assertEqual((one.target, one.natural_level), (0, SuccessLevel.FAIL))
         fail = self.check(ALICE, "Cthulhu Mythos", 50)
         self.assertEqual(fail.natural_level, SuccessLevel.FAIL)
         self.assertEqual(self.check(ALICE, "Cthulhu Mythos", 97).natural_level, SuccessLevel.FUMBLE)

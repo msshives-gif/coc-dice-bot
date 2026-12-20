@@ -47,6 +47,21 @@ class LaneS3Tests(rs.RsBase):
         self.assertIn("**Major Wound** is gone", play.text_of(self.hit("+2")))
         self.assertEqual(self.states(), [])
 
+    def test_pulp_dying_brings_no_extra_major_wound_roll(self):
+        from cocbot.campaigns.service import CampaignService
+        self.put(hp=12)
+        self.kadjust(hp="-12")
+        svc = CampaignService(self.reader)
+        svc.leave(rs.ALICE, self.cid)
+        svc.set_rules(KEEPER, self.lamp, allow_other_ruleset=True)
+        svc.invite(KEEPER, self.lamp, rs.ALICE)
+        svc.join(rs.ALICE, self.lamp, self.ada_id)
+        self.kadjust(channel=LAMP_CH, hp="+3")
+        hit = self.kadjust(channel=LAMP_CH, hp="-1")
+        self.assertIsNone(getattr(hit[2].get("view"), "con_button", None))
+        self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE investigator_id=? "
+                                "AND removed_at IS NULL", self.ada_id), [("major_wound",)])
+
     def test_fx14x_a_carried_major_wound_owes_its_con_roll_once(self):
         """Fix run FX14X, X-2: Bob takes 7 of 12 (Major Wound), leaves before rolling CON and rejoins; two 1-point hits
         each offer the roll still owed: the first press rolls (20 against CON 55: conscious), the second is refused."""

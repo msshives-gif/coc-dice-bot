@@ -69,6 +69,21 @@ class LaneNpTests(rs.RsBase):
         self.assertIn("The power did not work", result.followup.calls[0][0][0])
         self.assertEqual(self.values()[:2], (20, 0))
 
+    def test_an_unnamed_power_keeps_the_skill_without_its_cost(self):
+        self.reader.execute("UPDATE investigator_talents SET note=NULL WHERE investigator_id=?", (self.ada_id,))
+        self.reader.commit()
+        view = self.check("Divination", 30)
+        text = play.text_of(self.last_call)
+        self.assertIn("/pulp talents", text)
+        self.assertNotIn("Pay the cost", text)
+        self.assertIsNone(getattr(view, "psychic_button", None))
+        self.assertEqual(self.q("SELECT target, effective_level FROM rolls"), [(50, "SUCCESS")])
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Psychic Power", "Divination")
+        play.feed(1, 1)
+        i = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(i, "Psychometry", also="Divination"))
+        self.assertIn("1D6 MP", i.response.calls[0][2]["view"].psychic_button.label)
+
     def test_pay_the_cost_lowers_magic_points_once(self):
         view = self.check("Divination", 30)
         self.assertIn("1D6", view.psychic_button.label)

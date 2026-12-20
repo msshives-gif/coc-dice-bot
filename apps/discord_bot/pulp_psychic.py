@@ -198,17 +198,31 @@ class PsychicConView(OwnedView):
                                 f"{payment_text(payment, self.lang, hp_max=_hp_max(self.parent.db_path, payment))}")
 
     async def _con(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.pulp_next import _redraw_roll, _say, ctx_for, payment_text, post_check_roll
+        from apps.discord_bot.pulp_next import _redraw_roll, _say, ctx_for, payment_text, post_stored_check
+        from apps.discord_bot.roll_views import CheckArgs, run_check
+        from cocbot.characters.check_target import CheckTargetError
+        from cocbot.i18n import localize
+        from cocbot.pulp.one_tx import one_tx
         from cocbot.pulp.psychic import AlreadyPaid, pending_gate, settle
         from cocbot.rolls.service import RollService
         lang, db = self.lang, self.parent.db_path
         if self.busy:
             await _say(interaction, f"⚠️ {render('nb_used', lang)}")
             return
+        channel = getattr(interaction, "channel_id", None)
         try:
-            with get_conn(db) as conn:
+            with get_conn(db) as db_conn, one_tx(db_conn) as conn:
                 pending_gate(conn, interaction.user.id, self.roll_id)
                 roll = RollService(conn)._get(self.roll_id)
+                _, out = run_check(db, interaction.user.id, interaction.guild_id, channel, CheckArgs("CON"), lang,
+                                   interaction.id, judge_dying=False, tx=conn)
+                code = "ps_reason_passed" if out.roll.met else "ps_reason_failed"
+                s = settle(conn, interaction.user.id, interaction.guild_id, channel, self.roll_id, out.roll,
+                           reason=render(code, lang, skill=roll.subject_label, id=self.roll_id))
+                extra, hit = _wound(conn, s, interaction.user.id, interaction.guild_id, channel, lang)
+        except CheckTargetError as e:
+            await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
+            return
         except AlreadyPaid as e:
             await self._settled(interaction, e.payment)
             return
@@ -216,25 +230,7 @@ class PsychicConView(OwnedView):
             await reply_error(interaction, e, ctx_for(db, interaction, lang))
             return
         self.busy = True
-        channel = getattr(interaction, "channel_id", None)
-        box: dict = {}
-
-        def judge(conn, con) -> None:
-            """Settle under the roll's lock. A stale payment leaves no stray CON roll."""
-            reason_code = "ps_reason_passed" if con.met else "ps_reason_failed"
-            s = settle(conn, interaction.user.id, interaction.guild_id, channel, self.roll_id, con,
-                       reason=render(reason_code, lang, skill=roll.subject_label, id=self.roll_id))
-            box["done"] = (s, *_wound(conn, s, interaction.user.id, interaction.guild_id, channel, lang))
-
-        try:
-            con = await post_check_roll(interaction, db, "CON", lang, dying_roll=False, in_tx=judge)
-        except AlreadyPaid as e:
-            await self._settled(interaction, e.payment)
-            return
-        if con is None:
-            self.busy = False
-            return
-        s, extra, hit = box["done"]
+        await post_stored_check(interaction, db, out.roll, lang)
         self.con_button.disabled = True
         self.stop()
         message = self.message or getattr(interaction, "message", None)

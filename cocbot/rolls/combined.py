@@ -285,11 +285,13 @@ def plan_refusal(conn: sqlite3.Connection, first, second) -> Optional[str]:
 
 
 def psychic_first(first, second) -> bool:
-    """Whether the second subject is a psychic power and the first is not: the power is then rolled as the first
-    subject, so its cost is asked as for any roll of it (cocbot.pulp.psychic)."""
+    """Put the psychic skill first for payment. With two psychic skills, prefer the named power."""
     from cocbot.pulp.psychic import costs
-    return (second.kind == "skill" and second.key in costs()
-            and not (first.kind == "skill" and first.key in costs()))
+    from cocbot.pulp.psychic_points import chosen
+    powers = costs()
+    if second.kind != "skill" or second.key not in powers:
+        return False
+    return first.kind != "skill" or first.key not in powers or chosen(second.investigator.talents) == second.key
 
 
 # --- after the roll ------------------------------------------------------------------------------------------------

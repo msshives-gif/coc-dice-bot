@@ -1,9 +1,8 @@
 """Lane Np: a psychic power's magic-point cost, paid from the check's "Pay the cost" button (docs/PULP.md 4.4).
 
 The costs are data beside the Psychic Power talent (data/pulp/talents.json, effects.psychic_costs): dice (1D6+1), or
-"varies" where the amount depends on the task (the player enters it). A psychic-skill check by a hero holding the
-talent, success or failure, offers the button to its roller for 30 minutes (with the talent's power chosen, only
-that power's checks: the same decision as the roll's talent line, rules.check_parts) (the roll's other buttons' window). The
+"varies" where the amount depends on the task (the player enters it). Only checks of the power named by the
+talent, success or failure, offer the button to the roller for 30 minutes. The
 bot rolls the cost and lowers magic points: in a campaign through /adjust's writer (cocbot.campaigns.quick_adjust,
 the player as actor, posted and logged in the history), otherwise on the sheet. A cost larger than the magic points
 left takes nothing yet (lane Ps, p. 83): the hero rolls CON (cocbot.pulp.psychic.settle). On a success magic points go
@@ -136,26 +135,14 @@ def paid(conn: sqlite3.Connection, roll) -> Optional[Payment]:
     return None
 
 
-def _covers(conn: sqlite3.Connection, roll) -> bool:
-    """The hero holds the talent and its cost part is on this roll's skill: the same decision as the roll's talent line
-    (rules.check_parts), so with a power chosen only that power's checks, with none chosen yet every psychic skill."""
-    from cocbot.pulp.rules import check_parts
-    held = [k for k in repo._talent_keys(conn, int(roll.investigator_id)) if k == TALENT]
-    auto, manual = check_parts(held, "skill", roll.subject_key)
-    return any(h.talent == TALENT for h in (*auto, *manual))
-
-
-def other_power(conn: sqlite3.Connection, investigator_id: Optional[int], subject_key: Optional[str]) -> Optional[str]:
-    """Sweep S, S11: the power the hero's Psychic Power talent names (its skill key) when that is not this psychic skill:
-    the talent gives the one power chosen (Pulp Cthulhu p. 25), so another psychic skill is rolled as by a hero without
-    the talent. None: not a psychic skill, the talent not held, no power chosen yet, or this is the power."""
-    if investigator_id is None or subject_key not in costs():
+def held_power(conn: sqlite3.Connection, investigator_id: int) -> Optional[str]:
+    """The named skill (Pulp p. 25), an empty string for an unnamed talent, None for no talent."""
+    from cocbot.pulp.psychic_points import chosen
+    talents = repo._talent_keys(conn, investigator_id)
+    if TALENT not in talents:
         return None
-    chosen = [getattr(t, "note", None) for t in repo._talent_keys(conn, int(investigator_id)) if t == TALENT]
-    chosen = [c for c in chosen if c]
-    if not chosen or subject_key in chosen:
-        return None
-    return chosen[0]
+    power = chosen(talents)
+    return power if power in costs() else ""
 
 
 def suspended_use(conn: sqlite3.Connection, investigator_id: Optional[int], subject_key: Optional[str],
@@ -164,7 +151,7 @@ def suspended_use(conn: sqlite3.Connection, investigator_id: Optional[int], subj
     suspended by Amnesia (amnesia.refusal's words); None: allowed (a hero without the talent is never refused here)."""
     if investigator_id is None or ruleset != PULP or subject_key not in costs():
         return None
-    if TALENT not in repo._talent_keys(conn, int(investigator_id)):
+    if held_power(conn, investigator_id) != subject_key:
         return None
     from cocbot.pulp.amnesia import refusal
     return refusal(conn, int(investigator_id), TALENT)
@@ -181,10 +168,9 @@ def charge(roll) -> Optional[str]:
     return power.cost
 
 
-def _eligible(conn: sqlite3.Connection, roll) -> bool:
+def _chargeable(roll) -> bool:
     return (roll is not None and roll.rules.ruleset == PULP and roll.investigator_id is not None
-            and roll.luck_scope != "none" and roll.opposed_of is None and charge(roll) is not None
-            and _covers(conn, roll))
+            and roll.luck_scope != "none" and roll.opposed_of is None and charge(roll) is not None)
 
 
 def _expired(conn: sqlite3.Connection, roll) -> bool:
@@ -198,13 +184,15 @@ CON = "con"                         # lane Ps: what offer() gives while the cost
 def offer(conn: sqlite3.Connection, roll) -> Optional[str]:
     """The charge the roll's message offers to pay now, or None; CON while the cost waits for its CON roll."""
     from cocbot.characters.service import playing_campaign
-    if not _eligible(conn, roll) or roll.replaced_by is not None:
+    if not _chargeable(roll) or roll.replaced_by is not None:
         return None
-    if paid(conn, roll) is None and suspended_use(conn, roll.investigator_id, roll.subject_key, PULP) is not None:
-        return None                 # B10 fix, T6: talents suspended: no Pay the cost offered
+    if held_power(conn, roll.investigator_id) != roll.subject_key:
+        return None
     done = paid(conn, roll)
     if done is not None:
         return CON if done.pending and not _expired(conn, roll) else None
+    if suspended_use(conn, roll.investigator_id, roll.subject_key, PULP) is not None:
+        return None                 # B10 fix, T6: talents suspended: no Pay the cost offered
     if roll.luck_scope == "personal" and playing_campaign(conn, roll.investigator_id):
         return None                 # a participant's MP change only in the campaign's channels
     return None if _expired(conn, roll) else charge(roll)
@@ -212,12 +200,14 @@ def offer(conn: sqlite3.Connection, roll) -> Optional[str]:
 
 def _gate(conn: sqlite3.Connection, user_id: object, roll) -> str:
     """Every refusal of a press, in order; AlreadyPaid when the cost is stored. The charge otherwise."""
-    if not _eligible(conn, roll):
+    if not _chargeable(roll):
         raise NotFound(Msg("roll_not_found"))
     from cocbot.campaigns.standing import require_pulp
     require_pulp(conn, roll.campaign_id)
     if str(user_id) != str(roll.user_id):
         raise InvalidState(Msg("nb_not_yours"))
+    if held_power(conn, roll.investigator_id) != roll.subject_key:
+        raise InvalidState(Msg("fx18s_power_changed"))
     done = paid(conn, roll)
     if done is not None:
         raise AlreadyPaid(dataclasses.replace(done, replayed=True))
@@ -398,8 +388,10 @@ def pending_gate(conn: sqlite3.Connection, user_id: object, roll_id: int) -> Pay
     skill = _roll(conn, roll_id)        # fix run Y, Y6: a power used while suspended pays nothing, as its use is refused;
     from cocbot.campaigns.standing import require_pulp
     require_pulp(conn, p.campaign_id)
+    if skill is None or held_power(conn, p.investigator_id) != skill.subject_key:
+        raise InvalidState(Msg("fx18s_power_changed"))
     from cocbot.pulp.amnesia import held_at     # one used before the Amnesia still pays its cost
-    if skill is not None and held_at(conn, p.investigator_id, skill.created_at) is not None:
+    if held_at(conn, p.investigator_id, skill.created_at) is not None:
         why = suspended_use(conn, p.investigator_id, skill.subject_key, skill.rules.ruleset)
         if why is not None:
             raise InvalidState(why)
@@ -584,5 +576,5 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
 
 
 __all__ = ["AlreadyPaid", "CON", "FAILED", "PASSED", "PENDING", "Payment", "PowerCost", "Settled", "VARIES", "charge",
-           "costs", "is_con_roll", "luck_resettle", "needs_amount", "offer", "paid", "pay", "pending_gate", "roll_cost",
+           "costs", "held_power", "is_con_roll", "luck_resettle", "needs_amount", "offer", "paid", "pay", "pending_gate", "roll_cost",
            "settle", "stored"]
