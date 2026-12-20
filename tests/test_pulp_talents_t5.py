@@ -137,7 +137,7 @@ class KeeperAgreementTests(_Helpers):
             final = self.spend(0, lang)
             lines, _ = self.keeper_lines(lang)
             with self.subTest(lang=lang):
-                self.assertIn("**Target:** `75`", final)
+                self.assertIn(":** `75`", final)      # the target line, whatever language its label is in
                 self.assertNotIn(on_fail, final)
                 self.assertNotIn(on_fail, lines[self.last()[0]])
 
