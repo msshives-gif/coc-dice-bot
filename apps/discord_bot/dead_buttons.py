@@ -132,19 +132,32 @@ def damage_again(db_path: str, user_id: object, roll_id: int, channel_id: object
     present checks: damage_choices here, the roller, the campaign gate and roll_damage at the press, then the damage
     post's Apply). Offered only while no damage was rolled from it, and only in the roll's own channel, where the damage
     is posted (elsewhere a line says where); nothing else of the roll's post is attached again."""
-    from apps.discord_bot.combat_views import damage_choices
+    from apps.discord_bot.combat_views import OpposedDamageView, damage_choices, damage_gate, may_roll_damage
     from apps.discord_bot.roll_views import LuckButtonView
     from cocbot import combat as C
+    from cocbot.characters.service import CharacterError
+    from cocbot.i18n import localize
     from cocbot.rolls.service import RollService
     with get_conn(db_path) as conn:
         roll = RollService(conn)._get(int(roll_id))
-        if roll is None or str(roll.user_id) != str(user_id):
+        # fix run FX16 A, FA-5: whoever may press Roll damage on the roll's own post (its roller, a Keeper who rolled
+        # it for an absent player: combat_views.may_roll_damage), and the winning side of an opposed roll
+        if roll is None or not may_roll_damage(conn, roll, user_id):
             return None, None
-        damage = damage_choices(conn, roll)
-        if not damage or C.damage_rolled(conn, roll.id) or C.before_picks(conn, roll):
+        opposed = roll.opposed_of is not None
+        damage = damage_choices(conn, roll, opposed)
+        if not damage or C.damage_rolled(conn, roll.id):
             return None, None
+        if C.before_picks(conn, roll):
+            return None, render("fx15w_old_roll", lang)
+        try:                                            # X-A 3: never offered once the press would be refused
+            damage_gate(conn, roll)
+        except CharacterError as e:
+            return None, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}"
     if roll.channel_id is None or str(roll.channel_id) != str(channel_id):
         return None, render("b16b_rolls_damage_elsewhere", lang, id=roll.id)
+    if opposed:
+        return OpposedDamageView(db_path, roll, lang, damage), None
     return LuckButtonView(db_path, roll, display_name, lang, luck=False, damage=damage), None
 
 

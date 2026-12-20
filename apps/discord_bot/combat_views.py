@@ -333,8 +333,7 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
     if roll is None or not may_roll_damage(conn, roll, user_id):
         raise NotFound(Msg("cb_not_roller"))
     owner = roll.user_id                    # batch 16 C2-1: the damage stays the player's (Luck on it is theirs)
-    from cocbot.campaigns.standing import require_roll      # fix run FX13X, X-1: an ended campaign, a hero gone
-    require_roll(conn, roll)
+    damage_gate(conn, roll)                 # fix run FX13X, X-1; fix run FX16 A, FA-6: an ended campaign, a hero gone
     rkey = f"dmg:{roll.id}:{key}"
     if conn.in_transaction:
         conn.commit()
@@ -364,6 +363,18 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
         raise
     conn.commit()
     return dmg, new
+
+
+def damage_gate(conn, roll) -> None:
+    """Fix run FX13X, X-1: the campaign gate of a damage press, refused in words (InvalidState). Fix run FX16 A, FA-6: a
+    Keeper's number roll whose damage is its campaign's (_damage_campaign) is refused once that campaign has ended, as
+    every other damage press is."""
+    from cocbot.campaigns.standing import require_active, require_roll
+    require_roll(conn, roll)
+    if _number_roll(roll) and roll.campaign_id is not None:
+        camp = _damage_campaign(conn, roll, roll.user_id)
+        if camp is not None:
+            require_active(conn, camp)
 
 
 def may_roll_damage(conn, roll, user_id: object) -> bool:
@@ -840,7 +851,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     got = counted(conn, inv.id, pick, target.key)        # batch 15, lane A: a count kept on the sheet
     live, ammo = got if got is not None else (None, None)
     if ammo is not None and ammo <= 0:                   # lane A: refused before anything is rolled, with Reload
-        raise EmptyGun(inv.id, live.id, live.name, live.ammo_capacity)
+        raise EmptyGun(inv.id, live.id, live.name, live.ammo_capacity, getattr(pick, "listed", False))   # FX16 A, FA-8
     if ammo is not None and bullets > ammo:
         raise InvalidState(Msg("cb_ammo_short", weapon=weapon.name, ammo=ammo, bullets=bullets))
     bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty)
@@ -876,7 +887,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                        candidates=roll.dice.get("candidates") or [], bp=roll.bonus_penalty)
             if v.difficulty == "critical":      # fx12b: a critical by the campaign's range (Keeper Rulebook p. 116)
                 row["crit"] = int(roll.rules.critical_max)
-            if C.malfunctioned(roll.natural, weapon.malfunction if weapon else None):     # sweep C: its number only
+            if C.jammed(fam, roll.natural, roll.natural_level, weapon.malfunction if weapon else None):   # FX16 A, FA-1
                 row["malfunction"] = True
                 row["hits"], row["impales"] = 0, 0
                 volleys_out.append(row)
@@ -2194,6 +2205,6 @@ def armour_note(conn, investigator_id: Optional[int], name: str, lang: str) -> O
     return render("cb_armour_note", lang, name=name, armour=a)
 
 
-__all__ = ["DamageView", "OpposedDamageView", "add_damage_buttons", "apply_damage", "applied_post", "armour_note", "auto_fire",
+__all__ = ["DamageView", "OpposedDamageView", "add_damage_buttons", "apply_damage", "applied_post", "armour_note", "auto_fire", "damage_gate",
            "auto_fire_roll", "band_dice", "damage_choices", "damage_text", "opposed_damage", "opposed_damage_line", "press_damage",
            "range_line", "redraw_post", "result_lines", "roll_damage"]

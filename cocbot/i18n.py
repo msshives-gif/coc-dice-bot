@@ -5446,6 +5446,18 @@ CATALOG: Dict[str, tuple] = {
         "列表中的 {weapon} 就是角色卡上已有的那把，因此使用其弹药数。同类的第二把枪请以自己的名字加入角色卡（“故事与装备”→“武器”）。"),
     "b16c1_added_fired": ("It holds {n} of {size} rounds: the {fired} just fired came out of it.",
         "其中有 {n}/{size} 发：刚才射出的 {fired} 发已扣除。"),
+    "fx16a_rolls_keeper": ("Roll #{id} is a player's roll you may act on as a Keeper of its campaign: its details are in the player's own `/rolls`; its damage can be rolled here.",
+        "第 {id} 号检定是玩家的检定，你作为其战役的守秘人可以对其操作：详情见该玩家自己的 `/rolls`；可在此掷它的伤害。"),
+    "fx16a_add_there": ("The **{weapon}** is already on **{hero}**'s sheet (Story & gear → Weapons): nothing was added.",
+        "**{weapon}** 已在 **{hero}** 的角色卡上（故事与装备 → 武器）：未重复添加。"),
+    "fx16a_add_there_taken": ("The **{weapon}** is already on **{hero}**'s sheet (Story & gear → Weapons): nothing was added. The {fired} fired in this attack came off it: {before} → {after}.",
+        "**{weapon}** 已在 **{hero}** 的角色卡上（故事与装备 → 武器）：未重复添加。这次攻击射出的 {fired} 发已从中扣除：{before} → {after}。"),
+    "fx16a_add_there_empty": ("The **{weapon}** is already on **{hero}**'s sheet (Story & gear → Weapons): nothing was added. It shows 0 rounds, so the {fired} fired in this attack could not come off it: set its count on the sheet if it was loaded.",
+        "**{weapon}** 已在 **{hero}** 的角色卡上（故事与装备 → 武器）：未重复添加。卡上显示 0 发，这次攻击射出的 {fired} 发无从扣除：若它当时有装弹，请在角色卡上修改数量。"),
+    "fx16a_added_by_hand": ("It holds {n} of {size}: the use just made came out of it. The bot does not count this weapon's uses: change the number on the sheet by hand.",
+        "其中有 {n}/{size}：刚才那次使用已扣除。机器人不会为这件武器计数：请在角色卡上手动修改数量。"),
+    "fx16a_added_more": ("It holds 0 of {size} rounds: this attack fired {fired}, more than it holds, so the magazine was changed during it (the bot does not track reloads of a gun from the list).",
+        "其中有 0/{size} 发：这次攻击射出了 {fired} 发，多于弹匣容量，说明中途换过弹匣（机器人不记录来自武器列表的枪的装填）。"),
     # --- END b16c1 ---------------------------------------------------------------------------------------------------
     # --- BEGIN b16b: batch 16, lane B (buttons that died with a restart; apps/discord_bot/dead_buttons.py) -----------
     "b16b_dead_restarted": ("⌛ The bot has restarted since this post was made, so its buttons no longer work.",

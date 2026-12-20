@@ -39,6 +39,16 @@ def require(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_i
         raise InvalidState(why)
 
 
+def require_active(conn: sqlite3.Connection, campaign_id: Optional[int]) -> None:
+    """Fix run FX16 A, FA-6: a post acting in a campaign with no investigator of it (a Keeper's number roll in its
+    channel): refused in words once the campaign has ended."""
+    if campaign_id is None:
+        return
+    camp = conn.execute("SELECT name, status FROM campaigns WHERE campaign_id=?", (int(campaign_id),)).fetchone()
+    if camp is not None and camp[1] != "active":
+        raise InvalidState(Msg("fx13x_ended", campaign=camp[0]))
+
+
 def roll_campaign(roll) -> Optional[int]:
     """The campaign a stored roll was a campaign roll of; None for a personal roll and for one made in a campaign's
     channel by someone who did not play in it (closing sweep C, C-1)."""
@@ -53,4 +63,4 @@ def require_roll(conn: sqlite3.Connection, roll) -> None:
         require(conn, roll_campaign(roll), getattr(roll, "investigator_id", None))
 
 
-__all__ = ["refusal", "require", "require_roll", "roll_campaign"]
+__all__ = ["refusal", "require", "require_active", "require_roll", "roll_campaign"]

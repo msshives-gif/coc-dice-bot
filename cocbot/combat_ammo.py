@@ -75,7 +75,8 @@ def take_round(conn: sqlite3.Connection, roll_id: int, investigator_id: Optional
         return None
     live, count = got
     if count <= 0:
-        raise EmptyGun(int(investigator_id), live.id, live.name, live.ammo_capacity)  # type: ignore[arg-type]
+        raise EmptyGun(int(investigator_id), live.id, live.name, live.ammo_capacity,  # type: ignore[arg-type]
+                       getattr(pick, "listed", False))      # fix run FX16 A, FA-8: the list's line, as refuse_empty's
     if natural is not None and C.malfunctioned(int(natural), pick.malfunction):
         return None
     cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
@@ -104,7 +105,75 @@ def replaced_round(conn: sqlite3.Connection, old, natural: int) -> Optional[Tupl
     if pick is None or first is None or not C.malfunctioned(int(first[0]), pick.malfunction) \
             or C.malfunctioned(int(natural), pick.malfunction):
         return None
-    return take_round(conn, int(root), first[1], pick, first[2], int(natural))
+    # fix run FX16 A, FA-2: a gun from the list added to the sheet since the roll: its round comes off that sheet gun
+    return take_round(conn, int(root), first[1], sheet_pick(conn, first[1], pick) or pick, first[2], int(natural))
+
+
+def sheet_pick(conn: sqlite3.Connection, investigator_id: Optional[int], pick):
+    """Fix run FX16 A: the sheet weapon a pick stands for now: a sheet pick itself; a list pick whose weapon the sheet
+    holds now (cocbot.combat_pick.from_list_or_sheet's name test); else None."""
+    from cocbot import combat_pick as P
+    from cocbot import weapon_list as WL
+    from cocbot.db import repo_investigators
+    if pick is None or investigator_id is None:
+        return None
+    if pick.source == P.SHEET:
+        return pick
+    entry = WL.get(pick.list_id or "") if pick.source == P.LIST else None
+    inv = repo_investigators.get(conn, int(investigator_id)) if entry is not None else None
+    if inv is None:
+        return None
+    got = P.from_list_or_sheet(conn, inv.id, entry, getattr(inv, "ruleset", None), "en")
+    return got if got.source == P.SHEET else None
+
+
+def newest(conn: sqlite3.Connection, roll_id: int) -> int:
+    """Fix run FX16 A, FA-2: the roll that stands for this one now: the end of its chain going forward (a talent's
+    replacement, a pushed roll)."""
+    from cocbot.pulp.roll_talents import replaced_by
+    seen = [int(roll_id)]
+    while True:
+        nxt = replaced_by(conn, seen[-1])
+        if nxt is None:
+            r = conn.execute("SELECT roll_id FROM rolls WHERE parent_roll_id=? AND attempt='pushed'",
+                             (seen[-1],)).fetchone()
+            nxt = None if r is None else int(r[0])
+        if nxt is None or nxt in seen:
+            return seen[-1]
+        seen.append(nxt)
+
+
+def round_counted(conn: sqlite3.Connection, roll_id: int) -> bool:
+    """Fix run FX16 A, FA-3: the attack of this roll's chain already took its rounds off a sheet gun (recorded on the
+    first roll's pick)."""
+    from cocbot.pulp.roll_talents import chain
+    r = conn.execute("SELECT ammo_before FROM combat_picks WHERE roll_id=?", (chain(conn, int(roll_id))[0],)).fetchone()
+    return r is not None and r[0] is not None
+
+
+def take_fired(conn: sqlite3.Connection, roll_id: int, live, fired: int) -> Tuple[int, int]:
+    """Fix run FX16 A, FA-3: inside the caller's transaction, the rounds an attack made with a gun from the list fired
+    taken off the sheet gun of that name (never below 0), recorded on the attack's first roll as take_round records a
+    round. (before, after)."""
+    from cocbot import combat as C
+    before = C.plain_ammo(live.ammo)
+    if before is None:
+        raise InvalidState(Msg("cb_ammo_changed"))
+    after = max(0, before - int(fired))
+    cur = conn.execute("UPDATE investigator_weapons SET ammo=? WHERE weapon_id=? AND ammo=?",
+                       (str(after), live.id, live.ammo))
+    if cur.rowcount != 1:
+        raise InvalidState(Msg("cb_ammo_changed"))
+    record_fired(conn, roll_id, before, after)
+    return before, after
+
+
+def record_fired(conn: sqlite3.Connection, roll_id: int, before: int, after: int) -> None:
+    """Fix run FX16 A: the rounds an attack fired, counted now on a sheet gun, recorded on its first roll's pick (so a
+    second offer or a later replacement does not count them again)."""
+    from cocbot.pulp.roll_talents import chain
+    conn.execute("UPDATE combat_picks SET ammo_before=?, ammo_after=? WHERE roll_id=?",
+                 (int(before), int(after), chain(conn, int(roll_id))[0]))
 
 
 def rounds_fired(conn: sqlite3.Connection, roll_id: int) -> int:
@@ -114,7 +183,7 @@ def rounds_fired(conn: sqlite3.Connection, roll_id: int) -> int:
     from cocbot import combat as C
     from cocbot.combat_pick import of_roll
     from cocbot.pulp.roll_talents import chain
-    ids = chain(conn, int(roll_id))
+    ids = chain(conn, newest(conn, int(roll_id)))        # fix run FX16 A, FA-2: the roll as it finally stands
     root = int(ids[0])
     for like in ("shots:%", "auto:%"):
         r = conn.execute("SELECT detail_json FROM combat_damage WHERE request_key LIKE ? AND roll_id<=? "
@@ -177,4 +246,5 @@ def _volley(conn, roll_id: int):
     return C._volley_of(conn, roll_id)
 
 
-__all__ = ["EmptyGun", "ShortGun", "counted", "lines", "refuse_empty", "replaced_round", "rounds_fired", "take_round"]
+__all__ = ["EmptyGun", "ShortGun", "counted", "lines", "newest", "record_fired", "refuse_empty", "replaced_round",
+           "round_counted", "rounds_fired", "sheet_pick", "take_fired", "take_round"]

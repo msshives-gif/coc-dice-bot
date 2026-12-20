@@ -1,7 +1,8 @@
 """Batch 16, lane C2: damage posts and weapon rules (apps/discord_bot/combat_views.py, cocbot/combat.py).
 
 Three behaviours later work is likely to break: a Keeper finishing a participant's roll (C2-1), a reverted hit freed on
-its post (C2-2), a chainsaw judged at its malfunction number below its doubled fumble range (C2-4). Dice as in
+its post (C2-2), a chainsaw judged at its malfunction number below its doubled fumble range (C2-4; fix run FX16 A: in an
+opposed roll too). Dice as in
 tests/test_lane_cb.py (units, then tens).
 """
 from tests import test_lane_rs as rs
@@ -66,3 +67,9 @@ class LaneC2Tests(rs.RsBase):
         self.assertEqual(roll.response.calls[0][2]["view"].damage_buttons, [])
         roll = self.check("Chainsaw", 9, 9, weapon="list:chainsaw")         # 99: the doubled fumble range
         self.assertIn("Fumble with the Chainsaw", play.text_of(roll.response.calls[0]))
+        from tests.test_lane_po import LanePoTests      # fix run FX16 A, FA-1: the comparison read the raw level
+        play.feed(5, 9)                                 # 95 starting an opposed roll; a failed Dodge answers
+        start = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(start, "Chainsaw", weapon="list:chainsaw", opposed=True))
+        kw, _ = LanePoTests.against(self, start.response.calls[0][2]["view"], ERIN, "Dodge", 88, TABLE)
+        self.assertIn("no one is hit", kw["content"])

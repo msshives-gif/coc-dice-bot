@@ -2210,7 +2210,11 @@ Other limits:
   twice. What Discord shows for the private reply and for a post whose buttons were taken off has been run only
   against the library, not a real client. `/rolls roll:<n>` on an attack whose damage was not rolled gives its
   **Roll damage** again, in the roll's own channel only (elsewhere it says where), so the round already spent is not
-  spent twice; an old damage post's **Apply** is not given again: the Keeper applies with `/keeper adjust`.
+  spent twice; an old damage post's **Apply** is not given again: the Keeper applies with `/keeper adjust`. Fix run
+  FX16 A: it is given to whoever may press it on the roll's own post (a Keeper of the campaign for a participant's
+  roll, such as one rolled for an absent player: that Keeper gets the damage press and a line pointing to the player's
+  own `/rolls` for the details, not the roll's details) and to the winning side of an opposed roll; a roll whose
+  campaign has ended, or whose hero has left it, gets the reason in words and no press.
 - batch 16, lane P1 (the party readout, prompts and wording; accepted): the Idea line on a `/check Idea` post is on
   the post as first sent only, since a redraw (after Luck is spent) draws the roll from its stored record, which does
   not keep the name typed; a party prompt's single line of names longer than 2,000 characters (some 25 long names in

@@ -38,11 +38,18 @@ class Opposed:
     assumed: Optional[str] = None       # fx12b: "started" (the attacker taken as the side that started) or "swapped"
     ticks_back: Tuple[str, ...] = ()    # fx13c: skills whose tick the tie's Luck took back (from spend_tie_luck)
     hh_back: Tuple[dict, ...] = ()      # fx13y: Heavy Hitter payments given back (cocbot.combat.give_back_heavy_hitter)
+    jammed: Tuple[int, ...] = ()        # fix run FX16 A, FA-1: sides whose roll was its weapon's malfunction (a miss)
 
 
-def compare(first: Roll, second: Roll) -> Tuple[Optional[Roll], str]:
+def rank(roll: Roll, jammed: Tuple[int, ...] = ()) -> int:
+    """A side's rank: its level's, or a failure's when the roll was its weapon's malfunction (fix run FX16 A, FA-1: the
+    one reading cocbot.combat.misses gives, Keeper Rulebook p. 118)."""
+    return 0 if roll.id in jammed else _RANK[roll.effective_level]
+
+
+def compare(first: Roll, second: Roll, jammed: Tuple[int, ...] = ()) -> Tuple[Optional[Roll], str]:
     """The better level wins; the same level, the higher value; the same value too, an impasse."""
-    a, b = _RANK[first.effective_level], _RANK[second.effective_level]
+    a, b = rank(first, jammed), rank(second, jammed)
     if a != b:
         return (first if a > b else second), "level"
     if first.target != second.target:
@@ -50,11 +57,11 @@ def compare(first: Roll, second: Roll) -> Tuple[Optional[Roll], str]:
     return None, "impasse"
 
 
-def judge_attack(case: str, attacker: Roll, defender: Roll) -> Tuple[Optional[Roll], str]:
+def judge_attack(case: str, attacker: Roll, defender: Roll, jammed: Tuple[int, ...] = ()) -> Tuple[Optional[Roll], str]:
     """Sweep C (Keeper Rulebook p. 103, manoeuvres p. 106): an attack against a Dodge or against fighting back. Two
     failures: no one is hit. Against a Dodge the attacker hits only with the better level; a tie dodges. Against
     fighting back the attacker hits with the same level or better; the defender's better level hits the attacker."""
-    a, d = _RANK[attacker.effective_level], _RANK[defender.effective_level]
+    a, d = rank(attacker, jammed), rank(defender, jammed)
     if a == 0 and d == 0:
         return None, "no_hit"
     if a == d == _RANK[SuccessLevel.EXTREME]:            # sweep D (Pulp Cthulhu p. 62): Luck down to 01 breaks the tie
@@ -90,7 +97,7 @@ def tie_luck(svc: RollService, out: Opposed) -> Optional[TieLuck]:
     if out.combat not in ("dodge", "fight_back") or out.attacker_id is None or out.winner is None:
         return None
     first, second = out.first, out.second
-    if not (first.effective_level == second.effective_level == SuccessLevel.EXTREME):
+    if not (first.effective_level == second.effective_level == SuccessLevel.EXTREME) or out.jammed:
         return None
     loser = second if out.winner.id == first.id else first
     # fix run FX15L, L-6: each side keeps its own once-per-roll spend: the other side's Luck does not take this one away
@@ -202,20 +209,21 @@ def after_side_luck(conn, roll: Roll, user_id: object) -> Optional[dict]:
 
 def _result(svc: RollService, first_id: int, second_id: int, already: bool = False) -> Opposed:
     first, second = svc._get(first_id), svc._get(second_id)
-    from cocbot.combat import attack_case
+    from cocbot.combat import attack_case, misses
+    jammed = tuple(r.id for r in (first, second) if misses(svc.conn, r))     # fix run FX16 A, FA-1
     case, attacker = attack_case(svc.conn, first, second)  # type: ignore[arg-type]
     if case is None:
-        winner, by = compare(first, second)  # type: ignore[arg-type]
-        return Opposed(first, second, winner, by, already)  # type: ignore[arg-type]
+        winner, by = compare(first, second, jammed)  # type: ignore[arg-type]
+        return Opposed(first, second, winner, by, already, jammed=jammed)  # type: ignore[arg-type]
     if case == "firearm":           # fx12b: no winner, no damage from here: the shooter's own /check decides (K p. 113)
-        return Opposed(first, second, None, "firearm", already, "firearm", attacker.id)  # type: ignore[arg-type,union-attr]
+        return Opposed(first, second, None, "firearm", already, "firearm", attacker.id, jammed=jammed)  # type: ignore[arg-type,union-attr]
     from cocbot.combat import assumed_attacker
     assumed = assumed_attacker(svc.conn, first, second)   # fx12b
     if case == "ask":
-        return Opposed(first, second, None, "ask", already, "ask", attacker.id, assumed)  # type: ignore[arg-type,union-attr]
+        return Opposed(first, second, None, "ask", already, "ask", attacker.id, assumed, jammed=jammed)  # type: ignore[arg-type,union-attr]
     defender = second if attacker.id == first.id else first  # type: ignore[union-attr]
-    winner, by = judge_attack(case, attacker, defender)  # type: ignore[arg-type]
-    return Opposed(first, second, winner, by, already, case, attacker.id, assumed)  # type: ignore[arg-type,union-attr]
+    winner, by = judge_attack(case, attacker, defender, jammed)  # type: ignore[arg-type]
+    return Opposed(first, second, winner, by, already, case, attacker.id, assumed, jammed=jammed)  # type: ignore[arg-type,union-attr]
 
 
 def _begin(conn) -> None:
@@ -380,5 +388,5 @@ def swap_attacker(svc: RollService, first_id: int, user_id: object) -> Tuple[Opp
     return (replace(now, hh_back=tuple(hh)) if now is not None and hh else now), new  # type: ignore[return-value]
 
 
-__all__ = ["after_side_luck", "answer", "answered", "choose_defence", "compare", "judge_attack", "Opposed", "OPPOSED_WINDOW_SECONDS",
+__all__ = ["after_side_luck", "answer", "answered", "choose_defence", "compare", "judge_attack", "Opposed", "OPPOSED_WINDOW_SECONDS", "rank",
            "spend_tie_luck", "start", "swap_attacker", "tie_luck", "TieLuck"]

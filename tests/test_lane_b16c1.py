@@ -31,7 +31,8 @@ class WeaponQuestionTests(rs.RsBase):
 
     def test_the_question_finishes_its_own_roll_and_its_offer(self):
         """A6: answered after the player left the campaign, the question rolled a personal roll (a round spent). A11: a
-        roll made while it was open lost the add-to-sheet offer. A24: Add after a shot stored a full magazine."""
+        roll made while it was open lost the add-to-sheet offer. A24: Add after a shot stored a full magazine. FX16 A, FA-3: two
+        open offers for one list gun made two guns."""
         from cocbot.campaigns.service import CampaignService
         pick = self.ask("Handgun")
         self.press(pick.select, value="list")
@@ -46,9 +47,16 @@ class WeaponQuestionTests(rs.RsBase):
         self.press(pick.select, value="list")
         shot = self.press(pick.list_select, ALICE, "revolver_45", 4, 2)
         offer = shot.followup.calls[-1][1]["view"]
+        play.feed(2, 4)                                 # fix run FX16 A, FA-3: a second shot, its offer open too
+        again = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(again, "Handgun", weapon="list:revolver_45"))
+        second = again.followup.calls[-1][1]["view"]
         added = self.press(offer.yes_button)
         self.assertIn("5 of 6", play.text_of(added.response.calls[0]))
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.45 revolver'"), [("5",)])
+        twice = self.press(second.yes_button)           # no second gun: this shot's round off the one added
+        self.assertIn("already on", play.text_of(twice.response.calls[0]))
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.45 revolver'"), [("4",)])
 
     def test_a_former_keeper_cannot_reload(self):
         """A7: the Keeper's Reload (and Add, the same check) wrote to an investigator who had left for another Keeper's campaign."""

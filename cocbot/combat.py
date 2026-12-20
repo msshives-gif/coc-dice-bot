@@ -501,7 +501,11 @@ def volley_size(skill_value: int) -> int:
 
 MIN_VOLLEY = 3                  # Keeper Rulebook pp. 115, 410: the smallest full-automatic volley is 3 bullets
 _BURST_EN = re.compile(r"\bbursts?\b", re.IGNORECASE)
-_BURST_N = re.compile(r"\bbursts?\s*(?:of\s*)?(\d+)|(\d+)[\s-]*(?:rounds?|bullets?|shots?)[\s-]*bursts?\b", re.IGNORECASE)
+# fix run FX16 A, FA-4: the burst's size wherever it stands beside the word: "burst 3", "burst of 3", "burst (3)",
+# "burst fire (3 rounds)", "3-round burst", "3 burst", "(3) burst"; in Chinese "点射3", "点射(3发)", "3发点射", "3点射"
+_BURST_N = re.compile(r"\bbursts?\b(?:[\s-]*(?:fire|mode|of))*[\s-]*[(\[]?\s*(\d+)"
+                      r"|(\d+)\s*[)\]]?[\s-]*(?:(?:rounds?|rds?|bullets?|shots?)[\s-]*)?(?:\)\s*)?bursts?\b", re.IGNORECASE)
+_BURST_N_ZH = re.compile(r"(?:点射|點射)[(\[]?(\d+)|(\d+)[)\]]?(?:发|發|轮|輪)?[)\]]?(?:的)?(?:点射|點射)")
 _FULL_EN = re.compile(r"(?<![\w-])(?<!semi )(?:full[\s-]*)?auto(?:matic)?\b(?![-\s]?load)", re.IGNORECASE)
 _FULL_ZH = re.compile(r"连发|連發|全自[动動]|(?<!半)自[动動](?!装填|裝填)")
 _BURST_ZH = re.compile(r"点射|點射")
@@ -516,7 +520,7 @@ def auto_modes(skill_key: Optional[str], attacks: Optional[str]) -> Tuple[Tuple[
     z = re.sub(r"[\s-]+", "", t)
     bursts: Tuple[int, ...] = ()
     if _BURST_EN.search(t) or _BURST_ZH.search(z):
-        m = _BURST_N.search(t) or re.search(r"(?:点射|點射)(\d+)", z)
+        m = _BURST_N.search(t) or _BURST_N_ZH.search(z)
         bursts = (int(m.group(1) or m.group(2)),) if m else (2, 3)
     full = bool(_FULL_EN.search(t) or _FULL_ZH.search(z))
     if not bursts and not full and skill_key in AUTO_SKILLS:
@@ -1006,6 +1010,14 @@ def combat_verdict(conn: sqlite3.Connection, roll) -> Optional[str]:
     return None
 
 
+def misses(conn: sqlite3.Connection, roll) -> bool:
+    """Fix run FX16 A, FA-1: this roll cannot hit, whatever level its dice reached (its weapon's malfunction, or a
+    volley that needed a critical: combat_verdict). The one question every place that turns a roll into a hit asks: a
+    roll alone, a side of an opposed roll (cocbot.rolls.opposed.rank), an answer fighting back (Keeper Rulebook
+    pp. 118, 406; Pulp Cthulhu p. 262)."""
+    return combat_verdict(conn, roll) is not None
+
+
 def before_picks(conn: sqlite3.Connection, roll) -> bool:
     """Fix run FX15W, W-5: a weapon-skill roll by an investigator with no weapon stored that was made before weapons were
     picked at the roll (its chain's first roll is older than migration 130): no damage or Luck follows from it; it is
@@ -1131,7 +1143,7 @@ def clean_armour(value: object) -> Optional[int]:
 __all__ = ["AUTO_SKILLS", "BANDS", "Damage", "IMPALE", "IMPALE_WORDS", "MAXIMUM", "NORMAL", "Volley", "automatic",
            "brutal_hit", "formula_extras", "heavy_hitter_die", "max_shots", "barrels", "shotgun", "talent_off",
            "band_formula", "bonus_for", "claim_apply", "clean_armour", "damage_by_id", "damage_by_key", "db_share",
-           "before_picks", "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "jammed", "spreading_shot", "parse_formula", "combat_verdict",
+           "before_picks", "damage_rolled", "db_terms", "family", "formula_text", "impales", "luck_refusal", "malfunctioned", "jammed", "misses", "spreading_shot", "parse_formula", "combat_verdict",
            "assumed_attacker", "attacker_swapped", "swap_attacker",
            "plain_ammo", "range_of", "ranged", "record_range", "roll_hit", "set_armour", "store_damage", "through", "volley_hits",
            "volley_size", "volleys", "auto_modes", "full_auto_split", "auto_fire_mode", "nearest_full_auto"]

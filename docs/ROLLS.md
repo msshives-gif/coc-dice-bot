@@ -341,7 +341,15 @@ What decides what:
   list's own **Add to sheet** writer, every field filled. Batch 16, lane C1: the offer follows the attack the answer
   just made, whatever else the roller rolled while the question was open; **Add to the sheet** stores the magazine
   less the rounds that attack fired (a lone shot 1, its malfunction 0, a set of shots or a volley its own count) and
-  says so (ours). A list weapon whose English or Chinese name is a sheet weapon's for the same skill is that sheet
+  says so (ours). Fix run FX16 A: the rounds are counted at the press, from the attack as it finally stands (a talent's
+  replacement of a malfunction fired the shot after all: its round counts; Add pressed before the replacement, the
+  replacement's round comes off the gun now on the sheet). When the sheet already holds a weapon the list entry names
+  (the name test below: added by hand, or by another offer), Add adds nothing, says it is already there and takes this
+  attack's rounds off that weapon if they were not counted (never below 0; at 0 it says the rounds could not come
+  off). More rounds fired than the magazine holds (automatic fire): it is stored empty and the post says the magazine
+  was changed during the attack, the bot keeping no count of a list gun's reloads. A weapon whose uses the bot does not
+  count (Mace spray, any weapon that is not a gun or a bow) is stored less the use just made, and Add says its uses
+  are counted by hand from now on (ours). A list weapon whose English or Chinese name is a sheet weapon's for the same skill is that sheet
   weapon (the sheet keeps no list id, so the name decides, as for the offer; ours): its count is used and it is
   refused when empty, the refusal adding that a second gun of the same kind goes on the sheet under its own name. The
   question finishes the roll it was opened for: when the roller's investigator or campaign here has changed by the
@@ -360,8 +368,9 @@ What decides what:
   that the attack is rolled again with `/check`; nothing is spent (ours). A Keeper's number roll (`/check 50 weapon:…`, no
   investigator) asks nothing; with `weapon:` naming a list weapon its success carries **Roll damage**, which asks the
   attacker's damage bonus in a small form (blank: none) and rolls; in a campaign's channel by a Keeper there the damage
-  post is the campaign's, with Armour and **Apply to…**; elsewhere it is shown without them. Without `weapon:` a
-  number roll is as before.
+  post is the campaign's, with Armour and **Apply to…**; elsewhere it is shown without them. Fix run FX16 A, FA-6: once
+  that campaign has ended, its **Roll damage** is refused in words and nothing is written, as every other damage press
+  of an ended campaign is. Without `weapon:` a number roll is as before.
 - **Damage** (Keeper Rulebook pp. 103-104, 401-406): the weapon's dice, and the damage bonus as the weapon takes it.
   A formula that writes its bonus is used as written: `DB` full, `½DB` (or `1/2DB`, `DB/2`, `HALFDB`) half (the
   bullwhip's 1D3+½DB adds half). A formula that writes none takes the weapon's entry by name in
@@ -480,7 +489,10 @@ What decides what:
   semi-auto or autoloading (in Chinese 连发, 点射, 全自动, or 自动 but not 半自动 or 自动装填; traditional forms too).
   The text is read with full-width forms made plain, every hyphen or dash as a hyphen and any spaces as one. Ours. Volleys of the
   skill's tens digit (at least 3). Batch 16, C2-9 (pp. 115, 410): a burst is one volley of the number the weapon's
-  attacks give ("burst 3"; a "burst" with no number is 2 or 3: ours), whatever the skill; the smallest full-automatic
+  attacks give ("burst 3"; a "burst" with no number is 2 or 3: ours), whatever the skill (fix run FX16 A: the number
+  is read wherever it stands beside the word, before or after, in brackets, with "round", "fire" or "of" between, in
+  English and Chinese, half or full width: "burst (3)", "3-round burst", "3 burst", "点射3", "3发点射"; the weapons
+  list's own attacks texts name no burst); the smallest full-automatic
   volley is 3 bullets, so a last volley that would be short takes bullets from the volleys before it, each keeping 3
   (ours: the book lets a volley be up to the tens digit); bullets that fit neither (more than a burst-only weapon's
   burst, 1 or 2 on a full-auto weapon, 4 or 5 at volleys of 3) are refused in words naming the burst and the nearest
@@ -538,9 +550,14 @@ What decides what:
   answer made with a weapon shows on the comparison, under the two sides, the lines that weapon's own attack post
   would carry: the weapon, a malfunction, a chainsaw's fumble and what it does (fix run FX15W). Judged by the book: two failures hit no one;
   against a dodge the attacker hits only with the better level and a tie dodges (no damage); against fighting back the
-  attacker hits with the same level or better, and the defender's better level hits the attacker. Batch 16, C2-10
+  attacker hits with the same level or better, and the defender's better level hits the attacker. Fix run FX16 A: a
+  side whose roll was its weapon's malfunction (a chainsaw's stall, a Molotov's dud, a fighting-back answer's weapon
+  too) counts as a failure there, whatever level the dice reached, and the comparison names it a malfunction (the one
+  reading of a malfunction the roll's own post, a shot of several and a volley use; Keeper Rulebook pp. 118, 406, Pulp
+  Cthulhu p. 262). Batch 16, C2-10
   (Pulp Cthulhu pp. 63-64: getting away from a fight is Dodge opposed by the attacker's Fighting): when the roll was
-  started with Dodge and answered with a Fighting skill that wins, the comparison adds one line: if it was an attempt
+  started with Dodge and answered with a Fighting skill that wins, under Pulp rules (fix run FX16 A: in standard 7e
+  getting away takes no roll, Keeper Rulebook p. 108, so the line is not shown), the comparison adds one line: if it was an attempt
   to get away, it failed, the hero is still in the fight and no damage is rolled for it; the damage press stays, as it
   may have been an attack dodged (the bot cannot tell which). Any other opposed
   roll is judged as before (section 9). The side that hits gets the same **Roll damage** button an ordinary success

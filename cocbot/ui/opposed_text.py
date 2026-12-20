@@ -42,7 +42,7 @@ def _comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence
     for r in sides:
         lines.append(render("po_side", lang, who=label[r.id], value=r.target,
                             subject=render("po_value", lang) if r.subject_kind == "numeric" else r.subject_label,
-                            dice=_dice(r, lang), level=level_name(r.effective_level, lang), id=r.id))
+                            dice=_dice(r, lang), level=_level(out, r, lang), id=r.id))
     if answer:
         lines.append(render("fx15w_answer_weapon", lang, who=label[out.second.id]))
         lines.extend(answer)
@@ -55,26 +55,24 @@ def _comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence
             lines.append(render(f"fx12b_assumed_{out.assumed}", lang, attacker=label[attacker.id]))
         return "\n".join(lines)
     if out.winner is None:
-        a, b = out.first.effective_level, out.second.effective_level
+        a, b = _level(out, out.first, lang), _level(out, out.second, lang)
         if a == b:
-            lines.append(render("po_impasse", lang, level=level_name(a, lang), value=out.first.target))
+            lines.append(render("po_impasse", lang, level=a, value=out.first.target))
         else:                       # a fumble and a failure count alike: each named, "both" only when true
-            lines.append(render("po_impasse_mixed", lang, level=level_name(a, lang), other=level_name(b, lang),
-                                value=out.first.target))
+            lines.append(render("po_impasse_mixed", lang, level=a, other=b, value=out.first.target))
     else:
         loser = out.second if out.winner.id == out.first.id else out.first
         if out.by == "level":
             lines.append(render("po_win_level", lang, who=label[out.winner.id],
-                                won=level_name(out.winner.effective_level, lang),
-                                lost=level_name(loser.effective_level, lang)))
-        elif out.winner.effective_level != loser.effective_level:
+                                won=_level(out, out.winner, lang), lost=_level(out, loser, lang)))
+        elif _level(out, out.winner, lang) != _level(out, loser, lang):
             lines.append(render("po_win_value_mixed", lang, who=label[out.winner.id],
-                                wlevel=level_name(out.winner.effective_level, lang),
-                                llevel=level_name(loser.effective_level, lang), won=out.winner.target,
+                                wlevel=_level(out, out.winner, lang),
+                                llevel=_level(out, loser, lang), won=out.winner.target,
                                 lost=loser.target))
         else:
             lines.append(render("po_win_value", lang, who=label[out.winner.id],
-                                level=level_name(out.winner.effective_level, lang), won=out.winner.target,
+                                level=_level(out, out.winner, lang), won=out.winner.target,
                                 lost=loser.target))
     return "\n".join(lines)
 
@@ -84,6 +82,8 @@ def _escape_failed(out: Opposed) -> bool:
     value), the Fighting side winning: the Dodge may have been an attempt to get away (Pulp Cthulhu pp. 63-64, which
     the reference sends players to), which the bot cannot tell from an attack dodged late, so the post says both."""
     first, second = out.first, out.second
+    if getattr(first.rules, "ruleset", None) != "pulp":     # fix run FX16 A, FA-7: standard 7e flees with no roll
+        return False                                        # (Keeper Rulebook p. 108); only Pulp rolls it
     return (out.combat == "dodge" and out.by == "hit" and out.winner is not None and out.winner.id == second.id
             and first.subject_kind == "skill" and first.subject_key == "dodge"
             and second.subject_kind == "skill" and second.subject_key not in ("dodge", "throw"))
@@ -94,7 +94,7 @@ def _attack_line(out: Opposed, label: Dict[int, str], lang: str) -> str:
     attacker = out.first if out.attacker_id == out.first.id else out.second
     defender = out.second if attacker is out.first else out.first
     kw = dict(attacker=label[attacker.id], defender=label[defender.id],
-              alevel=level_name(attacker.effective_level, lang), dlevel=level_name(defender.effective_level, lang))
+              alevel=_level(out, attacker, lang), dlevel=_level(out, defender, lang))
     if out.by == "ask":
         return render("sw_c_opp_ask", lang, **kw)
     if out.by == "firearm":         # fx12b: a firearm attack is not an opposed roll (Keeper Rulebook p. 113)
@@ -106,7 +106,7 @@ def _attack_line(out: Opposed, label: Dict[int, str], lang: str) -> str:
         return line
     if out.by == "no_hit":
         return render("sw_c_opp_no_hit", lang, **kw)
-    tie = _same_rank(attacker, defender)
+    tie = _same_rank(attacker, defender, out.jammed)
     if tie and out.winner is not None and out.by in ("hit", "dodged", "fought"):
         from cocbot.rolls.opposed import _lowered_to_01       # sweep D: Luck down to 01 broke the tie (P p. 62)
         if _lowered_to_01(out.winner):
@@ -121,9 +121,16 @@ def _attack_line(out: Opposed, label: Dict[int, str], lang: str) -> str:
     return render("sw_c_opp_fought", lang, **kw)
 
 
-def _same_rank(a: Roll, b: Roll) -> bool:
-    from cocbot.rolls.opposed import _RANK
-    return _RANK[a.effective_level] == _RANK[b.effective_level]
+def _same_rank(a: Roll, b: Roll, jammed=()) -> bool:
+    from cocbot.rolls.opposed import rank
+    return rank(a, jammed) == rank(b, jammed)
+
+
+def _level(out: Opposed, roll: Roll, lang: str) -> str:
+    """A side's level as named in the comparison; fix run FX16 A, FA-1: a malfunction named as one, as /rolls names it."""
+    if roll.id in out.jammed:
+        return render("fx12b_rolls_malfunction", lang, level=level_name(roll.effective_level, lang))
+    return level_name(roll.effective_level, lang)
 
 
 __all__ = ["comparison", "who"]

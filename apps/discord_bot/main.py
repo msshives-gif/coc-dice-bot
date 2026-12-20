@@ -403,21 +403,26 @@ def register_commands(bot: CocBot) -> None:
         from cocbot.preferences import get_language
         with get_conn(bot.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
-        try:
-            embed = (recent_embed(bot.db_path, interaction.user.id, lang) if roll is None
-                     else detail_embed(bot.db_path, interaction.user.id, roll, lang))
-        except CharacterError as e:
-            await reply_error(interaction, e)
-            return
-        kwargs = {"embed": embed, "ephemeral": True}
+        view = line = None
         if roll is not None:            # batch 16 B-2: a stored attack's Roll damage, attached again
             from apps.discord_bot.dead_buttons import damage_again
             view, line = damage_again(bot.db_path, interaction.user.id, roll, getattr(interaction, "channel_id", None),
                                       interaction.user.display_name, lang)
-            if view is not None:
-                kwargs["view"] = view
-            if line is not None:
-                kwargs["content"] = line
+        try:
+            embed = (recent_embed(bot.db_path, interaction.user.id, lang) if roll is None
+                     else detail_embed(bot.db_path, interaction.user.id, roll, lang))
+        except CharacterError as e:
+            if view is None and line is None:
+                await reply_error(interaction, e)
+                return
+            from cocbot.i18n import render
+            embed = None                # fix run FX16 A, FA-5: a Keeper's roll for a player: its damage only
+            line = "\n".join(x for x in (render("fx16a_rolls_keeper", lang, id=roll), line) if x)
+        kwargs = {"embed": embed, "ephemeral": True} if embed is not None else {"ephemeral": True}
+        if view is not None:
+            kwargs["view"] = view
+        if line is not None:
+            kwargs["content"] = line
         await interaction.response.send_message(**kwargs)
 
     @check.autocomplete("weapon")

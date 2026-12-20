@@ -342,7 +342,9 @@ async def offer_add_for(db_path: str, interaction, roll, lang: str, *, player: o
             if pick is None or pick.source != P.LIST or WL.get(pick.list_id or "") is None:
                 return
             inv = repo_investigators.get(conn, int(roll.investigator_id))
-            if inv is None or str(inv.owner_user_id) != owner or P.on_sheet(conn, inv.id, pick):
+            from cocbot.combat_ammo import sheet_pick       # fix run FX16 A, FA-3: the name test the pick uses
+            if inv is None or str(inv.owner_user_id) != owner or P.on_sheet(conn, inv.id, pick) \
+                    or sheet_pick(conn, inv.id, pick) is not None:
                 return
     except Exception:                                   # noqa: BLE001 - the roll stands whatever happens here
         log.warning("Could not read a roll for the add-to-sheet question", exc_info=True)
@@ -388,31 +390,57 @@ class AddView(discord.ui.View):
             await interaction.response.send_message(render("nb_used", self.lang), ephemeral=True)
             return
         self.used = True
+        from cocbot import combat as C
+        from cocbot import combat_ammo as A
         from cocbot.characters.sheet_rest import SheetRestService
-        from cocbot.combat_ammo import rounds_fired
         from cocbot.db import repo_investigators
         from cocbot.pulp.one_tx import one_tx
         entry = WL.get(self.pick.list_id or "")
-        fired, size = 0, None
         try:
             with get_conn(self.db_path) as conn, one_tx(conn) as tx:     # batch 16, lane C1: read and write as one
                 actor = acting_for(tx, interaction.user.id, self.investigator_id)   # who may act, read at the press
                 inv = repo_investigators.get(tx, self.investigator_id)
                 fields = WL.sheet_fields(entry, getattr(inv, "ruleset", None), self.lang)
                 size = fields.get("ammo_capacity")
-                if self.roll_id is not None and size is not None and int(size) != 1:   # a magazine of 1 keeps no count
-                    fired = min(int(size), rounds_fired(tx, int(self.roll_id)))
-                    fields["ammo"] = str(int(size) - fired)     # the shot just made came out of this magazine
-                SheetRestService(tx).add_weapon(actor, self.investigator_id, **fields)
+                counts = C.family(tx, self.pick.skill) in (C.FIREARM, C.BOW)   # FX16 A, FA-8: what the bot counts
+                fired = 0
+                if self.roll_id is not None and size is not None and int(size) != 1 \
+                        and not A.round_counted(tx, int(self.roll_id)):          # a magazine of 1 keeps no count
+                    fired = A.rounds_fired(tx, int(self.roll_id))   # FX16 A, FA-2: counted at the press
+                there = A.sheet_pick(tx, self.investigator_id, self.pick)       # FX16 A, FA-3: read the sheet again
+                if there is not None:
+                    live = P.live_weapon(tx, self.investigator_id, there)
+                    got = A.counted(tx, self.investigator_id, there) if counts else None
+                    if got is not None and fired and got[1] > 0:
+                        before, after = A.take_fired(tx, int(self.roll_id), live, fired)  # type: ignore[arg-type]
+                        text = render("fx16a_add_there_taken", self.lang, weapon=live.name, hero=self.hero,
+                                      before=before, after=after, fired=fired)
+                    elif got is not None and fired:             # it shows none left: nothing to take
+                        text = render("fx16a_add_there_empty", self.lang, weapon=live.name, hero=self.hero,
+                                      fired=fired)
+                    else:
+                        text = render("fx16a_add_there", self.lang, weapon=live.name, hero=self.hero)
+                else:
+                    left = None
+                    if fired:
+                        left = max(0, int(size) - fired)        # the shots just made came out of this magazine
+                        fields["ammo"] = str(left)
+                    SheetRestService(tx).add_weapon(actor, self.investigator_id, **fields)
+                    if left is not None and counts:
+                        A.record_fired(tx, int(self.roll_id), int(size), left)  # type: ignore[arg-type]
+                    text = render("b15w_added", self.lang, weapon=self.pick.name, hero=self.hero)
+                    if left is not None and not counts:         # FX16 A, FA-8: a count the bot does not keep
+                        text += "\n" + render("fx16a_added_by_hand", self.lang, n=left, size=size)
+                    elif left is not None and fired > int(size):
+                        text += "\n" + render("fx16a_added_more", self.lang, size=size, fired=fired)
+                    elif left is not None:
+                        text += "\n" + render("b16c1_added_fired", self.lang, n=left, size=size, fired=fired)
         except CharacterError as e:
             self.used = False
             await interaction.response.send_message(f"⚠️ {localize(e.args[0] if e.args else str(e), self.lang)}",
                                                     ephemeral=True)
             return
         self.stop()
-        text = render("b15w_added", self.lang, weapon=self.pick.name, hero=self.hero)
-        if fired:
-            text += "\n" + render("b16c1_added_fired", self.lang, n=int(size) - fired, size=size, fired=fired)
         await interaction.response.edit_message(content=text, view=None)
 
     async def _no(self, interaction) -> None:
