@@ -115,10 +115,10 @@ def reopened_roll(conn, event_id):
 def luck_refusal(conn, roll):
     from cocbot.pulp.table_effects import bout_done
     if roll.rules.ruleset == PULP and roll.campaign_id is not None:
+        if bout_done(conn, roll.id):         # said first: applied() counts the bout too, and its words are the bout's
+            return "fx17c2_bout_settled"
         if applied(conn, roll):
             return "fx17x_injury"
-        if bout_done(conn, roll.id):
-            return "fx17c2_bout_settled"
     return None
 
 
