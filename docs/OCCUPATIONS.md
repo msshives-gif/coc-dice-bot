@@ -16,9 +16,9 @@ Findings:
 * **Provenance tags** in the Chinese names: `原作向` (11 rows, rulebook-oriented versions), `古典` (4, 1920s), `现代` (1, modern). Untagged rows mix rulebook occupations with community additions (e.g. 除魅师 Disenchanter, 业余技艺爱好者). The data does not say which untagged rows are official.
 * **English names** had typos and duplicates, corrected in the importer: Anitique→Antique Dealer, Firefigher→Firefighter, Enthsiast→Enthusiast, a second "Artist" (艺人) → Entertainer, a second "Psychiatrist" (精神病医生（古典）) → Psychiatrist (Classic), and 驻外记者 "Writer / Journalist" → Foreign Correspondent. Other translations are kept as given and **have not been reviewed**.
 
-## 2. Licensing status — unresolved release blockers
+## 2. Licensing status
 
-**No licensing clearance has been obtained for either the dataset or the bot.** Until the items below are resolved, the repository and the bot must not be distributed publicly (public repository, public bot invite, or hosted instance for others).
+**No licensing clearance has been obtained for either the dataset or the bot.** The owner of this fork has chosen to share it as an unofficial fan project under the MIT License for its code (README, "Unofficial fan project" and "License"; `LICENSE`). The points below are the open questions as first written down; none has been resolved, and the licence for the code settles none of them.
 
 1. **Chaosium Fan Material Policy does not cover this project.** That policy explicitly excludes software, apps and virtual tabletops, so a Discord bot implementing Call of Cthulhu rules cannot rely on it, regardless of being free and non-commercial. Public release needs a different basis, such as a licence or written permission from Chaosium (e.g. through their licensing programmes), or limiting the bot to content and mechanics that need no permission. *Status: unresolved.*
 2. **The community workbook's redistribution rights are unknown.** `data/seed/COC七版人物卡v1.35.xlsx` and `career.xlsx` have no stated author or licence in the repository, and `data/occupations/occupations.json` is derived from them. *Status: unresolved;* identify the author and terms, or replace the data.

@@ -258,7 +258,7 @@ You can invite **CoC Dice Bot** to your own Discord server using the official OA
 ### 2. Clone the Repository
 
 ```bash
-git clone https://github.com/Asurazpr/coc-dice-bot.git
+git clone https://github.com/msshives-gif/coc-dice-bot.git   # this fork (the original, without Pulp: Asurazpr/coc-dice-bot)
 cd coc-dice-bot
 ```
 
@@ -457,27 +457,26 @@ spending, Sanity rolls, campaigns with Keeper permissions. Details in
 
 ---
 
-## Licensing status — not cleared for public release
+## Unofficial fan project
 
-This is a personal development project. **No licensing clearance has been obtained** for the bot or
-its game data. Chaosium's Fan Material Policy excludes software and apps, so it does not cover this
-bot, and the redistribution rights of the community spreadsheet the occupation data comes from are
-unknown. These are open release blockers; see [docs/OCCUPATIONS.md §2](docs/OCCUPATIONS.md). The
-occupation catalogue is a single replaceable file (`COC_OCCUPATIONS_PATH`, or `none` to disable it).
+This is an unofficial, fan-made tool. It is not affiliated with, endorsed by or licensed by Chaosium Inc.
+*Call of Cthulhu* and *Pulp Cthulhu* are trademarks of Chaosium Inc.
 
-The same applies to this fork's Pulp Cthulhu data (`data/pulp/`): names and numbers of archetypes,
-talents, occupations and tables from *Pulp Cthulhu* (Chaosium), with summaries in our own words and no
-rulebook text. It is likewise uncleared. `COC_PULP_OCCUPATIONS_PATH=none` disables the Pulp occupations.
-Pulp Cthulhu is a trademark of Chaosium Inc.
+The bot carries names and numbers from the games (skills, occupations, archetypes, talents, weapons, table
+results) with summaries in our own words and page references. It contains no rulebook text and is no
+substitute for the books: you need them to play.
 
-Call of Cthulhu is a trademark of Chaosium Inc. This project is not affiliated with or endorsed by Chaosium.
+No clearance has been sought or obtained from Chaosium for the game data, and Chaosium's Fan Material
+Policy does not cover software. The standard occupation list came from a community spreadsheet whose
+redistribution terms are not known (see [docs/OCCUPATIONS.md §2](docs/OCCUPATIONS.md)). Both occupation
+catalogues are single replaceable files: `COC_OCCUPATIONS_PATH` and `COC_PULP_OCCUPATIONS_PATH` name
+another file, or `none` switches one off.
 
 ## License
 
-The upstream project's README states the MIT License for its code, but neither upstream nor this
-fork ships a license file, so treat the terms as stated by upstream rather than formally granted.
-This fork's own additions are offered on the same terms. None of this grants any rights to
-third-party game content or data (see the section above).
+The code is under the MIT License: see [LICENSE](LICENSE). The original project states the MIT License in
+its README; this fork's additions are offered on the same terms. The license covers the code only and
+grants no rights to Chaosium's game content, data or trademarks.
 
 ---
 

@@ -19,7 +19,7 @@ creation. Details and open rule questions: `docs/OCCUPATIONS.md`.
 
 Remaining:
 
-0. **Release blockers (licensing)**: no clearance for public distribution of the bot or its game data; Chaosium's Fan Material Policy excludes software, and the community spreadsheet's rights are unknown. See `docs/OCCUPATIONS.md` §2. Required before any public release.
+0. **Licensing (open questions)**: no clearance has been obtained for the bot or its game data; Chaosium's Fan Material Policy excludes software, and the community spreadsheet's rights are unknown. See `docs/OCCUPATIONS.md` §2. The fork is shared as an unofficial fan project (README); the questions stay open.
 1. **Verify the catalogue** against the rulebooks and mark entries `verified`; resolve the flagged items in `docs/OCCUPATIONS.md` (Musician formula, unreviewed English names, approximated specializations).
 2. **Specializations**: Art/Craft (Technical Drawing, Instrument, Farming, …), Language (Other) per language, Pilot (Aircraft/Boat), Survival (environment), using the reserved `specialization` column, so the approximations can be removed.
 3. **Age step**: built (lane AG; docs/ROLLS.md, "Age at creation").
