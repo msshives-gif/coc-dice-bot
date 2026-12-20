@@ -214,7 +214,6 @@ def _how(key, part, lang):
         return render("fx18z_drink", lang)
     if key == "insane_understanding":
         return render("fx18w_answered", lang)
-
     return render("fx18p_before", lang) if key == "insane_constitution" else part.how
 
 

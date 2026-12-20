@@ -185,7 +185,8 @@ class LanePoTests(unittest.TestCase):
         def run(subject, first, second):
             reply, _ = self.against(self.start(ALICE, "Brawl", first, weapon="Club")["view"], BOB, subject, second)
             view = reply.get("view")
-            outcome = [x for x in reply["content"].splitlines() if not x.startswith("_Assumed")][-1]   # fix run FX12B
+            outcome = [x for x in reply["content"].splitlines()
+                       if not x.startswith("_Assumed") and "Improvement check" not in x][-1]   # fix run FX12B
             return outcome, getattr(view, "damage_buttons", None)
         # 42 on Brawl 60 against 28 on Dodge 35: both Regular, the dodge wins; no damage
         line, buttons = run("Dodge", 42, 28)

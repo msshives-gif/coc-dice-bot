@@ -22,7 +22,8 @@ from typing import List, Optional, Sequence, Tuple
 import discord
 
 from cocbot import combat as C
-from cocbot import weapon_list as WLfrom apps.discord_bot.appearance import KeeperPicks, ask_appearance
+from cocbot import weapon_list as WL
+from apps.discord_bot.appearance import KeeperPicks, ask_appearance
 from cocbot.characters.service import CharacterError, InvalidState, NotFound
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
@@ -807,6 +808,7 @@ def _target_hits(d: C.Damage, numbers: Sequence[int]) -> dict:
         groups.setdefault(targets[hits[n - 1]["volley"]], []).append(n)
     return groups
 
+
 def _looks_lines(det, lang):
     if not det.get("appearance"):
         return []
@@ -841,7 +843,8 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
                             own=(det.get("skill_from_names") or {}).get(lang) or det["skill_from"]))
     for v in det["volleys"]:
         prefix = render("fx18a_target", lang, n=v["target"]) + " " if multi else ""
-        lines.append(prefix + _volley_line(v, lang))    lines += _looks_lines(det, lang)
+        lines.append(prefix + _volley_line(v, lang))
+    lines += _looks_lines(det, lang)
 
     from cocbot.pulp.runs import set_text
     lines += set_text(det, lang, armed=bool(d.weapon_name))
@@ -981,7 +984,8 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                 crossed = (v.target - 1) * per_gap + min(v.target - 1, extra_yards)
                 row["gap"] = crossed - wasted
                 fired += row["gap"]
-                wasted = crossed            raw_net = bp + extra - (v.number - 1)
+                wasted = crossed
+            raw_net = bp + extra - (v.number - 1)
             if raw_net != net:
                 row["limit"] = "fx18w_volley" if raw_net < 0 else "fx18w_cap"
             if v.difficulty is None:            # fired, but past Extreme it cannot hit

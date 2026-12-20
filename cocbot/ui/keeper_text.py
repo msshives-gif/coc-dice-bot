@@ -184,7 +184,6 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
         text = render(ev.kind, lang)
     elif ev.kind == "revert" and ev.field == "insane_understanding":
         text = render(code, lang, **params) + " · " + render("fx18w_restored", lang)
-
     elif ev.kind == "fx18v_pow":
         text = render(ev.kind, lang, id=ev.ref_id, old=ev.old_value, new=ev.new_value)
     elif ev.kind == "revert" and ev.field == "pow":

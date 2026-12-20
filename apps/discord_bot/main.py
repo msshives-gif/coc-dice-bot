@@ -299,7 +299,8 @@ def register_commands(bot: CocBot) -> None:
         with get_conn(bot.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
         if (not bullets and any(x is not None for x in (targets, yards, volley))) or (yards and args.targets < 2):
-            await interaction.response.send_message(render("fx18a_options", lang), ephemeral=True)            return
+            await interaction.response.send_message(render("fx18a_options", lang), ephemeral=True)
+            return
         if abs(bonus_penalty) > MAX_BONUS_PENALTY_DICE:
             await interaction.response.send_message(render("fx18w_dice", lang), ephemeral=True)
             return

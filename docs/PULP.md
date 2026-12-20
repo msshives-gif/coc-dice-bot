@@ -537,7 +537,6 @@ for one message repeats its heading); the sheet marks each talent with the tags 
   Insane appearance works directly on APP, Charm and Fast Talk and by agreement on other rolls where looks matter
   (p. 77). Quick Study, Alert, Quick Draw and the other situational parts have no moment (the bot does not know when a
   reading, an ambush or a combat order happens). Batch 15 J-3: Insane
-
   skill augmentation's roll is declared on any skill roll (`/check declare:`); which skill the Keeper agreed is not
   kept (section 7).
 - Declare Insane constitution on CON, Insane language on the language skill, or Insane sense of direction on Luck
