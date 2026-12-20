@@ -258,7 +258,10 @@ def register_commands(bot: CocBot) -> None:
         declare="Pulp heroes: a talent to use on this roll, said before it (pick from the list; Luck costs are paid)",
         opposed="Start an opposed roll: anyone else presses Roll against to roll the other side (no difficulty)",
         range="Firearms, bows, thrown weapons: the band; a Throw with no weapon: normal or long (a penalty die)",
-        bullets="Automatic fire (Submachine Gun, Machine Gun, burst or auto weapons): how many bullets",
+        bullets=render("fx18a_bullets", "en"),
+        targets=render("fx18a_targets", "en"),
+        yards=render("fx18a_yards", "en"),
+        volley=render("fx18a_volley", "en"),
         shots="Several shots in one round with one weapon (a handgun's 1 (3), a shotgun's 1 or 2): how many",
         weapon="The weapon (asked otherwise): one of your sheet's weapons, or one from the full list",
         also="Combined roll: a second skill or characteristic of yours the same one roll is compared with",
@@ -282,15 +285,22 @@ def register_commands(bot: CocBot) -> None:
         also: Optional[str] = None,
         need: Optional[app_commands.Choice[str]] = None,
         dual: bool = False,
+        targets: Optional[app_commands.Range[int, 1, 33]] = None,
+        yards: Optional[app_commands.Range[int, 0]] = None,
+        volley: Optional[app_commands.Range[int, 3, 100]] = None,
     ) -> None:
         from cocbot.i18n import render
         from cocbot.preferences import get_language
         args = CheckArgs(target_or_skill, bonus_penalty, difficulty.value if difficulty else "regular", talents, hidden,
                          declare, range.value if range else None, int(bullets or 0), int(shots or 0),
                          (weapon or "").strip() or None, also=(also or "").strip() or None,
-                         need=need.value if need else "both")
+                         need=need.value if need else "both", targets=targets if targets is not None else 1,
+                         yards=yards or 0, volley=volley)
         with get_conn(bot.db_path) as conn:
             lang = get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
+        if (not bullets and any(x is not None for x in (targets, yards, volley))) or (yards and args.targets < 2):
+            await interaction.response.send_message(render("fx18a_options", lang), ephemeral=True)
+            return
         if dual:                                # batch 16, lane D: dual wielding (Pulp Cthulhu p. 71)
             from cocbot.combat_dual import with_args
             refused = with_args(args, bullets=bool(bullets))

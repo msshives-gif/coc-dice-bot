@@ -66,8 +66,9 @@ class LaneDTests(rs.RsBase):
         from cocbot.characters.sheet_rest import SheetRestService
         fields = weapon_list.sheet_fields(weapon_list.get("shuriken"), "pulp", "en")
         SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, **fields)
-        self.check(ALICE, TABLE, "Throw", 0, 0, 0, 5, 8, 8, weapon="Shuriken", shots=2)
-        self.assertEqual(len(self.rolls()), 2)
+        # The plain 2 (P257) allows both throws. A fumble spends one, then 49 hits without another tens die.
+        self.check(ALICE, TABLE, "Throw", 0, 0, 9, 4, 2, 1, weapon="Shuriken", shots=2)
+        self.assertEqual([(r[1], r[4]) for r in self.rolls()], [(100, 0), (49, 0)])
         self.assertIn("No uses remain", self.check(ALICE, TABLE, "Throw", weapon="list:shuriken"))
 
     def test_machine_pistol_burst_uses_submachine_gun_and_singles_use_handgun(self):

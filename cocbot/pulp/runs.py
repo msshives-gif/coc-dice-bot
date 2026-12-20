@@ -174,7 +174,7 @@ def _judge(conn: sqlite3.Connection, talent_key: str, roll_id: int, got=None) ->
             left = _empty_at(conn, fired[0]["roll_id"])
             if left is not None:
                 for row in fired:
-                    left -= row.get("bullets", 1)
+                    left -= row.get("bullets", 1) + row.get("gap", 0)
                     if left <= 0:
                         return EMPTY if row["roll_id"] == roll_id else None
         return None

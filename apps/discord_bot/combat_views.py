@@ -780,12 +780,27 @@ def _volley_line(v: dict, lang: str) -> str:
     return f"{head} {roll} {what}"
 
 
+def _target_hits(d: C.Damage, numbers: Sequence[int]) -> dict:
+    """Keep the declared target of each volley even if Luck changed its hits or their positions."""
+    if d.detail.get("targets", 1) == 1:
+        return {1: numbers}  # Older single-target posts may predate volley tags on hits.
+    targets = {v["n"]: v["target"] for v in d.detail["volleys"]}
+    hits, groups = d.hits, {}
+    for n in numbers:
+        groups.setdefault(targets[hits[n - 1]["volley"]], []).append(n)
+    return groups
+
+
 def _auto_lines(d: C.Damage, lang: str) -> List[str]:
     det = d.detail
     skill = (det.get("skill_names") or {}).get(lang) or det.get("skill") or ""
-    lines = [render("cb_auto_head", lang, hero=det.get("hero") or "?", weapon=_weapon_label(d.weapon_name, lang) if
+    multi = det.get("targets", 1) > 1
+    lines = [render("fx18a_head" if multi else "cb_auto_head", lang,
+                    hero=det.get("hero") or "?", weapon=_weapon_label(d.weapon_name, lang) if
                     d.weapon_name else render("cb_no_weapon_name", lang), bullets=det["bullets"],
                     skill=skill, value=det.get("value") or 0, size=det.get("size") or 0)]
+    if multi:
+        lines.append(render("fx18a_gaps", lang, targets=det["targets"], yards=det["yards"], wasted=det["wasted"]))
     band = det.get("band")
     if band:                    # as an ordinary ranged check's post: the band and the weapon's base range
         where = render("cb_base_range_one", lang, weapon=d.weapon_name, range=det["base_range"]) \
@@ -794,7 +809,9 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
     if det.get("skill_from"):                            # assault rifle or machine pistol
         lines.append(render("b16d_skill_auto", lang, weapon=d.weapon_name, used=skill,
                             own=(det.get("skill_from_names") or {}).get(lang) or det["skill_from"]))
-    lines += [_volley_line(v, lang) for v in det["volleys"]]
+    for v in det["volleys"]:
+        prefix = render("fx18a_target", lang, n=v["target"]) + " " if multi else ""
+        lines.append(prefix + _volley_line(v, lang))
     from cocbot.pulp.runs import set_text
     lines += set_text(det, lang, armed=bool(d.weapon_name))
     lines += _ignored_lines(d, lang)
@@ -810,17 +827,29 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("cb_auto_by_hand", lang, n=n_hit, formula=det.get("formula") or "—"))
     else:
         lines.append(render("cb_auto_damage_head", lang, n=len(hits), formula=det.get("used") or ""))
-        for i, h in enumerate(hits, 1):
-            tag = render("cb_bullet_impale", lang) if h["kind"] == C.IMPALE else ""
-            lines.append(render("cb_bullet", lang, n=i, tag=tag, sum=hit_text(h, lang))
-                         + _armour_tail(h["total"], d.armour, lang))
-        total = sum(h["total"] for h in hits)
-        if d.armour is None:
-            lines.append(render("cb_auto_total", lang, total=total))
-        else:
-            lines.append(render("cb_auto_total_armour_own" if d.campaign_id is not None else "cb_auto_total_armour",
-                                lang, total=total, armour=d.armour,
-                                left=sum(C.through(h["total"], d.armour) for h in hits)))
+        armours = hit_armours(d)
+        for target, numbers in _target_hits(d, range(1, len(hits) + 1)).items():
+            if multi:
+                lines.append(render("fx18a_target", lang, n=target))
+            for i in numbers:
+                h = hits[i - 1]
+                tag = render("cb_bullet_impale", lang) if h["kind"] == C.IMPALE else ""
+                line = render("cb_bullet", lang, n=i, tag=tag, sum=hit_text(h, lang))
+                line += _armour_tail(h["total"], armours[i - 1], lang)
+                who = (det.get("applied_hits") or {}).get(str(i))
+                if multi and who:
+                    line += " · " + render("fx18a_received", lang, name=who[1])
+                lines.append(line)
+            total = sum(hits[i - 1]["total"] for i in numbers)
+            left = sum(C.through(hits[i - 1]["total"], armours[i - 1]) for i in numbers)
+            armour = armours[numbers[0] - 1]
+            if any(armours[i - 1] != armour for i in numbers):
+                lines.append(render("cs_c_total_mixed", lang, total=total, left=left))
+            elif armour is None:
+                lines.append(render("cb_auto_total", lang, total=total))
+            else:
+                lines.append(render("cb_auto_total_armour_own" if d.campaign_id is not None else "cb_auto_total_armour",
+                                    lang, total=total, armour=armour, left=left))
     imp_line = assumed_line(det, lang)
     if imp_line is not None and n_hit:
         lines.append(imp_line)
@@ -873,15 +902,25 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                             weapon.skill_key if weapon else target.key, picked=weapon is not None)
     if mode is None:                                     # batch 16, C2-9: a burst's size, a volley's 3 at least
         raise InvalidState(auto_refusal(conn, target, weapon, bullets))
+    targets, yards, size = args.targets, args.yards, args.volley
+    if yards < 0 or (yards and targets < 2):
+        raise InvalidState(Msg("fx18a_options"))
+    if mode == "burst" and (targets != 1 or size is not None):
+        raise InvalidState(Msg("fx18a_burst"))
+    if size is not None and not C.MIN_VOLLEY <= size <= C.volley_size(target.value):
+        raise InvalidState(Msg("fx18a_size", size=C.volley_size(target.value)))
+    bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty)
+    try:
+        plan_v = C.volleys(bullets, target.value, bp, difficulty, burst=mode == "burst", targets=targets, size=size)
+    except ValueError:
+        raise InvalidState(Msg("fx18a_split", bullets=bullets, targets=targets, size=size or C.volley_size(target.value)))
     from cocbot.combat_ammo import EmptyGun, counted, spend_ammo
     got = counted(conn, inv.id, pick, target.key)        # batch 15, lane A: a count kept on the sheet
     live, ammo = got if got is not None else (None, None)
     if ammo is not None and ammo <= 0:                   # lane A: refused before anything is rolled, with Reload
         raise EmptyGun(inv.id, live.id, live.name, live.ammo_capacity, getattr(pick, "listed", False))   # FX16 A, FA-8
-    if ammo is not None and bullets > ammo:
-        raise InvalidState(Msg("cb_ammo_short", weapon=weapon.name, ammo=ammo, bullets=bullets))
-    bp, difficulty = band_dice(args.range, args.bonus_penalty, args.difficulty)
-    plan_v = C.volleys(bullets, target.value, bp, difficulty, burst=mode == "burst")
+    if ammo is not None and bullets + yards > ammo:
+        raise InvalidState(Msg("cb_ammo_short", weapon=weapon.name, ammo=ammo, bullets=bullets + yards))
     alts = C.parse_formula(weapon.damage) if weapon is not None else None
     terms = C.band_formula(alts, args.range or None)[0] if alts else None
     imp, imp_src, imp_row = C.impales_why(fam, target.key, weapon.name if weapon else "",
@@ -892,6 +931,9 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     conn.execute("BEGIN IMMEDIATE")
     try:
         volleys_out, hits, fired, stopped, extreme_any, hit_count = [], [], 0, 0, False, 0
+        wasted = 0
+        if targets > 1:
+            per_gap, extra_yards = divmod(yards, targets - 1)
         first_roll, set_run = None, None
         talents_on = args.talents is not False          # fix FX16T, ZT-3: talents:False holds for automatic fire too
         for v in plan_v:
@@ -902,6 +944,13 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             net, diff = C.volley_dice(v.number - 1, bp + extra, difficulty)
             v = dataclasses.replace(v, bonus_penalty=net, difficulty=diff)
             row = {"n": v.number, "bullets": v.bullets, "bp": v.bonus_penalty, "difficulty": v.difficulty}
+            if targets > 1:
+                row["target"] = v.target
+                # Only the total gap is known. Share it evenly, extra yards first. A jam stops later crossings.
+                crossed = (v.target - 1) * per_gap + min(v.target - 1, extra_yards)
+                row["gap"] = crossed - wasted
+                fired += row["gap"]
+                wasted = crossed
             if v.difficulty is None:            # fired, but past Extreme it cannot hit
                 row["not_rolled"] = True
                 fired += v.bullets
@@ -948,7 +997,8 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                   "weapon_skill": pick.skill if pick else None,
                   "skill_names": {code: skill_name(conn, target.key, code) for code in ("en", "zh")},
                   "base_range": (weapon.range or "") if weapon is not None else "",
-                  "size": bullets if mode == "burst" else C.volley_size(target.value), "band": args.range or None,
+                  "size": bullets if mode == "burst" else size or C.volley_size(target.value), "band": args.range or None,
+                  **({"targets": targets, "yards": yards, "wasted": wasted} if targets > 1 else {}),
                   "volleys": volleys_out, "hits": hits, "hit_count": hit_count, "fired": fired,
                   "stopped": stopped, "formula": weapon.damage if weapon else "", "extreme_any": bool(extreme_any),
                   "used": C.formula_text(terms) if terms else "", "unreadable": weapon is not None and terms is None,
@@ -1078,7 +1128,8 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
                    "b15a_shots_two" if det.get("same_target") is False else
                    "sw_d_shots_rapid" if det.get("rapid_fire") else
                    "sw_d_shots_penalty" if det.get("penalty") else
-                   "fx13c_shots_barrels" if det.get("barrels") else "fx13c_shots_no_penalty", lang)
+                   "fx13c_shots_barrels" if det.get("barrels") else
+                   "fx18a_plain" if det["n"] > 1 else "fx13c_shots_no_penalty", lang)
     lines = [render("sw_d_shots_head", lang, hero=det.get("hero") or "?", weapon=d.weapon_name, n=det["n"],
                     skill=skill, value=det.get("value") or 0, dice=dice_)]
     band = det.get("band")
@@ -1423,9 +1474,10 @@ async def auto_fire(db_path: str, interaction: discord.Interaction, args, lang: 
     """/check bullets: the volleys, then one summary post (split when long) with Armour and Apply."""
     from apps.discord_bot.ammo_views import empty_reply
     from cocbot.characters.check_target import CheckTargetError
+    from cocbot.pulp.one_tx import one_tx
     channel = getattr(interaction, "channel_id", None)
     try:
-        with get_conn(db_path) as conn:
+        with get_conn(db_path) as db, one_tx(db) as conn:
             dmg, plan, new = auto_fire_roll(conn, interaction.user.id, interaction.guild_id, channel, args, lang,
                                             getattr(interaction, "id", None))
     except CheckTargetError as e:
@@ -1811,6 +1863,19 @@ class ApplyPickView(discord.ui.View):
                 await _say(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return
         d = self.parent._damage()
+        if d is not None and d.detail.get("targets", 1) > 1:
+            iid = int(values[0])
+            if self.expect != menu_expect(d):
+                await _menu_again(self, interaction, iid, render("fx15l_hits_changed", self.lang))
+                return
+            groups = _target_hits(d, _hits_left(d))
+            if not groups:
+                await _say(interaction, render("fx13c_hits_taken", self.lang))
+                return
+            name = next((n for i, n, _ in self.people if i == iid), "?")
+            await interaction.response.edit_message(content=render("fx18a_pick", self.lang, name=name),
+                                                    view=AutoTargetPickView(self, d, iid, groups))
+            return
         left = _hits_left(d) if d is not None and d.detail.get("shots") and not d.detail.get("barrels") else []
         if len(left) > 1:                                # fx13y: both barrels went at one target: all to one                                # fx13c: several shots: which hits go to this participant
             name = next((n for i, n, _ in self.people if str(i) == str(values[0])), "?")
@@ -1943,6 +2008,33 @@ async def _menu_again(picker, interaction: discord.Interaction, investigator_id:
     else:
         content, view = refusal, None
     await interaction.response.edit_message(content=content[:2000], view=view)
+
+
+class AutoTargetPickView(discord.ui.View):
+    """Choose a whole target, even when only one target still has hits. The participant picker alone
+    never accepts damage from a target the Keeper hasn't identified."""
+
+    def __init__(self, picker: ApplyPickView, d: C.Damage, investigator_id: int, groups: dict):
+        super().__init__(timeout=DAMAGE_WINDOW)
+        self.parent, self.lang, self.people = picker.parent, picker.lang, picker.people
+        self.used, self.investigator_id = False, investigator_id
+        self.groups, self.damage = groups, d
+        hits = d.hits
+        # Past Critical no more volleys can hit, so the targets with hits fit a single select.
+        opts = [discord.SelectOption(value=str(target), label=label(
+            "fx18a_choice", self.lang, 100, n=target, hits=len(numbers),
+            total=sum(hits[n - 1]["total"] for n in numbers))) for target, numbers in groups.items()]
+        self.select = discord.ui.Select(options=opts)
+        self.select.callback = self._picked
+        self.add_item(self.select)
+
+    async def _picked(self, interaction: discord.Interaction) -> None:
+        if self.used or not self.select.values:
+            await _say(interaction, render("nb_used", self.lang))
+            return
+        chosen = self.groups[int(self.select.values[0])]
+        # apply_and_post reads this damage id again inside one_tx and checks every selected hit.
+        await apply_and_post(self, interaction, self.investigator_id, chosen, menu_expect(self.damage, chosen))
 
 
 class HitPickView(discord.ui.View):

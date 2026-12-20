@@ -516,6 +516,7 @@ class Volley:
     bullets: int
     bonus_penalty: int
     difficulty: Optional[str]          # None: past Extreme, the volley cannot hit (not rolled)
+    target: int = 1
 
 
 def volley_size(skill_value: int) -> int:
@@ -559,7 +560,10 @@ def full_auto_split(bullets: int, skill_value: int) -> Optional[List[int]]:
     Rulebook pp. 115, 410). Full volleys first; a last one short of 3 takes bullets from the volleys before it, each
     keeping 3 at least (ours: the book lets a volley be up to its size). None when no such split exists (1 or 2
     bullets; 4 or 5 at volleys of 3)."""
-    bullets, size = int(bullets), volley_size(skill_value)
+    return _split(int(bullets), volley_size(skill_value))
+
+
+def _split(bullets: int, size: int) -> Optional[List[int]]:
     n = -(-bullets // size)
     if bullets < MIN_VOLLEY or MIN_VOLLEY * n > bullets:
         return None
@@ -571,6 +575,30 @@ def full_auto_split(bullets: int, skill_value: int) -> Optional[List[int]]:
         out[-1] += take
         i -= 1
     return out
+
+
+def _target_splits(bullets: int, size: int, targets: int) -> List[List[int]]:
+    """Share aimed rounds as evenly as legal volleys allow. A legal remainder with at least three per
+    target can always be divided further, by shrinking volleys down to three as needed."""
+    if targets < 1 or size < MIN_VOLLEY or bullets < targets * MIN_VOLLEY:
+        raise ValueError("Impossible volley allocation")
+    groups = []
+    for count in range(targets, 1, -1):
+        # At size 4 a five-round share is impossible, for example. Prefer the nearer legal share,
+        # giving earlier targets the extra round on a tie. The last gets the whole remainder.
+        shares = range(MIN_VOLLEY, bullets - (count - 1) * MIN_VOLLEY + 1)
+        for share in sorted(shares, key=lambda n: (abs(n * count - bullets), -n)):
+            group = _split(share, size)
+            if group and _split(bullets - share, size):
+                groups.append(group)
+                bullets -= share
+                break
+        else:
+            raise ValueError("Impossible volley allocation")
+    last = _split(bullets, size)
+    if last is None:
+        raise ValueError("Impossible volley allocation")
+    return groups + [last]
 
 
 def auto_fire_mode(bullets: int, skill_value: int, attacks: Optional[str], skill_key: Optional[str],
@@ -593,23 +621,24 @@ def nearest_full_auto(bullets: int, skill_value: int, most: int = 100) -> List[i
 
 
 def volleys(bullets: int, skill_value: int, bonus_penalty: int = 0, difficulty: str = "regular",
-            burst: bool = False) -> List[Volley]:
+            burst: bool = False, targets: int = 1, size: Optional[int] = None) -> List[Volley]:
     """The volleys of the bullets: a burst (batch 16, C2-9: ``burst``) is one volley; full auto is full_auto_split
     (each volley 3 up to volley_size; ValueError when the bullets cannot be split so). The first at the dice and
     difficulty asked; each further one a penalty die more; where that would pass two penalty dice the roll keeps two
     and the difficulty goes up a step: Hard, Extreme, then Critical (only a critical hits); past Critical it cannot hit
     (Keeper Rulebook p. 116)."""
     bullets = int(bullets)
-    sizes = [bullets] if burst else full_auto_split(bullets, skill_value)
-    if sizes is None:
-        raise ValueError(f"{bullets} bullets cannot be fired as full auto at skill {skill_value}")
+    if burst and (targets != 1 or size is not None):
+        raise ValueError("A fixed burst is one volley")
+    maximum = volley_size(skill_value)
+    if size is not None and not MIN_VOLLEY <= size <= maximum:
+        raise ValueError("Invalid volley size")
+    groups = [[bullets]] if burst else _target_splits(bullets, size or maximum, targets)
     out: List[Volley] = []
-    left, n = bullets, 0
-    while left > 0:
-        b = sizes[n]
-        out.append(Volley(n + 1, b, *volley_dice(n, bonus_penalty, difficulty)))
-        left -= b
-        n += 1
+    for target, group in enumerate(groups, 1):
+        for b in group:
+            n = len(out)
+            out.append(Volley(n + 1, b, *volley_dice(n, bonus_penalty, difficulty), target))
     return out
 
 
@@ -670,10 +699,10 @@ def _automatic_only(text: str) -> bool:
 def max_shots(attacks: Optional[str], skill_key: Optional[str] = None) -> Tuple[int, bool]:
     """Sweep D; fx13c (Keeper Rulebook pp. 113-114, 405; Pulp Cthulhu p. 261; docs/ROLLS.md "Several shots in a round"):
     (the most shots a weapon fires in a round, whether each takes a penalty die when more than one is fired) from its
-    attacks text. A number in brackets is the most, each shot with a penalty die ("1 (3)"); a plain number above 1
-    ("2", Pulp's semi-automatic shotgun) is read the same way (ours: the books' rule for several single shots); "1 or 2"
-    is two barrels: both at one target, no penalty die (the bot's shots post; at two targets the player fires them as
-    two /check rolls, the second with a penalty die). Burst or full auto alone allows no singles. fx13y: "1 or 2"
+    attacks text. A bracketed maximum adds a penalty die to each shot. A plain rate adds none by itself
+    (Shuriken, K401, P257). Handguns and automatic weapons firing single shots have their own penalty
+    (K113-114). The shotgun target choice overrides either rate. Burst or full auto alone allows no singles.
+    fx13y: "1 or 2"
     is two barrels only on a Rifle/Shotgun weapon (skill_key: the book's double-barrelled guns, its shotguns and its
     elephant gun, are all of that skill); on any other weapon it is read as "1 (2)", each shot with a penalty die
     (ours: Keeper Rulebook p. 113's rule for several single shots)."""
@@ -688,7 +717,7 @@ def max_shots(attacks: Optional[str], skill_key: Optional[str] = None) -> Tuple[
         return max(1, min(MAX_SHOTS, max(int(m.group(1)), int(m.group(2))))), skill_key != BARREL_SKILL
     m = re.fullmatch(r"\s*(\d+)\s*", t)
     if m:
-        return max(1, min(MAX_SHOTS, int(m.group(1)))), True       # fx13c: as "1 (N)"
+        return max(1, min(MAX_SHOTS, int(m.group(1)))), skill_key == "handgun" or skill_key in AUTO_SKILLS
     return 1, False
 
 

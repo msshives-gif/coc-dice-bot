@@ -1865,7 +1865,8 @@ Other limits:
   with the old value (fix run FX13K; the skill is changed back with `/keeper change`);
 - combat (docs/ROLLS.md section 13): enemies are not tracked, so damage to them is shown on the post (with the
   armour a Keeper types), not applied; only a campaign's participants can take a damage post through **Apply to…**.
-  Splitting automatic fire between targets is the Keeper's call and done by hand (a check per target). A damage post's
+  Full auto can split fire with `targets:` and `yards:` (Keeper Rulebook pp. 114–117, 410). The Keeper still
+  handles the firing arc and picks the targets for Pulp suppressing fire (Pulp pp. 64–65). A damage post's
   Armour and Apply buttons, like a roll's own buttons, go after 30 minutes; `/keeper adjust` still applies a hit by
   hand. Automatic fire uses the weapon picked before it (batch 15), and reads its ammo only when it is a plain number on
   the sheet. An Apply interrupted partway (a refusal on a later hit) keeps the hits already written and is
@@ -1899,7 +1900,8 @@ Other limits:
   the sheet and picked from the list fires as a borrowed gun with no count);
 - combat, batch 15 lane A (ammunition, docs/ROLLS.md section 13): a gun already on a sheet has no magazine size until
   the player gives it (Reload asks once, or the weapon form's fifth part). A Throw or Demolitions weapon
-  needs only a numeric count. A Shuriken starts with two uses (p. 257). The bot leaves nonnumeric counts
+  needs only a numeric count. A Shuriken starts with two uses. Its plain 2 allows two throws without a rate
+  penalty (pp. 257, 261, Keeper Rulebook pp. 401, 405). The bot leaves nonnumeric counts
   (`20/30`) alone and starts counting
   a list gun when it joins the sheet. The bot assumes a reusable one-shot gun is loaded for each attack.
   A disposable LAW remains empty until replaced (Keeper Rulebook p. 406).

@@ -496,7 +496,7 @@ What decides what:
   a damage post; an investigator's own armour is a number on the sheet (Story & gear → Weapons → Armour). **Apply
   to…** takes off both the typed armour and the participant's own (ours: the typed armour stands for anything else in
   the way) and sends each hit through the campaign's hit-point writer (`quick_adjust`, as `/keeper adjust`) as a
-  hit of its own, in order, so the wound rules judge each. A damage post is applied once. Batch 16, C2-2: a hit whose
+  hit of its own, in order, so the wound rules judge each. Each hit is applied once. Batch 16, C2-2: a hit whose
   hit-point line a Keeper reverts in the History is free on its post again, that hit alone (the others stay applied to
   whom they went), so **Apply to…** stays on the post after the last hit and gives it to another participant (a press
   with nothing free says to whom it went); a hit that wrote no line stays applied, and two barrels come free only when
@@ -526,14 +526,23 @@ What decides what:
 - **Automatic fire** (pp. 114-116): `/check bullets:` with Submachine Gun, Machine Gun, or a weapon whose attacks
   text holds the word burst, or auto, automatic or full auto as a word of its own: not as part of semi-automatic,
   semi-auto or autoloading (in Chinese 连发, 点射, 全自动, or 自动 but not 半自动 or 自动装填; traditional forms too).
-  The text is read with full-width forms made plain, every hyphen or dash as a hyphen and any spaces as one. Ours. Volleys of the
-  skill's tens digit (at least 3). Batch 16, C2-9 (pp. 115, 410): a burst is one volley of the number the weapon's
+  The text is read with full-width forms made plain, every hyphen or dash as a hyphen and any spaces as one. Ours.
+  Full auto uses the skill's tens digit (at least 3) as the maximum volley. Use `volley:` to choose a smaller
+  maximum down to 3. Batch 16, C2-9 (pp. 115, 410): a burst is one volley of the number the weapon's
   attacks give ("burst 3"; a "burst" with no number is 2 or 3: ours), whatever the skill (fix run FX16 A: the number
   is read wherever it stands beside the word, before or after, in brackets, with "round", "fire" or "of" between, in
   English and Chinese, half or full width, including "burst (3)", "3-round burst", "3 burst", "点射3" and "3发点射").
   A weapon listing just burst fire or full auto requires `bullets:` even for the first attack (Keeper Rulebook
   pp. 64–65, 114–115, 404). This includes `burst (3) only`, `仅限三发点射`, `fully automatic fire` and `全自动射击`.
   An entry such as `1 (2) or burst 3` still permits up to two separate shots. The burst size never grants extra shots.
+  For several targets (Keeper Rulebook pp. 114–117, 410), use e.g. `/check Submachine Gun bullets:12 targets:3 yards:6`.
+  At skill 60 that fires four rounds at each target and spends six more crossing the gaps. Enter the total distance
+  once in yards (default 0). Only aimed rounds count toward volleys. Each target starts a new volley, with the
+  penalty progression continuing across targets. Our allocation gives each target as close to an equal share as
+  legal volleys allow. We divide the distance evenly too, putting spare yards first, and charge only gaps crossed
+  before a jam. The default is one target. A fixed burst uses one roll at one target (p. 410).
+  The post shows damage by target. Use **Apply to…**, pick a participant, then the numbered target whose hits
+  they take. Repeat for another participant. Leave hits on non-player targets on the post.
   The smallest full-automatic
   volley is 3 bullets, so a last volley that would be short takes bullets from the volleys before it, each keeping 3
   (ours: the book lets a volley be up to the tens digit); bullets that fit neither (more than a burst-only weapon's
@@ -707,9 +716,10 @@ What decides what:
   p. 261): `/check shots:N` with a Firearms or Throw skill rolls N shots with the weapon picked before them (batch 15:
   from the sheet or the list; its attacks must allow N). The rule, once: one shot alone takes no penalty die for the number of shots. "1 (N)":
   up to N single shots in the round, and when more than one is fired every shot takes one penalty die (p. 113 for
-  handguns; p. 114 the same for semi-automatic single shots; the tables' legend). A plain number above 1 ("2", Pulp
-  Cthulhu's semi-automatic 12-gauge, where the Keeper Rulebook prints "1 (2)") is read as "1 (N)" (ours: both books'
-  rule for several single shots), so the same gun behaves the same under both rulesets. "1 or 2": a double barrel.
+  handguns; p. 114 the same for semi-automatic single shots; the tables' legend). A plain number gives a maximum
+  without adding a penalty. Two Shuriken throws each use the usual dice (Keeper Rulebook pp. 401, 405, Pulp
+  Cthulhu pp. 257, 261). Multiple handgun shots and single shots from an automatic weapon still take their own
+  penalty under pp. 113–114. "1 or 2": a double barrel.
   A shotgun's two shots (batch 15, lane A, item 25; both books' legends, Keeper Rulebook p. 405 and Pulp Cthulhu
   p. 261: a shotgun's second shot at the same target takes no penalty die, at another target one): `shots:2` with a
   shotgun first asks the roller, privately, one target or two (nothing is rolled before the answer). One target:

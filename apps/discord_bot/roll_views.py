@@ -758,6 +758,9 @@ class CheckArgs:
     need: str = "both"                      # batch 16 R: both must succeed, or either is enough
     dual: bool = False                      # batch 16, lane D: one hand's attack under dual wielding (cocbot.combat_dual)
     prompted: bool = False                  # fix FX16C, FC-1: a party prompt's roll (never read as a loss's INT roll)
+    targets: int = 1
+    yards: int = 0
+    volley: Optional[int] = None
 
 
 class PickNeeded(Exception):

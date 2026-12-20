@@ -288,6 +288,24 @@ class CombatTests(rs.RsBase):
                 "AND field='hp' ORDER BY event_id", (self.ada_id,))]
         self.assertEqual(hits, [("24", "19"), ("24", "19")])
 
+    def test_automatic_fire_shares_rounds_and_keeps_each_targets_hits_together(self):
+        from cocbot.characters.service import InvestigatorService
+        InvestigatorService(self.reader).set_skill(ALICE, self.ada_id, "Submachine Gun", 60)
+        # K116-117. Three 44s hit twice each. Only the middle pair (3 and 4 damage) goes to Erin.
+        shot = self.check("Submachine Gun", 4, 4, 5, 5, 4, 4, 4, 1, 2, 4, 4, 4, 4, 6, 6,
+                          weapon="Tommy gun", bullets=12, targets=3, yards=6)
+        self.assertIn("Ammo 30 → 12", play.text_of(shot.response.calls[0]))
+        self.assertEqual(self.q("SELECT bonus_penalty FROM rolls ORDER BY roll_id"), [(0,), (-1,), (-2,)])
+        press = play.it(KEEPER, TABLE)
+        self.arun(shot.response.calls[0][2]["view"].apply_button.callback(press))
+        for value in (self.erin_id, 2):
+            select = press.response.calls[0][2]["view"].select
+            select._values = [str(value)]
+            press = play.it(KEEPER, TABLE)
+            self.arun(select.callback(press))
+        self.assertEqual(self.q("SELECT investigator_id, new_value FROM campaign_events WHERE field='hp' ORDER BY event_id"),
+                         [(self.erin_id, "21"), (self.erin_id, "17")])
+
     def test_a_semi_automatic_weapon_refuses_bullets(self):
         from cocbot.characters.sheet_rest import SheetRestService, load_weapons
         with self.conn() as c:

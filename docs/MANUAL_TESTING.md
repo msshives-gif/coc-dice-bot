@@ -821,6 +821,8 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Long requires Hard, point-blank adds a bonus die, very long requires Extreme and its damage is an ordinary 1D10 saying so; each post names the revolver's base range; Spot Hidden is refused.
 5. A: `/check Submachine Gun bullets:12` (skill 47), `bullets:3`, then `bullets:40`; K: **Armour** 1 and **Apply to…** another participant. Repeat one with `/language` 简体中文.
    - [ ] Three volleys of 4 with 0, 1 and 2 penalty dice, each a roll in `/rolls`; hits and impales per volley, every bullet's damage, the total, "Ammo 30 → 18" and the Luck line (batch 15, lane L); the burst is one volley; 40 is refused. With armour each bullet shows what gets through; Apply writes one HP line per bullet in the History. A long post comes as several messages with nothing cut.
+   - [ ] At skill 60 with 20 rounds, try `/check Submachine Gun bullets:12 targets:3 yards:6`. With no jam, expect three groups of four, penalties of 0, 1 and 2, and 2 rounds left. Apply two targets' hits to different heroes and leave a third on the post.
+   - [ ] `/check Throw weapon:Shuriken shots:2` rolls twice without a rate penalty and spends two uses.
 
 ### Wounds, dying and healing: sweep W (A and B players and K the Keeper, three accounts; Masks a Pulp campaign at #table C with A's Ada at 24 HP, CON 55, Luck 50, and B's Erin; Lamp a standard 7e campaign with Luck spending on and A's Bob at 12 HP)
 
