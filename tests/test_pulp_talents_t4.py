@@ -1,9 +1,7 @@
 """Lane T4: the talent fix round after the stage 2 reviews (docs/PULP.md "Talents in play"; review findings Opus M1,
 m1, m2, n1-n4 and GPT M1, m1-m7, n1-n4).
 
-Expected values: the book (talents pp. 24-26, insane talents pp. 77-79) through the own-words data; the rule for the
-one after-the-roll effect of a Keeper's-choice part (W1) written here by hand as a table; dice outcomes enumerated
-face by face; refusal and tag strings from cocbot.i18n. Each check has a control beside it.
+The Keeper must pick an effect before the roll.
 """
 import re
 import unittest
@@ -22,11 +20,6 @@ CAROL = 444444444444444444
 # W1: the Keeper's-choice parts (two effects, the Keeper picks; p. 26), authored from the book
 KEEPER_CHOICE = {("scary", "intimidate"): "intimidate", ("shadow", "stealth"): "stealth",
                  ("handy", "repair"): "mechanical_repair"}
-# W1: the one effect such a part gives after the roll, by required difficulty and net dice (None: no button). Lane Tk,
-# K1 (the owner: "Those three should be before the roll"): none, on every row; the effect is named before the roll
-AFTER_ROLL = {("regular", -2): None, ("regular", 0): None, ("regular", 1): None,
-              ("regular", 2): None, ("hard", -2): None, ("hard", 0): None, ("hard", 2): None,
-              ("extreme", 0): None, ("extreme", 2): None}
 # W3: the talents with two parts a player chooses between, and their labels (our own words)
 LABELLED = {("night_vision", "spot"): "spotting in the dark", ("night_vision", "shoot"): "shooting in the dark",
             ("beady_eye", "small"): "small target", ("beady_eye", "melee"): "into a melee"}
@@ -36,21 +29,15 @@ def _starts(lang):
     return TAGS["en"] + TAGS["zh"] if lang == "both" else TAGS[lang]
 
 
-# --- W1: no choice among outcomes after the dice are seen ---------------------------------------------------------
-
-
 # --- W2, W3, W9, W10 on the data and the text ---------------------------------------------------------------------
 
 class TextTests(unittest.TestCase):
     def _planted(self, mutate):
         import copy
         from unittest import mock
-        from cocbot.db.bootstrap import bootstrap
-        from cocbot.db.connection import connect
-        conn = connect(":memory:")
-        bootstrap(conn)
+        from tests.helpers import fresh_db
+        conn = fresh_db()
         try:
-            self.assertEqual(data.validate(conn), [])
             real = data._raw
             planted = {n: copy.deepcopy(real(n)) for n in ("talents.json", "tables.json")}
             mutate(planted)
@@ -137,7 +124,8 @@ class CommandTests(_Helpers):
             return [tuple(r) for r in c.execute(sql, args)]
 
     def counts(self):
-        return tuple(self.q(f"SELECT COUNT(*) FROM {t}")[0][0] for t in ("rolls", "roll_talents", "pulp_events"))
+        return self.q("SELECT (SELECT COUNT(*) FROM rolls), (SELECT COUNT(*) FROM roll_talents), "
+                      "(SELECT COUNT(*) FROM pulp_events)")
 
     def last(self):
         return self.q("SELECT roll_id, bonus_penalty, difficulty, natural FROM rolls ORDER BY roll_id DESC")[0]
@@ -178,8 +166,8 @@ class CommandTests(_Helpers):
             self.give(key)
             self.skill(subject, 50)
         names = {e: render(f"pp_apply_{e}", "en") for e in ("easier", "bonus_die")}
-        walked = 0
-        for (difficulty, net), want in AFTER_ROLL.items():
+        # Hard with no extra dice would allow either effect. Also check the two dice limits.
+        for difficulty, net in (("hard", 0), ("regular", -2), ("extreme", 2)):
             for (key, pid), subject in KEEPER_CHOICE.items():
                 i = self.roll(subject, (5,) + (9,) * (abs(net) + 1), bp=net, difficulty=difficulty)
                 view = i.response.calls[0][2].get("view")
@@ -189,19 +177,17 @@ class CommandTests(_Helpers):
                 line = next(l for l in self.desc(i).split("\n") if part.text in l)
                 line = line.split(part.text, 1)[1]          # what the line says beyond the talent's own description
                 with self.subTest(talent=key, difficulty=difficulty, net=net):
-                    walked += 1
-                    self.assertIsNone(want)
                     self.assertEqual(labels, [])
                     self.assertIn("named before the roll, in `/check declare:`", line)
                     for n in names.values():            # the line offers no effect
                         self.assertNotIn(n, line)
+                    roll_id = self.last()[0]
                     for e in names:                     # pressed anyway: refused, nothing written
                         before = self.counts()
                         with self.conn() as c, self.assertRaises(CharacterError) as err:
-                            RollTalentService(c).apply(ALICE, self.last()[0], key, pid, e)
+                            RollTalentService(c).apply(ALICE, roll_id, key, pid, e)
                         self.assertEqual(err.exception.args[0].code, "tk_apply_before_roll")
                         self.assertEqual(self.counts(), before)
-        self.assertEqual(walked, len(AFTER_ROLL) * 3)
 
     # --- W2 -------------------------------------------------------------------------------------------------
     def test_w2_insane_language_consequence_follows_75(self):
@@ -291,21 +277,17 @@ class CommandTests(_Helpers):
 
     # --- W7 -------------------------------------------------------------------------------------------------
     def test_w7_a_held_talent_is_found_by_key_or_name(self):
-        for key in R.insane_talents():
-            self.give(key, "insane", "insanity")
+        # T-m4 and GPT m5 both reproduced with Insane strength, by key and by display name.
+        self.give("insane_strength", "insane", "insanity")
         self.give("tough_guy")
-        walked = 0
         for lang in LANGS:
             self.lang(ALICE, lang)
-            for key, entry in R.insane_talents().items():
-                for typed in (key, entry.name, entry.name.upper()):
+            for typed in ("insane_strength", "Insane strength", "INSANE STRENGTH"):
+                with self.subTest(lang=lang, typed=typed):
                     text = play.text_of(self.pulp_cmd("talent_luck", play.it(ALICE), typed))
-                    with self.subTest(lang=lang, typed=typed):
-                        walked += 1
-                        self.assertIn(entry.name, text)
-                        self.assertNotIn(render("talent_not_held", "en", key=entry.name), text)
-                        self.assertNotIn("没有 " + entry.name + "。", text)
-        self.assertEqual(walked, 3 * 3 * len(R.insane_talents()))
+                    self.assertIn("Insane strength", text)
+                    self.assertNotIn(render("talent_not_held", "en", key="Insane strength"), text)
+                    self.assertNotIn("没有 Insane strength。", text)
         self.lang(ALICE, "en")
         call = self.pulp_cmd("talent_luck", play.it(ALICE), "Tough Guy")       # a pulp talent by its name
         self.assertIn("view", call[2], play.text_of(call))

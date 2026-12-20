@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from contextlib import closing, contextmanager
+from functools import lru_cache
 from typing import Iterable, List, Optional
 
 
@@ -65,6 +67,54 @@ def fresh_db(path: Optional[str] = None) -> sqlite3.Connection:
     with open(path, "wb") as fh:
         fh.write(_template())
     return connect(path)
+
+
+@lru_cache(maxsize=None)
+def _prepared(template, seed):
+    """Keep only immutable database images and IDs, never a live connection."""
+    from cocbot.db.connection import connect
+    with closing(connect(":memory:")) as conn:
+        conn.deserialize(template)
+        ids = seed(conn)
+        assert not conn.in_transaction, "fixture has uncommitted writes"
+        return conn.serialize(), ids
+
+
+@contextmanager
+def prepared_db(seed, *, in_memory=False):
+    """Give each play test a private copy, shared by its command connections.
+
+    Use a normal file by default, including for tests of event ordering. The multi-hero
+    campaign fixture can use a named in-memory database with SQLite's table locks.
+    Keep it open between button presses. Each command still opens its own connection.
+    """
+    from tempfile import TemporaryDirectory
+    from unittest.mock import patch
+    from uuid import uuid4
+
+    image, ids = _prepared(_template(), seed)
+    if not in_memory:
+        with TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "bot.sqlite3")
+            with open(path, "xb") as fh:
+                fh.write(image)
+            yield path, ids
+        return
+
+    uri = f"file:play-{uuid4().hex}?mode=memory&cache=shared"
+    connect = sqlite3.connect
+
+    def open_db(database, *args, **kwargs):
+        if database == uri:
+            kwargs["uri"] = True
+        return connect(database, *args, **kwargs)
+
+    with closing(connect(uri, uri=True)) as keeper:
+        with closing(connect(":memory:")) as source:
+            source.deserialize(image)
+            source.backup(keeper)
+        with patch.object(sqlite3, "connect", open_db):
+            yield uri, ids
 
 
 class SeqRandom:

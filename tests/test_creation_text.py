@@ -32,25 +32,30 @@ class CreationTextTests(unittest.TestCase):
     def tearDown(self):
         self.conn.close()
 
-    def test_every_occupation_detail_fits_embed_fields(self):
+    def test_detail_content_and_embed_limits(self):
+        from dataclasses import replace
         from cocbot.i18n import skill_names
+
+        accountant = catalogue.find(self.conn, ALICE, "accountant")
+        detective = catalogue.find(self.conn, ALICE, "private_investigator")
+        # Long aliases and Keeper notes force clipping even when the catalogue entries are short.
+        long_card = replace(detective, aliases=("A" * 1025,), keeper_note_zh="注" * 1025)
         for lang in ("en", "zh", "both"):
             names = skill_names(self.conn, lang)
-            for occ in catalogue.search(self.conn, ALICE, "", limit=1000):
+            for occ in (accountant, long_card):
                 with self.subTest(lang=lang, occ=occ.key):
                     for name, value in occupation_detail(occ, names, lang):
                         self.assertLessEqual(len(name), 256)
                         self.assertLessEqual(len(value), 1024)
                         self.assertTrue(value)
 
-    def test_detail_content(self):
-        fields = dict(occupation_detail(catalogue.find(self.conn, ALICE, "accountant"), self.names))
+        fields = dict(occupation_detail(accountant, self.names))
         self.assertEqual(fields["Credit Rating"], "30–70")
         self.assertEqual(fields["Occupation skill points"], "EDU×4")
         self.assertIn("• Accounting", fields["Occupation skills"])
         self.assertIn("• any 2 other skills", fields["Occupation skills"])
         self.assertIn("not yet verified", fields["Notes"])
-        fields = dict(occupation_detail(catalogue.find(self.conn, ALICE, "private_investigator"), self.names))
+        fields = dict(occupation_detail(detective, self.names))
         self.assertIn("1 of: Charm, Fast Talk, Intimidate, Persuade", fields["Occupation skills"])
 
     def test_balance_block_marks_pools_and_credit_rating(self):

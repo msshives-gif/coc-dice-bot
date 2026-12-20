@@ -298,26 +298,20 @@ class LocalizationTests(unittest.TestCase):
     def tearDown(self):
         self.conn.close()
 
-    def test_catalog_complete(self):
-        for code, pair in CATALOG.items():
-            with self.subTest(code=code):
-                self.assertEqual(len(pair), 2)
-                self.assertTrue(pair[0] and pair[1])
-
-    def test_every_entry_renders_in_both_languages_with_matching_placeholders(self):
+    def test_catalog_translations_and_placeholders(self):
         import string
-        for code, (en, zh) in CATALOG.items():
-            with self.subTest(code=code):
-                fields_en = {f for _, f, _, _ in string.Formatter().parse(en) if f}
-                fields_zh = {f for _, f, _, _ in string.Formatter().parse(zh) if f}
-                self.assertEqual(fields_en, fields_zh)
-                params = {f: "X" for f in fields_en}
-                for lang in ("en", "zh", "both"):
-                    self.assertTrue(render(code, lang, **params))
-
-    def test_creation_views_module_constants_are_templates(self):
-        # creation_views imports discord, so check the template it exposes via the catalog
+        # Regression 20af185: creation_views needs the unrendered template at import.
         self.assertIn("{name}", CATALOG["creation_finished"][0])
+        formatter = string.Formatter()
+        for code, pair in CATALOG.items():
+            self.assertEqual(len(pair), 2, code)
+            en, zh = pair
+            self.assertTrue(en and zh, code)
+            fields = {f for _, f, _, _ in formatter.parse(en) if f}
+            self.assertEqual(fields, {f for _, f, _, _ in formatter.parse(zh) if f}, code)
+            params = {f: "X" for f in fields}
+            for lang in ("en", "zh", "both"):
+                self.assertTrue(render(code, lang, **params), (code, lang))
 
     def test_msg_is_english_string_and_localizes(self):
         m = Msg("over_max", {"listen": "Listen"}, skill="listen", total=105, max=99)

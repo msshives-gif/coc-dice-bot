@@ -69,12 +69,12 @@ class CommittedCatalogueTests(unittest.TestCase):
         keys = [o["key"] for o in occs]
         self.assertEqual(len(keys), len(set(keys)))
         for o in occs:
-            with self.subTest(o["key"]):
-                self.assertEqual(sum(s["count"] for s in o["slots"]), 8)
-                lo, hi = o["credit_rating"]
-                self.assertTrue(0 <= lo <= hi <= 99)
-                self.assertTrue(o["skill_points"])
-                self.assertFalse([i for i in o["issues"] if "unmapped" in i])
+            key = o["key"]
+            self.assertEqual(sum(s["count"] for s in o["slots"]), 8, key)
+            lo, hi = o["credit_rating"]
+            self.assertTrue(0 <= lo <= hi <= 99, key)
+            self.assertTrue(o["skill_points"], key)
+            self.assertFalse([i for i in o["issues"] if "unmapped" in i], key)
 
 
 if __name__ == "__main__":

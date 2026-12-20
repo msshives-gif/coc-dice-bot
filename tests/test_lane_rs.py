@@ -88,28 +88,32 @@ TABLE_EXPECTED[("Keeper outside a campaign", "/keeper adjust campaign:")] = (CAL
 START = {"hp": 10, "mp": 5, "san": 40, "luck": 50}
 
 
+def _campaigns(conn):
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.characters.service import InvestigatorService
+    from cocbot.pulp.service import PulpService
+    ada_id, bob_id = play.heroes(conn)
+    cid = play.masks(conn, ada_id)
+    svc, inv = CampaignService(conn), InvestigatorService(conn)
+    svc.set_assistant(KEEPER, cid, CAROL, True)
+    svc._set_member(cid, DORA, "player", "active")
+    erin = inv.create(ERIN, "Erin", ruleset="pulp")
+    PulpService(conn).set_archetype(ERIN, erin.id, "beefcake")
+    inv.set_characteristics(ERIN, erin.id, play.FULL)
+    erin_id = inv.finalize(ERIN, erin.id).id
+    svc.invite(KEEPER, cid, ERIN)
+    svc.join(ERIN, cid, erin_id)
+    lamp = svc.create(KEEPER, "Lamp", channel_id=LAMP_CH, guild_id=GUILD)    # standard 7e
+    svc.invite(KEEPER, lamp.id, BOB)
+    svc.join(BOB, lamp.id, bob_id)
+    return ada_id, bob_id, cid, erin_id, lamp.id
+
+
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class RsBase(unittest.TestCase):
     def setUp(self):
-        play.PulpDiscordTests.setUp(self)
-        from cocbot.campaigns.service import CampaignService
-        from cocbot.characters.service import InvestigatorService
-        from cocbot.pulp.service import PulpService
-        self.cid = self.campaign()                                   # Masks (Pulp) at TABLE, Ada joined
-        with self.conn() as c:
-            svc, inv = CampaignService(c), InvestigatorService(c)
-            svc.set_assistant(KEEPER, self.cid, CAROL, True)
-            svc._set_member(self.cid, DORA, "player", "active")
-            erin = inv.create(ERIN, "Erin", ruleset="pulp")
-            PulpService(c).set_archetype(ERIN, erin.id, "beefcake")
-            inv.set_characteristics(ERIN, erin.id, play.FULL)
-            self.erin_id = inv.finalize(ERIN, erin.id).id
-            svc.invite(KEEPER, self.cid, ERIN)
-            svc.join(ERIN, self.cid, self.erin_id)
-            lamp = svc.create(KEEPER, "Lamp", channel_id=LAMP_CH, guild_id=GUILD)    # standard 7e
-            svc.invite(KEEPER, lamp.id, BOB)
-            svc.join(BOB, lamp.id, self.bob_id)
-            self.lamp = lamp.id
+        play.PulpDiscordTests.setUp(self, seed=_campaigns, in_memory=True)
+        self.cid, self.erin_id, self.lamp = self.campaign_ids
         from cocbot.db.connection import connect
         self.reader = connect(self.db)          # one connection for the test's own reads and writes (suite time)
 

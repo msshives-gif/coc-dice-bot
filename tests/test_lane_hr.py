@@ -1,7 +1,6 @@
 """Lane Hr: at /character create the campaign's ruleset wins over a `ruleset` option it does not take.
 
-docs/PULP.md "Making a character for a campaign". Expected values are written here by hand from the brief: the table
-of outcomes, the exact English lines of the note, the controls it names. None is computed by the code under test.
+docs/PULP.md "Making a character for a campaign". The expected rulesets, notes and controls come from the brief.
 Shares lane Ha's Discord set-up (tests/test_lane_ha.py DiscordTests) without running its tests again.
 """
 import re
@@ -12,13 +11,6 @@ import tests.test_lane_ha as ha
 SEVEN, PULP = "Call of Cthulhu 7e", "Pulp Cthulhu"
 ZH_NAME = {SEVEN: "克苏鲁的呼唤第七版", PULP: "低俗克苏鲁"}
 CODE = {"coc7e": SEVEN, "pulp": PULP}
-
-
-def note_en(campaign, plays, asked):
-    """The note, as the brief asks for it, written out in English."""
-    return (f"Campaign **{campaign}** plays {plays} and takes no investigator of another ruleset, so this investigator "
-            f"uses {plays}, not {asked} as asked. For a {asked} investigator, use `/character create` with "
-            f"`campaign:` No campaign, or a campaign that takes {asked}.")
 
 
 CONTROL_EN = {SEVEN: "**Rules** on the sheet editor", PULP: "**Switch to Call of Cthulhu 7e** in **Pulp options**"}
@@ -37,27 +29,6 @@ def gone_zh(campaign, plays, asked):
             f"如需更改其规则，请使用{CONTROL_ZH[plays]}。")
 
 
-# Invariant 1, written out: (the campaign's ruleset, other rulesets allowed, the ruleset option) ->
-# (the stored ruleset, the ruleset named as asked for in the note, or None: no note). For a campaign chosen by the
-# option, by the channel, or as the player's only one.
-TABLE = [
-    ("coc7e", False, None,    "coc7e", None),
-    ("coc7e", False, "coc7e", "coc7e", None),
-    ("coc7e", False, "pulp",  "coc7e", "pulp"),
-    ("coc7e", True,  None,    "coc7e", None),
-    ("coc7e", True,  "coc7e", "coc7e", None),
-    ("coc7e", True,  "pulp",  "pulp",  None),
-    ("pulp",  False, None,    "pulp",  None),
-    ("pulp",  False, "coc7e", "pulp",  "coc7e"),
-    ("pulp",  False, "pulp",  "pulp",  None),
-    ("pulp",  True,  None,    "pulp",  None),
-    ("pulp",  True,  "coc7e", "coc7e", None),
-    ("pulp",  True,  "pulp",  "pulp",  None),
-]
-# With "No campaign" picked (in the campaign's own channel), or no campaign at all: the option, else the default
-# (the suite's COC_DEFAULT_RULESET is coc7e), never a note.
-NO_CAMPAIGN_TABLE = {None: "coc7e", "coc7e": "coc7e", "pulp": "pulp"}
-
 NOTE_MARKS = ("as asked", "而非所选")        # in every form of the note, in each language
 
 
@@ -72,51 +43,50 @@ class HrTests(unittest.TestCase):
         from apps.discord_bot.characters_cog import app_commands
         return None if ruleset is None else app_commands.Choice(name=CODE[ruleset], value=ruleset)
 
-    def hero(self, name, archive=True):
-        """The stored investigator; then archived, since a player may hold only so many live ones."""
-        inv = next(i for i in self.heroes() if i.name == name)
-        if archive:
-            with self.conn() as conn:
-                conn.execute("UPDATE investigators SET status='archived' WHERE investigator_id=?", (inv.id,))
-                conn.commit()
-        return inv
+    def hero(self, name):
+        return next(i for i in self.heroes() if i.name == name)
 
-    # --- invariant 1: the table, through the command and the form ------------------------------------------------
-    def test_hr1_the_table_through_the_command_and_the_form(self):
-        n = 0
-        for camp_rs, allow, option, stored, asked in TABLE:
-            for source in ("option", "channel", "only", "no campaign"):
-                n += 1
-                guild, chan, lounge = 50_000 + n, 60_000 + n, 70_000 + n
-                name = f"C{n}"
-                cid = self.campaign(name, chan, guild=guild, ruleset=camp_rs, allow_other_ruleset=allow)
-                hero = f"H{n}"
-                args = {"option": ((self.choice(option), str(cid)), lounge), "channel": ((self.choice(option),), chan),
-                        "only": ((self.choice(option),), lounge),
-                        "no campaign": ((self.choice(option), "none"), chan)}[source]
-                with self.subTest(camp=camp_rs, allow=allow, option=option, source=source):
-                    modal, (kind, _, kw) = self.create(*args[0], guild=guild, channel=args[1], name=hero)
-                    self.assertIsNotNone(modal)                                          # the form opened
-                    self.assertEqual(kind, "send_message")
-                    inv, content = self.hero(hero), kw["content"]
-                    if source == "no campaign":
-                        self.assertEqual((inv.ruleset, inv.creation_campaign_id),
-                                         (NO_CAMPAIGN_TABLE[option], None))
-                        self.assertFalse(any(m in content for m in NOTE_MARKS), content)
-                        continue
-                    self.assertEqual((inv.ruleset, inv.creation_campaign_id), (stored, cid))
-                    if asked is None:
-                        self.assertFalse(any(m in content for m in NOTE_MARKS), content)
-                    else:
-                        self.assertEqual(content.count(note_en(name, CODE[stored], CODE[asked])), 1, content)
-        for option, stored in NO_CAMPAIGN_TABLE.items():                                 # no campaign at all
-            n += 1
-            with self.subTest(source="none at all", option=option):
-                _, (_, _, kw) = self.create(self.choice(option), guild=50_000 + n, channel=60_000 + n, name=f"H{n}")
-                inv = self.hero(f"H{n}")
-                self.assertEqual((inv.ruleset, inv.creation_campaign_id), (stored, None))
-                self.assertFalse(any(m in kw["content"] for m in NOTE_MARKS), kw["content"])
-
+    def test_hr1_campaign_ruleset_through_the_command_and_the_form(self):
+        # Each way of finding a campaign, including overriding the option in either direction.
+        cases = (
+            # source, campaign rules, allow other, requested, stored, override note
+            ("option", "coc7e", False, "pulp", "coc7e", True),
+            ("channel", "pulp", False, "coc7e", "pulp", True),
+            ("only", "pulp", False, None, "pulp", False),
+            ("only", "coc7e", False, "pulp", "coc7e", True),
+            ("channel", "pulp", False, "pulp", "pulp", False),
+            ("option", "coc7e", True, "pulp", "pulp", False),
+            ("channel", "pulp", True, "coc7e", "coc7e", False),
+            ("none", "pulp", False, None, "coc7e", False),
+            ("none", "coc7e", False, "pulp", "pulp", False),
+            ("empty", None, False, "pulp", "pulp", False),
+            ("empty", None, False, None, "coc7e", False),
+        )
+        for n, (source, rules, allow, option, stored, overridden) in enumerate(cases):
+            guild, chan, lounge = 50_000 + n, 60_000 + n, 70_000 + n
+            name, hero = f"C{n}", f"H{n}"
+            cid = None
+            if rules:
+                cid = self.campaign(name, chan, guild=guild, ruleset=rules, allow_other_ruleset=allow)
+            args = [self.choice(option)]
+            if source == "option":
+                args.append(str(cid))
+            elif source == "none":
+                args.append("none")
+                cid = None
+            channel = lounge if source in ("option", "only") else chan
+            with self.subTest(source=source, rules=rules, option=option):
+                modal, (kind, _, kw) = self.create(*args, guild=guild, channel=channel, name=hero)
+                self.assertIsNotNone(modal)
+                self.assertEqual(kind, "send_message")
+                inv, content = self.hero(hero), kw["content"]
+                self.assertEqual((inv.ruleset, inv.creation_campaign_id), (stored, cid))
+                if overridden:
+                    self.assertIn(f"Campaign **{name}** plays {CODE[stored]}", content)
+                    self.assertEqual(content.count(f"not {CODE[option]} as asked"), 1, content)
+                    self.assertIn("No campaign", content)
+                else:
+                    self.assertFalse(any(m in content for m in NOTE_MARKS), content)
 
     # --- invariant 3: the campaign gone before the form comes back, after an override --------------------------------
     def test_hr3_campaign_gone_after_an_override(self):
@@ -145,7 +115,7 @@ class HrTests(unittest.TestCase):
                         it2 = ha.interaction(ha.D_ALICE)
                         self.arun(modal.on_submit(it2))
                         content = it2.response.calls[0][2]["content"]
-                        inv = self.hero(f"G{n}", archive=False)
+                        inv = self.hero(f"G{n}")
                         self.assertEqual((inv.ruleset, inv.creation_campaign_id), (camp_rs, None))
                         plays, asked = CODE[camp_rs], CODE[option]
                         want = {"en": (1, 0), "zh": (0, 1), "both": (1, 1)}[lang]

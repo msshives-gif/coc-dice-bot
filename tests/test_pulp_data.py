@@ -52,6 +52,11 @@ class Counts(unittest.TestCase):
                 self.assertEqual(t.die, f"1D{n}")
                 self.assertEqual(len(t.entries), count)
                 self.assertTrue(_covers([(e.low, e.high) for e in t.entries], n))
+                for entry in t.entries:
+                    self.assertTrue(entry.name, entry.low)
+                    if key in ("phobias", "manias"):
+                        self.assertLessEqual(len(entry.summary.split()), 5, entry.low)
+                    self.assertTrue(0 < len(entry.summary) <= 200, entry.low)
 
 
 class Shape(unittest.TestCase):
@@ -65,23 +70,12 @@ class Shape(unittest.TestCase):
                 self.assertTrue(a.skills)
                 self.assertTrue(a.suggested_occupations)
 
-    def test_summary_lengths(self):
-        for t in data.talents().values():
-            with self.subTest(talent=t.key):
-                self.assertTrue(0 < len(t.summary) <= 140)
-        for key, tab in data.tables().items():
-            for e in tab.entries:
-                with self.subTest(table=key, roll=e.low):
-                    self.assertTrue(e.name)
-                    if key in ("phobias", "manias"):
-                        self.assertLessEqual(len(e.summary.split()), 5)
-                    self.assertTrue(0 < len(e.summary) <= 200)
-
-    def test_talent_effect_keys(self):
+    def test_talent_summaries_and_effects(self):
         allowed = {"healing_per_day", "luck_recovery_bonus", "starting_skill", "unlocks", "sanity_luck", "psychic_costs",
                    "damage_reduction"}
         for t in data.talents().values():
             with self.subTest(talent=t.key):
+                self.assertTrue(0 < len(t.summary) <= 140)
                 self.assertLessEqual(set(t.effects), allowed)
                 self.assertTrue(t.luck_cost is None or t.luck_cost == "1:1" or isinstance(t.luck_cost, int))
 

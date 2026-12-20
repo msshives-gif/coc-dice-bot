@@ -38,6 +38,7 @@ def _press(custom_id: str, minutes_ago: float) -> dict:
 class DeadButtonTests(unittest.TestCase):
     def setUp(self):
         self.t = cb.CombatTests()
+        self.addCleanup(self.t.doCleanups)
         self.t.setUp()
         with self.t.conn() as c:
             c.execute("UPDATE investigator_weapons SET ammo='6', ammo_capacity=6 WHERE name='.38 revolver'")

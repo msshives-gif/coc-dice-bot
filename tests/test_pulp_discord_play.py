@@ -9,12 +9,11 @@ import itertools
 import os
 import random
 import re
-import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from tests.helpers import SeqRandom
+from tests.helpers import SeqRandom, prepared_db
 from tests.test_discord_layer import HAVE_DISCORD, FakeFollowup, FakeResponse
 
 KEEPER, ALICE, BOB = 300000000000000001, 111111111111111111, 222222222222222222
@@ -50,33 +49,42 @@ def text_of(call):
     return ""
 
 
+def heroes(conn):
+    from cocbot.characters.service import InvestigatorService
+    from cocbot.pulp.service import PulpService
+    svc = InvestigatorService(conn)
+    ada = svc.create(ALICE, "Ada", ruleset="pulp")
+    PulpService(conn).set_archetype(ALICE, ada.id, "beefcake")
+    svc.set_characteristics(ALICE, ada.id, FULL)
+    ada_id = svc.finalize(ALICE, ada.id).id
+    svc.select(ALICE, ada_id, GUILD)
+    bob = svc.create(BOB, "Bob", ruleset="coc7e")
+    svc.set_characteristics(BOB, bob.id, FULL)
+    bob_id = svc.finalize(BOB, bob.id).id
+    svc.select(BOB, bob_id, GUILD)
+    return ada_id, bob_id
+
+
+def masks(conn, ada_id, pulp=True):
+    from cocbot.campaigns.service import CampaignService
+    svc = CampaignService(conn)
+    camp = svc.create(KEEPER, "Masks", channel_id=TABLE, guild_id=GUILD)
+    svc.set_rules(KEEPER, camp.id, ruleset="pulp" if pulp else "coc7e", allow_other_ruleset=not pulp)
+    svc.invite(KEEPER, camp.id, ALICE)
+    svc.join(ALICE, camp.id, ada_id)
+    return camp.id
+
+
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class PulpDiscordTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self, seed=heroes, *, in_memory=False):
         from apps.discord_bot.campaign_cog import CampaignCog, KeeperCog
         from apps.discord_bot.main import CocBot, register_commands
         from apps.discord_bot.pulp_cog import PulpCog
-        from cocbot.characters.service import InvestigatorService
-        from cocbot.db.connection import get_conn
-        from cocbot.pulp.service import PulpService
-        from tests.helpers import fresh_db
 
-        self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": ""})
-        self.env.start()
-        self.tmp = tempfile.TemporaryDirectory()
-        self.db = os.path.join(self.tmp.name, "bot.sqlite3")
-        fresh_db(self.db).close()                       # a copy of one bootstrap (tests/test_helpers_db.py)
-        with get_conn(self.db) as conn:
-            svc = InvestigatorService(conn)
-            ada = svc.create(ALICE, "Ada", ruleset="pulp")
-            PulpService(conn).set_archetype(ALICE, ada.id, "beefcake")
-            svc.set_characteristics(ALICE, ada.id, FULL)
-            self.ada_id = svc.finalize(ALICE, ada.id).id
-            svc.select(ALICE, self.ada_id, GUILD)
-            bob = svc.create(BOB, "Bob", ruleset="coc7e")
-            svc.set_characteristics(BOB, bob.id, FULL)
-            self.bob_id = svc.finalize(BOB, bob.id).id
-            svc.select(BOB, self.bob_id, GUILD)
+        self.enterContext(mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": ""}))
+        self.db, ids = self.enterContext(prepared_db(seed, in_memory=in_memory))
+        self.ada_id, self.bob_id, *self.campaign_ids = ids
         self.loop = asyncio.new_event_loop()
         self.bot = CocBot(db_path=self.db)
         self.campaign_cog = CampaignCog(self.bot, self.db)
@@ -94,8 +102,6 @@ class PulpDiscordTests(unittest.TestCase):
         except Exception:
             pass
         self.loop.close()
-        self.tmp.cleanup()
-        self.env.stop()
 
     # --- helpers ---------------------------------------------------------------------------------
     def arun(self, coro):
@@ -161,18 +167,12 @@ class PulpDiscordTests(unittest.TestCase):
 
     def campaign(self, pulp=True, **rules):
         """Campaign "Masks" at TABLE with Ada joined; Pulp rules set through /keeper rules."""
-        from cocbot.campaigns.service import CampaignService
         with self.conn() as c:
-            svc = CampaignService(c)
-            camp = svc.create(KEEPER, "Masks", channel_id=TABLE, guild_id=GUILD)
-            # the hero must match the campaign ruleset unless the campaign allows others (fix round 1)
-            svc.set_rules(KEEPER, camp.id, ruleset="pulp" if pulp else "coc7e", allow_other_ruleset=not pulp)
-            svc.invite(KEEPER, camp.id, ALICE)
-            svc.join(ALICE, camp.id, self.ada_id)
+            cid = masks(c, self.ada_id, pulp)
         if pulp or rules:
             self.keeper_cmd("rules", it(KEEPER, TABLE), None, None, None, True,
                             ruleset=choice("pulp" if pulp else "coc7e"), **rules)
-        return camp.id
+        return cid
 
     def campaign_values(self, cid):
         with self.conn() as c:
