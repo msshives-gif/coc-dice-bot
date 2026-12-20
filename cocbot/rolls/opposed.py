@@ -243,27 +243,43 @@ def refuse_shot(conn, plan: CheckPlan) -> None:
 
 
 def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonus_penalty: int,
-          talents: bool = True, pick=None) -> Roll:
+          talents: bool = True, pick=None, open_run: Optional[str] = None) -> Roll:
     """One side, rolled as /check rolls it for that investigator: the automatic talent die included unless the
-    starter's /check said talents:False (sweep C)."""
+    starter's /check said talents:False (sweep C). Batch 16, lane T: a run talent's die (cocbot.pulp.runs), and
+    ``open_run``, the one declared on this side (declared_run)."""
     from cocbot.pulp.roll_talents import RollTalentService
     return RollTalentService(svc.conn, clock=svc.clock).roll_auto(plan, user_id, guild_id=guild_id,
                                                                   channel_id=channel_id, bonus_penalty=bonus_penalty,
-                                                                  talents_on=talents, pick=pick)
+                                                                  talents_on=talents, pick=pick, open_run=open_run)
+
+
+def declared_run(conn, plan: CheckPlan, declare: Optional[str]) -> Optional[str]:
+    """Batch 16, lane T: the talent declared on a side of an opposed roll, which only a run talent may be (Insanely hard
+    to hit on a Dodge, cocbot.pulp.runs); None when nothing was declared. Refused in words, before anything is rolled."""
+    if not (declare and str(declare).strip()):
+        return None
+    from cocbot.pulp.roll_talents import RollTalentService
+    from cocbot.pulp.runs import run_key
+    held, _ = RollTalentService(conn).resolve_declare(plan, declare)
+    if not run_key(held.talent):
+        raise InvalidState(Msg("b16t_po_declare"))
+    return held.talent
 
 
 def start(svc: RollService, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
-          channel_id: Optional[object] = None, bonus_penalty: int = 0, talents: bool = True, pick=None) -> Roll:
+          channel_id: Optional[object] = None, bonus_penalty: int = 0, talents: bool = True, pick=None,
+          declare: Optional[str] = None) -> Roll:
     """Roll and store the first side (regular difficulty, never private), marked as starting an opposed roll. Batch 15,
-    lane W: ``pick``, the weapon picked before it (cocbot.combat_pick)."""
+    lane W: ``pick``, the weapon picked before it (cocbot.combat_pick). Batch 16, lane T: ``declare`` (declared_run)."""
     if plan.private:
-        raise InvalidState(Msg("po_options"))
+        raise InvalidState(Msg("b16t_po_options"))      # batch 16, lane T: a run talent may be declared now
     _refuse_kind(plan)
     refuse_shot(svc.conn, plan)                     # fix run FX15W, W-1
     conn = svc.conn
+    open_run = declared_run(conn, plan, declare)
     _begin(conn)
     try:
-        roll = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, talents, pick)
+        roll = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, talents, pick, open_run)
         conn.execute("UPDATE rolls SET opposed_of=roll_id WHERE roll_id=?", (roll.id,))
     except Exception:
         conn.rollback()
@@ -281,7 +297,7 @@ def answered(svc: RollService, first_id: int) -> Optional[Opposed]:
 
 def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[[object], CheckPlan], *,
            guild_id: Optional[object] = None, channel_id: Optional[object] = None,
-           bonus_penalty: int = 0, pick=None) -> Opposed:
+           bonus_penalty: int = 0, pick=None, declare: Optional[str] = None) -> Opposed:
     """Roll the other side for ``user_id`` with the plan ``plan_for(conn)`` makes (the presser's own investigator, or
     a typed number). Decided in one transaction from what is stored: an opposed roll already answered returns that
     result (``already``); the starter cannot answer; after the window nobody can. A number in a campaign's channel
@@ -311,7 +327,8 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
         if plan.target.kind == "numeric" and plan.campaign is not None and \
                 svc.campaigns.role_of(plan.campaign.id, user_id) not in KEEPER_ROLES:
             raise InvalidState(Msg("po_number_keeper"))
-        second = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, pick=pick)
+        open_run = declared_run(conn, plan, declare)      # batch 16, lane T: Insanely hard to hit on the Dodge
+        second = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, pick=pick, open_run=open_run)
         conn.execute("UPDATE rolls SET opposed_of=? WHERE roll_id=?", (first.id, second.id))
     except Exception:
         conn.rollback()

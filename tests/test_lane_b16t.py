@@ -1,0 +1,69 @@
+"""Batch 16, lane T: insane talents whose die lasts across rolls (cocbot/pulp/runs.py; docs/PULP.md "Insane talents in
+a fight"; Pulp Cthulhu pp. 77-78).
+
+Two behaviours later work is likely to break: Insane accuracy carried by the bot from roll to roll until a miss, whose
+stray shot is rolled as an Extreme impale; Insanely hard to hit declared on an opposed Dodge, whose failure makes the
+attacker's damage an Extreme success. Dice as in tests/test_lane_cb.py (units, then tens).
+"""
+from tests import test_lane_cb as cb
+from tests import test_lane_rs as rs
+from tests import test_pulp_discord_play as play
+from tests.test_discord_layer import set_input
+from tests.test_lane_nb import Message
+from tests.test_lane_rs import ALICE, ERIN, TABLE
+
+
+class LaneB16TTests(rs.RsBase):
+    check, damage = cb.CombatTests.check, cb.CombatTests.damage         # lane CB's helpers, not its tests
+
+    def setUp(self):
+        super().setUp()
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_rest import SheetRestService
+        from cocbot.pulp.service import PulpService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Handgun", 60)
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, name=".38 revolver", skill="Handgun", damage="1D10")
+            for key in ("insane_accuracy", "insanely_hard_to_hit"):
+                PulpService(c).add_talent(ALICE, self.ada_id, key, "insane", "insanity")
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Dodge", 50)
+            InvestigatorService(c).set_skill(ERIN, self.erin_id, "Brawl", 60)
+
+    def dice(self):
+        return [r[0] for r in self.reader.execute("SELECT bonus_penalty FROM rolls ORDER BY roll_id")]
+
+    def test_insane_accuracy_runs_until_a_miss_whose_stray_shot_is_an_extreme_impale(self):
+        self.check("Handgun", 1, 4, 2, weapon=".38 revolver", declare="insane_accuracy")     # 21: a hit
+        self.check("Handgun", 3, 5, 7, weapon=".38 revolver")          # not declared: the run's die, 53 a hit
+        miss = self.check("Handgun", 9, 9, 8, weapon=".38 revolver")   # 89: the miss that ends it
+        self.assertIn("Insane accuracy ends: this shot missed", play.text_of(miss.response.calls[0]))
+        stray = play.text_of(self.damage(miss, "Stray", 3).response.calls[0])
+        self.assertIn("1D10 max 10 + 1D10 [3] = **13**", stray)
+        self.check("Handgun", 1, 4, weapon=".38 revolver")             # the run is over: no die
+        self.assertEqual(self.dice(), [1, 1, 1, 0])
+
+    def test_a_failed_insanely_hard_to_hit_dodge_makes_the_hit_an_extreme_success(self):
+        def attack(dodge_dice, declare=None):
+            play.feed(1, 4)                                            # Erin's Brawl 41: a Regular success
+            i = play.it(ERIN, TABLE)
+            self.arun(self.bot.tree.get_command("check").callback(i, "Brawl", opposed=True, weapon="unarmed"))
+            press = play.it(ALICE, TABLE, message=Message())
+            self.arun(i.response.calls[0][2]["view"].against_button.callback(press))
+            modal = press.response.calls[0][1][0]
+            set_input(modal.subject, "Dodge")
+            set_input(modal.dice, "0")
+            if declare:
+                set_input(modal.declare, declare)
+            play.feed(*dodge_dice)
+            sub = play.it(ALICE, TABLE)
+            self.arun(modal.on_submit(sub))
+            return sub.response.calls + [("followup",) + tuple(c) for c in sub.followup.calls]
+        attack((5, 9, 0), "Insanely hard to hit")                      # 05: dodged, the run starts
+        calls = attack((9, 9, 8))                                      # the run's die, 89: failed, Erin hits
+        self.assertIn("failed Dodge ended Insanely hard to hit", play.text_of(calls[0]))
+        view = next(c[-1]["view"] for c in calls if getattr(c[-1].get("view"), "damage_buttons", None))
+        play.feed(2, 3)
+        p = play.it(ERIN, TABLE, message=Message())
+        self.arun(view.damage_buttons[0].callback(p))
+        self.assertIn("1D3 max 3 + DB 1D4 max 4 = **7**", play.text_of(p.response.calls[0]))
+        self.assertEqual(self.dice()[1::2], [1, 1])                    # Ada's two Dodges, each with the talent's die

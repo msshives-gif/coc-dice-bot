@@ -360,7 +360,8 @@ def roll_talent_lines(display, roll, lang: str, bout_done: bool = False) -> List
             else:
                 lines.append(render("pp_rt_declared_luck" if t.luck_cost else "pp_rt_declared", dl, tag=tag("auto"),
                                     talent=name, effect=effect, luck=t.luck_cost))
-            if part is not None and part.on_fail:
+            from cocbot.pulp.runs import run_key      # batch 16, lane T: a run's end says it (cocbot.pulp.runs.lines)
+            if part is not None and part.on_fail and not run_key(t.talent_key):
                 due, versus, number = consequence(part, roll)
                 if due and bout_done and part.fail_bout:
                     lines.append(render("nt_rt_bout_applied", dl, tag=tag("manual"), talent=name))

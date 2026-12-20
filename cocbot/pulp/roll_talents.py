@@ -504,6 +504,8 @@ class RollTalentService:
         inv = plan.target.investigator
         self._refuse_suspended_power(plan)
         net, auto, added = _auto_die(plan, net, talents_on, self.conn)
+        from cocbot.pulp import runs as RUNS            # batch 16, lane T: a talent whose die lasts across rolls
+        run_open = declared[0].talent if declared is not None and RUNS.run_key(declared[0].talent) else None
         self._begin()
         try:
             if declared is not None:
@@ -519,8 +521,11 @@ class RollTalentService:
             luck = 0
             if declared is not None and declared[0].part.luck:
                 luck = self._pay(user_id, guild_id, channel_id, inv, declared[0].talent, request_id, expect_rev)
+            net, carried = RUNS.carry(self.conn, plan, net, talents_on, user_id, opening=run_open,
+                                      die=run_open is None)
             roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=net,
                                          difficulty=difficulty, commit=False, pick=pick, also=also)
+            RUNS.record(self.conn, carried, roll.id, user_id, talent_row=run_open is None)
             for h in auto:
                 self._insert(roll.id, h.talent, h.part.id, "auto", "bonus_die" if added else None, 0, None, user_id,
                              None)
@@ -536,14 +541,18 @@ class RollTalentService:
 
     def roll_auto(self, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
                   channel_id: Optional[object] = None, bonus_penalty: int = 0, difficulty: str = "regular",
-                  talents_on: bool = True, pick=None, rounds: bool = True):
+                  talents_on: bool = True, pick=None, rounds: bool = True, open_run: Optional[str] = None):
         """The roll /check makes with the automatic talent die and nothing else (no declared part, no Luck), inside
         the caller's transaction: a concealed check and both sides of an opposed roll. talents_on=False (sweep C: an
-        opposed check's talents:False): no automatic die. Batch 15, lane W: ``pick``, the weapon picked before it."""
+        opposed check's talents:False): no automatic die. Batch 15, lane W: ``pick``, the weapon picked before it. Batch
+        16, lane T: the die of a run standing (cocbot.pulp.runs); ``open_run``, the run talent declared on this roll."""
         self._refuse_suspended_power(plan)
         net, auto, added = _auto_die(plan, int(bonus_penalty), talents_on, self.conn)
+        from cocbot.pulp import runs as RUNS
+        net, carried = RUNS.carry(self.conn, plan, net, talents_on, user_id, opening=open_run)
         roll = self.rolls.roll_check(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=net,
                                      difficulty=difficulty, commit=False, pick=pick, rounds=rounds)
+        RUNS.record(self.conn, carried, roll.id, user_id)
         for h in auto:
             self._insert(roll.id, h.talent, h.part.id, "auto", "bonus_die" if added else None, 0, None, user_id, None)
         self._psychic_line(roll, user_id)           # B10 fix, T8: concealed and opposed checks too

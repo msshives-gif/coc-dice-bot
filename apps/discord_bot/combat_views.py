@@ -31,6 +31,7 @@ log = logging.getLogger(__name__)
 
 DAMAGE_WINDOW = 30 * 60         # the Armour and Apply buttons, as long as a roll's own buttons
 PICK_KEY = "pick"               # batch 15, lane W: the damage key of the weapon picked before the roll
+STRAY_KEY = "stray"             # batch 16, lane T: Insane accuracy's missed shot (cocbot.pulp.runs)
 EXTREME_LEVELS = (SuccessLevel.EXTREME, SuccessLevel.CRITICAL)
 
 
@@ -93,6 +94,11 @@ def damage_choices(conn, roll, opposed: bool = False) -> List[Tuple[str, str]]:
     ("" for unarmed), or [] when no damage follows: a miss, "No weapon" (or no question asked), a malfunction, a side
     of an opposed roll that no longer wins. A Keeper's number roll made with a weapon (W-5) too."""
     from cocbot.pulp.augment import succeeded     # batch 16 S-1: an augmented use's own result governs
+    if roll is not None and not opposed and roll.investigator_id is not None and roll.replaced_by is None:
+        from cocbot.pulp.runs import stray_roll       # batch 16, lane T: Insane accuracy's missed shot (P p. 77)
+        if stray_roll(conn, roll.id):
+            pick = _pick(conn, roll)
+            return [(STRAY_KEY, pick.name)] if pick is not None and pick.armed and pick.source != "unarmed" else []
     if roll is None or not succeeded(conn, roll):
         return []
     if not opposed:                                     # fix run FX15L, L-1: a shot or volley of a set: its post's
@@ -180,8 +186,9 @@ def weapon_line(conn, roll, lang: str) -> Optional[str]:
     return render("b15w_post_list" if pick.source == "list" else "b15w_post_sheet", lang, weapon=pick.name)
 
 
-def result_lines(conn, roll, lang: str) -> List[str]:
-    """Lines on the roll's post: the weapon picked, its range, a malfunction or a chainsaw's fumble, Heavy Hitter."""
+def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
+    """Lines on the roll's post: the weapon picked, its range, a malfunction or a chainsaw's fumble, Heavy Hitter.
+    Batch 16, lane T: ``runs``, a talent's die across rolls (an opposed comparison shows it below its outcome)."""
     out: List[str] = []
     for line in (weapon_line(conn, roll, lang), range_line(conn, roll, lang)):
         if line:
@@ -211,6 +218,9 @@ def result_lines(conn, roll, lang: str) -> List[str]:
     hh = heavy_hitter_line(conn, roll, lang) if choices else None
     if hh:
         out.append(hh)
+    if runs:
+        from cocbot.pulp.runs import lines as run_lines     # batch 16, lane T: a talent's die across rolls, and its end
+        out += run_lines(conn, roll, lang)
     return out
 
 
@@ -262,10 +272,11 @@ def heavy_hitter_line(conn, roll, lang: str) -> Optional[str]:
 
 def add_damage_buttons(view, db_path: str, roll, lang: str, choices: Sequence[Tuple[str, str]]) -> None:
     """Batch 15, lane W: the roll's one damage button, for the weapon picked before the roll, on its view (roll_views'
-    LuckButtonView, OpposedDamageView)."""
+    LuckButtonView, OpposedDamageView). Batch 16, lane T: Insane accuracy's stray shot (STRAY_KEY) has its own label."""
     for key, name in list(choices)[:1]:
-        b = discord.ui.Button(label=label("cb_btn_damage", lang, 80, weapon=_weapon_label(name, lang)[:60]),
-                              emoji="💥", style=discord.ButtonStyle.danger)
+        b = discord.ui.Button(label=label("b16t_btn_stray" if key == STRAY_KEY else "cb_btn_damage", lang, 80,
+                                          weapon=_weapon_label(name, lang)[:60]),
+                              emoji="🎯" if key == STRAY_KEY else "💥", style=discord.ButtonStyle.danger)
         b.callback = _press(view, key)  # type: ignore[assignment]
         view.add_item(b)
         view.damage_buttons.append(b)
@@ -344,7 +355,7 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
             if opposed and not _still_winner(conn, roll):  # sweep D: the tie was broken with Luck
                 raise InvalidState(_not_winner(conn, roll))
             raise InvalidState(Msg("b15w_damage_gone"))
-        detail, name, _ = _damage_detail(conn, roll, opposed, bonus)
+        detail, name, _ = _damage_detail(conn, roll, opposed, bonus, stray=key == STRAY_KEY)
         # batch 15, lane A: the round came off at the roll (cocbot.combat_ammo); the damage takes nothing more
         dmg, new = C.store_damage(conn, rkey, roll.id, owner, _damage_campaign(conn, roll, owner),
                                   roll.investigator_id, name, detail, commit=False)
@@ -402,9 +413,10 @@ def _not_winner(conn, roll, now=None) -> Msg:
     return Msg("fx13c_not_winner")
 
 
-def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None):
+def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None, stray: bool = False):
     """(the damage row's detail, the weapon's name, the sheet weapon as the sheet holds it now or None) for the weapon
-    picked before the roll (batch 15, lane W)."""
+    picked before the roll (batch 15, lane W). Batch 16, lane T (Pulp Cthulhu pp. 77-78): ``stray``, Insane accuracy's
+    missed shot, and an attack whose Dodge ended Insanely hard to hit, deal damage as for an Extreme success."""
     from cocbot.combat_pick import live_weapon
     pick = _pick(conn, roll)
     fam = C.family(conn, pick.skill or roll.subject_key)
@@ -431,6 +443,12 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None):
     elif extreme and band == "very_long" and roll.natural != 1:
         extreme = False
         detail["notes"].append("very_long")
+    if stray:                                            # batch 16, lane T: the missed shot hits something unwanted
+        extreme = True
+        detail["notes"].append("stray")
+    elif side == "attacker" and _dodge_failed_under(conn, roll):
+        extreme = True                                   # batch 16, lane T: the hero moved into the blow
+        detail["notes"].append("htth")
     imp, imp_src, imp_row = C.impales_why(fam, pick.skill or roll.subject_key, name, setting, formula)
     if weapon is None:
         imp_src = "unarmed"
@@ -463,6 +481,11 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None):
     if share == "none" and fam == C.FIREARM and any(t.kind in ("db", "hdb") for t in terms):
         detail["notes"].append("firearm_db")
     kind = (C.IMPALE if imp else C.MAXIMUM) if extreme else C.NORMAL
+    if stray:                                            # batch 16, lane T: p. 77 names the impale for the stray shot
+        kind = C.IMPALE
+        detail["impales"] = True
+        detail.pop("imp_src", None)                      # its note says why (b16t_note_stray), not the weapon's row
+        detail.pop("imp_name", None)
     detail["used"] = C.formula_text(terms)
     extra, brutal = None, False
     if fam == C.MELEE and inv is not None:               # sweep D: Heavy Hitter and Insane brutality (P pp. 25, 78)
@@ -486,6 +509,18 @@ def _damage_detail(conn, roll, opposed: bool, bonus_text: Optional[str] = None):
     else:
         detail["hits"] = [C.roll_hit(terms, bonus, kind, extra)]
     return detail, name, live
+
+
+def _dodge_failed_under(conn, roll) -> bool:
+    """Batch 16, lane T: this attacking side hit a Dodge that ended Insanely hard to hit (cocbot.pulp.runs)."""
+    from cocbot.pulp.runs import failed_dodge
+    from cocbot.rolls.opposed import answered
+    from cocbot.rolls.service import RollService
+    out = answered(RollService(conn), roll.opposed_of) if roll.opposed_of is not None else None
+    if out is None or out.combat != "dodge" or out.attacker_id != roll.id:
+        return False
+    defender = out.second if out.first.id == roll.id else out.first
+    return failed_dodge(conn, defender.id)
 
 
 def _heavy_hitter_paid(conn, roll) -> Optional[int]:
@@ -661,6 +696,8 @@ def _notes(det: dict, lang: str) -> List[str]:
             out.append(render("cb_note_very_long", lang))
         elif n == "fought_back":
             out.append(render("sw_c_note_fought_back", lang))
+        elif n in ("stray", "htth"):                     # batch 16, lane T
+            out.append(render(f"b16t_note_{n}", lang))
         elif n == "firearm_db":
             out.append(render("cb_note_firearm_db", lang))
         elif n.startswith("alt:"):
@@ -724,6 +761,8 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("b16d_skill_auto", lang, weapon=d.weapon_name, used=skill,
                             own=(det.get("skill_from_names") or {}).get(lang) or det["skill_from"]))
     lines += [_volley_line(v, lang) for v in det["volleys"]]
+    from cocbot.pulp.runs import set_text
+    lines += set_text(det, lang)                         # batch 16, lane T: Insane accuracy's die and its end
     lines += _ignored_lines(d, lang)
     if det.get("stopped"):
         lines.append(render("cb_auto_stopped", lang, left=det["stopped"]))
@@ -780,8 +819,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
     fam = C.family(conn, target.key) if target.kind == "skill" else None
     if inv is None or fam != C.FIREARM:
         raise InvalidState(Msg("cb_auto_not_firearm"))
-    if args.declare:
-        raise InvalidState(Msg("cb_auto_no_declare"))
+    run_open = _run_declared(conn, plan, args, "b16t_auto_no_declare")       # batch 16, lane T: Insane accuracy
     from apps.discord_bot.roll_views import args_pick
     pick = args_pick(conn, plan, args, lang)             # batch 15, lane W: the weapon picked before the volleys
     from cocbot.combat_skill import AUTO, switched       # batch 16, lane D: an assault rifle on burst: Submachine Gun
@@ -829,7 +867,8 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id,
                                  bonus_penalty=v.bonus_penalty,
                                  difficulty="extreme" if v.difficulty == "critical" else v.difficulty, pick=pick,
-                                 rounds=False)        # lane A: the volleys' rounds come off below, together
+                                 rounds=False,        # lane A: the volleys' rounds come off below, together
+                                 open_run=run_open if first_roll is None else None)      # batch 16, lane T
             if args.range:
                 conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (roll.id, args.range))
             first_roll = first_roll if first_roll is not None else roll.id
@@ -881,6 +920,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
             detail["ammo"] = [ammo, ammo - fired]
         else:
             detail["ammo"] = "list" if pick.source == "list" else "hand"    # lane A: a list gun keeps no count
+        _with_run(conn, detail)                          # batch 16, lane T: the run the volleys were part of
         dmg, new = C.store_damage(conn, key, first_roll, user_id, _plan_campaign(plan), inv.id,
                                   weapon.name if weapon else "", detail, commit=False)
     except Exception:
@@ -888,6 +928,28 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
         raise
     conn.commit()
     return dmg, plan, new
+
+
+def _run_declared(conn, plan, args, refusal: str) -> Optional[str]:
+    """Batch 16, lane T: the talent declared on a set of shots or volleys, which only a run talent may be (Insane
+    accuracy, cocbot.pulp.runs): its key, None when nothing was declared; refused in words before anything is rolled."""
+    if not (args.declare and str(args.declare).strip()):
+        return None
+    from cocbot.pulp import runs as RUNS
+    from cocbot.pulp.roll_talents import RollTalentService
+    held, _ = RollTalentService(conn).resolve_declare(plan, args.declare)
+    if not RUNS.run_key(held.talent):
+        raise InvalidState(Msg(refusal))
+    return held.talent
+
+
+def _with_run(conn, detail: dict) -> None:
+    """Batch 16, lane T: the set's run, as its post shows it (cocbot.pulp.runs.set_summary), in its detail."""
+    from types import SimpleNamespace
+    from cocbot.pulp.runs import set_summary
+    run = set_summary(conn, SimpleNamespace(detail=detail))
+    if run is not None:
+        detail["run"] = run
 
 
 def _jam_lines(d: C.Damage, lang: str) -> List[str]:
@@ -980,6 +1042,8 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("fx13c_left_out", lang, talent=render("fx13c_rapid_name", lang),
                             why=render(f"fx13c_off_{det['rapid_off']}", lang)))
     lines += [_shot_line(v, lang) for v in det["volleys"]]
+    from cocbot.pulp.runs import set_text
+    lines += set_text(det, lang)                         # batch 16, lane T: Insane accuracy's die and its end
     lines += _ignored_lines(d, lang)
     if det.get("stopped"):
         lines.append(render("sw_d_shots_stopped", lang, left=det["stopped"]))
@@ -1088,8 +1152,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     fam = C.family(conn, target.key) if target.kind == "skill" else None
     if inv is None or fam not in C.RANGED:
         raise InvalidState(Msg("sw_d_shots_not_ranged"))
-    if args.declare:
-        raise InvalidState(Msg("sw_d_shots_no_declare"))
+    run_open = _run_declared(conn, plan, args, "b16t_shots_no_declare")      # batch 16, lane T: Insane accuracy
     n = int(args.shots)
     from apps.discord_bot.roll_views import args_pick
     pick = args_pick(conn, plan, args, lang)             # batch 15, lane W: the weapon picked before the shots
@@ -1153,7 +1216,8 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                 shot_bp = max(-MAX_BONUS_PENALTY_DICE, bp - 1)
             roll = svc.roll_auto(plan, user_id, guild_id=guild_id, channel_id=channel_id, bonus_penalty=shot_bp,
                                  difficulty=difficulty, talents_on=args.talents is not False, pick=pick,
-                                 rounds=False)        # lane A: the shots' rounds come off below, together
+                                 rounds=False,        # lane A: the shots' rounds come off below, together
+                                 open_run=run_open if i == 1 else None)      # batch 16, lane T
             if args.range:
                 conn.execute("INSERT OR IGNORE INTO combat_ranges (roll_id, band) VALUES (?, ?)", (roll.id, args.range))
             first_roll = first_roll if first_roll is not None else roll.id
@@ -1210,6 +1274,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
                 detail["ammo"] = "list"
             elif lw is None or lw.ammo_capacity != 1:    # lane A: a magazine of 1 keeps none
                 detail["ammo"] = "hand"
+        _with_run(conn, detail)                          # batch 16, lane T: the run the shots were part of
         dmg, new = C.store_damage(conn, key, first_roll, user_id, _plan_campaign(plan), inv.id,
                                   weapon.name, detail, commit=False)
     except Exception:
@@ -1341,13 +1406,35 @@ def damage_view(db_path: str, d: C.Damage, lang: str, private: bool = False) -> 
     if (d.detail.get("auto") or d.detail.get("shots")) and not private:
         from apps.discord_bot.combat_luck_views import set_buttons
         more = set_buttons(db_path, d, lang)
-    if not keeper and tick is None and more is None:
+    stray = None                # batch 16, lane T: Insane accuracy's missed shot in the set
+    if d.detail.get("run"):
+        from cocbot.pulp.runs import set_stray
+        with get_conn(db_path) as conn:
+            stray = set_stray(conn, d)
+    if not keeper and tick is None and more is None and stray is None:
         return None
     view = DamageView(db_path, d.id, lang, keeper=keeper, tick_roll=tick)
     view.drawn_version = int(d.detail.get("luck_version") or 0)     # fix run FX15L, L-3: the set as drawn here
     if more is not None:
         more(view)
+    if stray is not None:
+        add_stray_button(view, db_path, stray, d.weapon_name, lang)
     return view
+
+
+def add_stray_button(view, db_path: str, roll_id: int, weapon: str, lang: str) -> None:
+    """Batch 16, lane T: a set's post: Roll the stray shot's damage, for the missed roll (roll_damage, STRAY_KEY: who may
+    press, the miss as it stands now and once only are decided there, at the press)."""
+    from types import SimpleNamespace
+    holder = SimpleNamespace(db_path=db_path, roll_id=int(roll_id), opposed=False)
+    b = discord.ui.Button(label=label("b16t_btn_stray", lang, 80, weapon=_weapon_label(weapon, lang)[:60]),
+                          emoji="🎯", style=discord.ButtonStyle.danger)
+
+    async def cb(interaction: discord.Interaction) -> None:
+        await press_damage(holder, interaction, STRAY_KEY)
+    b.callback = cb  # type: ignore[assignment]
+    view.add_item(b)
+    view.stray_button = b
 
 
 def _tick_roll(db_path: str, d: C.Damage) -> Optional[int]:

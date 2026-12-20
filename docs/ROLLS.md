@@ -194,7 +194,7 @@ A failed check can be pushed once: a second and last try at the same goal, for w
 
 Two sides each roll their own skill or characteristic (not necessarily the same one); the better level of success wins, from critical down to regular, with a failure and a fumble level with each other; on the same level the higher skill or characteristic value wins; with the same value too it is an impasse, or both roll again (Keeper Rulebook pp. 90-91). An opposed roll cannot be pushed (p. 90), and bonus and penalty dice are meant mostly for opposed rolls (p. 91). Combat's own opposed rolls (fighting back, dodging) have further tie rules: section 13, "Opposed rolls that are attacks".
 
-* **Starting one.** `/check <subject> opposed:True`, with `bonus_penalty` if wanted: the check is rolled and posted with **Roll against**, which anyone but the roller can press for 30 minutes. No difficulty is set; `difficulty`, `hidden` and `declare` are refused with it, nothing rolled. Ours: an option of `/check`, not a new command, so the subject, its list and its matching are the ones `/check` has.
+* **Starting one.** `/check <subject> opposed:True`, with `bonus_penalty` if wanted: the check is rolled and posted with **Roll against**, which anyone but the roller can press for 30 minutes. No difficulty is set; `difficulty` and `hidden` are refused with it, nothing rolled, and so is `declare` for any talent but Insanely hard to hit on a Dodge (batch 16, lane T; the answering side declares it in the form's third field; docs/PULP.md "Insane talents in a fight"). Ours: an option of `/check`, not a new command, so the subject, its list and its matching are the ones `/check` has.
 * **The other side.** The form asks for a subject and bonus or penalty dice (0 by default). The subject is a skill or characteristic of the presser's own investigator, matched as `/check` matches it, or a plain number for a non-player character's value. In a campaign's channel only a Keeper or assistant may type a number; a player answers with their investigator. Outside a campaign anyone may type a number (there is no Keeper there). The bot posts one message with both sides (name, subject, value, dice, level) and the outcome; the first message loses its button and says which roll answered it.
 * **Once.** `cocbot/rolls/opposed.py` decides in the `BEGIN IMMEDIATE` transaction that writes the answer, from the stored rows: an opposed roll already answered gives the presser the stored result, and the starter cannot answer their own. A unique index refuses a second answer row as well.
 * **Storage.** Both sides are ordinary `rolls` rows. Migration 110 adds one column, `opposed_of`: the starter's own roll id on the side that started it, the starter's id on the answer. `attempt` and `parent_roll_id` stay for pushed rolls. In a campaign both rows carry the campaign, as any roll does; like any roll made since private rolls ended, they write no line of their own in the campaign history (section 6), and they change no HP, MP, Sanity or Luck. `/rolls` tags the first side "opposed, answered by #N" (or "not answered") and the answer "opposes #N".
@@ -509,7 +509,9 @@ What decides what:
   is settled again by p. 116 (how many of its bullets hit, how many impale, their damage rolled again); the other
   volleys, the bullets fired, a jam and the ammunition stay as rolled, and the post is redrawn with the volley's roll
   shown as natural → bought (🍀 cost). The post names the range and the weapon's base range as a ranged check does. The
-  improvement tick is offered for the first volley that earns one. A declared talent is refused on automatic fire.
+  improvement tick is offered for the first volley that earns one. A declared talent is refused on automatic fire,
+  except Insane accuracy (batch 16, lane T): its die goes on each volley until one misses, and a miss carries **Stray
+  shot damage** on the post (docs/PULP.md "Insane talents in a fight").
 - **Luck and damage** (ours): damage is worked out from the roll that stands when it is rolled (its level after Luck,
   its range). Once damage has been rolled from a result, Luck on that roll is refused in words, and so is a talent
   applied after the roll that would replace it (one attack, one damage roll); the Luck prices of a roll that offers
@@ -654,7 +656,9 @@ What decides what:
   counts as the latest roll; refused once any hit of the post was applied). A shot Luck turns into a hit, or raises to
   an Extreme success (an impale, or maximum damage; at very long range the plain hit, as at the roll), has its damage
   rolled then, for that shot only; the other shots' damage stays as rolled, and the post is redrawn. A malfunction
-  still ends the set where it did and the rounds taken stay taken. A declared talent is refused. A shot has no
+  still ends the set where it did and the rounds taken stay taken. A declared talent is refused, except Insane accuracy
+  (batch 16, lane T: its die on each shot until one misses; a run standing carries it on undeclared; docs/PULP.md
+  "Insane talents in a fight"). A shot has no
   **Roll damage** of its own anywhere (fix run FX15L). A Keeper's hit menu opened before the Luck names each hit by
   its shot and damage: at the press it refuses in words, applies nothing and is drawn again from the post as it now
   stands. If Discord refuses the edit of the post, it is posted again below with its buttons; when that fails too, the

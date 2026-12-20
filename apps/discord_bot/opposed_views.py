@@ -35,8 +35,8 @@ def _plan(user_id, guild_id, channel_id, raw: str, lang: str):
 async def start_opposed(db_path: str, interaction: discord.Interaction, args: CheckArgs) -> None:
     """/check opposed:True: the first side, posted with "Roll against". No difficulty, hidden or declare."""
     lang = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
-    if args.difficulty != "regular" or args.hidden or (args.declare and str(args.declare).strip()):
-        await _reply(interaction, f"⚠️ {render('po_options', lang)}")
+    if args.difficulty != "regular" or args.hidden:     # batch 16, lane T: a run talent may be declared (Dodge)
+        await _reply(interaction, f"⚠️ {render('b16t_po_options', lang)}")
         return
     channel_id = getattr(interaction, "channel_id", None)
     try:
@@ -52,7 +52,8 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
             pick = args_pick(conn, plan, args, lang)                # batch 15, lane W: PickNeeded asks first
             roll = start(RollService(conn), plan, interaction.user.id, guild_id=interaction.guild_id,
                          channel_id=channel_id, bonus_penalty=args.bonus_penalty,
-                         talents=getattr(args, "talents", True) is not False, pick=pick)   # sweep C: talents:False
+                         talents=getattr(args, "talents", True) is not False, pick=pick,   # sweep C: talents:False
+                         declare=args.declare)                                  # batch 16, lane T
     except CheckTargetError as e:
         await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return
@@ -106,8 +107,10 @@ class OpposedView(discord.ui.View):
         # taken, a malfunction or a chainsaw's fumble and what it does)
         from apps.discord_bot.combat_views import result_lines
         with get_conn(self.db_path) as conn:
-            extra = result_lines(conn, out.second, lang)
-        return comparison(out, names, lang, extra)
+            extra = result_lines(conn, out.second, lang, runs=False)
+            from cocbot.pulp.runs import opposed_lines          # batch 16, lane T: Insanely hard to hit's failed Dodge
+            after = opposed_lines(conn, out, lang)
+        return comparison(out, names, lang, extra, after)
 
     async def _press(self, interaction: discord.Interaction) -> None:
         lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
@@ -139,8 +142,12 @@ class OpposedModal(discord.ui.Modal):
         self.subject = discord.ui.TextInput(label=label("po_field_subject", lang, 45), required=True, max_length=100)
         self.dice = discord.ui.TextInput(label=label("po_field_dice", lang, 45), required=False, default="0",
                                          max_length=3)
+        # batch 16, lane T: a Pulp talent declared on this side (Insanely hard to hit on a Dodge; typed by its name)
+        self.declare = discord.ui.TextInput(label=label("b16t_po_field", lang, 45), required=False, max_length=100,
+                                            placeholder=label("b16t_po_field_ph", lang, 100))
         self.add_item(self.subject)
         self.add_item(self.dice)
+        self.add_item(self.declare)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         p, lang = self.parent, self.lang
@@ -153,7 +160,9 @@ class OpposedModal(discord.ui.Modal):
             return
         # batch 15, lane W: fighting back with a weapon skill asks the weapon first (never Dodge)
         from apps.discord_bot.weapon_pick_views import picking
-        await picking(p.db_path, interaction, CheckArgs(str(self.subject.value), bp), lang, self._answer)
+        await picking(p.db_path, interaction, CheckArgs(str(self.subject.value), bp,
+                                                        declare=str(self.declare.value or "").strip() or None),
+                      lang, self._answer)
 
     async def _answer(self, interaction: discord.Interaction, args: CheckArgs) -> None:
         """The answering side rolled (with the weapon picked, when its skill is a weapon skill) and the comparison
@@ -177,7 +186,8 @@ class OpposedModal(discord.ui.Modal):
                     except (CharacterError, CheckTargetError):
                         pass                        # the answer below refuses it in its own words
                 out = answer(RollService(conn), p.roll_id, interaction.user.id, plan,
-                             guild_id=interaction.guild_id, channel_id=channel_id, bonus_penalty=bp, pick=pick)
+                             guild_id=interaction.guild_id, channel_id=channel_id, bonus_penalty=bp, pick=pick,
+                             declare=args.declare)       # batch 16, lane T
         except CheckTargetError as e:
             await _reply(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return

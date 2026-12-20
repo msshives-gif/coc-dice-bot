@@ -27,9 +27,15 @@ def _dice(roll: Roll, lang: str) -> str:
                   n=abs(roll.bonus_penalty), all=shown)
 
 
-def comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence[str] = ()) -> str:
+def comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence[str] = (),
+               after: Sequence[str] = ()) -> str:
     """Both sides (name, subject, value, dice, level) and the outcome. ``names``: display name by roll id. Fix run
-    FX15W, W-4: ``answer``, the answering side's weapon lines (as its own post would show them), under the sides."""
+    FX15W, W-4: ``answer``, the answering side's weapon lines (as its own post would show them), under the sides.
+    Batch 16, lane T: ``after``, lines under the outcome (Insanely hard to hit's failed Dodge)."""
+    return "\n".join([_comparison(out, names, lang, answer)] + list(after))
+
+
+def _comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence[str] = ()) -> str:
     sides = (out.first, out.second)
     label = {r.id: who(r, names.get(r.id, "?"), lang) for r in sides}
     lines = [render("po_header", lang, a=out.first.id, b=out.second.id)]

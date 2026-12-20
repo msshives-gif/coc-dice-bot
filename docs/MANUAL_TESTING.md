@@ -1122,3 +1122,14 @@ Follow the steps in order: each leaves things as the next one expects.
 8. B: `/pulp reference topic:Firearms circumstances` in English, then 简体中文 and both.
    - [ ] Its first line says the bot adds none of these dice; Pulp's differences marked; each part under 2,000 characters.
 9. Steps 1, 4 and 5 once more in 简体中文.
+### Batch sixteen, lane T: insane talents in a fight (K the Keeper, A and E players; Masks a Pulp campaign at #table with A's Ada (Handgun 60, Dodge 50, a .38 revolver with 6 rounds, Insane accuracy and Insanely hard to hit) and E's Erin (Brawl 60); Lamp a standard 7e campaign with B's Bob)
+1. A: `/check Handgun declare:Insane accuracy weapon:.38 revolver`, then `/check Handgun` twice more until one misses.
+   - [ ] The first post says the run starts there; the next ones show the bonus die "on since roll #n" without a declaration; the miss says the run ends, with **🎯 Stray shot damage: .38 revolver**. Pressed, its damage is an Extreme impale with **Apply to…** for K; a second press shows it again. The next `/check Handgun` has no talent die.
+2. A: `/check Handgun shots:2 declare:Insane accuracy` (a weapon with 1 (3)), then `/check Submachine Gun bullets:9 declare:Insane accuracy`.
+   - [ ] Each post lists the shots or volleys that took the talent's die and where the run ended; a miss carries **Stray shot damage** on the post. On a sheet count reaching 0 the post says the gun is empty.
+3. E: `/check Brawl opposed:True`; A presses **Roll against**, types Dodge and, in the third field, Insanely hard to hit.
+   - [ ] The comparison says the run starts. Again with A's Dodge failing: the comparison says the run ends and Erin's **Roll damage** is rolled as an Extreme success with a line saying why.
+4. A: `/check Dodge opposed:True declare:Insanely hard to hit`; `/check STR opposed:True declare:Insane strength`.
+   - [ ] The first works; the second is refused in words, nothing rolled.
+5. B in Lamp: `/check Handgun shots:2 declare:Insane accuracy`.
+   - [ ] Refused: talents are Pulp only. Steps 1 and 3 once more in 简体中文.

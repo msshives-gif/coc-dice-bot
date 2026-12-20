@@ -1,0 +1,341 @@
+"""Batch 16, lane T: an insane talent whose bonus die lasts across rolls (Pulp Cthulhu pp. 77-78; docs/PULP.md "Insane
+talents in a fight").
+
+* Insane accuracy: declared on a Firearms roll (one shot, several shots, automatic fire), a bonus die on that roll and
+  on each following Firearms roll of the hero, until a shot misses or the gun is empty. The missed shot hits something
+  the hero did not want to hit, with damage as for an Extreme success: its damage is rolled from the missed roll's post
+  ("stray", apps/discord_bot/combat_views.roll_damage) and applied by a Keeper like any other.
+* Insanely hard to hit: declared on a Dodge (a lone check, or either side of an opposed roll), a bonus die on that Dodge
+  and on each following Dodge of the hero, until a Dodge fails. When the failed Dodge answered an attack that hit, the
+  attacker's damage is rolled as for an Extreme success (combat_views._damage_detail).
+
+A run is a talent_runs row and the rolls it was used on (talent_run_rolls, migration 139). Whether and where it ended is
+worked out from the rolls as they stand now (after Luck), never stored: a Luck spend that turns the miss into a hit
+lets the run go on. Ours: a jammed shot is not a miss (the gun did not fire); a run also lapses QUIET_SECONDS after its
+last roll (the bot does not know when a scene ends); declaring the talent while a run stands joins that run; a roll
+with talents:False is not part of a run.
+"""
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime
+from typing import List, Optional, Tuple
+
+from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+
+ACCURACY, HARD_TO_HIT = "insane_accuracy", "insanely_hard_to_hit"
+RUNS = (ACCURACY, HARD_TO_HIT)
+PART = "die"
+QUIET_SECONDS = LUCK_WINDOW_SECONDS        # ours: the bot's "recent" window (Luck, opposed rolls)
+MISS, EMPTY, FAILED, QUIET = "miss", "empty", "failed", "quiet"
+
+
+@dataclass(frozen=True)
+class Run:
+    run_id: int
+    talent_key: str
+    investigator_id: int
+    rolls: Tuple[Tuple[int, bool], ...]     # (roll id, die added), the declaring roll first
+    end: Optional[str] = None               # MISS, EMPTY, FAILED, QUIET or None (still on)
+    end_roll: Optional[int] = None          # the roll that ended it (None for QUIET)
+
+    @property
+    def active(self) -> bool:
+        return self.end is None
+
+    @property
+    def first(self) -> Optional[int]:
+        return self.rolls[0][0] if self.rolls else None
+
+
+def _now() -> datetime:
+    from cocbot.rolls.service import _utcnow
+    return _utcnow()
+
+
+def _latest(conn: sqlite3.Connection, roll_id: int) -> int:
+    """The roll as it stands: the end of the chain of rolls that replaced it (a talent applied after it)."""
+    from cocbot.pulp.roll_talents import replaced_by
+    seen = {int(roll_id)}
+    cur = int(roll_id)
+    while True:
+        nxt = replaced_by(conn, cur)
+        if nxt is None or nxt in seen:
+            return cur
+        seen.add(nxt)
+        cur = nxt
+
+
+def _judge(conn: sqlite3.Connection, talent_key: str, roll_id: int, got=None) -> Optional[str]:
+    """What this roll of a run did to it: MISS, EMPTY, FAILED or None (the run goes on). ``got``: (the set's damage
+    row, the roll's row) as they are about to be stored (after Luck), else read."""
+    from cocbot import combat as C
+    from cocbot.combat_luck import set_of
+    from cocbot.rolls.service import RollService
+    got = got if got is not None else set_of(conn, int(roll_id))
+    if talent_key == ACCURACY and got is not None:         # a shot or a volley of a set: its post judged it
+        d, v = got
+        if v.get("malfunction"):
+            return None
+        if not v.get("hits"):
+            return MISS
+        ammo = d.detail.get("ammo")
+        fired = [x.get("roll_id") for x in d.detail.get("volleys") or () if x.get("roll_id") is not None
+                 and not x.get("malfunction")]
+        if isinstance(ammo, list) and len(ammo) == 2 and int(ammo[1]) <= 0 and fired and fired[-1] == int(roll_id):
+            return EMPTY
+        return None
+    roll = RollService(conn)._get(_latest(conn, roll_id))
+    if roll is None:
+        return None
+    if talent_key == HARD_TO_HIT:
+        return None if roll.met else FAILED
+    if C.roll_malfunction(conn, roll) is not None:         # ours: the gun did not fire, so it did not miss
+        return None
+    if not roll.met:
+        return MISS
+    from cocbot.pulp.roll_talents import chain
+    r = conn.execute("SELECT ammo_after FROM combat_picks WHERE roll_id=?", (int(chain(conn, roll.id)[0]),)).fetchone()
+    if r is not None and r[0] is not None and int(r[0]) <= 0:
+        return EMPTY
+    return None
+
+
+def _walk(conn: sqlite3.Connection, run_row, now: Optional[datetime] = None) -> Run:
+    from cocbot.rolls.service import _parse_ts
+    run_id, inv_id, key, created = int(run_row[0]), int(run_row[1]), run_row[2], run_row[3]
+    rows = [(int(r[0]), bool(r[1]), r[2]) for r in conn.execute(
+        "SELECT roll_id, die_added, created_at FROM talent_run_rolls WHERE run_id=? ORDER BY roll_id", (run_id,))]
+    kept: List[Tuple[int, bool]] = []
+    for rid, die, _ in rows:
+        kept.append((rid, die))
+        why = _judge(conn, key, rid)
+        if why is not None:
+            return Run(run_id, key, inv_id, tuple(kept), why, rid)
+    last = rows[-1][2] if rows else created
+    if ((now or _now()) - _parse_ts(last)).total_seconds() > QUIET_SECONDS:
+        return Run(run_id, key, inv_id, tuple(kept), QUIET, None)
+    return Run(run_id, key, inv_id, tuple(kept))
+
+
+_RUN_COLS = "run_id, investigator_id, talent_key, created_at"
+
+
+def current(conn: sqlite3.Connection, investigator_id: int, talent_key: str, now=None) -> Optional[Run]:
+    """The hero's newest run of the talent, as it stands now (None: never declared)."""
+    r = conn.execute(f"SELECT {_RUN_COLS} FROM talent_runs WHERE investigator_id=? AND talent_key=? "
+                     "ORDER BY run_id DESC LIMIT 1", (int(investigator_id), talent_key)).fetchone()
+    return None if r is None else _walk(conn, r, now)
+
+
+def of_roll(conn: sqlite3.Connection, roll_id: int) -> Optional[Run]:
+    """The run this roll (or the roll it replaces) was part of, judged up to its end; None: none."""
+    from cocbot.pulp.roll_talents import chain
+    for rid in reversed(chain(conn, int(roll_id))):
+        r = conn.execute(f"SELECT {_RUN_COLS} FROM talent_runs WHERE run_id=(SELECT run_id FROM talent_run_rolls "
+                         "WHERE roll_id=?)", (int(rid),)).fetchone()
+        if r is not None:
+            return _walk(conn, r)
+    return None
+
+
+def _root(conn: sqlite3.Connection, roll_id: int) -> int:
+    from cocbot.pulp.roll_talents import chain
+    return int(chain(conn, int(roll_id))[0])
+
+
+def ended_by(conn: sqlite3.Connection, roll_id: int) -> Optional[Tuple[Run, str]]:
+    """(the run, why) when this roll (as it stands) is the one that ended its run; else None."""
+    run = of_roll(conn, roll_id)
+    if run is None or run.end_roll is None:
+        return None
+    return (run, run.end) if run.end_roll == _root(conn, roll_id) else None  # type: ignore[return-value]
+
+
+def stray_roll(conn: sqlite3.Connection, roll_id: int) -> bool:
+    """Insane accuracy's miss: this roll is the missed shot that ended a run (its stray damage can be rolled)."""
+    got = ended_by(conn, roll_id)
+    return got is not None and got[0].talent_key == ACCURACY and got[1] == MISS
+
+
+def failed_dodge(conn: sqlite3.Connection, roll_id: int) -> bool:
+    """Insanely hard to hit's failure: this Dodge ended its run."""
+    got = ended_by(conn, roll_id)
+    return got is not None and got[0].talent_key == HARD_TO_HIT and got[1] == FAILED
+
+
+def _applies(talents, plan, key: str) -> bool:
+    from cocbot.pulp import rules as R
+    t = plan.target
+    return any(h.talent == key and h.part.id == PART for h in R.check_parts(talents, t.kind, t.key, t.alias)[1])
+
+
+@dataclass(frozen=True)
+class Carry:
+    run_id: int
+    talent_key: str
+    added: bool         # the talent's die is on this roll
+    opened: bool        # declared on this roll (a run started or joined here)
+
+
+def carry(conn: sqlite3.Connection, plan, net: int, talents_on: bool, user_id: object, *,
+          opening: Optional[str] = None, die: bool = True) -> Tuple[int, Optional[Carry]]:
+    """Inside the roll's transaction, before the dice: the run this roll is part of and its die (net dice, Carry or
+    None). ``opening``: the run talent declared on this roll (a run is started, or the one standing is joined);
+    ``die`` False: the declaration itself put the die on (RollTalentService.check), so the run adds none. Only for a
+    Pulp hero holding the talent (in force) on a subject its part names; talents:False leaves a roll out of any run."""
+    from cocbot.pulp import rules as R
+    from cocbot.rulesets import PULP
+    inv = plan.target.investigator
+    if inv is None or plan.rules.ruleset != PULP or (not talents_on and opening is None):
+        return net, None
+    from cocbot.pulp.amnesia import in_force
+    talents = in_force(conn, inv.id, tuple(inv.talents or ()))
+    for key in RUNS:
+        if key not in talents or not _applies(talents, plan, key):
+            continue
+        if opening is not None and opening != key:
+            continue
+        run = current(conn, inv.id, key)
+        if opening == key:
+            if run is None or not run.active:
+                camp = plan.campaign.id if getattr(plan, "campaign", None) is not None else None
+                cur = conn.execute("INSERT INTO talent_runs (investigator_id, talent_key, campaign_id, actor_user_id) "
+                                   "VALUES (?, ?, ?, ?)", (int(inv.id), key, camp, str(user_id)))
+                run_id = int(cur.lastrowid)
+            else:
+                run_id = run.run_id
+        elif run is not None and run.active:
+            run_id = run.run_id
+        else:
+            continue
+        if not die:
+            return net, Carry(run_id, key, True, True)
+        added = net < R.MAX_DICE
+        return (net + 1 if added else net), Carry(run_id, key, added, opening == key)
+    return net, None
+
+
+def record(conn: sqlite3.Connection, c: Optional[Carry], roll_id: int, user_id: object, *,
+           talent_row: bool = True) -> None:
+    """After the roll, in its transaction: the roll joins its run, and (``talent_row``) a roll_talents row says what
+    the talent did to it: "declared" on the roll it was declared on, "auto" on a roll it carried on to."""
+    if c is None:
+        return
+    conn.execute("INSERT INTO talent_run_rolls (run_id, roll_id, die_added) VALUES (?, ?, ?)",
+                 (c.run_id, int(roll_id), 1 if c.added else 0))
+    if talent_row:
+        conn.execute("INSERT INTO roll_talents (roll_id, talent_key, part_id, how, effect, luck_cost, actor_user_id) "
+                     "VALUES (?, ?, ?, ?, ?, 0, ?)", (int(roll_id), c.talent_key, PART,
+                                                       "declared" if c.opened else "auto",
+                                                       "bonus_die" if c.added else None, str(user_id)))
+
+
+def run_key(talent_key: str) -> bool:
+    return talent_key in RUNS
+
+
+# --- what a post says --------------------------------------------------------------------------------------------
+
+def _hero(conn, investigator_id: int) -> str:
+    r = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (int(investigator_id),)).fetchone()
+    return r[0] if r else "?"
+
+
+def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
+    """A roll's post (a lone check, a side of an opposed roll): the run it is part of, the die that came from it, and,
+    on the roll that ended it, why and what follows. Nothing for a roll of a set (its post says it: set_lines)."""
+    from cocbot.combat_luck import set_of
+    from cocbot.i18n import render
+    if roll is None or getattr(roll, "id", None) is None:
+        return []
+    run = of_roll(conn, roll.id)
+    if run is None or set_of(conn, _root(conn, roll.id)) is not None:
+        return []
+    root = _root(conn, roll.id)
+    if root not in [r for r, _ in run.rolls]:          # a roll past the run's end
+        return []
+    tag = "acc" if run.talent_key == ACCURACY else "htth"
+    die = dict(run.rolls).get(root, False)
+    hero = _hero(conn, run.investigator_id)
+    first = root == run.first
+    out = [render(f"b16t_{tag}_start" if first else (f"b16t_{tag}_on" if die else f"b16t_{tag}_on_full"), lang,
+                  id=run.first, hero=hero, minutes=QUIET_SECONDS // 60)]
+    if run.end_roll == root:
+        out.append(render(f"b16t_{tag}_{run.end}", lang, hero=hero))
+    return out
+
+
+def set_summary(conn: sqlite3.Connection, d) -> Optional[dict]:
+    """A set of shots or volleys and its run (stored in its detail "run", worked out again after Luck on the set:
+    cocbot.combat_luck.rejudge): {"talent", "first", "dice" (the shots or volleys that took the talent's die), "end"
+    ({"why", "n"} or None), "hero"}. The set's rows are judged from ``d`` as given (not as stored). None: no run."""
+    det = d.detail
+    rows = [v for v in det.get("volleys") or () if v.get("roll_id") is not None]
+    if not rows:
+        return None
+    r = conn.execute(f"SELECT {_RUN_COLS} FROM talent_runs WHERE run_id=(SELECT run_id FROM talent_run_rolls "
+                     "WHERE roll_id=?)", (int(rows[0]["roll_id"]),)).fetchone()
+    if r is None:
+        return None
+    by_roll = {int(v["roll_id"]): v for v in rows}
+    key = r[2]
+    mine = [(int(x[0]), bool(x[1])) for x in conn.execute(
+        "SELECT roll_id, die_added FROM talent_run_rolls WHERE run_id=? ORDER BY roll_id", (int(r[0]),))]
+    end = None
+    for rid, _ in mine:
+        if rid in by_roll:
+            why = _judge(conn, key, rid, (d, by_roll[rid]))
+        else:
+            why = _judge(conn, key, rid)
+        if why is not None:
+            end = {"why": why, "n": by_roll[rid]["n"]} if rid in by_roll else {"why": why, "n": None}
+            break
+    got = dict(mine)
+    return {"talent": key, "first": mine[0][0] if mine else None, "hero": _hero(conn, int(r[1])),
+            "dice": [v["n"] for v in rows if got.get(int(v["roll_id"]))], "end": end}
+
+
+def set_text(det: dict, lang: str) -> List[str]:
+    """The lines a set's post shows for its run (set_summary, as stored in its detail)."""
+    from cocbot.i18n import render
+    run = det.get("run")
+    if not run:
+        return []
+    what = "shots" if det.get("shots") else "volleys"
+    out = [render(f"b16t_set_{what}", lang, id=run.get("first") or "?",
+                  list=", ".join(str(n) for n in run.get("dice") or ()) or "-", minutes=QUIET_SECONDS // 60)]
+    end = run.get("end")
+    if end and end.get("n") is not None:
+        out.append(render(f"b16t_set_{end['why']}", lang, n=end["n"], what=render(f"b16t_what_{what}", lang),
+                          hero=run.get("hero") or "?"))
+    return out
+
+
+def set_stray(conn: sqlite3.Connection, d) -> Optional[int]:
+    """The roll of a set whose miss ended Insane accuracy (its stray damage is rolled from the set's post), else None."""
+    for v in d.detail.get("volleys") or ():
+        if v.get("roll_id") is not None and stray_roll(conn, int(v["roll_id"])):
+            return int(v["roll_id"])
+    return None
+
+
+def opposed_lines(conn: sqlite3.Connection, out, lang: str) -> List[str]:
+    """An opposed roll's comparison, under its outcome: each side's run lines and, for an attack whose Dodge ended
+    Insanely hard to hit and that hit, that its damage is as for an Extreme success, and who rolls it."""
+    from cocbot.i18n import render
+    lines_: List[str] = []
+    for side in (out.first, out.second):
+        lines_ += lines(conn, side, lang)
+    if out.combat == "dodge" and out.by == "hit" and out.winner is not None:
+        defender = out.second if out.winner.id == out.first.id else out.first
+        if failed_dodge(conn, defender.id):
+            lines_.append(render("b16t_htth_hit" if out.winner.investigator_id is not None else "b16t_htth_hit_npc",
+                                 lang, hero=defender.investigator_name or "?"))
+    return lines_
+
+
+__all__ = ["ACCURACY", "Carry", "HARD_TO_HIT", "QUIET_SECONDS", "RUNS", "Run", "carry", "current", "ended_by",
+           "failed_dodge", "lines", "of_roll", "opposed_lines", "record", "run_key", "set_summary", "set_stray", "set_text",
+           "stray_roll"]
