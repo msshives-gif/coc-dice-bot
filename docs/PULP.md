@@ -2402,3 +2402,16 @@ Other limits:
   (fix FX16T, ZT-7) is the firearm's scale from STR/5 yards with a weapon and the skill's entry without one; under the
   entry the object's weight, and so yards or feet, is the table's call; a sheet weapon's typed range is not read for a
   Throw, and a thrown weapon has no point-blank band (ours).
+- found by the light review of batch seventeen and not fixed (accepted): a Shuriken on the sheet holds one use, so
+  `shots:2` from the sheet is refused although the weapon's rate is two a round (throw one at a time, or type a higher
+  count and capacity on the sheet); a line typed as several of a one-use weapon ("Molotov x3") and marked "One use"
+  became 1 of 1 when migration 152 was applied and is corrected by its player; when the bout of the same shock was rolled
+  before the Keeper presses the belief button and the answer is "still in the bout", the conversion takes no Sanity;
+  reverting only the Sanity loss of an encounter that converted a hero with Cthulhu Mythos 0 leaves them a believer
+  until the belief's own History line is reverted too; a conversion that is reverted and then pressed again does not
+  set the temporary insanity a second time (the Keeper sets the condition); Luck that turns a failed Psychoanalysis roll
+  already recorded as the patient's treatment of the month into a success offers no **Treat** (the Keeper enters the
+  gain); Battered, after Tough Guy reduced a hit taken before the insanity, starts from the hit points before that hit.
+  Readings of ours in the same batch: a non-believer's deduction is halved for a hero who is already Mythos Hardened
+  (Keeper Rulebook p. 169 covers later losses in general); an augmented shot inside an insane-talent run needs a campaign
+  (a personal roll has no Keeper to rule on "one of the two").
