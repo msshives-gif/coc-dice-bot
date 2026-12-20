@@ -14,6 +14,25 @@ from tests.test_lane_rs import ALICE, KEEPER, TABLE, GUILD
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class LaneRs2Tests(rs.RsBase):
+    def test_hardened_resilient_spend_waits_for_the_bout_that_started_after_preview(self):
+        from cocbot.campaigns.sanity_bouts import record_bout
+        from cocbot.ui.pulp_text import pulp_event_detail
+        self.keeper_cmd("rules", play.it(KEEPER, TABLE), mythos_hardened=True)
+        self.put(san=42, luck=50)
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "45")
+        play.PulpDiscordTests.give(self, "resilient")
+        call = self.pulp_cmd("sanity", play.it(ALICE, TABLE), 6, 2)
+        self.assertIn("Mythos Hardened", play.text_of(call))
+        record_bout(self.reader, KEEPER, self.cid, self.ada_id, "bout_real_time", "Flee")
+        confirm = play.PulpDiscordTests.confirm(self, call, channel=TABLE)
+        self.assertEqual(self.values()[2:], (42, 50))
+        keeper = play.it(KEEPER, TABLE)
+        self.arun(confirm.response.calls[0][2]["view"].over_button.callback(keeper))
+        self.assertEqual(self.values()[2:], (41, 48))
+        self.assertIn("6 → **1**", keeper.followup.calls[0][0][0])
+        kind, detail = self.q("SELECT kind, detail_json FROM pulp_events WHERE kind='halve_sanity'")[0]
+        self.assertIn("Mythos Hardened halved the loss to 3", pulp_event_detail(kind, detail, "en"))
+
     def events(self, last):
         return self.q("SELECT actor_user_id, kind, field, old_value, new_value FROM campaign_events "
                       "WHERE event_id>? ORDER BY event_id", last)

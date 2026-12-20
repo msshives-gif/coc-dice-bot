@@ -844,7 +844,7 @@ def combined_plan(conn, user_id, guild_id, channel_id, plan, args, lang: str):
 def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel_id: Optional[object],
               args: CheckArgs, lang: str, request_id: Optional[object], *, declare: Optional[str] = None,
               keeper_picked: bool = False, pin: Optional[Tuple[int, int]] = None, picker: Optional[object] = None,
-              judge_dying: bool = True):
+              judge_dying: bool = True, in_tx=None):
     """The one path of a /check (the command, and the request's "Roll with it" and "Roll without the talent"): the
     plan made now (the hero and the campaign's rules as they are), then RollTalentService.check. ``declare`` replaces
     the stored option (the request's buttons). Returns (plan, CheckOutcome); refusals raise as the command's do.
@@ -855,7 +855,9 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
     from apps.discord_bot.main import specialization_title
     from cocbot.campaigns.checks import plan_check
     from cocbot.pulp.roll_talents import RollTalentService
-    with get_conn(db_path) as conn:
+    from contextlib import nullcontext
+    from cocbot.pulp.one_tx import one_tx
+    with get_conn(db_path) as db, (one_tx(db) if in_tx else nullcontext(db)) as conn:
         plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden)
         if pin is not None:
             campaign_id, investigator_id = pin
@@ -932,6 +934,8 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
                     SD.assess(conn, user_id, out.roll.campaign_id, out.roll.investigator_id, ev, lang)
                 except Exception:                       # noqa: BLE001 - the roll and the point stand; logged
                     log.warning("Could not judge an augmented use's Sanity (roll %s)", out.roll.id, exc_info=True)
+        if in_tx is not None:        # the psychic cost and its CON roll must stand or fall together
+            in_tx(conn, out.roll)
     return plan, out
 
 

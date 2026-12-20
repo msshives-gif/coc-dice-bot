@@ -28,10 +28,10 @@ class LaneNpTests(rs.RsBase):
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, name, value)
 
-    def check(self, subject, natural, channel=TABLE):
+    def check(self, subject, natural, channel=TABLE, declare=None):
         play.feed(natural % 10, natural // 10)
         i = play.it(ALICE, channel)
-        self.arun(self.bot.tree.get_command("check").callback(i, subject, 0, None, True, False, None))
+        self.arun(self.bot.tree.get_command("check").callback(i, subject, 0, None, True, False, declare))
         (call,) = i.response.calls
         self.last_call = call
         return call[2].get("view")
@@ -54,6 +54,20 @@ class LaneNpTests(rs.RsBase):
         self.assertIn(line, failed)
         self.check("Telekinesis", 21)
         self.assertNotIn(line, play.text_of(self.last_call))
+
+    def test_passing_con_cannot_rescue_a_failed_augmented_power(self):
+        self.skill("Cthulhu Mythos", 10)
+        play.PulpDiscordTests.give(self, "insane_skill_augmentation", "insane", "insanity")
+        self.put(mp=2)
+        view = self.check("Divination", 37, declare="insane_skill_augmentation:roll:")
+        self.assertIn("The power did not work", play.text_of(self.last_call))
+        play.feed(6)
+        cost = self.press(view.psychic_button).response.calls[0]
+        self.assertIn("The power failed", play.text_of(cost))
+        play.feed(0, 1)
+        result = self.press(cost[2]["view"].con_button)
+        self.assertIn("The power did not work", result.followup.calls[0][0][0])
+        self.assertEqual(self.values()[:2], (20, 0))
 
     def test_pay_the_cost_lowers_magic_points_once(self):
         view = self.check("Divination", 30)

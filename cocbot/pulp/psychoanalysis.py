@@ -250,11 +250,13 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
     from cocbot.pulp.augment import succeeded     # batch 16 S-1: an augmented use's own result governs
     if not succeeded(conn, roll) or is_fumble(roll):
         raise InvalidState(Msg("am_psy_not_success"))
-    gain = int(rng.randint(1, GAIN_DIE))
+    gain = 0
+    change = {}
     got: List[Optional[Halved]] = [None]
     pulp: List[bool] = [True]
 
     def resolve(svc):
+        nonlocal gain
         if treat_done(svc.conn, roll.id):
             raise InvalidState(Msg("am_psy_done"))
         ctx = svc.context(user_id, channel_id)
@@ -269,9 +271,11 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
         _check_bar(svc.conn, roll, view)
         from cocbot.rulesets import PULP
         pulp[0] = svc.channel_rules(roll.campaign_id)[1].ruleset == PULP
-        if not pulp[0] and permanently_insane(svc.conn, roll.campaign_id, view.id):
-            raise InvalidState(Msg("sw_s_psy_permanent", name=view.name))     # sweep S, S8: Keeper Rulebook p. 164
+        if permanently_insane(svc.conn, roll.campaign_id, view.id):
+            raise InvalidState(Msg("b14s_gain_refused" if pulp[0] else "sw_s_psy_permanent", name=view.name))
         _monthly(svc, roll.campaign_id, view, anyway)
+        gain = int(rng.randint(1, GAIN_DIE))
+        change["san"] = f"+{gain}"
         return ctx.campaign, view
 
     def after(svc, camp, inv, changes) -> None:
@@ -281,7 +285,7 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
         if pulp[0]:                 # sweep S, S8: halving a temporary insanity is Pulp's (p. 38), not standard 7e's
             got[0] = _halve_temporary(svc, user_id, camp.id, inv.id)
 
-    res = quick_adjust(conn, user_id, resolve, {"san": f"+{gain}"}, reason=roll.subject_label, after=after)
+    res = quick_adjust(conn, user_id, resolve, change, reason=roll.subject_label, after=after)
     return Treated(res, gain, got[0], roll.investigator_name or "?", res.ruleset)
 
 

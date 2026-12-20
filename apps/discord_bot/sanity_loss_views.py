@@ -332,10 +332,11 @@ class TypedLoss:
     unanswered = "b14s_bout_unanswered"
 
     def __init__(self, db_path: str, lang: str, name: str, write, post, *, campaign_id: int, investigator_id: int,
-                 player_id: object, san: str = "", ready=None):
+                 player_id: object, san: str = "", ready=None, expected_bout=None):
         self.db_path, self.lang, self.investigator_name = db_path, lang, name
         self.campaign_id, self.investigator_id, self.player_id = int(campaign_id), int(investigator_id), str(player_id)
         self.write, self.post, self.san = write, post, san
+        self.expected_bout = expected_bout
         self.ready = ready      # what the write returned, read again once it is committed (the Console's post text)
 
     def recheck(self, conn, user_id: object) -> None:
@@ -344,6 +345,12 @@ class TypedLoss:
         p = CampaignService(conn)._participant(self.campaign_id, self.investigator_id)
         if p is None or p.status != "active" or str(p.user_id) != self.player_id:
             raise InvalidState(Msg("fx14l_bout_moved", name=self.investigator_name))
+        if self.expected_bout is not None:
+            from cocbot.campaigns.sanity_bouts import open_bout
+            CampaignService(conn).require_keeper(user_id, self.campaign_id)
+            current = open_bout(conn, self.campaign_id, self.investigator_id)
+            if not current or current[0] != self.expected_bout:
+                raise InvalidState(Msg("fx18r_bout_stale"))
 
 
 async def ask_typed_bout(interaction: discord.Interaction, entry: TypedLoss, campaign_id: int, found, typed: str,
@@ -461,16 +468,18 @@ class ReduceView(discord.ui.View):
             try:
                 from cocbot.pulp.one_tx import one_tx
                 with get_conn(self.db_path) as db, one_tx(db) as conn:
-                    self._own(SL.stored(conn, self.roll_id))
+                    current = SL.stored(conn, self.roll_id)
+                    self._own(current)
                     res = SL.reduce(conn, it.user.id, self.roll_id, guild, channel, resilient, expect=expect,
                                     halve=halve)
-                    if not res.replayed:
-                        text, news = self._rejudged(conn, it.user.id, rec, res)
+                    if res.replayed:
+                        text = loss_text(current, self.lang, res)
+                    else:
+                        text, news = self._rejudged(conn, it.user.id, current, res)
             except CharacterError as e:
                 await reply_error(it, e, ctx)
                 return
             if res.replayed:
-                text = loss_text(rec, self.lang, res)
                 await it.response.edit_message(content=f"{render('rs3_reduce_done_already', lang)}\n{text}"[:2000],
                                                embed=None, view=None)
                 return
@@ -538,6 +547,8 @@ class ReduceView(discord.ui.View):
         news, withdrawn = None, None
         if rec.event_id is not None:
             withdrawn, news = SD.rejudge(conn, actor_id, rec.campaign_id, rec.investigator_id, rec.event_id, self.lang)
+            if rec.hardened_set:
+                rec = SL.stored(conn, self.roll_id)
         sb = getattr(self, "sanity_buttons", None)
         int_live = (sb is not None and sb.int_button is not None and news is not None and news.int_roll
                     and news.san > 0)                   # closing sweep S, S-3: none at Sanity 0

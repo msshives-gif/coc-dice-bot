@@ -121,6 +121,7 @@ class SanityLoss:
     # whether this loss set the mark
     halved_from: Optional[int] = None
     hardened_set: bool = False
+    hardened_withdrawn: bool = False     # read from the correction, including on a replay
 
     @property
     def lost(self) -> int:
@@ -166,6 +167,12 @@ def stored(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
         return None
     d = json.loads(r[0])
     d["dice"] = tuple(d.get("dice") or ())
+    if d.get("hardened_set"):
+        from cocbot.campaigns.hardened import HARDENED
+        d["hardened_withdrawn"] = conn.execute(
+            "SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND bot_key=? "
+            "AND state_source=? AND removed_at IS NOT NULL",
+            (d["campaign_id"], d["investigator_id"], HARDENED, d["event_id"])).fetchone() is not None
     return SanityLoss(**d)
 
 
@@ -293,6 +300,7 @@ def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed:
                          hardened_set=bool(new < old) and H.check(svc, camp.id, inv.id, keeper_id))   # batch 16 N-4
         d = dict(rec.__dict__)
         d.pop("replayed")
+        d.pop("hardened_withdrawn")
         for k in ("creature", "cap", "had", "uncut", "halved_from"):   # lane IN: a loss with no creature is stored
             if d[k] is None:                                           # as before (batch 16 N-4: nor a halving)
                 d.pop(k)

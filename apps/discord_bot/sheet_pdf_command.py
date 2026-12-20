@@ -54,6 +54,8 @@ def notes(conn, values: sp.SheetValues, result: Optional[sp.FillResult], lang: s
     from cocbot.i18n import skill_names
     from cocbot.specializations import names_for
     out: List[str] = []
+    if values.armour is not None:
+        out.append(render("fx18r_armour", lang, points=values.armour))
     if values.overflow:
         keys = [k for k, _ in values.overflow]
         names = skill_names(conn, lang)

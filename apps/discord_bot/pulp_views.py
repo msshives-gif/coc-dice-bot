@@ -24,7 +24,7 @@ from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import label, localize, render
 from cocbot.mechanics import dice
-from cocbot.pulp.service import PulpService
+from cocbot.pulp.service import PulpService, SanityBout
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import (
     confirm_text, needs_pulp_text, outcome_text, recent_recovery_text, recovery_table, split_message,
@@ -95,6 +95,14 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
         try:
             with get_conn(ctx.db_path) as conn:
                 result = run(PulpService(conn), it, key)
+        except SanityBout as pending:
+            await _ask_sanity_bout(it, ctx, pending, run, key, outcome, poster)
+            if hasattr(interaction, "edit_original_response"):
+                try:
+                    await interaction.edit_original_response(view=None)
+                except discord.HTTPException:
+                    log.warning("Could not clear the private Sanity confirmation")
+            return
         except CharacterError as e:
             await reply_error(it, e, ctx)
             return
@@ -124,6 +132,26 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
         view.confirm_button.label = confirm_label
     embed = discord.Embed(description=prompt, color=discord.Color.gold())   # measured within EMBED_LIMIT (CX4)
     await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+
+async def _ask_sanity_bout(player, ctx, pending, run, key, outcome, poster):
+    """The Keeper answers in the channel. The spend still belongs to the player and the original confirmation."""
+    from apps.discord_bot.sanity_loss_views import TypedLoss, ask_typed_bout
+
+    def write(conn, over):
+        return run(PulpService(conn), player, key) if over else None
+
+    async def post(press, result, said):
+        if result is None:
+            await post_public(press, said)
+        else:
+            text = said + "\n" + outcome(result)
+            if not await (poster or post_public)(press, text):
+                await send_private(press, render("pp_post_failed", ctx.lang) + "\n" + text)
+
+    entry = TypedLoss(ctx.db_path, ctx.lang, pending.name, write, post, campaign_id=pending.campaign_id,
+                      investigator_id=pending.investigator_id, player_id=player.user.id, expected_bout=pending.bout[0])
+    await ask_typed_bout(player, entry, pending.campaign_id, pending.bout, str(pending.loss), public=True)
 
 
 # --- Luck spends (docs/PULP.md 2.2-2.6, talents 1.8) ---------------------------------------------
@@ -178,7 +206,14 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         if kind == "ignore_fumble":
             return svc.ignore_fumble(uid, still=still, **where)
         if kind == "halve_sanity":
-            return svc.halve_sanity(uid, loss, resilient, halve=halve, **where)
+            from cocbot.pulp.one_tx import one_tx
+            from cocbot.campaigns.sanity_day import assess, pulp_san_event
+            with one_tx(svc.conn) as tx:
+                res = PulpService(tx).halve_sanity(uid, loss, resilient, halve=halve, **where)
+                if res.campaign_id is not None and not res.replayed and res.san_after < res.san_before:
+                    box["news"] = assess(tx, uid, res.campaign_id, res.investigator_id,
+                                         pulp_san_event(tx, res.event_id), ctx.lang)
+                return res
         if kind == "stay_conscious":
             return svc.stay_conscious(uid, round_number, still=still, **where)
         return svc.talent_spend(uid, talent_key, in_tx=in_tx, **where)
@@ -247,14 +282,11 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
     if kind == "halve_sanity" and hero.ctx is not None:
         # lane S2: in a campaign, the loss's post carries the day's total, any insanity and Roll INT (sanity_day_views)
         from apps.discord_bot.sanity_day_views import follow, with_lines
-        from cocbot.campaigns.sanity_day import pulp_san_event
         box: dict = {}
 
         def outcome(res) -> str:          # noqa: F811 - the campaign's form of the outcome above
-            with get_conn(ctx.db_path) as c:
-                ev = pulp_san_event(c, getattr(res, "event_id", None))
-            lines, view, news = follow(ctx.db_path, interaction.user.id, res.campaign_id, res.investigator_id, ev,
-                                       ctx.lang)
+            lines, view, news = follow(ctx.db_path, who, res.campaign_id, res.investigator_id, None,
+                                       ctx.lang, assessed=box.get("news") if not res.replayed else None)
             box["view"] = view
             return with_lines(outcome_text(res, ctx.lang, camp, held, insanity_line=news is None), lines)
 

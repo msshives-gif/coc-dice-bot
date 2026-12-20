@@ -969,7 +969,9 @@ the same fixed lines, named lines, check boxes, backstory boxes and flows), so t
   itself writes there: the marks line and the experience package line; fix run FX15I: the marks line is listed for
   the Keeper as the ticked boxes are); cash and assets where they are not what
   Credit Rating gives; for Pulp the archetype and the talents with their choices (every talent as a creation talent, **ours**: the
-  sheet does not say which were awarded later; an insane talent is listed for the Keeper, not imported). A standard 7e sheet's
+  sheet does not say which were awarded later; an insane talent is listed for the Keeper, not imported).
+  Talents set their starting values before skills are read. The bot then matches choices against the draft's
+  skills, so Fast Load can name a custom Firearms specialisation on the sheet. A standard 7e sheet's
   characteristics already hold its age's effects, so the Age step is recorded as skipped (its own Skip).
 - **Not imported, compared.** Maximum hit points and magic points, damage bonus, Build, Move, maximum and starting
   Sanity: the bot works them out, and a value the sheet prints otherwise is a warning ("the sheet says 15, the bot
@@ -1560,7 +1562,9 @@ and buttons); migration 118.
   participant in the campaign, both answers are refused in words and nothing is written (FL-2). A quiet `/keeper
   adjust`, or one made outside the campaign's channel, keeps the question and both answers' results with the Keeper
   (FL-3). Unanswered, nothing is written and the change is typed again. A therapy fumble also asks (below).
-  A table's **Apply** does not.
+  A player's **Confirm** on `/pulp sanity` asks in the channel if a bout is open at that press. **Still in the bout**
+  costs neither Sanity nor Luck. **The bout is over** closes that bout and applies the confirmed spend together.
+  A newer bout makes the question stale. A table's **Apply** does not ask.
 - **Getting used to a horror** (Keeper Rulebook p. 169). The Keeper's Sanity-loss form has an optional second box,
   **Creature**. Left blank, nothing changes. Filled, the loss is tagged with that creature (matched without regard to
   capitals or surrounding spaces; the box's placeholder lists the names already used in the campaign, and a new name
@@ -1610,7 +1614,8 @@ Item 3.7 (`cocbot/pulp/psychoanalysis.py`), for a participant's own roll in its 
   a Treat is read as that month's therapy roll (Keeper Rulebook p. 72: 1D3 Sanity), with no halving of a temporary
   insanity (Pulp's dime-store benefit, p. 38), and a patient the bot holds as *Permanently insane* is refused in words
   before anything is rolled (p. 164). Batch 14 S-1: in a Pulp campaign too, a **Treat** of a patient holding
-  *Permanently insane* is refused in words and nothing is written ("No Sanity gain while permanently insane", below).
+  *Permanently insane* is refused before rolling the gain, even at maximum Sanity 0. No treatment is recorded
+  and any temporary insanity keeps its hours ("No Sanity gain while permanently insane", below).
 - A fumble carries **Apply the fumble** for the Keepers. Cancel the monthly question to leave this patient
   untouched and the fumble unassigned. After any monthly confirmation, if a bout may still be running, answer
   the same question before anything is written (Keeper Rulebook p. 156). Either answer counts the treatment and
@@ -1666,6 +1671,11 @@ and 167 point there) for standard 7e, Pulp Cthulhu p. 69 for Pulp; both rulesets
 | 4.4 | Psychic skill costs in magic points: Clairvoyance 1D6+1 (5 more to push), Divination 1D6, Medium 1D10, Psychometry 1D6+4, Telekinesis 1 per object or per point of armour | 83-85 | assist (the costs are data beside the talent, `data/pulp/talents.json` `psychic_costs`; a psychic-skill check by a hero with Psychic Power, success or failure, carries **Pay the cost** for its roller, 30 minutes, once: the bot rolls the cost in the open, lowers MP (in a campaign through `/adjust`'s writer, posted and in the history; otherwise on the sheet) and posts the cost and MP old → new. Telekinesis's cost depends on the task, so the button asks for the amount. A failed skill roll still costs (p. 83): its button stays, and the roll's message and the payment say the power did not work. A cost above the MP left (p. 83) takes nothing at first: the post gives the cost, the MP left and the part that would come from hit points, and carries **Roll CON** for the roller (an ordinary CON check, posted as `/check` posts it, its result read once; B14 L-3, batch 15 J-1: Luck and Push are offered on it as on any CON check, and a failure Luck or a push makes a success is settled again as a success, once, "Rolls the bot judges"). A success: MP to 0 and the rest off HP, in a campaign through the same writer in one transaction (logged, revertible, and one hit for the wound states and their buttons); the power works (after a failed skill roll the post says the HP were lost for nothing). A failure: the hero falls unconscious (in a Pulp campaign the bot marks Unconscious, as a failed wound CON roll does; on a personal sheet in words only), the power does not work, no HP are lost, and MP go to 0 (ours: the book says the points are exhausted and does not say they are kept). The roll's message, its `/rolls roll:N` detail and the history reasons say what was paid in MP and HP, or that the hero passed out. A pushed Clairvoyance roll's button charges the 5 for pushing; a pushed roll of a power with no push cost has no button, the use being paid from the first roll: ours. Lane Wn: a psychic-skill check by a Pulp hero without Psychic Power is rolled as before, gets no button, and its message says the talent is missing; in a campaign it also writes one history line for the Keeper, a pushed roll too. Batch 14, D-2: a failed Telekinesis check that can still be pushed says in one line that its use as armour is not pushed (p. 85); **Push** stays for its other uses, the bot not knowing which use was meant, section 7) |
 | 4.5 | Psychic attacks (POW against POW, 1D10 magic points), possession | 85-86 | ref |
 | 4.6 | Weird science gadgets: build difficulty tiers and sample gadgets | 86-88 | none |
+
+For a psychic power declared with **Insane Skill Augmentation** (pp. 78–79), the roll, the Telekinesis
+reminder and **Pay the cost** use the augmented result. Meeting one target gives a partial effect.
+Passing CON, including by Luck or a push, preserves that result. It cannot rescue a power that missed
+both targets. The cost is due either way (pp. 83, 85).
 
 ### Magic points above the maximum; POW and SIZ above 99 (batch 16 N-2, N-3)
 
@@ -2206,7 +2216,8 @@ Other limits:
   fellow investigators' player names are left blank (the five status boxes are ticked from the marks in force: "Marks
   that travel"), and skills past the
   sheet's named and custom lines are listed in the reply instead (so are identity boxes left empty for want of a
-  value, with where each is set). Starting Luck is kept from Finish on; for an investigator finished before it was
+  value, with where each is set). Neither PDF has an armour box, so the reply lists the armour points when set.
+  Starting Luck is kept from Finish on; for an investigator finished before it was
   kept (migration 119), it is the Luck it had then, which is the best record there is (the owner can correct it). Text the sheet's font cannot draw (Chinese) is
   written but shows as blanks unless the bot's operator adds a font (`cjk.ttf`); a player who later types new
   Chinese into such a box gets only the characters the bot put in;

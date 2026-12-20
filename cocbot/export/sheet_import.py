@@ -538,14 +538,15 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
     if read.kind != "pulp":
         _skip_age(svc, actor_id, iid)
 
-    # talents (Pulp)
-    if read.kind == "pulp" and read.talents:
-        _talents(conn, actor_id, iid, read.talents, note, attempt)
+    # Talents can set skill bases. Their choices can depend on the skills the draft holds.
+    choices = _talents(conn, actor_id, iid, read.talents, note, attempt) if read.kind == "pulp" and read.talents else []
 
     # skills
     from cocbot.characters.service import sheet_values
     with sheet_values():                # fix FX16N, N-3: the sheet's own values pass the new-skill gates; later edits do not
         ticks, ticks_named = _skills(conn, svc, actor_id, iid, read, note, attempt)
+    if choices:
+        _talent_choices(conn, actor_id, iid, choices, attempt)
 
     # the occupation
     if read.bio.get("occupation"):
@@ -637,7 +638,7 @@ def _archetype(conn, actor_id, iid, text, note, attempt) -> None:
     attempt(GO_ARCH, "archetype", PulpService(conn).set_archetype, actor_id, iid, arch.key)
 
 
-def _talents(conn, actor_id, iid, texts, note, attempt) -> None:
+def _talents(conn, actor_id, iid, texts, note, attempt) -> List[Tuple[str, str]]:
     from cocbot.pulp import data as pulp_data
     from cocbot.pulp import rules as pulp_rules
     from cocbot.pulp.service import PulpService
@@ -662,13 +663,21 @@ def _talents(conn, actor_id, iid, texts, note, attempt) -> None:
         if choice.strip() and key != pulp_rules.talent_key_for(text, known):
             choices.append((key, choice.strip()))
     if not keys:
-        return
+        return []
     pulp = PulpService(conn)
     if attempt(GO_TALENTS, "talents", pulp.set_creation_talents, actor_id, iid, keys, len(keys)) is None:
-        return
+        return []
+    return choices
+
+
+def _talent_choices(conn, actor_id, iid, choices, attempt) -> None:
+    from cocbot.db.repo_skill_defs import resolve_skill
+    from cocbot.pulp import data as pulp_data
+    from cocbot.pulp.service import PulpService
+    known = pulp_data.talents()
+    pulp = PulpService(conn)
     for key, choice in choices:
         value = choice
-        from cocbot.db.repo_skill_defs import resolve_skill
         sd = resolve_skill(choice, conn=conn)
         if sd is not None and sd.key in pulp.choice_options(key, iid):
             value = sd.key

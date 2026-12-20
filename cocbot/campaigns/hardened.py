@@ -51,15 +51,16 @@ def halve(loss: int) -> int:
     return max(0, int(loss)) // 2
 
 
-def _condition(svc: CampaignService, campaign_id: int, investigator_id: int) -> bool:
-    """Cthulhu Mythos above current Sanity now."""
+def _condition(svc: CampaignService, campaign_id: int, investigator_id: int,
+               at_loss: Optional[int] = None) -> bool:
+    """A later gain cannot cancel a crossing that still happened at the corrected loss."""
     p = svc._participant(campaign_id, investigator_id)
     if p is None or p.status != "active":
         return False
     inv = svc._view(p)
     san = inv.san
     cm = int(inv.skills.get("cthulhu_mythos", 0) or 0)
-    return san is not None and cm > int(san)
+    return (san is not None and cm > int(san)) or (at_loss is not None and cm > at_loss)
 
 
 def _mark(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object,
@@ -112,7 +113,8 @@ def add(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: 
     return cond
 
 
-def undo_source(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object, source: int) -> bool:
+def undo_source(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object, source: int,
+                *, reduced: bool = False) -> bool:
     """Undo only the mark created by this event, inside the correction's transaction."""
     row = svc.conn.execute(
         "SELECT c.condition_id, e.event_id FROM campaign_conditions c JOIN campaign_events e "
@@ -121,6 +123,11 @@ def undo_source(svc: CampaignService, campaign_id: int, investigator_id: int, ac
         (campaign_id, investigator_id, HARDENED, source)).fetchone()
     if row is None:
         return False
+    if reduced:
+        from cocbot.campaigns.sanity_day import loss_left
+        before = svc.conn.execute("SELECT old_value FROM campaign_events WHERE event_id=?", (source,)).fetchone()[0]
+        if _condition(svc, campaign_id, investigator_id, int(before) - loss_left(svc.conn, source)):
+            return False
     cond, added = row
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                      "WHERE condition_id=?", (str(actor_id), cond))

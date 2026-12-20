@@ -236,6 +236,13 @@ def _roll(conn: sqlite3.Connection, roll_id: int):
     return RollService(conn)._get(int(roll_id))
 
 
+def _power_failed(conn, roll_id: int, previous: bool = False) -> bool:
+    """Read the power under the payment lock, including any Luck spent since the cost was offered."""
+    from cocbot.pulp.augment import succeeded
+    skill = _roll(conn, roll_id)
+    return not succeeded(conn, skill) if skill is not None else previous
+
+
 def needs_amount(conn: sqlite3.Connection, user_id: object, roll_id: int) -> bool:
     """The press, before anything is rolled: True when the player enters the amount (a cost that varies). Raises the
     refusals (AlreadyPaid included)."""
@@ -270,13 +277,11 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
     stamp = RollService(conn).clock().strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     out: List[Payment] = []
 
-    failed = not roll.met
-
     def record(inv, campaign_id, old: int, new: int) -> None:
         short = cost > old                  # lane Ps: nothing taken; the CON roll decides
         p = Payment(roll.id, str(user_id), int(inv.id), inv.name, campaign_id, roll.subject_label, expr, rolled, mod,
                     cost, old, old if short else new, stamp, con=PENDING if short else "",
-                    hp_part=cost - old if short else 0, power_failed=failed)
+                    hp_part=cost - old if short else 0, power_failed=_power_failed(conn, roll_id))
         _store(conn, p)
         out.append(p)
 
@@ -423,12 +428,11 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
         raise InvalidState(Msg("ps_not_con"))
     passed = bool(con_roll.met)
     out: List[Settled] = []
-    skill = _roll(conn, roll_id)            # the skill roll as it stands now: Luck spent on it since counts
 
     def settled(old_mp: int, new_mp: int, hp_old, hp_new) -> Payment:
         return dataclasses.replace(p, old=old_mp, new=new_mp, con=PASSED if passed else FAILED,
                                    con_roll=int(con_roll.id), hp_old=hp_old, hp_new=hp_new,
-                                   power_failed=not skill.met if skill is not None else p.power_failed)
+                                   power_failed=_power_failed(conn, p.roll_id, p.power_failed))
 
     if p.campaign_id is not None:
         def resolve(svc: CampaignService):
@@ -530,12 +534,11 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
         j = J.judged(conn, first)
         if j is None or j.undone_how is None:
             return None
-    skill = _roll(conn, p.roll_id)
     out: List[Settled] = []
 
     def settled(hp_old, hp_new) -> Payment:
         return dataclasses.replace(p, con=PASSED, con_roll=int(con_roll.id), hp_old=hp_old, hp_new=hp_new,
-                                   power_failed=not skill.met if skill is not None else p.power_failed)
+                                   power_failed=_power_failed(conn, p.roll_id, p.power_failed))
 
     if p.campaign_id is not None:
         def resolve(svc: CampaignService):

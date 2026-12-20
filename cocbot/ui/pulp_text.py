@@ -556,6 +556,8 @@ def confirm_text(p, lang: str, talents: Sequence[str] = (), manual: bool = True)
         if p.halved:
             parts = [render("pp_confirm_halve", lang, name=name, loss=p.sanity_loss, cost=p.halve_cost,
                             half=p.sanity_half)]
+        elif p.hardened_half is not None:
+            parts = [render("b16n_hardened_halved", lang, name=name, rolled=p.sanity_loss, loss=p.hardened_half)]
         elif not p.halve_allowed:
             parts = [render("pp_confirm_halve_off", lang, tag=tag("auto"), name=name, loss=p.sanity_loss)]
         else:           # the player chose the Resilient talent alone
@@ -622,6 +624,9 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: S
         text = render("pp_done_ignore_fumble", lang, **common)
     elif k == "halve_sanity":
         lines = [render("pp_done_sanity", lang, loss=res.sanity_loss, final=res.sanity_loss_after, **common)]
+        if res.hardened_half is not None:
+            lines.append(render("b16n_hardened_halved", lang, name=res.investigator_name, rolled=res.sanity_loss,
+                                loss=res.hardened_half))
         if res.halved:
             half = res.sanity_loss_after + res.resilient_points
             lines.append(render("pp_done_sanity_halved", lang, loss=res.sanity_loss, half=half,
@@ -1127,6 +1132,8 @@ def pulp_event_detail(kind: str, detail: Optional[str], lang: str) -> str:
         extras = ([render("ev_pulp_detail_halved", lang)] if d.get("halved") else []) + (
             [render("ev_pulp_detail_resilient", lang, tag=tag("auto"), points=d["resilient_points"])]
             if d.get("resilient_points") else [])
+        if d.get("hardened_half") is not None:
+            extras.insert(0, render("fx18r_half", lang, half=d["hardened_half"]))
         return text + (f" ({', '.join(extras)})" if extras else "")
     if k == "stay_conscious":
         return render("ev_pulp_detail_stay_conscious", lang, round=d.get("round_number"))

@@ -122,6 +122,19 @@ class LaneRs3Tests(rs.RsBase):
         self.assertIn("like `0/1D6`", args[0])
         self.assertEqual(self.values()[2], 45)
 
+    def test_luck_takes_back_the_mark_when_mythos_only_equals_corrected_sanity(self):
+        from cocbot.campaigns.hardened import held
+        self.keeper_cmd("rules", play.it(KEEPER, TABLE), mythos_hardened=True)
+        self.put(san=48)
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "45")
+        (_, _, kw), _, _ = self.enter(self.check(80), "0/6")
+        self.assertTrue(held(self.reader, self.cid, self.ada_id))
+        press = play.it(ALICE, TABLE, message=Message())
+        self.arun(kw["view"].reduce_button.callback(press))
+        play.PulpDiscordTests.confirm(self, press.response.calls[0], channel=TABLE)
+        self.assertFalse(held(self.reader, self.cid, self.ada_id))
+        self.assertIn("mark from this loss has been removed", press.message.edits[-1]["content"])
+
     def test_pulp_the_player_halves_the_loss_with_luck_once(self):
         last = self.last_event()
         (_, args, kw), _, _ = self.enter(self.check(80), "0/1D10", 8)

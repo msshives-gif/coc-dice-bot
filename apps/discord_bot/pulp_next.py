@@ -214,7 +214,7 @@ def result_lines(conn, roll, lang: str):
     if rec is not None:             # fix FX16C, FC-4: a failure's line names only the Luck and Push its post carries
         code = "b16s_int_note_insane" if rec[4] else _int_note(conn, roll)
         out.append(render(code, lang, name=roll.investigator_name or "?"))
-    if roll.subject_key == "telekinesis" and not roll.met:     # batch 14, D-2: armour is not pushed (P p. 85)
+    if roll.subject_key == "telekinesis" and not succeeded(conn, roll):     # armour is not pushed (P p. 85)
         from cocbot.rolls.push import can_push
         from cocbot.rolls.service import RollService
         if can_push(RollService(conn), roll):
@@ -1073,7 +1073,7 @@ async def post_check(interaction: discord.Interaction, db_path: str, subject: st
 
 async def post_check_roll(interaction: discord.Interaction, db_path: str, subject: str, lang: str,
 
-                          dying_roll: bool = True, judge=None, bare_line: Optional[str] = None):
+                          dying_roll: bool = True, judge=None, bare_line: Optional[str] = None, in_tx=None):
     """post_check, returning the roll posted (None: refused, nothing rolled). Lane S1's CON rolls and lane S2's Roll
     INT read its result. dying_roll False: the roll is never read as a dying hero's CON roll (a wound's Roll CON).
     Sweep W, W1/W9: judge, called with the roll before it is drawn, writes what the roll's result sets, so the roll's
@@ -1081,7 +1081,7 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
     from apps.discord_bot.roll_views import CheckArgs, roll_embed, roll_view, run_check
     try:
         _, out = run_check(db_path, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
-                           CheckArgs(subject), lang, None, judge_dying=dying_roll)
+                           CheckArgs(subject), lang, None, judge_dying=dying_roll, in_tx=in_tx)
     except CheckTargetError as e:
         await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
         return None

@@ -586,6 +586,9 @@ def rejudge(conn: sqlite3.Connection, actor_id: object, campaign_id: int, invest
     conn.execute("BEGIN IMMEDIATE")
     try:
         out = settle_in_tx(svc, actor_id, campaign_id, investigator_id, event_id)
+        # Compare after withdrawing any Mythos gain tied to an insanity the reduction undid.
+        from cocbot.campaigns.hardened import undo_source
+        undo_source(svc, campaign_id, investigator_id, actor_id, event_id, reduced=True)
     except Exception:
         conn.rollback()
         raise

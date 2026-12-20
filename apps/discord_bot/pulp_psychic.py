@@ -84,7 +84,8 @@ def roll_lines(conn, roll, lang: str) -> List[str]:
     p = stored(conn, roll.id)
     if p is not None:
         return [cost_line(p, lang)]
-    if not roll.met and offer(conn, roll):
+    from cocbot.pulp.augment import succeeded
+    if offer(conn, roll) and not succeeded(conn, roll):
         return [render("ps_line_owed", lang)]
     return []
 
@@ -218,29 +219,20 @@ class PsychicConView(OwnedView):
         channel = getattr(interaction, "channel_id", None)
         box: dict = {}
 
-        def judge(con) -> None:
-            """Sweep W, W1: settled before the CON roll is drawn, so its post already says how it stands (no Push;
-            B14 L-3: Luck that makes a failure a success settles the cost again, post_psychic_luck)."""
+        def judge(conn, con) -> None:
+            """Settle under the roll's lock. A stale payment leaves no stray CON roll."""
             reason_code = "ps_reason_passed" if con.met else "ps_reason_failed"
-            try:
-                with get_conn(db) as conn:
-                    s = settle(conn, interaction.user.id, interaction.guild_id, channel, self.roll_id, con,
-                               reason=render(reason_code, lang, skill=roll.subject_label, id=self.roll_id))
-                    box["done"] = (s, *_wound(conn, s, interaction.user.id, interaction.guild_id, channel, lang))
-            except AlreadyPaid as e:
-                box["paid"] = e.payment
-            except CharacterError as e:
-                box["error"] = e
-        con = await post_check_roll(interaction, db, "CON", lang, dying_roll=False, judge=judge)  # never the dying roll
+            s = settle(conn, interaction.user.id, interaction.guild_id, channel, self.roll_id, con,
+                       reason=render(reason_code, lang, skill=roll.subject_label, id=self.roll_id))
+            box["done"] = (s, *_wound(conn, s, interaction.user.id, interaction.guild_id, channel, lang))
+
+        try:
+            con = await post_check_roll(interaction, db, "CON", lang, dying_roll=False, in_tx=judge)
+        except AlreadyPaid as e:
+            await self._settled(interaction, e.payment)
+            return
         if con is None:
             self.busy = False
-            return
-        if "paid" in box:
-            await self._settled(interaction, box["paid"])
-            return
-        if "error" in box:
-            self.busy = False
-            await reply_error(interaction, box["error"], ctx_for(db, interaction, lang))
             return
         s, extra, hit = box["done"]
         self.con_button.disabled = True

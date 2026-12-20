@@ -72,7 +72,10 @@ def _lines(rec: SanityLoss, lang: str, reduced=None, insanity_line: bool = True)
     if lost >= SANITY_REMINDER_LOSS and insanity_line:     # lane S2: False when the post carries Roll INT
         lines.append(render("qa_san_insanity", lang, loss=lost))
     if getattr(rec, "hardened_set", False):             # batch 16 N-4: said once, on the loss that set it
-        lines.append(render("b16n_hardened_set", lang, name=rec.investigator_name))
+        code = "b16n_hardened_set"
+        if reduced is not None:
+            code = "fx18r_mark_removed" if rec.hardened_withdrawn else "fx18r_mark_stays"
+        lines.append(render(code, lang, name=rec.investigator_name))
     return lines
 
 

@@ -12,6 +12,7 @@ from cocbot.pulp import data as pulp_data
 from cocbot.pulp.service import PulpService
 from cocbot.rolls.improvement import set_tick, ticked
 from tests.helpers import fresh_db
+from tests.test_discord_layer import HAVE_DISCORD
 
 ALICE = 111
 CHARS = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
@@ -206,6 +207,24 @@ class ImportTests(unittest.TestCase):
         for data in (b"not a pdf", _pdf({"some_other_form": "x"})):
             with self.assertRaises(si.ImportRefused):
                 si.read_fields(si.fields_from_pdf(data))
+
+    @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+    def test_pdf_notes_give_the_armour_that_has_no_box(self):
+        from apps.discord_bot.sheet_pdf_command import notes
+        inv = self.svc.create(ALICE, "Bea", ruleset="coc7e")
+        sr.SheetRestService(self.conn).set_armour(ALICE, inv.id, 4)
+        text = "\n".join(notes(self.conn, sp.sheet_values(self.conn, inv), None, "both"))
+        self.assertIn("armour", text)
+        self.assertIn("护甲值（4 点）", text)
+
+    def test_fast_load_keeps_a_custom_firearms_choice_on_import(self):
+        inv = self.pulp_hero()
+        self.svc.set_skill(ALICE, inv.id, "Firearms (Flare Gun)", 50, base=10)
+        pulp = PulpService(self.conn)
+        pulp.add_talent(ALICE, inv.id, "fast_load", "pulp", "award")
+        hero, *_ = pulp.set_talent_choice(ALICE, inv.id, "fast_load", "firearms__flare_gun")
+        draft = si.import_sheet(self.conn, ALICE, si.read_fields(as_fields(self.conn, hero))).investigator
+        self.assertEqual(next(t.note for t in draft.talents if t == "fast_load"), "firearms__flare_gun")
 
     def test_specializations_a_choice_with_a_comma_and_an_unnamed_weapon_row_come_back_or_are_said(self):
         """Lane B16 P2: the export's own specialization lines come back as themselves (not as the bare skill), a talent

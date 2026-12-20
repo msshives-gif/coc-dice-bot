@@ -123,6 +123,7 @@ class PulpActionResult:
     event_id: int = 0
     replayed: bool = False
     states: Tuple = ()                        # lane S1: states the HP change removed (not stored; empty on a replay)
+    hardened_half: Optional[int] = None       # loss after Mythos Hardened, before Resilient
 
 
 @dataclass(frozen=True)
@@ -143,6 +144,7 @@ class PulpExpectation:
     luck: int
     cost: int
     target_roll: Optional[int] = None         # fx13c: Heavy Hitter: the attack the prompt named
+    hardened_half: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -190,10 +192,20 @@ class PulpPreview:
     san_after: Optional[int] = None
     held_states: Optional[Tuple[str, ...]] = None   # avoid_death in a campaign (lane S1): the bot's states held now
     warnings: Tuple[Msg, ...] = ()            # lane Wn: what the spend buys nothing for, as far as the bot knows
+    hardened_half: Optional[int] = None
 
     def expected(self) -> PulpExpectation:
         """DX1: the expectation a confirmation of this preview carries to its action."""
-        return PulpExpectation(self.investigator_id, self.campaign_id, self.luck, self.cost, self.talent_roll)
+        return PulpExpectation(self.investigator_id, self.campaign_id, self.luck, self.cost, self.talent_roll,
+                               self.hardened_half)
+
+
+class SanityBout(InvalidState):
+    """A confirmed /pulp sanity spend needs the Keeper's answer before either resource changes."""
+    def __init__(self, hero, bout, loss):
+        super().__init__(Msg("fx13z_bout_question", name=hero.inv.name, bout=bout[1], typed=loss))
+        self.campaign_id, self.investigator_id = hero.ctx.campaign.id, hero.inv.id
+        self.name, self.bout, self.loss = hero.inv.name, bout, loss
 
 
 _DETAIL_FIELDS = [f.name for f in dataclasses.fields(PulpActionResult)
@@ -665,7 +677,7 @@ class PulpService:
         luck = int(hero.inv.luck)  # type: ignore[arg-type]
         actual = PulpExpectation(hero.inv.id, hero.ctx.campaign.id if hero.ctx else None, luck,
                                  luck - int(outcome["luck_after"]),  # type: ignore[call-overload]
-                                 outcome.get("talent_roll"))  # type: ignore[arg-type]
+                                 outcome.get("talent_roll"), outcome.get("hardened_half"))  # type: ignore[arg-type]
         if actual != expect:
             raise InvalidState(Msg("pulp_changed"))
 
@@ -790,16 +802,14 @@ class PulpService:
         # ``halve`` False: the player uses the Resilient talent alone (its own text, book p. 25, asks for
         # no halving first); halving also stays off where the campaign turns it off.
         allowed = bool(hero.rules.pulp_halve_san)
-        if hero.ctx is not None and already_lost is None:     # batch 16 N-4: /pulp sanity for a Mythos Hardened
-            from cocbot.campaigns import hardened as H            # hero: the loss stated is halved once, Luck
-            if H.applies(self.conn, hero.ctx.campaign.id, hero.inv.id):   # never halves it again (the bot's
-                if not use_resilient:                                     # reading); a loss's own post: the record
-                    raise InvalidState(Msg("b16n_pulp_hardened", name=hero.inv.name, loss=loss,  # (sanity_loss)
-                                           half=H.halve(loss)))
-                loss = H.halve(loss)
-                if use_resilient > loss:
-                    raise ValidationError(Msg("pulp_resilient_range", max=loss))
-                allowed, halve = False, False
+        hardened_half = None
+        if hero.ctx is not None and already_lost is None:    # a loss post already accounts for Mythos Hardened
+            from cocbot.campaigns import hardened as H
+            if H.applies(self.conn, hero.ctx.campaign.id, hero.inv.id):
+                hardened_half = H.halve(loss)
+                if not use_resilient:
+                    raise InvalidState(Msg("b16n_pulp_hardened", name=hero.inv.name, loss=loss, half=hardened_half))
+                halve = False                              # Luck never halves the loss twice
         halved = allowed and bool(halve)
         if not halved and not use_resilient:
             raise InvalidState(Msg("pulp_halve_off")) if not allowed else ValidationError(Msg("pulp_sanity_nothing"))
@@ -809,6 +819,8 @@ class PulpService:
             if why is not None:
                 raise InvalidState(why)
         halve_cost, half = R.halve_sanity_loss(loss) if halved else (0, loss)
+        if hardened_half is not None:
+            half = hardened_half
         cost, after = halve_cost, half
         if use_resilient:
             if "resilient" not in hero.inv.talents:
@@ -836,7 +848,7 @@ class PulpService:
         return {"cost": cost, "luck_after": luck - cost, "sanity_loss": loss, "sanity_loss_after": after,
                 "san_before": int(san), "san_after": san_after,
                 "halved": halved, "halve_allowed": allowed, "resilient_points": use_resilient,
-                "halve_cost": halve_cost, "sanity_half": half}
+                "halve_cost": halve_cost, "sanity_half": half, "hardened_half": hardened_half}
 
     def _stay_conscious_terms(self, hero: _Hero, luck: int, n: int) -> Dict[str, object]:
         cost = R.stay_conscious_cost(n)
@@ -1001,7 +1013,13 @@ class PulpService:
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             t = self._halve_sanity_terms(hero, luck, loss, use_resilient, halve, already_lost)
-            return self._outcome(t, "sanity_loss", "sanity_loss_after", "halved", "resilient_points",
+            if hero.ctx is not None and already_lost is None:
+                from cocbot.campaigns.sanity_bouts import open_bout
+                bout = open_bout(self.conn, hero.ctx.campaign.id, hero.inv.id)
+                if bout:
+                    self._check_expected(expect, hero, t)
+                    raise SanityBout(hero, bout, loss)
+            return self._outcome(t, "sanity_loss", "sanity_loss_after", "halved", "resilient_points", "hardened_half",
                                  "san_before", "san_after")
         return self._run(actor_id, guild_id, channel_id, "halve_sanity", request_id, plan, expect, expect_rev)
 

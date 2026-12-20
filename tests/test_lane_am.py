@@ -71,6 +71,21 @@ class LaneAmTests(rs.RsBase):
                                 self.erin_id), [("Temporarily insane (4 hours)",)])
         self.assertIn("used already", play.text_of(self.press(view.treat_button).response.calls[0]))
 
+    def test_permanent_patient_at_zero_maximum_cannot_be_treated(self):
+        from cocbot.characters.service import InvestigatorService
+        InvestigatorService(self.reader).set_skill(ALICE, self.ada_id, "Psychoanalysis", 60)
+        self.put(iid=self.erin_id, san=0)
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Erin", "Cthulhu Mythos", "99")
+        self.reader.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by, bot_key) "
+                            "VALUES (?, ?, 'Permanently insane', ?, 'permanent')", (self.cid, self.erin_id, str(KEEPER)))
+        self.reader.commit()
+        view = self.check("Psychoanalysis", 20)[2]["view"]
+        pick = self.press(view.treat_button).response.calls[0][2]["view"]
+        pick.select._values = [str(self.erin_id)]
+        play.feed()      # refused before rolling the gain
+        self.assertIn("Permanently insane", play.text_of(self.press(pick.select).response.calls[0]))
+        self.assertEqual(self.q("SELECT event_id FROM campaign_events WHERE kind='psy_treat'"), [])
+
     def test_a_fumble_counts_for_the_patient_and_bars_the_analyst(self):
         from cocbot.campaigns.service import CampaignService
         from cocbot.pulp.psychoanalysis import last_treated_day

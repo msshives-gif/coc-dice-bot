@@ -111,6 +111,7 @@ class SheetValues:
     blank: List[str] = field(default_factory=list)       # lane P2: BLANK_IDENTITY keys with no value on the sheet
     occupation_key: Optional[str] = None
     believer: Optional[bool] = None
+    armour: Optional[int] = None                         # neither official sheet has a box for it
 
     def metadata(self) -> Dict[str, str]:
         out = {OCCUPATION_META: self.occupation_key} if self.occupation_key else {}
@@ -338,6 +339,7 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
     for i, n in enumerate(names[:FELLOW_ROWS], 1):
         t[f"associates_character_{i}_name"] = n
     v.portrait = bool(rest.portrait_url)
+    v.armour = rest.armour
     v.text = {k: s for k, s in t.items() if s != ""}
     return v
 
