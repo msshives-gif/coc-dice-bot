@@ -26,6 +26,8 @@ from typing import Awaitable, Callable, List, Optional
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from cocbot.characters.service import CharacterError
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
@@ -140,15 +142,28 @@ class ToughGuyButtons:
             now = offer(conn, self.about, iid)
         if now is None:
             return
+        from apps.discord_bot.questions import Decision
+        from dataclasses import asdict
+        from cocbot.campaigns.service import CampaignService
+        with get_conn(self.db_path) as conn:
+            svc = CampaignService(conn)
+            participant = svc._participant(self.about.campaign_id, iid)
+            inv = svc._view(participant)
         action, drawn, left = now
+        question = Decision()
         if action == "pay":
             self._add(host, label("b15t_btn_pay", self.lang, 80, cost=_cost(key or "tough_guy")),
-                      discord.ButtonStyle.primary, lambda i: self._press(i, "pay", drawn))
+                      discord.ButtonStyle.primary, lambda i: self._press(i, "pay", drawn, question))
         else:
             self._add(host, label("b15t_btn_apply", self.lang, 80, left=left), discord.ButtonStyle.primary,
-                      lambda i: self._press(i, "apply", drawn))
+                      lambda i: self._press(i, "apply", drawn, question))
             self._add(host, label("b15t_btn_end", self.lang, 80), discord.ButtonStyle.secondary,
-                      lambda i: self._press(i, "end", drawn))
+                      lambda i: self._press(i, "end", drawn, question))
+
+        question.children = tuple(self.items)
+        question.ask(self.db_path, "tough", "either", campaign=self.about.campaign_id, investigator=iid,
+                     user=participant.user_id, damage=self.about.damage_id,
+                     data=dict(about=asdict(self.about), action=action, payment=drawn, left=left))
 
     def _add(self, host, text: str, style, callback) -> None:
         b = discord.ui.Button(label=text, emoji="🛡️" if not self.items else None, style=style, row=self.row)
@@ -211,7 +226,7 @@ class ToughGuyButtons:
             return Msg("fx15t_settled", name=name, off=sum(h.off for h in hits), left=left)
         return Msg("fx15t_changed", name=name)
 
-    async def _press(self, interaction: discord.Interaction, action: str, drawn: int) -> None:
+    async def _press(self, interaction: discord.Interaction, action: str, drawn: int, question=None) -> None:
         lang = _lang(self.db_path, interaction)
         cid = self.about.campaign_id
         with get_conn(self.db_path) as conn:
@@ -237,7 +252,7 @@ class ToughGuyButtons:
             await self._redraw(interaction)
             return
         if action == "end":
-            await self._end(interaction, iid, name, drawn, lang)
+            await self._end(interaction, iid, name, drawn, lang, question)
             return
         if hits is not None and not any(h.full > h.off for h in hits):
             await _say(interaction, f"⚠️ {render('b15t_nothing', lang, name=name)}")
@@ -246,15 +261,15 @@ class ToughGuyButtons:
             await _say(interaction, f"⚠️ {localize(why, lang)}")
             return
         if action == "pay":
-            await self._pay(interaction, iid, player, by_player, key, drawn, lang)
+            await self._pay(interaction, iid, player, by_player, key, drawn, lang, question)
         else:
-            await self._draw(interaction, iid, by_player, drawn, lang)
+            await self._draw(interaction, iid, by_player, drawn, lang, question)
 
     def _where(self) -> dict:
         a = self.about
         return dict(damage_id=a.damage_id, hit_of=a.hit_of, full=a.full)
 
-    async def _pay(self, interaction, iid: int, player, by_player: bool, key: str, last: int, lang: str) -> None:
+    async def _pay(self, interaction, iid: int, player, by_player: bool, key: str, last: int, lang: str, question, restore=None) -> None:
         """FX15T: the Luck, the hold or the hit taken again, and the use are written in the spend's one transaction
         (TG.pay_in_tx, everything read again at Confirm); the result is posted after."""
         from apps.discord_bot.pulp_views import start_spend
@@ -274,14 +289,16 @@ class ToughGuyButtons:
                 await self._posted(interaction, iid, done, lang)
             else:
                 await self._redraw(interaction)
+        from dataclasses import asdict
         await start_spend(interaction, ctx, "talent_spend", talent_key=key, request_key=request, then=then,
+                          restore=restore, source=dict(parent=question.question_id, about=asdict(self.about), last=last, player=player, by_player=by_player),
                           actor=None if by_player else player, receipt=False, in_tx=in_tx)
 
-    async def _draw(self, interaction, iid: int, by_player: bool, drawn: int, lang: str) -> None:
+    async def _draw(self, interaction, iid: int, by_player: bool, drawn: int, lang: str, question) -> None:
         """FX15T: Apply Tough Guy (N left) for the payment the button was drawn for: held for this post before its
         Apply, or the hit taken again after it; one transaction (TG.draw)."""
         try:
-            with get_conn(self.db_path) as conn:
+            with question.answering(interaction, "draw") as conn:
                 done = TG.draw(conn, interaction.user.id, self.about.campaign_id, iid, player=by_player,
                                payment_event=drawn, **self._where())
                 name = TG._name(conn, iid)
@@ -295,9 +312,9 @@ class ToughGuyButtons:
             return
         await self._posted(interaction, iid, done, lang)
 
-    async def _end(self, interaction, iid: int, name: str, drawn: int, lang: str) -> None:
+    async def _end(self, interaction, iid: int, name: str, drawn: int, lang: str, question) -> None:
         try:
-            with get_conn(self.db_path) as conn:
+            with question.answering(interaction, "end") as conn:
                 p = TG.end(conn, interaction.user.id, self.about.campaign_id, iid, drawn)
         except CharacterError as e:
             await _say(interaction, f"⚠️ {localize(e.args[0] if e.args else e, lang)}")
@@ -349,7 +366,7 @@ class ToughGuyButtons:
             log.warning("Could not post a hit taken again with Tough Guy")
 
 
-class ToughGuyView(discord.ui.View):
+class ToughGuyView(QuestionView):
     """A typed hit's Tough Guy buttons (joined with the post's other buttons by pulp_next.join_views)."""
 
     def __init__(self, db_path: str, lang: str, about: About):

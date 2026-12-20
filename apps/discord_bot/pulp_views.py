@@ -6,9 +6,7 @@ interaction that opened the prompt (a next-round prompt derives its key from the
 it), never the id of a button press, so a second press of one prompt returns the stored result
 and changes nothing twice; the prompt's buttons are also disabled on the first press. Every
 message is sent in parts instead of being cut (CX4), and a public post Discord refuses is never
-reported as posted (CX13). A confirmation executes what it displayed or nothing (DX1): the action
-carries the preview's expectation and the service refuses when the hero, campaign, Luck or cost
-changed. Lane Kv: no outcome is private any more (a campaign's stored private rule is not read).
+reported as posted (CX13). A confirmation keeps its subject and charges the current balance.
 """
 from __future__ import annotations
 
@@ -16,6 +14,8 @@ import logging
 from typing import Awaitable, Callable, Optional
 
 import discord
+
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
 
 from apps.discord_bot.keeper_views import ConfirmView, post_channel
 from apps.discord_bot.views import Ctx, OwnedView, reply_error
@@ -79,7 +79,7 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
                             request_key: Optional[str] = None,
                             poster: Optional[Callable[[discord.Interaction, str], Awaitable[bool]]] = None,
                             then: Optional[Callable[[object], Awaitable[None]]] = None,
-                            confirm_label: Optional[str] = None) -> None:
+                            confirm_label: Optional[str] = None, details=None) -> None:
     """Ephemeral prompt with Confirm/Cancel. Confirm runs ``run`` with the pressing interaction and the
     prompt's key (``request_key``, by default the id of ``interaction``, the one that opens the prompt;
     CX1). Then the private prompt becomes "done" (with the view ``after`` builds from the result, if any)
@@ -93,10 +93,18 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
     async def confirm(it: discord.Interaction) -> None:
         _close(view)
         try:
-            with get_conn(ctx.db_path) as conn:
+            with view.answering(it, "confirm") as conn:
+                if details and details.get("source") and "parent" in details["source"]:
+                    from cocbot.campaigns import questions
+                    parent = details["source"]["parent"]
+                    questions.check(conn, questions.get(conn, parent))
+                    questions.finish(conn, parent, "answered", it.user.id, details["kind"])
                 result = run(PulpService(conn), it, key)
+                conn.receipt = outcome(result)
+                if expect and result.luck_cost != expect["cost"]:
+                    conn.receipt += "\n" + render("con1c_price", ctx.lang, old=expect["cost"], new=result.luck_cost)
         except SanityBout as pending:
-            await _ask_sanity_bout(it, ctx, pending, run, key, outcome, poster)
+            await _ask_sanity_bout(it, ctx, pending, run, key, outcome, poster, details, view.question_id)
             if hasattr(interaction, "edit_original_response"):
                 try:
                     await interaction.edit_original_response(view=None)
@@ -104,9 +112,18 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
                     log.warning("Could not clear the private Sanity confirmation")
             return
         except CharacterError as e:
+            from cocbot.campaigns.questions import receipt
+            with get_conn(ctx.db_path) as conn:
+                prior = receipt(conn, view.question_id, it.user.id)
+            if prior:
+                parts = split_message(f"{render('pp_replayed', ctx.lang)}\n{prior}")
+                await it.response.edit_message(content=parts[0], embed=None, view=None)
+                for part in parts[1:]:
+                    await it.followup.send(part, ephemeral=True)
+                return
             await reply_error(it, e, ctx)
             return
-        text = outcome(result)
+        text = conn.receipt
         if getattr(result, "replayed", False):
             parts = split_message(f"{render('pp_replayed', ctx.lang)}\n{text}")
             await it.response.edit_message(content=parts[0], embed=None, view=None)
@@ -128,17 +145,61 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
         await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
 
     view = ConfirmView(ctx, confirm, cancel)
+    expect = details.get("expect") if details else None
+    view.ask(ctx.db_path, "spend" if expect else "campaign.luck", "opener" if expect else "opener_keeper", user=ctx.owner_id, channel=ctx.channel_id, prompt=prompt,
+             data=details or dict(request=key),
+             investigator=expect["investigator_id"] if expect else None,
+             campaign=expect["campaign_id"] if expect else details["campaign"],
+             premises={"hp": 0} if expect and details.get("at_zero") else None,
+             amounts={"luck": expect["luck"]} if expect else None)
     if confirm_label is not None:
         view.confirm_button.label = confirm_label
     embed = discord.Embed(description=prompt, color=discord.Color.gold())   # measured within EMBED_LIMIT (CX4)
     await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
 
-async def _ask_sanity_bout(player, ctx, pending, run, key, outcome, poster):
+def restore_sanity_bout(conn, db, q, lang):
+    from apps.discord_bot.sanity_loss_views import BoutQuestionView, TypedLoss
+    from apps.discord_bot.sanity_day_views import follow, with_lines
+    from cocbot.campaigns.questions import finish, check, get
+    from cocbot.campaigns.sanity_day import assess, pulp_san_event
+    from cocbot.pulp.service import PulpExpectation
+    data = q["snapshot"]["data"]
+    spend, owner = data["spend"], data["actor"]
+    cid, iid = q["campaign_id"], q["investigator_id"]
+    channel, guild = data["channel"], data["guild"]
+    hero = PulpService(conn).acting_hero(owner, guild, channel)
+
+    def write(tx, over):
+        check(tx, get(tx, data["parent"]))
+        finish(tx, data["parent"], "answered", owner, "over" if over else "still")
+        if over:
+            result = PulpService(tx).halve_sanity(owner, spend["loss"], spend["resilient"],
+                      halve=spend["halve"], guild_id=guild, channel_id=channel,
+                      request_id=spend["request"], expect=PulpExpectation(**spend["expect"]))
+            news = assess(tx, owner, cid, iid, pulp_san_event(tx, result.event_id), lang)
+            return result, news
+
+    async def post(it, out, said):
+        if out is None:
+            return await post_public(it, said)
+        result, news = out
+        lines, view, news = follow(db, owner, cid, iid, None, lang, assessed=news)
+        text = outcome_text(result, lang, hero.ctx.campaign.name, tuple(hero.inv.talents), insanity_line=news is None)
+        await post_public(it, said + "\n" + with_lines(text, lines), view=view)
+
+    entry = TypedLoss(db, lang, data["name"], write, post, campaign_id=cid, investigator_id=iid,
+                      player_id=owner, expected_bout=q["bout_id"], details=data)
+    return BoutQuestionView(entry, cid, q["bout_id"], data["name"])
+
+
+async def _ask_sanity_bout(player, ctx, pending, run, key, outcome, poster, details, parent):
     """The Keeper answers in the channel. The spend still belongs to the player and the original confirmation."""
     from apps.discord_bot.sanity_loss_views import TypedLoss, ask_typed_bout
 
     def write(conn, over):
+        from cocbot.campaigns.questions import finish
+        finish(conn, parent, "answered", player.user.id, "over" if over else "still")
         return run(PulpService(conn), player, key) if over else None
 
     async def post(press, result, said):
@@ -150,7 +211,9 @@ async def _ask_sanity_bout(player, ctx, pending, run, key, outcome, poster):
                 await send_private(press, render("pp_post_failed", ctx.lang) + "\n" + text)
 
     entry = TypedLoss(ctx.db_path, ctx.lang, pending.name, write, post, campaign_id=pending.campaign_id,
-                      investigator_id=pending.investigator_id, player_id=player.user.id, expected_bout=pending.bout[0])
+                      investigator_id=pending.investigator_id, player_id=player.user.id, expected_bout=pending.bout[0],
+                      details=dict(spend=details, parent=parent, name=pending.name, actor=player.user.id,
+                                   channel=ctx.channel_id, guild=ctx.guild_id))
     await ask_typed_bout(player, entry, pending.campaign_id, pending.bout, str(pending.loss), public=True)
 
 
@@ -163,7 +226,8 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
                       round_number: int = 0, talent_key: str = "", request_key: Optional[str] = None,
                       halve: bool = True, then: Optional[Callable[[object], Awaitable[None]]] = None,
                       still: Optional[Callable[[object], object]] = None, actor: Optional[object] = None,
-                      receipt: bool = True, in_tx: Optional[Callable[[object, int], None]] = None) -> bool:
+                      receipt: bool = True, in_tx: Optional[Callable[[object, int], None]] = None,
+                      source=None, restore=None) -> bool:
     """One Luck action: the private confirmation from ``PulpService.preview`` (refused there when the
     action would be refused), then Confirm runs the action with the prompt's key as request_id
     (``request_key``, by default the id of ``interaction``; CX1). False: refused, no prompt shown. ``still`` (Avoid death,
@@ -194,7 +258,14 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         await reply_error(interaction, e, ctx)
         return False
     prompt = confirm_text(plan, ctx.lang, held)
-    expect = plan.expected()          # DX1: what the prompt shows is what Confirm may execute
+    from dataclasses import asdict
+    from cocbot.pulp.service import PulpExpectation
+    expect = plan.expected()
+    if restore:
+        expect = PulpExpectation(**restore)
+    details = dict(request=key, expect=asdict(expect), guild=guild, actor=actor, kind=kind, loss=loss,
+                   resilient=resilient, round_number=round_number, talent_key=talent_key, halve=halve,
+                   receipt=receipt, source=source, at_zero=kind == "avoid_death" and plan.hp == 0)
 
     def run(svc: PulpService, it: discord.Interaction, request_id: str):
         where = dict(guild_id=guild, channel_id=channel, request_id=request_id, expect=expect)
@@ -292,11 +363,11 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
 
         async def poster(it: discord.Interaction, text: str) -> bool:
             return await post_public(it, text, view=box.get("view"))
-    await confirm_then_post(interaction, ctx, prompt, run, outcome, after, request_key=key, poster=poster, then=then)
+    await confirm_then_post(interaction, ctx, prompt, run, outcome, after, request_key=key, poster=poster, then=then, details=details)
     return True
 
 
-class NextRoundView(OwnedView):
+class NextRoundView(Question, OwnedView):
     """After staying conscious for round n: one button for round n + 1 at the cost the service
     returned (docs/PULP.md 2.6; fix round FX7). It opens the usual confirmation, whose key comes from
     the prompt that produced this result (CX1): pressing the button twice reopens the same prompt key,
@@ -324,6 +395,9 @@ class NextRoundView(OwnedView):
             f.callback = self._fall  # type: ignore[assignment]
             self.fall_button = f
             self.add_item(f)
+        self.ask(ctx.db_path, "round", "either", user=ctx.owner_id, campaign=self.hero[0],
+                 investigator=self.hero[1], channel=ctx.channel_id, data=dict(name=self.hero[2], key=parent_key,
+                 number=self.next_round, cost=self.cost, guild=ctx.guild_id))
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         """The player's view; in a campaign a Keeper or assistant may press Falls unconscious too (each callback then
@@ -346,7 +420,12 @@ class NextRoundView(OwnedView):
             await interaction.response.send_message(f"⚠️ {render('sw_w_not_yours_keeper', self.ctx.lang)}",
                                                     ephemeral=True)
             return
-        text = self._fall_text(interaction.user.id)
+        try:
+            with self.answering(interaction, "fall"):
+                text = self._fall_text(interaction.user.id)
+        except CharacterError as exc:
+            await reply_error(interaction, exc, self.ctx)
+            return
         _close(self)
         await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none())
         await self._drop(getattr(interaction, "message", None))
@@ -398,8 +477,13 @@ class NextRoundView(OwnedView):
         short = self._short()
         if short is not None:           # fix run FX12A, A-3: the round cannot be paid: said, and the mark goes back
             cid, iid, name = self.hero
-            text = render("fx12a_cannot_pay", self.ctx.lang, name=name, round=self.next_round, cost=self.cost,
-                          luck=short) + "\n" + self._fall_text(interaction.user.id)
+            try:
+                with self.answering(interaction, "fall"):
+                    text = render("fx12a_cannot_pay", self.ctx.lang, name=name, round=self.next_round,
+                                  cost=self.cost, luck=short) + "\n" + self._fall_text(interaction.user.id)
+            except CharacterError as exc:
+                await reply_error(interaction, exc, self.ctx)
+                return
             _close(self)
             await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none())
             await self._drop(getattr(interaction, "message", None))
@@ -409,7 +493,7 @@ class NextRoundView(OwnedView):
             _close(self)
             await self._drop(self.message)
         await start_spend(interaction, self.ctx, "stay_conscious", round_number=self.next_round,
-                          request_key=self.request_key, still=still, then=paid)
+                          request_key=self.request_key, still=still, then=paid, source=dict(parent=self.question_id, lift=lifted))
 
     def _short(self) -> Optional[int]:
         """Fix run FX12A, A-3: in a campaign, the hero's Luck when it is less than the next round's cost (None: it
@@ -422,7 +506,7 @@ class NextRoundView(OwnedView):
         return int(luck) if luck is not None and int(luck) < int(self.cost) else None
 
 
-async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp: Campaign) -> None:
+async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp: Campaign, request=None) -> None:
     """/keeper luck_recovery: Keeper roles only (checked before the prompt, and by the service
     again on Confirm); one table of results posted in the channel (docs/PULP.md 2.9; each hero's change
     is in the history). Lane Lk: a standard 7e campaign rolls the 7e recovery (docs/CAMPAIGNS.md) when Luck spending
@@ -464,6 +548,7 @@ async def keeper_luck_recovery(interaction: discord.Interaction, ctx: Ctx, camp:
             return True
     await confirm_then_post(interaction, ctx, prompt, run,
                             lambda rec: recovery_table(rec, camp.name, ctx.lang, standard=standard), poster=poster,
+                            request_key=request, details=dict(campaign=camp.id, guild=ctx.guild_id, request=request or str(interaction.id)),
                             confirm_label=None if last is None else label("lk_btn_again", ctx.lang, 80))
 
 

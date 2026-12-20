@@ -17,6 +17,8 @@ from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot.questions import Question
+
 from apps.discord_bot import creation_standing as standing
 from apps.discord_bot.views import (
     PANEL_TIMEOUT,
@@ -190,6 +192,11 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
     revision its unsaved values came from when it carries some, ``origin``; otherwise the one just read) and
     how to draw its current version again (StepView.redraw)."""
     view.rev = inv.rev if origin is None else origin     # type: ignore[attr-defined]
+    if getattr(view, "waiting", None):
+        from apps.discord_bot.questions import Decision
+        target = view if view.waiting is view else Decision(view.waiting)
+        target.ask(view.ctx.db_path, "sheet.step", "opener", user=view.ctx.owner_id, investigator=inv.id,
+                   channel=view.ctx.channel_id, data=dict(guild=view.ctx.guild_id, rev=view.rev, step=step, state=state))
     view.drawn = (step, dict(state))    # type: ignore[attr-defined]
     return view
 
@@ -1496,7 +1503,7 @@ def check_bases(svc: CreationService, inv: Investigator, keys) -> dict:
     return {k: all_bases.get(k) for k in keys}
 
 
-class ReviewStepView(StepView):
+class ReviewStepView(Question, StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, ok: bool, unspent: Tuple[int, int] = (0, 0),
                  confirm: bool = False, manual: Optional[list] = None, imported: bool = False):
         super().__init__(ctx, investigator_id, "review")
@@ -1516,6 +1523,8 @@ class ReviewStepView(StepView):
         b = discord.ui.Button(label=text, emoji="✅", row=0, style=style, disabled=not ok)
         b.callback = self._finish  # type: ignore[assignment]
         self.finish_btn = b
+        if ok and (not left or confirm):
+            self.waiting = b
         self.add_item(b)
         if manual:
             opts = []
@@ -1557,7 +1566,7 @@ class ReviewStepView(StepView):
             await self.show(interaction, "review", confirm=True, content=content)
             return
         try:
-            with creation(self.ctx) as (inv_svc, _):
+            with self.finish_btn.question.answering(interaction, "finish"), creation(self.ctx) as (inv_svc, _):
                 inv = inv_svc.finalize(self.ctx.owner_id, self.investigator_id, confirm_unspent=self.confirm,
                                        expect_unspent=tuple(self.unspent) if self.confirm else None,
                                        expect_rev=self.rev)

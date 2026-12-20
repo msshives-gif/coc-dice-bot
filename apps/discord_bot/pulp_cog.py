@@ -96,12 +96,13 @@ async def send_parts(interaction: discord.Interaction, text: str, public: bool =
 
 
 async def apply_wound(db_path: str, interaction: discord.Interaction, ctx: Ctx, hero, damage: int,
-                      note: Optional[str] = None, *, reserve=None, off=0) -> bool:
+                      note: Optional[str] = None, *, reserve=None, off=0, question=None) -> bool:
     from apps.discord_bot.adjust_commands import post_result
     from apps.discord_bot.pulp_failures import personal_post, write_wound
     from cocbot.pulp.one_tx import one_tx
     try:
-        with get_conn(db_path) as conn, one_tx(conn) as tx:
+        with get_conn(db_path) as conn, (question.answering(interaction, (damage, off))
+                                         if question else one_tx(conn)) as tx:
             res = write_wound(tx, hero, damage, interaction.guild_id, ctx.channel_id, reserve=reserve, off=off)
     except CharacterError as e:
         await reply_error(interaction, e, ctx)
@@ -272,34 +273,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 return
             await self._send(interaction, recovery_text(res, ctx.lang))
             return
-        from apps.discord_bot.keeper_views import ConfirmView
-        from apps.discord_bot.pulp_views import _close
-        view: ConfirmView
-
-        async def again(it: discord.Interaction) -> None:
-            _close(view)
-            try:
-                # the prompt's key is the command's id: a second press replays it; bound to the hero it named
-                res = roll((hero.inv.id, hero.inv.name))
-            except CharacterError as e:
-                await reply_error(it, e, ctx)
-                return
-            text = recovery_text(res, ctx.lang)
-            if res.replayed:
-                text = f"{render('pp_replayed', ctx.lang)}\n{text}"
-            parts = split_message(text)
-            await it.response.edit_message(content=parts[0], embed=None, view=None)
-            for part in parts[1:]:
-                await it.followup.send(part, ephemeral=True)
-
-        async def cancel(it: discord.Interaction) -> None:
-            _close(view)
-            await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
-
-        view = ConfirmView(ctx, again, cancel)
-        view.confirm_button.label = label("lk_btn_again", ctx.lang, 80)
-        await interaction.response.send_message(recent_recovery_text(last, ctx.lang, name=hero.inv.name), view=view,
-                                                ephemeral=True)
+        await confirm_recovery(interaction, ctx, hero.inv, last, interaction.id)
 
     # --- wounds (2.16) and healing (2.15) ------------------------------------------------------------
     @app_commands.command(name="wound", description="Take damage from one hit: lowers your hero's HP and says what it means")
@@ -340,7 +314,9 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 view = wound_choice(self.db_path, ctx.lang, hero, damage, interaction)
                 await self._send(interaction, text + "\n" + view.prompt(damage), public=bool(hero.ctx), view=view)
             else:
-                await self._send(interaction, text, view=con_view(self.db_path, hero, damage, ctx.lang, interaction.id))
+                await self._send(interaction, text, view=con_view(
+                    self.db_path, hero, damage, ctx.lang, interaction.id,
+                    guild=interaction.guild_id, channel=interaction.channel_id))
             return
         await apply_wound(self.db_path, interaction, ctx, hero, damage)
 
@@ -559,3 +535,39 @@ class PulpCog(commands.GroupCog, group_name="pulp",
 
 
 __all__: List[str] = ["PulpCog", "TABLE_CHOICES", "TOPIC_CHOICES"]
+
+
+async def confirm_recovery(interaction, ctx, inv, last, request):
+    from apps.discord_bot.keeper_views import ConfirmView
+    from apps.discord_bot.pulp_views import _close
+    view: ConfirmView
+
+    async def again(it: discord.Interaction) -> None:
+        _close(view)
+        try:
+            # the prompt's key is the command's id: a second press replays it; bound to the hero it named
+            with view.answering(it, "recover") as tx:
+                res = PulpService(tx).recover_luck(it.user.id, rng(), guild_id=ctx.guild_id,
+                                                channel_id=ctx.channel_id, request_id=request,
+                                                investigator=(inv.id, inv.name))
+        except CharacterError as e:
+            await reply_error(it, e, ctx)
+            return
+        text = recovery_text(res, ctx.lang)
+        if res.replayed:
+            text = f"{render('pp_replayed', ctx.lang)}\n{text}"
+        parts = split_message(text)
+        await it.response.edit_message(content=parts[0], embed=None, view=None)
+        for part in parts[1:]:
+            await it.followup.send(part, ephemeral=True)
+
+    async def cancel(it: discord.Interaction) -> None:
+        _close(view)
+        await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
+
+    view = ConfirmView(ctx, again, cancel)
+    view.ask(ctx.db_path, "personal.luck", "opener", user=ctx.owner_id, investigator=inv.id,
+             channel=ctx.channel_id, amounts={"luck": inv.luck}, data=dict(request=request, guild=ctx.guild_id))
+    view.confirm_button.label = label("lk_btn_again", ctx.lang, 80)
+    await interaction.response.send_message(recent_recovery_text(last, ctx.lang, name=inv.name), view=view,
+                                            ephemeral=True)

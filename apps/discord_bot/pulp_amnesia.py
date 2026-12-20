@@ -21,6 +21,8 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from apps.discord_bot.views import Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError
@@ -50,10 +52,10 @@ def _active(db_path: str, condition_id: int) -> bool:
                             (int(condition_id),)).fetchone() is not None
 
 
-class AmnesiaView(discord.ui.View):
+class AmnesiaView(QuestionView):
     """The bout's Amnesia post: Talents return (real time) or Crisis: Luck roll (summary)."""
 
-    def __init__(self, db_path: str, lang: str, s: A.Suspension, name: str, player_id: object):
+    def __init__(self, db_path: str, lang: str, s: A.Suspension, name: str, player_id: object, tx=None):
         super().__init__(timeout=None)
         self.db_path, self.lang, self.s, self.name, self.player_id = db_path, lang, s, name, str(player_id)
         self.message = None
@@ -68,6 +70,10 @@ class AmnesiaView(discord.ui.View):
                                                    style=discord.ButtonStyle.success, row=0)
             self.return_button.callback = self._return  # type: ignore[assignment]
             self.add_item(self.return_button)
+        from dataclasses import asdict
+        self.ask(db_path, "amnesia", "opener" if s.summary else "either", campaign=s.campaign_id,
+                 investigator=s.investigator_id, user=player_id, condition=s.condition_id,
+                 data=dict(name=name, mark=asdict(s)), tx=tx)
 
     def _ctx(self, interaction: discord.Interaction) -> Ctx:
         return Ctx(db_path=self.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=self.lang,
@@ -101,7 +107,7 @@ class AmnesiaView(discord.ui.View):
             await _say(interaction, f"⚠️ {render('am_return_who', self.lang, name=self.name)}")
             return
         try:
-            with get_conn(self.db_path) as conn:
+            with self.answering(interaction, "return") as conn:
                 done = A.end(conn, interaction.user.id, self.s.condition_id)
         except CharacterError as e:
             await reply_error(interaction, e, self._ctx(interaction))
@@ -135,15 +141,23 @@ class AmnesiaView(discord.ui.View):
         if hero.inv.id != self.s.investigator_id:
             await _say(interaction, f"⚠️ {render('nb_switched', self.lang, name=self.name)}")
             return
-        roll = await post_check_roll(interaction, self.db_path, "LUCK", self.lang, dying_roll=False)
-        if roll is None:
-            return
+        from apps.discord_bot.pulp_next import post_stored_check
+        from apps.discord_bot.roll_views import CheckArgs, run_check
+        from cocbot.characters.check_target import CheckTargetError
         try:
-            with get_conn(self.db_path) as conn:
+            with self.answering(interaction, "crisis") as conn:
+                _, out = run_check(self.db_path, interaction.user.id, interaction.guild_id, interaction.channel_id,
+                                   CheckArgs("LUCK"), self.lang, None, judge_dying=False, tx=conn)
+                roll = out.roll
+                if roll.investigator_id != self.s.investigator_id:
+                    from cocbot.characters.service import InvalidState
+                    from cocbot.i18n import Msg
+                    raise InvalidState(Msg("nb_switched", name=self.name))
                 removed = A.crisis_roll(conn, interaction.user.id, self.s.condition_id, roll.id, outcome(roll).passed)
-        except CharacterError as e:
+        except (CharacterError, CheckTargetError) as e:
             await reply_error(interaction, e, self._ctx(interaction))
             return
+        await post_stored_check(interaction, self.db_path, roll, self.lang)
         if removed is None:
             text = self._gone()
         elif removed:
@@ -151,7 +165,8 @@ class AmnesiaView(discord.ui.View):
         else:
             text = render("am_crisis_fail", self.lang, name=self.name, roll=roll.id, rounds=int(rng().randint(1, 10)))
         try:
-            await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
+            retry = AmnesiaView(self.db_path, self.lang, self.s, self.name, self.player_id) if removed is False else None
+            await interaction.followup.send(text[:2000], view=retry, allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:
             log.warning("Could not post the crisis Luck roll's reading")
         if removed is not False:
@@ -183,7 +198,7 @@ def post(db_path: str, actor_id: object, target, table_key: str, entry, rolled: 
         s = A.set_from_bout(conn, actor_id, target.campaign_id, target.inv.id, rounds)
     code = "am_set_crisis" if s.summary else "am_set_rounds"
     lines = [render(code, lang, name=target.name, rounds=rounds or 0)]
-    return lines, AmnesiaView(db_path, lang, s, target.name, r[0])
+    return lines, AmnesiaView(db_path, lang, s, target.name, r[0], tx=tx)
 
 
 __all__ = ["AmnesiaView", "post"]

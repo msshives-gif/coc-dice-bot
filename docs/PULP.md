@@ -396,10 +396,9 @@ campaign channel are posted in that channel, where the Keeper sees them (a parti
 campaign's channels are open to the Keeper: docs/CAMPAIGNS.md, "Rolls are open to the Keeper; private channels"). A campaign
 whose stored rules still say rolls are private (a setting that no longer exists) is treated as public.
 A confirmation is answered once: a second press of the same prompt shows the stored result and changes
-nothing. A confirmation also does exactly what it showed, or nothing: if the
-hero, the campaign, the Luck or the cost is different when Confirm is pressed (another hero selected,
-Luck changed elsewhere, the Keeper changed a cost), nothing is spent and the player is asked to run the
-command again. The prompt says the result is posted in the channel. The history line of each Pulp
+nothing. The hero, campaign and any fixed price set by the Keeper must still match.
+A payment uses current Luck. If the hero cannot afford it, nothing is spent.
+An action costing all Luck uses the balance at confirmation and reports a changed price. The prompt says the result is posted in the channel. The history line of each Pulp
 Luck event carries the outcome the Keeper acts on: the Sanity loss asked and the loss to apply (with
 halving and Resilient points), the 1D6 or 1D6+1 and the hit points regained, the round stayed conscious, the talent used, and the recovery roll and gain. Long results (a
 hero's talent list, a big recovery table) are sent in several messages rather than cut; the Keeper
@@ -425,7 +424,7 @@ who names no one gets a plain result. The result names that investigator. What a
   the HP at the onset of the insanity behind the bout. Apply halves that number, rounded down, with a minimum of
   1 HP (our reading). It names the basis and takes nothing if the investigator is already at or below that target.
   A repeat bout uses the insanity already in effect before the loss. A free table roll uses the newest active
-  insanity mark when several are held (our reading). Apply refuses if the mark has been lifted or reverted.
+  insanity mark when several are held (our reading). Apply uses current HP and refuses if the mark has been lifted or reverted.
   Reverting the HP line in History gives the Keeper a fresh **Apply** for that bout, with the original mark
   and fallback HP (migration 154).
   The same button handles Withered hand (HP loss) and Power surge (POW gain and SAN loss).
@@ -1415,11 +1414,11 @@ The Keeper can correct the flag without changing Sanity with `/keeper change`, *
   **First-hand Mythos: now a believer** only for direct Mythos encounters. Leave it alone for mundane horrors.
   A roll with zero loss offers no button. Enter the loss from the roll, a party prompt or a typed adjustment.
   The loss warns that conversion closes **Reduce with Luck**. If the player can still use it, the Keeper
-  must confirm **Convert now**. The button checks the remaining loss, current game day, participant and
+  must confirm **Convert now** while that reduction is available. The button checks the remaining loss, current game day, participant and
   Keeper again. A reverted loss cannot trigger belief. The conversion is public in a linked campaign
   channel even when the Keeper entered the loss privately.
 - **Player choice.** On a finished sheet use `/character edit` → **Become a believer** and confirm the
-  displayed cost. Use a linked channel for a campaign investigator. A changed cost needs a fresh confirmation.
+  displayed cost. Use a linked channel for a campaign investigator. The post reports any change to the cost at confirmation.
 - **Cost.** Keep the skill and deduct its value from Sanity, stopping at zero. For a first-hand encounter
   use the score in History at the original loss, before any later talent, reversal or insanity award (Keeper
   Rulebook pp. 164, 179). The post explains any difference from the sheet. A voluntary conversion uses
@@ -1612,8 +1611,9 @@ and buttons); migration 118.
   over** marks the bout over (later losses ask nothing) and enters the loss exactly as the form does without the
   question (one post, all its buttons, Reduce with Luck included); **Still in the bout: no loss** writes nothing and
   says so in one line in the channel (the roll's **Sanity loss** button stays, so the loss can still be entered).
-  Keepers only; one answer. Unanswered, nothing is entered: the question closes after 14 minutes (ours: Discord lets a
-  private answer be edited for 15) and the Keeper enters the loss again. Batch 14 S-2: a Sanity loss typed with
+  A Keeper or assistant answers once. An expired button reopens the original question.
+  The answer applies only to the bout shown. If a newer bout is open, the bot refuses the old answer
+  and leaves Sanity alone. A Sanity loss typed with
   `/adjust`, `/keeper adjust` or the Console's Adjust form (a relative `-N`, or a total below the current value) asks
   the same question before anything is written; **The bout is over** then writes the whole change as typed (on the
   Console it stands for the form's confirmation) and posts it, **Still in the bout: no loss** writes the other values
@@ -2172,20 +2172,16 @@ Other limits:
   does not apply age adjustments;
 - talents suspended by Amnesia ("Talents in play", "Talents suspended"): the condition is set only for a hero
   playing in a campaign (a bout rolled outside one changes nothing); the wound text's reminder lines still show while
-  it is held; its buttons live until the bot restarts, after which the Keeper removes the condition by hand;
+  it is held. An expired button can reopen the question for the same Amnesia mark.
 - Psychoanalysis: reverting a **Treat**'s Sanity line in the history leaves the halved insanity as it is (the Keeper
   edits it), and the "can no longer treat" line of a fumble is not undone by reverting the fumble's Sanity loss; the
   standard 7e month between therapies counts game days only (batch 16 S-9: a Keeper who does not use `/keeper day`
   gets no question);
 - the Keeper-approved option of a psychic attack in place of a hero's talents (p. 86) is not offered: it
   cannot be chosen on the Talents step, and the bot does not run psychic combat;
-- the talent buttons under a roll, like its Luck button, work for 30 minutes after the roll. After that a press
-  changes nothing: the bot refuses it while the buttons still answer (each press keeps them answering for a
-  while longer), and once they have stopped answering, or after the bot restarts, a press is told privately that
-  they no longer work and they are taken off the post (batch 16 B-1); the talent can still be declared on the next roll;
-- a request waiting for the Keeper to pick the effect of Scary, Shadow or Handy ends 30 minutes after its message
-  was sent (a press then is refused, or, once its buttons have stopped answering, is told that they no longer
-  work, batch 16 B-1) and is lost when the bot restarts: nothing was rolled, so the player makes the `/check` again;
+- the talent buttons under a roll and its Luck menu keep their 30-minute window. An open request
+  for a Keeper to choose an effect of Scary, Shadow or Handy keeps the original time limit and
+  the last recorded pick across a restart.
 - a roll press on such a request that fails in a way the bot did not foresee closes the request and tells the
   roller to look at `/rolls`, as the roll may have been recorded; when showing the result is what failed, the
   request's message can still show its buttons, and pressing them gets Discord's own failure message and rolls
@@ -2197,8 +2193,7 @@ Other limits:
   presser sees nothing from the bot;
 - what the request is built to withstand (its fault model, written out in `tests/test_lane_tk.py`): presses in any
   number and order, by anyone; any call to Discord failing, whether or not Discord applied it; any failure of the
-  planning, the roll or the database during a roll press; a press abandoned while it waits. Outside it: the bot
-  stopping or restarting while a request is open (the request is lost, above); Discord delivering presses in
+  planning, the roll or the database during a roll press; a press abandoned while it waits. The tests cannot verify Discord delivering presses in
   another order than they were made; and what a player's Discord client actually displays, which no test sees;
 - a talent applied after a roll cannot be undone: the old roll stays, marked as replaced, and the new one
   stands;
@@ -2252,21 +2247,17 @@ Other limits:
   revert sets (the day's total raised again, or Sanity left at 0) is posted with the revert but carries no **The Mythos caused it** (the
   Keeper adds the Mythos by hand); a `/keeper adjust quiet:` loss shows the
   old reminder line instead of **Roll INT** (only the Keeper sees it); a SAN change no campaign writer made is not in
-  the day's total; **Roll INT**, **The Mythos caused it** and the bout buttons are held in memory (15 minutes, gone
-  after a restart): then the player types `/check INT` on the loss's game day (read as the roll, its post carrying
-  those buttons again), and past that the Keeper sets the condition and Cthulhu Mythos by hand;
+  the day's total. An open **Roll INT** or bout question follows its original loss. The player
+  can also type `/check INT` on the loss's game day.
 - migration 108 keeps a stored Sanity above the cap when a participant has Cthulhu Mythos; every screen caps it;
 - a Luck confirmation left open while its channel is moved to another campaign still applies to the first campaign;
 - lowering a characteristic on the sheet outside the campaign lowers a current value above the new maximum with no
   post or history line (until sheet edits are logged);
-- the next-step buttons (**Roll CON**, **Stay conscious (Luck)**, **Roll Sanity**) are held in memory: after a restart, or
-  15 minutes, they no longer answer and the player types the check (at 15 minutes the bot removes them from a posted
-  message it still holds). **Ignore the fumble**, **Heal** and **Pay the cost**
-  are keyed to their roll and act at most once whatever is pressed. Once a stay-conscious post's buttons are gone
-  (expired, or the bot restarted), nothing there puts Unconscious back: the Keeper sets the mark on the Console;
-- A psychic cost (4.4) still waiting for
-  its CON roll when the buttons are gone (the post's after 15 minutes, the roll's **Roll CON (psychic cost)** after 30)
-  stays waiting: the CON roll is typed and the Keeper applies the outcome with `/keeper adjust`. The Unconscious a
+- **Roll CON**, **Stay conscious (Luck)** and **Roll Sanity** can be recovered while open.
+  A dying or hourly roll applies to the exact mark on its post. A wound's CON roll follows
+  the campaign rules in force at the press and reports a change of ruleset.
+- A psychic cost awaiting a CON roll keeps its original amount. The payment uses current MP
+  and HP and reports any change to the shortfall. If MP cover it, no CON roll is needed. The Unconscious a
   failure sets is not tied to the MP change: reverting that change leaves it for the Keeper to remove. Payments made
   before this rule recorded a part still owed, and still show it. A hero already at 0 hit points (ours): nothing more
   can come off them; the CON roll is still made, a success and the power works with MP to 0 and the hit-point part
@@ -2279,14 +2270,8 @@ Other limits:
   loss** button on that roll applies it); Hallucination's cost; Sudden aging's characteristic changes (the years are rolled);
   Withered hand's penalty die or -20. For insane talents the Keeper tracks durations and narrative outcomes.
   A wound preview is independent of a weapon damage post. Apply a given hit on only one of them.
-- the table next-step buttons are held in memory (15 minutes at most, gone after a restart); **Apply** in a campaign
-  writes current values and POW in two steps (a refusal of the second leaves the first); **Roll the bout** is offered
-  only on a participant's roll in a campaign, and a failed first roll that was then pushed still offers it once for
-  the chain;
-- the **Tick** button on a roll and the sheet's page buttons are held in memory: when their time is up the bot removes
-  them from a public message it still holds (a private one keeps them); after a restart they no longer answer, so the
-  player ticks with `/character tick` or opens the sheet again (a `/keeper development` post says the same of its
-  buttons; ticks stay until rolled);
+- a table result's **Apply** and a skill's **Tick** can be recovered. A tick still depends on
+  the roll's eligibility. Open the sheet again to navigate its pages.
 - a talent's choice answered after the creation message has moved on to another step draws the Talents step again
   there (the choice is saved; **Next** leads on as before);
 - the sheet as a PDF, sweep K: starting Sanity is kept from Finish on as starting Luck is (migration 127), so a later
@@ -2366,9 +2351,8 @@ Other limits:
   fumble asks. The 2D6 Sanity a skill reaching 90 rolls while
   *Permanently insane* holds is not kept for later: a Keeper who lifts the mark gives it with `/keeper adjust` if
   the table agrees (batch 14 S-1); a Console's Adjust form whose bout question is answered **The bout is over** writes
-  its whole change with no second confirmation (batch 14 S-2, ours: the question names the change); the standard 7e Battered result's **Apply** (batch 15 J-2), like
-  Pulp's, is held in memory: once per post, and gone after a restart (the Keeper then halves by hand with
-  `/keeper adjust`); a rolled phobia or mania keeps its name in the Keeper's language (English in bilingual mode)
+  its whole change with no second confirmation (batch 14 S-2, ours: the question names the change); both rulesets allow one answer per
+  Battered question. After a restart the Keeper can resume an open question. A rolled phobia or mania keeps its name in the Keeper's language (English in bilingual mode)
   with the meaning shown in the reader's language. Pulp's own bout entries stay English data,
   the 7e tables and the two lists carry Chinese too.
 - the rest of character creation (sweep P): a weapon saved before sweep P with attacks typed as `1/2` was saved as
@@ -2454,21 +2438,13 @@ Other limits:
   can show Apply again after overlapping presses (it refuses a second application); after repeated Discord failures a
   reply can say Apply is on the post when it is not (press the Luck button again); a storage failure in the middle of
   an augmented roll's Sanity loss, or of the quick-fire switch, can leave half of it written.
-- buttons after a restart (batch 16, lane B; apps/discord_bot/dead_buttons.py): no view survives a restart, so a post's
-  buttons from before it still show. A press on a button (or a form submitted) that no live view answers gets a
-  private reply in the presser's language saying the bot has restarted since the post, or that the buttons' time is
-  up, or for a form either of the two, with the commands that do the same by hand, and the post's buttons are all
-  taken off (a form only gets the reply). Which opening is said is read from when the post was made or last edited
-  against when this run of the bot started (ours). The bot reads discord.py's own private store of live views to know
-  that nothing answers (the library has no public way for a view that does not survive restarts); if a later
-  discord.py changes it, presses on dead posts go silent again, as before, and a live view's press is never answered
-  twice. What Discord shows for the private reply and for a post whose buttons were taken off has been run only
-  against the library, not a real client. `/rolls roll:<n>` on an attack whose damage was not rolled gives its
-  **Roll damage** again, in the roll's own channel only (elsewhere it says where), so the round already spent is not
-  spent twice. The same lookup restores pending Keeper rulings, fatal patient choices, insane injuries,
-  treatment records and bout questions. Select the same patient again. For a lost combat **Apply**, healing,
-  successful treatment or Tough Guy choice, the Keeper
-  checks History, uses `/roll` for any dice still due and enters outstanding changes with `/keeper adjust`. For
+- **After a restart**, press the old control in its original channel to recover a stored
+  question. For a roll, `/rolls roll:N` can also recover pending decisions. A player, Keeper or
+  assistant must still be entitled to answer. An answer uses the original snapshot. A form
+  may need reopening. Neither route extends a roll's time limit. If the question is already
+  closed, check History before entering a correction. The bot identifies expired controls
+  through discord.py's internal view store. Recovery has been exercised with simulated
+  interactions only. For
   emergency First Aid on a dying standard 7e patient, give 1 temporary HP and mark Stabilised and Unconscious
   in `/keeper panel`. Those labels are manual. Roll CON hourly until Medicine succeeds. A failure removes that HP and restores Dying
   (Keeper Rulebook pp. 120–121). For **Wakes up**, the Keeper removes Unconscious in `/keeper panel`. Fix run

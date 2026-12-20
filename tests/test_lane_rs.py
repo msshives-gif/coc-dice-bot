@@ -324,9 +324,8 @@ class NothingLostTests(RsBase):
         self.assertEqual([e[4:6] for e in self.events_since(last)], [("20", "17"), ("17", "14")])
 
     def test_the_panel_form_refuses_a_value_changed_while_it_was_open(self):
-        """R5: form opened at HP 24; /adjust -3 in between; relative and set input refused, nothing written; reopened,
-        it works. A change to a field the form leaves alone does not stop it."""
-        for typed in ({"hp": "-2"}, {"hp": "20"}, {"hp": "21"}):
+        """A stale set is refused. A signed amount follows HP through preview and confirmation."""
+        for typed in ({"hp": "20"}, {"hp": "21"}):
             self.put(hp=24, mp=9)
             modal = self.open_form()
             self.adjust(hp="-3")
@@ -347,16 +346,16 @@ class NothingLostTests(RsBase):
         call = self.submit(modal, hp="+1")
         self.assertIn("Saved", call[2]["content"])
         self.assertEqual(self.values()[:2], (20, 8))
-        # B6 kept: submitted (preview), then a player's /adjust, then Confirm: refused, nothing written
+        # HP moves before the form is submitted and again before Confirm.
         self.put(hp=24)
         modal = self.open_form()
+        self.adjust(hp="-1")
         call = self.submit(modal, hp="-2")
+        self.assertIn("23 → 21", play.text_of(call))
         self.adjust(hp="-3")
-        before = self.snapshot()
         confirm = self.it(KEEPER, TABLE)
         self.arun(call[2]["view"].confirm_button.callback(confirm))
-        self.assertEqual(confirm.response.calls[0][1][0], changed_while_open("HP", 21, 24))
-        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.values()[0], 18)
 
 
 class RecordTests(RsBase):

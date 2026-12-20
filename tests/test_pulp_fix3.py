@@ -80,13 +80,6 @@ class ExpectationTests(Fix3Base):
         return SPENDS[kind][1](self.pulp, guild_id=GUILD, channel_id=channel, request_id=request_id,
                                expect=p.expected())
 
-    def refused(self, kind, p, channel=LOUNGE):
-        before = self.counts()
-        with self.assertRaises(InvalidState) as e:
-            self.act(kind, p, channel)
-        self.assertEqual(code(e), "pulp_changed")
-        self.assertEqual(self.counts(), before)                         # nothing written
-
     def test_control_unchanged_prompt_runs_and_charges_what_it_showed(self):
         ada = self.hero()
         for kind in SPENDS:
@@ -98,22 +91,23 @@ class ExpectationTests(Fix3Base):
                 self.assertEqual(self.inv.get(ALICE, ada.id).luck, 60 - p.cost)
 
 
-    def test_luck_changed_between_prompt_and_press_every_kind(self):
+    def test_use_current_luck_for_fixed_and_all_luck_payments(self):
         ada = self.hero()
-        for kind in SPENDS:
-            with self.subTest(kind=kind):
-                self.inv.set_resources(ALICE, ada.id, luck=50)
-                p = self.preview(kind)
-                self.inv.set_resources(ALICE, ada.id, luck=55)          # e.g. a /check Luck spend or an award
-                self.refused(kind, p)
-                self.assertEqual(self.inv.get(ALICE, ada.id).luck, 55)
+        p = self.preview("talent_spend")
+        self.inv.set_resources(ALICE, ada.id, luck=49)
+        self.assertEqual(self.act("talent_spend", p).luck_after, 39)
+        p = self.preview("avoid_death")
+        self.inv.set_resources(ALICE, ada.id, luck=55)
+        self.assertEqual(self.act("avoid_death", p).luck_cost, 55)
 
     def test_campaign_cost_changed_fumble_10_to_25(self):
         ada, camp = self.seated()
         p = self.preview("ignore_fumble", CH)
         self.assertEqual(p.cost, 10)
         self.camps.set_rules(KEEPER, camp.id, pulp_fumble_cost=25)
-        self.refused("ignore_fumble", p, CH)
+        with self.assertRaises(InvalidState) as e:
+            self.act("ignore_fumble", p, CH)
+        self.assertEqual(code(e), "con1c_fixed_price")
         self.assertEqual(self.camp_luck(camp), 60)
 
 

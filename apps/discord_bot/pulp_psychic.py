@@ -12,6 +12,8 @@ from typing import List, Optional
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from apps.discord_bot.views import Ctx, OwnedView, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError
@@ -185,12 +187,11 @@ def _wound(conn, s, user_id, guild_id, channel_id, lang: str):
     return text, (w, states, res)
 
 
-async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False):
+async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False, question=None, answer="pay", line=None):
     """Collect a contingent answer before rolling. Never commit the cost check,
     a push, a replacement or a Luck spend while its HP payment is unresolved."""
     from apps.discord_bot.pulp_failures import HitChoice
     from cocbot.campaigns.hits import plan
-    from cocbot.campaigns.quick_adjust import check_resources
     from cocbot.characters.service import InvalidState
     from cocbot.db import repo_investigators as repo
     from cocbot.i18n import Msg
@@ -199,37 +200,54 @@ async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False)
     from cocbot.rolls.service import RollService
     user = interaction.user.id
     view = None
-    with get_conn(db) as conn, one_tx(conn) as tx:
+    from apps.discord_bot.questions import restoring
+    resumed = restoring("psychic.hit")
+    with get_conn(db) as conn, (question.answering(interaction, answer)
+                                if question and not resumed else one_tx(conn)) as tx:
+        if resumed:
+            from cocbot.campaigns.questions import check
+            check(tx, resumed)
         roll = RollService(tx)._get(roll_id)
         if retry:
             p = retry_payment(tx, roll_id) if roll and roll.subject_key == "CON" else None
         else:
             p = pending_gate(tx, user, roll_id)
-        if p and p.hp_part and p.user_id == str(user):
+        if p and (p.hp_part or resumed) and p.user_id == str(user):
             inv = repo.get(tx, p.investigator_id)
-            if inv and plan(tx, p.campaign_id, inv, "psychic", p.hp_part).question == "resist":
+            if inv and (resumed or plan(tx, p.campaign_id, inv, "psychic", p.hp_part).question == "resist"):
                 def answer(tx, live, reduce):
-                    check_resources(live, {"mp": inv.mp})
                     try:
                         now = retry_payment(tx, roll_id) if retry else pending_gate(tx, user, roll_id)
                     except AlreadyPaid as exc:
                         raise InvalidState(Msg("ps_settled")) from exc
-                    if not now or now.hp_part != p.hp_part:
+                    if not now or now.cost != p.cost:
                         raise InvalidState(Msg("pulp_changed"))
                     return write(tx, reduce)
 
-                view = HitChoice(db, lang, inv, p.campaign_id, interaction.id, answer, post,
+                request = resumed["snapshot"]["data"]["request"] if resumed else interaction.id
+                view = HitChoice(db, lang, inv, p.campaign_id, request, answer, post,
                                  private=bool(roll.private), owner_only=True)
+                view.ask(db, "psychic.hit", "opener", user=user, investigator=inv.id, campaign=p.campaign_id,
+                         roll=roll_id, amounts={"hp": inv.hp, "mp": inv.mp}, tx=tx,
+                         data=dict(retry=retry, damage=p.hp_part, request=request, line=line,
+                                   parent=question.question_id if question else None))
         if view is None:
+            if resumed:
+                raise InvalidState(Msg("ps_settled"))
             result = write(tx, None)
     if view is None:
         await post(interaction, result, "")
     else:
-        await interaction.response.send_message(render("con1b_cost", lang, hero=inv.name, damage=p.hp_part),
-                                                view=view, ephemeral=True)
+        text = render("con1b_cost", lang, hero=inv.name, damage=p.hp_part)
+        if not retry and question:
+            shown = question.question_data["hp"]
+            if shown != p.hp_part:
+                text += "\n" + render("con1c_short", lang, old=shown, new=p.hp_part)
+            question.shown_hp = p.hp_part
+        await interaction.response.send_message(text, view=view, ephemeral=True)
 
 
-class PsychicConView(OwnedView):
+class PsychicConView(Question, OwnedView):
     """Lane Ps: "Roll CON" for a cost above the magic points left, for the roller; settled once."""
 
     def __init__(self, parent, p, lang: str, roll_message=None):
@@ -241,6 +259,12 @@ class PsychicConView(OwnedView):
                                             style=discord.ButtonStyle.primary, row=0)
         self.con_button.callback = self._con  # type: ignore[assignment]
         self.add_item(self.con_button)
+        from cocbot.db import repo_investigators as repo
+        with get_conn(parent.db_path) as conn:
+            inv = repo.get(conn, p.investigator_id)
+        self.ask(parent.db_path, "psychic", "opener", user=p.user_id, investigator=p.investigator_id,
+                 campaign=p.campaign_id, roll=p.roll_id, data=dict(cost=p.cost, hp=p.hp_part),
+                 amounts=({"mp": inv.mp, "hp": inv.hp} if p.hp_part else {"mp": inv.mp}) if inv else None)
 
     async def on_timeout(self) -> None:
         from apps.discord_bot.pulp_next import drop_buttons
@@ -278,6 +302,9 @@ class PsychicConView(OwnedView):
                 extra, hit = "\n" + render("fx18f4_no_con", lang), None
             else:
                 extra, hit = _wound(conn, s, interaction.user.id, interaction.guild_id, channel, lang)
+            shown = getattr(self, "shown_hp", self.question_data["hp"])
+            if pending.hp_part != shown:
+                extra += "\n" + render("con1c_short", lang, old=shown, new=pending.hp_part)
             return roll, con_roll, s, extra, hit
 
         async def post(interaction, result, note):
@@ -299,7 +326,7 @@ class PsychicConView(OwnedView):
             await _redraw_roll(self.parent, self.roll_message)
 
         try:
-            await with_cost(db, interaction, lang, self.roll_id, write, post)
+            await with_cost(db, interaction, lang, self.roll_id, write, post, question=self)
         except CheckTargetError as e:
             await _say(interaction, f"❌ {localize(e.args[0] if e.args else e, lang)}")
             return

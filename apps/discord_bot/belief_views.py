@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from apps.discord_bot.views import OwnedView, reply_error
 from cocbot.campaigns import belief
 from cocbot.characters.service import CharacterError, InvalidState
@@ -26,7 +28,7 @@ def _line(price, lang, prompt=False):
 
 
 async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, private_loss=False,
-                  pending=None, question=None, over=None, luck=None):
+                  pending=None, question=None, over=None, luck=None, decision=None):
     from apps.discord_bot.sanity_day_views import follow, send_post
     from apps.discord_bot.keeper_views import announce, post_channel
     try:
@@ -39,22 +41,30 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
             channel = post_channel(ctx.db_path, encounter.campaign_id, channel)
             if channel is None:
                 raise InvalidState(Msg("fx17c3_channel"))
-        with get_conn(ctx.db_path) as db:
+        offer = question or decision
+        with (offer.answering(interaction, "believe" if over is None else str(over))
+              if offer else get_conn(ctx.db_path)) as db:
             result = belief.convert(db, actor, iid, channel, ctx.lang, encounter=encounter, confirmed=confirmed,
                                     pending=pending, keeper=interaction.user.id, over=over, luck=luck)
     except CharacterError as exc:
         await reply_error(interaction, exc, ctx)
         return False
     if isinstance(result, belief.PendingLuck):
+        from apps.discord_bot.questions import Decision
+        from dataclasses import asdict
         view = OwnedView(ctx)
         button = discord.ui.Button(label=label("fx18q_convert", ctx.lang, 80), style=discord.ButtonStyle.danger)
 
         async def confirm(press):
-            if await convert(press, ctx, iid, encounter=encounter, private_loss=private_loss, luck=result):
+            if await convert(press, ctx, iid, encounter=encounter, private_loss=private_loss, luck=result, decision=offer):
                 view.stop()
 
         button.callback = confirm
         view.add_item(button)
+        offer = Decision(button).ask(ctx.db_path, "belief.luck", "opener", user=ctx.owner_id, campaign=result.price.campaign,
+                                     investigator=iid, channel=ctx.channel_id, event=result.source,
+                                     premises={"reducible": result.source}, data=dict(price=asdict(result.price), source=result.source,
+                                     news=asdict(encounter), private=private_loss, guild=ctx.guild_id))
         await interaction.response.send_message(render("fx18q_ask", ctx.lang, name=result.price.name),
                                                 view=view, ephemeral=True)
         return True
@@ -72,13 +82,19 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
                           pending=result, question=view, over=ended, luck=luck)
 
         cost = result.price
-        view = BoutQuestionView(ctx, cost.campaign, result.event, cost.name, answer=answer)
+        from dataclasses import asdict
+        view = BoutQuestionView(ctx, cost.campaign, result.event, cost.name, answer=answer,
+                                details=dict(belief=asdict(result), owner=ctx.owner_id, guild=ctx.guild_id,
+                                             news=asdict(encounter) if encounter else None, private=private_loss,
+                                             luck=luck.source if luck else None, confirmed=bool(confirmed)))
         text = render("fx18q_bout", ctx.lang, name=cost.name, bout=result.what, cost=cost.old-cost.new)
-        await interaction.response.send_message(text, view=view, ephemeral=encounter is not None)
-        view.asked = interaction
+        await view.present(interaction, text, ephemeral=encounter is not None)
         return False  # keep the player's confirmation usable if the Keeper defers
     paid, news, marked = result
     text = _line(paid, ctx.lang)
+    shown = pending.price if pending else confirmed
+    if shown and shown.old - shown.new != paid.old - paid.new:
+        text += "\n" + render("con1c_belief", ctx.lang, old=shown.old-shown.new, new=paid.old-paid.new)
     if question is not None:
         text += "\n" + render("fx13z_bout_over_said", ctx.lang, name=paid.name)
     view = None
@@ -103,15 +119,18 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
     return True
 
 
-class ConfirmBelief(OwnedView):
+class ConfirmBelief(Question, OwnedView):
     def __init__(self, ctx, iid, price):
         super().__init__(ctx)
         self.iid, self.price = iid, price
+        from dataclasses import asdict
+        self.ask(ctx.db_path, "belief", "opener", user=ctx.owner_id, campaign=price.campaign, investigator=iid,
+                 channel=ctx.channel_id, amounts={"san": price.old}, data=dict(guild=ctx.guild_id, price=asdict(price)))
         self.confirm_button.label = label("fx17c3_choose", ctx.lang, 80)
 
     @discord.ui.button(style=discord.ButtonStyle.danger)
     async def confirm_button(self, interaction, button):
-        if await convert(interaction, self.ctx, self.iid, confirmed=self.price):
+        if await convert(interaction, self.ctx, self.iid, confirmed=self.price, decision=self):
             self.stop()
 
 

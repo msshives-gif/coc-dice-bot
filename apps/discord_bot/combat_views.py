@@ -21,6 +21,8 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from cocbot import combat as C
 from cocbot import weapon_list as WL
 from apps.discord_bot.appearance import KeeperPicks, ask_appearance
@@ -320,10 +322,20 @@ def _check_npc(conn, roll, actor):
         raise InvalidState(_not_winner(conn, roll))
 
 
-class NpcDamageModal(discord.ui.Modal):
+def damage_form(form, parent, kind, key=None):
+    from cocbot.rolls.service import RollService
+    with get_conn(parent.db_path) as conn:
+        roll = RollService(conn)._get(parent.roll_id)
+    form.ask(parent.db_path, kind, "keeper" if kind == "npc" else "either", roll=roll.id,
+             campaign=roll.campaign_id, investigator=roll.investigator_id, user=roll.user_id,
+             data=dict(key=key, opposed=getattr(parent, "opposed", False), version=roll.state_version))
+
+
+class NpcDamageModal(QuestionModal):
     def __init__(self, parent, lang):
         super().__init__(title=label("fx18x_npc_button", lang, 45))
         self.parent = parent
+        damage_form(self, parent, "npc")
         if not hasattr(discord.ui, "Checkbox"):  # discord.py 2.4–2.6 only accept text in modals
             self.formula = discord.ui.TextInput(label=label("fx18x_dice", lang, 45), max_length=200,
                                                  placeholder=label("fx18x_example", lang, 100))
@@ -348,10 +360,10 @@ class NpcDamageModal(discord.ui.Modal):
             await _say(interaction, render("fx18x_mark", _lang(self.parent.db_path, interaction)))
             return
         await press_damage(self.parent, interaction, NPC_KEY,
-                           npc=(self.formula.value.strip(), bool(self.impales.value), bool(self.last_bonus.value)))
+                           question=self, npc=(self.formula.value.strip(), bool(self.impales.value), bool(self.last_bonus.value)))
 
 
-class BonusModal(discord.ui.Modal):
+class BonusModal(QuestionModal):
     """Batch 15, lane W, W-5: the damage bonus of the non-player character a Keeper's number roll attacked with (blank:
     none), then the damage is rolled."""
 
@@ -361,13 +373,14 @@ class BonusModal(discord.ui.Modal):
         self.bonus = discord.ui.TextInput(label=label("b15w_db_field", lang, 45), required=False, max_length=8,
                                           placeholder=label("b15w_db_ph", lang, 100))
         self.add_item(self.bonus)
+        damage_form(self, parent, "bonus", key)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         text = str(self.bonus.value or "").strip()
         if text and C.db_terms(text, "full") is None:
             await _say(interaction, f"⚠️ {render('b15w_db_bad', self.lang, text=text[:20])}")
             return
-        await press_damage(self.parent, interaction, self.key, bonus=text)
+        await press_damage(self.parent, interaction, self.key, bonus=text, question=self)
 
 
 # --- rolling damage -----------------------------------------------------------------------------------------------
@@ -1636,7 +1649,7 @@ async def auto_fire(db_path: str, interaction: discord.Interaction, args, lang: 
 
 # --- pressing Roll damage -----------------------------------------------------------------------------------------
 
-async def press_damage(parent, interaction: discord.Interaction, key: str, bonus: Optional[str] = None, npc=None) -> None:
+async def press_damage(parent, interaction: discord.Interaction, key: str, bonus: Optional[str] = None, npc=None, question=None) -> None:
     from apps.discord_bot.sanity_day_views import send_parts
     from cocbot.rolls.service import RollService
     lang = _lang(parent.db_path, interaction)
@@ -1648,7 +1661,7 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, bonus
             if not rolled:
                 await interaction.response.send_modal(NpcDamageModal(parent, lang))
                 return
-        with get_conn(parent.db_path) as conn:
+        with (question.answering(interaction, key) if question else get_conn(parent.db_path)) as conn:
             dmg, new = roll_damage(conn, interaction.user.id, parent.roll_id, key, getattr(parent, "opposed", False),
                                    bonus, npc)
             private = RollService(conn)._get(parent.roll_id).private
@@ -1760,13 +1773,67 @@ def _is_keeper(db_path: str, campaign_id: Optional[int], user_id: object) -> boo
         return CampaignService(conn).role_of(campaign_id, user_id) in KEEPER_ROLES
 
 
-def _tag_blast(items, damage_id):
-    # Preserve discord.py's random suffix so two menus for one blast remain separate.
-    for item in items:
-        item.custom_id = f"blast_apply:{damage_id}:{item.custom_id}"
+def damage_question(view, parent, d, kind, *, iid=None, data=None, prompt=None):
+    if d and d.campaign_id:
+        view.ask(parent.db_path, "damage." + kind, "keeper", amounts=("hp",), campaign=d.campaign_id, damage=d.id,
+                 roll=d.roll_id, investigator=iid, message=getattr(parent.message, "id", None),
+                 data=data, prompt=prompt)
+    return view
 
 
-class DamageView(discord.ui.View):
+def armour_snapshot(d):
+    return dict(armour=d.armour, applied=d.applied_to, claims=d.detail.get("applied_hits"),
+                version=d.detail.get("luck_version"), hits=d.hits)
+
+
+def restore_damage(conn, db_path, q, lang):
+    d = C.damage_by_id(conn, q["damage_id"])
+    if not d or d.campaign_id != q["campaign_id"]:
+        return None
+    data, iid = q["snapshot"]["data"], q["investigator_id"]
+    kind = q["kind"].split(".")[1]
+    parent = DamageView(db_path, d.id, lang, recovery=True)
+    if kind == "post":
+        if d.applied_to is not None:
+            return None
+        if d.detail.get("blast_yards"):
+            from cocbot.campaigns.service import CampaignService
+            people = conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? "
+                                  "AND status='active'", (d.campaign_id,))
+            if all(str(p[0]) in d.detail.get("applied_hits", {}) for p in people):
+                return None
+        return parent
+    if kind == "armour":
+        return ArmourModal(parent, lang, data["armour"])
+    if kind in ("zero", "resist"):
+        from cocbot.campaigns.service import CampaignService
+        svc = CampaignService(conn)
+        p = svc._participant(d.campaign_id, iid)
+        if not p or p.status != "active":
+            return None
+        inv = svc._view(p)
+        args = inv, d, data["chosen"], data["amounts"]
+        pending = ZeroHits(*args, data["hits"], data["seen"]) if kind == "zero" else PendingHit(*args)
+        pending.expect = data["expect"]
+        return pending_choice(parent, lang, data["request"], pending, data["ring"])[0]
+    if d.detail.get("luck_version") != data["version"] or d.hits != data["hits"]:
+        return None
+    picker = ApplyPickView(parent, data["people"], lang, data.get("offset", 0))
+    if kind == "target":
+        return picker
+    if kind == "ring":
+        return BlastPickView(picker, d, iid)
+    if kind == "auto":
+        return AutoTargetPickView(picker, d, iid, {int(k): v for k, v in data["groups"].items()})
+    if kind == "hits":
+        return HitPickView(parent, d, data["left"], iid, lang, data["people"])
+
+
+def menu_data(d, people, **kwargs):
+    return dict(people=people, hits=d.hits, version=d.detail.get("luck_version"), **kwargs)
+
+
+class DamageView(QuestionView):
     """The damage post's buttons: anyone sees them; each press decides who may act."""
 
     def __init__(self, db_path: str, damage_id: int, lang: str, keeper: bool = True, tick_roll: Optional[int] = None,
@@ -1790,8 +1857,9 @@ class DamageView(discord.ui.View):
         if keeper:
             from apps.discord_bot.pulp_tough_guy import About, ToughGuyButtons
             d = self._damage()
-            if d and d.detail.get("blast_yards"):
-                _tag_blast(self.children, damage_id)
+            if d:
+                damage_question(self, self, d, "post", prompt=_blast_lines(d, lang)[0]
+                                if d.detail.get("blast_yards") else None)
             if recovery:
                 self.remove_item(self.armour_button)
                 return
@@ -1873,7 +1941,7 @@ class DamageView(discord.ui.View):
 
     async def _tick(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.improvement_views import _tick, skill_name
-        roll = await _tick(self.db_path, interaction, self.tick_roll)
+        roll = await _tick(self.db_path, interaction, self.tick_roll, self.tick_button.question)
         if roll is None:
             return
         plang = _lang(self.db_path, interaction)
@@ -1948,7 +2016,7 @@ def _name_of(db_path: str, investigator_id: int) -> str:
     return inv.name if inv is not None else f"#{investigator_id}"
 
 
-class ArmourModal(discord.ui.Modal):
+class ArmourModal(QuestionModal):
     """The armour points a Keeper types for the damage post (0-99; blank: none)."""
 
     def __init__(self, parent: DamageView, lang: str, current: Optional[int], message=None):
@@ -1958,6 +2026,14 @@ class ArmourModal(discord.ui.Modal):
                                            placeholder=label("cb_armour_ph", lang, 100),
                                            default=None if current is None else str(current))
         self.add_item(self.points)
+        d = parent._damage()
+        if d:
+            damage_question(self, parent, d, "armour", data=armour_snapshot(d))
+
+    def validate(self, conn, q):
+        d = C.damage_by_id(conn, q["damage_id"])
+        if not d or armour_snapshot(d) != q["snapshot"]["data"]:
+            raise InvalidState(Msg("con1c_armour"))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         d = self.parent._damage()
@@ -1976,8 +2052,12 @@ class ArmourModal(discord.ui.Modal):
         except ValueError:
             await _say(interaction, f"⚠️ {render('cb_armour_bad', self.lang, text=str(self.points.value)[:20])}")
             return
-        with get_conn(self.parent.db_path) as conn:
-            C.set_armour(conn, d.id, n, interaction.user.id)
+        try:
+            with self.answering(interaction, n, validate=self.validate) as conn:
+                C.set_armour(conn, d.id, n, interaction.user.id)
+        except CharacterError as exc:
+            await _say(interaction, _err(exc, self.lang))
+            return
         await interaction.response.send_message(render("cb_armour_set", self.lang, armour="—" if n is None else n),
                                                 ephemeral=True)
         await self.parent.redraw(self.message, interaction.followup.send)
@@ -1994,7 +2074,7 @@ def _armour_option(name: str, armour, lang: str, limit: int = 100) -> str:
         short = short[:max(1, len(short) - max(1, (len(text) - limit + 1) // (2 if lang == "both" else 1)) - 1)] + "…"
 
 
-class ApplyPickView(discord.ui.View):
+class ApplyPickView(QuestionView):
     """A Keeper picks the participant the damage goes to (private)."""
 
     def __init__(self, parent: DamageView, people, lang: str, offset: int = 0):
@@ -2020,8 +2100,8 @@ class ApplyPickView(discord.ui.View):
             button = discord.ui.Button(label=label("fx18t_more_targets", lang, 80), row=1)
             button.callback = more
             self.add_item(button)
-        if d and d.detail.get("blast_yards"):
-            _tag_blast(self.children, d.id)
+        if d:
+            damage_question(self, parent, d, "target", data=menu_data(d, self.people, offset=offset))
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         values = getattr(self.select, "values", None) or []
@@ -2118,6 +2198,63 @@ class ZeroHits(PendingHit):
         self.hits, self.seen = hits, seen
 
 
+def pending_choice(parent, lang, request, pending, ring):
+    from apps.discord_bot.sanity_day_views import send_parts
+    from apps.discord_bot.pulp_failures import HitChoice
+    investigator_id = pending.inv.id
+    def write(tx, inv, reduce, hit=pending):
+        try:
+            return apply_damage(tx, tx.presser, parent.damage_id, inv.id, hit.chosen, hit.expect,
+                                resistance=True, reduce=reduce, amounts=hit.amounts, ring=ring)
+        except InvalidState as exc:
+            why = exc.args[0]
+            if getattr(why, "code", None) in ("fx13y_hits_taken", "fx18x_already", "fx13y_barrels_one_target"):
+                raise InvalidState(Msg("fx18f1_retry", why=why)) from exc
+            if getattr(why, "code", None) == "fx15l_hits_changed":
+                raise InvalidState(Msg("fx18f1_changed")) from exc
+            raise
+
+    async def post(it, result, note):
+        text, view = applied_post(parent.db_path, result, lang, str(it.id))
+        if len(result.rows) == 1:
+            res = result.rows[0][4]
+            if res and res.zero_hit and (res.receipt.ignored or res.ruleset != PULP and not res.states):
+                note = ""  # already in the hit line
+        if result.changed:
+            old, new = result.changed
+            note = "\n".join(filter(None, (render("fx18f1_amount", lang, old=old, new=new), note)))
+        await send_parts(it.response.send_message, it.followup.send, "\n".join(filter(None, (note, text))),
+                         view, allowed_mentions=discord.AllowedMentions.none())
+        await parent.redraw(parent.message, it.followup.send)
+
+    if isinstance(pending, ZeroHits):
+        from apps.discord_bot.zero_hit import ZeroChoice
+        hits = [(render("fx18w_hit_id", lang, post=parent.damage_id, hit=n), loss)
+                for n, loss in pending.hits]
+
+        def apply(tx, hit=pending):
+            return apply_damage(tx, tx.presser, parent.damage_id, investigator_id, hit.chosen, hit.expect,
+                                amounts=hit.amounts, ring=ring)
+
+        choice = ZeroChoice(parent.db_path, lang, pending.inv, pending.cid, request, hits, pending.seen,
+                            apply, post)
+        text = choice.prompt()
+    else:
+        choice = HitChoice(parent.db_path, lang, pending.inv, pending.cid, request, write, post)
+        text = choice.prompt(" + ".join(map(str, pending.amounts)))
+        if len(pending.amounts) > 1:
+            text += "\n" + render("fx18p_many", lang)
+    d = parent._damage()
+    zero = isinstance(pending, ZeroHits)
+    data = dict(chosen=pending.chosen, amounts=pending.amounts, expect=pending.expect, request=request, ring=ring,
+                hits=getattr(pending, "hits", None), seen=getattr(pending, "seen", None))
+    choice.ask(parent.db_path, "damage.zero" if zero else "damage.resist", "keeper" if zero else "either",
+               campaign=pending.cid, user=pending.inv.owner_user_id, investigator=investigator_id, damage=d.id,
+               roll=d.roll_id, data=data, premises={"hp": 0} if zero else None,
+               amounts={"hp": pending.inv.hp}, prompt=text)
+    return choice, text
+
+
 async def apply_and_post(picker, interaction: discord.Interaction, investigator_id: int,
                          hit_numbers: Optional[Sequence[int]] = None, expect: Optional[dict] = None, *, ring=None) -> None:
     """The Keeper's Apply: the hits applied (all, or hit_numbers), the applied post, the damage post drawn again."""
@@ -2128,77 +2265,39 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
     actor = interaction.user.id
     prefix = question = None
     try:
-        with get_conn(parent.db_path) as db, one_tx(db) as conn:
+        with picker.answering(interaction, (investigator_id, hit_numbers, ring), selected=investigator_id) as conn:
             try:
                 outcome = apply_damage(conn, actor, parent.damage_id, investigator_id, hit_numbers, expect,
                                        offer=True, ring=ring)
             except ZeroHits as zero:
                 # The provisional claim rolled back. Write through the hit that reached zero now.
                 first = zero.chosen.index(zero.hits[0][0])
-                if not first:
-                    raise
-                from apps.discord_bot.zero_hit import stamp
-                from cocbot.campaigns.service import CampaignService
-                prefix = apply_damage(conn, actor, parent.damage_id, investigator_id, zero.chosen[:first],
-                                      zero.expect, split=True)
-                live = CampaignService(conn).entry(actor, zero.cid, investigator_id).investigator
-                question = ZeroHits(live, prefix.damage, zero.chosen[first:], zero.amounts[first:], zero.hits,
-                                    stamp(conn, zero.cid, investigator_id))
+                question = zero
+                if first:
+                    from apps.discord_bot.zero_hit import stamp
+                    from cocbot.campaigns.service import CampaignService
+                    prefix = apply_damage(conn, actor, parent.damage_id, investigator_id, zero.chosen[:first],
+                                          zero.expect, split=True)
+                    live = CampaignService(conn).entry(actor, zero.cid, investigator_id).investigator
+                    question = ZeroHits(live, prefix.damage, zero.chosen[first:], zero.amounts[first:], zero.hits,
+                                        stamp(conn, zero.cid, investigator_id))
+            except PendingHit as hit:
+                question = hit
+            if question:
+                from cocbot.db.connection import using_connection
+                with using_connection(parent.db_path, conn):
+                    choice, text = pending_choice(parent, lang, interaction.id, question, ring)
         if question:
             raise question
     except PendingHit as pending:
-        from apps.discord_bot.pulp_failures import HitChoice
         picker.stop()
-
-        def write(tx, inv, reduce, hit=pending):
-            try:
-                return apply_damage(tx, actor, parent.damage_id, inv.id, hit.chosen, hit.expect,
-                                    reduce=reduce, amounts=hit.amounts, ring=ring)
-            except InvalidState as exc:
-                why = exc.args[0]
-                if getattr(why, "code", None) in ("fx13y_hits_taken", "fx18x_already", "fx13y_barrels_one_target"):
-                    raise InvalidState(Msg("fx18f1_retry", why=why)) from exc
-                if getattr(why, "code", None) == "fx15l_hits_changed":
-                    raise InvalidState(Msg("fx18f1_changed")) from exc
-                raise
-
-        async def post(it, result, note):
-            text, view = applied_post(parent.db_path, result, lang, str(it.id))
-            if len(result.rows) == 1:
-                res = result.rows[0][4]
-                if res and res.zero_hit and (res.receipt.ignored or res.ruleset != PULP and not res.states):
-                    note = ""  # already in the hit line
-            if result.changed:
-                old, new = result.changed
-                note = "\n".join(filter(None, (render("fx18f1_amount", lang, old=old, new=new), note)))
-            await send_parts(it.response.send_message, it.followup.send, "\n".join(filter(None, (note, text))),
-                             view, allowed_mentions=discord.AllowedMentions.none())
-            await parent.redraw(parent.message, it.followup.send)
-
-        if isinstance(pending, ZeroHits):
-            from apps.discord_bot.zero_hit import ZeroChoice
-            hits = [(render("fx18w_hit_id", lang, post=parent.damage_id, hit=n), loss)
-                    for n, loss in pending.hits]
-
-            def apply(tx, hit=pending):
-                return apply_damage(tx, actor, parent.damage_id, investigator_id, hit.chosen, hit.expect,
-                                    amounts=hit.amounts, ring=ring)
-
-            choice = ZeroChoice(parent.db_path, lang, pending.inv, pending.cid, interaction.id, hits, pending.seen,
-                                apply, post)
-            text = choice.prompt()
-        else:
-            choice = HitChoice(parent.db_path, lang, pending.inv, pending.cid, interaction.id, write, post)
-            text = choice.prompt(" + ".join(map(str, pending.amounts)))
-            if len(pending.amounts) > 1:
-                text += "\n" + render("fx18p_many", lang)
         await interaction.response.edit_message(content=render("pp_posted", lang), view=None)
         if prefix:
             text_so_far, view = applied_post(parent.db_path, prefix, lang, str(interaction.id))
             await send_parts(interaction.followup.send, interaction.followup.send, text_so_far, view,
                              allowed_mentions=discord.AllowedMentions.none())
             await parent.redraw(parent.message, interaction.followup.send)
-        await interaction.followup.send(text, view=choice, allowed_mentions=discord.AllowedMentions.none())
+        await choice.present(interaction, text, followup=True, allowed_mentions=discord.AllowedMentions.none())
         return
     except CharacterError as e:
         picker.used = False
@@ -2240,7 +2339,7 @@ async def _menu_again(picker, interaction: discord.Interaction, investigator_id:
     await interaction.response.edit_message(content=content[:2000], view=view)
 
 
-class BlastPickView(discord.ui.View):
+class BlastPickView(QuestionView):
     """The hero is fixed here. Apply reads the post again and claims only this hero's share."""
 
     def __init__(self, picker, d, iid):
@@ -2260,10 +2359,10 @@ class BlastPickView(discord.ui.View):
 
             button.callback = pick
             self.add_item(button)
-        _tag_blast(self.children, d.id)
+        damage_question(self, self.parent, d, "ring", iid=iid, data=menu_data(d, self.people))
 
 
-class AutoTargetPickView(discord.ui.View):
+class AutoTargetPickView(QuestionView):
     """Choose a whole target, even when only one target still has hits. The participant picker alone
     never accepts damage from a target the Keeper hasn't identified."""
 
@@ -2280,6 +2379,7 @@ class AutoTargetPickView(discord.ui.View):
         self.select = discord.ui.Select(options=opts)
         self.select.callback = self._picked
         self.add_item(self.select)
+        damage_question(self, self.parent, d, "auto", iid=investigator_id, data=menu_data(d, self.people, groups=groups))
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         if self.used or not self.select.values:
@@ -2290,7 +2390,7 @@ class AutoTargetPickView(discord.ui.View):
         await apply_and_post(self, interaction, self.investigator_id, chosen, menu_expect(self.damage, chosen))
 
 
-class HitPickView(discord.ui.View):
+class HitPickView(QuestionView):
     """fx13c: several shots, several hits: the Keeper picks which go to the participant chosen (private); the rest
     stay on the post for another Apply. Fix run FX15L, L-2: each choice names its hit (its shot and its damage), read
     again at the press."""
@@ -2307,6 +2407,7 @@ class HitPickView(discord.ui.View):
                                         min_values=1, max_values=len(opts))
         self.select.callback = self._picked  # type: ignore[assignment]
         self.add_item(self.select)
+        damage_question(self, parent, d, "hits", iid=investigator_id, data=menu_data(d, self.people, left=left))
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         values = getattr(self.select, "values", None) or []
@@ -2322,7 +2423,8 @@ class HitPickView(discord.ui.View):
 
 class Applied:
     def __init__(self, damage: C.Damage, name: str, own: Optional[int], rows, campaign_id: int, investigator_id: int,
-                 soak: Optional[dict] = None, changed=None):
+                 soak: Optional[dict] = None, changed=None, adjusted_answers=None):
+        self.adjusted_answers = adjusted_answers
         self.changed = changed
         self.damage, self.name, self.own, self.rows = damage, name, own, rows
         self.campaign_id, self.investigator_id = campaign_id, investigator_id
@@ -2418,7 +2520,7 @@ def apply_damage(conn, actor_id, damage_id, investigator_id, *args, **kwargs):
 
 def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
                  hit_numbers: Optional[Sequence[int]] = None, expect: Optional[dict] = None, *,
-                 offer=False, reduce=None, amounts=None, ring=None, split=False) -> Applied:
+                 offer=False, reduce=None, amounts=None, ring=None, split=False, resistance=False) -> Applied:
     """The damage of a post applied to one active participant by a Keeper of its campaign: each hit, less the armour
     typed on the post and the participant's own armour, one call of the campaign's hit-point writer (quick_adjust, as
     /keeper adjust), in order, so the wound rules judge each hit. Once per damage post; fx13c: hit_numbers (1-based)
@@ -2433,8 +2535,14 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     from cocbot.campaigns.standing import require            # fix run FX13X, X-1: an ended campaign, a hero gone
     require(conn, d.campaign_id, investigator_id)            # batch 16, C2-3: the TARGET in it, not the attacker
     svc = CampaignService(conn)
-    svc.require_keeper(actor_id, d.campaign_id)
-    entry = svc.entry(actor_id, d.campaign_id, investigator_id)      # an active participant
+    def resolve(s):
+        if resistance:
+            p = s._participant(d.campaign_id, investigator_id)
+            if p and p.status == "active" and str(p.user_id) == str(actor_id):
+                return s._campaign(d.campaign_id), s._view(p)
+        return s.require_keeper(actor_id, d.campaign_id), s.entry(actor_id, d.campaign_id, investigator_id).investigator
+
+    _, target = resolve(svc)
     from cocbot.campaigns import hits as pipeline
     changed = None
     own = load(conn, investigator_id).armour
@@ -2442,14 +2550,14 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     if expect is not None and (int(d.detail.get("luck_version") or 0) != int(expect.get("version") or 0) or any(
             _hit_id(d, n) != want for n, want in (expect.get("hits") or {}).items())):
         raise InvalidState(Msg("fx18f1_changed" if amounts is not None else "fx15l_hits_changed"))
-    chosen, hits = _claim_hits(conn, d, actor_id, investigator_id, entry.investigator.name, hit_numbers, ring, split)
+    chosen, hits = _claim_hits(conn, d, actor_id, investigator_id, target.name, hit_numbers, ring, split)
     soak = _paid_soak(conn, d, investigator_id)       # a paid Tough Guy, drawn on here
     left = 0
     reserved = None
     if soak is not None:                              # the receipt's own question
         from cocbot.pulp.amnesia import refusal as suspended
         if svc.channel_rules(d.campaign_id)[1].ruleset != PULP:
-            soak = dict(soak, left_out=Msg("cs_c_soak_no_talents", name=entry.investigator.name))
+            soak = dict(soak, left_out=Msg("cs_c_soak_no_talents", name=target.name))
         else:
             why = suspended(conn, investigator_id, soak["key"])
             if why is not None:
@@ -2459,24 +2567,29 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     elif soak is not None:                            # the points this Apply takes, written now
         from cocbot.pulp import tough_guy as TG
         left = soak["left"]
-    plans = list(pipeline.attack_plans(conn, d.campaign_id, entry.investigator,
+    plans = list(pipeline.attack_plans(conn, d.campaign_id, target,
                                        (hits[n - 1]["total"] for n in chosen), d.armour, own, left))
     planned = sum(r.after_own - r.after_tough for r in plans)
     if planned:
         reserved = TG.record(conn, TG.USE, soak["payment"], investigator_id, actor_id, planned, damage_id=d.id)
     pending = [r.damage for r in plans]
     if amounts is not None and amounts != pending:
-        if reduce is None:
-            raise InvalidState(Msg("fx18f1_changed"))
         changed = (" + ".join(map(str, amounts)), " + ".join(map(str, pending)))
+    adjusted_answers = None
+    rulings = getattr(conn, "zero_rulings", None)
+    if amounts is not None and rulings and rulings[:2] == (d.campaign_id, investigator_id):
+        # The ruling follows the first hit still getting through the current defences.
+        kill, keeper = rulings[2][0][1:]
+        rulings[2][:] = [(n, kill and i == 0, keeper) for i, n in enumerate(n for n in pending if n)]
+        adjusted_answers = list(rulings[2])
     if offer:
         from apps.discord_bot.zero_hit import stamp
         questions = [(n, r.damage) for n, r in zip(chosen, plans) if r.question == "zero"]
         if questions:
-            raise ZeroHits(entry.investigator, d, chosen, pending, questions,
+            raise ZeroHits(target, d, chosen, pending, questions,
                            stamp(conn, d.campaign_id, investigator_id))
         if any(r.question == "resist" for r in plans):
-            raise PendingHit(entry.investigator, d, chosen, pending)
+            raise PendingHit(target, d, chosen, pending)
     from cocbot.pulp.tough_guy import mark
     since = mark(conn)                                    # every line this Apply writes is the post's
     rows = []
@@ -2490,10 +2603,6 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     taken = 0
     tough = []
     for n, preview in zip(chosen, plans):
-        def resolve(s):
-            e = s.entry(actor_id, d.campaign_id, investigator_id)
-            return s.require_keeper(actor_id, d.campaign_id), e.investigator
-
         inv = resolve(svc)[1]
         receipt = pipeline.plan(conn, d.campaign_id, inv, "attack", preview.amount, armour=d.armour,
                                 own=own, tough=left, reduce=reduce, continuation=bool(rows))
@@ -2515,8 +2624,8 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
             TG.finish_use(conn, reserved, written)
     if soak is not None and soak.get("left_out") is None:
         soak = dict(soak, taken=taken)
-    return Applied(C.damage_by_id(conn, d.id), entry.investigator.name, own, rows, d.campaign_id, investigator_id,
-                   soak, changed)
+    return Applied(C.damage_by_id(conn, d.id), target.name, own, rows, d.campaign_id, investigator_id,
+                   soak, changed, adjusted_answers)
 
 
 def _name_of_conn(conn, investigator_id: int) -> str:
@@ -2651,7 +2760,7 @@ def opposed_damage_line(conn, winner, lang: str) -> Optional[str]:
     return "\n".join(per_lang(lang, lambda l: [render("b15w_opp_no_weapon", l, name=winner.investigator_name or "?")]))
 
 
-class OpposedDamageView(discord.ui.View):
+class OpposedDamageView(QuestionView):
     """Fix Z: the winner's Roll damage button on an opposed roll's comparison (or just below it), as an ordinary combat
     success has it, or the Keeper's damage form for a typed attack."""
 

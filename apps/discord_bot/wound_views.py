@@ -20,6 +20,8 @@ from typing import List, Optional
 
 import discord
 
+from apps.discord_bot.questions import Decision, Question, QuestionView, QuestionModal
+
 from apps.discord_bot.pulp_next import (_OnceView, _say, con_roll_for, drop_stale, hold, post_check_roll, post_followup)
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome
@@ -123,6 +125,18 @@ class MajorConView(_OnceView):
         self.campaign_id, self.investigator_id, self.name, self.hit_event = campaign_id, investigator_id, name, hit_event
         self.keeper_campaign = campaign_id      # sweep W, W4: a Keeper may make the roll for the player
         self.con_button = self.button("s3_btn_con", "🎲", self._con)
+        mark = _held(ctx.db_path, campaign_id, investigator_id).get(S.MAJOR_WOUND)
+        self.ask(ctx.db_path, "con.major", "either", user=ctx.owner_id, channel=ctx.channel_id,
+                 campaign=campaign_id, investigator=investigator_id, condition=mark.condition_id if mark else None,
+                 data=dict(name=name, key=hit_event))
+
+    def validate_press(self, tx, question):
+        from cocbot.characters.service import InvalidState
+        from cocbot.i18n import Msg
+        held = _held(self.ctx.db_path, self.campaign_id, self.investigator_id)
+        why = hit_gone(self.ctx.db_path, self.campaign_id, self.investigator_id, self.hit_event, held)
+        if why or not con_due(held) or not _above_zero(self.ctx.db_path, self.campaign_id, self.investigator_id):
+            raise InvalidState(Msg(why or "s3_con_not_due", name=self.name))
 
     async def _con(self, interaction: discord.Interaction) -> bool:
         h = _held(self.ctx.db_path, self.campaign_id, self.investigator_id)
@@ -137,13 +151,20 @@ class MajorConView(_OnceView):
 
         def judge(svc, roll) -> None:
             from cocbot.pulp import judged
+            from cocbot.pulp.states import con_failed as pulp_failure
+            pulp = svc.channel_rules(self.campaign_id)[1].ruleset == "pulp"
+            box["pulp"] = pulp
+            fail = pulp_failure if pulp else S.con_failed
             box["changes"] = judged.judge(
-                svc, roll, judged.MAJOR_CON, self.campaign_id, self.investigator_id,
-                lambda: S.con_failed(svc, self.campaign_id, self.investigator_id, interaction.user.id, self.hit_event))
+                svc, roll, judged.CON if pulp else judged.MAJOR_CON, self.campaign_id, self.investigator_id,
+                lambda: fail(svc, self.campaign_id, self.investigator_id, interaction.user.id, self.hit_event))
         # never read as the dying or the hourly roll (only a plain CON check or that state's own button is)
         roll = await con_roll_for(self, interaction, self.campaign_id, self.investigator_id, judge)
         if roll is None:
             return False
+        if box.get("pulp"):
+            await post_followup(interaction, render("con1c_rules", self.ctx.lang,
+                                                   rules=render("pp_ruleset_pulp", self.ctx.lang)))
         if outcome(roll).regular_passed:
             await post_followup(interaction, render("s3_con_holds", self.ctx.lang, name=self.name))
             return True
@@ -238,6 +259,10 @@ class StdDyingView(_OnceView):
         self.campaign_id, self.investigator_id, self.name, self.key = campaign_id, investigator_id, name, key
         self.keeper_campaign = campaign_id      # sweep W, W4: a Keeper may make the roll for the player
         self.con_button = self.button("s1_btn_con_dying", "🩸", self._con)
+        mark = _held(ctx.db_path, campaign_id, investigator_id).get(S.DYING)
+        self.ask(ctx.db_path, "con.standard", "either", user=ctx.owner_id, channel=ctx.channel_id,
+                 campaign=campaign_id, investigator=investigator_id, condition=mark.condition_id if mark else None,
+                 data=dict(name=name, key=key))
 
     async def _con(self, interaction: discord.Interaction) -> bool:
         return await std_dying_con(self, interaction)
@@ -250,7 +275,7 @@ async def std_dying_con(view, interaction: discord.Interaction) -> bool:
     if S.DYING not in _held(view.ctx.db_path, view.campaign_id, view.investigator_id):
         await _say(interaction, render("s1_not_dying", view.ctx.lang, name=view.name))
         return False
-    if await drop_stale(interaction, view.ctx.db_path, view.ctx.lang, view.campaign_id, view.investigator_id):
+    if await drop_stale(interaction, view):
         return True                                     # fix run X: Dying no longer fitted; nothing rolled
     roll = await con_roll_for(view, interaction, view.campaign_id, view.investigator_id, dying_roll=True)
     if roll is None:
@@ -268,12 +293,16 @@ class StabilisedView(_OnceView):
         self.campaign_id, self.investigator_id, self.name, self.key = campaign_id, investigator_id, name, key
         self.keeper_campaign = campaign_id      # sweep W, W4: a Keeper may make the roll for the player
         self.con_button = self.button("s3_btn_con_hourly", "🩹", self._con)
+        mark = _held(ctx.db_path, campaign_id, investigator_id).get(S.STABILISED)
+        self.ask(ctx.db_path, "con.hourly", "either", user=ctx.owner_id, channel=ctx.channel_id,
+                 campaign=campaign_id, investigator=investigator_id, condition=mark.condition_id if mark else None,
+                 data=dict(name=name, key=key))
 
     async def _con(self, interaction: discord.Interaction) -> bool:
         if S.STABILISED not in _held(self.ctx.db_path, self.campaign_id, self.investigator_id):
             await _say(interaction, render("s3_not_stabilised", self.ctx.lang, name=self.name))
             return False
-        if await drop_stale(interaction, self.ctx.db_path, self.ctx.lang, self.campaign_id, self.investigator_id):
+        if await drop_stale(interaction, self):
             return True                                 # fix run X: Stabilised no longer fitted; nothing rolled
         box: dict = {}
         reason = render("s3_hourly_reason", actor_lang(self.ctx.db_path, interaction))[:200]
@@ -373,7 +402,7 @@ def rest_text(res: WD.RestResult, keeper_id: object, lang: str) -> str:
 
 
 async def give_rest(db_path: str, interaction: discord.Interaction, lang: str, campaign_id: int,
-                    day_event: Optional[int]) -> bool:
+                    day_event: Optional[int], question=None) -> bool:
     """The day's rest, for a Keeper of the campaign (the button's and /keeper rest's one path; day_event None: the
     latest day). Posted as the answer, split at a line when long. False: refused (said)."""
     ctx = Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
@@ -384,8 +413,9 @@ async def give_rest(db_path: str, interaction: discord.Interaction, lang: str, c
         await _say(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
         return False
     try:
-        with get_conn(db_path) as conn:
+        with (question.answering(interaction, "rest") if question else get_conn(db_path)) as conn:
             res = WD.day_rest(conn, interaction.user.id, campaign_id, day_event, actor_lang(db_path, interaction))
+        with get_conn(db_path) as conn:
             from apps.discord_bot.sanity_day_views import post_recovery, recovery_offers
             offers = recovery_offers(conn, ctx, campaign_id)
     except CharacterError as e:
@@ -398,7 +428,7 @@ async def give_rest(db_path: str, interaction: discord.Interaction, lang: str, c
     return True
 
 
-class RestDayView(discord.ui.View):
+class RestDayView(QuestionView):
     """/keeper day's post: "A day's rest", for the campaign's Keepers, once (/keeper rest gives the same rest)."""
 
     def __init__(self, db_path: str, lang: str, campaign_id: int, day_event: int):
@@ -409,13 +439,14 @@ class RestDayView(discord.ui.View):
                                              style=discord.ButtonStyle.primary, row=0)
         self.rest_button.callback = self._rest  # type: ignore[assignment]
         self.add_item(self.rest_button)
+        self.ask(db_path, "rest", "keeper", amounts=("hp",), campaign=campaign_id, event=day_event)
 
     async def on_timeout(self) -> None:
         from apps.discord_bot.pulp_next import drop_buttons
         await drop_buttons(self)
 
     async def _rest(self, interaction: discord.Interaction) -> None:
-        if not await give_rest(self.db_path, interaction, self.lang, self.campaign_id, self.day_event):
+        if not await give_rest(self.db_path, interaction, self.lang, self.campaign_id, self.day_event, self):
             return
         self.rest_button.disabled = True
         self.stop()
@@ -507,7 +538,7 @@ def result_text(res: WD.Recovery, lang: str) -> str:
     return "\n".join(lines) + state_lines(res.states, lang)
 
 
-class RecoveryDiceView(discord.ui.View):
+class RecoveryDiceView(QuestionView):
     """The dice of one week's roll (private to the presser): one select."""
 
     def __init__(self, parent: "RecoveryView", investigator_id: int, owner_id: int):
@@ -520,6 +551,14 @@ class RecoveryDiceView(discord.ui.View):
         self.select = discord.ui.Select(placeholder=label("s3_rec_pick", lang, 150), options=options, row=0)
         self.select.callback = self._picked  # type: ignore[assignment]
         self.add_item(self.select)
+        offer = parent.buttons.get(investigator_id)
+        if offer is not None:
+            self.question_db = parent.db_path
+            self.question_id = offer.question.question_id
+            self.tag()
+        else:
+            self.ask(parent.db_path, "week", "opener", user=owner_id, amounts=("hp",), campaign=parent.campaign_id,
+                     investigator=investigator_id, event=parent.post_event)
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         values = getattr(self.select, "values", None) or []
@@ -534,13 +573,12 @@ class RecoveryDiceView(discord.ui.View):
         from apps.discord_bot.roll_views import CheckArgs, RequestGone, roll_embed, roll_view, run_check
         from cocbot.characters.check_target import CheckTargetError
         try:
-            with get_conn(p.db_path) as conn:
+            with self.answering(interaction, bp) as conn:
                 WD.check_recovery(conn, interaction.user.id, p.campaign_id, p.post_event, self.investigator_id)
-            player = _player(p.db_path, p.campaign_id, self.investigator_id, interaction.user.id)
-            _, out = run_check(p.db_path, player, interaction.guild_id, getattr(interaction, "channel_id", None),
-                               CheckArgs("CON", bonus_penalty=bp, talents=False), p.lang, None,
-                               pin=(p.campaign_id, self.investigator_id), judge_dying=False)
-            with get_conn(p.db_path) as conn:
+                player = CampaignService(conn)._participant(p.campaign_id, self.investigator_id).user_id
+                _, out = run_check(p.db_path, player, interaction.guild_id, getattr(interaction, "channel_id", None),
+                                   CheckArgs("CON", bonus_penalty=bp, talents=False), p.lang, None,
+                                   pin=(p.campaign_id, self.investigator_id), judge_dying=False, tx=conn)
                 res = WD.roll_recovery(conn, interaction.user.id, p.campaign_id, p.post_event, self.investigator_id,
                                        bp, actor_lang(p.db_path, interaction), roll=out.roll)
         except (CharacterError, CheckTargetError, RequestGone) as e:
@@ -567,7 +605,7 @@ class RecoveryDiceView(discord.ui.View):
         await p.spent(self.investigator_id)
 
 
-class RecoveryView(discord.ui.View):
+class RecoveryView(QuestionView):
     """/keeper recovery's post: "Roll recovery: <name>" per investigator due the roll (at most 25 on one message)."""
 
     def __init__(self, db_path: str, lang: str, campaign_id: int, post_event: int, rows: List[WD.Wounded]):
@@ -579,6 +617,11 @@ class RecoveryView(discord.ui.View):
             b = discord.ui.Button(label=label("s3_btn_rec", lang, 80, name=w.name), emoji="🩹",
                                   style=discord.ButtonStyle.primary, row=n // 5)
             b.callback = self._press(w)  # type: ignore[assignment]
+            mark = _held(db_path, campaign_id, w.investigator_id).get(S.MAJOR_WOUND)
+            Decision(b).ask(db_path, "week", "either", user=w.user_id, campaign=campaign_id,
+                            investigator=w.investigator_id, event=post_event,
+                            condition=mark.condition_id if mark else None, amounts={"hp": w.hp},
+                            prompt=render("s3_rec_ask", lang, name=w.name))
             self.buttons[w.investigator_id] = b
             self.add_item(b)
 

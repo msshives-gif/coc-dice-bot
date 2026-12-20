@@ -9,6 +9,8 @@ from typing import Dict
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from apps.discord_bot.roll_views import CheckArgs, _err, _lang, _reply, roll_embed
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
@@ -74,7 +76,7 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
         await after_augment(db_path, interaction, roll, lang)
 
 
-class OpposedView(discord.ui.View):
+class OpposedView(QuestionView):
     """The first side's one button, "Roll against", for anyone but the roller."""
 
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str):
@@ -343,7 +345,7 @@ async def _offer_tie_luck(p: OpposedView, interaction: discord.Interaction, out:
     hold(view, sent)
 
 
-class TieLuckView(discord.ui.View):
+class TieLuckView(QuestionView):
     """Sweep D: one button, "Spend N Luck: 01 wins the tie", for the roller of the side it helps; once. The result is
     judged again and posted below (with the new winner's damage buttons); the old winner's buttons no longer roll."""
 
@@ -354,6 +356,9 @@ class TieLuckView(discord.ui.View):
                                              style=discord.ButtonStyle.success)
         self.luck_button.callback = self._press  # type: ignore[assignment]
         self.add_item(self.luck_button)
+        self.ask(parent.db_path, "tie", "opener", roll=first_id, campaign=offer.roll.campaign_id,
+                 investigator=offer.roll.investigator_id, user=self.user_id, amounts={"luck": offer.luck},
+                 data=dict(cost=offer.cost, side=offer.roll.id, version=offer.roll.state_version))
 
     async def _press(self, interaction: discord.Interaction) -> None:
         from cocbot.rolls.opposed import spend_tie_luck
@@ -363,7 +368,7 @@ class TieLuckView(discord.ui.View):
             return
         from apps.discord_bot.combat_luck_views import repost, resync
         try:
-            with get_conn(self.parent.db_path) as conn:
+            with self.answering(interaction, "tie") as conn:
                 out = spend_tie_luck(RollService(conn), self.first_id, interaction.user.id,
                                      request_id=f"tie:{getattr(interaction, 'id', '')}")
         except CharacterError as e:
@@ -390,7 +395,7 @@ class TieLuckView(discord.ui.View):
         await drop_buttons(self)
 
 
-class DefenceView(discord.ui.View):
+class DefenceView(QuestionView):
     """An attack with Fighting or Throw answered with a typed value: the bot cannot tell whether the
     non-player character dodged or fought back, so a Keeper of the campaign (outside a campaign, either side's
     roller) says, once; the judged outcome is then posted below."""
@@ -404,6 +409,8 @@ class DefenceView(discord.ui.View):
             b = discord.ui.Button(label=label(key, parent.lang, 80), emoji=emoji, style=discord.ButtonStyle.primary)
             b.callback = self._press(defence)  # type: ignore[assignment]
             self.add_item(b)
+        self.ask(parent.db_path, "defence", "keeper" if self.campaign_id else "rollers",
+                 campaign=self.campaign_id, roll=self.first_id, data=dict(users=sorted(self.users)))
         if out.assumed == "started":            # fx12b: or the value attacked and the Fighting side fought back
             add_swap_button(self, parent, out)
 
@@ -422,7 +429,7 @@ class DefenceView(discord.ui.View):
             from cocbot.pulp.one_tx import one_tx
             from cocbot.rolls.opposed import choose_defence
             try:
-                with get_conn(self.parent.db_path) as conn, one_tx(conn) as tx:
+                with self.answering(interaction, defence) as tx:
                     if not self._may(tx, interaction.user.id):
                         raise InvalidState(Msg("sw_c_ask_keeper"))
                     before = defence_of(tx, self.first_id)
@@ -448,7 +455,7 @@ class DefenceView(discord.ui.View):
         await drop_buttons(self)
 
 
-class _Holder(discord.ui.View):
+class _Holder(QuestionView):
     """fx12b: a view for the swap button alone (a comparison message with no tick and no damage buttons)."""
 
     def __init__(self):
@@ -473,6 +480,10 @@ def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None
     """fx12b: "The other side attacked" on an attack whose attacker was taken as the side that started."""
     b = discord.ui.Button(label=label("fx12b_btn_swap", p.lang, 80), emoji="🔁", style=discord.ButtonStyle.secondary)
     first_id = out.first.id
+    from apps.discord_bot.questions import Decision
+    question = Decision(b).ask(p.db_path, "swap", "keeper" if out.first.campaign_id else "rollers",
+                               campaign=out.first.campaign_id, roll=first_id,
+                               data=dict(users=[str(out.first.user_id), str(out.second.user_id)]))
 
     async def cb(interaction: discord.Interaction) -> None:
         lang = _lang(p.db_path, interaction.user.id, getattr(interaction, "locale", None))
@@ -481,7 +492,7 @@ def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None
             return
         from cocbot.rolls.opposed import swap_attacker
         try:
-            with get_conn(p.db_path) as conn:
+            with question.answering(interaction, "swap") as conn:
                 new, stored = swap_attacker(RollService(conn), first_id, interaction.user.id)
         except CharacterError as e:
             await _reply(interaction, _err(e, lang))

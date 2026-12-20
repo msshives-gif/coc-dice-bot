@@ -542,7 +542,11 @@ What decides what:
   campaign the post calls what gets through "before the target's own armour", and the Apply chooser says of each
   participant with armour on the sheet that it comes off as well. Closing sweep C: on a post applied hit by hit, each
   hit applied keeps the armour it was applied with, on the post and in its total; armour typed afterwards is for the
-  hits still to apply.
+  hits still to apply. If a hit was applied after the Armour form opened, open a fresh form.
+  At zero HP the Keeper's ruling uses the damage after current armour and Tough Guy. The reply
+  reports any change in damage. A hero's player may answer Insane Constitution when a Keeper
+  chose the target. Use `/rolls roll:N` in the original channel to resume an ordinary damage
+  post, including the outstanding hits of a partly applied volley.
 - **Range** (p. 112). On Firearms and Bow checks, `/check range:` requires Hard at long range and Extreme at
   very long range (never lower than the difficulty asked). For Throw see “A Throw's range, split by what is thrown” below.
   Both rulesets use Keeper Rulebook pp. 113 and 127 for `point_blank` (Pulp pp. 64–65 give no exception).

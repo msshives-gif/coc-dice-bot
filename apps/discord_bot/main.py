@@ -351,7 +351,7 @@ def register_commands(bot: CocBot) -> None:
             await plain_check(interaction, args)
         await picking(bot.db_path, interaction, args, lang, go)
 
-    async def plain_check(interaction, args, stored=None) -> None:
+    async def plain_check(interaction, args, stored=None, question=None) -> None:
         """stored (fix FX15P): called with the roll once it is written, before any Discord call (a party prompt counts
         it and enters its Sanity loss there)."""
         from apps.discord_bot.views import Ctx
@@ -366,8 +366,12 @@ def register_commands(bot: CocBot) -> None:
             # Pulp talents (lane T2): a declared part acts on the roll, then the automatic talent die (nothing
             # for standard 7e; talents:false turns it off), all recorded with the roll in its transaction. Lane Tk: the
             # plan and the roll go through run_check, the path the Keeper's request rolls through too.
-            plan, out = run_check(bot.db_path, interaction.user.id, interaction.guild_id, channel_id, args, lang,
-                                  getattr(interaction, "id", None), standard_actor=interaction.user.id)
+            from contextlib import nullcontext
+            with (question.answering(interaction, "roll") if question else nullcontext()) as tx:
+                plan, out = run_check(bot.db_path, interaction.user.id, interaction.guild_id, channel_id, args, lang,
+                                      getattr(interaction, "id", None), standard_actor=interaction.user.id, tx=tx)
+                if question and stored and out.roll:
+                    stored(out.roll)
         except CheckTargetError as e:
             from cocbot.i18n import localize
             await interaction.response.send_message(f"❌ {localize(e.args[0] if e.args else e, lang)}", ephemeral=True)
@@ -394,7 +398,7 @@ def register_commands(bot: CocBot) -> None:
             request.sent()                      # lane Tk3, Y3: its window counts from the posting
             return
         roll = out.roll
-        if stored is not None:
+        if stored is not None and not question:
             stored(roll)
 
         from apps.discord_bot.wound_views import after_check
@@ -437,8 +441,14 @@ def register_commands(bot: CocBot) -> None:
                 await reply_error(interaction, e)
                 return
             from cocbot.i18n import render
-            embed = None                # fix run FX16 A, FA-5: a Keeper's roll for a player: its damage only
-            line = "\n".join(x for x in (render("fx16a_rolls_keeper", lang, id=roll), line) if x)
+            from cocbot.campaigns.service import CampaignService, KEEPER_ROLES
+            embed = None
+            with get_conn(bot.db_path) as conn:
+                subject = conn.execute("SELECT campaign_id FROM rolls WHERE roll_id=?", (roll,)).fetchone()
+                keeper = (subject and subject[0] and
+                          CampaignService(conn).role_of(subject[0], interaction.user.id) in KEEPER_ROLES)
+            code = "fx16a_rolls_keeper" if keeper else "con1c_on_roll"
+            line = "\n".join(x for x in (render(code, lang, id=roll), line) if x)
         kwargs = {"embed": embed, "ephemeral": True} if embed is not None else {"ephemeral": True}
         if view is not None:
             kwargs["view"] = view

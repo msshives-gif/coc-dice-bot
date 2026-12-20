@@ -13,6 +13,8 @@ from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from apps.discord_bot.creation_views import R, StepView, _base_embed, creation, render_step
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, _text, reply_error, service
 from cocbot.characters import age as age_rules
@@ -134,7 +136,7 @@ def age_step(r: R, ag_split: Optional[Sequence[Tuple[str, int]]] = None,
     return e, view
 
 
-class AgeStepView(StepView):
+class AgeStepView(Question, StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, status: str, band: Optional[age_rules.Band],
                  split: Dict[str, int], sent: Dict[str, str], undo: bool, skippable: bool):
         super().__init__(ctx, investigator_id, "age")
@@ -164,6 +166,8 @@ class AgeStepView(StepView):
         add("ag_btn_later" if status == age_rules.PENDING else "ag_btn_next", self._next, 1,
             discord.ButtonStyle.secondary if status == age_rules.PENDING else discord.ButtonStyle.primary)
 
+        self.waiting = self
+
     async def _open_split(self, interaction: discord.Interaction) -> None:
         with creation(self.ctx) as (inv_svc, _):
             inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
@@ -172,7 +176,7 @@ class AgeStepView(StepView):
     async def _write(self, interaction: discord.Interaction, fn, content_code: str, **kw) -> None:
         self.compare_first()
         try:
-            with creation(self.ctx) as (inv_svc, _):
+            with self.answering(interaction, content_code), creation(self.ctx) as (inv_svc, _):
                 fn(inv_svc)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
@@ -288,7 +292,7 @@ async def asks_first(interaction: discord.Interaction, ctx: Ctx, investigator_id
     return True
 
 
-class AgeChangeView(OwnedView):
+class AgeChangeView(Question, OwnedView):
     """Undo the applied band and save the age (with the rest of the form that asked), or keep the age."""
 
     def __init__(self, ctx: Ctx, investigator_id: int, rev: Optional[int], bio: Dict[str, object],
@@ -301,12 +305,15 @@ class AgeChangeView(OwnedView):
             b.callback = cb  # type: ignore[assignment]
             self.add_item(b)
 
+        self.ask(ctx.db_path, "sheet.undo_age", "opener", user=ctx.owner_id, channel=ctx.channel_id,
+                 investigator=investigator_id, data=dict(guild=ctx.guild_id, bio=bio, rev=rev))
+
     def redraw(self):
         return self.back()
 
     async def _change(self, interaction: discord.Interaction) -> None:
         try:
-            with service(self.ctx) as svc:
+            with self.answering(interaction, "age"), service(self.ctx) as svc:
                 before = age_rules.record(svc.get(self.ctx.owner_id, self.investigator_id)) or {}
                 svc.update_bio(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev, undo_age=True,
                                **self.bio)

@@ -21,6 +21,8 @@ from typing import List, Optional, Tuple
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns import sanity_day as SD
@@ -246,14 +248,27 @@ class SanityButtons:
         if int_button and news is not None:
             self.int_button = self._button(label("s2_btn_int", lang, 80, name=name), "🎲", self._int,
                                            discord.ButtonStyle.primary)
+            from dataclasses import asdict
+            from apps.discord_bot.questions import Decision
+            Decision(self.int_button).ask(db_path, "int", "either", user=news.user_id, campaign=campaign_id,
+                                          investigator=investigator_id, event=news.event_id, data=asdict(news))
         if mythos_event is not None:
             self.mythos_button = self._button(label("s2_btn_mythos", lang, 80), "🐙", self._mythos,
                                               discord.ButtonStyle.secondary)
+            from apps.discord_bot.questions import Decision
+            Decision(self.mythos_button).ask(db_path, "mythos", "keeper", amounts=("san",), campaign=campaign_id,
+                                             investigator=investigator_id, event=mythos_event, data=dict(name=name))
         if bouts:                       # sweep S, S4: the tables of the campaign's ruleset
             from cocbot.campaigns.sanity_bouts import bout_tables, button_code
             for key in bout_tables(ruleset or (news.ruleset if news is not None else PULP)):
                 self.bout_buttons.append(self._button(label(button_code(key), lang, 80), "🌀", self._bout(key),
                                                       discord.ButtonStyle.danger))
+        if self.bout_buttons:
+            from apps.discord_bot.questions import Decision
+            Decision(*self.bout_buttons).ask(db_path, "san.bout", "keeper", campaign=campaign_id,
+                     investigator=investigator_id, event=self.loss_event,
+                     data=dict(name=name, insanity=insanity_event, ruleset=ruleset or (news.ruleset if news else None),
+                               repeat=bool(news and news.again)))
         self.talent_event = talent_event    # batch 16 S-7 (Pulp Cthulhu p. 75): the insanity an insane talent may follow
         self.talent_button = None
         if talent_event is not None:
@@ -266,11 +281,17 @@ class SanityButtons:
             self.belief_button = self._button(label("fx17c3_firsthand", lang, 80), "📖", self._belief,
                                               discord.ButtonStyle.danger)
 
+            from apps.discord_bot.questions import Decision
+            from dataclasses import asdict
+            Decision(self.belief_button).ask(db_path, "belief.first", "either", amounts=("san",), campaign=campaign_id,
+                  investigator=investigator_id, user=news.user_id, event=news.event_id,
+                  data=dict(news=asdict(news), private=private_loss))
+
     async def _belief(self, interaction, button):
         from apps.discord_bot.belief_views import convert
         # History can undo belief while this post lives. Check its standing lines on every press.
         await convert(interaction, self._ctx(interaction), self.investigator_id, encounter=self.news,
-                      private_loss=self.private_loss)
+                      private_loss=self.private_loss, decision=button.question)
 
     def _button(self, text: str, emoji: str, cb, style) -> discord.ui.Button:
         b = discord.ui.Button(label=text, emoji=emoji, style=style)
@@ -331,27 +352,24 @@ class SanityButtons:
         self.used.add(id(b))                    # taken now: a second press while this one rolls is refused
         box: dict = {}
 
-        def judge(roll) -> None:        # batch 16 S-10: read before it is drawn, so its own post shows the reading
-            try:
-                with get_conn(self.db_path) as conn:
-                    box["res"] = SD.int_result(conn, interaction.user.id, news, roll.id, outcome(roll).regular_passed, self.lang, keeper)
-            except CharacterError as e:
-                box["error"] = e
+        def validate(tx, row):
+            SD.check_int(tx, interaction.user.id, news, keeper)
 
-        # batch 16 S-10: Luck and Push as on any roll the bot judges (its final result decides); the Keeper's press
-        # is the player's own INT check rolled for them, as the CON buttons' (pulp_next.keeper_con_roll)
+        b.question.validate_press = validate
+        def judge(roll):
+            with get_conn(self.db_path) as conn:
+                box["res"] = SD.int_result(conn, interaction.user.id, news, roll.id, outcome(roll).regular_passed,
+                                           self.lang, keeper)
+
         if keeper:
             from apps.discord_bot.pulp_next import keeper_con_roll
             from apps.discord_bot.roll_views import CheckArgs
             roll = await keeper_con_roll(interaction, self.db_path, news.campaign_id, news.investigator_id, self.lang,
-                                         judge, args=CheckArgs("INT"), line_code="b16s_keeper_rolled_int")
+                                         judge, args=CheckArgs("INT"), line_code="b16s_keeper_rolled_int", question=b.question)
         else:
-            roll = await post_check_roll(interaction, self.db_path, "INT", self.lang, dying_roll=False, judge=judge)
+            roll = await post_check_roll(interaction, self.db_path, "INT", self.lang, dying_roll=False, judge=judge, question=b.question)
         if roll is None:
             self.used.discard(id(b))
-            return
-        if "error" in box:
-            await reply_error(interaction, box["error"], self._ctx(interaction))
             return
         res = box["res"]
         await self._spent(interaction, b)
@@ -364,7 +382,7 @@ class SanityButtons:
     # --- The Mythos caused it -------------------------------------------------------------------------------------
     async def _mythos(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
         try:
-            with get_conn(self.db_path) as conn:
+            with b.question.answering(interaction, "mythos") as conn:
                 res = SD.mythos(conn, interaction.user.id, self.campaign_id, self.mythos_event)
         except CharacterError as e:
             await reply_error(interaction, e, self._ctx(interaction))
@@ -421,7 +439,7 @@ class SanityButtons:
             from cocbot.campaigns.sanity_bouts import bout_tables, claim_bout
             from cocbot.characters.service import InvalidState
             try:
-                with get_conn(self.db_path) as raw, one_tx(raw) as conn:
+                with self.bout_buttons[0].question.answering(interaction, key) as conn:
                     svc = CampaignService(conn)
                     inv = svc.entry(interaction.user.id, self.campaign_id, self.investigator_id).investigator
                     target = Target(inv, self.campaign_id, self.insanity_event,
@@ -459,7 +477,24 @@ class SanityButtons:
         return cb
 
 
-class SanityView(discord.ui.View):
+def reopened_belief(db_path, event_id, lang):
+    """A reverted conversion can be offered afresh for the original loss."""
+    from apps.discord_bot.questions import _news
+    from cocbot.campaigns.questions import get
+    with get_conn(db_path) as conn:
+        row = conn.execute("SELECT q.question_id FROM questions q JOIN campaign_events e "
+                           "ON e.belief_source=q.event_id WHERE q.kind='belief.first' AND e.event_id=? "
+                           "AND e.reverted_by_event_id IS NOT NULL ORDER BY q.question_id DESC LIMIT 1",
+                           (event_id,)).fetchone()
+        if not row:
+            return None
+        saved = get(conn, row[0])["snapshot"]["data"]
+    news = _news(saved["news"])
+    return SanityView(SanityButtons(db_path, lang, news.campaign_id, news.investigator_id, news.name, news=news,
+                                    belief=True, private_loss=saved["private"]))
+
+
+class SanityView(QuestionView):
     """A post's Sanity buttons on a view of their own."""
 
     def __init__(self, buttons: SanityButtons):
@@ -699,7 +734,7 @@ def _can_recover(entry):
     return entry.investigator.san != 0 and not any(m.bot_key == SD.PERMANENT for m in entry.conditions)
 
 
-class RecoveryOffers(discord.ui.View):
+class RecoveryOffers(QuestionView):
     """A separate row of offers so a full page of improvement buttons still fits."""
 
     def __init__(self, ctx, period, rows):
@@ -707,20 +742,25 @@ class RecoveryOffers(discord.ui.View):
         self.message = None
         for name, mark, removed in rows:
             button = discord.ui.Button(label=label("fx18z_end", ctx.lang, 80, name=name, id=mark.id))
-            button.callback = self._end(ctx, period, mark, removed)
+            from dataclasses import asdict
+            from apps.discord_bot.questions import Decision
+            question = Decision(button).ask(ctx.db_path, "recovery", "keeper", campaign=mark.campaign_id,
+                                            investigator=mark.investigator_id, channel=ctx.channel_id,
+                                            data=dict(period=period, mark=asdict(mark), removed=removed, name=name))
+            button.callback = self._end(ctx, period, mark, removed, question)
             self.add_item(button)
 
     async def on_timeout(self):
         from apps.discord_bot.pulp_next import drop_buttons
         await drop_buttons(self)
 
-    def _end(self, ctx, period, mark, removed):
+    def _end(self, ctx, period, mark, removed, question):
         async def press(interaction):
             from cocbot.characters.service import InvalidState
             from cocbot.pulp.one_tx import one_tx
             actor, cid = interaction.user.id, mark.campaign_id
             try:
-                with get_conn(ctx.db_path) as db, one_tx(db) as conn:
+                with question.answering(interaction, "end") as conn:
                     svc = CampaignService(conn)
                     entry = svc.entry(actor, cid, mark.investigator_id)
                     # Treatment may have shortened this very mark since the post.

@@ -3,7 +3,8 @@ import json
 
 import discord
 
-from cocbot.campaigns.quick_adjust import check_resources
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import CharacterError, InvalidState, InvestigatorService, refuse_if_playing, touch
 from cocbot.db.connection import get_conn
@@ -21,11 +22,12 @@ def stamp(conn, cid, iid):
         "(field IN ('hp','hit','condition') OR kind='join')", (cid, iid)).fetchone()[0]
 
 
-class ZeroChoice(discord.ui.View):
+class ZeroChoice(QuestionView):
     def __init__(self, db, lang, inv, cid, request, hits, seen, write=None, post=None, *, private=False,
-                 validate=None, source="typed"):
+                 validate=None, source="typed", projected=False):
         super().__init__(timeout=900)
         self.db, self.lang, self.inv, self.cid = db, lang, inv, cid
+        self.projected = projected
         self.request, self.hits, self.seen = str(request), hits, seen
         self.write, self.post, self.private = write, post, private
         self.validate, self.source = validate, source
@@ -51,22 +53,21 @@ class ZeroChoice(discord.ui.View):
 
     async def choose(self, it, kill):
         actor, iid, cid = it.user.id, self.inv.id, self.cid
-        # Preserve each hit's receipt for History. Only the first can kill.
-        answers = [(amount, kill and i == 0, actor) for i, (_, amount) in enumerate(self.hits)]
+        hits = self.hits
         try:
-            with get_conn(self.db) as db, one_tx(db) as tx:
-                if self.used:
-                    raise InvalidState(Msg("nb_used"))
+            with self.answering(it, "kill" if kill else "ignore") as tx:
                 if cid:
                     svc = CampaignService(tx)
                     live = svc.entry(actor, cid, iid).investigator
                     if self.validate:
-                        self.validate(tx, live)
-                    else:
-                        check_resources(live, {"hp": self.inv.hp})
+                        hits = self.validate(tx, live)
                     if (live.owner_user_id != self.inv.owner_user_id
-                            or svc.channel_rules(cid)[1].ruleset == PULP or stamp(tx, cid, iid) != self.seen):
+                            or svc.channel_rules(cid)[1].ruleset == PULP):
                         raise InvalidState(Msg("pulp_changed"))
+                    if not self.projected and stamp(tx, cid, iid) != self.seen:
+                        raise InvalidState(Msg("con1c_zero"))
+                # Preserve each hit's receipt for History. Only the first can kill.
+                answers = [(amount, kill and i == 0, actor) for i, (_, amount) in enumerate(hits)]
                 if not tx.execute("INSERT OR IGNORE INTO zero_hit_answers "
                                   "(request_id,investigator_id,campaign_id,actor_user_id,answers) VALUES (?,?,?,?,?)",
                                   (self.request, iid, cid, str(actor), json.dumps(answers))).rowcount:
@@ -74,6 +75,10 @@ class ZeroChoice(discord.ui.View):
                 if cid:
                     with states_std.rulings(tx, cid, iid, answers):
                         result = self.write(tx)
+                    if getattr(result, "adjusted_answers", None) is not None:
+                        answers = result.adjusted_answers
+                        tx.execute("UPDATE zero_hit_answers SET answers=? WHERE request_id=?",
+                                   (json.dumps(answers), self.request))
                 else:
                     from cocbot.campaigns.hits import apply
                     apply(CampaignService(tx), None, self.inv, actor, self.source, answers[0][0],
@@ -84,12 +89,12 @@ class ZeroChoice(discord.ui.View):
         self.used = True
         self.stop()
         note = render("fx18w_kill" if kill else "fx18w_ignore", self.lang,
-                      n=answers[0][0] if kill else sum(a[0] for a in answers))
+                      n=answers[0][0] if kill else sum(a[0] for a in answers)) if answers else ""
         if cid:
             await self.post(it, result, note)
         else:
             await it.response.send_message(f"**{self.inv.name}** · {note}", ephemeral=True,
-                                           view=PersonalUndo(self))
+                                           view=PersonalUndo(self, getattr(it, "channel_id", None)))
             if self.post:
                 await self.post(it, None, None)
 
@@ -108,13 +113,18 @@ def personal_offer(conn, ctx, it, raw):
     from cocbot.campaigns.hits import plan
     hit = plan(conn, None, inv, "typed", -target)
     if hit.question == "zero":
-        return ZeroChoice(ctx.db_path, ctx.lang, inv, None, it.id, [(None, hit.damage)], inv.rev, private=True)
+        view = ZeroChoice(ctx.db_path, ctx.lang, inv, None, it.id, [(None, hit.damage)], inv.rev, private=True)
+        return view.ask(ctx.db_path, "personal", "opener", user=inv.owner_user_id, investigator=inv.id,
+                        channel=ctx.channel_id, premises={"hp": 0}, prompt=view.prompt(),
+                        data=dict(request=it.id, hits=view.hits, seen=inv.rev))
 
 
-class PersonalUndo(discord.ui.View):
-    def __init__(self, choice):
+class PersonalUndo(QuestionView):
+    def __init__(self, choice, channel=None):
         super().__init__(timeout=900)
         self.choice = choice
+        self.ask(choice.db, "undo", "opener", user=choice.inv.owner_user_id, investigator=choice.inv.id,
+                 channel=channel, data=dict(request=choice.request, hits=choice.hits, seen=choice.seen))
         self.undo.label = label("fx18w_undo", choice.lang, 80)
 
     @discord.ui.button(style=discord.ButtonStyle.secondary)
@@ -122,7 +132,7 @@ class PersonalUndo(discord.ui.View):
         choice = self.choice
         iid = choice.inv.id
         try:
-            with get_conn(choice.db) as db, one_tx(db) as tx:
+            with self.answering(it, "undo") as tx:
                 live = InvestigatorService(tx).get(it.user.id, iid, include_archived=False)
                 refuse_if_playing(tx, live)
                 touch(tx, iid, choice.seen + 1)

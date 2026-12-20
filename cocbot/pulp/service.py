@@ -138,9 +138,7 @@ class CampaignRecovery:
 
 @dataclass(frozen=True)
 class PulpExpectation:
-    """DX1: what a confirmation showed (from its ``PulpPreview``): the hero, the campaign or None, the
-    Luck before and the Luck cost. An action given one refuses (``pulp_changed``), before writing
-    anything, when what it resolves differs in any of them."""
+    """The named subject, the price and the balance displayed in a preview."""
     investigator_id: int
     campaign_id: Optional[int]
     luck: int
@@ -680,7 +678,7 @@ class PulpService:
             if hero.inv.luck is None:
                 raise InvalidState(Msg("pulp_luck_unknown"))
             outcome = plan(hero, int(hero.inv.luck))
-            self._check_expected(expect, hero, outcome)
+            self._check_expected(expect, hero, outcome, all_luck=kind == "avoid_death")
             result = self._apply(actor_id, hero, kind, request_id, outcome, expect_rev=expect_rev)
             if in_tx is not None:         # fix run FX15T: what the spend pays for, in this transaction or not at all
                 from cocbot.pulp.one_tx import Shared
@@ -692,18 +690,18 @@ class PulpService:
         return result
 
     @staticmethod
-    def _check_expected(expect: Optional[PulpExpectation], hero: _Hero, outcome: Dict[str, object]) -> None:
-        """DX1, the one decision point: a confirmed action executes what its prompt displayed, or nothing.
-        The hero, the campaign (or none), the Luck before and the cost the plan charges must all equal
-        the expectation; otherwise one refusal, raised before anything is written."""
+    def _check_expected(expect: Optional[PulpExpectation], hero: _Hero, outcome: Dict[str, object],
+                        *, all_luck=False) -> None:
+        """A fixed campaign price is part of the offer. An all-Luck payment varies with the balance."""
         if expect is None:
             return
-        luck = int(hero.inv.luck)  # type: ignore[arg-type]
-        actual = PulpExpectation(hero.inv.id, hero.ctx.campaign.id if hero.ctx else None, luck,
-                                 luck - int(outcome["luck_after"]),  # type: ignore[call-overload]
-                                 outcome.get("talent_roll"), outcome.get("hardened_half"))  # type: ignore[arg-type]
-        if actual != expect:
+        campaign = hero.ctx.campaign.id if hero.ctx else None
+        if (hero.inv.id != expect.investigator_id or campaign != expect.campaign_id
+                or outcome.get("talent_roll") != expect.target_roll
+                or outcome.get("hardened_half") != expect.hardened_half):
             raise InvalidState(Msg("pulp_changed"))
+        if not all_luck and hero.inv.luck - outcome["luck_after"] != expect.cost:
+            raise InvalidState(Msg("con1c_fixed_price"))
 
     def _apply(self, actor_id: object, hero: _Hero, kind: str, request_id: Optional[object],
                outcome: Dict[str, object], request_key: Optional[str] = None,

@@ -107,7 +107,7 @@ class DeadButtonTests(unittest.TestCase):
         i = play.it(ALICE, TABLE)
         self.t.arun(self.bot.tree.get_command("rolls").callback(i, self.roll_id))
         view = i.response.calls[0][2]["view"]
-        self.assertEqual(1, len(view.children))
+        self.assertIn(view.tick_button, view.children)
         play.feed(7)
         p = play.it(ALICE, TABLE)
         self.t.arun(view.damage_buttons[0].callback(p))
@@ -117,7 +117,7 @@ class DeadButtonTests(unittest.TestCase):
             "SELECT ammo FROM investigator_weapons WHERE name='.38 revolver'")])  # no second round
         i = play.it(ALICE, TABLE)
         self.t.arun(self.bot.tree.get_command("rolls").callback(i, self.roll_id))
-        self.assertNotIn("view", i.response.calls[0][2])                       # once rolled, not offered again
+        self.assertFalse(i.response.calls[0][2]["view"].damage_buttons)  # the tick can still be answered
 
 
 if __name__ == "__main__":

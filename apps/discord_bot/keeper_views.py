@@ -12,8 +12,11 @@ from typing import Awaitable, Callable, Dict, Iterator, List, Optional, Tuple
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error
 from cocbot.campaigns.quick_adjust import refuse_if_changed
+from cocbot.campaigns.questions import absolute_values
 from cocbot.campaigns.service import RESOURCES, CampaignService, RosterEntry, resource_max, resource_value
 from cocbot.characters.service import CharacterError, InvalidState, NotFound
 from cocbot.db.connection import get_conn
@@ -186,7 +189,7 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
 
 # --- generic confirmation ----------------------------------------------------------------
 
-class ConfirmView(OwnedView):
+class ConfirmView(Question, OwnedView):
     """Two-step confirmation: the action runs only on Confirm, and is re-authorized then."""
 
     def __init__(self, ctx: Ctx, on_confirm: Callable[[discord.Interaction], Awaitable[None]],
@@ -204,6 +207,13 @@ class ConfirmView(OwnedView):
         await self._on_confirm(interaction)
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
+        if hasattr(self, "question_id"):
+            try:
+                with self.answering(interaction, "cancel", withdrawn=True):
+                    pass
+            except CharacterError as exc:
+                await reply_error(interaction, exc, self.ctx)
+                return
         await self._on_cancel(interaction)
 
 
@@ -212,12 +222,14 @@ Post = Optional[Tuple[int, str]]        # lane Un-c: (campaign, public line) to 
 
 async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: str,
                            action: Callable[[], object], back: Callable[[], Tuple[discord.Embed, discord.ui.View]],
+                           *, campaign=None, investigator=None, data=None, resources=None,
                            ) -> None:
     """Replace the panel with a confirm/cancel prompt. ``action`` returns the success text, or (text, Post)."""
 
     async def confirm(it: discord.Interaction) -> None:
         try:
-            done = action()
+            with view.answering(it, "confirm"):
+                done = action()
         except CharacterError as e:
             await reply_error(it, e, ctx)
             return
@@ -230,7 +242,12 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
         await show(it, ctx, back, content=t(ctx, "kp_cancelled"))
 
     embed = discord.Embed(description=prompt[:4000], color=discord.Color.orange())
-    await interaction.response.edit_message(content=None, embed=embed, view=ConfirmView(ctx, confirm, cancel))
+    view = ConfirmView(ctx, confirm, cancel)
+    view.ask(ctx.db_path, "console", "opener_keeper" if campaign else "opener", user=ctx.owner_id,
+             campaign=campaign, investigator=investigator, channel=ctx.channel_id, data=data,
+             prompt=prompt, typed=(data["raw"], resources) if resources else None,
+             event=data.get("event") if data else None, condition=data.get("condition") if data else None)
+    await interaction.response.edit_message(content=None, embed=embed, view=view)
 
 
 # --- roster --------------------------------------------------------------------------------
@@ -306,7 +323,7 @@ def render_request(ctx: Ctx, campaign_id: int, user_id: str) -> Tuple[discord.Em
             RequestView(ctx, campaign_id, user_id, inv.id if inv is not None else None))
 
 
-class RequestView(OwnedView):
+class RequestView(Question, OwnedView):
     def __init__(self, ctx: Ctx, campaign_id: int, user_id: str, investigator_id: Optional[int] = None):
         super().__init__(ctx)
         self.campaign_id, self.user_id = campaign_id, user_id
@@ -318,13 +335,16 @@ class RequestView(OwnedView):
             b.callback = cb  # type: ignore[assignment]
             self.add_item(b)
 
+        self.ask(ctx.db_path, "join", "opener_keeper", user=ctx.owner_id, campaign=campaign_id,
+                 investigator=investigator_id, channel=ctx.channel_id, data=dict(guild=ctx.guild_id, user=user_id))
+
     def _roster(self):
         return render_roster(self.ctx, self.campaign_id)
 
     async def _approve(self, interaction: discord.Interaction) -> None:
         from cocbot.ui.pulp_text import notes_text
         try:
-            with campaigns(self.ctx) as svc:
+            with self.answering(interaction, "approve"), campaigns(self.ctx) as svc:
                 inv = {m.user_id: i for m, i in svc.pending(interaction.user.id, self.campaign_id)}.get(self.user_id)
                 if (inv.id if inv is not None else None) != self.investigator_id:    # lane Un fix, F6
                     raise InvalidState(Msg("un_request_changed"))
@@ -355,7 +375,8 @@ class RequestView(OwnedView):
                      campaign=camp.name)
             return t(self.ctx, "kp_denied"), (self.campaign_id, post)
         await ask_confirmation(interaction, self.ctx, t(self.ctx, "kp_btn_deny") + f" — {mention(self.user_id)}?",
-                               action, self._roster)
+                               action, self._roster, campaign=self.campaign_id, investigator=self.investigator_id,
+                               data=dict(deny=self.user_id, guild=self.ctx.guild_id))
 
     async def _back(self, interaction: discord.Interaction) -> None:
         await show(interaction, self.ctx, self._roster)
@@ -435,7 +456,9 @@ class DetailView(OwnedView):
                                                              self.name))
 
     async def _remove_condition(self, interaction: discord.Interaction) -> None:
-        condition_id = int(self.remove_select.values[0])
+        await self._confirm_remove(interaction, int(self.remove_select.values[0]))
+
+    async def _confirm_remove(self, interaction, condition_id):
         labels = {o.value: o.label for o in self.remove_select.options}
 
         def action():
@@ -447,7 +470,8 @@ class DetailView(OwnedView):
             return t(self.ctx, "kp_applied"), (self.campaign_id, post)
         await ask_confirmation(interaction, self.ctx,
                                t(self.ctx, "kp_confirm_remove_condition", label=labels.get(str(condition_id), "?"),
-                                 name=self.name), action, self._detail)
+                                 name=self.name), action, self._detail, campaign=self.campaign_id,
+                               investigator=self.investigator_id, data=dict(condition=condition_id, guild=self.ctx.guild_id))
 
     async def _history(self, interaction: discord.Interaction) -> None:
         await show(interaction, self.ctx, lambda: render_history(self.ctx, self.campaign_id, self.investigator_id))
@@ -459,7 +483,50 @@ class DetailView(OwnedView):
         await show(interaction, self.ctx, lambda: render_roster(self.ctx, self.campaign_id))
 
 
-class KeeperModal(discord.ui.Modal):
+def restore_console(conn, ctx, q):
+    from apps.discord_bot.questions import resume
+    from apps.discord_bot.sanity_loss_views import TypedLoss, BoutQuestionView
+    data = q["snapshot"]["data"]
+    cid, iid, db = q["campaign_id"], q["investigator_id"], ctx.db_path
+    if "event" in data:
+        names = {int(k): v for k, v in data["names"].items()}
+        history = HistoryView(ctx, cid, iid, [], names, start=data["start"], prev=data["prev"])
+        return resume(db, q, ctx.lang, lambda it: history._confirm_revert(it, data["event"]))
+    if "deny" in data:
+        request = RequestView(ctx, cid, data["deny"], iid)
+        return resume(db, q, ctx.lang, request._deny)
+    entry = CampaignService(conn).entry(ctx.owner_id, cid, iid)
+    if "condition" in data:
+        detail = DetailView(ctx, cid, entry)
+        return resume(db, q, ctx.lang, lambda it: detail._confirm_remove(it, data["condition"]))
+    modal = AdjustModal(ctx, cid, entry)
+    expected = data.get("seen") or {**q["snapshot"]["amounts"], **q["snapshot"]["sets"]}
+    def write(tx, over=True):
+        fields = {f: v for f, v in expected.items() if over or f != "san"}
+        if fields:
+            return modal._write(tx, {f: data["raw"][f] for f in fields}, data["reason"], fields)
+    def ready(written):
+        return modal._post(*written, data["request"])
+    if q["kind"] == "bout":
+        async def announce_loss(it, out, said):
+            line, view = (said, None) if out is None else (said + "\n" + out[0], out[1])
+            await announce(it, db, cid, line, ctx.lang, view)
+        typed = TypedLoss(db, ctx.lang, data["name"], write, announce_loss, campaign_id=cid, investigator_id=iid,
+                          player_id=data["player"], san=data["san"], ready=ready, expected_bout=q["bout_id"],
+                          details=data)
+        return BoutQuestionView(typed, cid, q["bout_id"], data["name"])
+
+    async def ask(it):
+        def action():
+            with get_conn(db) as tx:
+                post, view = ready(write(tx))
+            return t(ctx, "kp_applied"), (cid, post, view)
+        await ask_confirmation(it, ctx, q["snapshot"]["prompt"], action, lambda: render_detail(ctx, cid, iid),
+                               campaign=cid, investigator=iid, resources=expected, data=data)
+    return resume(db, q, ctx.lang, ask)
+
+
+class KeeperModal(QuestionModal):
     def __init__(self, ctx: Ctx, title: str):
         super().__init__(title=title[:45], timeout=PANEL_TIMEOUT)
         self.ctx = ctx
@@ -493,17 +560,23 @@ class AdjustModal(KeeperModal):
         self.reason = discord.ui.TextInput(label=label("kp_reason", ctx.lang, 45), required=False, max_length=200)
         self.add_item(self.reason)
 
+        self.ask(ctx.db_path, "keeper.adjust", "opener_keeper", user=ctx.owner_id, campaign=campaign_id,
+                 investigator=self.investigator_id, channel=ctx.channel_id, data=dict(name=self.name, guild=ctx.guild_id,
+                 seen=getattr(self, "seen", None)))
+
     async def on_submit(self, interaction: discord.Interaction) -> None:
         actor = interaction.user.id
         reason = self.reason.value or None
         detail = lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id)  # noqa: E731
         try:
             raw = {f: ti.value for f, ti in self.inputs.items()}
-            values = parse_adjust(raw, self.seen)
-            losses = self._relative(raw, values)
-            expected = {f: self.seen[f] for f in values}   # what the form showed when it opened
             with campaigns(self.ctx) as svc:
-                refuse_if_changed(svc, actor, self.campaign_id, self.investigator_id, expected)
+                inv = svc.entry(actor, self.campaign_id, self.investigator_id).investigator
+                current = {f: resource_value(inv, f) for f in RESOURCES}
+                values = parse_adjust(raw, current)
+                refuse_if_changed(svc, actor, self.campaign_id, self.investigator_id, absolute_values(raw, self.seen))
+                expected = {f: current[f] for f in values}
+                losses = self._relative(raw, values, current)
                 changes = svc.preview_adjust(actor, self.campaign_id, self.investigator_id, values)
                 if "mp" in losses:
                     from apps.discord_bot.magic_views import ask_magic
@@ -522,14 +595,14 @@ class AdjustModal(KeeperModal):
                     from apps.discord_bot.adjust_commands import _typed_hit
                     inv = svc.entry(actor, self.campaign_id, self.investigator_id).investigator
                     if await _typed_hit(self.ctx, interaction, self.campaign_id, inv, raw, reason,
-                                        keeper=True, expected=expected, bout=bout):
+                                        keeper=True, console=True, bout=bout):
                         return
                 if bout is not None:
                     await self._ask_bout(interaction, bout, changes, zero, reason, expected)
                     return
                 if not any(c.consequential for c in changes) and not zero:
                     from cocbot.pulp.one_tx import one_tx
-                    with one_tx(svc.conn) as tx:
+                    with self.answering(interaction, "adjust") as tx:
                         done, news = self._write(tx, raw, reason, expected)
                     post, view = self._post(done, news, getattr(interaction, "id", ""))
                     await show(interaction, self.ctx, detail, content=t(self.ctx, "kp_applied"))
@@ -557,7 +630,9 @@ class AdjustModal(KeeperModal):
                 note = armour_note(conn, self.investigator_id, self.name, self.ctx.lang)
             if note:
                 lines.append(note)
-        await ask_confirmation(interaction, self.ctx, "\n".join(lines), action, detail)
+        await ask_confirmation(interaction, self.ctx, "\n".join(lines), action, detail,
+                               campaign=self.campaign_id, investigator=self.investigator_id, resources=expected,
+                               data=dict(raw=raw, reason=reason, guild=self.ctx.guild_id, request=getattr(interaction, "id", "")))
 
 
     async def _ask_bout(self, interaction: discord.Interaction, bout, changes, zero, reason, expected) -> None:
@@ -587,10 +662,14 @@ class AdjustModal(KeeperModal):
                          + ([self._zero_line(zero, self.ctx.lang)] if zero else []))
         await ask_typed_bout(interaction, TypedLoss(self.ctx.db_path, self.ctx.lang, self.name, write, post,
                                                     campaign_id=self.campaign_id, investigator_id=self.investigator_id,
-                                                    player_id=player, san=san, ready=ready),
+                                                    player_id=player, san=san, ready=ready, expected_bout=bout[0],
+                                                    details=dict(console=True, actor=actor, request=interaction.id,
+                                                        name=self.name, player=player, san=san, reason=reason,
+                                                        raw={f:self.inputs[f].value for f in expected}, seen=expected,
+                                                        guild=self.ctx.guild_id, channel=self.ctx.channel_id)),
                              self.campaign_id, bout, typed, rest=rest)
 
-    def _relative(self, raw: Dict[str, str], values: Dict[str, int]) -> Dict[str, int]:
+    def _relative(self, raw: Dict[str, str], values: Dict[str, int], current) -> Dict[str, int]:
         """A relative input (`-3`, `+2`) stops at 0 or the maximum, as `/keeper adjust`'s does (values is changed in
         place); returns the drop typed per field (for HP, the hit: all of it, where it stopped at 0)."""
         losses: Dict[str, int] = {}
@@ -600,7 +679,7 @@ class AdjustModal(KeeperModal):
                 continue
             if typed[0] == "-":
                 from cocbot.campaigns.hits import loss
-                losses[f] = loss(self.seen[f], values[f])
+                losses[f] = loss(current[f], values[f])
             top = self.maxima.get(f)
             if f == "mp":                       # A Keeper can raise MP above the maximum.
                 from cocbot.campaigns.service import MP_CEILING
@@ -616,7 +695,8 @@ class AdjustModal(KeeperModal):
         from apps.discord_bot.adjust_commands import _assess
         from cocbot.campaigns.quick_adjust import keeper_adjust
         actor = self.ctx.owner_id
-        result = keeper_adjust(tx, actor, self.campaign_id, self.investigator_id, raw, reason, expected=expected)
+        result = keeper_adjust(tx, actor, self.campaign_id, self.investigator_id, raw, reason,
+                               expected=absolute_values(raw, expected))
         return _assess(tx, actor, result, self.ctx.lang)
 
     def _post(self, result, news, key):
@@ -706,10 +786,14 @@ class ChangeModal(KeeperModal):
         for item in (self.what, self.value, self.reason):
             self.add_item(item)
 
+        self.ask(ctx.db_path, "keeper.change", "opener_keeper", user=ctx.owner_id, campaign=campaign_id,
+                 investigator=self.investigator_id, channel=ctx.channel_id, data=dict(name=self.name, guild=ctx.guild_id,
+                 seen=getattr(self, "seen", None)))
+
     async def on_submit(self, interaction: discord.Interaction) -> None:
         from cocbot.campaigns.keeper_sheet import keeper_change
         try:
-            with campaigns(self.ctx) as svc:
+            with self.answering(interaction, "change"), campaigns(self.ctx) as svc:
                 res = keeper_change(svc.conn, interaction.user.id, self.campaign_id, self.investigator_id,
                                     self.what.value, self.value.value, self.reason.value or None)
                 post = keeper_change_text(svc.conn, res, interaction.user.id, self.ctx.lang)
@@ -730,9 +814,13 @@ class ConditionModal(KeeperModal):
         self.add_item(self.label_input)
         self.add_item(self.reason)
 
+        self.ask(ctx.db_path, "keeper.condition", "opener_keeper", user=ctx.owner_id, campaign=campaign_id,
+                 investigator=self.investigator_id, channel=ctx.channel_id, data=dict(name=self.name, guild=ctx.guild_id,
+                 seen=getattr(self, "seen", None)))
+
     async def on_submit(self, interaction: discord.Interaction) -> None:
         try:
-            with campaigns(self.ctx) as svc:
+            with self.answering(interaction, "condition"), campaigns(self.ctx) as svc:
                 cond = svc.add_condition(interaction.user.id, self.campaign_id, self.investigator_id,
                                          self.label_input.value, reason=self.reason.value or None)
                 camp = svc._campaign(self.campaign_id)
@@ -790,7 +878,9 @@ class HistoryView(OwnedView):
                               getattr(self, "prev", ()))
 
     async def _revert(self, interaction: discord.Interaction) -> None:
-        event_id = int(self.revert_select.values[0])
+        await self._confirm_revert(interaction, int(self.revert_select.values[0]))
+
+    async def _confirm_revert(self, interaction, event_id):
 
         def action():
             with campaigns(self.ctx) as svc:
@@ -847,6 +937,10 @@ class HistoryView(OwnedView):
                 post += "\n" + t(self.ctx, "fx17x_reopened", id=reopened.id)
                 from apps.discord_bot.pulp_next import join_views
                 view = join_views(view, roll_view(self.ctx.db_path, reopened, reopened.investigator_name, self.ctx.lang))
+            if svc.last_belief_restored:
+                from apps.discord_bot.pulp_next import join_views
+                from apps.discord_bot.sanity_day_views import reopened_belief
+                view = join_views(view, reopened_belief(self.ctx.db_path, event_id, self.ctx.lang))
             if svc.last_fatal_roll:
                 from apps.discord_bot.pulp_next import reopened_choice, join_views
                 choice = reopened_choice(self.ctx, svc.last_fatal_roll, ev.investigator_id)
@@ -868,7 +962,9 @@ class HistoryView(OwnedView):
             heal = None if cause is None else svc._event(self.campaign_id, cause)
         if heal is not None:
             prompt += "\n" + t(self.ctx, "fx12c_revert_heal", new=heal.new_value, old=heal.old_value)
-        await ask_confirmation(interaction, self.ctx, prompt, action, self._self)
+        await ask_confirmation(interaction, self.ctx, prompt, action, self._self, campaign=self.campaign_id,
+                               investigator=self.investigator_id, data=dict(event=event_id, names=self.names,
+                               guild=self.ctx.guild_id, start=self.start, prev=self.prev))
 
     async def _refresh(self, interaction: discord.Interaction) -> None:
         await show(interaction, self.ctx, self._self)

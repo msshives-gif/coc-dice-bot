@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Iterator, Optional, Union
 
@@ -26,8 +27,25 @@ def connect(db_path: Optional[PathLike] = None) -> sqlite3.Connection:
     return conn
 
 
+_borrowed = ContextVar("borrowed_connection", default=None)
+
+
+@contextmanager
+def using_connection(db_path, conn):
+    """Let synchronous helpers for this same database join a caller's unit of work."""
+    token = _borrowed.set((str(db_path), conn))
+    try:
+        yield
+    finally:
+        _borrowed.reset(token)
+
+
 @contextmanager
 def get_conn(db_path: Optional[PathLike] = None) -> Iterator[sqlite3.Connection]:
+    shared = _borrowed.get()
+    if shared and shared[0] == str(db_path):
+        yield shared[1]
+        return
     conn = connect(db_path)
     try:
         yield conn

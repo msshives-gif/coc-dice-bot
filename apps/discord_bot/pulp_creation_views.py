@@ -13,6 +13,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from apps.discord_bot.creation_views import (
     R, StepView, _base_embed, creation, points_field_label, signed_in_set,
 )
@@ -208,7 +210,7 @@ def archetype_step(r: R, preview: Optional[str] = None, reroll: Sequence[str] = 
                                 previous_core=old)
 
 
-class ArchetypeStepView(StepView):
+class ArchetypeStepView(Question, StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, preview: Optional[pulp_data.Archetype],
                  current: Optional[pulp_data.Archetype], core: Optional[str], missing: bool, reroll: bool,
                  core_value: Optional[int], previous_core: Optional[str] = None):
@@ -254,6 +256,7 @@ class ArchetypeStepView(StepView):
                 b.callback = self._roll  # type: ignore[assignment]
                 self.roll_button = b
                 self.add_item(b)
+                self.waiting = b
             else:
                 b = discord.ui.Button(label=label("pc_btn_next_talents", lang, 80), emoji="▶️", row=2,
                                       style=discord.ButtonStyle.primary)
@@ -327,7 +330,7 @@ class ArchetypeStepView(StepView):
 
     async def _roll(self, interaction: discord.Interaction) -> None:
         try:
-            with service(self.ctx) as svc:
+            with self.roll_button.question.answering(interaction, "roll"), service(self.ctx) as svc:
                 inv = svc.roll_characteristics(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)
@@ -904,7 +907,7 @@ def render_ruleset(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "Rule
     return e, RulesetView(ctx, inv, target)
 
 
-class RulesetView(OwnedView):
+class RulesetView(Question, OwnedView):
     def __init__(self, ctx: Ctx, inv: Investigator, target: str):
         super().__init__(ctx)
         lang = ctx.lang
@@ -919,12 +922,14 @@ class RulesetView(OwnedView):
         cancel.callback = self._cancel  # type: ignore[assignment]
         self.cancel_button = cancel
         self.add_item(cancel)
+        self.ask(ctx.db_path, "sheet.ruleset", "opener", user=ctx.owner_id, investigator=inv.id,
+                 channel=ctx.channel_id, data=dict(guild=ctx.guild_id, rev=inv.rev, target=target))
 
     async def _confirm(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.views import refresh_panel
         lang = self.ctx.lang
         try:
-            with service(self.ctx) as svc:
+            with self.answering(interaction, "switch"), service(self.ctx) as svc:
                 switch = svc.switch_ruleset(self.ctx.owner_id, self.inv.id, self.target, expect_rev=self.rev)
         except CharacterError as e:
             await reply_error(interaction, e, self.ctx)

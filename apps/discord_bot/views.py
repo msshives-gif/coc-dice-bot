@@ -14,6 +14,8 @@ from typing import Dict, Iterator, Optional, Tuple
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import (CharacterError, InvestigatorService, StaleScreen, check_current, guild_scope,
                                        GLOBAL_SCOPE)
@@ -290,7 +292,8 @@ class OwnedModal(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.compare_first()
         try:
-            with service(self.ctx, atomic=self.atomic) as svc:
+            with (self.answering(interaction, "save") if hasattr(self, "question_id") else nullcontext()), \
+                    service(self.ctx, atomic=self.atomic) as svc:
                 inv = await self.apply(svc)
                 from cocbot.campaigns.keeper_sheet import follow_lines       # closing sweep P, P-1
                 notice = "\n".join(follow_lines(svc.conn, getattr(svc, "sheet_follow", None), inv.name,
@@ -396,7 +399,7 @@ class BioModal(OwnedModal):
         return render_panel(self.ctx, inv.id)
 
 
-class CharacteristicsModal(OwnedModal):
+class CharacteristicsModal(Question, OwnedModal):
     def __init__(self, ctx: Ctx, inv: Investigator, keys: Tuple[str, ...]):
         super().__init__(ctx, f"Characteristics — {inv.name}"[:45], inv.id, rev=inv.rev)
         self.inputs = {}
@@ -413,6 +416,10 @@ class CharacteristicsModal(OwnedModal):
             self.inputs[key] = ti
             self.add_item(ti)
 
+        self.ask(ctx.db_path, "sheet.characteristics", "opener", user=ctx.owner_id, investigator=inv.id,
+                 channel=ctx.channel_id, sets={"luck": inv.luck} if "LUCK" in keys else None,
+                 data=dict(rev=inv.rev, guild=ctx.guild_id, keys=keys))
+
     async def apply(self, svc: InvestigatorService) -> Investigator:
         return svc.set_characteristics(
             self.ctx.owner_id, self.investigator_id, {k: ti.value for k, ti in self.inputs.items()},
@@ -420,7 +427,7 @@ class CharacteristicsModal(OwnedModal):
         )
 
 
-class SkillModal(OwnedModal):
+class SkillModal(Question, OwnedModal):
     atomic = True  # read the current skill, write it and log any follow-up together
 
     def __init__(self, ctx: Ctx, inv: Investigator):
@@ -434,13 +441,15 @@ class SkillModal(OwnedModal):
         self.add_item(self.skill_input)
         self.add_item(self.value_input)
         self.add_item(self.base_input)
+        self.ask(ctx.db_path, "sheet.skill", "opener", user=ctx.owner_id, investigator=inv.id,
+                 channel=ctx.channel_id, data=dict(rev=inv.rev, guild=ctx.guild_id))
 
     async def apply(self, svc: InvestigatorService) -> Investigator:
         return svc.set_skill(self.ctx.owner_id, self.investigator_id, self.skill_input.value, self.value_input.value,
                              expect_rev=self.rev, base=self.base_input.value or None)
 
 
-class ResourcesModal(OwnedModal):
+class ResourcesModal(Question, OwnedModal):
     def __init__(self, ctx: Ctx, inv: Investigator):
         super().__init__(ctx, f"Current values — {inv.name}"[:45], inv.id, rev=inv.rev)
         d = inv.derived()
@@ -461,6 +470,10 @@ class ResourcesModal(OwnedModal):
         self.luck_input = _text("Luck", inv.luck, required=True, max_length=3)
         for item in (self.hp_input, self.mp_input, self.san_input, self.luck_input):
             self.add_item(item)
+
+        self.ask(ctx.db_path, "sheet.resources", "opener", user=ctx.owner_id, investigator=inv.id,
+                 sets=dict(hp=inv.hp, mp=inv.mp, san=inv.san, luck=inv.luck),
+                 channel=ctx.channel_id, data=dict(rev=inv.rev, guild=ctx.guild_id))
 
     async def apply(self, svc: InvestigatorService) -> Investigator:
         return svc.set_resources(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev, hp=self.hp_input.value,
@@ -497,7 +510,7 @@ class OwnedView(discord.ui.View):
         await reply_error(interaction, error, self.ctx)
 
 
-class EditorView(OwnedView):
+class EditorView(Question, OwnedView):
     """The investigator sheet editor: one button per step of the sheet.
 
     Laid out for a phone (LAYOUT): row 0 is the creation path in order, row 1 typing values by hand,
@@ -536,6 +549,16 @@ class EditorView(OwnedView):
                 self.remove_item(child)
             return
         self._build(ctx, inv, confirm, draft)
+        if confirm == "finish":
+            from apps.discord_bot.questions import Decision
+            Decision(self.finish_button).ask(ctx.db_path, "sheet.finish", "opener", user=ctx.owner_id,
+                investigator=inv.id, channel=ctx.channel_id, data=dict(guild=ctx.guild_id, rev=inv.rev,
+                confirm=confirm, in_campaign=in_campaign))
+        if self.roll_button in self.children:
+            from apps.discord_bot.questions import Decision
+            Decision(self.roll_button).ask(ctx.db_path, "sheet.roll", "opener", user=ctx.owner_id, investigator=inv.id,
+                                           channel=ctx.channel_id, data=dict(guild=ctx.guild_id, rev=inv.rev,
+                                           confirm=confirm, in_campaign=in_campaign))
         self._lay_out()
         if not draft and not inv.believer:
             self.belief_button = discord.ui.Button(label=_label("fx17c3_choose", ctx.lang, 80), row=3)
@@ -669,7 +692,7 @@ class EditorView(OwnedView):
                 view.roll_button.label = label("pc_btn_roll_anyway", self.ctx.lang, EditorView.LABEL_MAX)
             await interaction.response.edit_message(content=content, embed=embed, view=view)
             return
-        with service(self.ctx) as svc:
+        with button.question.answering(interaction, "roll"), service(self.ctx) as svc:
             inv = svc.roll_characteristics(self.ctx.owner_id, inv.id, expect_rev=self.rev)
         if inv.is_pulp:
             from apps.discord_bot.pulp_creation_views import rolled_text
@@ -765,7 +788,7 @@ class EditorView(OwnedView):
                     content += "\n❌ " + localize(age, self.ctx.lang)
             await interaction.response.edit_message(content=content[:2000], embed=embed, view=view)
             return
-        with service(self.ctx) as svc:      # batch 16, lane I: the press after the warning confirms an import's warnings
+        with button.question.answering(interaction, "finish"), service(self.ctx) as svc:
             inv = svc.finalize(self.ctx.owner_id, self.inv.id, confirm_unspent=bool(fresh.imported_sheet),
                                expect_rev=self.rev)
             saved = svc.finish_copy
@@ -986,7 +1009,7 @@ def join_offers(conn, user_id: object, channel_id: Optional[object], inv: Invest
     return [c for c in found if svc.role_of(c.id, user_id) not in KEEPER_ROLES]
 
 
-class JoinOfferView(OwnedView):
+class JoinOfferView(Question, OwnedView):
     """One "Join <campaign>" button per offered campaign: what ``/campaign join`` does with this investigator."""
 
     def __init__(self, ctx: Ctx, investigator_id: int, campaigns: list):
@@ -996,15 +1019,18 @@ class JoinOfferView(OwnedView):
         for camp in campaigns:
             b = discord.ui.Button(label=label("un_btn_join", ctx.lang, 80, campaign=camp.name),
                                   style=discord.ButtonStyle.primary, emoji="🎲")
-            b.callback = self._joiner(camp.id)  # type: ignore[assignment]
+            from apps.discord_bot.questions import Decision
+            question = Decision(b).ask(ctx.db_path, "join.offer", "opener", user=ctx.owner_id, investigator=investigator_id,
+                                       channel=ctx.channel_id, data=dict(campaign=camp.id, guild=ctx.guild_id))
+            b.callback = self._joiner(camp.id, question)  # type: ignore[assignment]
             self.add_item(b)
 
-    def _joiner(self, campaign_id: int):
+    def _joiner(self, campaign_id: int, question):
         async def join(interaction: discord.Interaction) -> None:
             from apps.discord_bot.campaign_cog import join_action
             from apps.discord_bot.keeper_views import announce
             try:
-                with get_conn(self.ctx.db_path) as conn:
+                with question.answering(interaction, campaign_id) as conn:
                     text, post = join_action(conn, self.ctx.owner_id, campaign_id, self.investigator_id,
                                              self.ctx.lang)
             except CharacterError as e:

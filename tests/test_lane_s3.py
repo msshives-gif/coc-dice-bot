@@ -293,6 +293,11 @@ class LaneS3Tests(rs.RsBase):
         self.assertEqual(self.values(self.bob_id)[0], 1)
         self.assertEqual(set(self.states()), {"major_wound", "unconscious_zero", "stabilised"})
         press(choice.other, KEEPER)
+        self.assertFalse(self.q("SELECT 1 FROM campaign_events WHERE kind='fx17c2_spared'"))
+        from apps.discord_bot.pulp_next import reopened_choice
+        from apps.discord_bot.views import Ctx
+        fresh = reopened_choice(Ctx(self.db, KEEPER, None, "en", LAMP_CH), choice.pick.roll_id, self.bob_id)
+        press(fresh.other, KEEPER)
         self.assertTrue(self.q("SELECT 1 FROM campaign_events WHERE kind='fx17c2_spared'"))
 
     def test_dying_stabilised_treated(self):

@@ -16,6 +16,9 @@ async def ask_appearance(db_path, interaction, args, lang, pending: KeeperPicks,
     text, view = keeper_request(db_path, pending.plan, pending.ask, args, roller=interaction.user.id,
                                 display_name=interaction.user.display_name, lang=lang, guild_id=interaction.guild_id,
                                 channel_id=interaction.channel_id, request_id=interaction.id)
+    from cocbot.campaigns.questions import revise
+    with get_conn(db_path) as conn:
+        revise(conn, view.question_id, appearance=modal.parent.roll_id if modal else None)
     view.resume = partial(_resume, modal)
     await interaction.response.send_message(text, view=view)
     view.sent()

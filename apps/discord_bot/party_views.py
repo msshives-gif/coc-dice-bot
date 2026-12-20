@@ -22,6 +22,8 @@ from typing import Dict, List, Optional, Tuple
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, OwnedView, reply_error
 from cocbot.campaigns.party import Readout, Row, readout
 from cocbot.campaigns.service import KEEPER_ROLES, CampaignService
@@ -484,7 +486,7 @@ class ReadoutView(OwnedView):
             await send_parts(interaction.response.send_message, later, view.text(), view, allowed_mentions=mentions)
 
 
-class PromptView(discord.ui.View):
+class PromptView(QuestionView):
     """The public roll prompt: Roll, once per prompted player, runs that player's own /check."""
 
     def __init__(self, bot, db_path: str, ro: Readout, keeper_id: object, rows: List[Row], difficulty: str, bp: int,
@@ -511,6 +513,29 @@ class PromptView(discord.ui.View):
                                              style=discord.ButtonStyle.primary)
         self.roll_button.callback = self._roll  # type: ignore[assignment]
         self.add_item(self.roll_button)
+        self.questions = {}
+        if type(self) is PromptView and loss:
+            self.prepare()
+
+    def prepare(self, award=None):
+        from dataclasses import asdict
+        from apps.discord_bot.questions import Decision
+        from cocbot.campaigns.service import CampaignService
+        group = None
+        with get_conn(self.db_path) as conn:
+            svc = CampaignService(conn)
+            for uid, row in self.prompted.items():
+                p = svc._participant(self.ro.campaign_id, row.investigator_id)
+                if not p:
+                    continue
+                inv = svc._view(p)
+                field = "luck" if self.ro.luck else "san"
+                data = dict(readout=asdict(self.ro), keeper=self.keeper_id, award=award, loss=self.loss,
+                            creature=self.creature, group=group, difficulty=self.difficulty, bp=self.bp)
+                offer = Decision(self.roll_button).ask(self.db_path, "party", "either", campaign=self.ro.campaign_id,
+                            user=uid, investigator=inv.id, amounts={field: getattr(inv, field)}, data=data)
+                self.questions[uid] = offer
+                group = group or offer.question_id
 
     async def on_timeout(self) -> None:
         from apps.discord_bot.pulp_next import drop_buttons
@@ -662,7 +687,7 @@ class PromptView(discord.ui.View):
         from apps.discord_bot.roll_views import CheckArgs
         from apps.discord_bot.weapon_pick_views import picking
         row = self.prompted[uid]
-        plain = self.bot.tree.get_command("check").extras["plain_check"]
+        plain = (self.bot or interaction.client).tree.get_command("check").extras["plain_check"]
         lang = _lang(self.db_path, interaction)
         notes: list = []
 
@@ -674,7 +699,8 @@ class PromptView(discord.ui.View):
                 return
             self.rolled[uid] = None                     # a second press while this one runs is refused
             try:
-                await plain(it, a, stored=lambda roll: self._stored(uid, row, roll, it, notes))
+                await plain(it, a, stored=lambda roll: self._stored(uid, row, roll, it, notes),
+                            **({"question": self.questions[uid]} if uid in self.questions else {}))
             finally:
                 if self.rolled.get(uid, 0) is None:     # /check refused it and said why: the player may press again
                     del self.rolled[uid]
@@ -754,7 +780,7 @@ class PromptView(discord.ui.View):
             roll = None
             try:
                 roll = await keeper_con_roll(it, self.db_path, int(self.ro.campaign_id), int(row.investigator_id), lang,
-                                             judge=judged, dying_roll=True, args=a)
+                                             judge=judged, dying_roll=True, args=a, question=self.questions.get(uid))
             finally:
                 if self.rolled.get(uid, 0) is None:
                     del self.rolled[uid]
@@ -846,6 +872,7 @@ class AwardPromptView(PromptView):
                  down: List[Row], cannot: List[Row], lang: str):
         super().__init__(bot, db_path, ro, keeper_id, rows, "regular", 0, None, False, down, cannot, lang)
         self.award = award_text
+        self.prepare(award_text)
         self.results: Dict[str, str] = {}               # user id -> the hero's line on the post (in the post's language)
         self.roll_button.label = label("b16n_btn_roll_award", lang, 80)
         self.roll_button.emoji = "🎁"
@@ -917,7 +944,7 @@ class AwardPromptView(PromptView):
         self.rolled[uid] = None                         # a second press while this one runs is refused
         try:
             from cocbot.pulp.one_tx import one_tx
-            with get_conn(self.db_path) as db, one_tx(db) as conn:
+            with self.questions[uid].answering(interaction, "award") as conn:
                 got = award(conn, actor, int(self.ro.campaign_id), int(row.investigator_id), uid, self.award,
                             luck=self.ro.luck)
         except CharacterError as e:
@@ -950,7 +977,7 @@ def award_line(got, lang: str, by: Optional[str] = None) -> str:
     return line
 
 
-class KeeperWhichView(discord.ui.View):
+class KeeperWhichView(QuestionView):
     """Batch 15 J-4: which prompted player a Keeper's press rolls for (those not yet rolled); answered once."""
 
     def __init__(self, prompt_view: PromptView, waiting: List[str], prompt, lang: str):

@@ -148,7 +148,7 @@ def convert(db, actor, iid, channel, lang, *, encounter: Optional[SD.News] = Non
         source = 0
         svc = CampaignService(conn)
         if encounter is None:
-            if confirmed != now:
+            if confirmed is None or confirmed.campaign != cid:
                 raise InvalidState(Msg("fx17c3_stale"))
         else:
             source = encounter.event_id
@@ -161,7 +161,7 @@ def convert(db, actor, iid, channel, lang, *, encounter: Optional[SD.News] = Non
             if svc.later_belief(iid, source):
                 raise InvalidState(Msg("fx17c3_stale"))
             if luck is not None:
-                if luck != PendingLuck(now, source):
+                if luck.source != source or luck.price.campaign != cid:
                     raise InvalidState(Msg("fx17c3_stale"))
             elif _can_reduce(conn, source, iid):
                 return PendingLuck(now, source)
@@ -171,7 +171,7 @@ def convert(db, actor, iid, channel, lang, *, encounter: Optional[SD.News] = Non
         if source and bout and bout[0] >= source:
             bout = None
         if pending is not None:
-            if not bout or pending.event != bout[0] or pending.price != now:
+            if not bout or pending.event != bout[0] or pending.price.campaign != cid:
                 raise InvalidState(Msg("fx17c3_stale"))
             svc.require_keeper(keeper, cid)
             if not over:

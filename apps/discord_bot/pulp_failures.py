@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.characters.service import CharacterError, InvalidState
@@ -17,7 +19,7 @@ from cocbot.ui.pulp_text import data_lang, talent_display
 from cocbot.campaigns.hits import can_resist, plan as hit_plan
 
 
-class HitChoice(discord.ui.View):
+class HitChoice(QuestionView):
     """One claim shared by both buttons. The source writer rechecks its own target and
     calls reduce once for each hit after armour. Post only after the entire press commits."""
 
@@ -25,7 +27,7 @@ class HitChoice(discord.ui.View):
         super().__init__(timeout=900)
         self.db_path, self.lang, self.cid = db_path, lang, cid
         self.iid, self.owner, self.name = inv.id, inv.owner_user_id, inv.name
-        self.hp, self.owner_only = inv.hp, owner_only
+        self.owner_only = owner_only
         self.offer_id, self.write, self.post = str(offer_id), write, post
         self.private = private or cid is None
         self.resist.label = label("fx17d2_con", lang, 80)
@@ -47,20 +49,17 @@ class HitChoice(discord.ui.View):
         from cocbot.pulp.table_effects import halved
         notes = []
         try:
-            with get_conn(self.db_path) as db, one_tx(db) as tx:
+            with self.answering(interaction, "resist" if resist else "take") as tx:
                 if self.owner_only and str(interaction.user.id) != str(self.owner):
                     raise InvalidState(Msg("nb_not_yours"))
                 plan = F.hit_plan(tx, interaction.user.id, self.owner, self.iid, self.cid,
                                   interaction.guild_id, interaction.channel_id, private=self.private)
                 inv = plan.target.investigator
-                from cocbot.campaigns.quick_adjust import check_resources
                 if not can_resist(tx, inv, self.cid):
                     raise InvalidState(Msg("pulp_changed"))
                 if not tx.execute("INSERT OR IGNORE INTO hit_choices(offer_id,request_id) VALUES (?,?)",
                                   (self.offer_id, str(interaction.id))).rowcount:
                     raise InvalidState(Msg("nb_used"))
-
-                check_resources(inv, {"hp": self.hp})
 
                 def reduce(amount):
                     if not resist or not amount:
@@ -131,12 +130,13 @@ def write_wound(tx, hero, damage, guild, channel, *, reserve=None, off=0, reduce
     return res if r.damage else None
 
 
-def wound_choice(db_path, lang, hero, damage, interaction, *, reserve=None, lead=None, off=0):
+def wound_choice(db_path, lang, hero, damage, interaction, *, reserve=None, lead=None, off=0, payment=None, absorbed=0):
     from apps.discord_bot.adjust_commands import post_result
     cid = hero.ctx.campaign.id if hero.ctx else None
 
     def write(tx, inv, reduce):
-        return write_wound(tx, hero, damage, guild, channel, reserve=reserve, off=off, reduce=reduce)
+        from dataclasses import replace
+        return write_wound(tx, replace(hero, inv=inv), damage, guild, channel, reserve=reserve, off=off, reduce=reduce)
 
     async def post(it, result, note):
         note = "\n".join(filter(None, (lead, note)))
@@ -149,7 +149,11 @@ def wound_choice(db_path, lang, hero, damage, interaction, *, reserve=None, lead
             await post_result(db_path, it, result, lang, said=note or None, first_hit=reserve is None)
 
     guild, channel = interaction.guild_id, interaction.channel_id
-    return HitChoice(db_path, lang, hero.inv, cid, interaction.id, write, post)
+    view = HitChoice(db_path, lang, hero.inv, cid, interaction.id, write, post)
+    return view.ask(db_path, "wound", "either", user=hero.inv.owner_user_id, campaign=cid,
+                    investigator=hero.inv.id, channel=channel, amounts={"hp": hero.inv.hp},
+                    data=dict(guild=guild, request=interaction.id, damage=damage, off=off, lead=lead,
+                              receipt=reserve is not None, payment=payment, absorbed=absorbed), prompt=view.prompt(damage - off))
 
 
 def result_line(conn, roll, lang):
@@ -191,11 +195,41 @@ def opposed_cost(conn, roll, lang):
     return [f"#{roll.id} · {roll.investigator_name} · {line}" for line in lines]
 
 
+def injury_choice(parent, live, actor, request, damage, inv, tx, message):
+    from apps.discord_bot.adjust_commands import post_result
+    from apps.discord_bot.pulp_next import _redraw_roll
+    cid = live.campaign_id
+    def write(db, target, reduce):
+        return F.apply(db, live.id, actor, request, expected=damage, reduce=reduce)
+
+    async def post(it, result, note):
+        if result is None:
+            await it.response.send_message(note + "\n" + render("fx18p_zero", parent.lang))
+        else:
+            await post_result(parent.db_path, it, result, parent.lang, said=note, first_hit=True)
+        await _redraw_roll(parent, message)
+
+    choice = HitChoice(parent.db_path, parent.lang, inv, cid, request, write, post)
+    choice.ask(parent.db_path, "injury", "either", user=inv.owner_user_id, campaign=cid,
+               investigator=inv.id, roll=live.id, amounts={"hp": inv.hp}, tx=tx,
+               data=dict(request=request, damage=damage, actor=actor))
+    return choice
+
+
 def injury_button(parent, roll, damage):
     personal = roll.campaign_id is None
     key = "fx18p_apply" if personal or outcome(roll).passed else "fx17d2_apply"
     button = discord.ui.Button(style=discord.ButtonStyle.danger,
                                label=label(key, parent.lang, 80, damage=damage, hero=roll.investigator_name))
+
+    from apps.discord_bot.questions import Decision
+    from cocbot.db import repo_investigators as repo
+    with get_conn(parent.db_path) as conn:
+        inv = repo.get(conn, roll.investigator_id)
+    question = Decision(button).ask(parent.db_path, "apply.injury", "either" if roll.subject_key == "CON" else "keeper",
+                                    roll=roll.id, user=roll.user_id, campaign=roll.campaign_id,
+                                    investigator=roll.investigator_id, amounts={"hp": inv.hp} if inv else None,
+                                    data=dict(damage=damage))
 
     async def press(interaction):
         from apps.discord_bot.adjust_commands import post_result
@@ -204,7 +238,7 @@ def injury_button(parent, roll, damage):
         actor = interaction.user.id
         choice = None
         try:
-            with get_conn(parent.db_path) as conn, one_tx(conn) as tx:
+            with question.answering(interaction, "apply") as tx:
                 if roll.subject_key != "CON":
                     from cocbot.campaigns.service import CampaignService
                     from cocbot.rolls.service import RollService
@@ -214,17 +248,8 @@ def injury_button(parent, roll, damage):
                     cid = live.campaign_id
                     inv = CampaignService(tx).entry(actor, cid, live.investigator_id).investigator
                     if hit_plan(tx, cid, inv, "injury", damage).question == "resist":
-                        def write(db, target, reduce):
-                            return F.apply(db, live.id, actor, interaction.id, expected=damage, reduce=reduce)
-
-                        async def post(it, result, note):
-                            if result is None:
-                                await it.response.send_message(note + "\n" + render("fx18p_zero", parent.lang))
-                            else:
-                                await post_result(parent.db_path, it, result, parent.lang, said=note, first_hit=True)
-                            await _redraw_roll(parent, interaction.message)
-
-                        choice = HitChoice(parent.db_path, parent.lang, inv, cid, interaction.id, write, post)
+                        choice = injury_choice(parent, live, actor, interaction.id, damage, inv, tx,
+                                               getattr(interaction, "message", None))
                 if choice is None:
                     res = F.apply(tx, parent.roll_id, actor, interaction.id, expected=damage,
                                   guild=interaction.guild_id, channel=interaction.channel_id)
@@ -232,7 +257,7 @@ def injury_button(parent, roll, damage):
             await _reply(interaction, _err(e, parent.lang))
             return
         if choice:
-            await interaction.response.send_message(choice.prompt(damage), view=choice)
+            await choice.present(interaction, choice.prompt(damage))
             return
         if personal:
             await personal_post(parent.db_path, interaction, roll.investigator_id, roll.investigator_name,
@@ -244,13 +269,13 @@ def injury_button(parent, roll, damage):
     return button
 
 
-def con_view(db_path, hero, damage, lang, preview_id):
+def con_view(db_path, hero, damage, lang, preview_id, *, guild=None, channel=None):
     """The private wound preview is for one hero and one amount. The check has ordinary Luck and Push."""
     if not damage or F.CON not in hero.inv.talents:
         return None
     cid = hero.ctx.campaign.id if hero.ctx else None
     iid = hero.inv.id
-    view = discord.ui.View(timeout=900)
+    view = QuestionView(timeout=900)
     button = discord.ui.Button(label=label("fx17d2_con", lang, 80), style=discord.ButtonStyle.primary)
 
     async def press(interaction):
@@ -258,7 +283,7 @@ def con_view(db_path, hero, damage, lang, preview_id):
         from apps.discord_bot.roll_views import _reply, roll_embed, roll_view
         user, guild, channel = interaction.user.id, interaction.guild_id, interaction.channel_id
         try:
-            with get_conn(db_path) as conn, one_tx(conn) as tx:
+            with view.answering(interaction, "roll") as tx:
                 owner = hero.inv.owner_user_id
                 plan = F.hit_plan(tx, user, owner, iid, cid, guild, channel)
                 out = RollTalentService(tx).check(plan, owner, guild_id=guild, channel_id=channel, declare=F.CON,
@@ -278,4 +303,6 @@ def con_view(db_path, hero, damage, lang, preview_id):
                                                             ephemeral=cid is None, **kwargs))
     button.callback = press
     view.add_item(button)
-    return view
+    return view.ask(db_path, "preview", "either", user=hero.inv.owner_user_id, campaign=cid, investigator=iid,
+                    channel=channel, amounts={"hp": hero.inv.hp},
+                    data=dict(damage=damage, request=preview_id, guild=guild))

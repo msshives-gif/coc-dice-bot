@@ -10,6 +10,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from apps.discord_bot.creation_views import (
     R, SpecNameView, StepView, _base_embed, _carry, _merge_pending, _receipt_names, creation, points_field_label,
     signed_in_set, spec_lines, spec_options,
@@ -158,7 +160,7 @@ def package_screen(r: R, check, ppage: int = 0, alloc_page: int = 0, mode: str =
                           families, named, named_specs)
 
 
-class PackageView(StepView):
+class PackageView(Question, StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, current: Optional[str], keys: List[str], ppage: int, pages: int,
                  names: Dict[str, str], values, left: Optional[int], alloc_page: int, mode: str,
                  families: Sequence[str], named: Sequence[str], named_specs: Sequence[Tuple[str, str, str]]):
@@ -200,6 +202,8 @@ class PackageView(StepView):
             self.add_buttons.append(b)
             self.add_item(b)
 
+        self.waiting = self
+
     def _state(self, **kw) -> dict:
         state = dict(screen="package", apage=self.ppage, page=self.alloc_page, mode=self.mode, named=self.named,
                      named_specs=self.named_specs)
@@ -238,7 +242,7 @@ class PackageView(StepView):
             await interaction.response.send_modal(MythosModal(self))
             return
         try:
-            with creation(self.ctx) as (_, svc):
+            with self.answering(interaction, value), creation(self.ctx) as (_, svc):
                 service = xp.ExperienceService(svc.conn)
                 if value == NONE:
                     service.drop(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev)
@@ -309,7 +313,7 @@ class PackageView(StepView):
 
     async def mythos(self, interaction: discord.Interaction, value: str, believer: bool) -> None:
         try:
-            with creation(self.ctx) as (_, svc):
+            with self.answering(interaction, value), creation(self.ctx) as (_, svc):
                 inv = xp.ExperienceService(svc.conn).take_mythos(self.ctx.owner_id, self.investigator_id, value,
                                                                  believer, expect_rev=self.rev)
                 t = xp.taken(svc.conn, inv)

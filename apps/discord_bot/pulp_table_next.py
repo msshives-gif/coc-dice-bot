@@ -24,6 +24,8 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from apps.discord_bot.views import PANEL_TIMEOUT, Ctx, reply_error
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.quick_adjust import QuickChange, find_investigator, keeper_adjust, quick_adjust
@@ -211,7 +213,7 @@ class PendingBout:
 def apply_changes(db_path: str, actor_id: object, target: Target, changes: Sequence[TE.Change], reason: str,
                   lang: str, views: Optional[list] = None, halve_from: Optional[int] = None,
                   insanity: Optional[int] = None, previous_event=None, *, channel=None, bout=None, over=None,
-                  tx=None, reduce=None, expected=None
+                  tx=None, reduce=None
                   ) -> str | PendingBout:
     """T3: write the changes and return the text to post. In a campaign: current values through `keeper_adjust` (the
     actor must be one of its Keepers; logged in its history), POW through the sheet's writer and a history line.
@@ -288,7 +290,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                     receipt = hits.plan(conn, target.campaign_id, inv, "table", -int(raw["hp"]), reduce=reduce)
                     raw["hp"] = f"-{receipt.damage}"
                 res = keeper_adjust(conn, actor_id, target.campaign_id, inv.id, raw, reason[:200],
-                                    planned=receipt, expected=expected,
+                                    planned=receipt,
                                     rolled=True, source="battered" if halving else "table")
                 if halving and res.hp_event_id is not None:
                     conn.execute("INSERT INTO battered_applications(hp_event_id,previous_event,condition_id,fallback_hp) "
@@ -333,7 +335,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
                 if q.loss:
                     kind = "battered" if halving else "table"
                     receipt = hits.apply(CampaignService(conn), None, inv, actor_id, kind, q.loss,
-                                         target=q.new, expected=expected or {"hp": q.old}, reduce=reduce, touch=True)
+                                         target=q.new, expected={"hp": q.old}, reduce=reduce, touch=True)
                     if receipt.question:
                         raise InvalidState(Msg("pulp_changed"))
                     values.pop("hp")
@@ -383,7 +385,7 @@ def apply_changes(db_path: str, actor_id: object, target: Target, changes: Seque
     return finish if tx is not None else finish()
 
 
-class PickModal(discord.ui.Modal):
+class PickModal(QuestionModal):
     """T4: the Keeper names the phobia or mania (one line); the condition is added on submit."""
 
     def __init__(self, parent: "TableNextView", button: discord.ui.Button, pick: str, room: int):
@@ -397,7 +399,7 @@ class PickModal(discord.ui.Modal):
         await self.parent.add_condition(interaction, self.button, str(self.line.value))
 
 
-class TableNextView(discord.ui.View):
+class TableNextView(QuestionView):
     """The next steps on one table result; each button works once (held in memory, as the other next-step buttons)."""
 
     def __init__(self, db_path: str, lang: str, target: Target, entry: "data.TableEntry",
@@ -446,6 +448,18 @@ class TableNextView(discord.ui.View):
                 b = self._button(label("nt_btn_talent", lang, 80, talent=name, name=target.name), "✨",
                                  self._talent(key, kind), discord.ButtonStyle.success)
                 self.talent_buttons.append(b)
+
+        from apps.discord_bot.questions import Decision
+        from dataclasses import asdict
+        self.bout_data = dict(table=entry.name, low=entry.low, rolled=[asdict(r) for r in rolled],
+                              insanity=target.insanity_event, repeat=target.repeat_loss,
+                              hp=self.halve_from, mark=self.insanity_at_roll, values=self._hit_values())
+        for item, kind in ((self.apply_button, "table"), (self.condition_button, "table.mark")):
+            if item:
+                Decision(item).ask(db_path, kind, "keeper" if target.campaign_id else "opener",
+                                   campaign=target.campaign_id, investigator=target.inv.id,
+                                   user=target.inv.owner_user_id, data=self.bout_data,
+                                   amounts=self._hit_values() if kind == "table" else None)
 
     @property
     def offers(self) -> bool:
@@ -505,7 +519,6 @@ class TableNextView(discord.ui.View):
                    channel_id=getattr(interaction, "channel_id", None))
 
     # --- T3 -------------------------------------------------------------------------------------------------------
-    unanswered = "fx18f4_unanswered"
 
     async def _answer_bout(self, interaction, question, over):
         await self._apply(interaction, self.apply_button, question, over)
@@ -514,14 +527,13 @@ class TableNextView(discord.ui.View):
         return {c.field: resource_value(self.target.inv, c.field) for c in self.changes
                 if c.field in ("hp", "mp", "san", "luck")}
 
-    async def _hit(self, interaction, button, damage):
+    def hit_offer(self, interaction, button, damage):
         """Ask before writing the table result. Keep the original Keeper as actor."""
         from apps.discord_bot.pulp_failures import HitChoice
         from apps.discord_bot.zero_hit import ZeroChoice, stamp
         from apps.discord_bot.pulp_next import join_views
         from apps.discord_bot.sanity_day_views import send_parts
         from cocbot.campaigns.hits import plan
-        from cocbot.campaigns.quick_adjust import check_resources
         from cocbot.db import repo_investigators as repo
         cid, iid, actor = self.target.campaign_id, self.target.inv.id, interaction.user.id
         views = []
@@ -529,8 +541,10 @@ class TableNextView(discord.ui.View):
         def write(tx, live=None, reduce=None):
             if id(button) in self.used:
                 raise InvalidState(Msg("nb_used"))
+            from cocbot.campaigns.questions import finish
+            finish(tx, button.question.question_id, "answered", tx.presser, "apply")
             return apply_changes(self.db_path, actor, self.target, self.changes, self.entry.name, self.lang,
-                                 views, channel=interaction.channel_id, tx=tx, reduce=reduce, expected=seen)
+                                 views, channel=interaction.channel_id, tx=tx, reduce=reduce)
 
         async def post(it, finish, note):
             self.used.add(id(button))
@@ -545,8 +559,7 @@ class TableNextView(discord.ui.View):
             inv = (CampaignService(conn).entry(actor, cid, iid).investigator if cid else repo.get(conn, iid))
             if not inv or inv.owner_user_id != self.target.inv.owner_user_id:
                 raise InvalidState(Msg("pulp_changed"))
-            seen = self._hit_values()
-            check_resources(inv, seen)
+            seen = self.bout_data["values"]
             receipt = plan(conn, cid, inv, "table", damage)
             if receipt.question == "resist":
                 view = HitChoice(self.db_path, self.lang, inv, cid, interaction.id, write, post)
@@ -557,8 +570,12 @@ class TableNextView(discord.ui.View):
                 text = view.prompt()
             else:
                 return False
-        await interaction.response.send_message(text, view=view, ephemeral=cid is None)
-        return True
+        view.ask(self.db_path, "table.hit", "either" if receipt.question == "resist" else "keeper" if cid else "opener",
+                 user=inv.owner_user_id, campaign=cid, investigator=iid, channel=interaction.channel_id,
+                 premises={"hp": 0} if receipt.question == "zero" else None, amounts=seen,
+                 data=dict(damage=damage, actor=actor, request=interaction.id,
+                 parent=button.question.question_id, stamp=getattr(view, "seen", None)), prompt=text)
+        return view, text
 
     async def _apply(self, interaction: discord.Interaction, b: discord.ui.Button, question=None, over=None) -> None:
         from apps.discord_bot.sanity_loss_views import BoutQuestionView
@@ -571,22 +588,28 @@ class TableNextView(discord.ui.View):
             if id(b) in self.used:
                 raise InvalidState(Msg("nb_used"))
             damage = next((-c.delta for c in self.changes if c.field == "hp" and not c.halve and c.delta < 0), 0)
-            if damage and await self._hit(interaction, b, damage):
+            offer = self.hit_offer(interaction, b, damage) if damage else None
+            if offer:
+                view, prompt = offer
+                await interaction.response.send_message(prompt, view=view, ephemeral=cid is None)
                 return
-            text = apply_changes(self.db_path, interaction.user.id, self.target, self.changes, self.entry.name,
-                                 self.lang, views, halve_from=self.halve_from, insanity=self.insanity_at_roll,
-                                 previous_event=self.previous_event, channel=interaction.channel_id,
-                                 bout=question.bout_event if question else None, over=over,
-                                 expected=self._hit_values() if damage else None)
+            decision = question or b.question
+            with decision.answering(interaction, "apply" if not question else "over" if over else "still") as tx:
+                text = apply_changes(self.db_path, interaction.user.id, self.target, self.changes, self.entry.name,
+                                     self.lang, views, halve_from=self.halve_from, insanity=self.insanity_at_roll,
+                                     previous_event=self.previous_event, channel=interaction.channel_id,
+                                     bout=question.bout_event if question else None, over=over, tx=tx)
+            if callable(text):
+                text = text()
         except CharacterError as e:
             await reply_error(interaction, e, self._ctx(interaction))
             return
         if isinstance(text, PendingBout):
             view = BoutQuestionView(self, cid, text.event, self.target.name, answer=self._answer_bout)
-            view.asked = interaction
-            await interaction.response.send_message(
+            view.source_press = interaction
+            await view.present(interaction,
                 render("fx18f4_table", self.lang, name=self.target.name, bout=text.label, loss=text.loss),
-                view=view, ephemeral=True)
+                ephemeral=True)
             return
         self.used.add(id(b))  # all questions on this result share its one Apply
         from apps.discord_bot.pulp_next import join_views
@@ -598,7 +621,7 @@ class TableNextView(discord.ui.View):
             text = said + "\n" + text
             first = interaction.followup.send
         await send_parts(first, interaction.followup.send, text, join_views(*views), ephemeral=cid is None)
-        await self._done(question.asked if question else interaction, b)
+        await self._done(getattr(question, "source_press", None) if question else interaction, b)
 
     # --- batch 16 S-7: Robbed's Luck roll ------------------------------------------------------------------------
     async def _robbed(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
@@ -697,7 +720,7 @@ class TableNextView(discord.ui.View):
         text = TE.condition_label(base, picked, None if self.entry.condition.pick else self._length())
         self.used.add(id(b))
         try:
-            with get_conn(self.db_path) as conn:
+            with b.question.answering(interaction, "condition") as conn:
                 condition = CampaignService(conn).add_condition(interaction.user.id, self.target.campaign_id,
                                                                 self.target.inv.id, text)
         except CharacterError as e:
@@ -739,6 +762,27 @@ class TableNextView(discord.ui.View):
             await ask_choice(interaction, self.db_path, self.lang, self.target.inv.id, change.talent_key,
                              public=self.target.campaign_id is not None)
         return cb
+
+
+def restore_table(conn, db_path, lang, q):
+    from cocbot.db import repo_investigators as repo
+    from cocbot.pulp import data
+    saved = q["snapshot"]["data"]
+    entry = next((e for table in data.tables().values() for e in table.entries
+                  if e.name == saved["table"] and e.low == saved["low"]), None)
+    inv = repo.get(conn, q["investigator_id"])
+    if not entry or not inv:
+        return None
+    target = Target(inv, q["campaign_id"], saved["insanity"], saved["repeat"])
+    view = TableNextView(db_path, lang, target, entry, [TE.RolledDice(**r) for r in saved["rolled"]])
+    view.halve_from, view.insanity_at_roll, view.bout_data = saved["hp"], saved["mark"], saved
+    if q["kind"] == "bout":
+        from apps.discord_bot.sanity_loss_views import BoutQuestionView
+        return BoutQuestionView(view, q["campaign_id"], q["bout_id"], inv.name, answer=view._answer_bout)
+    for item in list(view.children):
+        if item is not (view.apply_button if q["kind"] == "table" else view.condition_button):
+            view.remove_item(item)
+    return view
 
 
 def table_view(db_path: str, lang: str, target: Optional[Target], entry: Optional["data.TableEntry"],
@@ -859,7 +903,7 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     from cocbot.campaigns.sanity_day import assess
     from cocbot.pulp.one_tx import one_tx
     try:
-        with get_conn(parent.db_path) as db, one_tx(db) as conn:
+        with parent.bout_decision.answering(interaction, table_key) as conn:
             res = quick_adjust(conn, interaction.user.id, resolve, raw, name, after=after,
                                rolled=True)        # fix FX16N, N-2: the talent's own loss: Mythos Hardened halves it
             # Recall's own point can also cross the daily threshold. That later mark did not cause this bout.

@@ -11,6 +11,8 @@ from typing import Dict, List, Optional
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from apps.discord_bot.views import Ctx, OwnedModal, OwnedView, refresh_panel, reply_error, service
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import CharacterError, check_current
@@ -94,7 +96,7 @@ async def show_preview(interaction: discord.Interaction, ctx: Ctx, investigator_
     await interaction.response.edit_message(content=None, embed=embed, view=view)
 
 
-class MethodPreview(OwnedView):
+class MethodPreview(Question, OwnedView):
     def __init__(self, ctx: Ctx, inv: Investigator, method: str, text: str, values: Dict[str, int], ok: bool,
                  left: Optional[int], rev: Optional[int]):
         super().__init__(ctx)
@@ -109,6 +111,9 @@ class MethodPreview(OwnedView):
             self.add_item(b)
             if code == "sw_p_btn_m_save":
                 self.save_button = b
+        self.ask(ctx.db_path, "sheet.method", "opener", user=ctx.owner_id, investigator=inv.id,
+                 channel=ctx.channel_id, data=dict(guild=ctx.guild_id, method=method, text=text, values=values,
+                 ok=ok, left=left, rev=rev))
 
     def redraw(self):
         from apps.discord_bot.views import render_panel
@@ -116,7 +121,7 @@ class MethodPreview(OwnedView):
 
     async def _save(self, interaction: discord.Interaction) -> None:
         try:
-            with service(self.ctx) as svc:
+            with self.answering(interaction, "save"), service(self.ctx) as svc:
                 check_current(svc.conn, self.inv.id, self.rev)
                 svc.set_characteristics(self.ctx.owner_id, self.inv.id, {k: str(v) for k, v in self.values.items()},
                                         expect_rev=self.rev)

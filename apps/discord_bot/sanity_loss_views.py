@@ -11,6 +11,8 @@ from typing import Optional
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from apps.discord_bot.keeper_views import ConfirmView
 from apps.discord_bot.views import Ctx, reply_error
 from cocbot.rolls.outcome import outcome
@@ -107,7 +109,7 @@ def package_reminder(conn, investigator_id: Optional[int], lang: str) -> Optiona
     return render("sw_k_loss_protection", lang, package=t.label[code], note=t.package.note[code])
 
 
-class SanityLossModal(discord.ui.Modal):
+class SanityLossModal(QuestionModal):
     def __init__(self, db_path: str, roll_id: int, name: str, lang: str, roll_message=None, refresh=None,
                  known=(), spared: Optional[str] = None):
         super().__init__(title=label("rs3_modal_title", lang, 45, name=name))
@@ -126,6 +128,11 @@ class SanityLossModal(discord.ui.Modal):
                                              max_length=MAX_CREATURE_TEXT,
                                              placeholder=hint if len(hint) <= 100 else hint[:99] + "…")
         self.add_item(self.creature)
+        with get_conn(db_path) as conn:
+            roll = SL._roll(conn, roll_id)
+        if roll:
+            self.ask(db_path, "loss", "keeper", amounts=("san",), campaign=roll.campaign_id, roll=roll_id,
+                     investigator=roll.investigator_id, data=dict(name=name, known=known, spared=spared))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         """Fix FX13Z: while a bout rolled for the investigator may still be running, nothing is written yet: the Keeper is
@@ -156,8 +163,10 @@ class SanityLossModal(discord.ui.Modal):
         lang = self.lang
         who = interaction.user.id if actor is None else actor
         try:
-            text, view = write_loss(self.db_path, who, self.roll_id, self.loss.value,
-                                    getattr(self.creature, "value", None) or None, lang, bout=bout)
+            loss, creature = getattr(self, "submitted", (self.loss.value, getattr(self.creature, "value", None)))
+            text, view = write_loss(self.db_path, who, self.roll_id, loss,
+                                    creature or None, lang, bout=bout,
+                                    question=bout or self, interaction=interaction)
         except SL.AlreadyApplied as e:
             await _private(interaction, _already(e.loss, lang, self.db_path))
             return
@@ -183,14 +192,15 @@ class SanityLossModal(discord.ui.Modal):
                 log.warning("Could not update the roll message after its Sanity loss")
 
 
-def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creature: Optional[str], lang: str, *, bout=None):
+def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creature: Optional[str], lang: str, *, bout=None, question=None, interaction=None):
     """The form's writer without its post (fix FX15P): the loss written once, and what it brings (the day's total, an
     insanity: sanity_day_views.follow) judged and written too, before any Discord call. (the post's text, its view).
     Raises SL.AlreadyApplied or the refusal (CharacterError); nothing is written then."""
     from cocbot.campaigns.sanity_used import near_names
     from cocbot.campaigns.sanity_day import assess
     from cocbot.pulp.one_tx import one_tx
-    with get_conn(db_path) as db, one_tx(db) as conn:
+    with get_conn(db_path) as db, (question.answering(interaction, "over" if bout else "loss")
+                                    if question else one_tx(db)) as conn:
         roll = SL._roll(conn, roll_id)
         near = near_names(conn, roll.campaign_id, creature) if creature and roll is not None and roll.campaign_id else []
         if bout is not None:
@@ -232,24 +242,21 @@ async def ask_bout(interaction: discord.Interaction, modal: "SanityLossModal", f
     the bot keeps no round clock), asked before anything is written."""
     name = modal.investigator_name
     view = BoutQuestionView(modal, found[0], found[1], name)
-    await interaction.response.send_message(
+    await view.present(interaction,
         render("fx13z_bout_question", modal.lang, name=name, bout=found[2], typed=str(modal.loss.value).strip())[:2000],
-        view=view, ephemeral=True)
-    view.asked = interaction
+        ephemeral=True)
 
 
-class BoutQuestionView(discord.ui.View):
+class BoutQuestionView(QuestionView):
     """Sweep S, S6; fix FX13Z: the private question, before the loss is written. "The bout is over" marks the bout over
     and enters the loss as the form would have (one post, all its buttons); "Still in the bout: no loss" writes nothing
-    and says so in one line in the channel. Unanswered, nothing is entered (the Keeper enters the loss again)."""
+    and says so in one line in the channel. An expired control reopens the same decision."""
 
-    def __init__(self, modal: "SanityLossModal", campaign_id: int, bout_event: int, name: str, *, answer=None):
-        # Discord lets a private answer be edited for 15 minutes: the question closes before that (ours)
+    def __init__(self, modal: "SanityLossModal", campaign_id: int, bout_event: int, name: str, *, answer=None, details=None):
         super().__init__(timeout=min(SL.WINDOW_SECONDS, 14 * 60))
         self.modal, self.lang = modal, modal.lang
         self.answer = answer
         self.db_path, self.campaign_id, self.bout_event, self.name = modal.db_path, int(campaign_id), int(bout_event), name
-        self.asked = None
         self.done = False
         self.over_button = discord.ui.Button(label=label("sw_s_btn_bout_over", self.lang, 80), emoji="✅",
                                              style=discord.ButtonStyle.secondary)
@@ -259,15 +266,17 @@ class BoutQuestionView(discord.ui.View):
         self.still_button.callback = self._still  # type: ignore[assignment]
         self.add_item(self.over_button)
         self.add_item(self.still_button)
-
-    async def on_timeout(self) -> None:
-        if self.done or self.asked is None:
-            return
-        try:
-            await self.asked.edit_original_response(
-                content=render(getattr(self.modal, "unanswered", "fx13z_bout_unanswered"), self.lang), view=None)
-        except (discord.HTTPException, AttributeError):
-            log.warning("Could not close the unanswered bout question")
+        with get_conn(self.db_path) as conn:
+            iid = self._investigator(conn)
+        data = details or getattr(modal, "bout_data", None)
+        if isinstance(modal, SanityLossModal):
+            data = dict(name=name, loss=modal.loss.value, creature=modal.creature.value)
+        self.ask(self.db_path, "bout", "keeper", campaign=campaign_id, investigator=iid, bout=bout_event,
+                 roll=getattr(modal, "roll_id", None), data=data,
+                 premises={"reducible": data["luck"]} if data and "belief" in data and data.get("luck") else None,
+                 amounts=data["values"] if data and "table" in data else None,
+                 typed=(data["raw"], data["seen"]) if data and "raw" in data and "seen" in data else None,
+                 channel=(data or {}).get("channel", getattr(getattr(modal, "ctx", modal), "channel_id", None)))
 
     def _keeper(self, interaction) -> bool:
         from cocbot.campaigns.service import KEEPER_ROLES
@@ -311,6 +320,12 @@ class BoutQuestionView(discord.ui.View):
         if isinstance(self.modal, TypedLoss):           # fix run FX14L: the rest of a typed change, written
             await answer_typed(self, interaction, False)
             return
+        try:
+            with self.answering(interaction, "still") as tx:
+                self.modal.recheck(tx, interaction.user.id)
+        except CharacterError as exc:
+            await reply_error(interaction, exc, _ctx(self.db_path, interaction, self.lang))
+            return
         await self._close(interaction, "fx13z_bout_still_closed")
         try:
             await interaction.followup.send(render("fx13z_bout_still_said", self.lang, name=self.name)[:2000])
@@ -330,10 +345,10 @@ class TypedLoss:
     said (FL-4); "Still in the bout: no loss" writes the other values typed (hit points, Luck, magic points) without
     the Sanity loss, and None when there are none. post(interaction, result, said) says it where the command would
     have (FL-3: a quiet Keeper's change, or one made outside the campaign's channel, stays private)."""
-    unanswered = "b14s_bout_unanswered"
 
     def __init__(self, db_path: str, lang: str, name: str, write, post, *, campaign_id: int, investigator_id: int,
-                 player_id: object, san: str = "", ready=None, expected_bout=None):
+                 player_id: object, san: str = "", ready=None, expected_bout=None, details=None):
+        self.bout_data = details
         self.db_path, self.lang, self.investigator_name = db_path, lang, name
         self.campaign_id, self.investigator_id, self.player_id = int(campaign_id), int(investigator_id), str(player_id)
         self.write, self.post, self.san = write, post, san
@@ -361,10 +376,9 @@ async def ask_typed_bout(interaction: discord.Interaction, entry: TypedLoss, cam
     the other values typed, which "Still in the bout" enters without the Sanity loss."""
     view = BoutQuestionView(entry, campaign_id, found[0], entry.investigator_name)
     code = "fx14l_bout_question_rest" if rest else "fx13z_bout_question"
-    await interaction.response.send_message(
+    await view.present(interaction,
         render(code, entry.lang, name=entry.investigator_name, bout=found[1], typed=typed, rest=rest)[:2000],
-        view=view, ephemeral=not public)
-    view.asked = interaction
+        ephemeral=not public)
 
 
 async def answer_typed(view: "BoutQuestionView", interaction: discord.Interaction, over: bool) -> None:
@@ -375,7 +389,7 @@ async def answer_typed(view: "BoutQuestionView", interaction: discord.Interactio
     from cocbot.pulp.one_tx import one_tx
     entry: TypedLoss = view.modal
     try:
-        with get_conn(view.db_path) as conn:
+        with view.answering(interaction, "over" if over else "still") as conn:
             with one_tx(conn) as tx:
                 entry.recheck(tx, interaction.user.id)
                 if over:
@@ -399,7 +413,7 @@ async def answer_typed(view: "BoutQuestionView", interaction: discord.Interactio
     await entry.post(interaction, res, said)
 
 
-class ReduceView(discord.ui.View):
+class ReduceView(QuestionView):
     """Pulp: on the posted loss, the roller's "Reduce with Luck" (anyone else is told privately)."""
 
     def __init__(self, db_path: str, rec: SL.SanityLoss, lang: str):
@@ -468,7 +482,7 @@ class ReduceView(discord.ui.View):
             _close(view)
             try:
                 from cocbot.pulp.one_tx import one_tx
-                with get_conn(self.db_path) as db, one_tx(db) as conn:
+                with view.answering(it, "reduce") as conn:
                     current = SL.stored(conn, self.roll_id)
                     self._own(current)
                     res = SL.reduce(conn, it.user.id, self.roll_id, guild, channel, resilient, expect=expect,
@@ -488,7 +502,9 @@ class ReduceView(discord.ui.View):
             keep = self._after_reduce(news)
             if keep is None:
                 self.stop()
-            if message is not None:
+            if message is None:
+                await it.followup.send(text[:2000], view=keep)
+            else:
                 from cocbot.ui.pulp_text import split_message
                 parts = split_message(text)
                 try:
@@ -509,6 +525,9 @@ class ReduceView(discord.ui.View):
             await it.response.edit_message(content=render("kp_cancelled", lang), embed=None, view=None)
 
         view = ConfirmView(ctx, confirm, cancel)
+        view.ask(ctx.db_path, "reduce", "opener", user=ctx.owner_id, campaign=rec.campaign_id,
+                 investigator=rec.investigator_id, roll=rec.roll_id, event=rec.event_id,
+                 data=dict(resilient=resilient, halve=halve), amounts={"luck": expect.luck})
         embed = discord.Embed(description=confirm_text(plan, lang, held), color=discord.Color.gold())
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 

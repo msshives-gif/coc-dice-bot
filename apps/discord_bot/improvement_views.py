@@ -10,6 +10,8 @@ from typing import Dict, Optional
 
 import discord
 
+from apps.discord_bot.questions import Decision, QuestionView
+
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.service import CharacterError, NotFound
 from cocbot.db.connection import get_conn
@@ -78,8 +80,13 @@ def skill_name(conn, key: str, lang: str) -> str:
 def tick_button(db_path: str, roll: Roll, lang: str) -> discord.ui.Button:
     with get_conn(db_path) as conn:
         name = _names(conn, roll, lang)
-    return discord.ui.Button(label=label("b3_btn_tick", lang, 80, skill=name), emoji="📈",
+    button = discord.ui.Button(label=label("b3_btn_tick", lang, 80, skill=name), emoji="📈",
                              style=discord.ButtonStyle.success)
+
+    Decision(button).ask(db_path, "tick", "opener", user=roll.user_id, roll=roll.id,
+                         investigator=roll.investigator_id, campaign=roll.campaign_id,
+                         data=dict(version=roll.state_version))
+    return button
 
 
 def withdrawn_line(db_path: str, skill_key: str, lang: str) -> str:
@@ -135,11 +142,11 @@ def _unheld_lines(db_path: str, roll_id: int, lang: str) -> list:
                 for k, why in imp.unheld(conn, roll)]
 
 
-async def _tick(db_path: str, interaction, roll_id: int):
+async def _tick(db_path: str, interaction, roll_id: int, question):
     """The press itself: the roll when the tick was set now; None when the presser was answered privately."""
     lang = _lang(db_path, interaction)
     try:
-        with get_conn(db_path) as conn:
+        with question.answering(interaction, "tick") as conn:
             roll, new = imp.tick_from_roll(conn, interaction.user.id, roll_id)
     except NotFound:
         await _private(interaction, f"⚠️ {render('b3_tick_not_yours', lang)}")
@@ -160,7 +167,7 @@ async def _tick(db_path: str, interaction, roll_id: int):
 async def press_tick(view, interaction) -> None:
     """The Tick button on a roll's message (LuckButtonView): the message is redrawn with its line and without it."""
     from apps.discord_bot.roll_views import roll_embed, roll_view
-    roll = await _tick(view.db_path, interaction, view.roll_id)
+    roll = await _tick(view.db_path, interaction, view.roll_id, view.tick_button.question)
     if roll is None:
         return
     with get_conn(view.db_path) as conn:
@@ -178,7 +185,7 @@ async def press_tick(view, interaction) -> None:
         await interaction.followup.send("\n".join(f"⚠️ {x}" for x in lines)[:2000], ephemeral=True)
 
 
-class OpposedTickView(discord.ui.View):
+class OpposedTickView(QuestionView):
     """Lane B3: the comparison message of an opposed roll carries the Tick for the side that earns it."""
 
     def __init__(self, db_path: str, rolls, text: str, lang: str):
@@ -194,7 +201,7 @@ class OpposedTickView(discord.ui.View):
 
     def _press(self, roll_id: int):
         async def cb(interaction) -> None:
-            roll = await _tick(self.db_path, interaction, roll_id)
+            roll = await _tick(self.db_path, interaction, roll_id, self.buttons[roll_id].question)
             if roll is None:
                 return
             self.remove_item(self.buttons.pop(roll_id))
@@ -263,7 +270,17 @@ def run_development(db_path: str, actor_id: object, investigator_id: int, campai
 BUTTONS_PER_MESSAGE = 25                        # Discord's limit: a phase with more participants posts more messages
 
 
-class DevelopmentView(discord.ui.View):
+def participant_question(question, db, kind, cid, iid, data):
+    from cocbot.campaigns.service import CampaignService
+    with get_conn(db) as conn:
+        svc = CampaignService(conn)
+        person = svc._participant(cid, iid)
+        inv = svc._view(person)
+    question.ask(db, kind, "either", user=person.user_id, campaign=cid, investigator=iid,
+                 data=data, amounts={"san": inv.san})
+
+
+class DevelopmentView(QuestionView):
     """One of the phase's public messages: one button per participant (at most 25), for its player (or a Keeper of
     the campaign). Its buttons are removed when its time is up (pulp_next.hold, set by the sender)."""
 
@@ -277,6 +294,7 @@ class DevelopmentView(discord.ui.View):
                                   style=discord.ButtonStyle.primary)
             b.callback = self._press(inv_id)  # type: ignore[assignment]
             self.buttons[inv_id] = b
+            participant_question(Decision(b), db_path, "develop", campaign_id, inv_id, dict(name=name))
             self.add_item(b)
 
     async def on_timeout(self) -> None:
@@ -294,7 +312,8 @@ class DevelopmentView(discord.ui.View):
                 await _private(interaction, render("cs_k_dev_ended", lang, campaign=camp.name))
                 return
             try:
-                text = run_development(self.db_path, interaction.user.id, inv_id, self.campaign_id, self.lang,
+                with self.buttons[inv_id].question.answering(interaction, "develop"):
+                    text = run_development(self.db_path, interaction.user.id, inv_id, self.campaign_id, self.lang,
                                        channel_id=getattr(interaction, "channel_id", None))
             except CharacterError as e:
                 await _private(interaction, f"⚠️ {localize(e.args[0] if e.args else str(e), lang)}")
@@ -364,7 +383,7 @@ def self_help_text(res, lang: str) -> str:
     return "\n".join(lines)
 
 
-class SelfHelpView(discord.ui.View):
+class SelfHelpView(QuestionView):
     """Sweep K: on a participant's development post, "Self-help", "Self-help with the key connection" and "Skip"; for
     the player or a Keeper, once (the writer refuses a second time in the same phase, after a restart too)."""
 
@@ -391,6 +410,9 @@ class SelfHelpView(discord.ui.View):
             b.callback = self._press(True, False, extra_for)
             self.add_item(b)
 
+        participant_question(self, db_path, "self_help", campaign_id, investigator_id,
+                             dict(key_box=key_box, key_text=key_text, phase=phase, extra_for=extra_for))
+
     async def on_timeout(self) -> None:
         from apps.discord_bot.pulp_next import drop_buttons
         await drop_buttons(self)
@@ -400,7 +422,7 @@ class SelfHelpView(discord.ui.View):
             from cocbot.campaigns.self_help import self_help
             lang = _lang(self.db_path, interaction)
             try:
-                with get_conn(self.db_path) as conn:
+                with self.answering(interaction, (key, skip, extra_for)) as conn:
                     res = self_help(conn, interaction.user.id, self.campaign_id, self.investigator_id, key, skip,
                                     offered_box=self.key_box, offered_text=self.key_text, offered_phase=self.phase,
                                     extra_for=extra_for)

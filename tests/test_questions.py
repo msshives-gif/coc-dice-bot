@@ -1,0 +1,64 @@
+"""Guard the boundary between menus and questions that settle game state."""
+import ast
+from pathlib import Path
+
+
+# Outside the resource/condition workflows, or forwarding to a question on another view.
+EXCEPTIONS = {
+    "age_views": "AgeModal AgeSplitModal",
+    "ammo_views": "ReloadView SizeModal TargetView",
+    "arrange_views": "ArrangeView",
+    "campaign_choice_views": "CampaignChoiceView",
+    "char_methods": "MethodModal",
+    "choices_form": "ChoicesFormView ChoicesModal",
+    "combat_luck_views": "_SetPick",
+    "creation_views": ("StepView SkillSearchModal ChoicesStepView SpecNameView SpecNameModal ChoiceSpecView "
+                       "InterestSpecView ArchetypeSpecView InterestPickerView InterestPointsModal "
+                       "InterestScreenView SkillEditModal"),
+    "experience_views": "DiscardConfirmView PackageSpecView MythosModal PackagePointsModal _Modal",
+    "keeper_check": "PostConcealedView",
+    "keeper_views": "RosterView DetailView HistoryView",
+    "occupation_views": "OccupationStepView OccupationCardView OccupationSearchModal HomebrewModal",
+    "opposed_views": "OpposedModal",
+    "party_views": "ReadoutView LossModal AwardModal",
+    "points_views": "PointsPreviewView PointsBoxModal AllocationStepView",
+    "pulp_cog": "UnderstandingView",
+    "pulp_creation_views": "TalentsStepView ArchetypePointsView PulpOptionsView ArchetypePointsModal",
+    "pulp_next": "JoinedView",
+    "pulp_talent_choice": "_Owned TalentChoiceView TalentChoiceModal ChooseTalentView",
+    "questions": "Offers ReopenForm Pages",
+    "review_views": "ReviewFixView ReviewBioModal _Modal",
+    "sanity_loss_views": "ResilientModal",
+    "sheet_rest_views": "SheetPagesView StoryView WeaponsView RestModal BackstoryModal TextModal LookModal MoneyModal WeaponModal ArmourSheetModal",
+    "views": "OwnedView CollectionView ConfirmDeleteView OwnedModal BioModal",
+    "weapon_list_views": "WeaponListView SearchModal",
+    "weapon_pick_views": "PickView PickSearchModal AddView",
+}
+
+
+def test_discord_question_bases():
+    """Check named View/Modal subclasses transitively. This cannot prove that callbacks
+    on an existing class use answering(), or see dynamically attached or aliased bases.
+    """
+    root = Path(__file__).resolve().parents[1]
+    classes = []
+    for path in sorted((root / "apps/discord_bot").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef):
+                bases = {ast.unparse(base).split(".")[-1] for base in node.bases}
+                classes.append((path, node, bases))
+
+    def descendants(*names):
+        known = set(names)
+        while new := {cls.name for _, cls, bases in classes if bases & known} - known:
+            known.update(new)
+        return known
+
+    ui = descendants("View", "Modal")
+    questions = descendants("Question")
+    errors = []
+    for path, cls, bases in classes:
+        if bases & ui and not bases & questions and cls.name not in EXCEPTIONS.get(path.stem, "").split():
+            errors.append(f"{path.relative_to(root)}:{cls.lineno} {cls.name} needs a question base or a reviewed exemption")
+    assert not errors, "\n".join(errors)

@@ -92,7 +92,22 @@ A settled psychic payment keeps its recorded result.
 
 Only `cocbot/campaigns/hits.py` decides which protections, questions, wound rules and
 treatment dates apply. Its `SOURCES` table also identifies changes that are not hits.
-Use `plan` for a question, then `apply` under the writer's transaction with the values
-shown. The receipt links the reductions, marks and pending rolls to the History event,
+Use `plan` for a question, then plan and `apply` against current HP inside the writing
+transaction. The receipt links the reductions, marks and pending rolls to the History event,
 even for a hit on someone at zero. Keep live HP writes here, including reversals and
 maximum changes. Use `cocbot/ui/quick_adjust_text.py` for the hit lines.
+
+### Questions awaiting an answer
+
+Only `cocbot/campaigns/questions.py` decides whether a stored question can be
+answered and records its disposition (migration 183). Use `QuestionView`,
+`QuestionModal` or a `Decision` for independent controls on a shared post
+in `apps/discord_bot/questions.py`. Register the subject, audience and values
+shown with `ask`. Declare `premises` for facts that must hold, `sets` for absolute
+replacements and `amounts` for balances affected by a gain or loss. Pass `typed=(raw, shown)`
+to distinguish sets from signed changes in a mixed adjustment. Only premises and values being
+replaced must match. Recalculate derived amounts at the press and report any difference.
+Use the connection yielded by `answering` for every read
+and write that settles the answer. An invalid answer rolls back the write.
+Send the reply after the transaction closes. Supply a data-only reconstruction
+in `rebuild` so a recovered copy answers the same row as the original.

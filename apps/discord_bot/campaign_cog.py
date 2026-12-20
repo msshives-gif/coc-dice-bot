@@ -259,24 +259,7 @@ class CampaignCog(_Base, group_name="campaign", group_description="Campaigns: cr
             await reply_error(interaction, e, ctx)
             return
 
-        def action():
-            with get_conn(self.db_path) as conn:
-                svc = CampaignService(conn)
-                p = svc._active_participant_of_user(camp.id, interaction.user.id)
-                name = InvestigatorService(conn).get(interaction.user.id, p.investigator_id).name if p else None
-                svc.leave(interaction.user.id, camp.id)
-                keeper = keeper_mention(conn, camp.id)
-                from cocbot.campaigns.carried import leave_line     # batch 14, lane M: the marks it carries
-                carries = leave_line(conn, p.investigator_id, camp.id, ctx.lang) if p else None
-            user = mention(interaction.user.id)
-            post = (render("un_post_left", ctx.lang, name=name, user=user, campaign=camp.name, keeper=keeper) if name
-                    else render("un_post_left_none", ctx.lang, user=user, campaign=camp.name, keeper=keeper))
-            reply = render("camp_left", ctx.lang, campaign=camp.name)
-            if carries:
-                post, reply = f"{post}\n{carries}", f"{reply}\n{carries}"
-            return reply[:2000], (camp.id, post[:2000])
-        await _confirm_command(interaction, ctx, render("camp_leave_confirm", ctx.lang, campaign=camp.name),
-                               action)
+        await confirm_leave(interaction, ctx, camp)
 
     leave.autocomplete("campaign")(_Base.any_campaigns)
 
@@ -308,14 +291,15 @@ async def _post_to(interaction: discord.Interaction, target: Optional[str], text
         logging.getLogger(__name__).warning("could not tell the actor either")
 
 
-async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: str, action) -> None:
+async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: str, action, cid, kind, target, reason=None) -> None:
     """Slash-command confirmation: post a private prompt whose Confirm runs ``action`` (its reply, or (reply,
     (campaign, public line)) to post once it has answered, lane Un-c)."""
     from apps.discord_bot.keeper_views import ConfirmView
 
     async def confirm(it: discord.Interaction) -> None:
         try:
-            text = action()
+            with view.answering(it, kind):
+                text = action()
         except CharacterError as e:
             await reply_error(it, e, ctx)
             return
@@ -327,7 +311,11 @@ async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: s
     async def cancel(it: discord.Interaction) -> None:
         await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
 
-    await interaction.response.send_message(prompt, view=ConfirmView(ctx, confirm, cancel), ephemeral=True)
+    view = ConfirmView(ctx, confirm, cancel)
+    view.ask(ctx.db_path, "campaign." + kind, "opener" if kind == "leave" else "opener_keeper",
+             campaign=cid, user=ctx.owner_id, channel=ctx.channel_id, prompt=prompt,
+             data=dict(guild=ctx.guild_id, target=target, reason=reason))
+    await interaction.response.send_message(prompt, view=view, ephemeral=True)
 
 
 # closing sweep K, K-9: rules a standard 7e campaign refuses (they have an effect only under Pulp)
@@ -560,22 +548,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
             await reply_error(interaction, e, ctx)
             return
 
-        def action():
-            from cocbot.db import repo_investigators as repo
-            with get_conn(self.db_path) as conn:
-                svc = CampaignService(conn)
-                p = svc._active_participant_of_user(camp.id, user.id)
-                inv = repo.get(conn, p.investigator_id) if p else None
-                svc.remove_player(interaction.user.id, camp.id, user.id, reason=reason)
-                from cocbot.campaigns.carried import leave_line     # batch 14, lane M: the marks it carries
-                carries = leave_line(conn, inv.id, camp.id, ctx.lang) if inv else None
-            named = {c: render("un_post_removed_name", c, name=inv.name) if inv else "" for c in ("en", "zh")}
-            post = render("un_post_removed", ctx.lang, user=mention(user.id), campaign=camp.name, name=named)
-            if carries:
-                post = f"{post}\n{carries}"[:2000]
-            return render("kp_removed", ctx.lang, user=mention(user.id), campaign=camp.name), (camp.id, post)
-        await _confirm_command(interaction, ctx, render("kp_confirm_remove_player", ctx.lang, user=mention(user.id),
-                                                        campaign=camp.name), action)
+        await confirm_remove(interaction, ctx, camp, user, reason)
 
     @app_commands.command(name="assistant", description="Grant or revoke assistant Keeper (primary Keeper only)")
     @app_commands.describe(user="User", enabled="True to grant, False to revoke", campaign=CAMPAIGN_DESC)
@@ -945,50 +918,7 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
         except CharacterError as e:
             await reply_error(interaction, e, ctx)
             return
-        listed = ", ".join(f"**{n}**" for n in names) if names else "—"
-        prompt = render("sw_k_end_confirm", ctx.lang, campaign=camp.name, n=len(names), who=listed, id=camp.id)
-        with get_conn(self.db_path) as conn:            # closing sweep K, K-3: unrolled improvement ticks
-            from cocbot.rolls.improvement import ticks as held_ticks
-            ticking = [name for iid, name in conn.execute(
-                "SELECT i.investigator_id, i.name FROM campaign_investigators ci JOIN investigators i ON "
-                "i.investigator_id = ci.investigator_id WHERE ci.campaign_id=? AND ci.status='active' "
-                "ORDER BY ci.joined_at", (camp.id,)).fetchall() if held_ticks(conn, iid)]
-        if ticking:
-            prompt += "\n" + render("cs_k_end_ticks", ctx.lang, who=", ".join(f"**{n}**" for n in ticking))
-
-        async def confirm(it: discord.Interaction) -> None:
-            target = post_channel(self.db_path, camp.id, getattr(it, "channel_id", None))   # before it is unlinked
-            from cocbot.campaigns.lifecycle import closing
-            try:
-                with get_conn(self.db_path) as conn:
-                    closed = closing(conn, camp.id)         # fix run FX13K, K-1: said in the end post
-                    done, freed, _ = end_campaign(conn, it.user.id, camp.id)
-                    from cocbot.campaigns.carried import end_lines      # batch 14, lane M: the marks each carries
-                    carries = end_lines(conn, camp.id, ctx.lang)
-            except CharacterError as e:
-                await reply_error(it, e, ctx)
-                return
-            await it.response.edit_message(content=render("sw_k_ended", ctx.lang, campaign=done.name, n=len(freed),
-                                                          id=done.id)[:2000], embed=None, view=None)
-            post = render("sw_k_ended_post", ctx.lang, keeper=mention(it.user.id), campaign=done.name, n=len(freed))
-            post += "\n" + render("fx13k_ended_post_more", ctx.lang, closed=closed)
-            if carries:                                 # batch 16 P1-4: sent in parts (_post_to), nothing cut
-                post = "\n".join([post, *carries])
-            await _post_to(it, target, post, ctx.lang)
-
-        async def cancel(it: discord.Interaction) -> None:
-            await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
-
-        from apps.discord_bot.keeper_views import ConfirmView
-        from cocbot.ui.pulp_text import split_message
-        parts = split_message(prompt) or [""]       # fix FX16 D: in parts at line ends, nothing cut; the buttons last
-        view = ConfirmView(ctx, confirm, cancel)
-        for n, part in enumerate(parts):
-            last = {"view": view} if n == len(parts) - 1 else {}
-            if n == 0:
-                await interaction.response.send_message(part, ephemeral=True, **last)
-            else:
-                await interaction.followup.send(part, ephemeral=True, **last)
+        await confirm_end(interaction, ctx, camp, names)
 
     sheet.autocomplete("investigator")(_adjust_investigators)
     low_hp.autocomplete("investigator")(_adjust_investigators)
@@ -1007,3 +937,94 @@ class KeeperCog(_Base, group_name="keeper", group_description="Keeper Console fo
 
 
 __all__: List[str] = ["CampaignCog", "KeeperCog", "resolve_campaign", "ask_confirmation"]
+
+
+async def confirm_leave(interaction, ctx, camp):
+    def action():
+        with get_conn(ctx.db_path) as conn:
+            svc = CampaignService(conn)
+            p = svc._active_participant_of_user(camp.id, interaction.user.id)
+            name = InvestigatorService(conn).get(interaction.user.id, p.investigator_id).name if p else None
+            svc.leave(interaction.user.id, camp.id)
+            keeper = keeper_mention(conn, camp.id)
+            from cocbot.campaigns.carried import leave_line     # batch 14, lane M: the marks it carries
+            carries = leave_line(conn, p.investigator_id, camp.id, ctx.lang) if p else None
+        user = mention(interaction.user.id)
+        post = (render("un_post_left", ctx.lang, name=name, user=user, campaign=camp.name, keeper=keeper) if name
+                else render("un_post_left_none", ctx.lang, user=user, campaign=camp.name, keeper=keeper))
+        reply = render("camp_left", ctx.lang, campaign=camp.name)
+        if carries:
+            post, reply = f"{post}\n{carries}", f"{reply}\n{carries}"
+        return reply[:2000], (camp.id, post[:2000])
+    await _confirm_command(interaction, ctx, render("camp_leave_confirm", ctx.lang, campaign=camp.name),
+                           action, camp.id, "leave", interaction.user.id)
+
+
+async def confirm_remove(interaction, ctx, camp, user, reason):
+    def action():
+        from cocbot.db import repo_investigators as repo
+        with get_conn(ctx.db_path) as conn:
+            svc = CampaignService(conn)
+            p = svc._active_participant_of_user(camp.id, user.id)
+            inv = repo.get(conn, p.investigator_id) if p else None
+            svc.remove_player(interaction.user.id, camp.id, user.id, reason=reason)
+            from cocbot.campaigns.carried import leave_line     # batch 14, lane M: the marks it carries
+            carries = leave_line(conn, inv.id, camp.id, ctx.lang) if inv else None
+        named = {c: render("un_post_removed_name", c, name=inv.name) if inv else "" for c in ("en", "zh")}
+        post = render("un_post_removed", ctx.lang, user=mention(user.id), campaign=camp.name, name=named)
+        if carries:
+            post = f"{post}\n{carries}"[:2000]
+        return render("kp_removed", ctx.lang, user=mention(user.id), campaign=camp.name), (camp.id, post)
+    await _confirm_command(interaction, ctx, render("kp_confirm_remove_player", ctx.lang, user=mention(user.id),
+                                                    campaign=camp.name), action, camp.id, "remove", user.id, reason)
+
+
+async def confirm_end(interaction, ctx, camp, names):
+    from apps.discord_bot.keeper_views import post_channel
+    from cocbot.campaigns.lifecycle import end as end_campaign
+    listed = ", ".join(f"**{n}**" for n in names) if names else "—"
+    prompt = render("sw_k_end_confirm", ctx.lang, campaign=camp.name, n=len(names), who=listed, id=camp.id)
+    with get_conn(ctx.db_path) as conn:            # closing sweep K, K-3: unrolled improvement ticks
+        from cocbot.rolls.improvement import ticks as held_ticks
+        ticking = [name for iid, name in conn.execute(
+            "SELECT i.investigator_id, i.name FROM campaign_investigators ci JOIN investigators i ON "
+            "i.investigator_id = ci.investigator_id WHERE ci.campaign_id=? AND ci.status='active' "
+            "ORDER BY ci.joined_at", (camp.id,)).fetchall() if held_ticks(conn, iid)]
+    if ticking:
+        prompt += "\n" + render("cs_k_end_ticks", ctx.lang, who=", ".join(f"**{n}**" for n in ticking))
+
+    async def confirm(it: discord.Interaction) -> None:
+        target = post_channel(ctx.db_path, camp.id, getattr(it, "channel_id", None))   # before it is unlinked
+        from cocbot.campaigns.lifecycle import closing
+        try:
+            with view.answering(it, "end") as conn:
+                closed = closing(conn, camp.id)         # fix run FX13K, K-1: said in the end post
+                done, freed, _ = end_campaign(conn, it.user.id, camp.id)
+                from cocbot.campaigns.carried import end_lines      # batch 14, lane M: the marks each carries
+                carries = end_lines(conn, camp.id, ctx.lang)
+        except CharacterError as e:
+            await reply_error(it, e, ctx)
+            return
+        await it.response.edit_message(content=render("sw_k_ended", ctx.lang, campaign=done.name, n=len(freed),
+                                                      id=done.id)[:2000], embed=None, view=None)
+        post = render("sw_k_ended_post", ctx.lang, keeper=mention(it.user.id), campaign=done.name, n=len(freed))
+        post += "\n" + render("fx13k_ended_post_more", ctx.lang, closed=closed)
+        if carries:                                 # batch 16 P1-4: sent in parts (_post_to), nothing cut
+            post = "\n".join([post, *carries])
+        await _post_to(it, target, post, ctx.lang)
+
+    async def cancel(it: discord.Interaction) -> None:
+        await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
+
+    from apps.discord_bot.keeper_views import ConfirmView
+    from cocbot.ui.pulp_text import split_message
+    parts = split_message(prompt) or [""]       # fix FX16 D: in parts at line ends, nothing cut; the buttons last
+    view = ConfirmView(ctx, confirm, cancel)
+    view.ask(ctx.db_path, "campaign.end", "opener_keeper", campaign=camp.id, user=ctx.owner_id,
+             channel=ctx.channel_id, prompt=prompt, data=dict(guild=ctx.guild_id))
+    for n, part in enumerate(parts):
+        last = {"view": view} if n == len(parts) - 1 else {}
+        if n == 0:
+            await interaction.response.send_message(part, ephemeral=True, **last)
+        else:
+            await interaction.followup.send(part, ephemeral=True, **last)

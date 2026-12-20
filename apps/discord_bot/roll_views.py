@@ -17,6 +17,8 @@ from typing import Optional, Sequence, Tuple
 
 import discord
 
+from apps.discord_bot.questions import Question, QuestionView, QuestionModal
+
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import rules_note
 from cocbot.campaigns.service import CampaignService
@@ -253,6 +255,9 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         async def apply_recorded(interaction):
             caller = _lang(db_path, interaction.user.id, getattr(interaction, "locale", None))
             await treat_recorded(view, interaction, caller, patient)
+        from apps.discord_bot.questions import Decision
+        Decision(view.treat_button).ask(db_path, "therapy.recorded", "opener", amounts=("san",), user=roll.user_id, roll=roll.id,
+                                        campaign=roll.campaign_id, investigator=patient)
         view.treat_button.label = label("fx18q_treat", lang, 80, name=patient_name)
         view.treat_button.callback = apply_recorded
     if failed_therapy:
@@ -289,7 +294,7 @@ def settle_change(tx, interaction, db, roll, how, lang, reduce):
     return undone, intelligence, recovery, payment, combat
 
 
-class LuckButtonView(discord.ui.View):
+class LuckButtonView(QuestionView):
     """Attached to a check result whose roll can take Luck, or have a talent applied to it (lane T2)."""
 
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
@@ -319,7 +324,11 @@ class LuckButtonView(discord.ui.View):
             for choice in applies:
                 b = discord.ui.Button(label=apply_button_label(choice, lang), emoji="✋",
                                       style=discord.ButtonStyle.primary)
-                b.callback = self._apply(choice)  # type: ignore[assignment]
+                from dataclasses import asdict
+                from apps.discord_bot.questions import Decision
+                question = Decision(b).ask(db_path, "roll.effect", "opener", user=roll.user_id, roll=roll.id,
+                    campaign=roll.campaign_id, investigator=roll.investigator_id, data=dict(choice=asdict(choice)))
+                b.callback = self._apply(choice, question)  # type: ignore[assignment]
                 self.apply_buttons.append(b)
                 self.add_item(b)
         self.sanity_button: Optional[discord.ui.Button] = None
@@ -340,6 +349,15 @@ class LuckButtonView(discord.ui.View):
                                                  style=discord.ButtonStyle.success)
             self.heal_button.callback = self._next("heal")  # type: ignore[assignment]
             self.add_item(self.heal_button)
+            if roll.luck_scope == "personal":
+                from apps.discord_bot.questions import Decision
+                from cocbot.db import repo_investigators
+                with get_conn(db_path) as conn:
+                    inv = repo_investigators.get(conn, roll.investigator_id)
+                if inv:
+                    Decision(self.heal_button).ask(db_path, "personal.heal", "opener", user=roll.user_id,
+                        roll=roll.id, investigator=inv.id, amounts={"hp": inv.hp},
+                        data=dict(version=roll.state_version))
         self.psychic_button: Optional[discord.ui.Button] = None
         if psychic:                 # lane Np: the power's magic-point cost (apps/discord_bot/pulp_next.py)
             from apps.discord_bot.pulp_next import psychic_label
@@ -347,6 +365,11 @@ class LuckButtonView(discord.ui.View):
                                                     style=discord.ButtonStyle.primary)
             self.psychic_button.callback = self._next("psychic")  # type: ignore[assignment]
             self.add_item(self.psychic_button)
+            from apps.discord_bot.questions import Decision
+            from cocbot.pulp.psychic import CON
+            if psychic != CON:
+                Decision(self.psychic_button).ask(db_path, "psychic.pay", "opener", amounts=("mp",), user=roll.user_id,
+                    campaign=roll.campaign_id, investigator=roll.investigator_id, roll=roll.id, data=dict(charge=psychic))
         self.tick_button: Optional[discord.ui.Button] = None
         if tick:                    # lane B3: the roller ticks the skill (apps/discord_bot/improvement_views.py)
             from apps.discord_bot.improvement_views import tick_button
@@ -383,6 +406,10 @@ class LuckButtonView(discord.ui.View):
                 b.callback = self._bout(key)  # type: ignore[assignment]
                 self.bout_buttons.append(b)
                 self.add_item(b)
+        if self.bout_buttons:
+            from apps.discord_bot.questions import Decision
+            self.bout_decision = Decision(*self.bout_buttons).ask(db_path, "roll.bout", "keeper",
+                                 roll=roll.id, campaign=roll.campaign_id, investigator=roll.investigator_id)
         self.damage_buttons = []
         if injury:
             from apps.discord_bot.pulp_failures import injury_button
@@ -452,7 +479,7 @@ class LuckButtonView(discord.ui.View):
             return roll_view(self.db_path, roll, self.display_name, self.lang) if roll is not None else None
         await press_loss(interaction, self.db_path, self.roll_id, refresh)
 
-    def _apply(self, choice):
+    def _apply(self, choice, question):
         """A talent part applied after the roll: the service writes a new roll; the message shows
         it, with a rebuilt view. Only the roller may press (the service answers "not found" to anyone else)."""
         async def cb(interaction: discord.Interaction) -> None:
@@ -493,7 +520,16 @@ class LuckButtonView(discord.ui.View):
                 await post_int_after(interaction, self.db_path, int_now, new, lang)
 
             try:
-                await with_cost(self.db_path, interaction, lang, self.roll_id, write, post, retry=True)
+                with get_conn(self.db_path) as conn:
+                    service = RollTalentService(conn)
+                    prior = service._prior(interaction.id, interaction.user.id, "applied")
+                    if prior:
+                        receipt = service.apply(interaction.user.id, self.roll_id, choice.talent_key,
+                                                choice.part_id, choice.effect, request_id=interaction.id)
+                if prior:
+                    await post(interaction, (receipt, (None, None, None, None, {})), "")
+                    return
+                await with_cost(self.db_path, interaction, lang, self.roll_id, write, post, retry=True, question=question)
             except NotFound:
                 await _reply(interaction, f"⚠️ {render('rt_apply_not_yours', lang)}")
                 return
@@ -542,7 +578,7 @@ class LuckButtonView(discord.ui.View):
             await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
 
-class PushModal(discord.ui.Modal):
+class PushModal(QuestionModal):
     """Lane Pp: the one line saying what the investigator does to push the roll. On submit the pushed roll is posted
     with the line (privately for a private roll), and the first roll's message loses its Push and Luck buttons."""
 
@@ -553,15 +589,20 @@ class PushModal(discord.ui.Modal):
         self.line = discord.ui.TextInput(label=label("push_field", lang, 45), style=discord.TextStyle.paragraph,
                                          required=True, max_length=PUSH_LINE_MAX)
         self.add_item(self.line)
+        with get_conn(parent.db_path) as conn:
+            roll = RollService(conn)._get(parent.roll_id)
+        self.ask(parent.db_path, "push", "opener", roll=roll.id, campaign=roll.campaign_id,
+                 user=roll.user_id, investigator=roll.investigator_id, data=dict(version=roll.state_version))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         from cocbot.rolls.push import push
         from cocbot.pulp import judged as J
         from apps.discord_bot.pulp_psychic import with_cost
         p, lang = self.parent, self.lang
+        line = getattr(self, "submitted", self.line.value)
 
         def write(tx, reduce):
-            out = push(RollService(tx), interaction.user.id, p.roll_id, str(self.line.value))
+            out = push(RollService(tx), interaction.user.id, p.roll_id, str(line))
             return out, settle_change(tx, interaction, p.db_path, out.roll, J.PUSH, p.lang, reduce)
 
         async def post(interaction, written, note):
@@ -570,7 +611,7 @@ class PushModal(discord.ui.Modal):
             who = f"{new.investigator_name} · {interaction.user.display_name}" if new.investigator_name \
                 else interaction.user.display_name
             # the player's line once, after the heading in every language shown
-            content = f'{render("push_post", p.lang, who=who, id=first.id)} {" ".join(str(self.line.value).split())}'
+            content = f'{render("push_post", p.lang, who=who, id=first.id)} {" ".join(str(line).split())}'
             if note:
                 content += "\n" + note
             kwargs = {"content": content[:2000], "embed": roll_embed(p.db_path, new, p.display_name, p.lang, p.extra_lines),
@@ -603,7 +644,7 @@ class PushModal(discord.ui.Modal):
 
 
         try:
-            await with_cost(p.db_path, interaction, lang, p.roll_id, write, post, retry=True)
+            await with_cost(p.db_path, interaction, lang, p.roll_id, write, post, retry=True, question=self, answer="push", line=str(line))
         except NotFound:
             await _reply(interaction, f"⚠️ {render('push_not_yours', lang)}")
             return
@@ -647,7 +688,7 @@ async def settled_reply(interaction: discord.Interaction, db_path: str, roll_id:
         await interaction.response.send_message(settled, view=view, ephemeral=True)
 
 
-class LuckConfirmView(discord.ui.View):
+class LuckConfirmView(QuestionView):
     """Private confirmation: one button per reachable difficulty, plus Cancel."""
 
     def __init__(self, db_path: str, status: LuckStatus, display_name: str, lang: str,
@@ -678,6 +719,12 @@ class LuckConfirmView(discord.ui.View):
         self.cancel_button.callback = self._cancel  # type: ignore[assignment]
         self.add_item(self.cancel_button)
 
+        self.ask(db_path, "luck", "opener", roll=self.roll.id, campaign=about[0], investigator=about[1],
+                 user=self.owner, amounts={"luck": status.current_luck},
+                 data=dict(version=self.version, display=display_name, extra=list(extra_lines),
+                           options=[(o.difficulty, o.cost) for o in status.options]),
+                 message=getattr(public_message, "id", None))
+
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if str(interaction.user.id) != self.owner:
             await _reply(interaction, f"⚠️ {render('luck_not_yours', self.lang)}")
@@ -702,6 +749,9 @@ class LuckConfirmView(discord.ui.View):
                 done = render("luck_spent_done", self.lang, cost=r.luck_spent, natural=shown_numbers(r, True),
                               effective=shown_numbers(r), level=render(f"lvl_{outcome(r).rolled.name}", self.lang),
                               before=result.luck_before, after=result.luck_after)
+                shown = dict(self.question_data["options"]).get(difficulty)
+                if shown is not None and shown != r.luck_spent:
+                    done += "\n" + render("con1c_price", self.lang, old=shown, new=r.luck_spent)
                 if result.tick_withdrawn:            # lane B3: the Luck cost this roll the tick it had set
                     from apps.discord_bot.improvement_views import withdrawn_line
                     done += "\n" + withdrawn_line(self.db_path, result.tick_withdrawn, self.lang)
@@ -742,7 +792,17 @@ class LuckConfirmView(discord.ui.View):
                     await tell_luck_unseen(interaction, r, who, self.lang)
 
             try:
-                await with_cost(self.db_path, interaction, self.lang, self.roll.id, write, post, retry=True)
+                # Delivery of the very same interaction returns its receipt, without another settlement.
+                with get_conn(self.db_path) as conn:
+                    replay = conn.execute("SELECT 1 FROM roll_events WHERE request_id=? AND roll_id=?",
+                                          (str(interaction.id), self.roll.id)).fetchone()
+                    if replay:
+                        receipt = RollService(conn).spend_luck(user, self.roll.id, difficulty, request_id=interaction.id)
+                if replay:
+                    await post(interaction, (receipt, (None, None, None, None, {})), "")
+                    return
+                await with_cost(self.db_path, interaction, self.lang, self.roll.id, write, post, retry=True,
+                                question=self, answer=difficulty)
             except CharacterError as e:
                 if self.after is None:                  # fix run FX15Y, Y-4: with the buttons the result earns
                     await settled_reply(interaction, self.db_path, self.roll.id, self.lang, self.display_name,
@@ -753,6 +813,12 @@ class LuckConfirmView(discord.ui.View):
         return cb
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
+        try:
+            with self.answering(interaction, "cancel", withdrawn=True):
+                pass
+        except CharacterError as e:
+            await _reply(interaction, _err(e, self.lang))
+            return
         cancelled = render("kp_cancelled", self.lang)
         # fix run FX15L, L-1: a roll inside another post (after) is not redrawn here with its own buttons: its post has
         # them (damage from a set or a comparison comes from that post only)
@@ -1019,7 +1085,7 @@ def _effect(effect: str) -> dict:
     return {c: render(f"pp_apply_{effect}", c) for c in ("en", "zh")}
 
 
-class KeeperPickView(discord.ui.View):
+class KeeperPickView(QuestionView):
     """Lane Tk, K5: the public request a /check posts when a Keeper picks a declared part's effect (nothing rolled
     yet). One button per possible effect for a Keeper or assistant of the campaign (checked on each press); for the
     roller "Roll without the talent" and "Cancel" always, and "Roll with it" once a Keeper has picked. The roll is made
@@ -1053,7 +1119,14 @@ class KeeperPickView(discord.ui.View):
         self.closed = False
         self.posted_at = monotonic()
         self._last: Optional["asyncio.Future[None]"] = None     # lane Tk4, Q1: the line's last place
+        from dataclasses import asdict
+        self.request_data = dict(roller=self.roller, display_name=display_name, hero=hero, lang=lang,
+                                 guild_id=guild_id, channel_id=channel_id, request_id=request_id,
+                                 campaign_id=campaign_id, investigator_id=investigator_id, args=asdict(args),
+                                 talent_key=talent_key, part_id=part_id, effects=effects, skill=skill, typed=typed)
         self._draw(None)
+        self.ask(db_path, "talent", "either", user=roller, campaign=campaign_id, channel=channel_id,
+                 investigator=investigator_id, data=self.request_data)
 
     # --- what the message shows ---
     def _draw(self, pick: Optional[str]) -> None:
@@ -1175,6 +1248,10 @@ class KeeperPickView(discord.ui.View):
         when that still works (R3). Returns whether the redraw landed."""
         try:
             self._draw(pick)
+            self.tag()
+            from cocbot.campaigns.questions import revise
+            with get_conn(self.db_path) as conn:
+                revise(conn, self.question_id, selection=[pick, picked_by, picked_by_id])
             await interaction.edit_original_response(content=self._text(pick, picked_by), embed=None, view=self)
         except BaseException as e:
             self._close()
@@ -1259,12 +1336,12 @@ class KeeperPickView(discord.ui.View):
             lang = _lang(self.db_path, interaction.user.id, getattr(interaction, "locale", None))
             try:
                 if self.resume is not None:
-                    post = self.resume(self, interaction, declare)
+                    with self.answering(interaction, declare or "without"):
+                        post = self.resume(self, interaction, declare)
                     self._close()
                     await post
                     return
-                from cocbot.pulp.one_tx import one_tx
-                with get_conn(self.db_path) as db, one_tx(db) as tx:
+                with self.answering(interaction, declare or "without") as tx:
                     _, out = run_check(self.db_path, interaction.user.id, self.guild_id, self.channel_id, self.args,
                                        self.lang, self.request_id, declare=declare, keeper_picked=with_talent,
                                        pin=(self.campaign_id, self.investigator_id),
@@ -1324,7 +1401,9 @@ class KeeperPickView(discord.ui.View):
             if ended:
                 await self._refuse(interaction, ended[0], **ended[1])
                 return
-            self._close()                                               # lane Tk5, R1: closed before its edit
+            with self.answering(interaction, "cancel", withdrawn=True):
+                pass
+            self._close()
             await interaction.edit_original_response(
                 content=render("tk_cancelled", self.lang, who=self.who, talent=self._talent(), skill=self.skill),
                 embed=None, view=None)

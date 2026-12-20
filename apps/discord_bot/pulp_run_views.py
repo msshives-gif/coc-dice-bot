@@ -25,6 +25,8 @@ def controls(conn, roll, db_path, lang, opposed=None):
         return None
 
     def add(view):
+        from apps.discord_bot.questions import Decision
+        ruling, ending = Decision(), Decision()
         if not view.children:
             view.timeout = runs.QUIET_SECONDS
 
@@ -34,12 +36,15 @@ def controls(conn, roll, db_path, lang, opposed=None):
                      if opposed is not None else action)
             b = discord.ui.Button(label=title, style=style)
 
+            question = ending if hit is None else ruling
+            question.children += (b,)
+
             async def callback(interaction):
                 from apps.discord_bot.roll_views import _err, _lang, roll_embed, roll_view
                 actor = interaction.user.id
                 caller = _lang(db_path, actor, getattr(interaction, "locale", None))
                 try:
-                    with get_conn(db_path) as c, one_tx(c) as tx:
+                    with question.answering(interaction, key) as tx:
                         from cocbot.campaigns.standing import require_pulp
                         require_pulp(tx, roll.campaign_id)
                         if hit is None:
@@ -114,4 +119,9 @@ def controls(conn, roll, db_path, lang, opposed=None):
             button("fx17b2_failed" if dodge else "fx17b2_miss", discord.ButtonStyle.danger, False)
         if can_end:
             button("fx17b2_end", discord.ButtonStyle.secondary)
+        for part, kind in ((ruling, "verdict"), (ending, "end")):
+            if part.children:
+                part.ask(db_path, "run." + kind, "keeper" if kind == "verdict" else "either",
+                         user=roll.user_id, campaign=roll.campaign_id, investigator=roll.investigator_id,
+                         roll=roll.id, data=dict(run=run.run_id))
     return add
