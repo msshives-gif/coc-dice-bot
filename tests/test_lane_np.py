@@ -17,8 +17,8 @@ from tests.test_lane_rs import ALICE, KEEPER, TABLE
 class LaneNpTests(rs.RsBase):
     def setUp(self):
         super().setUp()
-        self.reader.execute("INSERT INTO investigator_talents (investigator_id, talent_key, kind, source) "
-                            "VALUES (?, 'psychic_power', 'pulp', 'award')", (self.ada_id,))
+        self.reader.execute("INSERT INTO investigator_talents (investigator_id, talent_key, kind, source, note) "
+                            "VALUES (?, 'psychic_power', 'pulp', 'award', 'divination')", (self.ada_id,))   # the one power
         self.reader.commit()
         self.skill("Divination", 50)
         self.put(mp=9)
@@ -44,6 +44,9 @@ class LaneNpTests(rs.RsBase):
     def test_a_failed_telekinesis_check_says_armour_is_not_pushed(self):
         """Batch 14, D-2 (Pulp Cthulhu p. 85): Telekinesis used as armour may not be pushed; the bot cannot tell the uses
         apart, so a failed, pushable check says so in one line and keeps Push; a success says nothing."""
+        self.reader.execute("UPDATE investigator_talents SET note='telekinesis' WHERE investigator_id=? AND "
+                            "talent_key='psychic_power'", (self.ada_id,))       # one talent, one named power
+        self.reader.commit()
         self.skill("Telekinesis", 50)
         line = "Telekinesis is not pushed when it is used as armour against an attack, or as the combined Telekinesis"
         self.assertIsNotNone(self.check("Telekinesis", 70).push_button)
